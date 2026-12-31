@@ -1,10 +1,10 @@
 # Going back to the version before, with newer databases
 
-A proposal for the OS and apps coordinators (T2919). Not built.
+Agreed by the OS and apps coordinators, 2026-12-31 (T2919). The desktop's store is the first piece built; the rest is not.
 
 A person can go back to the system they had, and its apps then meet files that newer ones wrote. So does a removed app update or a restored backup. The computer's own return after a failed start happens before anyone signs in ([D416](../../../decisions/D416-a-version-that-does-not-start-is-left.md)), so it meets none.
 
-Images 35 and 36 build their apps from one commit. Going back from 35 to 34 changes one thing: Files refuses. Nothing is erased.
+"The version before" is not always one image older: who did not update for a while goes from 34 to 37 and back to 34. The released images and what each pins are listed in [`os/released-images`](../../../os/released-images): 34 has the apps and desktop of `c7b8a5e273`, 35 of `c21330eeac`. 36 will have the desktop's 85th version (`c17a633701`), which changes no version number. Going back from 35 or later to 34 changes one thing: Files refuses. Nothing is erased.
 
 ## Today's files
 
@@ -16,7 +16,7 @@ Images 35 and 36 build their apps from one commit. Going back from 35 to 34 chan
 | `desktop.db` | 1 | Leaves it, works in memory | Default dock; changes forgotten at restart; only the log says so |
 | `notices.db` | 1 | The same | Earlier notices missing |
 | Notes (not in an image) | 3 | Refuses | "Update Notes to open it" |
-| App Store catalog (app not part of the image) | none | A cache | Nothing |
+| App Store and its catalog reader (in images 34 and 35) | none | A cache | Nothing: it can be built again |
 
 Not looked at: files other than SQLite, system services' state, the web engine's profile.
 
@@ -24,7 +24,8 @@ Not looked at: files other than SQLite, system services' state, the web engine's
 
 1. **`user_version` is the number of the last change that locks older versions out.** It never goes down.
 2. **A change that only adds keeps the number.** The steps a file has had are noted in a table of the kit's, `kit_steps`. A file without it has had those up to its number. A step also looks at what is there, and adds only what is missing.
-3. **An app gives its highest step as `newestVersion` and its last locking step as `shapeVersion`.** Today's `LiveDb.open` then opens, refuses and copies as it should.
+A table that was there before `kit_steps` (Notes' places) works too: its step finds it and notes itself.
+3. **An app gives the highest step it understands as `newestVersion`, and as `shapeVersion` the last locking step that it writes.** Today's `LiveDb.open` then opens and refuses as it should. An image that only understands a later shape leaves `shapeVersion` where it was, so that opening an older, compatible file cannot replace a kept copy.
 
 Images 34 to 36 decide by the number alone (too high, or not equal to their own), `rowsAtStart` included. A number that stays passes. **Passing is not working:**
 
@@ -54,20 +55,20 @@ The test is not the SQL. **Run the older version on the newer file, then the new
 
 Nothing may need a newer SQLite than the version before has.
 
-## A change that does lock out: two images
+## A change that does lock out: two halves
 
-- **Image N** knows both shapes. It reads and writes whichever the file has, and never converts.
-- **Image N+1** converts and raises the number. Back on N, the file opens, and N writes the new shape.
+- **"Understands"** reads and writes whichever shape the file has, and never converts.
+- **"Converts"** changes the file and raises the number. An image with the first half can still open it, and writes the new shape.
 
-The kit's step has two parts, "understands" and "converts", shipped apart. A person who skips N and then goes back meets a refusal. That is what the copy and the words are for.
+The second half waits until **the last three released images** have the first. Someone further behind meets a refusal. That is what the words and the copy are for.
 
 ## Where refusing stays right
 
 - **A person's data** (Notes, Mail, Files' transfers): refuse and change nothing. In all languages, with `<Tr>`:
   - "Saved by a Newer Version"
   - "This version of Notes is older than the one that saved your notes. Nothing was erased. If you went back to an earlier version of the system, they are there again after you update."
-  - With a copy: "You can look at the copy saved on 30 December. What you did since is not in it." *Look at the Copy*, *Quit*.
-- **The copy is read only.** Files' copy holds transfer requests that must not run again.
+  - With a copy: "You can look at the copy saved on 30 December. What you did since is not in it." *Look at the Copy*, *Quit*. The date is noted inside the copy when it is made; a file's own date cannot be trusted.
+- **The copy is read only and never resumes a transfer.** Files' copy holds requests that must not run again.
 - **Files** also offers its temporary window (there today for a full disk), so files can be reached.
 - **Window state** (`openState`): defaults, no words, write nothing.
 - **Caches:** start empty.
@@ -75,13 +76,15 @@ The kit's step has two parts, "understands" and "converts", shipped apart. A per
 
 ## When a copy is made
 
-Only before a locking change (lead-coordinator, 2026-12-31). Proposed line for D282's record: *"An addition that works in both directions, with the version unchanged, makes no copy and replaces none."*
+Only before a locking change (lead-coordinator, 2026-12-31; in [D282's record](../../../decisions/D282-an-app-keeps-its-last-database-before-a-change.md)).
+
+**The kept copy is replaced only once the change has gone through.** Today `LiveDb.open` replaces it before the app's migration runs, so a migration that fails has already lost the good one (measured by apps, T2920). The helper makes the new copy under another name, and puts it in the old one's place after the step has committed.
 
 ## The check
 
-In CI, for each database: the code of the **last released image** (`git show <commit>:<path>`) and today's. Old makes a file, new writes, old writes, new opens. It fails if the number went down, a statement fails, the old one refuses though the number stayed, or a value it did not know is gone. What a value means it cannot judge: the author adds that case.
+In CI, for each database: the code of **every image in `os/released-images`** (`git show <commit>:<path>`, at the pin of the desktop or the apps) and today's. Old makes a file, new writes, old writes, new opens. An addition must pass them all: it fails if the number went down, a statement fails, the old one refuses though the number stayed, or a value it did not know is gone. A locking change must have its "understands" half in the last three. What a value means it cannot judge: the author adds that case.
 
-It needs no image, only Node. The trial's database work took 39 ms; with fetching the old commit I expect under a minute (not measured). It needs the OS to record the released image's commit in a tracked file, and each app's database code to load without a window.
+It needs no image, only Node. The trial's database work took 39 ms for one pair; with fetching the old commits I expect about a minute (not measured). It needs each app's database code to load without a window.
 
 ## Cost, and what comes before what
 
@@ -92,7 +95,7 @@ What an older version does is fixed when its image is built, so each piece is on
 | Desktop reads named columns, keeps unknown ones | Kit | An image before the first new desktop column |
 | Settings and Task Manager keep unknown columns | Apps | Before their first new column |
 | `kit_steps` and the helper | Kit | Before the next change of any database |
-| The check | Kit; OS records the commit | Before the image after that change |
+| The check | Kit; OS keeps `os/released-images` | Before the image after that change |
 | The words, the read-only copy, Files' window | Kit and Apps | An image before the first locking change, and before daily use with real data |
 
 ## For the owner
