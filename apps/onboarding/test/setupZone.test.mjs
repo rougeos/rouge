@@ -14,6 +14,7 @@ import {
   nodes,
   render,
   send,
+  ShellSurface,
   useComputerSetup,
   useSetupNetwork,
   useSetupZone,
@@ -252,7 +253,7 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
   ];
   const h = createElement;
   const node = (name) => nodes.get(ids.get(name));
-  const press = (name) => act(async () => send({ t: "press", id: ids.get(name) }));
+  const press = (name, early) => act(async () => send({ t: "press", id: ids.get(name), early }));
   const draft = computerDraft();
   const draw = (draft, suggestion) =>
     act(async () => {
@@ -261,8 +262,8 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
           Fakes,
           { fakes },
           h(
-            Window,
-            { title: "Test", onClose() {} },
+            ShellSurface,
+            { name: "setup", level: "aboveAll", keyboard: "whileShown" },
             h(ComputerSetup, {
               draft,
               settings,
@@ -282,6 +283,10 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
   assert.equal(node("setup-next").disabled, true);
   await draw(draft, india);
   assert.ok(!node("setup-next").disabled);
+  for (const early of ["shown", "focus", "repeat"]) {
+    await press("setup-next", early);
+    assert.equal(draft.read().page, "zone");
+  }
   assert.deepEqual(settings.writes, []);
   await press("setup-next");
   assert.deepEqual(settings.writes, [india]);

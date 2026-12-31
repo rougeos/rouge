@@ -1,5 +1,4 @@
-// Real subscriptions and password handle with a generated host. A Window exercises the
-// confirmation guard until T2956 also supports it on the setup program’s shell surface.
+// The generated host exercises the real confirmation guard on a setup surface and in a window.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -30,7 +29,7 @@ const built = await build({
       export { useComputerSetup } from "./useComputerSetup.ts";
       export { currentLanguage, setLanguage } from "@rouge-kit/intl";
       export { computer, current, useSystemValue, watch } from "@rouge-kit/system";
-      export { fake, Fakes, Window, render } from "@rouge-kit/react";`,
+      export { fake, Fakes, ShellSurface, Window, render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
   outfile: bundle, platform: "node", format: "esm", bundle: true,
@@ -76,5 +75,5 @@ globalThis.__kitHost = {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 export const {
   ComputerSetup, computer, current, useSystemValue, watch, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
-  useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, usePersonalSetup, Window,
+  useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, usePersonalSetup, ShellSurface, Window,
 } = await import(pathToFileURL(bundle).href);
