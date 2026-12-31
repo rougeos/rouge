@@ -78,7 +78,9 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
     if (fault) throw new Error(fault);
     if (!existsSync(sock)) throw new Error("the app did not open its inspect socket");
 
-    const clock = (advance) => call(sock, { op: "clock", advance });
+    /** The renderer's clock after the last move, in seconds. */
+    let seconds = 0;
+    const clock = async (advance) => { ({ t: seconds } = await call(sock, { op: "clock", advance })); };
     const idle = () => call(sock, { op: "idle", timeout: 3 }, 8000).catch(() => {});
     const press = (id) => call(sock, { op: "act", id });
     const set = async () => {
@@ -126,6 +128,7 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
 
     const frames = [];
     let at = 0;
+    const zero = seconds;
     const tFrames = performance.now();
     for (const [i, t] of times.entries()) {
       while (t - at > 1e-3) {
@@ -146,7 +149,8 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
           rects[id] = d && { ...d, bounds: local(d.bounds), ...(d.target ? { target: local(d.target) } : {}) };
         }
       }
-      frames.push({ t, file: name, ...(measure.length ? { rects } : {}) });
+      // `clock`: what the renderer's own clock says has passed since time 0, in ms.
+      frames.push({ t, clock: Math.round((seconds - zero) * 1e6) / 1e3, file: name, ...(measure.length ? { rects } : {}) });
     }
     const msFrames = Math.round(performance.now() - tFrames);
     for (const id of measure) if (frames.every((f) => !f.rects[id])) log(`nothing with the test id ${id} was drawn in any frame`);
