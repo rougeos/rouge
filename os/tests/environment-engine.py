@@ -2572,11 +2572,18 @@ def ee47():
         checks["the removal fails and the record stays"] = refusal(said) == "failed" and os.path.isfile(f"{folder_}/environment.json")
         after = setup_of(env)
         checks["it is not said to be ready"] = after == {"state": "waiting"}
+        # What the person's IDs can delete again; what was moved aside stays.
+        sh(f"rm -rf {folder_}/store.gone/graph/stuck")
+        checks["something of the removal is left"] = os.path.isdir(f"{folder_}/store.gone")
+        engine_socket(env)
+        checks["the next engine clears what was moved aside"] = (
+            podman(env, "version")[0] == 0 and not os.path.exists(f"{folder_}/store.gone"))
         answered("Fetch", environment=env)
         checks["it can be used again"] = fetched(env) == {"state": "ready"} and types(env)
-        sh(f"rm -rf {folder_}/store.gone {stuck}")
+        os.unlink(MARK)
         answered("Remove", environment=env)
         checks["and removed again"] = not os.path.exists(folder_)
+        checks["a removal marks that there was one"] = os.path.isfile(MARK)
         check("EE47 a removal that was cut off leaves an environment that works or goes", checks,
               {"said": said, "after": after, "journal": journal(env)})
     finally:

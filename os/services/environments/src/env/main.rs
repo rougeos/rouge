@@ -581,6 +581,9 @@ fn halt(person: &Person, id: &str) -> Res<()> {
 fn remove(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
+    // There was one: no first one is made once it is gone. The environment's
+    // lock, then the folder's; who holds the folder's takes no other.
+    first::mark(&first::locked(person)?)?;
     // First: cut off from here on, it is not said to be ready.
     image::unready(person, id)?;
     image::forget(person, id)?;

@@ -284,7 +284,19 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
         start(person, record)?;
     }
     may_ask(person)?;
+    // Looked at again before each connection to the engine's socket: after a
+    // `Stop` none is made.
+    let wanted = || -> Res<bool> {
+        let _lock = person.lock(id)?;
+        Ok(is_wanted(person, id, token))
+    };
+    if !wanted()? {
+        return Ok(());
+    }
     if needs_image(person, record)? {
+        if !wanted()? {
+            return Ok(());
+        }
         let mut last = None::<Instant>;
         let pulled = pull(&person.socket_of(id), &record.image, |received, total| {
             if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
@@ -294,7 +306,8 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
                 return true;
             }
             last = Some(Instant::now());
-            may_ask(person).is_ok() && is_wanted(person, id, token)
+            // Not known goes on, as a running engine does (life.rs).
+            dev_mode_of(person.uid) != Some(false) && is_wanted(person, id, token)
         });
         may_ask(person)?;
         if !is_wanted(person, id, token) {

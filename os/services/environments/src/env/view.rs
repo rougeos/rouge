@@ -168,6 +168,15 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
         .and_then(|holders| std::fs::set_permissions(by_fd(&holders), std::os::unix::fs::PermissionsExt::from_mode(0o1777)))
         .map_err(|e| format!("{}: {e}", holders.display()))?;
     let opened = |path: &Path| open_directory(path).map_err(|e| format!("{}: {e}", path.display()));
+    // What a removal that was cut off has moved aside goes first: it is large.
+    let own = opened(&person.folder_of(&record.id))?;
+    let gone = by_fd(&own).join("store.gone");
+    // What cannot be deleted stays; the environment works all the same.
+    if let Err(e) = std::fs::remove_dir_all(&gone)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        rouge_peer::log!("rouge-env: {}: {e}", gone.display());
+    }
     // A removal that was cut off has moved it aside.
     match std::fs::create_dir(&store) {
         Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
