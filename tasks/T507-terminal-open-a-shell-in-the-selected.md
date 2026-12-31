@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T05:34Z
-blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).
+updated: 2026-12-31T05:41Z
+blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -84,6 +85,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T05:11Z agent, state: I’ll start the live Terminal connection and keep the tab styling separate. I’ll verify the font against Kit’s setting, and record remote rex hosts as a later feature.
 - 2026-12-31T05:11Z agent: Yes. Terminal uses Kit’s standard monospace font, Fira Code, at 11 pt. It fits each character into a whole number of pixels so the columns line up. The separate comparison with Inter is in T2864.
   - I’ve recorded the v1 approval. I’ll connect the approved tabs and panes to real shells in development environments. Remote rex hosts will follow later, once Tailscale is available.
+- 2026-12-31T05:40Z agent, iteration 10: Does the paste warning explain when a command could run right away?
+  - Try Paste one line and Paste several lines. The first example includes a final Return. In both, Cancel is the default. Terminal will skip the warning when the program can tell a paste from typing.
+  - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
 
 ## Done when
 
@@ -383,3 +387,13 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T05:34Z I read the Linux repeats at bdef6f784c, arm64 52908845436 and x86_64 52908852485. Each passed 45 tests and the six input checks. The commands took 152 and 157 seconds. Both empty screens point to Settings → General and say an administrator account is required. Reopening sent input to the restored left pane again.
   - Kit keeps Fira Code until the separate font review in T2870. The installed trial will use the earlier package pin with the same behavior. OS plans to try it with Notes after image 35.
 - 2026-12-31T05:34Z blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).
+- 2026-12-31T05:37Z unblocked: Kit proposed the paste confirmation interface in T2809. Prepare two preview cases for the owner in Terminal, including one command with a final Return. Keep the live workspace separate.
+- 2026-12-31T05:37Z Only ask if the paste includes a line break and the program has not requested marked pastes. Show the count, never the clipboard text. Cancel is the default. The preview uses examples and sends no input. The live app still waits for the Kit control.
+- 2026-12-31T05:37Z Kit confirmed onConfirmPaste will receive a line count and an AbortSignal. Close the dialog on reset, end of input or removal of the view. A later answer must have no effect. Use the existing Terminal preview, keeping all four approved examples intact.
+- 2026-12-31T05:39Z The approved workspace is still at 54edba59ba. Kit’s Dialog can make Cancel the default and handle Escape with the same action. I’ll show a final line break and a four-line paste over sample sessions.
+- 2026-12-31T05:40Z Terminal’s scoped type check passed. All six examples rendered offscreen in light and dark at 1× and 2× with the existing module. Every PNG of the four approved examples matched iteration 9 byte for byte.
+- 2026-12-31T05:40Z Signed local 733c705db9 on kit/t507-focus adds Apps/Terminal/Paste one line and Apps/Terminal/Paste several lines. Cancel is the default in both.
+  - The dialog takes only a count. Either answer dismisses it in the sample. No clipboard access, shell or input test. Kit previews draw dialogs in place, so modal focus and Escape still need live verification.
+- 2026-12-31T05:40Z preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T05:41Z I reviewed both warnings in light and dark, checked that the previous 16 pictures are identical and posted iteration 10. The preview retains its own version of the canvas. It lacks a combined desktop 83 change that the board says needs a merge. The live control in T2809 at 17b306fcae will require onConfirmPaste with lines and signal.
+- 2026-12-31T05:41Z blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
