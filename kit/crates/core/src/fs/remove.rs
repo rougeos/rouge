@@ -437,7 +437,11 @@ mod linux {
                         let is_recent = |facts: &io::Result<Facts>| facts.as_ref().is_ok_and(|f| f.changed >= start.time);
                         // Never behind the start and the time that has passed since: a clock set
                         // back during the listing would make what is new look like one from ahead.
-                        let now = if looked.iter().any(is_recent) { volume_now(&trash.files).ok().map(|now| now.max(start.floor())) } else { None };
+                        let now = if looked.iter().any(is_recent) {
+                            volume_now(&trash.files).ok().map(|now| now.max(start.floor()))
+                        } else {
+                            None
+                        };
                         for ((name, identity), facts) in names.into_iter().zip(found).zip(looked) {
                             let facts = match facts {
                                 Ok(facts) => facts,
@@ -466,7 +470,9 @@ mod linux {
                                     is_widened: false,
                                 }),
                                 Err(IdentityError::Missing) => {}
-                                Err(IdentityError::Unavailable(Unavailable::OtherMount)) => note(reason, io::Error::from_raw_os_error(libc::EXDEV)),
+                                Err(IdentityError::Unavailable(Unavailable::OtherMount)) => {
+                                    note(reason, io::Error::from_raw_os_error(libc::EXDEV))
+                                }
                                 Err(IdentityError::Other(e)) => note(reason, e),
                                 Err(_) => note(reason, io::Error::from_raw_os_error(libc::EOPNOTSUPP)),
                             }

@@ -527,7 +527,10 @@ fn the_item_never_leaves_files() {
                 }
             });
             for (files, info, trash) in seen {
-                assert_eq!((files, info, trash), (vec!["f".to_owned()], vec!["f.trashinfo".to_owned()], vec!["files".to_owned(), "info".to_owned()]));
+                assert_eq!(
+                    (files, info, trash),
+                    (vec!["f".to_owned()], vec!["f.trashinfo".to_owned()], vec!["files".to_owned(), "info".to_owned()])
+                );
             }
             if !matches!(removal, Removal::Removed { .. }) {
                 assert_eq!(identity(&bin.files(), OsStr::new("f")), Some(f.item.clone()), "{stop:?}: {removal:?}");
@@ -1221,7 +1224,8 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
             for round in 1..=ROUNDS {
                 bin.work.write(b"a", &format!("ours {round}"));
                 let (work, trash) = (bin.work.dir(), bin.trash.dir());
-                let given = move_to_trash(work.as_fd(), OsStr::new("a"), None, trash.as_fd(), OsStr::new("a"), "2026-02-03T04:05:06").unwrap();
+                let given =
+                    move_to_trash(work.as_fd(), OsStr::new("a"), None, trash.as_fd(), OsStr::new("a"), "2026-02-03T04:05:06").unwrap();
                 assert_eq!(given, "a");
                 let a = bin.confirm(b"a");
                 go.store(round, Ordering::Release);
@@ -1260,7 +1264,10 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
                 let _ = fs::remove_file(bin.info().join("a.trashinfo"));
             }
         });
-        println!("race on {}: removed first {removed}, put back first {put}, replacement came first {changed}, lost in the last moment {lost}", volume.display());
+        println!(
+            "race on {}: removed first {removed}, put back first {put}, replacement came first {changed}, lost in the last moment {lost}",
+            volume.display()
+        );
         // The other's rename holds the folder while it runs: a removal that has compared waits for it
         // and then removes what came.
         assert!(lost < ROUNDS / 4, "more than the last moment");
@@ -1322,7 +1329,8 @@ fn another_process_that_adds_all_the_while_loses_nothing_added_after_the_start()
             let ready = AtomicBool::new(false);
             let mut start = 0;
             let (removal, added) = std::thread::scope(|scope| {
-                let reader = scope.spawn(|| lines.by_ref().filter_map(|l| l.strip_prefix("added ")?.parse::<u64>().ok()).collect::<Vec<_>>());
+                let reader =
+                    scope.spawn(|| lines.by_ref().filter_map(|l| l.strip_prefix("added ")?.parse::<u64>().ok()).collect::<Vec<_>>());
                 let removal = bin.run(&f, &RemoveControl::new(), |step| {
                     if step == At::Started {
                         start = now_ns();
@@ -1354,7 +1362,11 @@ fn what_is_mounted_inside_is_left_alone() {
         let made = Command::new("unshare").args(["--user", "--map-root-user", "--mount", "true"]).status();
         let is_root = unsafe { libc::geteuid() } == 0;
         let ways: [&[&str]; 2] = [&["--user", "--map-root-user", "--mount"], &["--mount"]];
-        let way = if made.is_ok_and(|s| s.success()) { ways[0] } else if is_root { ways[1] } else {
+        let way = if made.is_ok_and(|s| s.success()) {
+            ways[0]
+        } else if is_root {
+            ways[1]
+        } else {
             println!("skipped: no mounts for this process");
             return;
         };
@@ -1608,7 +1620,8 @@ fn measure() {
         }
     };
     type Make<'a> = &'a dyn Fn(&Path);
-    let kinds: [(&str, Make); 4] = [("100000 ten deep", &ordinary), ("100000 at the tenth", &bottom), ("100000 in one folder", &flat), ("1000 levels", &deep)];
+    let kinds: [(&str, Make); 4] =
+        [("100000 ten deep", &ordinary), ("100000 at the tenth", &bottom), ("100000 in one folder", &flat), ("1000 levels", &deep)];
     let sync = || assert!(Command::new("sync").status().unwrap().success());
     for (kind, make) in kinds {
         for round in 0..3 {
@@ -1627,7 +1640,13 @@ fn measure() {
             let start = std::time::Instant::now();
             assert!(Command::new("rm").arg("-r").arg(bin.work.path(b"g")).status().unwrap().success());
             let rm = start.elapsed();
-            println!("MEASURE {} {kind} {round}: ours {} ms, rm -r {} ms, {:.1} times", volume.display(), ours.as_millis(), rm.as_millis(), ours.as_secs_f64() / rm.as_secs_f64());
+            println!(
+                "MEASURE {} {kind} {round}: ours {} ms, rm -r {} ms, {:.1} times",
+                volume.display(),
+                ours.as_millis(),
+                rm.as_millis(),
+                ours.as_secs_f64() / rm.as_secs_f64()
+            );
         }
     }
 }
