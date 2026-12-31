@@ -1074,6 +1074,7 @@ def with_a_manager():
         picked = d.pick(rows, "Dismiss")
         gone = wait_for(lambda: d.row() == KEPT, 5)
         check("dock.dismiss-takes-the-mark-away", labels == ["Open", "Dismiss", "Keep in Dock"] and picked and bool(gone), {"rows": labels, "row": d.row()})
+        ends_as_it_closes(manager, d)
 
         # One that ends before its window.
         d.press(MAIL)
@@ -1120,6 +1121,53 @@ def with_a_manager():
             d.stop("with-a-manager")
         manager.stop()
         os.remove(groups)
+
+
+def ends_as_it_closes(manager, d):
+    """An app whose unit ends with 139 (T2883), which is how `flatpak run` passes on a segfault: no mark where
+    the app had closed its window, itself or as the Dock asked; a mark where it had not. Each in both orders
+    of the window going and the end being told."""
+    def window_goes(window, how):
+        if how == "itself":  # it takes its window away, over a live connection, and then goes
+            window.say("close")
+            time.sleep(0.1)
+            window.p.kill()
+        elif how == "asked":  # Quit in the Dock's menu, and it goes without taking its window away
+            _, rows = d.menu(OTHER)
+            assert d.pick(rows, "Quit"), rows
+            time.sleep(0.3)
+            window.p.kill()
+        else:  # it dies, unasked
+            window.p.kill()
+        window.p.wait()
+        d.windows.remove(window)
+
+    number = 0
+    for how, says in (("itself", None), ("asked", None), ("dies", "Settings quit unexpectedly")):
+        for first in ("the-window", "the-end"):
+            number += 1
+            start = f"{number:02x}" * 16
+            manager.tells(OTHER, start)
+            window = d.open(OTHER)
+            is_running = d.comes(OTHER, "Running")
+            end = lambda: manager.tells(OTHER, start, "failed", "exit-code", 1, 139)
+            if first == "the-window":
+                window_goes(window, how)
+                time.sleep(0.2)
+                end()
+            else:
+                end()
+                time.sleep(0.2)
+                window_goes(window, how)
+            # (Past the second that an end waits for its windows.)
+            time.sleep(2)
+            said, marked = d.said(OTHER), OTHER in d.row() and d.is_marked(OTHER)
+            check(f"dock.ends-with-139-{how}-{first}-first", is_running and said == says and marked == (says is not None),
+                  {"running": is_running, "said": said, "marked": marked, "row": d.row()})
+            if marked:
+                _, rows = d.menu(OTHER)
+                d.pick(rows, "Dismiss")
+            wait_for(lambda: d.row() == KEPT, 5)
 
 
 def another_id(manager, d, groups):

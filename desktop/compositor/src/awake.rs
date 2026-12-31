@@ -265,6 +265,11 @@ pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
 }
 
+/// Whether a unit is that of the X server of one start of an app (os/docs/x11-apps.md).
+pub fn is_x_server(unit: &str) -> bool {
+    ["rouge-x11@", "rouge-x11-nocard@"].iter().any(|of| unit.starts_with(of) && unit.ends_with(".service"))
+}
+
 /// Which copy of an app a connection is of, as the unit of that copy: the one place that says so. It is
 /// `unit`, which the connection came from (paused.rs, `unit_of`), but for the X server of an app of X11
 /// (os/docs/x11-apps.md), which draws the app's windows from a unit of its own: then it is the app's

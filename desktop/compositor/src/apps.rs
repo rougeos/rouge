@@ -61,6 +61,7 @@ use smithay::{
 
 use crate::{
     awake,
+    closed::Goes,
     feed::{app_id_of, claims},
     state::{ClientState, Comp, WinData},
 };
@@ -761,8 +762,16 @@ impl Comp {
     /// A shown window goes: the program took it away, or goes itself (closed.rs).
     pub fn window_goes(&mut self, window: &Window) {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
-        let is_connected = client.as_ref().and_then(|c| c.get_data::<ClientState>()).is_some_and(|c| !c.gone.load(std::sync::atomic::Ordering::Relaxed));
-        self.apps.closed.goes(crate::state::win_id(window), is_connected, now());
+        let data = client.as_ref().and_then(|c| c.get_data::<ClientState>()).filter(|c| !c.gone.load(std::sync::atomic::Ordering::Relaxed));
+        let how = match data {
+            None => Goes::WithProgram,
+            Some(data) if data.unit.as_deref().is_some_and(awake::is_x_server) => Goes::ByItsServer,
+            Some(_) => Goes::ByItself,
+        };
+        // (In the journal, for what a person's report of an app that "quit unexpectedly" leaves open.)
+        if let Some(app) = self.apps.closed.goes(crate::state::win_id(window), how, now()) {
+            tracing::info!("{app}: its last window went, and the app is not known to have closed it");
+        }
     }
 
     /// Something of an app came or went, or a launch has had its time.
