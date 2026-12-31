@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T15:12Z
+updated: 2026-12-31T15:31Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -553,3 +553,27 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - A choice must use the exact system spelling. Bare UTC with no saved answer still needs a choice.
 - 2026-12-31T15:12Z Reproduced the late-read problem with Kit’s computer stand-in. After its last startup value arrived, the list of zones loaded, but the current time zone stayed unknown. Sent the sequence to the coordinator.
 - 2026-12-31T15:12Z Reproduced a missed computer setting. With only the name watched at startup, a later reader got the time zone list but no current time zone. Kit has the example in T2966. For resuming setup the computer’s own answers are needed at launch. The city search and time zone list are needed only on the relevant pages.
+- 2026-12-31T15:13Z The approved picker invented a UTC choice on first open. The live picker will keep that selection empty unless setup supplies a saved choice or a listed suggestion.
+- 2026-12-31T15:15Z Privacy city search now reads Kit’s offline list through a controller that the canvas can replace. The existing confirmation rule already excludes a city with location enabled and rejects unfinished text when location is off.
+- 2026-12-31T15:15Z The six-row picker now reads Kit’s local city list. The system’s zone list also contains entries such as Factory and Zulu, so the empty search shows only an offered suggestion, the choice and explicit UTC.
+- 2026-12-31T15:15Z The setup time zone controller and its five focused tests pass with Kit T2966. A page opened after the last startup answer gets the time zone and can confirm Etc/UTC or Asia/Kolkata.
+  - List retry, rejected and duplicate presses, changed readings, unmount, and saved versus running values are covered. The app type check and both files’ Vite+ checks pass.
+- 2026-12-31T15:16Z The Privacy form now lists offline matches with region and country, keeps outdated rows disabled and blocks Continue until unfinished text is cleared or a city chosen. The first focused test selected the exact city with no time zone. Its checks for hidden controls exposed that the test host retains child nodes after removing a panel.
+- 2026-12-31T15:17Z All five Privacy search tests pass with the generated host. They cover exact selection among duplicate names, a city without a time zone, clearing edits, retaining a hidden city only in the draft, missing data, outdated matches and Continue when no next page exists. The checks for disappearing controls now use their section roots.
+- 2026-12-31T15:17Z All nine picker checks passed in the generated host. They cover two Springfields in the same zone, explicit UTC, missing or outdated results, exact spelling, disabled input and returning to a chosen city.
+  - These use Kit’s test city file. The installed list and visual check are still outstanding.
+- 2026-12-31T15:20Z Connected Wi-Fi, time zone and Privacy on 549b6d7b9b. Setup resumes on Privacy only after matching saved and active answers. Privacy keeps its own city draft. Its Continue stays disabled until the account step is wired.
+  - All 59 local tests passed. Types, component structure and the 440 KiB bundle passed. The seven catalogs have 87 drafts each. All previous translations and their states are unchanged.
+- 2026-12-31T15:21Z The new test followed Wi-Fi to Privacy, went back, restarted and then changed the active and saved time zone together. Setup initially missed that last change. It now remembers the restored zone with the language and keyboard draft. It returns to the time zone page if that exact answer changes. The six focused checks now pass.
+- 2026-12-31T15:22Z Pushed df1dab719b on kit/t497-program, based on desktop 87 at 549b6d7b9b. The real page sequence passed in a generated window with controlled replies, including Back and restart. Canvas now uses a small separate list for both searches. All 61 local tests, types, six structure checks, lint, seven catalog checks and bundle passed.
+  - Hosted Linux trials 52989844240 and 52989857003 started at 15:22 UTC. The last pair took under a minute. Check for any delay by 15:34 UTC.
+- 2026-12-31T15:24Z T2956 reached the local desktop 87 branch at 95c3c375a9. Running the offline sequence on the setup surface with generated host events failed before T2956. A normal Continue sent no time zone.
+  - With T2956 the same test passes. Presses just after display or focus and a held key send nothing. A later deliberate press sends exactly the chosen zone. This checks the page and Kit’s input handling. Physical input on the installed compositor still needs testing.
+- 2026-12-31T15:25Z I read both hosted runs of df1dab719b. Arm64 52989844240 and x86_64 52989857003 passed all 61 tests, types and catalogs. Their bundles matched. Preparation took 104 and 110 seconds. Tests and build took 12 and 14 seconds.
+  - Pushed 4a83f3c4a6 with the same screens on Kit’s published 95c3c375a9. The offline test now uses the shell surface. All 61 local checks passed again. Repeating the two Linux trials on this revision.
+- 2026-12-31T15:26Z Second Linux pair on the shell test revision started at 15:26 UTC, arm64 52990366831 and x86_64 52990382425. Previous jobs took about two minutes. Check for a delay by 15:38 UTC.
+- 2026-12-31T15:29Z Both shell surface trials at 4a83f3c4a6 passed all 61 checks, types and seven draft catalogs. Arm64 prepared in 68 s and ran for 13 s. x86_64 prepared in 70 s and ran for 12 s. Both built identical 441 KiB bundles. Sent the revision to Kit and the installation status to OS.
+  - The computer program stops on Privacy. No account, sign-in, real city file or installed compositor was tested. Keep the stand-in. Next steps include account setup and the signed-in display interface in T2964.
+- 2026-12-31T15:30Z I checked the joined desktop 87 tree at 200989192c. Onboarding matches 4a83f3c4a6 and Settings still matches e98c1e27b6. The two whole runs for 95c3c375a9 predate both joins. The next combined run needs to cover them.
+- 2026-12-31T15:31Z 4a83f3c4a6 (time zone, and a city found offline) read by the Kit coordinator and joined into build 87 locally; pushed when 87's first whole run has ended. All 61 setup tests and the join checks pass.
+- 2026-12-31T15:31Z The next computer screen can use the first-account operation from T1817. I checked the setup exception in D248 and spec 26 and the current T2947 contract. Offer the active static name or the system default, preserve a typed edit and confirm the saved name before continuing. The personal program separately waits for T2964.

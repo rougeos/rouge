@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T15:09Z
+updated: 2026-12-31T15:29Z
+blocked: Waiting for desktop 87 and a clean installation with image choices and colors (T2937, T2951), the folder chooser enabled (T659, T1701, T2943) and the two installed editors (T2358). Verify which commands and folder access remain after unlink and reopen.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -81,7 +82,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 ## Done when
 
 - [x] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
-- [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
+- [x] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
 ## Log
@@ -250,3 +251,16 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T15:07Z T2943 joined desktop 87 at a38b34bca1. Removed all trial Kit files and merged that version. Settings now uses Kit’s accepted calls and shared icon directly. No prebuilt Mac module matched the earlier checkout. The next check is on Linux.
 - 2026-12-31T15:08Z Pushed 4d25ebe7c4 on kit/t2726-settings, based on a38b34bca1. Only Settings differs. The complete local suite passed 157 tests, 15 structure and style checks, type checking and the bundle build. Starting hosted Linux runs with the Settings window checks on both processors.
 - 2026-12-31T15:09Z Linux trials 52987777600 on arm64 and 52987791594 on x86_64 started at 15:09 UTC. Neither runner had matching native modules. A recent build with its own module took 667 seconds. I’ll check for a delay at 15:30 UTC.
+- 2026-12-31T15:13Z The two hosted Linux jobs have been running for nearly five minutes with no prebuilt modules. Their results are still pending. Working on T497 in the meantime.
+- 2026-12-31T15:15Z Both Linux trials failed at the same assertion about the displayed folder and app counts. Each had 156 passes and one failure before the separate window suite. Ten local repeats passed. Checking how the window updates when the two readings arrive in different orders.
+- 2026-12-31T15:16Z Reproduced the failure locally by holding the eligibility reply until the folder count was visible. The next update set the text to “1 folder, 1 app”. The test read only the original text. It now reads text updates too and checks that the earlier row never claims zero apps while the reply is pending. The same forced order passes.
+- 2026-12-31T15:16Z Pushed e98c1e27b6 from e891e5ca30 with the test for a late count. All 157 local Settings tests passed with 15 style and structure checks, types and a clean build.
+- 2026-12-31T15:16Z Second trials 52988940949 and 52988957955 started at 15:16 UTC. The added check holds the app reply until the first render. The previous runs took about five minutes before the window check. Check for a delay at 15:33 UTC.
+- 2026-12-31T15:22Z The two reruns passed the five-minute point of the earlier failures. No results have arrived yet. The separate Settings window tests are part of the same jobs.
+- 2026-12-31T15:24Z I read both Linux runs at e98c1e27b6. Arm64 52988940949 and x86_64 52988957955 each passed all 157 tests and 134 Settings window checks. No skipped tests or unjudged results. Both built identical bundles. Sent Kit the branch for desktop 87.
+  - Preparation took 90 s and 128 s. The whole commands took 299 s and 290 s including building the missing modules. The window checks took 39 s and 62 s. The new page used a service double and a generated window. Real editors and the native folder dialog remain to check on the image.
+- 2026-12-31T15:24Z checked: Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
+- 2026-12-31T15:24Z blocked: Waiting for desktop 87 and a clean installation with image choices and colors (T2937, T2951), the folder chooser enabled (T659, T1701, T2943) and the two installed editors (T2358). Verify which commands and folder access remain after unlink and reopen.
+- 2026-12-31T15:28Z Joined into build 87 locally from e98c1e27b6 (157 tests and all join checks pass); pushed when 87's first whole run has ended.
+- 2026-12-31T15:29Z Kit joined e98c1e27b6 in the local desktop 87 branch at 13893dceac. I compared the Settings trees. They match. The first whole runs of desktop 87 began on the earlier commit, so those runs do not cover this page.
+  - The solid picker colors match the approved accent swatches at a1207edb0b. The shared Terminal icons use gradients. Substituting either end of a gradient would change the approved swatches.
