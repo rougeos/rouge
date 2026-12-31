@@ -183,9 +183,13 @@ def run():
         gone("row-removed", "t-d", "table-d")
         seen_from[0] = os.path.getsize(app.err_path)
         gone("table-removed", "t-e", "table-e")
-        before = desk.windows()
+        before, mark = desk.windows(), os.path.getsize(app.err_path)
         desk.click(source, "open")
-        second = desk.opened(before)
+        try:
+            second = desk.opened(before)
+        except RuntimeError:
+            print("--- the program's log\n" + "\n".join(line for line in said(app, mark).splitlines() if not line.startswith("["))[-3000:], flush=True)
+            raise
         mark = os.path.getsize(app.err_path)
         at = (second["x"] + 30, second["y"] + 30)
         desk.move(at)

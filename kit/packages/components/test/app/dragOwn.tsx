@@ -124,7 +124,7 @@ const App: FC = () => {
         </Page>
       </Window>
       {hasSecond ? (
-        <Window initialSize={{ width: 240, height: 160 }} onClose={() => setSecond(false)}>
+        <Window id="second" initialSize={{ width: 240, height: 160 }} onClose={() => setSecond(false)}>
           <Page>
             <Thing testID="second" offer={{ files: [join(HERE, "w-thing")] }} onOfferStart={onOfferStart} onOfferEnd={onOfferEnd} />
           </Page>

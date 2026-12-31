@@ -143,6 +143,8 @@ let host: NativeHost;
 let ops: Op[] = [];
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
+/** `onOfferEnd` of each drag that has begun and not ended, by its number. */
+const offerEnds = new Map<number, ((isDropped: boolean, drag: number) => void) | undefined>();
 
 export const stats = thread.stats;
 const presentedWaiters = thread.presentedWaiters;
@@ -1484,6 +1486,22 @@ function handle(m: any, traced = false) {
     }
     return;
   }
+  // A drag's end is told though its element has gone from the tree meanwhile (a list that closed
+  // while its row was dragged): to the handler the drag began with.
+  if (m.t === "offer_end") {
+    const kept = offerEnds.get(m.drag);
+    offerEnds.delete(m.drag);
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      (nodes.get(m.id)?.props.onOfferEnd ?? kept)?.(m.is_dropped, m.drag);
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
   const node = nodes.get(m.id);
   if (!node) {
     if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
@@ -1539,8 +1557,10 @@ function handle(m: any, traced = false) {
       case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "drag_over": p.onDragOver?.(m.is_over); break;
-      case "offer_start": p.onOfferStart?.({ files: m.files, text: m.text }, m.drag); break;
-      case "offer_end": p.onOfferEnd?.(m.is_dropped, m.drag); break;
+      case "offer_start":
+        offerEnds.set(m.drag, p.onOfferEnd);
+        p.onOfferStart?.({ files: m.files, text: m.text }, m.drag);
+        break;
       case "drop": p.onDrop?.({ files: m.files && sentPaths(m.files), text: m.text }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
