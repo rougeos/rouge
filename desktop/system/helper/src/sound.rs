@@ -19,10 +19,13 @@
 //!
 //! `sound.devices` is served while the app says that it watches it: `noService` as above, or
 //! `{"outputs":[{"id":29,"name":"Speakers","kind":"speakers","number":null,"isDefault":true}],"inputs":[…]}`,
-//! each list in the order of the ids. A socket with nothing connected is not in them, unless it is
-//! the default: its node has routes of its card's device and each says `available: "no"`.
+//! and with `"disconnectedOutputs":[…]` and `"disconnectedInputs":[…]` beside those two, each list in
+//! the order of the ids. A socket with nothing connected (its node has routes of its card's device and
+//! each says `available: "no"`) is in a `disconnected` list, in the same form, and not in `outputs` or
+//! `inputs`; unless it is the default, which stays in those and in no other. One line holds all four
+//! lists, so a plug moves a device from one to the other at once.
 //! Its writes are `{"output":29}` and `{"input":31}`, the id of a
-//! device in the list; `unavailable` for one that is not there. The choice is the session manager's to
+//! device in `outputs` or `inputs`; `unavailable` for one that is not there. The choice is the session manager's to
 //! keep.
 //!
 //! A device's `kind` is the base system's word for a socket of the computer (`headphones`), from which
@@ -431,7 +434,7 @@ fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Kind, Vec<String>), N
             let Some(node) = value.as_u64() else { return invalid(source, Some(id)) };
             let kind = if key == "output" { Kind::Output } else { Kind::Input };
             // Only a device that is in the list: the tool is given a number checked against it.
-            if !model.devices(kind == Kind::Output).iter().any(|(there, _)| *there == node) {
+            if !model.devices(kind == Kind::Output, true).iter().any(|(there, _)| *there == node) {
                 return Err(unavailable);
             }
             return Ok((id, kind, vec!["set-default".to_string(), node.to_string()]));
@@ -694,15 +697,16 @@ impl Model {
         } })
     }
 
-    /// The outputs, or the inputs, in the order of their ids. The server's stand-in output for a
-    /// computer with none ("auto_null") is no device. An empty socket is left out unless it is the
-    /// default, so that the person sees where sound goes.
-    fn devices(&self, is_output: bool) -> Vec<(u64, &Node)> {
+    /// The outputs, or the inputs, in the order of their ids: those that can be chosen, or those
+    /// whose socket has nothing connected. The server's stand-in output for a computer with none
+    /// ("auto_null") is no device. The default is never among the empty, so that the person sees
+    /// where sound goes.
+    fn devices(&self, is_output: bool, is_connected: bool) -> Vec<(u64, &Node)> {
         let default = self.defaults.as_ref().and_then(|(_, d)| d[usize::from(!is_output)].as_deref());
         let mut found: Vec<(u64, &Node)> = self.nodes.iter()
             .filter(|(_, n)| if is_output { n.is_output } else { n.is_input })
             .filter(|(_, n)| n.names[2].as_deref() != Some("auto_null"))
-            .filter(|(_, n)| !self.is_empty_socket(n) || (default.is_some() && n.names[2].as_deref() == default))
+            .filter(|(_, n)| is_connected == (!self.is_empty_socket(n) || (default.is_some() && n.names[2].as_deref() == default)))
             .map(|(id, n)| (*id, n))
             .collect();
         found.sort_unstable_by_key(|(id, _)| *id);
@@ -714,15 +718,18 @@ impl Model {
         let Some((_, defaults)) = &self.defaults else {
             return json!({ "source": DEVICES, "state": "noService" });
         };
-        let list = |is_output: bool| {
+        let list = |is_output: bool, is_connected: bool| {
             let default = defaults[usize::from(!is_output)].as_deref();
             let row = |(id, n): (u64, &Node)| {
                 let is_default = default.is_some() && n.names[2].as_deref() == default;
                 json!({ "id": id, "name": shown_name(n), "kind": n.kind, "number": n.number, "isDefault": is_default })
             };
-            self.devices(is_output).into_iter().map(row).collect::<Vec<_>>()
+            self.devices(is_output, is_connected).into_iter().map(row).collect::<Vec<_>>()
         };
-        json!({ "source": DEVICES, "state": "value", "value": { "outputs": list(true), "inputs": list(false) } })
+        json!({ "source": DEVICES, "state": "value", "value": {
+            "outputs": list(true, true), "inputs": list(false, true),
+            "disconnectedOutputs": list(true, false), "disconnectedInputs": list(false, false),
+        } })
     }
 }
 
@@ -893,6 +900,7 @@ mod tests {
                          { "id": 50, "name": "headphones output", "kind": null, "number": null, "isDefault": false } ],
             "inputs": [ { "id": 55, "name": "mic", "kind": null, "number": null, "isDefault": false },
                         { "id": 60, "name": "webcam", "kind": null, "number": null, "isDefault": true } ],
+            "disconnectedOutputs": [], "disconnectedInputs": [],
         }));
         m.apply(json!({ "id": 60, "info": null }));
         assert_eq!(m.devices_line()["value"]["inputs"], json!([ { "id": 55, "name": "mic", "kind": null, "number": null, "isDefault": false } ]));
@@ -915,6 +923,40 @@ mod tests {
 
     fn ids(m: &Model, list: &str) -> Vec<u64> {
         m.devices_line()["value"][list].as_array().unwrap().iter().map(|d| d["id"].as_u64().unwrap()).collect()
+    }
+
+    /// The ids of `list` and of its list of the disconnected.
+    fn moved(m: &Model, list: &str) -> (Vec<u64>, Vec<u64>) {
+        (ids(m, list), ids(m, if list == "outputs" { "disconnectedOutputs" } else { "disconnectedInputs" }))
+    }
+
+    #[test]
+    fn an_empty_socket_is_named_apart_and_keeps_its_number() {
+        let mut m = Model::default();
+        m.apply(both("speakers", "mic"));
+        m.apply(at(1, "speakers", "Audio/Sink", 1));
+        for (id, place, number) in [(2, 8, Json::Null), (3, 9, json!(2))] {
+            m.apply(json!({ "id": id, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": format!("screen-{id}"),
+                "node.description": "Screen", "media.class": "Audio/Sink", "device.id": 50, "card.profile.device": place,
+                "rouge.sound.kind": "screen", "rouge.sound.number": number } } }));
+        }
+        m.apply(at(4, "socket", "Audio/Source", 2));
+        let row = |id: u64, number: Json| json!({ "id": id, "name": "Screen", "kind": "screen", "number": number, "isDefault": false });
+        for (first, listed, apart) in [("no", vec![1, 3], vec![2]), ("yes", vec![1, 2, 3], vec![]), ("no", vec![1, 3], vec![2])] {
+            m.apply(card(&[(8, first), (9, "yes"), (2, first)]));
+            assert_eq!(moved(&m, "outputs"), (listed, apart), "{first}");
+            assert_eq!(moved(&m, "inputs"), if first == "no" { (vec![], vec![4]) } else { (vec![4], vec![]) }, "{first}");
+            // The empty one reads as it does connected, and the other screen is the second still.
+            let value = m.devices_line()["value"].clone();
+            let screen = |id: u64| ["outputs", "disconnectedOutputs"].iter()
+                .flat_map(|list| value[list].as_array().unwrap().clone()).find(|d| d["id"] == json!(id)).unwrap();
+            assert_eq!((screen(2), screen(3)), (row(2, Json::Null), row(3, json!(2))), "{first}");
+        }
+        // One that is apart cannot be chosen.
+        for value in [r#"{"output":2}"#, r#"{"input":4}"#] {
+            let line = format!(r#"{{"write":"sound.devices","id":1,"value":{value}}}"#);
+            assert_eq!(parse_write(line.as_bytes(), &m), Err((DEVICES, Some(1), json!({ "result": "unavailable" }))), "{value}");
+        }
     }
 
     #[test]
@@ -954,9 +996,9 @@ mod tests {
         m.apply(at(3, "mic", "Audio/Source", 0));
         m.apply(at(4, "socket", "Audio/Source", 2));
         m.apply(both("screen", "mic"));
-        assert_eq!((ids(&m, "outputs"), ids(&m, "inputs")), (vec![1, 2], vec![3]));
+        assert_eq!((moved(&m, "outputs"), moved(&m, "inputs")), ((vec![1, 2], vec![]), (vec![3], vec![4])));
         m.apply(both("speakers", "socket"));
-        assert_eq!((ids(&m, "outputs"), ids(&m, "inputs")), (vec![1], vec![3, 4]));
+        assert_eq!((moved(&m, "outputs"), moved(&m, "inputs")), ((vec![1], vec![2]), (vec![3, 4], vec![])));
     }
 
     #[test]
