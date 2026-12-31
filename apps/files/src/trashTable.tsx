@@ -1,0 +1,125 @@
+import type { FC } from "react";
+import { Button, ContextMenu, EmptyState, Table, type TableColumn } from "@rouge-kit/components";
+import { folderX, searchX, trash } from "@rouge-kit/icons";
+import { formatSize, t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { fileIcon } from "./fileIcon.ts";
+import { FILE_COLUMNS, fileDate } from "./filesTable.tsx";
+import { keyLabel, type DiscardedItem, type TrashController } from "./useTrash.ts";
+
+//
+// Constants.
+//
+
+const COLUMNS: readonly TableColumn<DiscardedItem>[] = [
+  { ...FILE_COLUMNS[0], icon: fileIcon, isSortable: false, flex: 2 },
+  {
+    id: "folder", title: t`Original Folder`, cut: "middle",
+    value: item => item.folder === undefined ? t.string`Unknown`
+      : item.folder ? item.folder.split("/").map(keyLabel).join("/") : t.string`Home`,
+  },
+  {
+    id: "date", title: t`Date Trashed`, width: 140,
+    value: item => item.trashedAt === undefined ? t.string`Unknown` : fileDate(item.trashedAt),
+  },
+  {
+    id: "size", title: t`Size`, width: 79, isNumeric: true,
+    value: item => item.size === undefined ? t.string`—` : formatSize(item.size),
+  },
+];
+const rowKey = (item: DiscardedItem) => item.id;
+
+//
+// Props.
+//
+
+interface TrashTableProps {
+  readonly rows: readonly DiscardedItem[];
+  readonly selected: DiscardedItem | undefined;
+  readonly status: TrashController["status"];
+  readonly isSearching: boolean;
+  readonly isBusy: boolean;
+  readonly testID: string;
+  readonly onSelect: (keys: string[]) => void;
+  readonly onPutBack: (item: DiscardedItem) => void;
+  readonly onRetry: () => void;
+}
+
+//
+// Style.
+//
+
+const Note = tiwi.text`
+  px-3
+  py-2
+  text-sm
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+export const TrashTable: FC<TrashTableProps> = props => {
+  const { rows, selected, status, isSearching, isBusy, testID, onSelect, onPutBack, onRetry } = props;
+  const target = (keys: readonly string[]) => keys.length === 1 ? rows.find(item => item.id === keys[0]) : undefined;
+
+  return (
+    <ContextMenu
+      label={t`Trash Actions`}
+      entries={keys => {
+        const item = target(keys);
+        return item ? [{ value: "putBack", label: t`Put Back`, isDisabled: isBusy || item.folder === undefined }] : [];
+      }}
+      shouldFill
+      testID={`${testID}-context`}
+      onAction={(_, keys) => {
+        const item = target(keys);
+        if (item?.folder !== undefined) {
+          onPutBack(item);
+        }
+      }}
+    >
+      <Table
+        label={t`Trash`}
+        rows={rows}
+        rowKey={rowKey}
+        columns={COLUMNS}
+        selectionMode="single"
+        selected={selected ? [selected.id] : []}
+        emptyContent={
+          <EmptyState
+            title={status === "unavailable" ? t`Trash Unavailable`
+              : status === "failed" ? t`Can’t Open Trash`
+              : isSearching ? t`No Matching Items` : t`Trash Is Empty`}
+            description={status === "unavailable"
+              ? t`Files can’t access Trash for this account. Try signing out and back in.` : undefined}
+            icon={status === "unavailable" || status === "failed" ? folderX : isSearching ? searchX : trash}
+            isLoading={status === "loading"}
+            testID={`${testID}-empty`}
+          >
+            {status === "failed" ? (
+              <Button variant="primary" testID={`${testID}-retry`} onPress={onRetry}><Tr>Retry</Tr></Button>
+            ) : undefined}
+          </EmptyState>
+        }
+        shouldBounce
+        shouldAutoFocus
+        reveal={selected?.id}
+        testID={testID}
+        onSelectionChange={onSelect}
+      />
+      {selected && selected.folder === undefined && (
+        <Note role="status">
+          <Tr>Files can’t put this item back because its original folder is unknown.</Tr>
+        </Note>
+      )}
+      {selected?.isPartial && (
+        <Note role="status">
+          <Tr>Some of its contents may be missing. Deleting it was interrupted.</Tr>
+        </Note>
+      )}
+    </ContextMenu>
+  );
+};
