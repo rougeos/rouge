@@ -45,7 +45,7 @@ const Cell = tiwi(Pressable)`
       under: "flex-col w-5 h-7.5 pt-px",
       beside: "flex-row h-7.5 min-w-5 px-1 gap-1",
     },
-    marked: "bg-accent text-on-accent",
+    marked: "bg-accent text-accent-ink",
   }}
 `;
 
@@ -61,7 +61,7 @@ const Digit = tiwi.text`
   text-secondary-material
 
   ${{
-    marked: "text-on-accent",
+    marked: "text-accent-ink",
     contrasted: "text-primary",
   }}
 `;
