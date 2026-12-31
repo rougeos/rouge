@@ -1,7 +1,7 @@
 // The disk is the common scale. Only the account can say how much of it
 // is free to use now and how much more this account could grow.
 import type { FC } from "react";
-import { Column, Row } from "@rouge-kit/components";
+import { Column, Row, Section } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { StorageChart } from "./storageChart.tsx";
@@ -24,9 +24,6 @@ interface StorageCapacityProps {
 const Layout = tiwi(Column)`
   w-full
   gap-2
-  rounded-lg
-  corner-continuous
-  bg-fill-1
   p-3
 `;
 
@@ -64,15 +61,18 @@ export const StorageCapacity: FC<StorageCapacityProps> = props => {
   const extra = shared === undefined ? undefined : storageSize(shared);
 
   return (
-    <Layout role="group" aria-label={t`Disk storage`} testID={testID}>
-      <Line role="none">
-        <Headline><Tr>{inside} free in your account</Tr></Headline>
-        <Note><Tr>Disk capacity · {disk}</Tr></Note>
-      </Line>
-      <StorageChart report={report} />
-      <Note>{extra === undefined
-        ? <Tr>You use {occupied} of {accountSize}. Some disk space hasn’t been identified yet.</Tr>
-        : <Tr>You use {occupied} of {accountSize}. Your account can grow by up to {extra} from shared space.</Tr>}</Note>
-    </Layout>
+    <Section testID={testID}>
+      <Layout role="group" aria-label={t`Disk storage`}>
+        <Line role="none">
+          <Headline><Tr>{inside} free in your account</Tr></Headline>
+          <Note><Tr>Disk capacity · {disk}</Tr></Note>
+        </Line>
+        <StorageChart report={report} />
+        <Note>{extra === undefined
+          ? <Tr>You use {occupied} of {accountSize}. Some disk space couldn’t be identified.</Tr>
+          : shared === 0 ? <Tr>You use {occupied} of {accountSize}.</Tr>
+          : <Tr>You use {occupied} of {accountSize}. Your account can grow by up to {extra} from shared space.</Tr>}</Note>
+      </Layout>
+    </Section>
   );
 };

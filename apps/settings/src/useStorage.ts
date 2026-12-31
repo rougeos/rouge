@@ -29,10 +29,11 @@ export interface StorageReport {
   readonly programBytes: number | undefined;
   readonly fileBytes: number;
   // Independent, disjoint folder readings. Never add individual file allocations.
-  readonly folders: readonly { readonly name: string; readonly bytes: number }[];
+  readonly folders: readonly { readonly id: string; readonly name: string; readonly bytes: number }[];
   readonly files: readonly {
     readonly id: string;
     readonly name: string;
+    readonly folderId: string;
     readonly folder: string;
     readonly bytes: number;
     readonly logicalSize: number;
@@ -40,18 +41,20 @@ export interface StorageReport {
   readonly sharedRuntimes: number | undefined;
   readonly system: number | undefined;
   readonly reserve: number | undefined;
-  // The service may supply a combined figure only. No account has a path or contents.
+  // Absent only when this is the only account. Other accounts may have
+  // a combined total, an unknown total, or individual sizes without paths.
   readonly others: {
-    readonly total: number;
+    readonly total: number | undefined;
     readonly accounts: readonly { readonly id: string; readonly label: string; readonly bytes: number }[] | undefined;
   } | undefined;
 }
 
 export interface StorageController {
   readonly report: StorageReport | undefined;
+  readonly isMeasuring: boolean;
 }
 
 export const useStorage = controller(function useStorage(): StorageController {
   // Until the read-only service exists, only the canvas has a report.
-  return { report: undefined };
+  return { report: undefined, isMeasuring: false };
 });

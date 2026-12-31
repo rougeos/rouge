@@ -1,6 +1,6 @@
 // The Storage pane at the width of T372's page, without a second Settings window.
 // All measurements and names are invented. Nothing reads a disk or launches Files.
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, IconButton, Row } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
@@ -35,21 +35,21 @@ const REPORT: StorageReport = {
   ],
   fileBytes: 170 * GB,
   folders: [
-    { name: "Projects", bytes: 62 * GB },
-    { name: "Movies", bytes: 45 * GB },
-    { name: "Downloads", bytes: 33 * GB },
-    { name: "Documents", bytes: 30 * GB },
+    { id: "projects", name: "Projects", bytes: 62 * GB },
+    { id: "movies", name: "Movies", bytes: 45 * GB },
+    { id: "downloads", name: "Downloads", bytes: 33 * GB },
+    { id: "documents", name: "Documents", bytes: 30 * GB },
   ],
   files: [
-    { id: "studio", name: "Studio renders.zip", folder: "Projects/Studio", bytes: 34 * GB, logicalSize: 34 * GB },
-    { id: "coast", name: "Coastal walk.mov", folder: "Movies", bytes: 31 * GB, logicalSize: 31 * GB },
-    { id: "disk", name: "Test machine.img", folder: "Projects/Virtual machines", bytes: 28 * GB, logicalSize: 120 * GB },
-    { id: "footage", name: "Footage.zip", folder: "Downloads", bytes: 24 * GB, logicalSize: 24 * GB },
-    { id: "session", name: "Sessions.zip", folder: "Documents/Audio", bytes: 20 * GB, logicalSize: 20 * GB },
-    { id: "edits", name: "Coastal walk.mov", folder: "Movies/Exports", bytes: 14 * GB, logicalSize: 14 * GB },
-    { id: "garden", name: "Garden renders.zip", folder: "Downloads", bytes: 9 * GB, logicalSize: 9 * GB },
-    { id: "audio", name: "Field recordings.zip", folder: "Documents/Audio", bytes: 7 * GB, logicalSize: 7 * GB },
-    { id: "scan", name: "Book scans.zip", folder: "Documents/Archive", bytes: 3 * GB, logicalSize: 3 * GB },
+    { id: "studio", name: "Studio renders.zip", folderId: "projects", folder: "Projects/Studio", bytes: 34 * GB, logicalSize: 34 * GB },
+    { id: "coast", name: "Coastal walk.mov", folderId: "movies", folder: "Movies", bytes: 31 * GB, logicalSize: 31 * GB },
+    { id: "disk", name: "Test machine.img", folderId: "projects", folder: "Projects/Virtual machines", bytes: 28 * GB, logicalSize: 120 * GB },
+    { id: "footage", name: "Footage.zip", folderId: "downloads", folder: "Downloads", bytes: 24 * GB, logicalSize: 24 * GB },
+    { id: "session", name: "Sessions.zip", folderId: "documents", folder: "Documents/Audio", bytes: 20 * GB, logicalSize: 20 * GB },
+    { id: "edits", name: "Coastal walk.mov", folderId: "movies", folder: "Movies/Exports", bytes: 14 * GB, logicalSize: 14 * GB },
+    { id: "garden", name: "Garden renders.zip", folderId: "downloads", folder: "Downloads", bytes: 9 * GB, logicalSize: 9 * GB },
+    { id: "audio", name: "Field recordings.zip", folderId: "documents", folder: "Documents/Audio", bytes: 7 * GB, logicalSize: 7 * GB },
+    { id: "scan", name: "Book scans.zip", folderId: "documents", folder: "Documents/Archive", bytes: 3 * GB, logicalSize: 3 * GB },
   ],
   sharedRuntimes: 12 * GB,
   system: 24 * GB,
@@ -68,6 +68,13 @@ const INDIVIDUAL: StorageReport = {
   },
 };
 
+const SINGLE: StorageReport = {
+  ...REPORT,
+  account: { ...REPORT.account, capacity: 458 * GB, free: 224 * GB, shared: 0 },
+  sharedPool: 0,
+  others: undefined,
+};
+
 const PARTIAL: StorageReport = {
   ...REPORT,
   account: {
@@ -79,7 +86,8 @@ const PARTIAL: StorageReport = {
     { id: "music", name: "Music Player", isInstalled: true, bytes: 16 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
     { id: "calls", name: "Video Calls", isInstalled: true, bytes: undefined, program: 2 * GB, data: 5 * GB, cache: undefined, temporary: 0 },
   ],
-  sharedRuntimes: undefined, system: undefined, reserve: undefined, others: undefined,
+  sharedRuntimes: undefined, system: undefined, reserve: undefined,
+  others: { total: undefined, accounts: undefined },
 };
 
 //
@@ -138,9 +146,12 @@ const StoragePreview: FC<StoragePreviewProps> = props => {
   const { report } = useStorage();
   const [path, setPath] = useState<StoragePage[]>(defaultPage.kind === "overview"
     ? [defaultPage] : [{ kind: "overview" }, defaultPage]);
+  const scroll = useRef(0);
+  const [overviewOffset, setOverviewOffset] = useState(0);
   const page = path.at(-1)!;
   const title = page.kind === "app" ? report?.apps.find(app => app.id === page.id)?.name ?? t`App`
-    : page.kind === "apps" ? t`Apps` : page.kind === "files" ? t`Files` : t`Storage`;
+    : page.kind === "files" ? report?.folders.find(folder => folder.id === page.folderId)?.name ?? t`Your Files`
+    : page.kind === "apps" ? t`Apps` : t`Storage`;
 
   return (
     <Pane role="none">
@@ -151,9 +162,16 @@ const StoragePreview: FC<StoragePreviewProps> = props => {
         )}
         <Title role="heading">{title}</Title>
       </Header>
-      <Scroll key={page.kind} role="none">
+      <Scroll key={page.kind} role="none"
+        initialScroll={page.kind === "overview" ? { offset: overviewOffset } : "start"}
+        onScroll={page.kind === "overview" ? point => { scroll.current = point.y; } : undefined}>
         <Page role="none">
-          <StorageBreakdown page={page} testID="storage" onOpen={next => setPath([...path, next])} />
+          <StorageBreakdown page={page} testID="storage" onOpen={next => {
+            if (page.kind === "overview") {
+              setOverviewOffset(scroll.current);
+            }
+            setPath([...path, next]);
+          }} />
         </Page>
       </Scroll>
     </Pane>
@@ -164,9 +182,12 @@ const StoragePreview: FC<StoragePreviewProps> = props => {
 // Entries.
 //
 
-const sample = (name: string, page: StoragePage, report: StorageReport | undefined, height: number, width = 620) =>
+const sample = (name: string, page: StoragePage, report: StorageReport | "measuring" | undefined, height: number, width = 620) =>
   entry(name, () => (
-    <Fakes fakes={[fake(useStorage, () => ({ report }))]}>
+    <Fakes fakes={[fake(useStorage, () => ({
+      report: report === "measuring" ? undefined : report,
+      isMeasuring: report === "measuring",
+    }))]}>
       <StoragePreview defaultPage={page} />
     </Fakes>
   ), { group: "Apps/Settings", size: [width, height], padding: 0 });
@@ -174,9 +195,12 @@ const sample = (name: string, page: StoragePage, report: StorageReport | undefin
 export const Storage = sample("Storage", { kind: "overview" }, REPORT, 785);
 export const Compact = sample("Storage in a small window", { kind: "overview" }, REPORT, 660, 470);
 export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 825);
+export const Single = sample("Storage for one person", { kind: "overview" }, SINGLE, 785);
+export const Measuring = sample("Storage while measuring", { kind: "overview" }, "measuring", 260);
 export const Apps = sample("Storage by app", { kind: "apps" }, REPORT, 440);
 export const App = sample("Storage in an app", { kind: "app", id: "photos" }, REPORT, 360);
 export const Kept = sample("Storage after removing an app", { kind: "app", id: "maps" }, REPORT, 360);
 export const Files = sample("Storage by file", { kind: "files" }, REPORT, 540);
+export const Projects = sample("Storage in Projects", { kind: "files", folderId: "projects" }, REPORT, 290);
 export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 760);
 export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);

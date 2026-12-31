@@ -1,16 +1,11 @@
 // Each segment and its label represent the same part of the disk, in order.
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { Column, Row } from "@rouge-kit/components";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { storageCategories, type CategoryTone } from "./storageCategories.ts";
 import { storageAppBytes, storageSize } from "./storageSize.ts";
 import type { StorageReport } from "./useStorage.ts";
-
-//
-// Constants.
-//
-
-const FOLDER_TONES = ["blue", "green", "gold", "orange"] as const;
 
 //
 // Types.
@@ -19,7 +14,8 @@ const FOLDER_TONES = ["blue", "green", "gold", "orange"] as const;
 interface Part {
   readonly label: Text;
   readonly bytes: number;
-  readonly tone: typeof FOLDER_TONES[number] | "apps" | "people" | "system" | "pool" | "free" | "unknown";
+  readonly id: string;
+  readonly tone: CategoryTone | "apps" | "people" | "system" | "pool" | "free" | "unknown";
 }
 
 //
@@ -66,6 +62,12 @@ const Segment = tiwi.view`
       free: "bg-fill-3",
       unknown: "bg-line-3",
     },
+    highlighted: `
+      ring-2
+      ring-inset
+      ring-line-3
+    `,
+    muted: "opacity-40",
     dot: `
       size-2
       rounded-full
@@ -84,6 +86,13 @@ const KeyItem = tiwi(Row)`
   min-w-[156px]
   grow
   py-0.5
+  px-1
+  rounded-md
+  corner-continuous
+
+  ${{
+    highlighted: "bg-fill-3",
+  }}
 `;
 
 const Caption = tiwi.text`
@@ -91,6 +100,11 @@ const Caption = tiwi.text`
   leading-[16px]
   text-secondary
   whitespace-normal
+  min-w-0
+
+  ${{
+    highlighted: "text-primary",
+  }}
 `;
 
 //
@@ -99,51 +113,55 @@ const Caption = tiwi.text`
 
 export const StorageChart: FC<StorageChartProps> = props => {
   const { report } = props;
-  const { diskCapacity: total, account, folders, others, system, reserve, sharedPool } = report;
+  const { diskCapacity: total, account, others, system, reserve, sharedPool } = report;
+  const [highlight, setHighlight] = useState<string>();
   const apps = storageAppBytes(report);
   const parts: Part[] = [];
-  if (apps !== undefined) {
-    parts.push({ label: t`Apps`, bytes: apps, tone: "apps" });
+  if (system !== undefined && reserve !== undefined) {
+    parts.push({ id: "system", label: t`System`, bytes: system + reserve, tone: "system" });
   }
-  if (folders.length > FOLDER_TONES.length || folders.reduce((sum, folder) => sum + folder.bytes, 0) !== report.fileBytes) {
-    parts.push({ label: t`Files`, bytes: report.fileBytes, tone: "blue" });
+  if (others?.total !== undefined) {
+    parts.push({ id: "people", label: t`Other People`, bytes: others.total, tone: "people" });
+  }
+  const categories = storageCategories(report);
+  if (categories.length === 0) {
+    parts.push({ id: "files", label: t`Your Files`, bytes: report.fileBytes, tone: "blue" });
   } else {
-    folders.forEach(({ name, bytes }, index) => {
-      parts.push({ label: name, bytes, tone: FOLDER_TONES[index]! });
+    categories.forEach(({ id, name, bytes, tone }) => {
+      parts.push({ id: `folder-${id}`, label: name, bytes, tone });
     });
   }
-  if (others) {
-    parts.push({ label: t`Other People`, bytes: others.total, tone: "people" });
+  if (apps !== undefined) {
+    parts.push({ id: "apps", label: t`Apps`, bytes: apps, tone: "apps" });
   }
-  if (system !== undefined && reserve !== undefined) {
-    parts.push({ label: t`System`, bytes: system + reserve, tone: "system" });
-  }
-  if (sharedPool !== undefined) {
-    parts.push({ label: t`Shared Space`, bytes: sharedPool, tone: "pool" });
+  if (sharedPool !== undefined && sharedPool > 0) {
+    parts.push({ id: "pool", label: t`Shared Space`, bytes: sharedPool, tone: "pool" });
   }
   // Only the unclassified remainder is inferred. Free is a direct reading.
   const unknown = total - account.free - parts.reduce((sum, part) => sum + part.bytes, 0);
   if (unknown > 0) {
-    parts.push({ label: t`Unclassified`, bytes: unknown, tone: "unknown" });
+    parts.push({ id: "unknown", label: t`Unclassified`, bytes: unknown, tone: "unknown" });
   }
-  parts.push({ label: t`Free for You`, bytes: account.free, tone: "free" });
+  parts.push({ id: "free", label: t`Free for You`, bytes: account.free, tone: "free" });
 
   return (
     <Chart role="none">
       {total > 0 && unknown >= 0 && (
         <Bar role="none">
           {parts.map(part => (
-            <Segment key={part.tone} role="none" $tone={part.tone} style={{ w: `${100 * part.bytes / total}%` }} />
+            <Segment key={part.id} role="none" $tone={part.tone} $highlighted={highlight === part.id}
+              $muted={highlight !== undefined && highlight !== part.id} style={{ w: `${100 * part.bytes / total}%` }}
+              onHoverChange={isOver => setHighlight(previous => isOver ? part.id : previous === part.id ? undefined : previous)} />
           ))}
         </Bar>
       )}
       <Key role="none">
-        {parts.map(({ label, bytes, tone }) => {
+        {parts.map(({ id, label, bytes, tone }) => {
           const size = storageSize(bytes);
           return (
-            <KeyItem key={tone} role="none">
+            <KeyItem key={id} role="none" $highlighted={highlight === id}>
               <Segment role="none" $tone={tone} $dot />
-              <Caption><Tr>{label} · {size}</Tr></Caption>
+              <Caption $highlighted={highlight === id}><Tr>{label} · {size}</Tr></Caption>
             </KeyItem>
           );
         })}
