@@ -708,6 +708,8 @@ const result = await keepInDock(path, !isKept);
   something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
   say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
   of its own.
+- A folder's menu in the dock has Remove from Dock, which lets it go as `keepInDock(path, false)` does;
+  `dockFolders` tells that too.
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
