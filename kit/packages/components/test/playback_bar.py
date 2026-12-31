@@ -13,6 +13,9 @@ taken away, ends a hold; a length not known leaves the line empty and takes no p
 The keyboard: Tab reaches the bar, with a ring, and never the menu's; arrows go 5 s, Page keys 50,
 Home and End to the ends.
 
+In too little room (260, 210, 180 and 140 pt with hours): the first frame is as the settled one,
+a time that is left out is not told, and the place that takes a press and its ring are whole.
+
 Assistive technology: a slider with its name, its value and bounds and the time in words, a set
 value asks for the place; where it takes no press there is no slider and the group still says the
 time.
@@ -30,7 +33,7 @@ from caret import read_png  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key  # noqa: E402
 from kitapp import App, find, pointer, window_rect  # noqa: E402
-from reading import focused, node, out  # noqa: E402
+from reading import focused, node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "playbackBar.mjs")
 OUT = os.path.join(KIT, "tests", "results", "playback-bar")
@@ -356,6 +359,71 @@ def glide_checks():
         a.stop()
 
 
+# The narrow bars (test/app/playbackBar.tsx, `Narrow`): how much of each is the line, by what its
+# words leave: hours are 51 pt, the gap 8, and the place that takes a press 8 wider than the line.
+NARROW = {260: 260 - 2 * (51 + 8) + 8, 210: 210 - 59 + 8, 180: 180 - 59 + 8, 140: 140 + 8}
+
+
+def narrow_checks():
+    watched = ",".join([f"n{w}-line" for w in NARROW] + ["paused-played"])
+    a = App(bundle=BUNDLE, size="480x400", n=0, env={"NARROW": "1", "KIT_WATCH_DRAWN": watched})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        a.inspect.call("lists", record=True)
+        click(a, "show")
+        a.inspect.idle(5)
+        time.sleep(1.0)
+        drawn = [f["nodes"] for f in a.inspect.call("lists", record=False).get("drawn") or []]
+        seen = {w: [f[f"n{w}-line"]["rect"][2] for f in drawn if f"n{w}-line" in f] for w in NARROW}
+        check("playback-bar.narrow.first-frame", all(v and set(v) == {v[-1]} for v in seen.values()),
+              {"the press area's width, frame by frame": seen})
+        check("playback-bar.narrow.rest", all(v and abs(v[-1] - NARROW[w]) <= 0.5 for w, v in seen.items()),
+              {"widths": {w: v[-1:] for w, v in seen.items()}, "wanted": NARROW})
+        fill = [f["paused-played"]["rect"] for f in drawn if "paused-played" in f]
+        print(f"MEASURE playback-bar.paused-fill: first frame {fill[:1]}, settled {fill[-1:]}", flush=True)
+
+        # A time that is left out is not told, and the room the bar takes is one line of words.
+        said = {w: [n.get("label") for n in walk(node(a, f"n{w}")) if n.get("role") == "text"] for w in NARROW}
+        want = {260: ["1:05:32", "2:01:00"], 210: ["1:05:32"], 180: ["1:05:32"], 140: []}
+        check("playback-bar.narrow.said", said == want, {"said": said, "wanted": want})
+        heights = {w: node(a, f"n{w}")["bounds"][3] for w in NARROW}
+        check("playback-bar.narrow.height", set(heights.values()) == {16}, heights)
+
+        # The line alone reaches both edges of what clips: the press is taken past its ends and
+        # over and under it, and the ring around that is whole.
+        b = Bar(a, "n140")
+        for name, share, dy, to in (("past-start", -0.015, 0, 0), ("past-end", 1.015, 0, 7260), ("above", 0.5, -10, 3630), ("below", 0.5, 10, 3630)):
+            b.press_at(share, dy)
+            check(f"playback-bar.narrow.{name}", out(a, "asked") == f"140:{to}", out(a, "asked"))
+        b210 = Bar(a, "n210")
+        b210.press_at(1.015)
+        check("playback-bar.narrow.past-end-beside-a-time", out(a, "asked") == "210:7260", out(a, "asked"))
+        for w in (140, 210):
+            seen = sides(a, f"n{w}-line", f"narrow-{w}.png", f"n{w}-line")
+            check(f"playback-bar.narrow.ring-{w}", all(seen.values()), {"ring pixels by side": seen})
+    finally:
+        a.stop()
+
+
+def sides(a, id, name, reach):
+    """Tabs to `reach`, then counts the ring's colored pixels just outside each side of `id`."""
+    for _ in range(12):
+        key("Tab")
+        if focused(a) == [reach]:
+            break
+    a.inspect.idle(5)
+    path = os.path.join(OUT, name)
+    a.inspect.call("snapshot", path=path)
+    rows = read_png(path)[2]
+    x, y, w, h = (int(round(v)) for v in node(a, id)["bounds"])
+    colored = lambda xs, ys: sum(max(rows[j][i][:3]) - min(rows[j][i][:3]) > 40 for j in ys for i in xs)
+    across, down = range(x + 8, x + w - 8), range(y + 6, y + h - 6)
+    return {"left": colored(range(x - 3, x), down), "right": colored(range(x + w, x + w + 3), down),
+            "top": colored(across, range(y - 3, y)), "bottom": colored(across, range(y + h, y + h + 3))}
+
+
 def run(checks):
     a = start()
     try:
@@ -371,6 +439,10 @@ def run(checks):
 def main():
     os.makedirs(OUT, exist_ok=True)
     run((pointer_checks, keyboard_checks))
+    try:
+        narrow_checks()
+    except Exception as e:  # noqa: BLE001
+        check("playback-bar.narrow", False, {"error": repr(e)[:800]})
     try:
         glide_checks()
     except Exception as e:  # noqa: BLE001
