@@ -4,7 +4,8 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/computerSetup.tsx:122"
+        "src/computerSetup.tsx:122",
+        "src/personalSetup.tsx:76"
       ],
       "state": "draft",
       "translation": "Bateria {$level}%"
@@ -12,7 +13,8 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/computerSetup.tsx:123"
+        "src/computerSetup.tsx:123",
+        "src/personalSetup.tsx:77"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -20,7 +22,8 @@
     "vPGmGIrd": {
       "source": "Ethernet connected",
       "where": [
-        "src/computerSetup.tsx:126"
+        "src/computerSetup.tsx:126",
+        "src/personalSetup.tsx:80"
       ],
       "state": "draft",
       "translation": "Ethernet conectada"
@@ -28,7 +31,8 @@
     "-ehLO_BK": {
       "source": "Wi-Fi connected",
       "where": [
-        "src/computerSetup.tsx:127"
+        "src/computerSetup.tsx:127",
+        "src/personalSetup.tsx:81"
       ],
       "state": "draft",
       "translation": "Wi-Fi conectado"
@@ -36,7 +40,8 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/computerSetup.tsx:128"
+        "src/computerSetup.tsx:128",
+        "src/personalSetup.tsx:82"
       ],
       "state": "draft",
       "translation": "Wi-Fi desativado"
@@ -44,7 +49,8 @@
     "1chZaLfW": {
       "source": "Wi-Fi disconnected",
       "where": [
-        "src/computerSetup.tsx:129"
+        "src/computerSetup.tsx:129",
+        "src/personalSetup.tsx:83"
       ],
       "state": "draft",
       "translation": "Wi-Fi desconectado"
@@ -52,7 +58,8 @@
     "AnNF5epA": {
       "source": "Accessibility",
       "where": [
-        "src/computerSetup.tsx:133"
+        "src/computerSetup.tsx:133",
+        "src/personalSetup.tsx:87"
       ],
       "state": "draft",
       "translation": "Acessibilidade"
@@ -60,7 +67,8 @@
     "RfMJ8M-K": {
       "source": "Larger Text",
       "where": [
-        "src/computerSetup.tsx:135"
+        "src/computerSetup.tsx:135",
+        "src/personalSetup.tsx:89"
       ],
       "state": "draft",
       "translation": "Texto Maior"
@@ -68,7 +76,8 @@
     "zQK0aomO": {
       "source": "High Contrast",
       "where": [
-        "src/computerSetup.tsx:136"
+        "src/computerSetup.tsx:136",
+        "src/personalSetup.tsx:90"
       ],
       "state": "draft",
       "translation": "Alto Contraste"
@@ -76,7 +85,8 @@
     "BBfzQsaY": {
       "source": "Reduce Motion",
       "where": [
-        "src/computerSetup.tsx:137"
+        "src/computerSetup.tsx:137",
+        "src/personalSetup.tsx:91"
       ],
       "state": "draft",
       "translation": "Reduzir movimento"
@@ -84,7 +94,8 @@
     "5ZFvCjyG": {
       "source": "Keyboard Layout · {$layout}",
       "where": [
-        "src/computerSetup.tsx:152"
+        "src/computerSetup.tsx:152",
+        "src/personalSetup.tsx:104"
       ],
       "state": "draft",
       "translation": "Layout do Teclado · {$layout}"
@@ -173,15 +184,112 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/computerSetup.tsx:209"
+        "src/computerSetup.tsx:209",
+        "src/personalSetup.tsx:131"
       ],
       "state": "draft",
       "translation": "Sistema"
     },
+    "KIgKK0Jr": {
+      "source": "Waiting for your account.",
+      "where": [
+        "src/personalSetup.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "Aguardando os dados da sua conta."
+    },
+    "fF3RejzW": {
+      "source": "Appearance settings are unavailable.",
+      "where": [
+        "src/personalSetup.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "Os ajustes de aparência não estão disponíveis."
+    },
+    "LVq3RB9E": {
+      "source": "Waiting for your appearance settings.",
+      "where": [
+        "src/personalSetup.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Aguardando os ajustes de aparência."
+    },
+    "SkLfnC8P": {
+      "source": "Couldn’t save the wallpaper. Choose a picture again.",
+      "where": [
+        "src/personalSetup.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível salvar a imagem de fundo. Escolha uma imagem novamente."
+    },
+    "d1qt2kwO": {
+      "source": "Couldn’t save the theme. Choose a theme again.",
+      "where": [
+        "src/personalSetup.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível salvar o tema. Escolha um tema novamente."
+    },
+    "0VY5qYFp": {
+      "source": "Couldn’t save the accent color. Choose again.",
+      "where": [
+        "src/personalSetup.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível salvar a cor de destaque. Escolha novamente."
+    },
+    "8j6FJBXP": {
+      "source": "This account can’t finish setup.",
+      "where": [
+        "src/personalSetup.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Esta conta não pode concluir a configuração."
+    },
+    "MVUUae6S": {
+      "source": "Couldn’t finish setup. Check your choices and try again.",
+      "where": [
+        "src/personalSetup.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível concluir a configuração. Confira suas escolhas e tente de novo."
+    },
+    "66WDMbTv": {
+      "source": "Make Rouge yours",
+      "where": [
+        "src/personalSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "Personalize o Rouge"
+    },
+    "bds_rCCx": {
+      "source": "Signed in as {$name}",
+      "where": [
+        "src/personalSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "Sessão iniciada como {$name}"
+    },
+    "7NKMYGum": {
+      "source": "Press Command-Escape to use the desktop until you sign in again.",
+      "where": [
+        "src/personalSetup.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Pressione Comando-Esc para usar a mesa até o próximo início de sessão."
+    },
+    "JndBGWDM": {
+      "source": "Go to Desktop",
+      "where": [
+        "src/personalSetup.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Ir para a Mesa"
+    },
     "t6rNyMyD": {
       "source": "Your first account",
       "where": [
-        "src/setupAccount.tsx:80"
+        "src/setupAccount.tsx:82"
       ],
       "state": "draft",
       "translation": "Sua primeira conta"
@@ -189,7 +297,7 @@
     "rhExqYCN": {
       "source": "You’ll be the administrator of this computer.",
       "where": [
-        "src/setupAccount.tsx:81"
+        "src/setupAccount.tsx:83"
       ],
       "state": "draft",
       "translation": "Você terá privilégios de administrador neste computador."
@@ -197,7 +305,7 @@
     "Rtp8seCu": {
       "source": "Creating Account…",
       "where": [
-        "src/setupAccount.tsx:82"
+        "src/setupAccount.tsx:84"
       ],
       "state": "draft",
       "translation": "Criando conta…"
@@ -205,7 +313,7 @@
     "K_F6pa7O": {
       "source": "Saving…",
       "where": [
-        "src/setupAccount.tsx:82",
+        "src/setupAccount.tsx:84",
         "src/setupLanguage.tsx:88"
       ],
       "state": "draft",
@@ -214,7 +322,7 @@
     "mt5Sc_MA": {
       "source": "The previous recovery key no longer works. Enter your password again.",
       "where": [
-        "src/setupAccount.tsx:85"
+        "src/setupAccount.tsx:87"
       ],
       "state": "draft",
       "translation": "A chave de recuperação anterior não funciona mais. Digite sua senha novamente."
@@ -222,8 +330,8 @@
     "0W0FHKsW": {
       "source": "Full name",
       "where": [
-        "src/setupAccount.tsx:88",
-        "src/setupAccount.tsx:89"
+        "src/setupAccount.tsx:90",
+        "src/setupAccount.tsx:91"
       ],
       "state": "draft",
       "translation": "Nome completo"
@@ -231,7 +339,7 @@
     "n9V-psy_": {
       "source": "Enter your name",
       "where": [
-        "src/setupAccount.tsx:89"
+        "src/setupAccount.tsx:91"
       ],
       "state": "draft",
       "translation": "Digite seu nome"
@@ -239,8 +347,8 @@
     "F9cvwzUZ": {
       "source": "Account name",
       "where": [
-        "src/setupAccount.tsx:92",
-        "src/setupAccount.tsx:93"
+        "src/setupAccount.tsx:94",
+        "src/setupAccount.tsx:95"
       ],
       "state": "draft",
       "translation": "Nome da conta"
@@ -248,7 +356,7 @@
     "khEQ02Zk": {
       "source": "Choose a username",
       "where": [
-        "src/setupAccount.tsx:93"
+        "src/setupAccount.tsx:95"
       ],
       "state": "draft",
       "translation": "Escolha um nome de usuário"
@@ -256,8 +364,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/setupAccount.tsx:96",
-        "src/setupAccount.tsx:97",
+        "src/setupAccount.tsx:98",
+        "src/setupAccount.tsx:99",
         "src/setupNetwork.tsx:153",
         "src/setupNetwork.tsx:153"
       ],
@@ -267,8 +375,8 @@
     "xnWESiS9": {
       "source": "Confirm password",
       "where": [
-        "src/setupAccount.tsx:100",
-        "src/setupAccount.tsx:101"
+        "src/setupAccount.tsx:102",
+        "src/setupAccount.tsx:103"
       ],
       "state": "draft",
       "translation": "Confirmar senha"
@@ -276,8 +384,8 @@
     "UMCrNw9q": {
       "source": "Computer name",
       "where": [
-        "src/setupAccount.tsx:104",
-        "src/setupAccount.tsx:105"
+        "src/setupAccount.tsx:107",
+        "src/setupAccount.tsx:108"
       ],
       "state": "draft",
       "translation": "Nome do computador"
@@ -285,7 +393,7 @@
     "l87fnWEE": {
       "source": "Name this computer",
       "where": [
-        "src/setupAccount.tsx:105"
+        "src/setupAccount.tsx:108"
       ],
       "state": "draft",
       "translation": "Dê um nome ao computador"
@@ -293,7 +401,7 @@
     "QAEbqS2N": {
       "source": "The passwords don’t match.",
       "where": [
-        "src/setupAccount.tsx:110"
+        "src/setupAccount.tsx:113"
       ],
       "state": "draft",
       "translation": "As senhas não coincidem."
@@ -301,7 +409,7 @@
     "8qLY6gS1": {
       "source": "Use letters A–Z, numbers and hyphens for the computer name.",
       "where": [
-        "src/setupAccount.tsx:111"
+        "src/setupAccount.tsx:114"
       ],
       "state": "draft",
       "translation": "Use letras de A a Z, números e hifens no nome do computador."
@@ -309,7 +417,7 @@
     "YAqcyfE1": {
       "source": "Couldn’t confirm the computer name. Check your choices and try again.",
       "where": [
-        "src/setupAccount.tsx:112"
+        "src/setupAccount.tsx:115"
       ],
       "state": "draft",
       "translation": "Não foi possível confirmar o nome do computador. Confira suas escolhas e tente novamente."
@@ -317,7 +425,7 @@
     "5l-EsoFP": {
       "source": "Choose another account name. Start with a lowercase letter and use lowercase letters, numbers, underscores or hyphens.",
       "where": [
-        "src/setupAccount.tsx:115"
+        "src/setupAccount.tsx:118"
       ],
       "state": "draft",
       "translation": "Escolha outro nome de conta. Comece com uma letra minúscula e use apenas letras minúsculas, números, sublinhados ou hifens."
@@ -325,7 +433,7 @@
     "QTMpOca1": {
       "source": "Check your full name and try again.",
       "where": [
-        "src/setupAccount.tsx:116"
+        "src/setupAccount.tsx:119"
       ],
       "state": "draft",
       "translation": "Confira seu nome completo e tente novamente."
@@ -333,7 +441,7 @@
     "q8pGZAr1": {
       "source": "Choose another password.",
       "where": [
-        "src/setupAccount.tsx:117"
+        "src/setupAccount.tsx:120"
       ],
       "state": "draft",
       "translation": "Escolha outra senha."
@@ -341,7 +449,7 @@
     "jwGIrXlv": {
       "source": "There isn’t enough disk space to create the account.",
       "where": [
-        "src/setupAccount.tsx:118"
+        "src/setupAccount.tsx:121"
       ],
       "state": "draft",
       "translation": "Não há espaço em disco suficiente para criar a conta."
@@ -349,7 +457,7 @@
     "FtzrvUef": {
       "source": "There isn’t enough memory to create the account.",
       "where": [
-        "src/setupAccount.tsx:119"
+        "src/setupAccount.tsx:122"
       ],
       "state": "draft",
       "translation": "Não há memória suficiente para criar a conta."
@@ -357,7 +465,7 @@
     "T5k7SlFW": {
       "source": "The computer is busy. Try again in a moment.",
       "where": [
-        "src/setupAccount.tsx:120"
+        "src/setupAccount.tsx:123"
       ],
       "state": "draft",
       "translation": "O computador está ocupado. Tente novamente em instantes."
@@ -365,10 +473,180 @@
     "x7Z0onXb": {
       "source": "Couldn’t create the account. Check your choices and try again.",
       "where": [
-        "src/setupAccount.tsx:121"
+        "src/setupAccount.tsx:124"
       ],
       "state": "draft",
       "translation": "Não foi possível criar a conta. Confira suas escolhas e tente novamente."
+    },
+    "R9Khdg67": {
+      "source": "Auto",
+      "where": [
+        "src/setupAppearance.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "Automático"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/setupAppearance.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Claro"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/setupAppearance.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Escuro"
+    },
+    "oNxgAm31": {
+      "source": "Sunset",
+      "where": [
+        "src/setupAppearance.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "Pôr do Sol"
+    },
+    "9K7x0Lds": {
+      "source": "Glacier",
+      "where": [
+        "src/setupAppearance.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "Geleira"
+    },
+    "zC78EZsW": {
+      "source": "Spectrum",
+      "where": [
+        "src/setupAppearance.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Espectro"
+    },
+    "8v4JhYXY": {
+      "source": "Fog",
+      "where": [
+        "src/setupAppearance.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "Névoa"
+    },
+    "jnd7HNAv": {
+      "source": "Night",
+      "where": [
+        "src/setupAppearance.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "Noite"
+    },
+    "gkbhO7Tr": {
+      "source": "Rose",
+      "where": [
+        "src/setupAppearance.tsx:151"
+      ],
+      "state": "draft",
+      "translation": "Rosa"
+    },
+    "4OE5SfoL": {
+      "source": "Orange",
+      "where": [
+        "src/setupAppearance.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "Laranja"
+    },
+    "FYlHHUNg": {
+      "source": "Gold",
+      "where": [
+        "src/setupAppearance.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Dourado"
+    },
+    "J6OYmTpa": {
+      "source": "Jade",
+      "where": [
+        "src/setupAppearance.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "Jade"
+    },
+    "WFIEi5w3": {
+      "source": "Teal",
+      "where": [
+        "src/setupAppearance.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "Verde-azulado"
+    },
+    "Zn5crmnN": {
+      "source": "Blue",
+      "where": [
+        "src/setupAppearance.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Azul"
+    },
+    "aMqM2jLK": {
+      "source": "Indigo",
+      "where": [
+        "src/setupAppearance.tsx:157"
+      ],
+      "state": "draft",
+      "translation": "Índigo"
+    },
+    "eedtPL9X": {
+      "source": "Violet",
+      "where": [
+        "src/setupAppearance.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "Violeta"
+    },
+    "qS5__Q5K": {
+      "source": "Gray",
+      "where": [
+        "src/setupAppearance.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "Cinza"
+    },
+    "FEr96N5X": {
+      "source": "Theme",
+      "where": [
+        "src/setupAppearance.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "Tema"
+    },
+    "iRbFMEl1": {
+      "source": "Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:183",
+        "src/setupAppearance.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "Imagem de Fundo"
+    },
+    "1uJlG9zW": {
+      "source": "Accent Color",
+      "where": [
+        "src/setupAppearance.tsx:202",
+        "src/setupAppearance.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "Cor de Destaque"
+    },
+    "8qjW2Mf9": {
+      "source": "Match Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "Combinar com o Fundo"
     },
     "L9vIlQa5": {
       "source": "Language and keyboard",
@@ -721,7 +999,7 @@
     "iH8pglOJ": {
       "source": "Back",
       "where": [
-        "src/setupPanel.tsx:136"
+        "src/setupPanel.tsx:153"
       ],
       "state": "draft",
       "translation": "Voltar"
@@ -729,7 +1007,7 @@
     "xGVfLh1f": {
       "source": "Continue",
       "where": [
-        "src/setupPanel.tsx:141"
+        "src/setupPanel.tsx:163"
       ],
       "state": "draft",
       "translation": "Continuar"

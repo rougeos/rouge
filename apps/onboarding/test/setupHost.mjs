@@ -25,6 +25,8 @@ const built = await build({
       export { useSetupZone } from "./useSetupZone.ts";
       export { useSetupAppearance } from "./useSetupAppearance.ts";
       export { usePersonalSetup } from "./usePersonalSetup.ts";
+      export { PersonalSetup } from "./personalSetup.tsx";
+      export { usePersonalStatus } from "./usePersonalStatus.ts";
       export { ComputerSetup } from "./computerSetup.tsx";
       export { computerDraft } from "./computerAnswers.ts";
       export { useComputerSetup } from "./useComputerSetup.ts";
@@ -45,6 +47,13 @@ writeCatalogs(bundle, compileCatalogs({ app, packages: packagesOf(inputs) }));
 export let send;
 export const nodes = new Map();
 export const ids = new Map();
+const parents = new Map();
+export function under(id, root) {
+  for (let node = id; node; node = parents.get(node)) {
+    if (node === root) return true;
+  }
+  return false;
+}
 globalThis.__kitHost = {
   connect(listener) { send = event => listener(JSON.stringify(event)); },
   apply(batch) {
@@ -58,11 +67,17 @@ globalThis.__kitHost = {
         }
       } else if (op === "u") {
         Object.assign(nodes.get(id), type);
+        if (type.follows_size) queueMicrotask(() => send({ t: "size", id, w: 1080, h: 680 }));
+      } else if (op === "a") {
+        parents.set(type, id);
+      } else if (op === "hd") {
+        queueMicrotask(() => send({ t: "handed", ask: id, handed: true }));
       } else if (op === "rd") {
         (nodes.get(id).items ??= []).splice(type, props, ...records);
       } else if (op === "t") {
         nodes.get(id).text = type;
       } else if (op === "d") {
+        parents.delete(type);
         nodes.delete(type);
       } else if (op === "fp") {
         queueMicrotask(() => send({ t: "focusplace", ask: type }));
@@ -76,6 +91,6 @@ globalThis.__kitHost = {
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 export const {
-  ComputerSetup, computer, current, useSystemValue, watch, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
+  PersonalSetup, usePersonalStatus, ComputerSetup, computer, current, useSystemValue, watch, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
   useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, useSetupAppearance, usePersonalSetup, ShellSurface, Window,
 } = await import(pathToFileURL(bundle).href);

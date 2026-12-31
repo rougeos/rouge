@@ -50,26 +50,45 @@ but clears both secure fields. The program never writes either password
 or the recovery key to its draft. Once the key is confirmed, the system
 takes over even if sign-in fails.
 
-The signed-in program still needs its own entry and display surfaces.
+The signed-in entry in `src/personal.tsx` takes the compositor’s
+[Personal setup line](../../kit/docs/shell-surfaces.md#personal-setups-line)
+for a new account. It covers each named display with the gold background
+and fades into the selected wallpaper. Only the main display has the
+panel, keyboard, pointer and level indicator. One account watch and one
+set of choices stay active when the main display changes.
+
 Its appearance controller reads the theme, wallpaper and accent together.
 Opening the page leaves them alone. A selection saves immediately. A
-refused selection needs a new choice before Finish. On first use, Finish
-saves Sunset and Match Wallpaper if those choices are still unanswered.
+refused selection needs a new choice before setup can finish. On first
+use, **Go to Desktop** saves Sunset and Match Wallpaper if those choices
+are still unanswered.
 An explicit gradient or manual color survives a restart. The desktop
 renames each picture it keeps, so setup compares its contents with the
 shipped files to identify the selected tile.
 
-Only after the appearance saves succeed does Finish check the signed-in
-account's current revision and permission and ask to end setup. Only a
-valid account reading can end setup. A missing reply never triggers a retry.
+After the appearance saves succeed, setup checks the signed-in account's
+revision and permission before asking to end setup. Only a valid account reading can start the fade over
+the real desktop. A missing reply never triggers a retry. If a preview
+cannot load, the previous background stays visible. Selecting that picture
+again retries the preview. Command-Escape lets the person use the desktop
+until the next sign-in, with setup still due.
 
 The five pictures in `wallpapers/` come from the
 [approved gradients](../../kit/apps/prototypes/materials/wallpaper-tint.ts)
 at `57992a692b`. Each lossless WebP samples the gradient at pixel centers
 across 3888 × 2448 pixels. The adjacent `.webp.json` file gives the accent
-for Match Wallpaper (T2949). These files still need the signed-in setup
-program and an installation location.
+for Match Wallpaper (T2949).
+
+Run `tools/yarn workspace @rouge-apps/onboarding build` to build both
+`dist/app.mjs` (computer setup) and `dist/personal.mjs` (signed in).
+Keep `dist/app.locales/` and `dist/personal.locales/` with their respective
+bundles, and `package.json` and `wallpapers/` beside `dist/`. The package
+declares `drawsPersonalSetup`. Only the signed-in bundle is for the shell
+piece. Installing that piece and changing the computer's startup program
+are separate steps (T2944).
 
 Run `node --test apps/onboarding/test/*.test.mjs` from the repository root
-to check drafts, restored choices, confirmation, Wi-Fi and city search. Build the bundle
-with `tools/yarn workspace @rouge-apps/onboarding build`.
+to check drafts, restored choices, confirmation, Wi-Fi and city search.
+The signed-in checks use a socket with simulated display events, input,
+image loads, settings and account services. They do not verify the installed
+handoff, real display changes or the timing of the first and last frames.
