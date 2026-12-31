@@ -58,7 +58,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
-import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
+import { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { useEditedRow } from "./useEditedRow.ts";
@@ -835,6 +835,22 @@ const BadgeText = tiwi.text`
   }}
 `;
 
+// The other choice of T1973, drawn only where SelectionLooks.countInAccentInk asks for it.
+const BadgeTextInAccentInk = tiwi(BadgeText)`
+  text-accent-ink
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-on-accent-ink
+        inactive:text-accent-ink
+      `,
+      primary: "",
+    },
+  }}
+`;
+
 //
 // Component.
 //
@@ -895,6 +911,7 @@ export const List: FC<ListProps> = props => {
   const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
+  const CountText = useContext(SelectionLookContext).countInAccentInk ? BadgeTextInAccentInk : BadgeText;
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(ICON_SIZE);
   // The records hold finished text: in another language they are made again.
@@ -1022,7 +1039,7 @@ export const List: FC<ListProps> = props => {
                   </TextLine>
                   <TextLine role="none" $fixed={isSidebarRow}>
                     <SubtitleText $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</SubtitleText>
-                    {when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+                    {when(r.hasBadge, <Badge role="none" $ink={v.ink}><CountText $ink={v.ink}>{r.badge}</CountText></Badge>)}
                   </TextLine>
                   {hasDetails ? (
                     <TextLine role="none" $fixed>
@@ -1036,7 +1053,7 @@ export const List: FC<ListProps> = props => {
                   {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</Subtitle>)}
                 </Texts>
               )}
-              {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+              {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={v.ink}><CountText $ink={v.ink}>{r.badge}</CountText></Badge>)}
               {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
             </Line>
           </Band>

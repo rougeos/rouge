@@ -22,6 +22,9 @@ export interface SelectionLooks {
   sidebar?: SelectionLook;
   /** Previews only: draw every list, table and sidebar inside as if it had the focus. */
   focus?: boolean;
+  /** Previews only (T1973, to be chosen): the number of a list's count in the accent's ink, not
+   *  white. */
+  countInAccentInk?: boolean;
 }
 
 export const SelectionLookContext = createContext<SelectionLooks>({});
