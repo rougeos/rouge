@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T12:31Z
+updated: 2026-12-31T16:29Z
 ---
 
 ## Goal
@@ -55,3 +55,18 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-31T12:31Z The second attempt's arm64 job is red, and not because of the new base. One test of the video decoder failed: tests that run at the same time disturbed each other. The decoder itself does not start other processes and is not touched by this.
   - Shown here: the old tests are red in 134 of 3,000 runs, the repaired ones in none of 3,000.
   - The x86_64 half still builds. When it ends, the arm64 half starts again from what it has saved.
+- 2026-12-31T14:19Z The second attempt failed on both processors, in one test of the video decoder: its tests ran side by side and held copies of each other's locks. The fault is in the test, not in the service.
+  - The repair and everything of main are in a new full run, 52980471058, started 14:19Z. It goes on from what was already built. The Mac variant on the new base is green.
+- 2026-12-31T14:20Z The repaired test was compared with the old one under load: the old one failed 37 times in 1,500 runs, the repaired one never.
+- 2026-12-31T15:33Z Both processors have built, and 37 of the run's test jobs have passed so far. One failed: the start-up test S1, in its list of what listens on the network.
+  - The fault is in the test. The new base brings a newer `ss`, which can no longer list UDP sockets with our kernel, and the test counts an unread list as a failure.
+  - Repaired in the test alone (d51919e637). On the test PC, whose older `ss` still can, both ways give the same 18 sockets and the same verdict.
+  - S1 now runs alone on the image already built: run 52991327664.
+- 2026-12-31T15:55Z The full run is complete. Four test groups failed, each by a fault of its own test; everything else passed.
+  - S1, I9 (the installer's stick) and G41 (devices of the home network) read the list of sockets with `ss`, which on the new base no longer lists UDP and local ones. They now read it from the kernel's own files. S1 has passed on the built image. On the test PC the new list for I9 equals the old tool's, 129 of 129.
+  - G13 asks UPower about a keyboard light. Since 1.91.6 UPower shows one only where there is one, and the test's machine has none. That nobody can set the light through UPower still passed.
+  - An earlier search for other users of `ss` missed two of them.
+  - Four groups need a second full run by our own rule: 52994557374, at c791e65254. The repaired tests also run alone: 52994565461 and 52994569561.
+- 2026-12-31T15:58Z The run for G13 and G41 alone stopped before testing: G13 has no name of its own there, it is part of G7. Started again as G7 and G41: 52995112262.
+- 2026-12-31T16:19Z The repaired I9 and G41 pass on the built image (runs 52994569561 and 52995112262). G13 is still running.
+- 2026-12-31T16:29Z All four repaired tests pass on the built image: G13, with the whole of its group, was the last (run 52995112262). The second full run goes on.
