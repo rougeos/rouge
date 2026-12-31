@@ -78,7 +78,7 @@ def step(hc, renderer, target, work):
         return p
 
     def opens(who, key):
-        apps[who](f"s open {key} 300 200 3355aa in=one server name={key}" + (f" app={who}" if who else ""))
+        apps[who](f"s open {key} 300 200 3355aa " + (f"in=one server name={key} app={who}" if who else "server"))
         assert hc.wait_for(lambda: key in titled(), 5), f"{key} is not there: {titled()}"
 
     def is_to_start(who):
