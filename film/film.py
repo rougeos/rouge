@@ -114,8 +114,8 @@ class Desk:
             write(os.path.join(user, name), "sample\n" * (len(name) * 40))
         write(os.path.join(home, "config", "user-dirs.dirs"), 'XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
         os.makedirs(os.path.join(home, "config", "desktop", "wallpapers"))
-        shutil.copy(os.path.join(ROOT, "apps/onboarding/wallpapers/Sunset.webp"), os.path.join(home, "config", "desktop", "wallpapers", "sunset"))
-        write(os.path.join(home, "config", "desktop", "wallpaper.json"), '{"picture":"sunset"}')
+        shutil.copy(os.path.join(ROOT, "apps/onboarding/wallpapers/Sunset.webp"), os.path.join(home, "config", "desktop", "wallpapers", "5eed5eed5eed5eed"))
+        write(os.path.join(home, "config", "desktop", "wallpaper.json"), '{"picture":"5eed5eed5eed5eed"}')
         helper = at("picture-helper")
         write(helper, PICTURE_HELPER.replace("PYTHON", os.path.realpath(sys.executable)))
         os.chmod(helper, 0o700)
@@ -264,16 +264,16 @@ class Take:
     def frame(self, event=None, after=None, what=None):
         d = self.d
         d.ask("film_clock", us=self.start + self.n * DT)
-        before = d.ask("frames")["frames"]
+        before = d.ask("frames")["frames"]["drawn"]
         if event:
             event()
         if after:
             assert wait_for(after, 10, 0.005), (self.name, self.n, "what the event does did not come", d.report())
         d.ask("film_clock", us=self.start + self.n * DT)
-        wait_for(lambda: (lambda f: f["frames"] > before and not f["due"])(d.ask("frames")), 0.6, 0.004)
+        wait_for(lambda: (lambda f: f["frames"]["drawn"] > before and not f["due"])(d.ask("frames")), 0.6, 0.004)
         report = d.report()
         if report["sliding"]:
-            wait_for(lambda: d.ask("frames")["frames"] > before + 1, 1.0, 0.004)
+            wait_for(lambda: d.ask("frames")["frames"]["drawn"] > before + 1, 1.0, 0.004)
         png = d.ask("picture")["png"]
         path = os.path.join(self.folder, f"{self.n:04d}.jpg")
         if png == self.last:
@@ -427,6 +427,11 @@ def main():
         assert wait_for(lambda: find(d.shell.tree(), "dock") is not None and d.ask("scale")["outputs"][0]["usable"][3] < H - 60, 90, 0.2), d.text()
         for window in DESK:
             d.open(*window)
+            if window[0] == "com.rougeos.Settings":
+                # Settings opens on Battery, which this runner cannot read: General.
+                w = d.window(window[0])
+                d.ask("test_click", x=w["x"] + 67, y=w["y"] + 96)
+                time.sleep(1.5)
         d.pointer_away()
         time.sleep(4)
         Image.open(io.BytesIO(d.ask("picture")["png"])).convert("RGB").save(os.path.join(OUT, "desk.jpg"), quality=92)
