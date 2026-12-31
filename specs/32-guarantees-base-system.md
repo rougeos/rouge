@@ -230,6 +230,45 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 - **Chosen:** zram 100% of memory (at most 16 GiB), zstd, priority 100, zswap off, swappiness 100, page-cluster 0; oomd on `app.slice` at 30%/10 s plus its swap rule (90%), as the protection until the memory guard exists and the backstop behind it later (2.2, C9). Sources: the kernel's `admin-guide/sysctl/vm` (read 2026-12-18: "values beyond 100 can be considered" for zram; "zero disables swap readahead"); zram-generator's example file (read 2026-12-18: default size min(ram / 2, 4096 MiB)); `oomd.conf(5)` and `systemd.resource-control(5)`, systemd 263 pages (read 2026-12-18); CachyOS's settings (section 1.5 of [24](24-performance.md)).
 - **What a VM cannot tell:** the compression of real apps' memory (browsers, games, media) and so how much a given size holds; compression speed on the real processors (HVF on Apple Silicon is fast; an x86 laptop under load is not the same); how memory pressure feels with a compositor drawing frames (the stand-in only reads memory); effects of memory bandwidth, NUMA, huge pages and GPU drivers' memory (Nvidia's driver pins memory oomd cannot see); machines larger than 4 GiB, where the 16 GiB cap and the 30% limit were not exercised; and power: compressing costs processor time on battery (D119). The lab desktop is the next check.
 
+### 2.2.3 Proposed, not decided: the trigger where swap is on the disk (T2841)
+
+D571 puts swap in encrypted files on the main partition, made as they are needed. No image has them yet. This section is a proposal for the guard's trigger on such a computer; it is tried in the service only where the guard watches (`os/memory-guard/src/disk.rs`), and nothing is paused by it. A computer without swap files keeps the rule of 2.2.
+
+**Only the trigger changes.** What follows it stays as decided (D173, D197): all apps are paused and the person chooses; nothing is ended without an answer. In the dialog's list the app that grew most in the last 10 s would stand first, with how much it grew. That needs a new field, `grew` (bytes over the last 10 s), in each unit the guard's socket lists: proposed, not built.
+
+**Room alone.** Room = available memory + the anonymous memory swap can still take before `systemd-oomd`'s line (free swap above what its `SwapUsedLimit=` leaves unused, plus what the swap service can still add) − what the zswap pool may still grow. Short when room < max(1 GiB, 8 s × the rate at which free swap is falling, taken over the last 10 s). Over when it is 1 GiB above that for 5 s. While it only watches, its log line names the room, the rate and the floor, so that days of use tell how often it would have paused.
+
+**`systemd-oomd` stays as it is.** It ends a program when the swap in use reaches its limit: 97 % on images that pause, 90 % as shipped on images without pausing and on small computers. The guard reads the limit the image has. The room is counted to that line rather than to a full swap, and the limit is not moved while the question is up: it is the last resort underneath, moving it would take that away at the moment memory is shortest, and a guard that died would leave it moved. What is pushed out after a pause must stop above the line (to be built with the pausing).
+
+**From the swap service, one figure:** what it can still add, in bytes, in `/run/rouge-swap/growable`, written at each change and every 10 s; missing or older than 30 s it is nothing. It is the less of what the files still allowed would hold and what the space manager can give above a floor of free disk. Proposed floor: the larger of 10 GiB and 5 % of the disk, at most 25 GiB; a judgement, not measured.
+
+**Measured** (one PC with 24 threads and a fast disk, memory held to 8 GiB, a 16 GiB swap file behind zswap with a pool of 635 MiB, unencrypted, test data; one run each):
+
+| Load | System full stall, worst 20 s | Session's | Longest frame of a stand-in in the session | This rule |
+| --- | --- | --- | --- | --- |
+| An ordinary day: 239 apps and pages opened | 22 % | 1 % | 49 ms | never short, 0.4 GiB clear at the closest |
+| One program at 150 MiB/s, its swap capped by the trial | 22 to 29 % | 1 % | 144 ms | never short |
+| The same at 500 MiB/s | 35 to 37 % | 2 to 4 % | 267 ms | short at 26 s, though the cap then stopped it with 2.7 GiB of room left |
+| 500 MiB/s, frozen by the trial at 30.6 s | 40 % | 6 % | 132 ms | short 3.6 s before the freeze |
+| 500 MiB/s, nothing acting | 43 % | 5 % | 140 ms | short 7.3 s before `systemd-oomd` ended it |
+
+- **Stall does not separate** an ordinary day from a program filling the memory on that computer, neither the system's nor the session's, so the rule looks at none.
+- **The rule of 2.2 is far too early there:** without zram it counts available memory alone, and would have paused at 48 open on the ordinary day and 3 to 10 s into a program's fill.
+- **Freezing** the one program's group took 1 ms. In the run with nothing acting, about 7 s were left between the trigger and `systemd-oomd`.
+
+**Why 8 s and 10 s.** The recordings were replayed with 3, 4, 6, 8 and 10 s of the fill, the rate taken over 2, 5 and 10 s, together with a synthetic burst, recorded from no computer: 3 GiB taken in 6 s, then nothing, with 4, 6 and 8 GiB of room. The setting leaves the most time with the ordinary day never short and the burst with 6 GiB clear of the line. 10 s of the fill would leave 2 s more, but that burst ends exactly on its line, and pausing everything wrongly on a healthy machine is worse for a person than 2 s less for the guard. On the ordinary day the fastest fall of free swap was 358 MiB/s over 2 s, 210 over 5 s and 130 over 10 s. What it costs:
+
+- A program filling at a rate calls memory short with 8 s of that rate still left, about 3.5 GiB at 500 MiB/s, also when it was about to stop.
+- The synthetic burst pauses with 4 GiB of room. With 6 GiB it ends 0.6 GiB clear of the line.
+- It can come down if pausing all apps turns out to take much less than the time it leaves (test MG1).
+
+**Open:**
+
+- A computer without swap files keeps today's rule (2.2).
+- An image without pausing runs `systemd-oomd` at 90 %, so the same swap holds less room there.
+
+**Not known:** how long freezing all apps takes (units are frozen largest first, so a small fast grower may be late); whether the push-out leaves the dialog its memory with swap nearly full; a program faster than 500 MiB/s, or swap being encrypted, or a slower computer; what happens while the swap service is still making a file (`systemd-oomd` sees only the swap that is there). Each is for test MG1 on an image with swap files.
+
 ### 2.3 What the base system cannot guarantee
 
 - **GPU time.** There is no cross-driver GPU scheduler priority the base system can set. The compositor can ask for a high-priority context (`EGL_IMG_context_priority`, `VK_EXT_global_priority`), honoured by some Mesa drivers and with limits on preemption; Nvidia's support is unknown (all ASSUMED). A shader that hogs the GPU can make the compositor miss frames on some hardware. A GPU hang is recovered by the driver's reset, which usually ends the offending context; the compositor must survive losing its own context (kit's part). Measure per driver on the lab machine (Nvidia) and in VMs (C7).

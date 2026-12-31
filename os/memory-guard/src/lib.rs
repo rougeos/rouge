@@ -13,6 +13,7 @@ macro_rules! note {
 }
 
 pub mod cgroups;
+pub mod disk;
 pub mod guard;
 pub mod journal;
 pub mod names;

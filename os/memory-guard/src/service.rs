@@ -1,6 +1,7 @@
 //! The service's one loop.
 
 use crate::cgroups::{Host, Kernel, Tree};
+use crate::disk::{Files, GROWABLE, SYSTEMD};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::read::Sources;
@@ -12,6 +13,7 @@ use crate::session;
 use crate::sys;
 use crate::turn::{Core, Walk};
 use std::os::fd::OwnedFd;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -103,6 +105,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
     let tree = Tree::default();
     let trigger = sys::pressure_trigger().map_err(|e| rouge_peer::log!("no pressure trigger: {e}")).ok();
     let (mut judge, mut watch, mut journal) = (Judge::default(), Watch::default(), Journal::default());
+    let mut files = Files::default();
     let mut unread = false;
     let mut wait = Duration::ZERO;
     loop {
@@ -129,12 +132,24 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 judge.fired(at);
             }
             if judge.due(at, fired) {
-                let figures = judge.look(at, read(&sources, &mut unread).as_ref());
-                let (room, share) = figures.unwrap_or((u64::MAX, None));
-                if let Some(event) = watch.step(at, figures) {
+                let reading = read(&sources, &mut unread);
+                let figures = judge.look(at, reading.as_ref());
+                let (mut room, share) = figures.unwrap_or((u64::MAX, None));
+                // Where swap is in files, the room is the disk's (disk.rs).
+                let mut by = String::new();
+                let event = match reading.and_then(|_| sources.disk(Path::new(GROWABLE), &SYSTEMD.map(Into::into))) {
+                    Some(d) => {
+                        let (event, left) = files.step(at, &d);
+                        room = left;
+                        by = files.figures();
+                        event
+                    }
+                    None => watch.step(at, figures),
+                };
+                if let Some(event) = event {
                     let largest = || journal::largest(&tree.people().into_iter().flat_map(|u| tree.units(u)).collect::<Vec<_>>());
                     if let Some(line) = journal.line(at, event, room, share, false, largest) {
-                        rouge_peer::log!("{line}");
+                        rouge_peer::log!("{line}{by}");
                     }
                 }
             }
