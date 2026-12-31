@@ -381,7 +381,7 @@ test("the window restores only a selected page and size, and works without a sta
   });
   let saved = await openWindowState();
   assert.equal(saved.area, "battery");
-  for (const area of [...linkedAreas, "general", "account", "password", "permissions"]) {
+  for (const area of [...linkedAreas, "general", "account", "password", "environments", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
     assert.equal(page.area, saved.area);
     await act(async () => {

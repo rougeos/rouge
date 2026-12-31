@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
-import { startFakeAccounts } from "@rouge-kit/system/testing";
+import { startFakeAccounts, startFakeEnvironments } from "@rouge-kit/system/testing";
 import { build } from "esbuild";
 import { act, createElement } from "react";
 
@@ -21,6 +21,10 @@ await build({
     contents: `export { canStartSettings, waitForAccount } from "./useAccount.ts";
       export { Settings } from "./settings.tsx";
       export { useDeveloperMode } from "./useDeveloperMode.ts";
+      export { useEnvironments } from "./useEnvironments.ts";
+      export { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
+      export { useEnvironmentFolders } from "./useEnvironmentFolders.ts";
+      export { useProjectsFolder } from "./useProjectsFolder.ts";
       export { useBatteryStatus } from "./useBatteryStatus.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { fake, Fakes, realOf, render } from "@rouge-kit/react";`,
@@ -33,23 +37,35 @@ await build({
 });
 
 const ops = [];
+const labels = new Map();
 let send;
+let nextDrawing = 0;
 globalThis.__kitHost = {
   connect(listener) { send = event => listener(JSON.stringify(event)); },
   apply(batch) {
     for (const op of JSON.parse(batch).ops) {
       ops.push(op);
+      if (op[0] === "c" && op[3].text !== undefined) labels.set(op[1], op[3].text);
+      if (op[0] === "u" && "text" in op[2]) labels.set(op[1], op[2].text);
+      if (op[0] === "t") labels.set(op[1], op[2]);
+      if (op[0] === "d") labels.delete(op[2]);
+      if (op[0] === "fp") {
+        queueMicrotask(() => send({ t: "focusplace", ask: op[2] }));
+      }
       if (op[0] === "cp") {
         queueMicrotask(() => send({ t: "password", id: op[1], empty: true, same: false }));
       }
     }
   },
+  drawOwnSvg() { return { id: ++nextDrawing, release() {} }; },
   request() { return "null"; },
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { canStartSettings, waitForAccount, Settings, useDeveloperMode, useBatteryStatus, useSleepTimes, fake, Fakes, realOf, render } =
-  await import(pathToFileURL(bundle).href);
+const {
+  canStartSettings, waitForAccount, Settings, useDeveloperMode, useBatteryStatus, useSleepTimes,
+  useEnvironments, useEnvironmentLinks, useEnvironmentFolders, useProjectsFolder, fake, Fakes, realOf, render,
+} = await import(pathToFileURL(bundle).href);
 
 const id = name => {
   const op = ops.findLast(op => op[0] === "c" && op[3].id === "settings-" + name);
@@ -121,8 +137,9 @@ async function until(condition) {
   }
 }
 
-async function open(t, fixture) {
+async function open(t, fixture, extra = []) {
   ops.length = 0;
+  labels.clear();
   const page = { calls: [] };
   const accounts = fixture?.accounts ?? source();
   const request = method => (change, options) => {
@@ -133,6 +150,7 @@ async function open(t, fixture) {
   };
   const accountsService = fixture?.service ?? { turnOnDevMode: request("on"), turnOffDevMode: request("off") };
   const fakes = [
+    ...extra,
     fake(useBatteryStatus, () => ({ status: "unknown" })),
     fake(useSleepTimes, () => ({ state: { status: "checking" } })),
     fake(useDeveloperMode, (...args) => {
@@ -273,4 +291,132 @@ test("the account file and service confirm both changes, with a protected field 
     { revision: 7, dev_mode: true, password: { isEmpty: false, isSame: false } },
     { revision: 8, dev_mode: false },
   ]);
+});
+
+test("Developer Mode opens the live Environments page and each editor keeps its other link", async t => {
+  const projects = join(dir, "Projects");
+  const second = join(dir, "Other");
+  const editor = "org.example.Editor";
+  const installed = {
+    id: editor, place: "account", source: "example", commit: "build", installation: { kind: "value", value: "first" },
+  };
+  const writes = [];
+  const service = await startFakeEnvironments({
+    environments: [
+      { id: "dev", name: "Development", folders: [projects], image: "old.example/system:1" },
+      { id: "tools", name: "Tools", folders: [second] },
+    ],
+    images: [
+      { id: "small", name: "Small", image: "example/small:1", isDefault: false },
+      { id: "full", name: "Full", image: "example/full:1", isDefault: true },
+    ],
+    links: { [editor]: ["dev", "tools"] },
+    linkableApps: [editor],
+  }, (call, serve) => {
+    if (["Create", "SetColor", "Rename", "SetFolders", "Unlink", "Link"].includes(call.method)) {
+      writes.push([call.method, call.parameters]);
+    }
+    serve();
+  });
+  const data = {
+    environments: service.developmentEnvironments,
+    images: service.developmentEnvironmentsService.images,
+  };
+  // The environments may already be on screen while eligibility is still being read.
+  const eligibility = Promise.withResolvers();
+  const inventory = {
+    links: service.links,
+    linkableApps: async options => {
+      await eligibility.promise;
+      return service.linksService.linkableApps(options);
+    },
+    names: {
+      family: "test", name: "apps.names",
+      observe(publish) {
+        publish({ names: new Map([[editor, "Editor"]]) });
+        return () => {};
+      },
+    },
+    follow: () => ({ mark: () => () => true, stop() {} }),
+    list: async () => ({ kind: "done", value: { apps: [installed, { ...installed, id: "other" }], imageApps: "known" } }),
+    readApp: async () => ({ kind: "installed", app: installed }),
+  };
+  let page;
+  let links;
+  let chosen;
+  const { accounts } = await open(t, undefined, [
+    fake(useEnvironments, () => {
+      page = realOf(useEnvironments)(service.developmentEnvironmentsService, data);
+      return page;
+    }),
+    fake(useEnvironmentLinks, () => {
+      links = realOf(useEnvironmentLinks)(service.linksService, inventory);
+      return links;
+    }),
+    fake(useProjectsFolder, () => ({ isPending: false, path: projects })),
+    fake(useEnvironmentFolders, (paths, isDisabled, change) => ({
+      home: dir, places: [{ kind: "projects", path: projects }], canChoose: !isDisabled,
+      isChoosing: false, choose: () => { if (chosen) change([...paths, chosen]); },
+    })),
+  ]);
+  t.after(service.stop);
+  const hit = name => act(async () => press("environments-" + name));
+  const type = name => act(async () => send({ t: "input", id: id("environments-name"), v: name, seq: 1 }));
+  const ready = () => until(() => page?.status === "ready" && page.imagesStatus === "ready" &&
+    !page.isSaving && links?.status === "ready" && !links.saving);
+  const has = name => ops.some(op => op[0] === "c" && op[3].id === "settings-environments-" + name);
+  const text = word => Array.from(labels.values()).some(label => label?.includes(word));
+  assert.ok(!ops.some(op => op[0] === "c" && op[3].id === "settings-area-environments"));
+  await act(async () => accounts.report({ revision: 8, hasDevMode: true }));
+  await act(async () => press("area-environments"));
+  await until(() => page?.status === "ready");
+  assert.ok(text("old.example/system:1"));
+  assert.ok(text("1 folder"));
+  assert.ok(!text("0 apps"));
+  await act(async () => eligibility.resolve());
+  await ready();
+  assert.ok(text("1 folder, 1 app"));
+  await hit("new");
+  assert.ok(text("Full"));
+  await type("Website");
+  await hit("image");
+  await hit("image-list-small");
+  await hit("draft-add"); // Cancel
+  chosen = second;
+  await hit("draft-add");
+  await act(async () => send({ t: "press", id: id("environments-edit-confirm"), early: true }));
+  assert.deepEqual(writes, []);
+  await hit("edit-confirm");
+  await ready();
+  assert.deepEqual(writes, [["Create", { name: "Website", image: "small", folders: [projects, second] }]]);
+  const created = page.environments.find(one => one.name === "Website");
+  assert.equal(created.image, "example/small:1");
+  assert.ok(has("rename"));
+  await hit("rename");
+  await type("Site");
+  await hit("edit-confirm");
+  await ready();
+  await hit("color-purple");
+  await ready();
+  await hit("folders-remove-1");
+  await ready();
+  const changed = page.environments.find(one => one.id === created.id);
+  assert.equal(changed.name, "Site");
+  assert.equal(changed.color, "purple");
+  assert.deepEqual(changed.folders, [projects]);
+  await act(async () => press("back"));
+  await hit("dev");
+  assert.ok(!has("other"));
+  await hit(editor);
+  assert.ok(text("New commands will run in"));
+  await hit("confirm-confirm");
+  await ready();
+  assert.deepEqual(links.apps[0].linked, ["tools"]);
+  await hit(editor);
+  await hit("confirm-confirm");
+  await ready();
+  assert.deepEqual(links.apps[0].linked, ["tools", "dev"]);
+  assert.deepEqual(writes.map(([name]) => name), ["Create", "Rename", "SetColor", "SetFolders", "Unlink", "Link"]);
+  await act(async () => accounts.report({ revision: 9, hasDevMode: false }));
+  assert.ok(ops.some(op => op[0] === "d" && op[2] === id("area-environments")));
 });
