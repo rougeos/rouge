@@ -15,36 +15,55 @@ export interface FolderAccessWords {
 /** U+200E. Every language we ship is written left to right. */
 const LTR = "\u200E";
 
-/** The person's standard folders, as Flatpak names them and as a folder of the home. */
+/** The person's standard folders, as Flatpak names them and as folders of theirs (`~/user/…`). */
 function standardName(base: string): Msg | undefined {
   switch (base) {
-    case "xdg-documents": case "~/Documents": return t`Documents`;
-    case "xdg-download": case "~/Downloads": return t`Downloads`;
-    case "xdg-projects": case "~/Projects": return t`Projects`;
-    case "xdg-pictures": case "~/Pictures": return t({ context: "folder" })`Pictures`;
-    case "xdg-music": case "~/Music": return t({ context: "folder" })`Music`;
-    case "xdg-videos": case "~/Videos": return t({ context: "folder" })`Videos`;
-    case "xdg-desktop": case "~/Desktop": return t({ context: "folder" })`Desktop`;
+    case "xdg-documents": case "~/user/Documents": return t`Documents`;
+    case "xdg-download": case "~/user/Downloads": return t`Downloads`;
+    case "~/user/Projects": return t`Projects`;
+    case "xdg-pictures": case "~/user/Pictures": return t({ context: "folder" })`Pictures`;
+    case "xdg-music": case "~/user/Music": return t({ context: "folder" })`Music`;
+    case "xdg-videos": case "~/user/Videos": return t({ context: "folder" })`Videos`;
+    case "xdg-desktop": case "~/user/Desktop": return t({ context: "folder" })`Desktop`;
     default: return undefined;
   }
 }
 
+/** A name that is the app's own text. */
+function appText(text: string): string {
+  const inner = foreignName(text) ?? "…";
+  return t.string`“${inner}”`;
+}
+
+// The list and the sentence around it put a whole value in an isolate, which takes its direction
+// from the first letter: a name in a script written the other way would turn the list around, or
+// run into the next name. A left-to-right mark on each side of the app's text holds it in its place.
+const held = (text: string): string => `${LTR}${text}${LTR}`;
+
 function folderName(name: string): string {
   const parts = name.split("/").filter(part => part !== "");
-  const isOfHome = parts[0] === "~";
-  const depth = isOfHome ? 2 : 1;
+  const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "user";
+  const depth = isOwn ? 3 : 1;
   const standard = standardName(parts.slice(0, depth).join("/"));
-  const rest = parts.slice(standard ? depth : isOfHome ? 1 : 0).join("/");
-  if (standard !== undefined && rest === "") {
-    return String(standard);
+  const below = parts.slice(depth).join("/");
+  if (standard !== undefined) {
+    if (below === "") {
+      return String(standard);
+    }
+    const inner = foreignName(below) ?? "…";
+    const folder = String(standard);
+    return held(t.string`“${inner}” in ${folder}`);
   }
-  const inner = foreignName(rest) ?? "…";
-  const folder = String(standard);
-  // The list and the sentence around it put a whole value in an isolate, which takes its direction
-  // from the first letter: a name in a script written the other way would turn the list around, or
-  // run into the next name. A left-to-right mark on each side holds it in its place.
-  const quoted = standard === undefined ? t.string`“${inner}”` : t.string`“${inner}” in ${folder}`;
-  return `${LTR}${quoted}${LTR}`;
+  // A folder of the person's that is no standard one is said without `~/user`; anything else as it is.
+  if (!isOwn) {
+    return held(appText(name));
+  }
+  if (below === "") {
+    return held(appText(parts[2]!));
+  }
+  const inner = foreignName(below) ?? "…";
+  const folder = appText(parts[2]!);
+  return held(t.string`“${inner}” in ${folder}`);
 }
 
 /** Whether the question is about all of the person's folders. */

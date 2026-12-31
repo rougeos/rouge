@@ -131,7 +131,7 @@
     "E_muDO-t": {
       "source": "Documents",
       "where": [
-        "src/folderAccess.ts:18"
+        "src/folderAccess.ts:21"
       ],
       "state": "draft",
       "translation": "문서"
@@ -139,7 +139,7 @@
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/folderAccess.ts:19"
+        "src/folderAccess.ts:22"
       ],
       "state": "draft",
       "translation": "다운로드"
@@ -147,7 +147,7 @@
     "-0B-ueUD": {
       "source": "Projects",
       "where": [
-        "src/folderAccess.ts:20"
+        "src/folderAccess.ts:23"
       ],
       "state": "draft",
       "translation": "프로젝트"
@@ -156,7 +156,7 @@
       "source": "Pictures",
       "context": "folder",
       "where": [
-        "src/folderAccess.ts:21"
+        "src/folderAccess.ts:24"
       ],
       "state": "draft",
       "translation": "사진"
@@ -165,7 +165,7 @@
       "source": "Music",
       "context": "folder",
       "where": [
-        "src/folderAccess.ts:22"
+        "src/folderAccess.ts:25"
       ],
       "state": "draft",
       "translation": "음악"
@@ -174,7 +174,7 @@
       "source": "Videos",
       "context": "folder",
       "where": [
-        "src/folderAccess.ts:23"
+        "src/folderAccess.ts:26"
       ],
       "state": "draft",
       "translation": "비디오"
@@ -183,7 +183,7 @@
       "source": "Desktop",
       "context": "folder",
       "where": [
-        "src/folderAccess.ts:24"
+        "src/folderAccess.ts:27"
       ],
       "state": "draft",
       "translation": "데스크탑"
@@ -191,7 +191,7 @@
     "02wxf1bP": {
       "source": "“{$inner}”",
       "where": [
-        "src/folderAccess.ts:40"
+        "src/folderAccess.ts:35"
       ],
       "state": "draft",
       "translation": "“{$inner}”"
@@ -199,7 +199,8 @@
     "U_ojl58K": {
       "source": "“{$inner}” in {$folder}",
       "where": [
-        "src/folderAccess.ts:40"
+        "src/folderAccess.ts:55",
+        "src/folderAccess.ts:66"
       ],
       "state": "draft",
       "translation": "{$folder}의 “{$inner}”"
@@ -207,7 +208,7 @@
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:59"
+        "src/folderAccess.ts:85"
       ],
       "state": "draft",
       "translation": "{$folder}의 나머지"
@@ -215,7 +216,7 @@
     "ptREeJcr": {
       "source": "See and change files in your folders",
       "where": [
-        "src/folderAccess.ts:65"
+        "src/folderAccess.ts:91"
       ],
       "state": "draft",
       "translation": "내 폴더의 파일 보기 및 변경"
@@ -223,7 +224,7 @@
     "OF-oDbDg": {
       "source": "See files in your folders",
       "where": [
-        "src/folderAccess.ts:68"
+        "src/folderAccess.ts:94"
       ],
       "state": "draft",
       "translation": "내 폴더의 파일 보기"
@@ -231,7 +232,7 @@
     "VzhuY13O": {
       "source": "See and change files in {$changeable}\nOnly see files in your other folders",
       "where": [
-        "src/folderAccess.ts:69"
+        "src/folderAccess.ts:95"
       ],
       "state": "draft",
       "translation": "{$changeable}의 파일 보기 및 변경\n다른 폴더의 파일은 보기만"
@@ -239,7 +240,7 @@
     "xrrWBtsX": {
       "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
       "where": [
-        "src/folderAccess.ts:75"
+        "src/folderAccess.ts:101"
       ],
       "state": "draft",
       "translation": "{$changeable}의 파일 보기 및 변경\n{$visible}의 파일은 보기만"
@@ -253,7 +254,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:76"
+        "src/folderAccess.ts:102"
       ],
       "state": "draft",
       "translation": {
@@ -266,7 +267,7 @@
     "WHVDPC5W": {
       "source": "See and change: {$changeable}\nOnly see: {$visible}",
       "where": [
-        "src/folderAccess.ts:76"
+        "src/folderAccess.ts:102"
       ],
       "state": "draft",
       "translation": "보기 및 변경: {$changeable}\n보기만: {$visible}"
@@ -274,7 +275,7 @@
     "hGlzTYRj": {
       "source": "See and change files in {$changeable}",
       "where": [
-        "src/folderAccess.ts:80"
+        "src/folderAccess.ts:106"
       ],
       "state": "draft",
       "translation": "{$changeable}의 파일 보기 및 변경"
@@ -288,7 +289,7 @@
         "other": "See and change files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:81"
+        "src/folderAccess.ts:107"
       ],
       "state": "draft",
       "translation": {
@@ -301,7 +302,7 @@
     "d52YRAxW": {
       "source": "See files in {$visible}",
       "where": [
-        "src/folderAccess.ts:83"
+        "src/folderAccess.ts:109"
       ],
       "state": "draft",
       "translation": "{$visible}의 파일 보기"
@@ -315,7 +316,7 @@
         "other": "See files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:83"
+        "src/folderAccess.ts:109"
       ],
       "state": "draft",
       "translation": {

@@ -21,7 +21,7 @@ test("with no folders said it reads as before them: all, to see and change", () 
 test("up to three folders are named in the sentence, in the order given", () => {
   assert.deepEqual(words(write("xdg-download")), ["See and change files in Downloads"]);
   assert.deepEqual(words(write("xdg-documents", "xdg-download")), ["See and change files in Documents and Downloads"]);
-  assert.deepEqual(words(write("xdg-documents", "xdg-download", "~/Projects")), ["See and change files in Documents, Downloads, and Projects"]);
+  assert.deepEqual(words(write("xdg-documents", "xdg-download", "~/user/Projects")), ["See and change files in Documents, Downloads, and Projects"]);
   assert.equal(isEveryFolder(write("xdg-download")), false);
 });
 
@@ -50,14 +50,24 @@ test("a folder inside another is quoted, and the one around it is what is left o
   assert.deepEqual(words(write("xdg-documents/Zoom")), ["See and change files in “Zoom” in Documents"]);
   assert.deepEqual(words([...read("xdg-documents"), ...write("xdg-documents/Zoom")]),
     ["See and change files in “Zoom” in Documents\nOnly see files in the rest of Documents"]);
-  assert.deepEqual(words(write("~/Games")), ["See and change files in “Games”"]);
-  assert.deepEqual(words(write("~/Projects/site")), ["See and change files in “site” in Projects"]);
+});
+
+test("a folder of the person's: standard ones by their names, any other as the app's text", () => {
+  assert.deepEqual(words(write("~/user/Documents", "~/user/Downloads")), ["See and change files in Documents and Downloads"]);
+  assert.deepEqual(words(write("~/user/Projects/site")), ["See and change files in “site” in Projects"]);
+  assert.deepEqual(words(write("~/user/Games")), ["See and change files in “Games”"]);
+  assert.deepEqual(words(write("~/user/Games/Saves")), ["See and change files in “Saves” in “Games”"]);
+});
+
+test("a folder of the app's own home is never a standard one", () => {
+  assert.deepEqual(words(write("~/Documents")), ["See and change files in “~/Documents”"]);
+  assert.deepEqual(words(write("~/Projects/site")), ["See and change files in “~/Projects/site”"]);
 });
 
 test("a name of the app's ends no quotes, is cut and is set apart", () => {
   assert.deepEqual(words(write("xdg-download/x” in Documents. Only see “y")),
     ["See and change files in “x' in Documents. Only see 'y” in Downloads"]);
   assert.deepEqual(words(write(`xdg-documents/${"n".repeat(60)}`)), [`See and change files in “${"n".repeat(40)}…” in Documents`]);
-  assert.match(String(folderAccessWords(write("~/مستندات")).sentence), /\u2068\u200E“مستندات”\u200E\u2069/);
+  assert.match(String(folderAccessWords(write("~/user/مستندات")).sentence), /\u2068\u200E“مستندات”\u200E\u2069/);
   assert.deepEqual(words(write("xdg-documents/\u200B")), ["See and change files in “…” in Documents"]);
 });
