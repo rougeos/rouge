@@ -43,7 +43,7 @@ use crate::limiter::{
     BiquadCoeffs, BiquadState, LimiterError, MAX_CHANNELS, MAX_SAMPLE_RATE_HZ, MIN_CEILING_CDB,
     MIN_SAMPLE_RATE_HZ, SUBNORMAL_FLOOR,
 };
-use crate::protection::{BoottimeTracker, ProtectionConfig};
+use crate::protection::{butterworth_lowpass, BoottimeTracker, ProtectionConfig};
 
 /// Privacy-hardened `i16` buffer for raw IV-sense samples.
 ///
@@ -126,8 +126,14 @@ pub const MIN_T_HEADROOM_C: f64 = 5.0;
 pub const MAX_T_HEADROOM_C: f64 = 40.0;
 pub const MIN_T_HYSTERESIS_C: f64 = 2.0;
 pub const MAX_T_HYSTERESIS_C: f64 = 25.0;
+/// Minimum high-pass cutoff for above-resonance live impedance estimation.
 pub const MIN_SENSE_HP_HZ: u32 = 200;
 pub const MAX_SENSE_HP_HZ: u32 = 2_000;
+/// 2nd-order Butterworth low-pass corner cascaded with `sense_hp_hz` on BOTH V and I
+/// so live resistance, open/short, and inverted-polarity checks operate strictly in the
+/// mid-band (`400..2500 Hz` on `j313`), rejecting high-frequency voice-coil inductance
+/// and V/I sampling skew while keeping broadband V*I for thermal modeling.
+pub const SENSE_LP_HZ: u32 = 2_500;
 pub const MIN_R_TOLERANCE_MARGIN_C: f64 = 2.0;
 pub const MAX_R_TOLERANCE_MARGIN_C: f64 = 35.0;
 pub const MIN_R_MIN_RATIO: f64 = 0.40;
@@ -166,14 +172,17 @@ const MIN_VALID_SENSE_BLOCKS: u32 = 2;
 const RAIL_SAT_MIN_SAMPLES: usize = 16;
 /// Consecutive blocks required to trip Class B rail/ADC saturation fault.
 const RAIL_SAT_FAULT_BLOCKS: u32 = 2;
-/// High-passed RMS voltage threshold (Volts) below which high-current sense is classified as a dead short (`R_hat = 0`).
-const DEAD_SHORT_MAX_V_HP_V: f64 = 1.0e-6;
-/// Minimum high-passed RMS voltage (Volts) to classify near-zero current as an open-circuit fault
+/// Band-limited RMS voltage threshold (Volts) below which high-current sense is classified as a dead short (`R_hat = 0`).
+const DEAD_SHORT_MAX_V_BP_V: f64 = 1.0e-6;
+/// Minimum band-limited RMS voltage (Volts) to classify near-zero current as an open-circuit fault
 /// (active even at `-30 dBFS`, where nominal sine V_rms ~= 0.19-0.20 V).
 const V_OPEN_CIRCUIT_MIN_V: f64 = 0.15;
-/// Minimum high-passed RMS voltage (Volts) for adaptive inverted-polarity negative power check
+/// True open-circuit apparent impedance multiplier over `z_nominal_ohm` (`~39.2 ohm` on `j313`),
+/// detecting genuinely missing/near-zero current without false-tripping on 2-3x inductive/resonant humps.
+const OPEN_CIRCUIT_R_MULT: f64 = 8.0;
+/// Minimum band-limited RMS voltage (Volts) for adaptive inverted-polarity negative power check
 /// (catches inverted polarity at BOTH `-30 dBFS` and `-15 dBFS` while rejecting noise).
-const NEG_POWER_MIN_V_HP_V: f64 = 0.10;
+const NEG_POWER_MIN_V_BP_V: f64 = 0.10;
 /// Minimum negative power magnitude floor (Watts) for level-adaptive inverted-polarity detection.
 const NEG_POWER_MIN_FLOOR_W: f64 = 0.002;
 /// Fraction of nominal `V_hp_rms^2 / z_nominal_ohm` used for level-adaptive negative power threshold.
@@ -374,6 +383,7 @@ impl ThermalSenseConfig {
             )));
         }
         let _ = BiquadCoeffs::butterworth_highpass(sample_rate_hz, self.sense_hp_hz)?;
+        let _ = butterworth_lowpass(sample_rate_hz, SENSE_LP_HZ)?;
 
         if !self.min_sense_current_a.is_finite()
             || !(0.005..=0.50).contains(&self.min_sense_current_a)
@@ -449,6 +459,12 @@ impl ThermalSenseConfig {
         let mut used_playback_ch = [false; MAX_CHANNELS];
         for (idx, spk) in self.speakers.iter().enumerate() {
             spk.validate(idx, self.t_ambient_c, self.sense_channels, playback_channels)?;
+            if self.t_hysteresis_c >= spk.t_headroom_c {
+                return Err(LimiterError::InvalidConfig(format!(
+                    "thermal_sense t_hysteresis_c ({}) must be strictly less than speaker[{idx}].t_headroom_c ({})",
+                    self.t_hysteresis_c, spk.t_headroom_c
+                )));
+            }
             if used_sense_ch[spk.is_chan] || used_sense_ch[spk.vs_chan] {
                 return Err(LimiterError::InvalidConfig(format!(
                     "thermal_sense speaker[{idx}] reuses an already-assigned sense channel"
@@ -503,6 +519,14 @@ impl ThermalSenseConfig {
                 self.t_ambient_c
             )));
         }
+        if !self.t_hysteresis_c.is_finite()
+            || !(MIN_T_HYSTERESIS_C..=MAX_T_HYSTERESIS_C).contains(&self.t_hysteresis_c)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense t_hysteresis_c {} outside {MIN_T_HYSTERESIS_C}..={MAX_T_HYSTERESIS_C}",
+                self.t_hysteresis_c
+            )));
+        }
         if !(MIN_SENSE_HP_HZ..=MAX_SENSE_HP_HZ).contains(&self.sense_hp_hz) {
             return Err(LimiterError::InvalidConfig(format!(
                 "thermal_sense sense_hp_hz {} outside {MIN_SENSE_HP_HZ}..={MAX_SENSE_HP_HZ}",
@@ -510,6 +534,7 @@ impl ThermalSenseConfig {
             )));
         }
         let _ = BiquadCoeffs::butterworth_highpass(sample_rate_hz, self.sense_hp_hz)?;
+        let _ = butterworth_lowpass(sample_rate_hz, SENSE_LP_HZ)?;
         if !self.min_sense_current_a.is_finite()
             || !(0.005..=0.50).contains(&self.min_sense_current_a)
         {
@@ -568,6 +593,12 @@ impl ThermalSenseConfig {
         let mut used_playback_ch = [false; MAX_CHANNELS];
         for (idx, spk) in self.speakers.iter().enumerate() {
             spk.validate(idx, self.t_ambient_c, self.sense_channels, playback_channels)?;
+            if self.t_hysteresis_c >= spk.t_headroom_c {
+                return Err(LimiterError::InvalidConfig(format!(
+                    "thermal_sense t_hysteresis_c ({}) must be strictly less than speaker[{idx}].t_headroom_c ({})",
+                    self.t_hysteresis_c, spk.t_headroom_c
+                )));
+            }
             if used_sense_ch[spk.is_chan] || used_sense_ch[spk.vs_chan] {
                 return Err(LimiterError::InvalidConfig(format!(
                     "thermal_sense speaker[{idx}] reuses an already-assigned sense channel"
@@ -599,6 +630,8 @@ pub enum SenseTransientFault {
     Overrun,
     /// Sense capture failed to prepare/start cleanly on grant.
     StartFailed,
+    /// Sense capture returned a read I/O error (`-EIO` / `-ENODEV` / short read).
+    IoError,
 }
 
 impl fmt::Display for SenseTransientFault {
@@ -616,8 +649,22 @@ impl fmt::Display for SenseTransientFault {
             ),
             SenseTransientFault::Overrun => f.write_str("sense capture overrun/suspend"),
             SenseTransientFault::StartFailed => f.write_str("sense capture start failed"),
+            SenseTransientFault::IoError => f.write_str("sense capture I/O error"),
         }
     }
+}
+
+/// Non-latching outcome returned by [`SenseSafetyVerifier::verify_sense_period`] when no
+/// Class B electrical fault or verified thermal breach occurred.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SenseVerifyStatus {
+    /// Independent verifier confirms both thermal model and measured impedance are within limits.
+    Ok { max_t_ver_c: f64 },
+    /// Measured impedance temperature (`T_ver_meas`) alone exceeded `t_limit` on a cool coil
+    /// (e.g. a tonal resonant impedance hump) without thermal-model corroboration or sustained
+    /// high-power heating: immediately withdraws Stage 2b headroom back to Stage 2a floor
+    /// without triggering a Class B boot latch.
+    WithdrawStage2b { max_t_ver_c: f64 },
 }
 
 /// Class B electrical faults & independent verifier hard thermal breach.
@@ -978,7 +1025,12 @@ impl TwoStageThermalState {
 
     /// Update coil and magnet temperatures for one sense block with measured non-negative
     /// electrical power `p_heat_w[i] >= 0.0` at `now_boottime_ns`.
-    fn update_block(&mut self, p_heat_w: &[f64; MAX_SENSE_SPEAKERS], now_boottime_ns: u64) -> bool {
+    /// Returns `Some((idle_ns, active_cool_ns))` on success, or `None` on non-finite input.
+    fn update_block(
+        &mut self,
+        p_heat_w: &[f64; MAX_SENSE_SPEAKERS],
+        now_boottime_ns: u64,
+    ) -> Option<(u64, u64)> {
         let (idle_ns, active_cool_ns) =
             self.clock
                 .advance_for_block(now_boottime_ns, self.block_dur_ns, false);
@@ -988,7 +1040,7 @@ impl TwoStageThermalState {
         for i in 0..self.num_speakers {
             let p = p_heat_w[i];
             if !p.is_finite() || p < 0.0 {
-                return false;
+                return None;
             }
             let spk = &self.speakers[i];
             let cool_c = if active_cool_ns == 0 {
@@ -1007,12 +1059,12 @@ impl TwoStageThermalState {
             let next_c = self.dt_coil[i] * cool_c + p * spk.tr_coil_k_per_w * heat_c;
             let next_m = self.dt_magnet[i] * cool_m + p * spk.tr_magnet_k_per_w * heat_m;
             if !next_c.is_finite() || !next_m.is_finite() || next_c < 0.0 || next_m < 0.0 {
-                return false;
+                return None;
             }
             self.dt_coil[i] = if next_c < SUBNORMAL_FLOOR { 0.0 } else { next_c };
             self.dt_magnet[i] = if next_m < SUBNORMAL_FLOOR { 0.0 } else { next_m };
         }
-        true
+        Some((idle_ns, active_cool_ns))
     }
 
     #[inline]
@@ -1021,19 +1073,26 @@ impl TwoStageThermalState {
     }
 }
 
-/// Independent above-resonance 2nd-order Butterworth HPF pair for V and I sense channels.
+/// Independent band-limiting (`sense_hp_hz..SENSE_LP_HZ`, `400..2500 Hz` on `j313`)
+/// 2nd-order Butterworth HPF + 2nd-order Butterworth LPF cascade applied identically to
+/// both V and I sense channels (zero relative phase shift in-band, steep rolloff above 2.5 kHz).
 #[derive(Debug, Clone)]
-struct SenseHpfBank {
+struct SenseBandpassBank {
     v_hp: [BiquadState; MAX_SENSE_SPEAKERS],
+    v_lp: [BiquadState; MAX_SENSE_SPEAKERS],
     i_hp: [BiquadState; MAX_SENSE_SPEAKERS],
+    i_lp: [BiquadState; MAX_SENSE_SPEAKERS],
 }
 
-impl SenseHpfBank {
+impl SenseBandpassBank {
     fn new(sample_rate_hz: u32, sense_hp_hz: u32) -> Result<Self, LimiterError> {
-        let coeffs = BiquadCoeffs::butterworth_highpass(sample_rate_hz, sense_hp_hz)?;
+        let hp_coeffs = BiquadCoeffs::butterworth_highpass(sample_rate_hz, sense_hp_hz)?;
+        let lp_coeffs = butterworth_lowpass(sample_rate_hz, SENSE_LP_HZ)?;
         Ok(Self {
-            v_hp: [BiquadState::new(coeffs); MAX_SENSE_SPEAKERS],
-            i_hp: [BiquadState::new(coeffs); MAX_SENSE_SPEAKERS],
+            v_hp: [BiquadState::new(hp_coeffs); MAX_SENSE_SPEAKERS],
+            v_lp: [BiquadState::new(lp_coeffs); MAX_SENSE_SPEAKERS],
+            i_hp: [BiquadState::new(hp_coeffs); MAX_SENSE_SPEAKERS],
+            i_lp: [BiquadState::new(lp_coeffs); MAX_SENSE_SPEAKERS],
         })
     }
 
@@ -1041,26 +1100,36 @@ impl SenseHpfBank {
         for f in &mut self.v_hp {
             f.reset();
         }
+        for f in &mut self.v_lp {
+            f.reset();
+        }
         for f in &mut self.i_hp {
+            f.reset();
+        }
+        for f in &mut self.i_lp {
             f.reset();
         }
     }
 }
 
 /// Per-speaker metrics extracted from one raw `S16_LE` sense period.
+///
+/// Broadband `v_rms`, `p_elec_w`, and `saturated_samples` are computed from raw `V`/`I`,
+/// while `v_bp_rms`, `i_bp_rms`, `p_bp_w`, and `r_hat_ohm` are computed strictly from the
+/// band-limited (`sense_hp_hz..SENSE_LP_HZ`) V and I streams.
 #[derive(Debug, Clone, Copy, Default)]
 struct SenseBlockMetrics {
     v_rms: f64,
-    v_hp_rms: f64,
-    i_hp_rms: f64,
+    v_bp_rms: f64,
+    i_bp_rms: f64,
     p_elec_w: f64,
-    p_hp_w: f64,
+    p_bp_w: f64,
     saturated_samples: usize,
     r_hat_ohm: Option<f64>,
 }
 
 /// Extract electrical metrics from raw interleaved `S16_LE` sense samples for one speaker
-/// using the caller's own independent `SenseHpfBank`.
+/// using the caller's own independent `SenseBandpassBank`.
 fn analyze_speaker_sense_block(
     sense_samples: &[i16],
     sense_channels: usize,
@@ -1068,16 +1137,16 @@ fn analyze_speaker_sense_block(
     spk_idx: usize,
     spk: &SpeakerThermalParams,
     min_sense_current_a: f64,
-    hpf: &mut SenseHpfBank,
+    bp: &mut SenseBandpassBank,
 ) -> Option<SenseBlockMetrics> {
     if sense_samples.len() != period_frames.saturating_mul(sense_channels) || period_frames == 0 {
         return None;
     }
     let mut sum_v_sq = 0.0_f64;
     let mut sum_p = 0.0_f64;
-    let mut sum_i_hp_sq = 0.0_f64;
-    let mut sum_v_hp_sq = 0.0_f64;
-    let mut sum_p_hp = 0.0_f64;
+    let mut sum_i_bp_sq = 0.0_f64;
+    let mut sum_v_bp_sq = 0.0_f64;
+    let mut sum_p_bp = 0.0_f64;
     let mut saturated = 0usize;
 
     for frame in sense_samples.chunks_exact(sense_channels) {
@@ -1091,40 +1160,42 @@ fn analyze_speaker_sense_block(
         sum_v_sq += v_v * v_v;
         sum_p += v_v * i_a;
 
-        let i_f = hpf.i_hp[spk_idx].process_checked(i_a)?;
-        let v_f = hpf.v_hp[spk_idx].process_checked(v_v)?;
-        sum_i_hp_sq += i_f * i_f;
-        sum_v_hp_sq += v_f * v_f;
-        sum_p_hp += v_f * i_f;
+        let i_hp = bp.i_hp[spk_idx].process_checked(i_a)?;
+        let i_f = bp.i_lp[spk_idx].process_checked(i_hp)?;
+        let v_hp = bp.v_hp[spk_idx].process_checked(v_v)?;
+        let v_f = bp.v_lp[spk_idx].process_checked(v_hp)?;
+        sum_i_bp_sq += i_f * i_f;
+        sum_v_bp_sq += v_f * v_f;
+        sum_p_bp += v_f * i_f;
     }
 
     let inv_n = 1.0 / (period_frames as f64);
     let v_rms = (sum_v_sq * inv_n).sqrt();
     let p_elec_w = sum_p * inv_n;
-    let i_hp_mean_sq = sum_i_hp_sq * inv_n;
-    let v_hp_mean_sq = sum_v_hp_sq * inv_n;
-    let p_hp_w = sum_p_hp * inv_n;
+    let i_bp_mean_sq = sum_i_bp_sq * inv_n;
+    let v_bp_mean_sq = sum_v_bp_sq * inv_n;
+    let p_bp_w = sum_p_bp * inv_n;
 
     if !v_rms.is_finite()
         || !p_elec_w.is_finite()
-        || !i_hp_mean_sq.is_finite()
-        || !v_hp_mean_sq.is_finite()
-        || !p_hp_w.is_finite()
+        || !i_bp_mean_sq.is_finite()
+        || !v_bp_mean_sq.is_finite()
+        || !p_bp_w.is_finite()
     {
         return None;
     }
 
-    let i_hp_rms = i_hp_mean_sq.sqrt();
-    let v_hp_rms = v_hp_mean_sq.sqrt();
-    let r_hat_ohm = if i_hp_rms >= min_sense_current_a {
-        if v_hp_rms <= DEAD_SHORT_MAX_V_HP_V {
+    let i_bp_rms = i_bp_mean_sq.sqrt();
+    let v_bp_rms = v_bp_mean_sq.sqrt();
+    let r_hat_ohm = if i_bp_rms >= min_sense_current_a {
+        if v_bp_rms <= DEAD_SHORT_MAX_V_BP_V {
             // Dead short across speaker terminals (V ~= 0, I > min_sense_current_a):
             // report R_hat = 0.0 ohm so ImpedanceOutOfRange trips immediately!
             Some(0.0)
         } else {
-            let pf = p_hp_w / (v_hp_rms * i_hp_rms);
+            let pf = p_bp_w / (v_bp_rms * i_bp_rms);
             if pf.is_finite() && (MIN_POWER_FACTOR..=1.05).contains(&pf) {
-                let r = p_hp_w / i_hp_mean_sq;
+                let r = p_bp_w / i_bp_mean_sq;
                 if r.is_finite() && r >= 0.0 {
                     Some(r)
                 } else {
@@ -1140,10 +1211,10 @@ fn analyze_speaker_sense_block(
 
     Some(SenseBlockMetrics {
         v_rms,
-        v_hp_rms,
-        i_hp_rms,
+        v_bp_rms,
+        i_bp_rms,
         p_elec_w,
-        p_hp_w,
+        p_bp_w,
         saturated_samples: saturated,
         r_hat_ohm,
     })
@@ -1184,6 +1255,7 @@ pub struct SenseSafetyVerifier {
     sense_channels: usize,
     period_frames: usize,
     speakers: [SpeakerThermalParams; MAX_SENSE_SPEAKERS],
+    t_hysteresis_c: f64,
     min_sense_current_a: f64,
     r_min_ratio: f64,
     r_max_ratio: f64,
@@ -1192,9 +1264,12 @@ pub struct SenseSafetyVerifier {
     v_match_max_ratio: f64,
 
     thermal: TwoStageThermalState,
-    hpf: SenseHpfBank,
+    bp: SenseBandpassBank,
     playback_ring: PlaybackRmsRing,
     t_ver_meas: [f64; MAX_SENSE_SPEAKERS],
+    p_sustained_w: [f64; MAX_SENSE_SPEAKERS],
+    over_temp_high_power_ns: [u64; MAX_SENSE_SPEAKERS],
+    verifier_withdraw_active: [bool; MAX_SENSE_SPEAKERS],
     rail_sat_consec: [u32; MAX_SENSE_SPEAKERS],
     neg_power_consec: [u32; MAX_SENSE_SPEAKERS],
     impedance_bad_consec: [u32; MAX_SENSE_SPEAKERS],
@@ -1225,12 +1300,13 @@ impl SenseSafetyVerifier {
             period_frames,
             true,
         );
-        let hpf = SenseHpfBank::new(sample_rate_hz, cfg.sense_hp_hz)?;
+        let bp = SenseBandpassBank::new(sample_rate_hz, cfg.sense_hp_hz)?;
         Ok(Self {
             num_speakers: cfg.speakers.len(),
             sense_channels: cfg.sense_channels,
             period_frames,
             speakers: spk_arr,
+            t_hysteresis_c: cfg.t_hysteresis_c,
             min_sense_current_a: cfg.min_sense_current_a,
             r_min_ratio: cfg.r_min_ratio,
             r_max_ratio: cfg.r_max_ratio,
@@ -1238,9 +1314,12 @@ impl SenseSafetyVerifier {
             v_match_min_ratio: cfg.v_match_min_ratio,
             v_match_max_ratio: cfg.v_match_max_ratio,
             thermal,
-            hpf,
+            bp,
             playback_ring: PlaybackRmsRing::new(playback_channels),
             t_ver_meas,
+            p_sustained_w: [0.0; MAX_SENSE_SPEAKERS],
+            over_temp_high_power_ns: [0; MAX_SENSE_SPEAKERS],
+            verifier_withdraw_active: [false; MAX_SENSE_SPEAKERS],
             rail_sat_consec: [0; MAX_SENSE_SPEAKERS],
             neg_power_consec: [0; MAX_SENSE_SPEAKERS],
             impedance_bad_consec: [0; MAX_SENSE_SPEAKERS],
@@ -1254,9 +1333,10 @@ impl SenseSafetyVerifier {
     }
 
     /// Reset transient audio/sense filters and per-grant fault streaks (NEVER resets
-    /// persistent two-stage coil+magnet temperatures!).
+    /// persistent two-stage coil+magnet temperatures, sustained power, or leaky
+    /// high-power over-temperature duration accumulator!).
     pub fn reset_audio_path(&mut self) {
-        self.hpf.reset();
+        self.bp.reset();
         self.playback_ring.reset();
         self.rail_sat_consec = [0; MAX_SENSE_SPEAKERS];
         self.neg_power_consec = [0; MAX_SENSE_SPEAKERS];
@@ -1266,17 +1346,28 @@ impl SenseSafetyVerifier {
     }
 
     /// Advance independent verifier thermal clock during idle silence / sleep, decaying
-    /// BOTH `thermal` ODE and `t_ver_meas` toward `t_ambient` using `tau_coil`.
+    /// `thermal` ODE, `t_ver_meas` (toward `t_ambient`), `p_sustained_w` (toward `0`),
+    /// and `over_temp_high_power_ns` smoothly by elapsed idle boottime.
     pub fn advance_clock(&mut self, now_boottime_ns: u64) {
         let dt_ns = self.thermal.advance_idle(now_boottime_ns);
         let t_amb = self.thermal.t_ambient_c;
+        let dt_sec = (dt_ns as f64) * 1.0e-9;
         for i in 0..self.num_speakers {
-            decay_temp_toward_ambient(
-                &mut self.t_ver_meas[i],
-                t_amb,
-                self.speakers[i].tau_coil_s,
-                dt_ns,
-            );
+            let spk = &self.speakers[i];
+            decay_temp_toward_ambient(&mut self.t_ver_meas[i], t_amb, spk.tau_coil_s, dt_ns);
+            if self.t_ver_meas[i] <= spk.t_limit_c - self.t_hysteresis_c {
+                self.verifier_withdraw_active[i] = false;
+            }
+            if dt_ns > 0 {
+                self.over_temp_high_power_ns[i] =
+                    self.over_temp_high_power_ns[i].saturating_sub(dt_ns);
+                let tau_p = 0.5 * spk.tau_coil_s;
+                let decay = (-dt_sec / tau_p).exp();
+                if decay.is_finite() && (0.0..=1.0).contains(&decay) {
+                    let next = self.p_sustained_w[i] * decay;
+                    self.p_sustained_w[i] = if next < SUBNORMAL_FLOOR { 0.0 } else { next };
+                }
+            }
         }
     }
 
@@ -1291,13 +1382,21 @@ impl SenseSafetyVerifier {
     }
 
     /// Independently verify one raw `S16_LE` sense period at monotonic `now_boottime_ns`.
-    /// Returns `Ok(max_t_ver_c)` or `Err(SenseElectricalFault)` on ANY Class B fault
-    /// or hard thermal limit breach (`T_ver > t_limit`).
+    ///
+    /// Returns:
+    /// - `Err(SenseElectricalFault)` on any Class B electrical fault or verified hard thermal
+    ///   limit breach (`T_ver_model > t_limit`, `T_ver_meas > t_limit` corroborated by
+    ///   `T_ver_model >= t_limit - t_hysteresis_c`, or `T_ver_meas > t_limit` sustained
+    ///   continuously for `>= 2 * tau_coil` under high electrical heating power).
+    /// - `Ok(SenseVerifyStatus::WithdrawStage2b { .. })` when `T_ver_meas > t_limit` alone on
+    ///   a cool coil (e.g. tonal resonant impedance hump) — immediately withdraws Stage 2b
+    ///   headroom back to Stage 2a floor without triggering a Class B boot latch.
+    /// - `Ok(SenseVerifyStatus::Ok { .. })` when all checks pass cleanly.
     pub fn verify_sense_period(
         &mut self,
         sense_samples: &[i16],
         now_boottime_ns: u64,
-    ) -> Result<f64, SenseElectricalFault> {
+    ) -> Result<SenseVerifyStatus, SenseElectricalFault> {
         let expected_len = self.period_frames.saturating_mul(self.sense_channels);
         if sense_samples.len() != expected_len {
             return Err(SenseElectricalFault::InvalidSenseData);
@@ -1314,12 +1413,12 @@ impl SenseSafetyVerifier {
                 i,
                 &spk,
                 self.min_sense_current_a,
-                &mut self.hpf,
+                &mut self.bp,
             ) else {
                 return Err(SenseElectricalFault::InvalidSenseData);
             };
 
-            // 1. Rail / ADC saturation check.
+            // 1. Rail / ADC saturation check (broadband raw samples).
             if m.saturated_samples >= RAIL_SAT_MIN_SAMPLES {
                 self.rail_sat_consec[i] = self.rail_sat_consec[i].saturating_add(1);
                 if self.rail_sat_consec[i] >= RAIL_SAT_FAULT_BLOCKS {
@@ -1333,22 +1432,23 @@ impl SenseSafetyVerifier {
             }
 
             // 2. Level-adaptive inverted polarity / negative electrical power check
-            //    (active at BOTH -30 dBFS and -15 dBFS while rejecting tiny ADC noise).
-            let neg_thresh = (NEG_POWER_RATIO * m.v_hp_rms * m.v_hp_rms / spk.z_nominal_ohm)
+            //    on band-limited V_bp / I_bp (active at BOTH -30 dBFS and -15 dBFS in-band,
+            //    immune to high-frequency V/I ADC sampling skew).
+            let neg_thresh = (NEG_POWER_RATIO * m.v_bp_rms * m.v_bp_rms / spk.z_nominal_ohm)
                 .max(NEG_POWER_MIN_FLOOR_W);
-            if m.v_hp_rms >= NEG_POWER_MIN_V_HP_V && m.p_hp_w < -neg_thresh {
+            if m.v_bp_rms >= NEG_POWER_MIN_V_BP_V && m.p_bp_w < -neg_thresh {
                 self.neg_power_consec[i] = self.neg_power_consec[i].saturating_add(1);
                 if self.neg_power_consec[i] >= NEG_POWER_FAULT_BLOCKS {
                     return Err(SenseElectricalFault::InvertedPolarity {
                         speaker: i,
-                        power_w: m.p_hp_w,
+                        power_w: m.p_bp_w,
                     });
                 }
             } else {
                 self.neg_power_consec[i] = 0;
             }
 
-            // 3. 7th fault class: sense voltage vs. playback prediction mismatch check.
+            // 3. 7th fault class: broadband sense voltage vs. playback prediction mismatch check.
             let (pb_min, pb_max, pb_full) = self.playback_ring.window_min_max(spk.playback_chan);
             let v_pred_min = pb_min * self.expected_v_full_scale_v;
             let v_pred_max = pb_max * self.expected_v_full_scale_v;
@@ -1371,23 +1471,25 @@ impl SenseSafetyVerifier {
                 self.v_mismatch_consec[i] = 0;
             }
 
-            // 4. Out-of-range coil impedance check (dead short, shorted coil, open circuit)
-            //    with bounded 500 ms fault window so intermittent hits hours apart never latch.
+            // 4. Out-of-range coil impedance check strictly in the band-limited (400..2500 Hz)
+            //    window with true near-zero open-circuit threshold (8.0 * z_nominal) and bounded
+            //    500 ms fault window so intermittent hits hours apart never latch.
             let r_min = spk.z_nominal_ohm * self.r_min_ratio;
             let r_max = spk.z_nominal_ohm * self.r_max_ratio;
+            let r_open = spk.z_nominal_ohm * OPEN_CIRCUIT_R_MULT.max(self.r_max_ratio);
             let open_circuit =
-                m.v_hp_rms >= V_OPEN_CIRCUIT_MIN_V && m.i_hp_rms < (m.v_hp_rms / r_max);
+                m.v_bp_rms >= V_OPEN_CIRCUIT_MIN_V && m.i_bp_rms < (m.v_bp_rms / r_open);
             let dead_short_apparent = m.r_hat_ohm.is_none()
-                && m.i_hp_rms >= self.min_sense_current_a
-                && (m.v_hp_rms / m.i_hp_rms) < r_min;
+                && m.i_bp_rms >= self.min_sense_current_a
+                && (m.v_bp_rms / m.i_bp_rms) < r_min;
             let fault_r: Option<f64> = if open_circuit {
-                Some(if m.i_hp_rms > 1.0e-9 {
-                    (m.v_hp_rms / m.i_hp_rms).min(1.0e6)
+                Some(if m.i_bp_rms > 1.0e-9 {
+                    (m.v_bp_rms / m.i_bp_rms).min(1.0e6)
                 } else {
                     1.0e6
                 })
             } else if dead_short_apparent {
-                Some(m.v_hp_rms / m.i_hp_rms)
+                Some(m.v_bp_rms / m.i_bp_rms)
             } else {
                 m.r_hat_ohm.filter(|&r_hat| r_hat < r_min || r_hat > r_max)
             };
@@ -1425,34 +1527,119 @@ impl SenseSafetyVerifier {
                 }
             }
 
-            // Never allow negative power to cool the thermal model.
+            // Never allow negative power to cool the thermal model (broadband P_elec).
             p_heat_w[i] = m.p_elec_w.max(0.0);
         }
 
-        // 5. Independent two-stage thermal ODE update & hard `t_limit` enforcement.
-        if !self.thermal.update_block(&p_heat_w, now_boottime_ns) {
+        // 5. Independent two-stage thermal ODE update (broadband P_elec) & tiered enforcement.
+        let Some((idle_ns, _active_cool_ns)) = self.thermal.update_block(&p_heat_w, now_boottime_ns)
+        else {
             return Err(SenseElectricalFault::InvalidSenseData);
-        }
+        };
+
+        let idle_sec = (idle_ns as f64) * 1.0e-9;
 
         let mut max_t_ver = 0.0_f64;
+        let mut withdraw_stage2b = false;
+
         for i in 0..self.num_speakers {
-            let t_model = self.thermal.temp_c(i);
-            let t_ver = t_model.max(self.t_ver_meas[i]);
-            if !t_ver.is_finite() {
+            let spk = &self.speakers[i];
+            let tau_p = 0.5 * spk.tau_coil_s;
+            if idle_ns > 0 {
+                let idle_decay = (-idle_sec / tau_p).exp();
+                if idle_decay.is_finite() && (0.0..=1.0).contains(&idle_decay) {
+                    let next = self.p_sustained_w[i] * idle_decay;
+                    self.p_sustained_w[i] = if next < SUBNORMAL_FLOOR { 0.0 } else { next };
+                }
+                self.over_temp_high_power_ns[i] =
+                    self.over_temp_high_power_ns[i].saturating_sub(idle_ns);
+            }
+            // Unit-DC-gain per-block EMA (`cool_p + heat_p == 1.0`) so back-to-back burst drains
+            // never overshoot `p_sustained_w` above true electrical heating power.
+            let cool_p = (-self.thermal.block_dur_sec / tau_p).exp().clamp(0.0, 1.0);
+            let heat_p = 1.0 - cool_p;
+            let next_p = self.p_sustained_w[i] * cool_p + p_heat_w[i] * heat_p;
+            if !next_p.is_finite() || next_p < 0.0 {
                 return Err(SenseElectricalFault::InvalidSenseData);
             }
-            if t_ver > self.speakers[i].t_limit_c {
-                return Err(SenseElectricalFault::ThermalLimitBreach {
-                    speaker: i,
-                    t_ver_c: t_ver,
-                    t_limit_c: self.speakers[i].t_limit_c,
-                });
+            self.p_sustained_w[i] = if next_p < SUBNORMAL_FLOOR {
+                0.0
+            } else {
+                next_p
+            };
+
+            let t_model = self.thermal.temp_c(i);
+            let t_meas = self.t_ver_meas[i];
+            if !t_model.is_finite() || !t_meas.is_finite() {
+                return Err(SenseElectricalFault::InvalidSenseData);
             }
+            let t_ver = t_model.max(t_meas);
             if t_ver > max_t_ver {
                 max_t_ver = t_ver;
             }
+
+            // Class B (1): Independent power-integrated thermal model exceeded t_limit -> immediate boot latch.
+            if t_model > spk.t_limit_c {
+                return Err(SenseElectricalFault::ThermalLimitBreach {
+                    speaker: i,
+                    t_ver_c: t_model,
+                    t_limit_c: spk.t_limit_c,
+                });
+            }
+
+            // Class B (2): T_ver_meas > t_limit corroborated by T_ver_model >= t_limit - t_hysteresis_c
+            // (genuinely hot coil, strictly above hot-start t_target because t_hysteresis_c < t_headroom_c).
+            if t_meas > spk.t_limit_c && t_model >= spk.t_limit_c - self.t_hysteresis_c {
+                return Err(SenseElectricalFault::ThermalLimitBreach {
+                    speaker: i,
+                    t_ver_c: t_ver,
+                    t_limit_c: spk.t_limit_c,
+                });
+            }
+
+            // Class B (3): Leaky active-duration accumulator increments ONLY while T_ver_meas > t_limit
+            // AND sustained electrical heating power >= 0.5 * (t_limit - t_ambient) / (tr_coil + tr_magnet),
+            // and decays smoothly on idle/cool/low-power blocks (resisting low-power pre-arming while
+            // still catching pulsed high-power overheats across brief gaps).
+            let min_sustained_ns = (2.0 * spk.tau_coil_s * 1.0e9).round() as u64;
+            let p_heat_thresh_w = 0.5 * (spk.t_limit_c - self.thermal.t_ambient_c)
+                / (spk.tr_coil_k_per_w + spk.tr_magnet_k_per_w);
+            if t_meas > spk.t_limit_c && self.p_sustained_w[i] >= p_heat_thresh_w {
+                self.over_temp_high_power_ns[i] = self.over_temp_high_power_ns[i]
+                    .saturating_add(self.thermal.block_dur_ns);
+                if self.over_temp_high_power_ns[i] >= min_sustained_ns {
+                    return Err(SenseElectricalFault::ThermalLimitBreach {
+                        speaker: i,
+                        t_ver_c: t_meas,
+                        t_limit_c: spk.t_limit_c,
+                    });
+                }
+            } else {
+                self.over_temp_high_power_ns[i] = self.over_temp_high_power_ns[i]
+                    .saturating_sub(self.thermal.block_dur_ns);
+            }
+
+            // Class A withdrawal (4) with hysteresis: set immediately when T_ver_meas > t_limit,
+            // cleared ONLY once T_ver_meas <= t_limit - t_hysteresis_c.
+            if t_meas > spk.t_limit_c {
+                self.verifier_withdraw_active[i] = true;
+            } else if t_meas <= spk.t_limit_c - self.t_hysteresis_c {
+                self.verifier_withdraw_active[i] = false;
+            }
+            if self.verifier_withdraw_active[i] {
+                withdraw_stage2b = true;
+            }
         }
-        Ok(max_t_ver)
+
+        if withdraw_stage2b {
+            Ok(SenseVerifyStatus::WithdrawStage2b {
+                max_t_ver_c: max_t_ver,
+            })
+        } else {
+            Ok(SenseVerifyStatus::Ok {
+                max_t_ver_c: max_t_ver,
+            })
+        }
     }
 
     #[cfg(test)]
@@ -1490,7 +1677,7 @@ struct ThermalSenseGovernor {
     speakers: [SpeakerThermalParams; MAX_SENSE_SPEAKERS],
 
     thermal: TwoStageThermalState,
-    hpf: SenseHpfBank,
+    bp: SenseBandpassBank,
     t_meas: [f64; MAX_SENSE_SPEAKERS],
     t_meas_valid: [bool; MAX_SENSE_SPEAKERS],
     valid_gated_blocks: [u32; MAX_SENSE_SPEAKERS],
@@ -1508,6 +1695,8 @@ struct ThermalSenseGovernor {
     emergency_pullback_cdb: i32,
     /// True iff Stage 2b is currently actively authorizing headroom above Stage 2a floor.
     stage2b_active: bool,
+    /// Persisted Stage 2b withdrawal flag updated exclusively from `SenseVerifyStatus`.
+    verifier_withdraw_stage2b: bool,
     #[cfg(test)]
     forced_cold_for_test: bool,
 }
@@ -1538,7 +1727,7 @@ impl ThermalSenseGovernor {
         );
         let max_sense_stall_ns =
             u64::from(cfg.max_sense_stall_periods).saturating_mul(thermal.block_dur_ns);
-        let hpf = SenseHpfBank::new(sample_rate_hz, cfg.sense_hp_hz)?;
+        let bp = SenseBandpassBank::new(sample_rate_hz, cfg.sense_hp_hz)?;
         Ok(Self {
             num_speakers: cfg.speakers.len(),
             sense_channels: cfg.sense_channels,
@@ -1554,7 +1743,7 @@ impl ThermalSenseGovernor {
             max_sense_stall_ns,
             speakers: spk_arr,
             thermal,
-            hpf,
+            bp,
             t_meas: [cfg.t_ambient_c; MAX_SENSE_SPEAKERS],
             t_meas_valid: [false; MAX_SENSE_SPEAKERS],
             valid_gated_blocks: [0; MAX_SENSE_SPEAKERS],
@@ -1568,13 +1757,14 @@ impl ThermalSenseGovernor {
             effective_rms_cdb: stage2a_rms_cdb,
             emergency_pullback_cdb: 0,
             stage2b_active: false,
+            verifier_withdraw_stage2b: false,
             #[cfg(test)]
             forced_cold_for_test: false,
         })
     }
 
     fn reset_audio_path(&mut self) {
-        self.hpf.reset();
+        self.bp.reset();
         self.valid_gated_blocks = [0; MAX_SENSE_SPEAKERS];
         self.last_valid_gated_ns = [None; MAX_SENSE_SPEAKERS];
         self.last_driven_ns = [None; MAX_SENSE_SPEAKERS];
@@ -1587,7 +1777,7 @@ impl ThermalSenseGovernor {
     }
 
     fn note_sense_started(&mut self) {
-        self.hpf.reset();
+        self.bp.reset();
         self.valid_gated_blocks = [0; MAX_SENSE_SPEAKERS];
         self.last_valid_gated_ns = [None; MAX_SENSE_SPEAKERS];
         self.last_driven_ns = [None; MAX_SENSE_SPEAKERS];
@@ -1729,7 +1919,10 @@ impl ThermalSenseGovernor {
             }
             return;
         }
-        if !self.sense_capture_active || !self.all_driven_speakers_fresh(now_boottime_ns) {
+        if self.verifier_withdraw_stage2b
+            || !self.sense_capture_active
+            || !self.all_driven_speakers_fresh(now_boottime_ns)
+        {
             self.stage2b_active = false;
             self.effective_rms_cdb = self.stage2a_rms_cdb;
             self.emergency_pullback_cdb = 0;
@@ -1741,7 +1934,9 @@ impl ThermalSenseGovernor {
         sense_samples: &[i16],
         now_boottime_ns: u64,
         latched_to_stage2a: bool,
+        withdraw_stage2b: bool,
     ) -> bool {
+        self.verifier_withdraw_stage2b = withdraw_stage2b;
         let mut p_heat_w = [0.0_f64; MAX_SENSE_SPEAKERS];
 
         for i in 0..self.num_speakers {
@@ -1757,7 +1952,7 @@ impl ThermalSenseGovernor {
                 i,
                 &spk,
                 self.min_sense_current_a,
-                &mut self.hpf,
+                &mut self.bp,
             ) else {
                 return false;
             };
@@ -1788,7 +1983,7 @@ impl ThermalSenseGovernor {
             }
         }
 
-        if !self.thermal.update_block(&p_heat_w, now_boottime_ns) {
+        if self.thermal.update_block(&p_heat_w, now_boottime_ns).is_none() {
             return false;
         }
         self.last_sense_period_ns = Some(now_boottime_ns);
@@ -1854,6 +2049,7 @@ impl ThermalSenseGovernor {
         self.t_meas_max_c = t_meas_max;
 
         if latched_to_stage2a
+            || self.verifier_withdraw_stage2b
             || !self.sense_capture_active
             || !self.all_driven_speakers_fresh(now_boottime_ns)
         {
@@ -1979,7 +2175,9 @@ impl ThermalSenseCore {
 
     #[must_use]
     pub const fn is_stage2b_active(&self) -> bool {
-        self.governor.stage2b_active && !self.transient_faults.is_latched_to_stage2a()
+        self.governor.stage2b_active
+            && !self.governor.verifier_withdraw_stage2b
+            && !self.transient_faults.is_latched_to_stage2a()
     }
 
     #[must_use]
@@ -2064,15 +2262,18 @@ impl ThermalSenseCore {
         now_boottime_ns: u64,
     ) -> Result<Stage2bRmsDecision, SenseElectricalFault> {
         // 1. Independent SenseSafetyVerifier runs FIRST (never reads governor state!).
-        let _t_ver = self
+        let status = self
             .verifier
             .verify_sense_period(sense_samples, now_boottime_ns)?;
+        let withdraw_stage2b = matches!(status, SenseVerifyStatus::WithdrawStage2b { .. });
 
         // 2. Governor updates its own independent thermal model + T_meas + headroom.
+        //    If the verifier requested Stage 2b withdrawal (T_ver_meas > t_limit alone on a
+        //    cool coil), Stage 2b immediately drops back to Stage 2a's qualified floor!
         let latched = self.transient_faults.is_latched_to_stage2a();
         if !self
             .governor
-            .ingest_sense_period(sense_samples, now_boottime_ns, latched)
+            .ingest_sense_period(sense_samples, now_boottime_ns, latched, withdraw_stage2b)
         {
             return Err(SenseElectricalFault::InvalidSenseData);
         }
@@ -2104,7 +2305,8 @@ impl ThermalSenseCore {
     #[cfg(test)]
     pub(crate) fn force_cold_governor_for_test(&mut self) {
         self.governor.forced_cold_for_test = true;
-        self.governor.recompute_headroom(0, self.transient_faults.is_latched_to_stage2a());
+        self.governor
+            .recompute_headroom(0, self.transient_faults.is_latched_to_stage2a());
     }
 }
 
@@ -2426,13 +2628,19 @@ mod tests {
     }
 
     fn make_square_block() -> Vec<i32> {
+        // Low-crest (-16.6 dBFS RMS at -15.5 dBFS peak) pre-tilted 3000 Hz square wave
+        // (16 exact full cycles per 256-frame block, zero DC offset, strong 400..2500 Hz
+        // sense current > 0.13 A while canceling 150 Hz HPF droop).
         let mut buf = vec![0i32; PERIOD * 2];
+        let tilt = 0.35_f64;
         for f in 0..PERIOD {
-            let s = if (f / 4).is_multiple_of(2) {
-                i32::MAX
+            let pos = f % 16;
+            let x = if pos < 8 {
+                (1.0 - tilt) + tilt * (pos as f64 / 7.0)
             } else {
-                -i32::MAX
+                -(1.0 - tilt) - tilt * ((pos - 8) as f64 / 7.0)
             };
+            let s = (x * f64::from(i32::MAX)).round() as i32;
             buf[2 * f] = s;
             buf[2 * f + 1] = s;
         }
@@ -2653,11 +2861,10 @@ mod tests {
     #[test]
     fn all_four_class_b_electrical_faults_including_6db_scale_mismatch_trip_verifier() {
         let ts_cfg = j313_thermal_sense_cfg();
-        let sq = make_square_block();
         let mut out = vec![0i32; PERIOD * 2];
         let mut sense = vec![0i16; PERIOD * 4];
 
-        // Helper to warm up a healthy stream for 20 blocks so playback delay ring is full.
+        // Helper to warm up a healthy in-band 1 kHz stream for 20 blocks so playback delay ring is full.
         let mut run_fault_case = |configure_sim: &dyn Fn(&mut PhysicalSpeakerSim)| -> SenseElectricalFault {
             let mut lim = stage2b_limiter(ts_cfg.clone());
             let mut sim = PhysicalSpeakerSim::new(ts_cfg.clone(), 50.0, 1.0);
@@ -2666,18 +2873,20 @@ mod tests {
             now_ns += 600_000_000_000;
             lim.advance_thermal_clock(now_ns);
             lim.note_sense_capture_started();
-            for _ in 0..20 {
+            for blk in 0..20_u64 {
                 now_ns += BLOCK_NS;
-                let block = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+                let tone = make_tone_block(1_000.0, blk);
+                let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
                 lim.record_playback_block(block.samples());
                 sim.synth_sense_block(block.samples(), &mut sense);
                 lim.process_sense_period(&sense, now_ns).unwrap();
                 sense.fill(0);
             }
             configure_sim(&mut sim);
-            for _ in 0..30 {
+            for blk in 20..50_u64 {
                 now_ns += BLOCK_NS;
-                let block = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+                let tone = make_tone_block(1_000.0, blk);
+                let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
                 lim.record_playback_block(block.samples());
                 sim.synth_sense_block(block.samples(), &mut sense);
                 let res = lim.process_sense_period(&sense, now_ns);
@@ -3394,5 +3603,499 @@ mod tests {
             "non-directory state_dir must fail closed"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fix1_cold_coil_tonal_hump_withdraws_stage2b_without_boot_latch_and_real_overheat_still_latches() {
+        let cfg = j313_thermal_sense_cfg();
+        let z = 4.9_f64;
+        let amp_15 = 0.1778_f64;
+
+        // 1. Cold-coil 500 Hz tonal resistive humps (x1.3..x2.0) at -15 dBFS for 400 blocks:
+        //    MUST NEVER return Err(SenseElectricalFault) (no Class B boot latch!).
+        for (label, re_mult) in [
+            ("real part x1.3", 1.3_f64),
+            ("real part x1.4", 1.4_f64),
+            ("real part x1.5", 1.5_f64),
+            ("real part x1.6", 1.6_f64),
+            ("real part x2.0", 2.0_f64),
+        ] {
+            let mut v = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+            let mut now = 1_000_000_000_u64;
+            let mut pb = vec![0i32; PERIOD * 2];
+            let mut s = vec![0i16; PERIOD * 4];
+            let r = re_mult * z;
+            for blk in 0..400_usize {
+                for n in 0..PERIOD {
+                    let w = 2.0 * PI * 500.0 / f64::from(FS);
+                    let a = w * ((blk * PERIOD + n) as f64);
+                    let x = amp_15 * a.sin();
+                    let q = (x * f64::from(i32::MAX)) as i32;
+                    pb[n * 2] = q;
+                    pb[n * 2 + 1] = q;
+                    let vv = x * 8.92;
+                    let ii = vv / r;
+                    for ch in 0..2 {
+                        s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                        s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                    }
+                }
+                v.record_playback_block(&pb);
+                now += BLOCK_NS;
+                v.verify_sense_period(&s, now).unwrap_or_else(|e| {
+                    panic!("cold coil 500 Hz {label} must NOT boot-latch, got {e} at block {}", blk + 1)
+                });
+            }
+        }
+
+        // 2. ThermalSenseCore withdraws Stage 2b immediately to Stage 2a floor on x1.5 hump
+        //    without returning Err(SenseElectricalFault)!
+        let mut core = ThermalSenseCore::new(&cfg, &j313_stage2a_prot(), FS, 2, PERIOD, -1500).unwrap();
+        let mut now = 1_000_000_000_u64;
+        core.advance_thermal_clock(now);
+        now += 600_000_000_000;
+        core.advance_thermal_clock(now);
+        core.note_sense_capture_started();
+        let mut pb = vec![0i32; PERIOD * 2];
+        let mut s = vec![0i16; PERIOD * 4];
+        // First activate Stage 2b cleanly with nominal 1 kHz tone (1.0x z_nominal).
+        for blk in 0..10_usize {
+            for n in 0..PERIOD {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = amp_15 * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / z;
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+            now += BLOCK_NS;
+            core.record_playback_block(&pb);
+            core.note_playback_activity(&pb, now);
+            core.process_sense_period(&s, now).unwrap();
+        }
+        assert!(core.is_stage2b_active(), "Stage 2b should be active before tonal hump");
+
+        // Now present a 500 Hz x1.5 tonal resistive hump on the cold coil: must withdraw
+        // Stage 2b cleanly back to Stage 2a floor (-1800 cdB) with NO Class B Err!
+        let mut last_dec = core.current_decision();
+        for blk in 10..30_usize {
+            for n in 0..PERIOD {
+                let w = 2.0 * PI * 500.0 / f64::from(FS);
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = amp_15 * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / (1.5 * z);
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+            now += BLOCK_NS;
+            core.record_playback_block(&pb);
+            core.note_playback_activity(&pb, now);
+            last_dec = core
+                .process_sense_period(&s, now)
+                .expect("x1.5 cold tonal hump must withdraw Stage 2b, NOT Class B latch");
+        }
+        assert!(
+            !core.is_stage2b_active() && !last_dec.stage2b_active && last_dec.verifier_rms_cap_cdb == -1800,
+            "x1.5 tonal hump must immediately withdraw Stage 2b back to Stage 2a floor (-1800), got {last_dec:?}"
+        );
+
+        // 3a. Real heated coil: T_ver_model >= t_limit - t_hysteresis_c (115 C) AND T_ver_meas > 120 C
+        //     -> MUST immediately return Err(ThermalLimitBreach)!
+        let mut cfg_hot = cfg.clone();
+        for spk in &mut cfg_hot.speakers {
+            spk.tr_coil_k_per_w = 180.0;
+            spk.tr_magnet_k_per_w = 36.0;
+            spk.tau_coil_s = 1.0;
+            spk.tau_magnet_s = 20.0;
+        }
+        let mut v_corrob = SenseSafetyVerifier::new(&cfg_hot, FS, 2, PERIOD).unwrap();
+        let mut t_c = 1_000_000_000_u64;
+        // Heat T_ver_model from hot-start 105 C up past 115 C (but < 120 C) with nominal 1.0x tone,
+        // then inject T_meas > 120 C (1.45x): must immediately Class B latch!
+        let mut heated_in_band = false;
+        for blk in 0..400_usize {
+            for n in 0..PERIOD {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = 0.25 * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / z;
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+            t_c += BLOCK_NS;
+            v_corrob.record_playback_block(&pb);
+            v_corrob.verify_sense_period(&s, t_c).unwrap();
+            if v_corrob.model_temp_c(0) >= 115.5 && v_corrob.model_temp_c(0) < 119.5 {
+                heated_in_band = true;
+                break;
+            }
+        }
+        assert!(heated_in_band, "test setup failed to heat T_model into 115.5..119.5 C");
+        let mut corrob_breached = false;
+        for blk in 400..420_usize {
+            for n in 0..PERIOD {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = 0.1778 * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / (1.45 * z);
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+            t_c += BLOCK_NS;
+            v_corrob.record_playback_block(&pb);
+            if matches!(
+                v_corrob.verify_sense_period(&s, t_c),
+                Err(SenseElectricalFault::ThermalLimitBreach { .. })
+            ) {
+                corrob_breached = true;
+                break;
+            }
+        }
+        assert!(
+            corrob_breached,
+            "T_ver_meas > t_limit corroborated by T_ver_model >= t_limit - t_hysteresis_c MUST trip Class B!"
+        );
+
+        // 3b. Sustained high-power runaway (>= 2 * tau_coil while p_sustained >= 0.5 * (t_limit - t_ambient) / (tr_coil + tr_magnet)):
+        //     even when T_ver_model stays below 115 C (underestimated tr_coil), MUST escalate to Class B!
+        let mut cfg_under = cfg.clone();
+        for spk in &mut cfg_under.speakers {
+            // Keep T_model well below 115 C (~85 C at 1.2 W) while p_heat_thresh = 0.5 * 70 / 30 = 1.17 W,
+            // OR use realistic j313 tr_coil=29, tr_magnet=36 (p_heat_thresh = 0.538 W) and cool from 50 C
+            // at P = 0.90 W so T_model stays < 115 C for 4.8 s while T_meas > 120 C!
+            spk.tau_coil_s = 2.4;
+            spk.tau_magnet_s = 80.0;
+        }
+        let mut v_run = SenseSafetyVerifier::new(&cfg_under, FS, 2, PERIOD).unwrap();
+        let mut t_r = 1_000_000_000_u64;
+        // Cool verifier to ambient 50 C first so T_model starts at 50 C and stays < 115 C during 5 s at 0.95 W!
+        v_run.advance_clock(t_r);
+        t_r += 600_000_000_000;
+        v_run.advance_clock(t_r);
+        // At amp = 0.42 sine, V_rms = 2.65 V, R = 1.45 * 4.9 = 7.105 ohm -> P = 0.988 W >= 0.538 W!
+        // After 5 s: dt_coil <= 0.988*29 = 28.6 C, dt_magnet <= 0.988*36*(1-e^-5/80) = 2.2 C -> T_model ~= 81 C < 115 C!
+        let mut escalated = false;
+        let mut escalated_block = 0usize;
+        for blk in 0..1300_usize {
+            for n in 0..PERIOD {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = 0.42 * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / (1.45 * z);
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+            t_r += BLOCK_NS;
+            v_run.record_playback_block(&pb);
+            let res = v_run.verify_sense_period(&s, t_r);
+            if matches!(res, Err(SenseElectricalFault::ThermalLimitBreach { .. })) {
+                escalated = true;
+                escalated_block = blk + 1;
+                break;
+            }
+            res.expect("unexpected non-thermal fault during sustained high-power runaway test");
+        }
+        assert!(
+            escalated && escalated_block >= 850,
+            "sustained high-power T_ver_meas > t_limit for >= 2*tau_coil (4.8 s ~= 900 blocks) MUST escalate to Class B (escalated={escalated}, block={escalated_block})"
+        );
+    }
+
+    #[test]
+    fn fix2_bandlimited_sense_rejects_hf_inductive_and_skew_false_latches_while_catching_inband_faults() {
+        let cfg = j313_thermal_sense_cfg();
+        let z = 4.9_f64;
+
+        // 1. Every high-frequency inductive and V/I-skew case at BOTH -15 dBFS and -30 dBFS -> 0 false latches!
+        for (amp_label, amp) in [("-15 dBFS", 0.1778_f64), ("-30 dBFS", 0.03162_f64)] {
+            for freq in [5_000.0_f64, 10_000.0, 15_000.0, 20_000.0] {
+                for (case_label, re, im, skew) in [
+                    ("inductive |Z| x2.7", 1.0_f64, 2.5_f64, 0.0_f64),
+                    ("inductive |Z| x2.2", 1.0_f64, 1.96_f64, 0.0_f64),
+                    ("skew 1.0 sample", 1.0_f64, 0.0_f64, 1.0_f64),
+                    ("skew 0.5 sample", 1.0_f64, 0.0_f64, 0.5_f64),
+                ] {
+                    let mut v = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+                    let mag = (re * re + im * im).sqrt() * z;
+                    let ph = im.atan2(re);
+                    let mut now = 1_000_000_000_u64;
+                    let mut pb = vec![0i32; PERIOD * 2];
+                    let mut s = vec![0i16; PERIOD * 4];
+                    for blk in 0..400_usize {
+                        let w = 2.0 * PI * freq / f64::from(FS);
+                        for n in 0..PERIOD {
+                            let a = w * ((blk * PERIOD + n) as f64);
+                            let x = amp * a.sin();
+                            let q = (x * f64::from(i32::MAX)) as i32;
+                            pb[n * 2] = q;
+                            pb[n * 2 + 1] = q;
+                            let vv = x * 8.92;
+                            let ii = amp * 8.92 / mag * (a - ph + w * skew).sin();
+                            for ch in 0..2 {
+                                s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                                s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                            }
+                        }
+                        v.record_playback_block(&pb);
+                        now += BLOCK_NS;
+                        v.verify_sense_period(&s, now).unwrap_or_else(|e| {
+                            panic!(
+                                "HF false latch at {amp_label} {freq} Hz {case_label} on block {}: {e}",
+                                blk + 1
+                            )
+                        });
+                    }
+                }
+            }
+        }
+
+        // 2. True in-band (1 kHz) open circuit (I == 0), dead short (V == 0), and inverted
+        //    polarity STILL trip Class B immediately at BOTH -15 dBFS and -30 dBFS!
+        for (amp_label, amp) in [("-15 dBFS", 0.1778_f64), ("-30 dBFS", 0.03162_f64)] {
+            // Open circuit (I == 0)
+            let mut v_open = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+            let mut now = 1_000_000_000_u64;
+            let mut pb = vec![0i32; PERIOD * 2];
+            let mut s = vec![0i16; PERIOD * 4];
+            let mut open_fault = None;
+            for blk in 0..20_usize {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                for n in 0..PERIOD {
+                    let a = w * ((blk * PERIOD + n) as f64);
+                    let x = amp * a.sin();
+                    let q = (x * f64::from(i32::MAX)) as i32;
+                    pb[n * 2] = q;
+                    pb[n * 2 + 1] = q;
+                    let vv = x * 8.92;
+                    for ch in 0..2 {
+                        s[n * 4 + ch * 2] = 0; // I == 0 (open circuit)
+                        s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                    }
+                }
+                v_open.record_playback_block(&pb);
+                now += BLOCK_NS;
+                if let Err(e) = v_open.verify_sense_period(&s, now) {
+                    open_fault = Some(e);
+                    break;
+                }
+            }
+            assert!(
+                matches!(open_fault, Some(SenseElectricalFault::ImpedanceOutOfRange { .. })),
+                "in-band 1 kHz open circuit at {amp_label} MUST trip ImpedanceOutOfRange, got {open_fault:?}"
+            );
+
+            // Inverted polarity (-I)
+            let mut v_pol = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+            let mut now_p = 1_000_000_000_u64;
+            let mut pol_fault = None;
+            for blk in 0..20_usize {
+                let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+                for n in 0..PERIOD {
+                    let a = w * ((blk * PERIOD + n) as f64);
+                    let x = amp * a.sin();
+                    let q = (x * f64::from(i32::MAX)) as i32;
+                    pb[n * 2] = q;
+                    pb[n * 2 + 1] = q;
+                    let vv = x * 8.92;
+                    let ii = -vv / z;
+                    for ch in 0..2 {
+                        s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                        s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                    }
+                }
+                v_pol.record_playback_block(&pb);
+                now_p += BLOCK_NS;
+                if let Err(e) = v_pol.verify_sense_period(&s, now_p) {
+                    pol_fault = Some(e);
+                    break;
+                }
+            }
+            assert!(
+                matches!(pol_fault, Some(SenseElectricalFault::InvertedPolarity { .. })),
+                "in-band 1 kHz inverted polarity at {amp_label} MUST trip InvertedPolarity, got {pol_fault:?}"
+            );
+        }
+
+        // Dead short (V == 0, I = 0.50 A at 1 kHz)
+        let mut v_short = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+        let mut now_s = 1_000_000_000_u64;
+        let mut s = vec![0i16; PERIOD * 4];
+        let mut short_fault = None;
+        for blk in 0..20_usize {
+            let w = 2.0 * PI * 1_000.0 / f64::from(FS);
+            for n in 0..PERIOD {
+                let a = w * ((blk * PERIOD + n) as f64);
+                let ii = 0.50 * a.sin();
+                s[n * 4] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                s[n * 4 + 1] = 0;
+                s[n * 4 + 2] = 0;
+                s[n * 4 + 3] = 0;
+            }
+            now_s += BLOCK_NS;
+            if let Err(e) = v_short.verify_sense_period(&s, now_s) {
+                short_fault = Some(e);
+                break;
+            }
+        }
+        assert!(
+            matches!(short_fault, Some(SenseElectricalFault::ImpedanceOutOfRange { speaker: 0, .. })),
+            "in-band 1 kHz dead short MUST trip ImpedanceOutOfRange, got {short_fault:?}"
+        );
+    }
+
+    #[test]
+    fn fix1_leaky_high_power_accumulator_resists_prearm_and_catches_50ms_pulsed_overheat() {
+        let cfg = j313_thermal_sense_cfg();
+        let z = 4.9_f64;
+
+        // 0. Validate `t_hysteresis_c < spk.t_headroom_c` in both validate & validate_standalone.
+        let mut bad_hyst = cfg.clone();
+        bad_hyst.t_hysteresis_c = 15.0; // == t_headroom_c (15.0) -> must be rejected!
+        assert!(bad_hyst.validate(&j313_stage2a_prot(), FS, 2, -1500).is_err());
+        assert!(SenseSafetyVerifier::new(&bad_hyst, FS, 2, PERIOD).is_err());
+
+        let synth = |pb: &mut [i32], s: &mut [i16], blk: usize, freq: f64, amp: f64, r_mult: f64| {
+            let w = 2.0 * PI * freq / f64::from(FS);
+            let r = r_mult * z;
+            for n in 0..PERIOD {
+                let a = w * ((blk * PERIOD + n) as f64);
+                let x = amp * a.sin();
+                let q = (x * f64::from(i32::MAX)) as i32;
+                pb[n * 2] = q;
+                pb[n * 2 + 1] = q;
+                let vv = x * 8.92;
+                let ii = vv / r;
+                for ch in 0..2 {
+                    s[n * 4 + ch * 2] = ((ii / 3.75) * S16_FULL_SCALE).round() as i16;
+                    s[n * 4 + ch * 2 + 1] = ((vv / 14.0) * S16_FULL_SCALE).round() as i16;
+                }
+            }
+        };
+
+        // (a) Low-power tonal hump held >= 2 * tau_coil (5.33 s at ~0.17 W < 0.538 W),
+        //     immediately followed by a brief high-power swell (~1.13 W for ~1.3 s total):
+        //     MUST NOT pre-arm during the low-power phase or instant-latch Class B!
+        let mut v_pre = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+        let mut t = 1_000_000_000_u64;
+        v_pre.advance_clock(t);
+        t += 600_000_000_000;
+        v_pre.advance_clock(t);
+        let mut pb = vec![0i32; PERIOD * 2];
+        let mut s = vec![0i16; PERIOD * 4];
+        for blk in 0..1000_usize {
+            synth(&mut pb, &mut s, blk, 500.0, 0.1778, 1.5);
+            t += BLOCK_NS;
+            v_pre.record_playback_block(&pb);
+            let st = v_pre
+                .verify_sense_period(&s, t)
+                .expect("5.3 s low-power tonal hump must never Class B latch");
+            if blk >= 5 {
+                assert!(matches!(st, SenseVerifyStatus::WithdrawStage2b { .. }));
+            }
+        }
+        // Brief high-power swell (250 blocks = 1.33 s << 4.8 s active high-power threshold):
+        for blk in 1000..1250_usize {
+            synth(&mut pb, &mut s, blk, 1_000.0, 0.45, 1.45);
+            t += BLOCK_NS;
+            v_pre.record_playback_block(&pb);
+            let st = v_pre.verify_sense_period(&s, t).unwrap_or_else(|e| {
+                panic!(
+                    "low-power hump must NOT pre-arm Class B for brief high-power swell (latched at swell block {}: {e})",
+                    blk - 1000 + 1
+                )
+            });
+            assert!(matches!(st, SenseVerifyStatus::WithdrawStage2b { .. }));
+        }
+
+        // Hysteresis check on withdrawal: cool T_ver_meas into (115, 120] C (1.36x -> ~117.3 C):
+        // must STAY WithdrawStage2b until T_ver_meas drops <= 115.0 C!
+        for blk in 1250..1350_usize {
+            synth(&mut pb, &mut s, blk, 1_000.0, 0.1778, 1.36);
+            t += BLOCK_NS;
+            v_pre.record_playback_block(&pb);
+            let st = v_pre.verify_sense_period(&s, t).unwrap();
+            assert!(
+                matches!(st, SenseVerifyStatus::WithdrawStage2b { .. }),
+                "withdrawal hysteresis must hold while T_ver_meas ({:.1} C) is in (115, 120] C",
+                v_pre.meas_temp_c(0)
+            );
+        }
+        // Now present nominal 1.0x (20 C) until T_ver_meas <= 115 C -> clears back to Ok!
+        let mut cleared = false;
+        for blk in 1350..1450_usize {
+            synth(&mut pb, &mut s, blk, 1_000.0, 0.1778, 1.0);
+            t += BLOCK_NS;
+            v_pre.record_playback_block(&pb);
+            if matches!(v_pre.verify_sense_period(&s, t).unwrap(), SenseVerifyStatus::Ok { .. }) {
+                assert!(v_pre.meas_temp_c(0) <= 115.0);
+                cleared = true;
+                break;
+            }
+        }
+        assert!(cleared, "withdrawal must clear once T_ver_meas cools <= t_limit - t_hysteresis_c");
+
+        // (b) Pulsed high-power overheat with 50 ms gaps (240 ms on / 50 ms off, ~0.99 W when on):
+        //     50 ms gaps decay over_temp_high_power_ns smoothly instead of wiping it, so sustained
+        //     pulsed high-power runaway STILL accumulates and escalates to Class B!
+        let mut v_pulse = SenseSafetyVerifier::new(&cfg, FS, 2, PERIOD).unwrap();
+        let mut t_p = 1_000_000_000_u64;
+        v_pulse.advance_clock(t_p);
+        t_p += 600_000_000_000;
+        v_pulse.advance_clock(t_p);
+        let mut pulsed_breached = false;
+        let mut blk = 0usize;
+        for _cycle in 0..40_usize {
+            for _ in 0..45_usize {
+                synth(&mut pb, &mut s, blk, 1_000.0, 0.42, 1.45);
+                t_p += BLOCK_NS;
+                blk += 1;
+                v_pulse.record_playback_block(&pb);
+                let res = v_pulse.verify_sense_period(&s, t_p);
+                if matches!(res, Err(SenseElectricalFault::ThermalLimitBreach { .. })) {
+                    pulsed_breached = true;
+                    break;
+                }
+                res.expect("no spurious non-thermal fault during pulsed high-power runaway");
+            }
+            if pulsed_breached {
+                break;
+            }
+            // Inject a 50 ms gap (previously > 42.7 ms wiped over_temp_since_ns!).
+            t_p += 50_000_000;
+        }
+        assert!(
+            pulsed_breached,
+            "pulsed high-power overheat with 50 ms gaps MUST still accumulate and trip Class B ThermalLimitBreach!"
+        );
     }
 }

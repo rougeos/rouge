@@ -3229,3 +3229,132 @@ fn r1_sense_suspended_on_system_sleep_does_not_count_as_class_a_overrun() {
     );
     assert!(!stats.sense_latched_to_stage2a);
 }
+
+#[test]
+fn fix3_sense_io_error_is_class_a_fallback_latches_stage2a_after_three() {
+    struct IoErrorSenseBackend {
+        inner: Stage2bMockBackend,
+        io_error_count: u32,
+    }
+    impl SignalPathBackend for IoErrorSenseBackend {
+        fn stop_requested(&self) -> bool {
+            self.inner.stop_requested()
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            self.inner.now_boottime_ns()
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            self.inner.is_loopback_active()
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            self.inner.wait_for_active_or_stop()
+        }
+        fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
+            self.inner.sleep_stoppable_ms(ms)
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_loopback_capture()
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_loopback_capture()
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            self.inner.read_loopback_period(buf)
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            self.inner.read_sleep_count()
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            self.inner.verify_and_ensure_route()
+        }
+        fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
+            self.inner.grant_or_renew_lease(lease_ms)
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.inner.revoke_lease()
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.prepare_hw_playback()
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.drop_hw_playback()
+        }
+        fn write_hw_period(
+            &mut self,
+            block: &ProcessedBlock<'_>,
+            block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_period(block, block_deadline_ns)
+        }
+        fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_zero_period(block_deadline_ns)
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            self.inner.hw_playback_status()
+        }
+        fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String> {
+            self.inner.set_rate_shift_ppm(ppm)
+        }
+        fn has_sense_pcm(&self) -> bool {
+            true
+        }
+        fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_sense_capture()
+        }
+        fn drop_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_sense_capture()
+        }
+        fn read_sense_period_nonblocking(
+            &mut self,
+            _buf: &mut [i16],
+        ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+        {
+            use rouge_audio_dsp::engine::{SenseReadError, SenseReadStatus};
+            if self.inner.pending_sense_periods == 0 {
+                return Ok(SenseReadStatus::WouldBlock);
+            }
+            self.inner.pending_sense_periods -= 1;
+            self.io_error_count += 1;
+            Err(SenseReadError::Io("EIO".to_string()))
+        }
+        fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let mut b = IoErrorSenseBackend {
+        inner: Stage2bMockBackend::new(
+            std::env::temp_dir().join("rouge-fix3-io"),
+            Stage2bSenseMode::Nominal,
+        ),
+        io_error_count: 0,
+    };
+    for i in 0..30 {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+
+    let stats = rouge_audio_dsp::engine::run_signal_path_service_status(&profile, &mut b)
+        .expect("SenseReadError::Io must degrade cleanly to Stage 2a floor, NOT exit 1!");
+    assert_eq!(b.io_error_count, 3, "must stop restarting sense after 3 I/O errors");
+    assert_eq!(stats.sense_transient_faults, 3);
+    assert!(
+        stats.sense_latched_to_stage2a,
+        "3 SenseReadError::Io faults in 10 minutes must latch permanently at Stage 2a floor"
+    );
+    assert_eq!(
+        b.inner.sense_starts, 3,
+        "sense capture must not restart after latching at Stage 2a floor"
+    );
+    assert!(
+        stats.blocks_processed >= 25,
+        "audio must continue playing safely at Stage 2a floor after sense I/O latch (got {})",
+        stats.blocks_processed
+    );
+}

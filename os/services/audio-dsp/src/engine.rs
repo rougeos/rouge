@@ -1360,9 +1360,24 @@ fn drain_ready_sense_periods<B: SignalPathBackend>(
             }
             Err(SenseReadError::Io(msg)) => {
                 sense_buf.zeroize_volatile();
-                return Err(ServiceError::general(format!(
-                    "sense capture read failed: {msg}"
-                )));
+                st.release_lease_and_drop(backend, limiter, true)?;
+                let Some(now_f) = st.read_monotonic_boottime(backend)? else {
+                    log!(
+                        "rouge-audio-dsp: sense capture read error ({msg}) with backward CLOCK_BOOTTIME jump; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                };
+                log!("rouge-audio-dsp: sense capture read error ({msg}); lease revoked");
+                handle_transient_sense_fault(
+                    SenseTransientFault::IoError,
+                    now_f,
+                    sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?;
+                return Ok(SenseDrainOutcome::RestartLoop);
             }
         }
     }

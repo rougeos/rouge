@@ -382,14 +382,31 @@ fn test_cli_behavior_and_unit_hardening() {
                 "pcmC*D2c udev rule missing privacy isolation clause {required}: {d2c_rule}"
             );
         }
-        for loop_rule in active_rules
+        let aloop_platform_pos = active_rules
             .iter()
-            .filter(|l| l.contains("ATTRS{id}==\"RougeSpkLoop\""))
-        {
+            .position(|l| {
+                l.contains("SUBSYSTEMS==\"platform\"")
+                    && l.contains("DRIVERS==\"snd_aloop\"")
+                    && l.contains("ENV{ROUGE_ALOOP_PLATFORM}=\"1\"")
+            })
+            .expect("missing platform snd_aloop ENV{ROUGE_ALOOP_PLATFORM}=\"1\" gating rule");
+        let loop_rules: Vec<(usize, &&str)> = active_rules
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains("ATTRS{id}==\"RougeSpkLoop\""))
+            .collect();
+        assert!(
+            !loop_rules.is_empty(),
+            "missing ATTRS{{id}}==\"RougeSpkLoop\" udev rules"
+        );
+        for (pos, loop_rule) in loop_rules {
             assert!(
-                loop_rule.contains("SUBSYSTEMS==\"platform\"")
-                    && loop_rule.contains("DRIVERS==\"snd_aloop\""),
-                "RougeSpkLoop rule must be scoped to platform snd_aloop: {loop_rule}"
+                aloop_platform_pos < pos,
+                "platform snd_aloop ENV{{ROUGE_ALOOP_PLATFORM}}=\"1\" rule must precede RougeSpkLoop rule: {loop_rule}"
+            );
+            assert!(
+                loop_rule.contains("ENV{ROUGE_ALOOP_PLATFORM}==\"1\""),
+                "RougeSpkLoop rule must be gated by ENV{{ROUGE_ALOOP_PLATFORM}}==\"1\": {loop_rule}"
             );
         }
     }
