@@ -1379,6 +1379,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     });
     let s5 = s.clone();
     e = e.on_wheel_any(move |w: rune::WheelEvent, tx: &mut Tx| {
+        trace(format_args!("rune wheel dx={} dy={} phase={:?} momentum={} cancelled={} precise={} notch={} touch={} x={} y={}", w.dx, w.dy, w.phase, w.momentum, w.cancelled, w.precise, w.notch, w.touch, w.x, w.y));
         let is_stroke = w.precise && !w.notch && !w.touch;
         let phase = if w.momentum {
             ks::WheelPhase::Momentum
@@ -1397,6 +1398,11 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
             s5.send(input);
             true
         }
+    });
+    e = e.on_magnify_any(move |m: rune::MagnifyEvent, tx: &mut Tx| {
+        trace(format_args!("rune magnify delta={} phase={:?} cancelled={} x={} y={}", m.delta, m.phase, m.cancelled, m.x, m.y));
+        tx.live_only();
+        false
     });
     let s6 = s.clone();
     e = e.on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
@@ -1910,5 +1916,16 @@ mod tests {
             assert_eq!(held_in(asked, size), held);
         }
         assert_eq!(held_in([1.0; 4], SurfaceSize::default()), [0.0; 4], "one that was never laid out");
+    }
+}
+
+/// Temporary (T2869): what the renderer gives a surface, into the file that KIT_WEB_TRACE names.
+fn trace(line: std::fmt::Arguments<'_>) {
+    let Ok(path) = std::env::var("KIT_WEB_TRACE") else { return };
+    use std::io::Write;
+    static FROM: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let at = FROM.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{at:.1} {line}");
     }
 }
