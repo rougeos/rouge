@@ -31,6 +31,8 @@ from scroll_points import start, stop, the_window  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "sliderSwipe.mjs")
 STEP, MOVE_MS, REST_MS = 10.0, 30, 350
+# The sliders' width and the page's padding (test/app/sliderSwipe.tsx).
+WIDTH, PADDING = 320, 16
 
 
 class Page:
@@ -52,17 +54,22 @@ class Page:
         self.a.inspect.idle(5)
         return self.node("page")["bounds"][1] - self.node("content")["bounds"][1]
 
+    def knob(self, id):
+        self.a.inspect.idle(5)
+        found = wait_for(lambda: self.node(f"{id}-knob"), 10)
+        if not found:
+            raise RuntimeError(f"no {id}-knob in {self.a.tree()}"[:3000])
+        return found["bounds"]
+
     def travel(self, id="swiped"):
         """The knob's travel: the slider's width less the knob."""
-        self.a.inspect.idle(5)
-        if not wait_for(lambda: self.node(id) and self.node(f"{id}-knob"), 10):
-            raise RuntimeError(f"no {id} or its knob in {self.a.tree()}"[:3000])
-        return self.node(id)["bounds"][2] - self.node(f"{id}-knob")["bounds"][2]
+        return WIDTH - self.knob(id)[2]
 
     def point(self, id="swiped", above=0):
-        self.a.inspect.idle(5)
-        x, y, w, h = self.node(id)["bounds"]
-        px, py = self.w["x"] + x + w / 2, self.w["y"] + y + h / 2 - above
+        """The pointer on the middle of the slider, or `above` points over it."""
+        x, y, w, h = self.knob(id)
+        # The slider stands at the content's padding; a slider has no node of its own to read.
+        px, py = self.w["x"] + PADDING + WIDTH / 2, self.w["y"] + y + h / 2 - above
         ask(self.ctl, {"cmd": "test_motion", "x": px, "y": py + 1})
         ask(self.ctl, {"cmd": "test_motion", "x": px, "y": py})
         time.sleep(0.2)
