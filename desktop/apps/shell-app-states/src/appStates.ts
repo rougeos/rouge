@@ -98,3 +98,37 @@ export async function endApp({ appId, program }: AppState): Promise<boolean> {
   const results = await Promise.all(starts.map((run) => forceQuit(run.start)));
   return results.length > 0 && results.every((result) => result.kind === "done");
 }
+
+/** How long an end may take to be told after the answer to its start, in ms. */
+const TOLD_WITHIN_MS = 2000;
+
+/** Whether the desktop's dialog has the app that a start was just answered "failed" for: it had started
+ *  and ended, so it is said there, and nowhere else. An answer can come before the end it is of, so while
+ *  the service manager still has something of the app, the dialog is waited for. */
+export function isSaidInDialog(appId: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let stop = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = (isSaid: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(isSaid);
+    };
+    const has = ({ failed }: AppStates) => failed.some((one) => one.appId === appId);
+    const watched = watchAppStates((states) => {
+      if (has(states)) {
+        answer(true);
+      }
+    });
+    stop = watched.stop;
+    const runs = runsNow();
+    if (has(watched.now)) {
+      answer(true);
+    } else if (![...(runs?.runs ?? []), ...(runs?.ends ?? [])].some((one) => one.id === appId)) {
+      // Nothing of it ever was: it was not started.
+      answer(false);
+    } else {
+      timer = setTimeout(() => answer(false), TOLD_WITHIN_MS);
+    }
+  });
+}

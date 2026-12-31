@@ -153,7 +153,7 @@
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:39"
+        "src/startFailQuestion.tsx:49"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -242,7 +242,7 @@
       "source": "Try Again",
       "where": [
         "src/diskQuestionDialog.tsx:84",
-        "src/startFailCard.tsx:116"
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "重试"
@@ -414,7 +414,8 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/linkCard.tsx:165"
+        "src/linkCard.tsx:165",
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "关闭"
@@ -465,7 +466,7 @@
       "where": [
         "src/linkQuestion.tsx:39",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:39"
+        "src/startFailQuestion.tsx:49"
       ],
       "state": "draft",
       "translation": "按 Control-Command-N 可前往。"
@@ -848,7 +849,7 @@
     "5UO1afTO": {
       "source": "This App Couldn’t Open",
       "where": [
-        "src/startFailCard.tsx:100"
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "无法打开此应用"
@@ -856,23 +857,15 @@
     "vrTcvFnk": {
       "source": "“{$appName}” closed before showing a window.",
       "where": [
-        "src/startFailCard.tsx:101"
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "“{$appName}”在显示窗口之前已关闭。"
     },
-    "zga9sToA": {
-      "source": "OK",
-      "where": [
-        "src/startFailCard.tsx:115"
-      ],
-      "state": "draft",
-      "translation": "好"
-    },
     "d4oavSUz": {
       "source": "An app couldn’t open. Control-Command-N goes to the message.",
       "where": [
-        "src/startFailQuestion.tsx:44"
+        "src/startFailQuestion.tsx:54"
       ],
       "state": "draft",
       "translation": "有应用无法打开。按 Control-Command-N 前往该消息。"

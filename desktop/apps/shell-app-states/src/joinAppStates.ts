@@ -117,6 +117,11 @@ export const WAITED_FOR_MS = 10 * 60_000;
  *  nobody asked for is not yet given to the notices. */
 const TOLD_LATE_MS = 1000;
 
+/** The exit statuses that the service manager gives a service whose program it could not begin (203: no
+ *  such program). Nothing of the app ran, so it did not close; who asked for it is answered that it was
+ *  not started (the launcher says so). */
+const NEVER_RAN = (status: number): boolean => status >= 200 && status <= 243;
+
 /** What `flatpak run` ends with where the question of an app's first start kept it closed
  *  (os/docs/flatpak-ceiling.md), and what the person is told. */
 const UNANSWERED: ReadonlyMap<number, NotOpened | undefined> = new Map([
@@ -207,6 +212,9 @@ export function appStatesJoiner(): {
     if (end.how === "exited" && (end.status === 0 || UNANSWERED.has(end.status))) {
       return { ...nothing, mark: UNANSWERED.get(end.status) };
     }
+    if (end.how === "exited" && NEVER_RAN(end.status)) {
+      return { ...nothing, mark: "couldNotOpen" };
+    }
     const isToAsk = !s?.hadWindow && !hasWindows(app) && !hasWindows(box) && now - (s?.runsSince ?? now) <= WAITED_FOR_MS;
     return { mark: "couldNotOpen", isToAsk, isUnasked: false };
   };
@@ -230,7 +238,8 @@ export function appStatesJoiner(): {
         if (mark !== undefined) {
           marks.set(end.id, { condition: mark, start: end.start, at: now, isToAsk });
         }
-        if (isToAsk) {
+        // (Nor does a notice say "quit unexpectedly" of what never ran.)
+        if (isToAsk || (mark === "couldNotOpen" && end.how === "exited" && NEVER_RAN(end.status))) {
           asked.add(end.start);
           held.delete(end.start);
         } else if (!isUnasked) {

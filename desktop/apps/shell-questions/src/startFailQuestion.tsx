@@ -7,7 +7,7 @@ import { t } from "@rouge-kit/intl";
 import { ShellSurface } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
-import { StartFailCard } from "./startFailCard.tsx";
+import { StartFailDialog } from "./startFailDialog.tsx";
 import { useStartFailQuestion } from "./useStartFailQuestion.ts";
 import { whenHanded } from "./whenHanded.ts";
 
@@ -15,11 +15,21 @@ import { whenHanded } from "./whenHanded.ts";
 // Style.
 //
 
-// The surface is the whole screen, and takes the pointer only on the card.
+// The surface is the whole screen. The room is the dialog's own in such a surface (its `top-14` and
+// `bottom-26`), so that what takes the pointer is where it stands.
 const Middle = tiwi(Column)`
   size-full
   items-center
   justify-center
+  pt-14
+  pb-26
+`;
+
+// The dialog is drawn over the surface, and says nothing of where presses stop: this box under it
+// does, at its width and about its height. Elsewhere they reach what is under the surface.
+const Ground = tiwi.view`
+  w-96
+  h-44
 `;
 
 // Seen by nobody: a screen reader says it as it comes.
@@ -34,7 +44,7 @@ const Said = tiwi.view`
 //
 
 export const StartFailQuestion: FC = () => {
-  const { question, drawing, drawn, tryAgain, close, move } = useStartFailQuestion();
+  const { question, drawing, drawn, tryAgain, close } = useStartFailQuestion();
   useEffect(() => drawing === undefined ? undefined : whenHanded(() => drawn(drawing)), [drawing]);
   const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Control-Command-N goes to it.` };
 
@@ -43,7 +53,8 @@ export const StartFailQuestion: FC = () => {
       {/* No word of the app's is in this. */}
       <Said key={`said-${question.number}`} role="status" aria-label={t`An app couldn’t open. Control-Command-N goes to the message.`} />
       <Middle role="none" assistiveRefusal={refusal}>
-        <StartFailCard key={question.number} question={question} onTryAgain={() => tryAgain(inputBegan())} onClose={() => close(inputBegan())} onMove={move} />
+        <Ground role="none" takesPointer />
+        <StartFailDialog key={question.number} question={question} onTryAgain={() => tryAgain(inputBegan())} onClose={() => close(inputBegan())} />
       </Middle>
     </ShellSurface>
   ) : null;

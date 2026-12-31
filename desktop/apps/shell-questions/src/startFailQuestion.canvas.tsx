@@ -3,25 +3,24 @@
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Button, Column, Preview } from "@rouge-kit/components";
-import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canvas-icons";
-import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { StartFailCard } from "./startFailCard.tsx";
+import { StartFailDialog } from "./startFailDialog.tsx";
 import type { StartFailQuestion } from "./useStartFailQuestion.ts";
 
 //
 // Constants.
 //
 
-const FAILED: StartFailQuestion = { number: "1", appName: "Block World", icon: approvedIconFile("Files"), reached: 0 };
+const FAILED: StartFailQuestion = { number: "1", appName: "Block World" };
 
 //
 // Style.
 //
 
 const Screen = tiwi(Column)`
+  relative
   w-[520px]
-  h-[320px]
+  h-[360px]
   items-center
   justify-center
   rounded-[16px]
@@ -43,9 +42,7 @@ const Desk: FC = () => {
 
   return (
     <Screen role="none">
-      <Fakes fakes={approvedIconFakes()}>
-        {isUp ? <StartFailCard question={FAILED} onTryAgain={close} onClose={close} onMove={() => {}} /> : <Button onPress={() => setIsUp(true)}>Fail Again</Button>}
-      </Fakes>
+      {isUp ? <StartFailDialog question={FAILED} onTryAgain={close} onClose={close} /> : <Button onPress={() => setIsUp(true)}>Fail Again</Button>}
     </Screen>
   );
 };

@@ -300,3 +300,11 @@ test("the answer that it was not started, after its end was judged, leaves the d
   joiner.notStarted(ID, 1500);
   assert.equal(join(1600, [], [], [exited("a", 1)]), 1);
 });
+
+test("one whose program could not begin has its mark, and no dialog or notice", () => {
+  const joiner = appStatesJoiner();
+  const join = (now, apps, runs, ends = []) => joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now);
+  join(1100, [opening(1000)], [run("a")]);
+  const ended = join(1400, [], [], [exited("a", 203)]);
+  assert.deepEqual([ended.failed, ended.quits, ended.states.map((state) => state.condition)], [[], [], ["couldNotOpen"]]);
+});

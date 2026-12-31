@@ -9,14 +9,13 @@ const NOTES = { appId: "org.example.Notes", start: "b" };
 /** The flow over a compositor and a list of this test's. */
 function desk() {
   const d = { lines: [], started: [], dismissed: [], held: false, clock: 1000, timers: [], hidden: 0 };
-  let tellFeed, tellFailed, tellHeld, tellKey;
+  let tellFeed, tellFailed, tellHeld;
   const flow = startFailFlow({
     watchFailed: (listener) => (tellFailed = listener),
     watchFeed: (listener) => {
       tellFeed = listener;
       return { now: { mayShow: true, hidden: 0, up: undefined, isAsked: false } };
     },
-    watchKey: (listener) => (tellKey = listener),
     say: (line) => (d.lines.push(line), true),
     isHeld: () => d.held,
     watchHeld: (listener) => (tellHeld = listener),
@@ -34,7 +33,6 @@ function desk() {
   d.feed = (more) => tellFeed({ mayShow: true, hidden: d.hidden, up: d.upSaid(), isAsked: false, ...more });
   d.upSaid = () => d.lines.filter((line) => line.question === "up" || line.question === "down").at(-1)?.number;
   d.hold = (is) => ((d.held = is), tellHeld());
-  d.key = () => tellKey("question");
   d.wait = (ms) => {
     d.clock += ms;
     for (const timer of [...d.timers].filter((one) => one.at <= d.clock)) {
@@ -150,14 +148,6 @@ test("it is not seen behind the lock, and has its half second again after", () =
   d.feed();
   d.press("close");
   assert.deepEqual(d.dismissed, []);
-});
-
-test("the key to what waits leads to it", () => {
-  const d = desk();
-  d.failed(PHOTOS);
-  d.settle();
-  d.key();
-  assert.equal(d.flow.view().reached, 1);
 });
 
 test("a button or a key that was down before the half second was over does nothing, whenever it comes up", () => {

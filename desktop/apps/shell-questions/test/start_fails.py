@@ -10,7 +10,9 @@ compositor's test client's. The person opens each from the launcher.
 - Nothing for a status of 0 (and no mark), for a start that hands over to a copy that ran before, for one
   that somebody asked to end (Force Quit, a signal, a stop), for one that had a window (a fault is then
   the notice's), and for one that nobody asked for.
-- A press at once does nothing; "Try Again" asks the manager for a new start; "OK" closes and the mark
+- One that the bus reaches and that closes before it is loaded is said by the dialog alone, not by the
+  launcher as well; one that was never started is the launcher's to say.
+- A press at once does nothing; "Try Again" asks the manager for a new start; "Close" closes and the mark
   goes; one dialog for an app, the newest, and two apps one after the other; nothing behind the lock;
   the key to what waits, Tab, Space and Escape.
 
@@ -20,7 +22,7 @@ The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launc
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. Pictures of
 the dialog, light and dark, are left in tests/results/start-fails."""
-import json, os, sys, time, traceback
+import json, os, subprocess, sys, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -35,7 +37,9 @@ from dock import FAKE_UNITS, Manager  # noqa: E402
 WIDTH, HEIGHT = 1200, 800
 ENTER, SPACE, TAB, ESC = 28, 57, 15, 1
 SENTENCE = "“{}” closed before showing a window."
-APPS = {f"org.example.{name}": name for name in ("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike")}
+APPS = {f"org.example.{name}": name for name in ("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar")}
+# One that the bus reaches: a stand-in owns its name (kit/packages/apps/test/standIn.py).
+REACHED = "org.example.November"
 RESULTS = os.path.join(KIT, "tests", "results", "start-fails")
 
 
@@ -52,8 +56,10 @@ class Fails:
             for id, name in APPS.items():
                 # (In the person's folder, where the compositor's check of units looks too (`window`).)
                 desktop.install(id, name)
+            with open(os.path.join(desktop.apps, REACHED + ".desktop"), "a") as f:
+                f.write("DBusActivatable=true\n")
 
-        self.d = Desktop(BUNDLE, {}, prepare=prepare, compositor_env={"DBUS_SESSION_BUS_ADDRESS": self.manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
+        self.d = Desktop(BUNDLE, {"KIT_TEST_OWNER_UNCHECKED": "1"}, prepare=prepare, compositor_env={"DBUS_SESSION_BUS_ADDRESS": self.manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(self.d.is_ready())
 
     def start_id(self):
@@ -67,14 +73,25 @@ class Fails:
         x, y, w, h = node["bounds"]
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
-    def open(self, name):
-        """The person opens it from the launcher: the manager is asked for a start, and tells that it runs.
-        The start's id."""
+    def launch(self, name):
+        """The person opens it from the launcher."""
         self.d.chord()
         assert wait_for(lambda: self.d.now()["open"], 8, 0.02), "no launcher"
         self.d.type(name.lower())
         assert wait_for(lambda: self.d.listed()[0][:1] == [app(name)], 8, 0.05), self.d.listed()
         self.d.key(ENTER)
+
+    def ends_of(self, unit, start):
+        self.unit(unit, start, "failed", "failed", result="exit-code", code=1, status=1)
+
+    def words(self):
+        """The launcher's own words of an app that did not open."""
+        return "could not be opened" in self.tree()
+
+    def open(self, name):
+        """The person opens it from the launcher: the manager is asked for a start, and tells that it runs.
+        The start's id."""
+        self.launch(name)
         start = self.start_id()
         assert self.manager.runs(app(name), start), "no start was asked for"
         assert self.d.is_closed()
@@ -106,7 +123,7 @@ class Fails:
         return self.d.node("question-surface")
 
     def said(self):
-        return json.dumps(self.d.node("start-failed-card"), ensure_ascii=False).replace("\u2068", "").replace("\u2069", "")
+        return json.dumps(self.d.node("start-failed"), ensure_ascii=False).replace("\u2068", "").replace("\u2069", "")
 
     def of(self, name, timeout=8):
         """Whether the dialog of that app comes."""
@@ -162,12 +179,12 @@ def the_dialog():
         start = q.open("Bravo")
         q.ends("Bravo", start)
         came = q.settled("Bravo")
-        card = (q.d.node("start-failed-card") or {}).get("bounds") or [0, 0, 0, 0]
+        card = (q.d.node("start-failed") or {}).get("bounds") or [0, 0, 0, 0]
         x, y, w, h = card
         check("start-fails.a-status-that-is-not-0-is-said", q.up and came and 0 < w < WIDTH and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1,
               {"card": q.said()})
         heard = q.said()
-        check("start-fails.heard", "This App Couldn’t Open\\n" + SENTENCE.format("Bravo") in heard and "An app couldn’t open." in q.tree(), {"card": heard})
+        check("start-fails.heard", "This App Couldn’t Open" in heard and SENTENCE.format("Bravo") in heard and "An app couldn’t open." in q.tree(), {"card": heard})
         check("start-fails.no-notice-beside-it", came and not q.banner("Bravo"), {"noticed": q.noticed("Bravo")})
         # (Nobody has it for a few seconds after a press that opens an app, T455: then it is given back.)
         had = wait_for(lambda: q.focused() == mine and mine, 8, 0.1)
@@ -180,7 +197,7 @@ def the_dialog():
         q.keep("dark")
         q.d.app.call("appearance", dark=False)
         time.sleep(0.5)
-        q.press("start-failed-ok")
+        q.press("start-failed-cancel")
         gone = q.goes()
         unmarked = bool(wait_for(lambda: not q.marked("Bravo"), 5))
         check("start-fails.ok-closes-and-the-mark-goes", gone and unmarked, {"gone": gone, "unmarked": unmarked})
@@ -189,12 +206,12 @@ def the_dialog():
         q.ends("Charlie", start, "core-dump", 3, 11)
         came = q.of("Charlie")
         check("start-fails.a-fault-is-said", came, {"card": q.said()})
-        q.press("start-failed-again")
+        q.press("start-failed-confirm")
         time.sleep(0.2)
         check("start-fails.a-press-at-once-does-nothing", came and q.surface() is not None and not q.asked_again("Charlie"), {"called": q.manager.called})
         check("start-fails.a-fault-before-a-window-has-no-notice", came and not q.banner("Charlie"), {})
         time.sleep(0.8)
-        q.press("start-failed-again")
+        q.press("start-failed-confirm")
         again = q.start_id()
         asked = q.manager.runs(app("Charlie"), again)
         gone = q.goes()
@@ -202,8 +219,41 @@ def the_dialog():
         # It fails again and again: one dialog, the newest.
         q.ends("Charlie", again)
         came = q.settled("Charlie")
-        q.press("start-failed-ok")
+        q.press("start-failed-cancel")
         check("start-fails.again-and-again-is-one-dialog", came and q.goes() and q.quiet(), {"card": q.said()})
+
+        # One that the bus reaches and that closes before it is loaded: the launch is answered that it did
+        # not start, before the manager says how it ended. It is said once, by the dialog.
+        go = q.d.at("closes")
+        env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=q.manager.address)
+        app_on_bus = subprocess.Popen(["python3", os.path.join(KIT, "packages", "apps", "test", "standIn.py"), "closing", REACHED, go], env=env, stdout=subprocess.PIPE, text=True)
+        try:
+            assert app_on_bus.stdout.readline().strip() == "ready"
+            q.launch("November")
+            assert app_on_bus.stdout.readline().strip() == "asked", "not asked"
+            start = q.start_id()
+            q.unit(f"app-{REACHED}.service", start)
+            time.sleep(0.5)
+            open(go, "w").close()
+            time.sleep(0.5)
+            q.ends_of(f"app-{REACHED}.service", start)
+            came = q.settled("November")
+            time.sleep(2)
+            check("start-fails.said-once-by-the-dialog", came and not q.words() and not q.d.now()["open"], {"came": came, "words": q.words(), "launcher": q.d.now()["open"]})
+            q.press("start-failed-cancel")
+            q.goes()
+        finally:
+            app_on_bus.kill()
+            app_on_bus.wait()
+
+        # One that was never started: the manager would not. The launcher says so, and no dialog comes.
+        q.manager.step({"refuses": "StartTransientUnit"})
+        q.launch("Oscar")
+        said = bool(wait_for(lambda: q.words(), 8, 0.1))
+        check("start-fails.never-started-is-the-launchers-to-say", said and q.surface() is None, {"words": q.words(), "card": q.said()})
+        q.manager.step({"refuses": None})
+        q.d.key(ESC)
+        assert q.d.is_closed()
 
         start = q.open("Delta")
         q.ends("Delta", start, "success", 1, 0, "inactive")
@@ -218,7 +268,7 @@ def the_dialog():
         q.ends("Echo", start)
         came = q.settled("Echo")
         check("start-fails.its-own-sandbox-is-no-other-copy", came, {"card": q.said()})
-        q.press("start-failed-ok")
+        q.press("start-failed-cancel")
         q.goes()
 
         # A copy that runs already, with no window: the new start hands over to it.

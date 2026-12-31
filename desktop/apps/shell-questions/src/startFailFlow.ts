@@ -8,11 +8,11 @@
 // - One dialog at a time, the oldest first, and one for an app: a newer failure of the same app takes the
 //   place of the one that stands, with its half second again.
 // - It waits while another question of the system's stands.
-// - "Try Again" opens the app; "OK" and Escape close. Either answers it, and the app's mark goes.
+// - "Try Again" opens the app; "Close" and Escape close. Either answers it, and the app's mark goes.
 // - One that is no longer listed goes: the app was opened again, or its mark was taken away.
 import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
-import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
+import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -27,8 +27,6 @@ export interface StartFailView {
   /** What the compositor knows this dialog by. */
   readonly number: string;
   readonly app: string;
-  /** How often the key that goes to what waits has led to it: the card takes the focus each time. */
-  readonly reached: number;
   /** Another with each dialog whose half second has to start: `drawn` is told this number. */
   readonly drawing: number;
 }
@@ -45,7 +43,6 @@ export interface StartFailSurroundings {
   /** The apps that are still to be said, at each change; those that are installed alone. */
   readonly watchFailed: (listener: (failed: readonly Failed[]) => void) => void;
   readonly watchFeed: (listener: (feed: QuestionFeed | undefined) => void) => { readonly now: QuestionFeed | undefined };
-  readonly watchKey: (listener: (place: WaitingPlace) => void) => void;
   /** False: it was not written. */
   readonly say: (line: QuestionLine) => boolean;
   /** Whether another question of the system's stands, and each time that may have changed. */
@@ -71,7 +68,7 @@ export const JUDGE_WAIT = 1000;
 //
 
 export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
-  const { watchFailed, watchFeed, watchKey, say, isHeld, watchHeld, dismiss, start, after, now } = around;
+  const { watchFailed, watchFeed, say, isHeld, watchHeld, dismiss, start, after, now } = around;
   const listeners = new Set<() => void>();
   let failed: readonly Failed[] = [];
   /** The starts that were answered: a list that was on its way still names them. */
@@ -89,7 +86,6 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
   let presses = 0;
   /** The press that the compositor is asked about. */
   let sending: { readonly isAgain: boolean; readonly press: number; readonly stop: () => void } | undefined;
-  let reached = 0;
   let view: StartFailView | undefined;
 
   const isSeen = () => item !== undefined && !isHeld() && feed?.mayShow === true && feed.up === item.number;
@@ -102,8 +98,7 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
   };
 
   const publish = () => {
-    reached = isSeen() ? reached : 0;
-    view = isSeen() ? { number: item!.number, app: item!.app, reached, drawing } : undefined;
+    view = isSeen() ? { number: item!.number, app: item!.app, drawing } : undefined;
     listeners.forEach((listener) => listener());
   };
 
@@ -129,7 +124,6 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
     }
     isUpSaid = false;
     item = undefined;
-    reached = 0;
     restartWait();
   };
 
@@ -211,12 +205,6 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
     }
     publish();
   }).now;
-  watchKey((place) => {
-    if (place === "question" && isSeen()) {
-      reached += 1;
-      publish();
-    }
-  });
   watchHeld(() => {
     const was = view !== undefined;
     if (item) {
