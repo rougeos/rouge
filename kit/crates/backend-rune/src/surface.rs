@@ -262,6 +262,9 @@ impl RuneSurface {
     /// or what is around it gets it.
     fn stroke(&self, w: &rune::WheelEvent, input: Input) -> Around {
         let moves = w.dx != 0.0 || w.dy != 0.0;
+        if w.phase == rune::GesturePhase::Began && !w.momentum {
+            crate::swipe::begins();
+        }
         let stroke = {
             let mut st = self.state.lock().unwrap();
             if w.phase == rune::GesturePhase::Began && !w.momentum {
@@ -1685,6 +1688,45 @@ mod tests {
         let (page, around) = strokes("deaf", true, true, SIDEWAYS);
         assert_eq!(page, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
         assert_eq!(around, [""; 0], "as before there were strokes");
+    }
+
+    /// The first event of a stroke often carries movement, and the surface keeps it: the element
+    /// that swipes around it must not take what it hears then for more of the stroke before.
+    #[test]
+    fn a_swipe_over_the_surface_that_begins_with_a_point_down_is_a_swipe() {
+        fn view(h: &Host, _: &mut rune::Cx<Host>) -> El {
+            let name = h.tree().nodes[&1].props.source.clone().unwrap();
+            let around = el().size(200.0, 100.0).child(element(1, "k", &name, [0.0; 4]).size(200.0, 100.0));
+            let props: kit_core::props::Props = serde_json::from_str(r#"{"swipe":"both"}"#).unwrap();
+            crate::swipe::swipes(around, 2, &props)
+        }
+        rune::credentials::scoped_headless(|| {
+            let client = Arc::new(Strokes { is_free: true.into(), ..Strokes::default() });
+            let _hold = get("over").attach(client.clone());
+            let host = Host::default();
+            let batch = r#"{"ops":[["c",1,"surface",{"source":"over"}],["a",0,1,0]]}"#;
+            host.program.apply(kit_core::protocol::decode_batch(batch).unwrap().ops);
+            let spec = rune::AppSpec::<Host>::new("strokes", (200.0, 100.0), Host::default, view);
+            let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
+            rt.update(move |s, _tx| *s = host);
+            rt.frame(0.0);
+            rt.pointer_move(50.0, 50.0);
+            let mut at = 0.0;
+            let mut send = |phase, dx, dy| {
+                at += 0.016;
+                let mut w = rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true);
+                w.time = Some(at);
+                rt.wheel_event(w);
+                rt.frame(0.016);
+            };
+            send(Began, 0.0, 0.0);
+            send(Moved, 8.0, 0.0);
+            assert!(crate::swipe::is_under_way());
+            send(Ended, 0.0, 0.0);
+            send(Began, 0.0, -1.0);
+            send(Moved, 13.0, 0.0);
+            assert!(crate::swipe::is_under_way());
+        });
     }
 
     #[test]

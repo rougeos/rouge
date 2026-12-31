@@ -92,6 +92,13 @@ pub(crate) fn is_under_way() -> bool {
     STROKE.with_borrow(|s| matches!(s, Stroke::Swipes { .. }))
 }
 
+/// A stroke begins, said by an element inside that may keep its first events: a surface, whose
+/// Began can carry movement. An element that swipes would else take what it hears of the stroke
+/// later for more of the one before.
+pub(crate) fn begins() {
+    STROKE.with_borrow_mut(|s| *s = Stroke::default());
+}
+
 /// A sideways scroll area says, for each movement over it, whether it can still go that way. The
 /// renderer asks the innermost element first, so it speaks before the element that swipes.
 pub(crate) fn has_room(e: El, id: NodeId) -> El {
