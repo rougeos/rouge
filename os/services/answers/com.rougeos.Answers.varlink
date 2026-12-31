@@ -39,8 +39,8 @@ interface com.rougeos.Answers
 # A folder below `~/user/Documents` and the other five has the `xdg-` word only.
 #
 # `files` is all of the person's folders. A yes to it gives an app all of them,
-# to read and to change, when its build asks for any folder of the person's at
-# all, and nothing when it asks for none. A folder word gives only what the
+# to read and to change, when its build's first start asks about any folder of
+# the person's, and nothing when it asks about none. A folder word gives only what the
 # build asks of that folder. What `files` and the folder words give counts
 # together: a no to `files` takes away no folder. So narrowing is one Save:
 # `files` no, and yes to the folders that stay. At most 24 folder words are

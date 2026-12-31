@@ -116,6 +116,8 @@ APPS = {
     "Up": "xdg-download/..;xdg-documents/../x;xdg-pictures",
     "Many": ";".join(f"xdg-download/{n}" for n in range(10)) + ";xdg-documents;~/user/Projects;xdg-pictures",
     "Disks": "/media",
+    "DiskAndOne": "/media;xdg-download",
+    "Host": "host",
     "None": "",
     # The package denies what it names, in the same word and in another.
     "Denied": "xdg-download;!~/user/Downloads",
@@ -276,7 +278,7 @@ def tests(m):
         ("Odd", [rw("xdg-documents/b\\c"), ro("xdg-documents/d\\"), rw("xdg-download/e"), rw("xdg-videos/f")]),
         ("Up", [rw("xdg-pictures")]),
         ("Many", [docs, rw("~/user/Projects"), rw("xdg-pictures")] + [rw(f"xdg-download/{n}") for n in range(5)]),
-        ("Disks", []), ("None", []),
+        ("Disks", []), ("DiskAndOne", [down]), ("Host", ["files"]), ("None", []),
         ("Endings", []), ("Slash", ["files"]),
     ]:
         m.start(app, [])
@@ -314,7 +316,10 @@ def tests(m):
         {p: "r" for p in PLACES} | {"Downloads": "w"})
     saw("all to read said no", "WideRo", [down], {"Downloads": "w"})
     saw("a path of the person's", "Own", [down, rw("~/user/Projects")], {"Downloads": "w", "Projects": "w"})
-    saw("disks alone, old yes", "Disks", ["files"], every)
+    # An old yes to all counts only where a start asks about folders.
+    saw("disks alone, old yes", "Disks", ["files"], {})
+    saw("a disk and a folder, old yes", "DiskAndOne", ["files"], every)
+    saw("host, old yes", "Host", ["files"], every)
     saw("disks alone, no folder", "Disks", [down], {})
     saw("an app that asks for nothing", "None", ["files", down, ro("user")], {})
     saw("a sub-sandbox", "Down", [down], {}, "--sandbox")

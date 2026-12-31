@@ -4,7 +4,8 @@ An app that names Downloads is asked about Downloads and given Downloads.
 Each folder of the person's that a package names is a word of its own,
 "folder:rw:xdg-download" or "folder:ro:xdg-pictures", kept by
 rouge-answers as the other words are; "files" stays for all of them, and
-a yes to it given before these words is what it was. One list of a
+a yes to it given before these words still gives them all to a build
+that is asked about any folder, and to no other. One list of a
 build's folders, cut and in the order shown, is what is asked and what is
 given (flatpak-folders.c).
 
@@ -29,7 +30,7 @@ index 86696e8..54954ff 100644
  
  #endif /* __FLATPAK_ANSWERS_H__ */
 diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
-index cab2b29..f62bba9 100644
+index cab2b29..24aa34c 100644
 --- a/common/flatpak-answers.c
 +++ b/common/flatpak-answers.c
 @@ -43,6 +43,7 @@
@@ -128,7 +129,7 @@ index cab2b29..f62bba9 100644
    if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
      g_ptr_array_add (words, g_strdup ("notifications"));
    if (reauthentication && flatpak_ceiling_asks (ceiling, "reauthentication"))
-@@ -558,18 +600,32 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
+@@ -558,18 +600,36 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
  }
  
  /* Lets the ceiling pass what the person allowed, as far as the app itself asks
@@ -136,31 +137,35 @@ index cab2b29..f62bba9 100644
 - * each notification the portal asks rouge-answers itself. */
 + * for it. The words "files", those of folders and "reauthentication" give
 + * something here: at each notification the portal asks rouge-answers itself.
-+ * A yes to "files" gives all of the person's folders to an app that names
-+ * anything of theirs, as it did before there were words for folders. */
++ * A yes to "files" gives all of the person's folders to a build whose first
++ * start asks about some of them: it names all, or one that has a word. To one
++ * that names only what has none (a disk, say) it gives nothing, and it counts
++ * again for a later build that names a folder. */
  void
  flatpak_answers_apply (FlatpakCeiling *ceiling, GKeyFile *metakey, const char * const *yes)
  {
 -  g_auto(GStrv) asked = words_asked (ceiling, metakey, NULL);
 +  g_autoptr(GPtrArray) folders = NULL;
-+  gboolean files, notifications, reauthentication;
++  gboolean files, notifications, reauthentication, all_folders;
++
++  if (yes == NULL ||
++      !declares (metakey, &files, &notifications, &reauthentication, &folders, &all_folders, NULL))
++    return;
++  if (flatpak_ceiling_asks (ceiling, "files"))
++    {
++      g_auto(GStrv) asked = folder_words (folders, all_folders);
++
++      if (asked[0] != NULL && g_strv_contains (yes, "files"))
++        flatpak_ceiling_add_user_folder (ceiling);
++      else
++        {
++          g_autoptr(GPtrArray) allowed = flatpak_folders_allowed (folders, yes);
  
 -  if (asked != NULL && yes != NULL &&
 -      g_strv_contains ((const char * const *) asked, "files") && g_strv_contains (yes, "files"))
 -    flatpak_ceiling_add_user_folder (ceiling);
 -  if (asked != NULL && yes != NULL &&
 -      g_strv_contains ((const char * const *) asked, "reauthentication") && g_strv_contains (yes, "reauthentication"))
-+  if (yes == NULL ||
-+      !declares (metakey, &files, &notifications, &reauthentication, &folders, NULL, NULL))
-+    return;
-+  if (flatpak_ceiling_asks (ceiling, "files"))
-+    {
-+      if (files && g_strv_contains (yes, "files"))
-+        flatpak_ceiling_add_user_folder (ceiling);
-+      else
-+        {
-+          g_autoptr(GPtrArray) allowed = flatpak_folders_allowed (folders, yes);
-+
 +          flatpak_ceiling_add_folders (ceiling, allowed);
 +        }
 +    }

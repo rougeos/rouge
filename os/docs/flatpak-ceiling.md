@@ -599,7 +599,9 @@ An app that names Downloads is asked about Downloads, and given Downloads
   Downloads, Projects, Pictures, Music, Videos, Desktop, then by name; the
   first eight count.
 - **A yes to `files`** gives all of `~/user`, to read and write, to a build
-  that asks for anything of the person's, as before folders had words. A
+  whose first start asks about folders: all of them, or a list. A build that
+  names only disks or other places with no word gets nothing from it; the yes
+  stays kept, and counts again for a later build that names a folder. A
   folder's yes gives what both it and the build name, at the lower level.
   A no to `files` takes away no folder.
 - **The folder is opened** beneath `~/user` through no link, held, and mounted
