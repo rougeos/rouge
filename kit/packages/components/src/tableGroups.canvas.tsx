@@ -212,7 +212,7 @@ const Live: FC = () => {
   return (
     <Column>
       <Controls>
-        <Checkbox label="Group by Status" isChecked={isGrouped} onChange={setGrouped} testID="tgr-group" />
+        <Checkbox isChecked={isGrouped} onChange={setGrouped} testID="tgr-group">Group by Status</Checkbox>
         <Button isDisabled={!chosen} testID="tgr-move" onPress={move}>{chosen?.isInstalled === false ? "Reinstall" : "Uninstall"}</Button>
       </Controls>
       <Box>
