@@ -64,6 +64,7 @@ mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;
+mod moves;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;
@@ -276,6 +277,7 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
+    moves::sent(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);

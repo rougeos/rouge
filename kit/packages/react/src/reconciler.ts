@@ -2296,11 +2296,17 @@ export const native = {
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
-  /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
-   *  this update: its start, its end, so many points from its start, or a template list's row by
-   *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
-   *  commit that changed the rows. */
-  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
+  /** Shows a place in a list, a scroll area or a multi-line input: its start, its end, so many
+   *  points from its start, or a template list's row by key (`ScrollPlace` says how each lands).
+   *  Called from a layout effect, it travels with the commit that changed the rows. A row
+   *  (`{ row }`, `{ visible }`) is brought into view with movement; a start, an end or an offset is
+   *  there at once, in that frame. `isAnimated` says otherwise, but for `{ top }`, which always
+   *  jumps. After a press or a key, and in a list that has just got its rows, all are at once
+   *  (docs/scrolling.md, "Bringing into view"). */
+  show: (n: HostNode, place: ScrollPlace, isAnimated?: boolean) => {
+    ops.push(isAnimated === undefined ? ["sh", n.id, wirePlace(place)] : ["sh", n.id, wirePlace(place), isAnimated]);
+    scheduleFlush();
+  },
   /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
   zoomTo: (n: HostNode, zoom: ZoomOrWidth, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
   /** Brings a point of a `zoomable` scroll area's content (its points at 100%) to the top of the
@@ -2311,8 +2317,9 @@ export const native = {
   zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
-   *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
-   *  travels with the commit that added the element. (A template list's row: `show`.) */
+   *  fully visible. With movement (at once after a press or a key, in an area that is new, and
+   *  under Reduce Motion): called from a layout effect, it travels with the commit that added the
+   *  element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
   /** Says words to a screen reader, in the window of this element, whether or not anything there has the
    *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */

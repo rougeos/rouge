@@ -127,9 +127,10 @@ pub enum Op {
     Blur,
     /// Scroll a scroll area to an offset in points.
     ScrollTo { id: NodeId, x: f32, y: f32 },
-    /// Show a place in a list or scroll area (its start, its end, a template list's row), at
-    /// once, in the frame that draws this batch.
-    Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Show a place in a list or scroll area (its start, its end, a template list's row). At
+    /// once, in the frame that draws this batch, or by moving there: `animated`, and without it a
+    /// row moves and a place does not (kit/docs/scrolling.md, "Bringing into view").
+    Show { id: NodeId, place: crate::props::ScrollPlace, animated: Option<bool> },
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
@@ -142,7 +143,8 @@ pub enum Op {
     /// Empty a password field ([`crate::props::Password`]).
     ClearPassword { id: NodeId },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
-    /// up and down, one sideways), at once, in the frame that draws this batch.
+    /// up and down, one sideways), by moving there where the area was there before
+    /// (kit/docs/scrolling.md, "Bringing into view").
     Reveal { id: NodeId },
     /// Say these words to assistive technology, in the window that draws the node, also where nothing
     /// there has the keyboard or a modal menu is open over it.
@@ -489,6 +491,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "sh" => Op::Show {
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+                animated: a.get(3).and_then(Value::as_bool),
             },
             "zt" => Op::ZoomTo {
                 id: id_at(a, 1)?,
@@ -556,7 +559,8 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
-            Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: None } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: Some(animated) } => json!(["sh", id, place, animated]),
             Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
             Op::ZoomMove { id, x, y, animated } => json!(["zm", id, x, y, animated]),
             Op::InsertText { id, text } => json!(["it", id, text]),
