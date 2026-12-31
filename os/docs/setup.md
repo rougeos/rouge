@@ -45,6 +45,10 @@ The program asks `state` when it starts, and after a connection that closes once
 - Every value has been checked against this image's own lists. They are a preselection and no more: they come from the installer's stick by way of a partition that anybody with the disk can write.
 - No network name, no secret, no free text, so no computer name.
 
+## The privacy answers
+
+`create` takes an optional `privacy`: any of `location`, `usage`, `errors` (true or false; leave out what was not asked) and `place` (`city`, `name`, `latitude`, `longitude`), the city typed by hand, not with `location` true. The account is made with them or not at all, and with its personal setup due ([spec 26](../../specs/26-account-service.md), 3 and 6.9).
+
 ## The progress folder
 
 `$ROUGE_SETUP_PROGRESS`, the program's own, 1 MiB at most, kept over a restart and a power cut. **No password, no recovery key, no network secret goes there.** It is emptied once the account is there.

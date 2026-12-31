@@ -10,6 +10,7 @@
 //! the disk cannot become an account.
 
 use hmac::{Hmac, KeyInit, Mac};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use sha2::Sha256;
 
@@ -41,6 +42,100 @@ pub struct Key {
     /// parameters, salt and encrypted key material, hex. A secret is
     /// accepted only through a slot whose fingerprint the record holds.
     pub fp: String,
+}
+
+/// A field that is there has a value: null is none.
+pub fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+/// A person's own answers about privacy (task T2945). None: never answered, which
+/// is never written as false.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Privacy {
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub location: Option<bool>,
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub usage: Option<bool>,
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub errors: Option<bool>,
+    /// The city chosen by hand. Never there with `location` true.
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// A city from the desktop's list. No log and no error text has any of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub city: u64,
+    pub name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+const PLACE_NAME_MAX: usize = 128;
+
+impl Place {
+    /// As it is kept, with two decimals; None where its form is not right.
+    pub fn checked(&self) -> Option<Place> {
+        let is_name = !self.name.is_empty() && self.name.chars().count() <= PLACE_NAME_MAX && valid_new_real_name(&self.name);
+        let is_right = (1..=crate::people::REVISION_MAX).contains(&self.city) && is_name
+            && (-90.0..=90.0).contains(&self.latitude) && (-180.0..=180.0).contains(&self.longitude);
+        let rounded = |x: f64| (x * 100.0).round() / 100.0;
+        is_right.then(|| Place { latitude: rounded(self.latitude), longitude: rounded(self.longitude), ..self.clone() })
+    }
+
+    /// The form that takes a saved place away.
+    fn is_empty(&self) -> bool {
+        self.city == 0 && self.name.is_empty() && self.latitude == 0.0 && self.longitude == 0.0
+    }
+}
+
+impl Privacy {
+    /// What a new account may be made with; None for anything else.
+    pub fn first(v: &Value) -> Option<Privacy> {
+        // The parser would take a list for either.
+        if !v.is_object() || v.get("place").is_some_and(|p| !p.is_object()) {
+            return None;
+        }
+        let mut all = Privacy::deserialize(v).ok()?;
+        if let Some(place) = &all.place {
+            if all.location == Some(true) {
+                return None;
+            }
+            all.place = Some(place.checked()?);
+        }
+        Some(all)
+    }
+
+    /// Whether a change may ask for this.
+    pub fn is_askable(&self) -> bool {
+        self.place.as_ref().is_none_or(|p| self.location != Some(true) && (p.is_empty() || p.checked().is_some()))
+    }
+
+    /// With what `asked`, which `is_askable`, names.
+    pub fn change(&mut self, asked: &Privacy) {
+        self.location = asked.location.or(self.location);
+        self.usage = asked.usage.or(self.usage);
+        self.errors = asked.errors.or(self.errors);
+        if asked.location == Some(true) {
+            self.place = None;
+        }
+        if let Some(place) = &asked.place {
+            self.place = place.checked();
+        }
+    }
+
+    /// Never an error, which would keep somebody from signing in: what cannot be
+    /// read was never answered.
+    fn kept(v: Option<&Value>) -> Privacy {
+        let answer = |k: &str| v.and_then(|v| v.get(k)).and_then(Value::as_bool);
+        let location = answer("location");
+        let place = v.and_then(|v| v.get("place")).filter(|p| p.is_object() && location != Some(true));
+        Privacy { location, usage: answer("usage"), errors: answer("errors"), place: place.and_then(|p| Place::deserialize(p).ok()?.checked()) }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -84,6 +179,11 @@ pub struct Record {
     pub formats: Option<String>,
     pub layout: Option<String>,
     pub variant: Option<String>,
+    /// The person's privacy answers, and whether their personal setup is still
+    /// due (T2946). In the area's copy alone, as `dev_mode`: a city is not for a
+    /// disk's reader, and an account taken back in has neither.
+    pub privacy: Privacy,
+    pub is_setup_due: bool,
     pub luks_uuid: String,
     /// SHA-256 of the image's volume key (spec 26 section 18.1), hex: the
     /// image a secret opens must be this account's. Empty in a record made
@@ -327,6 +427,7 @@ impl Record {
                "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "devMode": self.dev_mode, "known": self.known, "luksUuid": self.luks_uuid,
                "public": self.public, "copy": locked_json(&self.copy), "wayIn": locked_json(&self.way_in), "grant": self.grant,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
+               "privacy": self.privacy, "personalSetup": self.is_setup_due.then_some("due"),
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
 
@@ -334,7 +435,7 @@ impl Record {
     pub fn folder_json(&self) -> Value {
         let mut v = self.to_json();
         if let Some(fields) = v.as_object_mut() {
-            for k in ["appDataChanges", "devMode", "public", "copy", "wayIn", "grant"] {
+            for k in ["appDataChanges", "devMode", "privacy", "personalSetup", "public", "copy", "wayIn", "grant"] {
                 fields.remove(k);
             }
         }
@@ -366,6 +467,8 @@ impl Record {
             formats: locale_name(v, "formats", valid_language)?,
             layout: locale_name(v, "layout", valid_layout)?,
             variant: locale_name(v, "variant", valid_variant)?,
+            privacy: Privacy::kept(v.get("privacy")),
+            is_setup_due: v.get("personalSetup").is_some_and(|s| s == "due"),
             luks_uuid: text(v, "luksUuid")?,
             vk_check: digest_field(v, "vkCheck", false)?,
             keys: keys_from(v.get("keys"))?,
@@ -475,6 +578,8 @@ impl Record {
             formats: None,
             layout: None,
             variant: None,
+            privacy: Privacy::default(),
+            is_setup_due: false,
             luks_uuid: luks_uuid.to_string(),
             vk_check: digest_field(id, "vkCheck", true)?,
             keys: {
@@ -557,6 +662,8 @@ pub fn sample(name: &str) -> Record {
         formats: None,
         layout: Some("ch".into()),
         variant: Some("fr".into()),
+        privacy: Privacy::default(),
+        is_setup_due: false,
         luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
         vk_check: "a".repeat(64),
         keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: "b".repeat(64) },
@@ -616,6 +723,75 @@ mod tests {
             j["devMode"] = v;
             assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
         }
+    }
+
+    fn zurich() -> Place {
+        Place { city: 2657896, name: "Zürich".into(), latitude: 47.37, longitude: 8.55 }
+    }
+
+    #[test]
+    fn privacy_answers_and_the_due_setup_are_in_the_areas_copy_alone() {
+        let (off, key) = (sample("u1"), [7u8; 32]);
+        let privacy = Privacy { location: Some(false), usage: Some(true), errors: None, place: Some(zurich()) };
+        let on = Record { privacy, is_setup_due: true, ..off.clone() };
+        assert_eq!(Record::from_json(&on.to_json()), Ok(on.clone()));
+        assert_eq!((on.folder_json(), on.token_json(&key)), (off.folder_json(), off.token_json(&key)));
+        assert_eq!(Record::from_json(&on.folder_json()), Ok(off.clone()));
+        let taken = Record::from_token(&on.token_json(&key).unwrap(), &key, &on.luks_uuid, "u1").unwrap();
+        assert_eq!((taken.privacy, taken.is_setup_due), (Privacy::default(), false));
+        // Never answered is not written as false.
+        assert_eq!(on.to_json()["privacy"]["errors"], Value::Null);
+        assert!(!on.to_json()["privacy"].as_object().unwrap().contains_key("errors"));
+        // As an earlier image writes it.
+        let mut j = on.to_json();
+        let fields = j.as_object_mut().unwrap();
+        fields.remove("privacy");
+        fields.remove("personalSetup");
+        assert_eq!(Record::from_json(&j), Ok(off));
+    }
+
+    #[test]
+    fn a_broken_privacy_answer_keeps_nobody_out_and_was_never_given() {
+        let r = sample("u1");
+        let of = |k: &str, v: Value| {
+            let mut j = r.to_json();
+            j[k] = v;
+            Record::from_json(&j).unwrap()
+        };
+        for v in [Value::Null, json!("x"), json!(7), json!([true, true])] {
+            assert_eq!(of("privacy", v.clone()).privacy, Privacy::default(), "{v}");
+        }
+        for v in [Value::Null, json!("done"), json!(true), json!(1), json!(["due"])] {
+            assert!(!of("personalSetup", v.clone()).is_setup_due, "{v}");
+        }
+        let kept = Privacy { errors: Some(false), ..Privacy::default() };
+        let good = serde_json::to_value(zurich()).unwrap();
+        let with = |k: &str, v: Value| {
+            let mut p = good.clone();
+            p[k] = v;
+            p
+        };
+        for place in [json!("x"), json!([1, "A", 0, 0]), json!({"city": 1}), with("city", json!(0)), with("city", json!(1u64 << 53)), with("name", json!("")),
+                      with("name", json!("a:b")), with("name", json!("a\nb")), with("name", json!("é".repeat(129))), with("latitude", json!(91)),
+                      with("longitude", json!(-181)), with("latitude", json!("47")), with("country", json!("x"))] {
+            let privacy = of("privacy", json!({"location": "true", "usage": 1, "errors": false, "place": place})).privacy;
+            assert_eq!(privacy, kept, "{place}");
+        }
+        assert_eq!(of("privacy", json!({"errors": false, "place": good})).privacy, Privacy { place: Some(zurich()), ..kept.clone() });
+        // Not with the computer finding the place itself.
+        assert_eq!(of("privacy", json!({"location": true, "place": good})).privacy, Privacy { location: Some(true), ..Privacy::default() });
+    }
+
+    #[test]
+    fn a_place_is_kept_with_two_decimals_and_only_in_its_form() {
+        let at = |latitude, longitude| Place { latitude, longitude, ..zurich() };
+        assert_eq!(at(47.3744, -8.5461).checked(), Some(at(47.37, -8.55)));
+        assert_eq!(at(-90.0, 180.0).checked(), Some(at(-90.0, 180.0)));
+        for (latitude, longitude) in [(90.001, 0.0), (0.0, -180.001), (f64::NAN, 0.0), (0.0, f64::INFINITY)] {
+            assert_eq!(at(latitude, longitude).checked(), None, "{latitude} {longitude}");
+        }
+        assert!(Place { name: "é".repeat(128), ..zurich() }.checked().is_some());
+        assert!(Place { name: "é".repeat(129), ..zurich() }.checked().is_none());
     }
 
     /// Anyone with the disk can read the header's copy.
