@@ -20,7 +20,7 @@ import type { ReportController } from "./useReport.ts";
 export const REPORT_WIDTH = 540;
 /** As tall as all it holds with the whole screen's picture: it opens without a scroll where the
  *  screen has the room. */
-export const REPORT_HEIGHT = 668;
+export const REPORT_HEIGHT = 682;
 
 //
 // Props.

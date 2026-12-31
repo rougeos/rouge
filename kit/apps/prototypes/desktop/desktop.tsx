@@ -51,9 +51,9 @@ export interface ExtraWindow {
   readonly isOpen: boolean;
   /** A change brings it to the front, as asking for an open window again does. */
   readonly raised: number;
-  /** `room` is the area's height, once it is drawn. While the window is behind, a press on it
+  /** `room` is the area's size ([width, height]), once it is drawn. While the window is behind, a press on it
    *  calls `onActivate` and does nothing else, as on the apps' windows. */
-  readonly render: (isActive: boolean, room: number | undefined, onActivate: () => void) => ReactNode;
+  readonly render: (isActive: boolean, room: readonly [number, number] | undefined, onActivate: () => void) => ReactNode;
 }
 
 //
@@ -683,13 +683,13 @@ export const Desktop: FC<DesktopProps> = props => {
     }
   }
   const area = useRef<HostNode>(null);
-  const [room, setRoom] = useState<number | undefined>(undefined);
+  const [room, setRoom] = useState<readonly [number, number] | undefined>(undefined);
   useEffect(() => {
     if (now !== undefined) {
       void notifyOnNextCommit().then(() => {
         const rect = area.current ? native.rect(area.current) : null;
         if (rect) {
-          setRoom(rect[3]);
+          setRoom([rect[2], rect[3]]);
         }
       });
     }

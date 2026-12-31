@@ -138,14 +138,13 @@ const Tools = tiwi(Row)`
   w-full
 `;
 
-const Grow = tiwi.view`
-  grow
-`;
-
+// Between the two ends of the tools.
 const Hint = tiwi.text`
-  w-full
+  grow
+  min-w-0
+  text-center
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 
@@ -238,14 +237,13 @@ export const ReportPicture: FC<ReportPictureProps> = props => {
           testID={`${testID}-scope`}
           onChange={to => onChange({ ...picture, scope: to as Picture["scope"], cropped: undefined })}
         />
-        <Grow role="none" />
+        <Hint>{isCropping ? t`Drag over the part to keep.` : t`Drag over anything private to cover it.`}</Hint>
         {cropped || count > 0 ? (
           <IconButton size="small" icon={undo} label={t`Undo`} testID={`${testID}-undo`} onPress={() => onChange(cropped ? { ...picture, cropped: undefined } : { ...picture, covers: covers.slice(0, -1) })} />
         ) : null}
         <Button size="small" variant="light" icon={crop} isOpen={isCropping} testID={`${testID}-crop`} onPress={() => setIsCropping(!isCropping)}>{t`Crop`}</Button>
         <IconButton size="small" icon={trash} label={t`Leave the Picture Out`} testID={`${testID}-remove`} onPress={() => onChange({ ...picture, isIncluded: false })} />
       </Tools>
-      <Hint>{isCropping ? t`Drag over the part to keep.` : t`Drag over anything private to cover it.`}</Hint>
     </Layout>
   );
 };

@@ -16,7 +16,7 @@ import { NoticeCard } from "../../../../desktop/apps/shell-notices/src/noticeCar
 import { NoticeTile } from "../../../../desktop/apps/shell-notices/src/noticeTile.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { barFrame } from "../desktop/screen-corners.ts";
-import { REPORT_HEIGHT, ReportWindow } from "./reportWindow.tsx";
+import { REPORT_HEIGHT, REPORT_WIDTH, ReportWindow } from "./reportWindow.tsx";
 import { useReport } from "./useReport.ts";
 
 //
@@ -43,6 +43,8 @@ const QUIT_APP = "Sketch";
 
 /** What the screen keeps free above and below the window where it has to be lower. */
 const ROOM_AROUND = 16;
+
+const heightIn = (room: number) => Math.min(REPORT_HEIGHT, room - ROOM_AROUND);
 
 //
 // Props.
@@ -132,7 +134,8 @@ export const ReportDesk: FC<ReportDeskProps> = props => {
   const [raised, setRaised] = useState(0);
   const [isLauncherOpen, setIsLauncherOpen] = useState(initiallyShown === "launcher");
   const [quitApp, setQuitApp] = useState<string | undefined>(undefined);
-  const [place, setPlace] = useState<DragPlace>(["50%", ROOM_AROUND / 2]);
+  // Where it was dragged to; until then, the middle of the screen.
+  const [dragged, setDragged] = useState<DragPlace | undefined>(undefined);
   const bar = useRef<HostNode>(null);
   const [isNoticeGone, setIsNoticeGone] = useState(false);
   const [asked, setAsked] = useState(hasNotice);
@@ -158,15 +161,21 @@ export const ReportDesk: FC<ReportDeskProps> = props => {
             name: t`Feedback`,
             isOpen,
             raised,
-            render: (isActive, room, onActivate) => (
-              <Draggable place={place} handle={bar} constraints={[within("parent")]} onDrag={e => setPlace(e.placed)}>
+            render: (isActive, room, onActivate) => room && (
+              <Draggable
+                place={dragged ?? [Math.max(0, Math.round((room[0] - REPORT_WIDTH) / 2)), ROOM_AROUND / 2]}
+                style={{ w: REPORT_WIDTH, h: heightIn(room[1]) }}
+                handle={bar}
+                constraints={[within("parent")]}
+                onDrag={e => setDragged(e.placed)}
+              >
                 <WindowChromeContext.Provider value={{ barRef: bar }}>
                   <ReportWindow
                     draft={draft}
                     isOnline={isOnline}
                     quitApp={quitApp}
                     isActive={isActive}
-                    height={Math.min(REPORT_HEIGHT, (room ?? REPORT_HEIGHT + ROOM_AROUND) - ROOM_AROUND)}
+                    height={heightIn(room[1])}
                     isTyping
                     testID="report"
                     onClose={() => setIsOpen(false)}
