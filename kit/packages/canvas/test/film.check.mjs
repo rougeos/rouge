@@ -29,11 +29,25 @@ async function gone(what) {
   console.log(`PASS film.no-process.${what}`);
 }
 
-/** The square's x in each frame, from where it starts. */
+/** The block's x in each frame; nothing where it is not there yet. */
 function positions(out) {
   const { frames } = JSON.parse(readFileSync(join(root, out, "film.json"), "utf8"));
-  const x = frames.map((f) => f.rects.square.bounds[0]);
-  return x.map((v) => v - x[0]);
+  return frames.map((f) => f.rects.block?.bounds[0]);
+}
+
+const PACE = ["--every", "50ms", "--for", "500ms", "--measure", "block"];
+
+/** An even slide of 400 ms: each frame as far along as its time says, then at rest. */
+function assertGlides(out) {
+  const x = positions(out);
+  assert.equal(x.length, 11);
+  const end = x.at(-1), far = x[0] - end;
+  assert.ok(Math.abs(far) >= 20, `${out}: nothing moved (${x.join(" ")})`);
+  for (const [i, at] of x.entries()) {
+    const expected = end + far * Math.max(0, 1 - (i * 50) / 400);
+    assert.ok(Math.abs(at - expected) <= 1, `${out}: at ${i * 50} ms the block is at ${at}, not ${expected} (${x.join(" ")})`);
+  }
+  console.log(`MEASURE film.${out}: ${x.join(" ")}`);
 }
 
 /** On a Mac: the front app, every window on the screen and the programs in the Dock. */
@@ -54,7 +68,7 @@ function assertUntouched(before, now) {
   return ours.size;
 }
 
-const PACE = ["--every", "50ms", "--for", "500ms", "--measure", "square"];
+const PACE = ["--every", "50ms", "--for", "500ms", "--measure", "block"];
 const EXPECTED = Array.from({ length: 11 }, (_, i) => Math.min(200, i * 25));
 
 function assertGlides(out) {

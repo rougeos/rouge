@@ -45,9 +45,9 @@ machine, and two runs give the same pictures. On a Mac, `kit/apps/canvas/dev/fil
 (sway, as for snapshots), `node kit/packages/canvas/node/cli.mjs film`. Both take the same options.
 
 ```sh
-# A press: 37 frames over 600 ms, with the rectangle of the square in each.
+# A press: 37 frames over 600 ms, with the rectangle of the block in each.
 kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Pressed --press track \
-  --every 16.7ms --for 600ms --measure square --out build/films/glide
+  --every 16.7ms --for 600ms --measure block --out build/films/glide
 # What an entry does as it appears, at chosen times, dark and with Reduce Motion.
 kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Appearing --at 0,100,200,400 \
   --appearance dark --reduce-motion --out build/films/appearing
