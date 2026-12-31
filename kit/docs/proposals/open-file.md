@@ -275,7 +275,8 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 ## Known limits
 
 - **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). An app that
-  only shows files gets reading alone ([below](#an-app-that-only-shows-files-d239)).
+  only shows files gets reading alone ([below](#an-app-that-only-shows-files-d239)). Until the check on the
+  image has passed, no app may say that it cannot change a file.
 - **A name that is not text goes to no app that is started by its command line where there is a user
   manager:** the manager is given that line as text. The
   answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
@@ -489,8 +490,8 @@ app's to read and to save. "An app that says it only shows files gets reading on
 package's entry and in the service files' one; a stand-in for the document portal that sees `read` alone for
 an app with the word, no call for one without, and no start when it refuses or does not answer
 (`packages/apps/test/openFile.test.mjs`, `crates/core/src/apps.rs`). With the real document portal and a
-small Flatpak, on a hosted runner (`tests/documents/run.sh`): the app reads each file and folder and cannot
-write, shorten, replace or remove it; the same app without the line saves. On the image, by the OS
+small Flatpak, on a hosted runner (`tests/documents/run.sh`, which writes the entry that the opener reads):
+the app reads each file and folder and cannot write, shorten, replace or remove it; without the line it saves. On the image, by the OS
 coordinator: the same from Files, with the real user manager, and that neither sees the file beside it.
 
 ## The chooser, and Files drawing it (step 2, not built)
