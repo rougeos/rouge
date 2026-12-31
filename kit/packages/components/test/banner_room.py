@@ -21,7 +21,7 @@ banner and starts inside its list.
 - `banner-room.action`: the banner's action is reached by Tab, runs with Space, and is
   told to assistive technology as a button.
 
-    python3 banner_room.py [kind ...]
+    python3 banner_room.py [kind ...]     # or the kinds in BANNER_ONLY
 
 Exit status: the number of failures."""
 import os, subprocess, sys, tempfile, time
@@ -302,12 +302,13 @@ def split(u):
 def editor(u):
     u.to_end()
     rows = picture(u, "editor")
-    frame, under = u.frame(), u.banner()
-    # The lines are two blocks at the start of each, well clear of the banner beside them.
-    paper = rows[int(frame[1] + frame[3]) - 3][int(frame[0]) + 4]
-    inked = [y for y in range(int(frame[1]), int(frame[1] + frame[3]) - 1)
-             if any(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 200 for x in range(int(frame[0]) + 24, int(frame[0]) + 48))]
-    check("banner-room.editor", bool(inked) and under[0] > frame[0] + 60 and inked[-1] < under[1], {"last inked line": inked[-1:], "banner": under, "editor": frame})
+    under = u.banner()
+    # The lines are two blocks at the start of each, well clear of the banner beside them. The field's
+    # bounds are its whole text's, so the picture is read from the buttons' row down to its end.
+    paper = rows[len(rows) - 6][4]
+    inked = [y for y in range(40, len(rows) - 4)
+             if any(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 200 for x in range(20, 48))]
+    check("banner-room.editor", bool(inked) and under[0] > 60 and inked[-1] < under[1], {"last inked line": inked[-1:], "banner": under, "picture": len(rows), "field": u.frame()})
 
 
 def action(u):
@@ -339,7 +340,7 @@ def main():
     if not os.path.exists(BUNDLE):
         check("banner-room.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
-    only = sys.argv[1:]
+    only = sys.argv[1:] or os.environ.get("BANNER_ONLY", "").split()
 
     def wants(kind):
         return not only or kind in only
