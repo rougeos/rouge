@@ -5,9 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:00Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T02:16Z
 parent: T2330
 ---
 
@@ -40,11 +38,16 @@ It makes no difference for apps that you install from our store, whoever made th
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T02:08Z option 1: One shape for all: other shapes are put on a plain rounded square; Not juste a rounded square, we also add a standard border.
+
 ## Thread
 
 - 2026-12-28T14:32Z agent: What the answer means, in one small picture: build/t2392/today-and-one-shape.png
   - The same eight icons today and in one shape, in light and in dark.
   - From the left: round, a bare drawing, a square with other corners, a wide one, a dark one, a white one, a full square, one of ours.
+- 2026-12-31T02:09Z agent, state: Seen: one shape for all, and a standard border on it. Drawing the border now, on every kind of icon and at every size, for you to look at.
 
 ## Done when
 
@@ -72,3 +75,9 @@ Lean: 1
 - 2026-12-28T16:00Z checked: Every place that shows an app's icon shows it in our rounded square, whoever made the app
 - 2026-12-28T16:00Z checked: An icon that is not a full square, or has see-through parts, is shown whole on a plain tile, and nothing of it is cut off
 - 2026-12-28T16:00Z checked: Our own icons and those of the store's catalog look as they were drawn: no fringe, no second edge, one shadow
+- 2026-12-31T02:08Z answered: option 1 (One shape for all: other shapes are put on a plain rounded square); Not juste a rounded square, we also add a standard border.
+- 2026-12-31T02:08Z The owner, 2026-12-31: one shape for all, and "Not juste a rounded square, we also add a standard border."
+  - the shape is on main since the 63rd build; there is no border yet, only the shared shadow
+  - next: a round that shows the border on every kind of icon, then the page and the decision record (D489)
+- 2026-12-31T02:11Z Border round started (kit/t2392-border from kit/joint-83): canvas entry 'App icons: the standard border' written; types pass. Building its macOS module on a hosted runner to look at it.
+- 2026-12-31T02:16Z The border's decision will be D490: D489 went to the apps' menus (T741)

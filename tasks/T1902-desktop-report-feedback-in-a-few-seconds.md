@@ -5,9 +5,9 @@ status: in-progress
 owner: t1902-feedback
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:14Z
+updated: 2026-12-31T00:49Z
 waiting: the owner
-preview: canvas kit/t1902-feedback: Desktop: report feedback (to try); Desktop: report feedback, the two forms; Desktop: report feedback, the picture; Desktop: report feedback, what goes with it; Desktop: report feedback, after Send, and from a notice
+preview: canvas kit/t1902-feedback-window: Desktop: report feedback (to try); Desktop: report feedback, just opened; Desktop: report feedback, with text; Desktop: report feedback, parts covered; Desktop: report feedback, cropped; Desktop: report feedback, without a picture; Desktop: report feedback, sending; Desktop: report feedback, sent; Desktop: report feedback, no network; Desktop: report feedback, from a notice's Report
 ---
 
 ## Goal
@@ -32,6 +32,20 @@ It begins with a design round: how it is opened, what it looks like and where a 
   - 2. Is the picture included unless you remove it? Yes: you see it before anything is sent.
   - 3. The key? Control-Command-/ on a Mac keyboard; on a PC keyboard Control, the Windows key and /.
   - your turn: what to change in the look, and the three answers
+- 2026-12-31T00:21Z owner: - Let's go with the dialog variant (but not modal, as its own window).
+  - make the screenshot full width.
+  - Don't allow checking/unchecking the details, just show what will be sent.
+- 2026-12-31T00:22Z agent, state: Read, all three: its own window, the screenshot at full width, and the details only shown. Drawing it now.
+- 2026-12-31T00:49Z agent, iteration 2: Feedback is a window of its own now, with the screenshot at full width and the details only shown.
+  - You can move it, and work in the windows behind it. Closing it keeps what you typed, until you send it.
+  - The screenshot is as wide as the window's content. Under it: the whole screen or one window, Crop, and leave it out. Drag over the picture to cover a part.
+  - "Also sent with your report" lists the three details. Nothing in it can be switched off.
+  - To fit a small laptop screen, the text field starts at three lines. Without a picture it takes the picture's room.
+  - The picture is a drawn one, and nothing is sent. This was tried with real input on Linux, not on a Mac.
+  - your turn: Is the window right?
+  - Where does a report go? (my pick: a folder for now, a small service of our own before the first release)
+  - Is the picture in unless you remove it? (my pick: yes, you see it before anything is sent)
+  - Is Control-Command-/ the right key?
 
 ## Done when
 
@@ -53,3 +67,15 @@ It begins with a design round: how it is opened, what it looks like and where a 
 - 2026-12-27T02:14Z preview: canvas kit/t1902-feedback: Desktop: report feedback (to try); Desktop: report feedback, the two forms; Desktop: report feedback, the picture; Desktop: report feedback, what goes with it; Desktop: report feedback, after Send, and from a notice
 - 2026-12-27T02:14Z Took kit-coordinator's changes (Crop; "Feedback" in the launcher, found by report, bug and problem; the text takes the width without a picture) and posted iteration 1 to the owner.
   - The launcher's search learned an app's other words (rankApps), with a test seen to fail without them: a small change to the desktop's launcher that no installed app uses yet.
+- 2026-12-31T00:22Z The owner, in the thread, 2026-12-31T00:21Z:
+  - "Let's go with the dialog variant (but not modal, as its own window)."
+  - "make the screenshot full width."
+  - "Don't allow checking/unchecking the details, just show what will be sent."
+  - So the panel is dropped. Not answered yet: where a report goes, whether the picture is in unless it is removed, and the key.
+- 2026-12-31T00:23Z Making kit/t1902-feedback-window from joint-83: the dialog variant as its own window.
+- 2026-12-31T00:27Z Committed the window variant on kit/t1902-feedback-window and pushed it; getting its macOS module.
+- 2026-12-31T00:38Z Window variant drawn off screen in light and dark (10 entries); trying it with real input on a hosted Linux runner.
+- 2026-12-31T00:48Z preview: canvas kit/t1902-feedback-window: Desktop: report feedback (to try); Desktop: report feedback, just opened; Desktop: report feedback, with text; Desktop: report feedback, parts covered; Desktop: report feedback, cropped; Desktop: report feedback, without a picture; Desktop: report feedback, sending; Desktop: report feedback, sent; Desktop: report feedback, no network; Desktop: report feedback, from a notice's Report
+- 2026-12-31T00:48Z Preview now on kit/t1902-feedback-window at df05b83f23: the report as its own window, 10 entries, the macOS module built.
+  - Tried with real input on a hosted Linux runner: typing, cover, crop, leave out, move, click behind, Escape, close, Tab, Send, offline and the notice.
+  - Left for the coordinator: look, then tell the owner. Where a report goes, the picture by default and the key are still open.

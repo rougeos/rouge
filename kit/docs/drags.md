@@ -229,8 +229,14 @@ than 40 pt beside the list, or on the row's own place.
 
 A row moves with the rows under it (a sidebar row's children) and only among the movable rows of its
 group (a sidebar's section). Where it would go is `kit_core::reorder`, which knows nothing of a
-sidebar. The rows are of one height. A keyboard and a screen reader have what the app puts in the
-row's menu (Move Up, Move Down).
+sidebar. The rows are of one height.
+
+Without a pointer, a `Sidebar` moves the keyboard's row by Option-Up and Option-Down (Alt): a movable
+first-level row, one place among its section's movable rows, through the same `onReorder`, and nothing
+at the ends. The selection and the keyboard stay with their rows, the row is brought into view and a
+screen reader is told its place. The app puts nothing in the row's menu for this, and nothing shows the
+keys. A screen reader is not told of them either: the framework has no way to name an element's
+shortcut. `TemplateList` has no such keys of its own; a list built on it gives its own way.
 
 ## Out of the window
 

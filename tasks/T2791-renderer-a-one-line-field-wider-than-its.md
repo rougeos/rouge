@@ -1,11 +1,11 @@
 ---
 id: T2791
 title: Renderer: a one-line field wider than its room keeps its caret in sight when its text ends at the right
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:41Z
+updated: 2026-12-30T23:24Z
 parent: T497
 ---
 
@@ -37,3 +37,8 @@ Repair it in the renderer, as a commit on our fork, together with the next move 
 - 2026-12-30T14:40Z Read by the coordinator at 85baf2f36e, with its picture: accepted for desktop 82. It goes in with the document editor (T791), whose renderer revision it builds on.
 - 2026-12-30T15:41Z assigned: kit-coordinator
 - 2026-12-30T15:41Z Finished and accepted; joined into the branch of the desktop's 82nd build (771f99a111). Nobody works on it now: it waits for that build's full run.
+- 2026-12-30T23:24Z done
+
+## Result
+
+On main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build.

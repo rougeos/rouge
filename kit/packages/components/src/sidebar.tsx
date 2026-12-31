@@ -36,6 +36,9 @@
 //
 // With no row selected (none matches, or its row is folded away) the keyboard stands on the first
 // row that can be chosen: that row draws the ring, and Down, Return or Space choose it (T2560).
+//
+// With `onReorder`, a movable row is dragged into another place in its section, or moved there by
+// Option-Up and Option-Down (Alt) on the keyboard's row (T2060). Nothing of the keys is drawn.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
@@ -269,8 +272,9 @@ export interface SidebarProps {
   readonly onAction?: (row: string, action: string) => void;
   /** With it, a first-level row with `isMovable` is dragged into another place among its section's
    *  movable rows: `before` the row with that id, or after the last of them (`null`). The app gives the
-   *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
-   *  (Move Up, Move Down). */
+   *  sections in the new order. Option-Up and Option-Down on a movable row that has the keyboard ask
+   *  for the place above or below in the same way, and nothing at the ends; the selection stays. A
+   *  screen reader is told the new place. The app adds no menu items for it. */
   readonly onReorder?: (id: string, before: string | null) => void;
 }
 
@@ -677,7 +681,12 @@ export const Sidebar: FC<SidebarProps> = props => {
   const [away, setAway] = useState<string | null>(null);
   const ringRow = away !== null && shut.has(away) && !disabled.has(away) ? away : null;
   const cursor = ringRow ?? sel;
-  const first = useMemo(() => order.find((id) => !disabled.has(id) && !shut.has(id)) ?? null, [order, disabled, shut]);
+  // With no row selected, the row the keys moved (Option-Up, Option-Down) keeps the keyboard.
+  const [stood, setStood] = useState<string | null>(null);
+  const first = useMemo(() => {
+    const canStand = (id: string) => !disabled.has(id) && !shut.has(id);
+    return stood !== null && order.includes(stood) && canStand(stood) ? stood : order.find(canStand) ?? null;
+  }, [stood, order, disabled, shut]);
   const isUnplaced = ringRow === null && (sel === null || !order.includes(sel) || disabled.has(sel));
   // The row the keyboard is on: the cursor's, or the first one while the cursor has no row.
   const spot = isUnplaced ? first : cursor;
@@ -727,7 +736,10 @@ export const Sidebar: FC<SidebarProps> = props => {
   // opens again, and when the sidebar gets back a focus it had lost. A menu takes the focus and
   // gives it back: that is no loss.
   const isLeft = useRef(false);
-  useEffect(() => setAway(null), [sel]);
+  useEffect(() => {
+    setAway(null);
+    setStood(null);
+  }, [sel]);
   useEffect(() => {
     if (away !== null && ringRow === null) {
       setAway(null);
@@ -856,6 +868,24 @@ export const Sidebar: FC<SidebarProps> = props => {
       menu.openForSelection();
       return;
     }
+    // Option-Up and Option-Down move a movable row among its section's, as a drop does: it is not
+    // chosen or opened by it. On any other row they are the arrows.
+    if (onReorder && e.alt && !e.shift && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const movable = flat.filter((f) => f.depth === 0 && f.item?.isMovable && !f.item.isDisabled);
+      const row = movable.find((f) => f.key === spot);
+      if (row) {
+        const peers = movable.filter((f) => f.section === row.section);
+        const at = peers.indexOf(row);
+        const to = at + (e.key === "ArrowUp" ? -1 : 1);
+        keep(row.key);
+        if (to < 0 || to >= peers.length) return;
+        moving.current = row.key;
+        if (isUnplaced) setStood(row.key);
+        // Before the row above, or before the one after the row below.
+        onReorder(row.key, peers[e.key === "ArrowUp" ? to : to + 1]?.key ?? null);
+        return;
+      }
+    }
     const rows = flat.filter((f) => f.item && !f.item.isDisabled);
     if (!rows.length) return;
     const at = rows.findIndex((f) => f.key === cursor);
@@ -923,6 +953,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         if (isLeft.current) {
           isLeft.current = false;
           setAway(null);
+          setStood(null);
         }
       }}
       onBlur={() => {

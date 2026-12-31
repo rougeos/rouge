@@ -23,13 +23,13 @@ A game that fills the screen gets more of the computer, and other programs get l
 The owner wants people who play games to be able to use this system. Epic's Fortnite runs on Linux as a beta since December 2026, and its cheat protection sets the hardest conditions:
 
 - It starts only on a computer whose start-up it trusts. The key that signed the system must be on a list that Epic keeps, and Epic alone decides who is on it.
-- While the game runs, a closed program of Epic's watches the whole computer, with full rights and outside any sandbox.
+- While the game runs, a closed program of Epic's runs beside it as a service of the system, and the first announcement also names small programs in the kernel (eBPF). An administrator installs the part that lets a sandboxed game reach that service. Epic does not say which rights the service has, or whether it could work from inside a sandbox.
 
 Most of the technical conditions are met: a signed and locked-down kernel, no other kernel loaded while it runs, devices held to their own memory. The two that are left are Epic's list and our rule that only the system's own programs run outside a sandbox ([D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md)).
 
 Game stores raise a question of their own. Many older games are 32-bit programs, and no app may run those today ([D190](D190-app-permissions-first-rulings.md)): they use an old part of the kernel that a hostile program could turn against the computer.
 
-This rests on press reports and on summaries of Epic's two announcements. Epic's own pages could not be read by our tools; a person reads them before anything costly is started on their account.
+This rested on press reports and on summaries of Epic's two announcements, since Epic's own pages could not be read by our tools at the time. An agent read both announcements and Epic's guide for players on 2026-12-30, and the second point above was corrected: it had said that the program watches the whole computer with full rights. The decision is unchanged. A person still reads the pages before anything costly is started on their account.
 
 ## The decision, in the owner's words
 

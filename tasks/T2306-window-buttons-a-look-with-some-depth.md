@@ -5,10 +5,9 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
-blocked: waiting for the owner's answer
+updated: 2026-12-31T01:50Z
 waiting: the owner
-preview: canvas kit/t2306-window-lights: Window buttons: colors (compare)
+preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
 ---
 
 ## Goal
@@ -43,6 +42,10 @@ Open Preview shows five sets, each in light and dark on yellow, blue, green and 
 
 Lean: 5
 
+## Answer
+
+- 2026-12-31T01:21Z option 5: Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.
+
 ## Thread
 
 - 2026-12-28T11:05Z owner: I like the lit design, but without hover effect.
@@ -54,6 +57,15 @@ Lean: 5
   - The five: 1 today's steps, 2 closer, 3 wider, 4 quieter, 5 rich. Each in windows on yellow, blue, green and gray.
   - In every set, today's too, the signs are hard to see on the darkest button; a lighter sign there can follow.
   - your turn: which set?
+- 2026-12-31T01:20Z owner: I like the rich approach a lot. Ship it!
+- 2026-12-31T01:21Z owner: Oh wait, for the grey signs, that we use for like the Peek feature, we should make it with transparency and test on different window backgrounds (with wallpaper under).
+- 2026-12-31T01:25Z agent, state: Rich is settled. Drawing the gray buttons see-through now, on different windows with wallpapers under them, before all of it goes into the library.
+- 2026-12-31T01:50Z agent, iteration 2: The gray buttons are see-through now, on different windows with a wallpaper under them. Press Open Preview.
+  - Choose the wallpaper at the top: colorful, light or dark. Each row shows a window in front, two behind it, and Peek.
+  - The first row is solid gray, to compare. Under it are three strengths: B in the middle, A fainter, C stronger.
+  - On a see-through window, solid gray can vanish or look pasted on. The see-through ones take the color of what is under them.
+  - Rich stands beside the gray in the front window. A window behind gets its colors back while the pointer is over its buttons, as today.
+  - your turn: Which strength? (my pick: B. A gets lost on a see-through window, and in C the signs are hard to read in dark). Then Rich and the gray go into the desktop together.
 
 ## Done when
 
@@ -81,3 +93,11 @@ Lean: 5
 - 2026-12-28T12:47Z Handoff: branch kit/t2306-window-lights, head 9195e3778 (pushed). Nothing open but the owner's answer on the colors.
   - Then: draw the chosen set in the library and the compositor's frames, and record it.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-31T01:21Z answered: option 5 (Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.)
+- 2026-12-31T01:25Z The owner in the thread, 2026-12-31: "I like the rich approach a lot. Ship it!", then "Oh wait, for the grey signs, that we use for like the Peek feature, we should make it with transparency and test on different window backgrounds (with wallpaper under)." Settled: Rich. Next: the gray ones as a round, then both land together.
+- 2026-12-31T01:35Z Gray buttons drawn see-through for the owner: entry 'Window buttons: gray, see-through' on kit/t2306-window-lights (kit/apps/prototypes/materials/windowButtonsGray.canvas.tsx); library unchanged.
+  - Three strengths beside solid gray (black/white 10/17, 15/22, 22/30 percent in light/dark); pick: the middle one.
+  - Lowest sign contrast for the pick 4.94 light, 3.36 dark (pressed 4.11 and 2.60); lowest disc against its ground 1.20 light, 1.79 dark (computed). Pictures looked at off screen; no window opened, no real pointer.
+- 2026-12-31T01:49Z Gray round seen in the focused canvas with the thread at 1440 x 900, light and dark, on a hosted runner (gh-52881227383): solid gray and the pick B are both on the first screen; the three wallpapers, the appearance switch, the signs on hover and a held press on Peek's close worked with a real pointer. Head 965614d6b.
+- 2026-12-31T01:50Z preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
+- 2026-12-31T01:50Z Iteration 2 of the thread posted at 965614d6bc, looked at by the coordinator in the focused canvas (gh-52881227383).

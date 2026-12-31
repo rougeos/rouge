@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:08Z
-blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+updated: 2026-12-31T00:57Z
+blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
 waiting: the owner
 parent: T118
-preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -51,6 +51,27 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:59Z agent, iteration 5: Reopen the preview to load the new Terminal renderer. In Restored session, the dropdown now matches the tabs at 28 points. The two lines of text are smaller and closer together.
   - I checked all three panes in both appearances at 1× and 2×. Each is white in light mode and #040404 in dark mode. The + button uses Kit’s new tab animation. The sessions still use sample output.
   - How do the title and pane colors look together now?
+- 2026-12-30T23:35Z agent, iteration 6: Terminal now uses the same tabs as Kit’s preview. In Restored session, the selected tab’s shadow continues below the tab. The dropdown and tabs are still the same height.
+  - The session examples still use sample output. How do the title and pane colors look together?
+- 2026-12-30T23:40Z owner: Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.
+- 2026-12-30T23:44Z agent, state: I’ll leave the dropdown alone, reduce the text size and make the focus ring thinner. I’ll dim only the contents of the other panes slightly and check both appearances.
+- 2026-12-30T23:53Z agent, state: The thinner focus ring measures 1 pt at both scales. The terminal currently fixes the text at 13 pt. Kit is adding a way to make it smaller and dim the inactive text and cursor while keeping the panel color. I’ll post the three changes together.
+- 2026-12-31T00:15Z agent, iteration 7: Restored session now uses 12 pt text, a 1 pt yellow ring and slightly dimmer text and cursors in the other panes. The backgrounds and dropdown are unchanged.
+  - In Text size, the same output is shown at 12 pt on the left and 11 pt on the right. The difference is visible at 2×. At 1× both sizes fit the same grid. These are still sample sessions.
+  - Which size feels right? How does the focus ring look with the dimmer panes?
+- 2026-12-31T00:49Z owner: 11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.
+  - Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.
+- 2026-12-31T00:49Z agent, state: I’ll use 11 pt in the Terminal preview and have the outline checked at both scales before adjusting it for light mode. A separate agent will compare the two fonts at the same size and check what changing the monospace scale would do to spacing.
+- 2026-12-31T00:52Z agent, state: I measured the yellow line. It’s already one pixel at 1× and two pixels at 2×, but the yellow is at half strength. I’m checking full yellow in light mode while keeping the same width. The separate font comparison is in T2833.
+- 2026-12-31T00:53Z agent, iteration 8: In Restored session, the upper right pane now has a solid yellow outline in light mode. It stays one pixel wide at 1× and two at 2×. Dark mode keeps its previous outline.
+  - The sessions use the 11 pt text you picked. The Text size example still has both sizes for comparison.
+  - Is the focused pane easy to spot now?
+- 2026-12-31T00:57Z agent: The new agent compared the fonts in T2833. At 11 pt, the same command was 13 pixels tall in both the interface and Terminal at 1×. At 2× it was 24 and 25 pixels tall.
+  - The difference is mostly spacing. The command took 88 pt across in Inter and 126 pt in Terminal, where even a narrow letter gets a full cell. Ten zeroes took almost the same width in both.
+  - I recommend keeping Terminal at 11 pt and leaving the shared scale alone. Shrinking all monospace text would make digits and letters smaller even where they already match.
 
 ## Done when
 
@@ -235,3 +256,65 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
 - 2026-12-30T23:08Z Kit accepted the control fixes and matching panel colors for desktop 83 (T2721, T2815). The preview still uses scripted output. I gave Kit the lifetime requirements in T2819.
   - A hidden pane should keep its screen and incoming output without keyboard or clipboard access. Closing the window releases local resources and leaves the environment session available for reattachment.
+- 2026-12-30T23:31Z Kit’s terminal lifetime checks passed on both processors. The follow-up moves input, title and bell handlers to useTerminal in the pane controller (T2819). Update the connection types when the revised interface arrives. Keep resize, links and refused keystrokes with the view. Sample Terminal remains unchanged.
+- 2026-12-30T23:33Z unblocked: Kit has shared the repaired tabs from T2814 for the scripted preview.
+- 2026-12-30T23:33Z started: Compare the corrected tab drawing with the existing Terminal preview. Leave the session menu and panes as reviewed.
+- 2026-12-30T23:33Z Compared the existing preview tabs with b0d3524fee. The scripted preview now takes just Kit’s updated tabs file at ac59606394. No change to the terminal, session button or sample output. Checking the tab bounds and selected shadow against iteration 5.
+- 2026-12-30T23:34Z With the updated tabs, all three Terminal examples drew in light and dark at 1× and 2×. The focused type check passed. The tab and dropdown stayed at y=36, height 28 pt. The panes kept white and #040404 backgrounds and both gaps stayed 8 pt.
+  - Comparing all 12 pictures with iteration 5, the selected tab’s shadow now extends below the tab where it was cut off. The session menu and pane pixels stayed the same. These are still scripted examples. No live session, input or tab motion tested.
+- 2026-12-30T23:35Z Reviewed 80fd26e880 on kit/t507-panels. The tab control matches Kit ac59606394 byte for byte. I checked Restored session and Switch sessions. The 28 pt menu, terminal panels and text positions are unchanged. The selected tab now shows its full shadow. No production changes.
+- 2026-12-30T23:35Z blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.
+- 2026-12-30T23:44Z unblocked: The owner approved the dropdown for now and asked for smaller text and a lighter focus treatment.
+- 2026-12-30T23:44Z started: Check the shared terminal text size, focus ring and dimming of inactive panes in the preview.
+- 2026-12-30T23:44Z The owner, 2026-12-30, on iteration 6
+  - “Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.”
+- 2026-12-30T23:46Z Kit’s renderer fixes the terminal font at 13 pt before fitting to whole pixels. I flagged the smaller size for Kit and will check the 1 pt focus ring and inactive panes with the current engine.
+- 2026-12-30T23:47Z Kit accepted T2819 at 1102251348. The terminal belongs to the mounted pane controller. Keep it mounted when switching tabs and reset it before another session takes over the input stream.
+  - T2822 will let the preview try smaller text and dim inactive content while keeping the panel color. Kit is measuring the fitted cells at three scales. The default remains 13 pt pending review.
+- 2026-12-30T23:48Z Kit is providing textSize and isDimmed in T2822 with the new T2819 listeners. After waiting for memory pressure to ease, the 1 pt ring drew at both scales with the current module. The owner’s preview remains on iteration 6 while I prepare the combined draft.
+- 2026-12-30T23:51Z OS accepted the linked terminal engine in T2811 for image 34. Typed text reached a test shell and changed its screen. The check failed without the engine. The engine tests passed with 16 KiB pages. Still to check on arm64 are the packaged terminal and the app’s own session, input and reattachment.
+- 2026-12-30T23:52Z In the ring-only comparison, the yellow edge changed from 2 to 1 px at 1× and from 4 to 2 px at 2×. First shell and the toolbar were identical.
+  - The 28 pt tabs and button, both 8 pt gaps, white and #040404 stayed in place.
+  - The draft passed a focused type check with T2819 and the first textSize change at 9c19d8a86f. The 13 pt baseline cells were 8 × 18 px at 1× and 16 × 35 px at 2×. Smaller text and dimming still need the T2822 module.
+- 2026-12-30T23:53Z blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.
+- 2026-12-31T00:02Z unblocked: Kit documented how to dim the inactive text and supplied an updated tab control.
+- 2026-12-31T00:02Z started: Combine the new tab control, 1 pt ring, smaller text and dimmed content in one preview.
+- 2026-12-31T00:02Z Kit’s terminal guidance at 9fdf936f3b calls for 80% opacity over a matching panel color. The shared tab revision 9f3f9574b0 also waits for space before fading in a tab name. Verify the terminal grid and the unchanged background with the matching native module.
+- 2026-12-31T00:04Z The current pane already uses Kit’s panel color. The draft applies 80% opacity to its inner screen and asks the view for 12 pt text.
+  - The preview needs a module made for its own branch and matching source history. Iteration 6 is still available.
+- 2026-12-31T00:04Z A prebuilt native module must match the preview branch. The new branch kit/t507-focus is on Kit 9fdf936f3b. Run 52867266145 includes the terminal engine. The previous preview stays available while this runs. Check the run by 00:19 UTC.
+- 2026-12-31T00:05Z The draft on kit/t507-focus passed the focused Terminal type check. The Kit base is 9fdf936f3b and the shared tabs match 9f3f9574b0.
+  - The Mac module for this branch is in run 52867266145. Waiting for it before measuring text and color. The current preview still uses iteration 6.
+- 2026-12-31T00:12Z The Mac module has taken over seven minutes so far. T2822 measured 7 × 15 px at 1× and 15 × 33 px at 2× for 12 pt.
+  - I confirmed the earlier preview’s 8 × 18 and 16 × 35 px cells from its cursor outline. I’ll compare the same outline and identical prompts across the three panes.
+- 2026-12-31T00:13Z Module run 52867266145 passed at 9fdf936f3b in 7.7 minutes. The initial 12 pt render measured 7 × 15 px per cell at 1× and 15 × 33 px at 2×. The inactive prompts measured 80% of the active color difference. I checked the light split layout. Include an 11 pt comparison because the two sizes look different at 2×.
+- 2026-12-31T00:14Z The Mac module matched run 52867266145. The three samples rendered at both scales. All the scripted text fit.
+  - I removed the sample’s fixed 80 × 24 grid. Each grid now fits its pane, with identical pictures. Adding a side-by-side comparison of 12 and 11 pt at Kit’s suggestion.
+- 2026-12-31T00:14Z All four samples passed the focused type check and rendered in both appearances at 1× and 2× with module 52867266145. The sample text fits.
+  - Text size shows 12 pt on the left and 11 pt on the right. Both use 7 × 15 px cells at 1×. At 2× they use 15 × 33 and 14 × 31 px respectively.
+  - In Restored session the active ring is 1 pt. Inactive prompts measured 80% of the active prompt against the same white or #040404 background. Both gaps stayed 8 pt and the tabs and button stayed 28 pt high.
+  - Only scripted output was checked. Live shells, interaction and tab motion remain unverified.
+- 2026-12-31T00:15Z I reviewed 5fb40e057a on kit/t507-focus. The 1 pt ring, 12 pt text and dimmed inactive panes are shown together. Kit's tab source matches 9f3f9574b0. The dropdown and panel colors stayed the same. I checked the split, menu and side-by-side comparison.
+  - All four samples rendered in both appearances at 1× and 2×. At 2× the comparison shows 15 × 33 px cells on the left and 14 × 31 px on the right. At 1× the fitted cells match. No live shell or input check.
+- 2026-12-31T00:15Z preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T00:15Z blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.
+- 2026-12-31T00:49Z unblocked: The owner chose 11 pt for the preview and asked for a clearer outline and a separate font comparison.
+- 2026-12-31T00:49Z started: Check the focused pane in both appearances and at both scales with 11 pt text.
+- 2026-12-31T00:49Z The owner, 2026-12-30, on iteration 7
+  - “11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.”
+  - “Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.”
+- 2026-12-31T00:50Z T2833 has a separate agent comparing the actual fonts and letter heights. In this round the 11 pt sample is the reference. Check the outline’s color and width on the rendered pane before adjusting it.
+- 2026-12-31T00:51Z I sampled all four straight edges in iteration 7. Each is 1 pixel at 1× and 2 pixels at 2×.
+  - The 50% accent paints #f7d87f in light mode. Contrast is 1.39 to 1 against the white pane and 1.11 to 1 against the window.
+  - I’ll use the full accent on the selected pane in light mode, keeping dark mode and the width as they are.
+- 2026-12-31T00:52Z I reviewed all four scripted samples in both appearances at 1× and 2× with module 52867266145. The focused Terminal type check passed.
+  - First shell, Restored session and Switch sessions now use 11 pt. The cells measure 7 × 15 px at 1× and 14 × 31 px at 2×. All sample text fits. Text size keeps the two sizes for reference.
+  - The 1 pt outline now uses the full accent in light mode. All four straight edges measured #f0b100, with contrast of 1.91 to 1 against white and 1.52 to 1 against the window. Dark mode stayed #6a4602.
+  - Inactive prompts stayed at 80% over white or #040404. The gaps stayed 8 pt and the tabs and dropdown stayed 28 pt high.
+  - Only the scripted preview changed. No live shell, input or tab motion was tested.
+- 2026-12-31T00:53Z Reviewed ac1a91c0d9 on kit/t507-focus. I checked the split panes in both appearances, the light outline at both scales, the session menu, the first shell and the comparison.
+  - The light ring is solid yellow at 1 pt. The menu and tabs still measure 28 pt, with 8 pt between the panels. The three session examples use the requested 11 pt. This is still a scripted preview.
+- 2026-12-31T00:53Z blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.

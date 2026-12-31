@@ -195,6 +195,9 @@ def run(work):
         assert w >= 30 and h >= 30 and x >= 0 and y >= 0 and x + w <= W and y + h <= H, f"the button is not on the screen: {x, y, w, h}"
         return x + w / 2, y + h / 2
 
+    def power():
+        return (find(inspect.tree(), "lock-power") or {}).get("bounds")
+
     def press():
         click(*button())
 
@@ -220,20 +223,32 @@ def run(work):
         check("between.no-button-where-nobody-can-come", ok and accounts.heard[:1] and accounts.heard[0]["op"] == "people", {"says": saw, "heard": accounts.heard[:1]})
         accounts.others = True
         accounts.line.shutdown(socket.SHUT_RDWR)
+        # Until the accounts are read, nothing says that there is anybody to go to (T2595). That the service's
+        # word was heard is seen by the button's coming with the list alone.
+        again = wait_for(lambda: [asked["op"] for asked in accounts.heard].count("people") > 1, SOON)
+        time.sleep(1)
+        ok, saw = says(field=FIELD, button=None, line=NOTE)
+        check("between.no-button-before-the-accounts-are-known", bool(again) and ok, saw)
+        at, bar = saw.get("line at"), power()
+        list_accounts(ADA)
+        time.sleep(1)
+        ok, saw = says(field=FIELD, button=None)
+        picture("one-account")
+        check("between.no-button-where-there-is-one-account", ok, saw)
+        list_accounts(ADA, "meifang")
         ok, saw = says(SOON, field=FIELD, button=BUTTON, line=NOTE, **{"is off": False})
         picture("somebody-else")
         check("between.a-button-where-somebody-can", ok, saw)
         if not ok:
             print("without it nothing else can be asked for: the rest is not run", flush=True)
             return
-        at = saw.get("line at")
-        # A computer with one account has nobody to go to, whatever the service can do (T2595).
+        check("between.nothing-else-moves-as-the-button-comes", saw.get("line at") == at and power() == bar, {"line": [at, saw.get("line at")], "power": [bar, power()]})
+        # And it goes with the second account, and comes back with one.
         list_accounts(ADA)
-        alone, saw = says(field=FIELD, button=None)
-        picture("one-account")
+        gone, saw = says(field=FIELD, button=None)
         list_accounts(ADA, "meifang")
-        two, after = says(field=FIELD, button=BUTTON)
-        check("between.no-button-where-there-is-one-account", alone and two, {"with one": saw, "with two": after})
+        back, after = says(field=FIELD, button=BUTTON)
+        check("between.the-button-follows-the-accounts", gone and back, {"with one": saw, "with two": after})
         at_first = named()
         x, y = button()
         told(cmd="test_motion", x=x, y=y)

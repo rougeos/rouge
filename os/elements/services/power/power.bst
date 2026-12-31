@@ -24,7 +24,7 @@ sources:
 - kind: cargo-vendor
   manifest: services/power/Cargo.toml
 
-  ref: 78a04a374bfa793dc0dd50faac8fd0b3fb57699992c05b5791af64924d9eb0df
+  ref: 9a5035372ee30826b4fdbdf5e48a354250b5ccaf9819998ccd702cfdfb26ee95
 - kind: local
   path: files/license-texts/collect
   directory: license-texts

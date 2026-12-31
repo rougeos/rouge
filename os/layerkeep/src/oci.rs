@@ -85,8 +85,13 @@ impl Image {
     }
 }
 
+/// A hash as text, two digits a byte.
+pub fn hex(hash: &[u8]) -> String {
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn write_blob(dir: &Path, data: &[u8]) -> Res<(String, u64)> {
-    let d = format!("sha256:{:x}", Sha256::digest(data));
+    let d = format!("sha256:{}", hex(&Sha256::digest(data)));
     let p = blob_path(dir, &d)?;
     fs::create_dir_all(p.parent().unwrap())?;
     if !p.exists() {
@@ -136,7 +141,7 @@ impl LayerWriter {
         let end = vec![0u8; tar::end_bytes(self.n)];
         self.write_all(&end)?;
         self.f.flush()?;
-        let d = format!("sha256:{:x}", self.h.finalize_reset());
+        let d = format!("sha256:{}", hex(&self.h.finalize_reset()));
         fs::rename(&self.tmp, blob_path(dir, &d)?)?;
         Ok((d, self.n))
     }
@@ -160,4 +165,15 @@ pub fn layer_desc(digest: &str, size: u64, annotations: Value) -> Value {
         d["annotations"] = annotations;
     }
     d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hash_is_written_with_every_byte_as_two_digits() {
+        // SHA-256 of "abc", which has bytes under 16.
+        assert_eq!(hex(&Sha256::digest(b"abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
 }

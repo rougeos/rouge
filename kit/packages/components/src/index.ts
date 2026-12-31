@@ -91,7 +91,7 @@ export type { ItemEdit } from "./cellField.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
-export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
+export { OnAccent, ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { contrast, luminance, over } from "./contrast.ts";
 export { PageThumbnails, type PageThumbnailsProps } from "./pageThumbnails.tsx";
 export { useDocumentPages, PAGES_LIMIT, type DocumentPage, type DocumentPageFailure, type DocumentPagesController, type DocumentPagesOptions, type PageSource } from "./useDocumentPages.ts";

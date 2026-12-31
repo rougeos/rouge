@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T21:06Z
-blocked: Compare saved rows across manual launch, explicit Close, restart, refusal and expiry on the installed desktop. Preserve uncertain records after failed writes.
+updated: 2026-12-31T01:53Z
+blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.
 parent: T1490
 ---
 
@@ -122,3 +122,49 @@ Lean: 1
 - 2026-12-28T21:06Z Image 8253 showed Home on manual launch after closing both windows in either order. Sign-out restored both open folders at their saved positions. OS also saw an open window return after a system restart.
   - The desktop pictures do not show which database rows survived. Refusal and expiry still require the controlled trial.
 - 2026-12-28T21:06Z blocked: Compare saved rows across manual launch, explicit Close, restart, refusal and expiry on the installed desktop. Preserve uncertain records after failed writes.
+- 2026-12-30T23:56Z unblocked: The image 33 TEST guest can show both the installed desktop and saved Files rows after manual launch, Close and session restore.
+- 2026-12-30T23:56Z started: Check what the shipped Files package can demonstrate with disposable folders and the saved window records in a clean guest. Keep all recovery drafts private.
+- 2026-12-30T23:57Z Image 33 includes the G7 desktop keyboard and window reader and the G8 SQLite reader. I will compare only generated folder names, saved keys and placements, including across a normal session stop and start.
+- 2026-12-31T00:00Z Hosted trial 52866663896 on fc3f451f9a is using TEST image 52833758607. It checks the Files launcher, Ctrl-W and a desktop session stop and start with disposable Plans and Reports folders.
+  - Saved window keys and placements are compared by first-seen numbers. The reader opens a temporary copy read-only.
+- 2026-12-31T00:01Z The source run 52833758607 passed the play group in 24.7 minutes. Its G8 test already compares a single Files row across desktop sessions and expects no row after the title-bar Close.
+  - The added trial checks the manual launcher, placement reuse and a second window. Files at f148979be1 does not consult the Kit crash or forgotten-window APIs.
+- 2026-12-31T00:10Z The runner fetched image 33 in 22 seconds. The hosted trial has been running for ten minutes, including installation. The shared waiter is bounded at 17 minutes.
+- 2026-12-31T00:11Z Hosted run 52866663896 passed with installed Files f148979be1. Background startup showed no saved rows. The launcher opened Home. After visiting Plans, Ctrl-W removed its row.
+  - The next manual Home used a fresh key at the same placement. Its Reports row kept both identifiers while Files was stopped and when the desktop restored one window without input.
+  - The restored window lacked keyboard focus. Opening Files from the launcher focused it without changing the row or adding another.
+  - Ctrl-N opened a second window. After visiting Plans there, Ctrl-W left only the original Reports row. Closing Reports left none. The next manual Home again had a fresh key at the same placement.
+- 2026-12-31T00:11Z The comparison covered a normal desktop session stop and start in a disposable x86_64 TEST guest. It did not exercise sign-out, a machine restart, a crash, a refused save or expiry.
+  - Keep uncertain rows. Recovery still needs evidence after failed ownership and Close writes. No existing account or recovery draft was used.
+- 2026-12-31T00:12Z I checked the stored rows in trial 52866663896 against the actual window counts. The same placement belonged to three different window keys over successive launches. A placement alone cannot identify which folder to recover. Keep the uncertain rows until the app has reliable evidence of which window closed.
+- 2026-12-31T00:12Z blocked: Manual launch, Close and normal desktop restore passed on image 33. Refusal, expiry and crash recovery still need a way to distinguish Close from a crash when the app could save neither the new owner nor the Close (T2105). The installed package has no recovery path to exercise yet.
+- 2026-12-31T00:13Z Two observations a second apart showed the Reports window focused before stopping the desktop. It still lacked focus three seconds after the restore check. We did not record other surfaces. Sent Kit the steps and the before and after readings for a focus check.
+- 2026-12-31T00:14Z Kit confirmed a separate keyboard focus problem after desktop restore and opened T2827. The window and its saved row returned correctly. T2827 does not block checking how Files handles failed writes.
+- 2026-12-31T00:51Z unblocked: T2105 is complete. Kit now has the crash record on main. Check the delivery order in the installed Files path to see where the old record can be retired before a window is used again.
+- 2026-12-31T00:51Z started: Trace the shipped desktop and Files behavior when a restored folder is opened and then closed while Files cannot save changes. Find which evidence is still available, or the precise interface that is missing.
+- 2026-12-31T00:52Z The shipping restore path can draw a named, closable loading frame before reading a folder. Any check that a new run owns the saved key and placement must happen before that first frame, including a delayed offer.
+  - Kit removes a closing ID from this run’s list. It keeps the earlier crash list separately through process restarts in the same session. Files still has no run ID in its saved window rows.
+- 2026-12-31T00:53Z Kit delivers Restore before a waiting press and may release the press after three seconds. The desktop drops an unanswered placement when Files finishes without making that window. A refused restore therefore needs a path to retry if the folder should still come back.
+  - The existing API forgets a whole crash. Clearing it on a partial restore would take away the other folder’s offer. To show the restored window despite a refused ownership write, Kit would need to confirm removal of that placement for the named crash before display, preserving siblings and a newer crash.
+  - Files can instead withhold that saved window when it cannot record the new owner. Keep older rows without a proven run out of crash offers and cleanup. A desktop request is separate evidence for restoring a known folder. This was a source review only.
+- 2026-12-31T00:54Z Asked Kit whether any desktop request can reach a window still named in the previous crash record during that same session. A missed window can drop out of the desktop restore list. A later retry is not guaranteed.
+- 2026-12-31T00:54Z blocked: Awaiting Kit confirmation of whether the same window can be in desktop restore and the crash offer at once. Verify refused writes and expiry on the installed app once Files can check ownership before showing a restored window.
+- 2026-12-31T00:55Z Kit confirmed the overlap is possible in the desktop code. An app that crashed shortly before the compositor stopped can come back once. The earlier crash record can survive that restart. This has not been reproduced on the installed system.
+  - T2835 asks Kit to exclude the restored window before it appears while preserving the other folders in the offer. Removing the entire offer would lose those folders. The remaining checks must include a failed write and a manual launch.
+- 2026-12-31T00:55Z blocked: Waiting for the single-window crash record operation in T2835 to cover a refused ownership write. Keep uncertain rows. Verify partial restore, Close, a later manual launch and expiry on the installed desktop.
+- 2026-12-31T01:00Z Kit supplied forgetCrashedWindow in the desktop 83 candidate at bfc8402f14. Mac unit checks passed. I asked Kit to cover an unreadable record on the final check after a failed update. Both Linux runs and installed behavior remain open.
+- 2026-12-31T01:00Z blocked: Waiting for Kit to confirm the result after a failed read in T2835 and for desktop 83. Check refusal, partial restore, Close, manual launch and expiry on the installed desktop.
+- 2026-12-31T01:03Z I checked the fix in c2f6c26a8f. Kit now treats a final read failure with the record still present as uncertain. Its regression covers a refused update, a refused removal and a failed final read together. Never use that result to reopen a folder.
+- 2026-12-31T01:03Z blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
+- 2026-12-31T01:14Z Kit reproduced the focus loss in T2827 on image 33, run 52870999233. Both a session stop and an account sign-out preserved the keyboard focus record. An app that opened at sign-in took focus first.
+  - Kit is testing the desktop repair. For the next installed check, observe all windows before typing. Files should leave keyboard focus to the desktop.
+- 2026-12-31T01:47Z unblocked: Kit included the keyboard repair in the desktop 83 branch. We can prepare the repeat while the image and crash recovery work remain pending.
+- 2026-12-31T01:47Z started: Adapt the installed session restart check to record which window has the keyboard before the first shortcut. The image 33 trial reopened Files if the restored window lacked focus.
+- 2026-12-31T01:49Z I checked the image 33 comparison. Reports kept its key and placement with no focus. The launcher gave it focus before Ctrl-N.
+  - The desktop reader can count focused windows across all apps. The repeat will check Reports before stopping and after starting the desktop while the same account stays signed in.
+- 2026-12-31T01:51Z The new trial follows the same Reports surface for five seconds before the stop and ten seconds from its first appearance after startup. A later good sample cannot erase a failed one.
+  - Ctrl-N is the first input after the restart. It must leave Reports in place and give a second Files window its own saved key and placement. The check then visits Plans and closes each window.
+- 2026-12-31T01:53Z The repeat requires both Tasks and Demo to appear after restart. Kit’s image 33 comparison showed Demo holding focus at the first Reports sample and after two, five and ten seconds.
+  - Shell, Python and read-only database reader syntax passed. I checked the order of input and the assertions against the earlier records. No guest or hosted job ran.
+  - The installed result still needs the first TEST image with desktop 83. This trial covers a direct desktop stop and start only.
+- 2026-12-31T01:53Z blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.

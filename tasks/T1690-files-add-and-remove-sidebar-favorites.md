@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T12:46Z
-blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.
+updated: 2026-12-31T01:07Z
+blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.
 waiting: the owner
 parent: T658
-preview: canvas kit/t1690-favorite-menus: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
 ---
 
 ## Goal
@@ -33,6 +33,10 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-28T12:46Z agent: Should the right-click menu say “Add Desktop to Favorites” or just “Add to Favorites”?
   - In the Files preview, Documents is already selected. Right-click the Desktop folder in the list on the right. A yellow outline appears around Desktop while Documents stays highlighted.
   - The shorter label relies on that outline. Including the folder name makes the menu longer but tells you exactly which shortcut you’re adding.
+- 2026-12-31T01:00Z agent, state: I’ll put the dragging you approved in T2060 into the Files preview. Home can move anywhere in Favorites and will always stay in the list. The menu will only add or remove shortcuts.
+- 2026-12-31T01:07Z agent, iteration 3: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
+  - Close the old preview and press Open Preview. In the list on the right, right-click Desktop. The yellow outline shows which folder you’re adding while Documents stays selected. The longer label would name that folder in the menu too.
+  - You can also drag Home below Downloads in Favorites on the left. Home can move anywhere and always stays in the list. Only sample shortcuts change.
 
 ## Done when
 
@@ -99,3 +103,20 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
   - “I understand almost nothing of what you wrote.”
   - I checked the preview and the two menu drawings. The earlier instructions mixed several examples together. A fresh reader understood the revised question about Desktop and Documents on the first reading. The preview has not changed.
 - 2026-12-28T12:46Z blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.
+- 2026-12-31T01:00Z unblocked: The owner approved dragging in Kit T2060 and wants Home movable. Show this in the same preview as the context menus.
+- 2026-12-31T01:00Z started: Combine the current shared sidebar and the two Files Favorites samples. Preserve the open question about menu wording.
+- 2026-12-31T01:00Z The owner, 2026-12-30, in T2060
+  - “Yes that works for the dnd. Not sure we need up/down in menu.”
+  - “We should also let you move Home. Just won’t let you remove it.”
+  - Kit is providing keyboard reordering separately. Use the shared drag behavior. Leave Move Up and Move Down out of the context menu.
+- 2026-12-31T01:02Z The current Kit sidebar supports moving a favorite by its key, including to the end. The native module matches the new branch.
+  - Files now has a shared menu for rename. I am adding the two shortcut actions to the current browser and keeping all edits in the sample data.
+- 2026-12-31T01:04Z Both Files examples draw at 1× and 2× in light and dark. The Files type check and whitespace check passed.
+  - Home uses the same movable rows as the other favorites, but the menu and the sample writer both exclude Home from removal. Vault stays dimmed, with room for its status at 680 points.
+- 2026-12-31T01:05Z The offscreen examples use the Sidebar reorder callback to put Home last, Home before Vault and Downloads above Home. The open folder and selected item stay put, and Home has no Remove action.
+  - The List menu outlines Desktop while Documents stays selected. A separate example restores Downloads from Home. The narrow window shows the removal menu for Vault and distinguishes A/Trips/Maps, B/Trips/Maps and Atlas/Maps.
+  - These are drawings over temporary data. Input, persistence and account changes still await design approval.
+- 2026-12-31T01:07Z preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-31T01:07Z I checked both previews at 39a3ae4ac3 and the examples with Home last, the menu on Desktop and the three Maps folders. Only the sample shortcuts change.
+  - The reorder examples used Kit’s callback. Pointer, keyboard and saved order checks still follow design approval.
+- 2026-12-31T01:07Z blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.

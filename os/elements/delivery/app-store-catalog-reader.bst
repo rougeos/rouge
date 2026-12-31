@@ -1,8 +1,9 @@
 # Software's catalog reader (apps/app-store/catalog-reader; tasks T2068 and
 # T2070, D552): the one compiled program the app's package carries, its
 # helper (kit T2067). Built from source without network, natively on each
-# architecture, for the stock Freedesktop Platform. In no image: the app's
-# element hands the two parts to `kit-react package`.
+# architecture, for the stock Freedesktop Platform. In an image only inside
+# Software's package: the app's element (delivery/app-store.bst) hands the two
+# parts to `kit-react package`.
 #
 #   /catalog-reader   the program, for --helper
 #   /licenses/        our LICENSE, and each compiled crate's license files
@@ -15,21 +16,20 @@
 # links a library outside files/delivery/platform-libraries, or needs a
 # newer glibc than the Platform's (files/delivery/check-helper).
 #
-# The source is at the commit the other elements of our repository are pinned
-# to. The crates are those of its own Cargo.lock, vendored at fetch time and
+# The crates are those of its own Cargo.lock, vendored at fetch time and
 # pinned by a digest; its release profile is the one of its Cargo.toml.
 # Moving the commit: with the others built from our repository
-# (os/docs/apps.md, "Moving the pin").
+# (os/docs/apps.md, "Moving the pin"), at the next such move.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 904a450a45fefdf8e063ed8cdb88d721a6c29b6c
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: cargo-vendor
   manifest: apps/app-store/catalog-reader/Cargo.toml
-  ref: ab97bad44931dd32254b086b5d37f2484d53dd548438078f8812535334481199
+  ref: 902df4514eb941f399b78a20a4ae1398b4a1f6567e203c66a9c46fe55643b2aa
 - kind: local
   path: files/delivery
   directory: os-delivery

@@ -20,6 +20,7 @@ judges it. Every command run as a user goes through that user's systemd
 manager (systemd-run --user), so it has the session's environment as a
 sign-in gives it.
 """
+import base64
 import glob
 import hashlib
 import itertools
@@ -893,6 +894,261 @@ def environments(user, pw):
         sh(f"trust anchor --remove {WORK}/f32-ca.pem")
         res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive {a} 2>&1", timeout=600)
                             for a in (F32_APP, F32_TALK)]
+    return res
+
+
+# --- F38: a linked app and its dev environment (T2356, spec 43 section 3) -----
+
+F33_OTHER = "org.rouge.Test.Ask.FlatpakOther"
+F33_ENV = "/usr/libexec/rouge-environments/rouge-env"
+F33_IMAGE = "localhost/env-test"
+# One call to a Varlink socket of the person's session or of the system's.
+F33_CALL = r"""
+import json, socket, sys
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(60)
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode() + b"\0")
+    said = b""
+    while not said.endswith(b"\0"):
+        more = s.recv(65536)
+        if not more:
+            break
+        said += more
+print(said[:-1].decode())
+"""
+
+
+def f33_ask(user, path, method, **parameters):
+    message = json.dumps({"method": method, "parameters": parameters})
+    rc, out = as_user(user, f"python3 -I -c {shlex.quote(F33_CALL)} {path} {shlex.quote(message)}", timeout=120)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": f"{rc} {out[-400:]}"}
+
+
+def f33_image(tar):
+    """An environment's image from this computer's own programs: no network."""
+    root = f"{WORK}/f33-root"
+    shutil.rmtree(root, ignore_errors=True)
+    files = set()
+    for name in ("bash", "cat", "sleep"):
+        path = shutil.which(name, path="/usr/bin")
+        files.add((path, f"/usr/bin/{name}"))
+        files |= {(lib, lib) for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1])}
+    for src, dst in files:
+        os.makedirs(os.path.dirname(root + dst), exist_ok=True)
+        shutil.copy(src, root + dst)
+    os.symlink("bash", f"{root}/usr/bin/sh")
+    for d in ("bin", "lib", "lib64"):
+        if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
+            os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
+    for d in ("proc", "dev", "sys", "tmp", "etc", "run"):
+        os.makedirs(f"{root}/{d}", exist_ok=True)
+    with open(f"{root}/etc/f33-environment", "w") as f:
+        f.write("in-the-environment\n")
+    rc, out = sh(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."])
+    os.chmod(tar, 0o644)
+    return rc == 0 or out
+
+
+# The app's platform has bash and few programs, the environment's image bash,
+# cat and sleep: everything else these rows say is bash's own.
+
+def f38_read(path):
+    """Words for the app that say what is in the file, or that there is none,
+    and then that they looked: seeing nothing proves nothing without that."""
+    return (f'if [ -e {path} ]; then if [ -r {path} ]; then printf "found %s\\n" "$(<{path})"; '
+            f'else echo "not readable"; fi; else echo "no such file"; fi; echo looked')
+
+
+def links(user, pw):
+    res = {}
+    runtime = f"/run/user/{uid_of(user)}"
+    home = os.path.realpath(f"/home/{user}")
+    work = f"{home}/user/f33"
+    sessions = f"{runtime}/rouge-environments/sessions.sock"
+    ours = lambda method, **p: f33_ask(user, sessions, f"com.rougeos.Environments.{method}", **p)
+    listed = f"/run/rouge/accounts-list/{uid_of(user)}.json"
+
+    def own_row():
+        with open(listed) as f:
+            return next(r for r in json.load(f)["accounts"] if r.get("own"))
+
+    def set_dev(on):
+        more = {"password": base64.b64encode(pw.encode()).decode()} if on else {}
+        said = f33_ask(user, "/run/rouge/accounts-ask", "com.rougeos.Accounts.SetDevMode",
+                       revision=own_row()["revision"], dev_mode=on, **more)
+        for _ in range(60):
+            if own_row().get("dev_mode") is on:
+                break
+            time.sleep(0.5)
+        return said
+
+    def inside(app, command, timeout=240):
+        """`command`, a shell's words, in the app's sandbox."""
+        return as_user(user, f"flatpak run --command=bash {app} -c {shlex.quote(command)} 2>&1", timeout=timeout)
+
+    def host(words, app=F32_TALK):
+        return inside(app, f"flatpak-spawn --host {words}")
+
+    logs = {}
+
+    def start(name, words):
+        """A host command of the app's that goes on; how it ends is logged."""
+        logs[name] = f"{runtime}/fg-{name}.log"
+        script = f"flatpak-spawn --host {words}; echo ended=$?"
+        run = f"exec flatpak run --command=bash {F32_TALK} -c {shlex.quote(script)} > {logs[name]} 2>&1"
+        as_user(user, f"systemd-run --user --collect --unit=fg-{name} sh -c {shlex.quote(run)}")
+
+    def logged(name, mark, seconds):
+        text = ""
+        for _ in range(seconds * 2):
+            if os.path.exists(logs[name]):
+                with open(logs[name]) as f:
+                    text = f.read()
+            if mark in text:
+                break
+            time.sleep(0.5)
+        return text
+
+    def make_environment(name, folder, *more):
+        as_user(user, f"mkdir -p {folder} {' '.join(more)} && echo f33-file > {folder}/file")
+        named = " ".join(f"--folder {f}" for f in (folder, *more))
+        made = as_user(user, f"{F33_ENV} create --name {name} --image {F33_IMAGE} {named} 2>&1")[1]
+        load = as_user(user, f"url=$({F33_ENV} socket {made}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
+                       timeout=300)
+        return made, load
+
+    res["admin"] = fe("admin", user, "on")
+    res["dev_on"] = set_dev(True)
+    res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
+                      for a in (F32_TALK, F33_OTHER)]
+    res["image"] = f33_image(f"{WORK}/f33.tar")
+    env, res["load"] = make_environment("one", work, f"{work}-extra")
+    res["env"] = env
+    other_env = ""
+    try:
+        # Not linked: refused, nothing of the folder, and the desktop is told.
+        res["unlinked"] = host("cat /etc/f33-environment")
+        res["unlinked_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+        res["requests"] = ours("Requests")
+        res["asked_file"] = os.path.exists(f"{runtime}/rouge-environments/requests")
+
+        res["link"] = ours("Link", app=F32_TALK, environment=env)
+        res["requests_after"] = ours("Requests")
+        res["links"] = ours("Links")
+        res["linked"] = host("cat /etc/f33-environment")
+        res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
+                                          "'pwd; echo $GIVEN; cat file; exit 7'")
+        res["folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+        # Started in a folder that is not the first, by the app's own name for it.
+        res["cwd"] = inside(F32_TALK, 'cd "$HOME/user/f33-extra" && flatpak-spawn --host sh -c pwd')
+        # A command that ends at once, many times: none is told before it has a number.
+        res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host sh -c : || break; "
+                                          "n=$((n+1)); done; echo ran=$n", timeout=600)
+
+        # The app's record, where the link is: not seen and not written.
+        record = f"{home}/apps/{F32_TALK}/rouge-link"
+        res["record"] = inside(F32_TALK, f"{f38_read(record)}; echo intruder >> {record}; true")
+        with open(record) as f:
+            res["record_after"] = f.read()
+
+        # The folder swapped for a link between Flatpak's look and its mount:
+        # $FLATPAK_BWRAP is what mounts, and swaps first.
+        outside, swap = f"{home}/config/f38-outside", f"{runtime}/f38-bwrap"
+        as_user(user, f"mkdir -p {outside} && echo outside-file > {outside}/file")
+        script = (f"#!/bin/sh\nif [ ! -L {work} ]; then mv {work} {work}.held && ln -s {outside} {work}; fi\n"
+                  'exec /usr/bin/bwrap "$@"\n')
+        as_user(user, f"printf %s {shlex.quote(script)} > {swap} && chmod 755 {swap}")
+        res["swapped"] = as_user(user, f"FLATPAK_BWRAP={swap} flatpak run --command=bash {F32_TALK} "
+                                       f"-c {shlex.quote(f38_read(f'{work}/file'))} 2>&1", timeout=240)
+        res["swap_done"] = os.path.islink(work)
+        as_user(user, f"if [ -L {work} ]; then rm {work} && mv {work}.held {work}; fi")
+        res["other"] = host("cat /etc/f33-environment", F33_OTHER)
+        res["other_folder"] = inside(F33_OTHER, f38_read(f"{work}/file"))
+
+        # A call larger than a command may be, from an app with no link: said
+        # so, and the service that hears every app goes on.
+        def heard():
+            return as_user(user, "systemctl --user show rouge-environments.service -p MainPID -p NRestarts")[1]
+
+        res["heard"] = heard()
+        res["large"] = inside(F33_OTHER, 'a=$(printf %01000d 0); set --; i=0; while [ $i -lt 1500 ]; do '
+                                         'set -- "$@" $a; i=$((i+1)); done; flatpak-spawn --host echo "$@"')
+        res["heard_after"] = heard()
+        # A signal that the app sends reaches what runs in the environment.
+        res["signalled"] = inside(F32_TALK, "flatpak-spawn --host sh -c 'trap \"echo got-term; exit 3\" TERM; "
+                                            "while :; do sleep 0.2; done' & p=$!; read -t 8 <> <(:); kill -TERM $p; wait $p")
+
+        res["renamed"] = as_user(user, f"{F33_ENV} rename {env} two 2>&1")
+        res["after_rename"] = host("cat /etc/f33-environment")
+        res["restarted"] = as_user(user, "systemctl --user restart rouge-environments.service")
+        res["stopped"] = as_user(user, f"{F33_ENV} stop {env} 2>&1")
+        res["after_restart"] = host("cat /etc/f33-environment")
+
+        # Two environments linked and one taken away: what runs in the other
+        # goes on. Which one a command runs in, its folder says.
+        second = f"{home}/user/f33-second"
+        other_env, res["load_second"] = make_environment("second", second)
+        res["link_second"] = ours("Link", app=F32_TALK, environment=other_env)
+        start("f38-first", "sh -c 'pwd; sleep 600'")
+        res["first_up"] = logged("f38-first", "/user/f33", 60)
+        ours("Unlink", app=F32_TALK, environment=env)
+        res["first_ended"] = logged("f38-first", "ended=", 30)
+        start("f38-second", "sh -c 'pwd; while [ ! -e go ]; do sleep 0.5; done; echo went-on'")
+        res["second_up"] = logged("f38-second", "/user/f33-second", 60)
+        ours("Link", app=F32_TALK, environment=env)
+        ours("Unlink", app=F32_TALK, environment=env)
+        time.sleep(3)
+        as_user(user, f"touch {second}/go")
+        res["second_end"] = logged("f38-second", "ended=", 30)
+        ours("Unlink", app=F32_TALK)
+        ours("Link", app=F32_TALK, environment=env)
+
+        # Unlinked while the environment starts, which is made slow for it.
+        engine = f"rouge-environments-engine@{env}.service"
+        slow = f"{runtime}/systemd/user/{engine}.d"
+        as_user(user, f"{F33_ENV} stop {env} && mkdir -p {slow} && printf '[Service]\\nExecStartPre=/usr/bin/sleep 8\\n' "
+                      f"> {slow}/slow.conf && systemctl --user daemon-reload")
+        start("f38-start", "sh -c 'echo ran-anyway'")
+        for _ in range(120):
+            res["starting"] = as_user(user, f"systemctl --user is-active {engine}")[1]
+            if res["starting"] == "activating":
+                break
+            time.sleep(0.25)
+        res["unlink_starting"] = ours("Unlink", app=F32_TALK)
+        res["start_end"] = logged("f38-start", "ended=", 60)
+        as_user(user, f"rm -r {slow} && systemctl --user daemon-reload")
+        ours("Link", app=F32_TALK, environment=env)
+
+        # Taken away while a command runs.
+        start("f33", "sh -c 'echo up; sleep 600; echo slept'")
+        res["running"] = logged("f33", "up", 60)
+        res["unlink"] = ours("Unlink", app=F32_TALK)
+        res["ended"] = logged("f33", "ended=", 30)
+        # Every command line in the environment, then that all were looked at.
+        res["left"] = as_user(user, f"{F33_ENV} run {env} sh -c "
+                                    "'for p in /proc/[0-9]*; do while IFS= read -r -d \"\" a; do printf \"%s \" \"$a\"; "
+                                    "done < $p/cmdline; echo; done 2>/dev/null; echo looked' 2>&1")[1]
+        as_user(user, "systemctl --user stop fg-f33.service fg-f38-first.service fg-f38-second.service "
+                      "fg-f38-start.service 2>&1")
+        res["unlinked_again"] = host("cat /etc/f33-environment")
+        res["unlinked_again_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+
+        # Dev mode off, with a link in place.
+        res["link_again"] = ours("Link", app=F32_TALK, environment=env)
+        res["dev_off"] = set_dev(False)
+        res["off"] = host("cat /etc/f33-environment")
+        res["off_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+    finally:
+        set_dev(False)
+        fe("admin", user, "off")
+        for made in filter(None, (env, other_env)):
+            as_user(user, f"{F33_ENV} remove {made} 2>&1")
+        res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {a} 2>&1",
+                                    timeout=600) for a in (F32_TALK, F33_OTHER)]
     return res
 
 
@@ -2451,6 +2707,16 @@ def portal(user):
     return res
 
 
+# --- F39: several files opened at once, with different rights (T2782) ----------
+
+def mixed_open(user):
+    rc, out = sh(f"python3 -I {HERE}/mixed-open-guest.py {user} org.rouge.Test.Ask.None", timeout=600)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"checks": {"a result from the guest": False}, "seen": out[-3000:]}
+
+
 # --- F12: each app's folders (T756) -------------------------------------------
 
 # What an app does with its folders, one act per start ($1).
@@ -3475,6 +3741,7 @@ def main():
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
+    step("mixed_open", lambda: mixed_open(user))
     step("message_size", lambda: message_size(user))
     shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
     os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
@@ -3483,6 +3750,7 @@ def main():
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))
+    step("links", lambda: links(user, pw))
     step("dirs", lambda: dirs(user))
     # It gives a folder by hand to an app that declares none, which only a
     # ceiling without the question does.

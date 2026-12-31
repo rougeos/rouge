@@ -80,6 +80,8 @@ pub enum Task {
 pub enum Word {
     /// It is there: one before it would have been closed at once.
     Begun,
+    /// The bytes that are to be fetched, said once, before any of them.
+    Needs(u64),
     /// Something came: this far, in percent.
     Came(u32),
     /// Another source than the app's own is asked for the runtime it needs, or
@@ -220,6 +222,7 @@ impl Watcher for Pulling<'_> {
                 (Part { source: o.source.clone(), commit: o.commit.clone(), paths: o.paths.clone(), is_update: o.act == Act::Update, piece, is_vital }, o.download)
             })
             .collect();
+        (self.say)(&Word::Needs(self.parts.iter().fold(0, |all, (_, size)| all.saturating_add(*size))));
         true
     }
 
@@ -846,7 +849,7 @@ impl Halves {
         let end = Instant::now() + total;
         let last = loop {
             match next(&heard, silence, end) {
-                Ok(Ok(word @ (Word::Came(_) | Word::Asks(_)))) => on_word(&word),
+                Ok(Ok(word @ (Word::Needs(_) | Word::Came(_) | Word::Asks(_)))) => on_word(&word),
                 Ok(Ok(last)) => break Ok(last),
                 Ok(Err(e)) => break Err(format!("its word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("it ended without an answer".into()),

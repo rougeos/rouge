@@ -10,7 +10,7 @@ publish = false
 ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 khronos-egl = { version = "6", features = ["dynamic"] }
 libc = "0.2"
-pollster = "0.4"
+pollster = "1"
 raw-window-handle = "0.6"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
