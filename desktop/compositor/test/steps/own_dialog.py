@@ -6,7 +6,7 @@ import os
 import struct
 import time
 
-SECONDS = (8, 8)  # to be set from a hosted run
+SECONDS = (10, 10)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Code", "org.example.Film"
 LIFE = 1.0
