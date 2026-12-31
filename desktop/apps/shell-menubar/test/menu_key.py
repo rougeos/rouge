@@ -230,6 +230,7 @@ def run(work):
                 check("menu-key.the-button-leaves-full-screen", said == "Leave Full Screen" and bool(left) and has,
                       {"label": said, "mode": mode(), "button": bool(find(tree(), "menu-bar-leave")), "keyboard": has})
                 # (Refused until pressed in since the button: a press in the window lifts it.)
+                say("buffer 300 200")
                 w = next(w for w in windows() if w["app_id"] == app)
                 time.sleep(STILL_S)
                 ask(ctl, {"cmd": "test_click", "x": w["x"] + w["width"] / 2, "y": w["y"] + w["height"] / 2})
