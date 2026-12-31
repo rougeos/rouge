@@ -333,7 +333,8 @@ def strips(r, path):
     differ = None if still else ImageChops.difference(a, b).getbbox()
     if not still:
         # In a workflow run only the log folder is uploaded.
-        kept = os.environ.get("KIT_CI_LOGS") or FILES
+        logs = os.path.join(o.KIT, "..", "build", "ci-logs")
+        kept = logs if os.path.isdir(logs) else FILES
         os.makedirs(kept, exist_ok=True)
         for when, img in (("first", a), ("second", b)):
             img.save(os.path.join(kept, f"{'surface' if r.surfaces else 'window'}-{o.PAINTER}-left-{when}.png"))
