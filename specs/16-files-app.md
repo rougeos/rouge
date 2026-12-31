@@ -47,7 +47,9 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 **Favorites (T1690, T2060).** Add and remove shortcuts through context menus. Drag favorites to change their order. Home can move anywhere in Favorites and cannot be removed (owner, 30 December 2026). Leave Move Up and Move Down out of the menu. Kit’s shared sidebar handles dragging and will handle keyboard reordering.
 
-**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. The menu wording and the treatment of narrow rows are still under review.
+**Unavailable favorites (T1690, T1974).** When Files cannot open a favorite’s folder, keep its name, change its icon and show a Remove button in the row (owner, 31 December 2026). Explain why the folder cannot open in a tooltip on the row. Omit the “Unavailable” badge at every width. Keep **Remove from Favorites** in the context menu too. Both actions remove only the shortcut.
+
+**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. The preview uses temporary shortcuts. Whether the Add command should name the folder is still open.
 
 ## External disks
 

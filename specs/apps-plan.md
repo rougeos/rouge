@@ -344,6 +344,8 @@ Then check how Files can warn before a copy that cannot fit (T2508). Account for
 
 Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. With desktop 83, check Option-Up and Option-Down on a focused row. Home should open no menu when there are no actions.
 
+For an [unavailable favorite](16-files-app.md#standard-folders), replace the word badge with a changed icon, a Remove button and a tooltip on the row (T1974). Keep the shortcut menu. Check the name and button at 160 and 200 points in English, German and Korean (T1972). Verify that a screen reader announces why the folder cannot open. The wording of the Add command remains in review.
+
 For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s framed list in desktop 84 keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 
 ## Later work
