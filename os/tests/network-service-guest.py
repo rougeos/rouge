@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 
 ME = os.path.abspath(__file__)
@@ -1636,10 +1637,31 @@ def after_rules(check):
 
 
 # A trial, not a test: (restart NetworkManager before, busy programs, minutes).
-TRIAL = (True, 0, 30)
+TRIAL = (True, 8, 30)
+
+
+def heard_of_sleep(log):
+    """NetworkManager's lines about a sleep, each with its monotonic second."""
+    found = []
+    for line in log.splitlines():
+        said = re.search(r"^\[\s*([\d.]+)\].*?((?:power-monitor|manager: sleep|sleep:).*)", line)
+        if said and "inhibit" not in said[2]:
+            found.append(f"{said[1]} {said[2][:70]}")
+    return found
 
 
 def sleeploop(check):
+    try:
+        many_sleeps(check)
+    except Exception:
+        traceback.print_exc(file=sys.stdout)
+        raise
+    finally:
+        for n in range(TRIAL[1]):
+            sh("systemctl", "stop", f"nw-busy{n}.service")
+
+
+def many_sleeps(check):
     restart, busy, minutes = TRIAL
     at_home()
     drop = "/run/systemd/system/systemd-suspend.service.d"
@@ -1673,8 +1695,8 @@ def sleeploop(check):
         asked, answer = time.monotonic(), sh("systemctl", "suspend")
         got = pending.result()
         is_cut = answer[0] == 0 and end(got) == "NotJoined interrupted"
-        _, heard = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", "--unit=NetworkManager.service")
-        heard = [line.split("]")[0].strip("[ ") + " " + line.split("sleep", 1)[1][:60] for line in heard.splitlines() if "power-monitor" in line or "sleep:" in line]
+        _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", "--unit=NetworkManager.service")
+        heard = heard_of_sleep(log)
         print(f"sleeploop {i}: {'ok' if is_cut else 'RED'}: {end(got)} after {took(got)} s; join at {began:.3f}, suspend at {asked:.3f}, {answer}; NetworkManager: {heard[:4]}", flush=True)
         if not is_cut:
             reds += 1
