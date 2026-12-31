@@ -722,15 +722,15 @@ export class CommandRegistry {
     }
   }
 
-  /** What the window publishes to the core, and the inspect interface reports, its titles
-   *  written in the current language
-   *  (`{"op":"commands"}`; docs/commands.md, "What the inspect interface reports"). */
   /** The strokes that run Quit here and now: none unless the app's table names it and it can run. */
   private quitStrokes(): PublishedStroke[] {
     const r = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
     return r?.handler ? this.keymap.strokes(Quit.id, this.platform).filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers })) : [];
   }
 
+  /** What the window publishes to the core, and the inspect interface reports, its titles
+   *  written in the current language
+   *  (`{"op":"commands"}`; docs/commands.md, "What the inspect interface reports"). */
   snapshot(): CommandsDocument {
     const commands = [...this.keymap.commands.values()].map((c) => {
       const r = this.resolveOutside(c.id);
