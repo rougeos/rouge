@@ -86,8 +86,8 @@ const TYPED_LENGTH = 100;
 const TYPED_WORDS = 8;
 /** The names of the columns, which the first line has after the mark, the version and the date. */
 const COLUMNS = "number name de fr es pt it zh ko local country region latitude longitude zone population".split(" ");
-/** The column with a language's names. Any other language takes the English ones. */
-const COLUMN_OF: Readonly<Record<string, number>> = { de: 2, fr: 3, es: 4, pt: 5, it: 6, zh: 7, ko: 8 };
+/** The languages of the columns that follow `name`, in their order. Any other takes the English names. */
+const LANGUAGES = "de fr es pt it zh ko".split(" ");
 /** What a place's name may be, as the accounts' service takes it. */
 const NAME = /^[^:"\\\p{Cc}\p{Cs}]+$/u;
 const REGION = /^\P{Cc}{0,128}$/u;
@@ -243,7 +243,8 @@ function countryNames(language: string): (code: string) => string {
 function cityAt({ bytes }: CityList, chunk: Chunk, line: number, language: string, countryName: (code: string) => string): City {
   const fields = bytes.toString("utf8", chunk.from[line], chunk.to[line]).split("\t");
   const [number, english, country, region, latitude, longitude, zone] = [0, 1, 10, 11, 12, 13, 14].map((i) => fields[i]!) as [string, string, string, string, string, string, string];
-  const own = fields[COLUMN_OF[new Intl.Locale(language).language] ?? 1]!;
+  const column = LANGUAGES.indexOf(new Intl.Locale(language).language);
+  const own = column < 0 ? "" : fields[2 + column]!;
   const name = own !== "" && isName(own) ? own : english;
   return {
     number: Number(number), name, region, country, countryName: countryName(country), zone: ZONE.test(zone) ? zone : undefined,
