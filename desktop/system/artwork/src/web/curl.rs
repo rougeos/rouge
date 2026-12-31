@@ -17,6 +17,7 @@ pub const WRITEDATA: c_int = 10_001;
 pub const WRITEFUNCTION: c_int = 20_011;
 pub const OPENSOCKETFUNCTION: c_int = 20_163;
 pub const SOCKOPTFUNCTION: c_int = 20_148;
+pub const SSL_CIPHER_LIST: c_int = 10_083;
 pub const SSLVERSION: c_int = 32;
 pub const SSLVERSION_TLS_1_2: c_long = 6;
 pub const SSL_VERIFYPEER: c_int = 64;

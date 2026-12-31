@@ -740,7 +740,12 @@ def web_cases(player, make_known):
     other.wait()
 
     # The real way to an address: this machine's own are not beyond a gateway.
-    own = [line.split()[0] for line in subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split("\n") if line.strip()]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as towards:
+        try:
+            towards.connect(("1.1.1.1", 9))  # no packet: only what address it would be sent from
+            own = [towards.getsockname()[0]]
+        except OSError:
+            own = []
     for address in ["127.0.0.1", "::1", *own]:
         said = probe("route", address)
         report(said == ("false\n", 0), f"web.route-{address}", str(said))

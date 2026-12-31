@@ -132,6 +132,8 @@ fn set_up(curl: &Curl, easy: *mut c_void, url: &CString, pinned: &CString, certi
         done(set(easy, curl::TIMEOUT_MS, LIMIT_MS))?;
         done(set(easy, curl::MAXFILESIZE_LARGE, MOST as i64))?;
         done(set(easy, curl::SSLVERSION, curl::SSLVERSION_TLS_1_2))?;
+        // Named here: a system's build can read the list from a file at the handshake.
+        done(set(easy, curl::SSL_CIPHER_LIST, c"ECDHE+AESGCM:ECDHE+CHACHA20".as_ptr()))?;
         done(set(easy, curl::SSL_VERIFYPEER, 1 as c_long))?;
         done(set(easy, curl::SSL_VERIFYHOST, 2 as c_long))?;
         // The certificates read before, and no path that would be opened now.
