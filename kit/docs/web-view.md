@@ -443,20 +443,22 @@ The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
 ## A sideways stroke
 
 A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
-sideways stroke that the page has no use for to the elements round it, as an ordinary wheel stroke from its first
-movement: a swipe back and forward works over the page as beside it
-([proposals/back-swipe.md](proposals/back-swipe.md), "Scroll or swipe"). The page gets no more of that stroke than
-a start and an end that move nothing. There is no event of its own.
+sideways stroke that the page has no use for to the elements round it, as an ordinary wheel stroke: a swipe back
+and forward works over the page as beside it ([proposals/back-swipe.md](proposals/back-swipe.md), "Scroll or
+swipe"). There is no event of its own.
 
-**It is decided once, at the first movement.** A stroke that begins by scrolling reaches the end and stays there.
-Only a new stroke that begins with nothing left to scroll is free. A stroke is sideways when its first movement is
-more across than up or down. An upright one goes to the page at once. Momentum goes where its stroke went.
+**It is decided once, when it has moved 4 pt**, and by its movement since it began: sideways when that is more
+across than up or down. The page is given every movement as it comes until then, so it sees none late and none
+missing. When the stroke is then free, the page gets an end that moves nothing, and what is round the view gets the
+whole movement since the beginning, in one step; a page that scrolls up or down may have moved by the few points of
+it. A stroke that begins by scrolling reaches the end and stays there: only a new stroke that begins with nothing
+left to scroll is free. Momentum goes where its stroke went.
 
 **The engine does not tell it.** CEF 158 off screen reports where the main page is scrolled, and has no callback and no
 developer-tools message for a wheel that moved nothing. Chromium has that inside (what its own back swipe reads),
 and the framework does not pass it on. So a script of ours looks (`crates/web-cef/src/stroke.js`), in a world of
-its own in every frame, where the page can neither reach it nor change what it reads. At a sideways wheel event it
-looks, before anything scrolls, from what is under the pointer up through its frames:
+its own in every frame, where the page can neither reach it nor change what it reads. It is asked about the first
+movement with which the stroke goes sideways, and looks, before that movement scrolls, from what is under the pointer up through its frames:
 
 | What is there | The stroke | Chromium |
 | --- | --- | --- |
@@ -472,7 +474,7 @@ looks, before anything scrolls, from what is under the pointer up through its fr
 | A fixed element over a page that has room | stays | is free |
 
 The script also needs the page's process to answer. It is asked of the drawing thread, which waits: that is how the
-first movement, and what follows it, reach the elements round the view with their own times. With no answer in
+movement asked about, and what follows it, reach the elements round the view with their own times. With no answer in
 100 ms (`STROKE`, `engine.rs`) the stroke is the page's, and no further one is waited for until the page has
 answered one, however late, or has a new document. A page that is busy costs one wait, not one a stroke. While a view asks for free strokes, its page's wheel
 listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
