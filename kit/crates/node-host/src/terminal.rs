@@ -12,7 +12,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
-/// `link`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
+/// `link`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -23,6 +23,7 @@ pub struct TerminalNews {
     pub bytes: Option<Buffer>,
     pub columns: Option<u32>,
     pub rows: Option<u32>,
+    pub lines: Option<u32>,
     pub text: Option<String>,
 }
 
@@ -37,6 +38,8 @@ fn news(news: News) -> TerminalNews {
         News::Bell => of("bell"),
         News::Refused => of("refused"),
         News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
+        News::ConfirmPaste { ticket, lines } => TerminalNews { ticket: Some(ticket as f64), lines: Some(lines.try_into().unwrap_or(u32::MAX)), ..of("confirmPaste") },
+        News::PasteDropped(ticket) => TerminalNews { ticket: Some(ticket as f64), ..of("pasteDropped") },
     }
 }
 
@@ -115,6 +118,14 @@ pub fn terminal_answered(id: u32, ticket: f64, took: String) {
     };
     if let Some(t) = open(id) {
         t.answered(ticket as u64, took);
+    }
+}
+
+/// The app's word on a paste it was asked about (`confirmPaste`).
+#[napi]
+pub fn terminal_paste_answered(id: u32, ticket: f64, is_pasted: bool) {
+    if let Some(t) = open(id) {
+        t.answer_paste(ticket as u64, is_pasted);
     }
 }
 
