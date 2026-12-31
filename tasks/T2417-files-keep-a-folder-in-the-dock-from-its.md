@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T04:54Z
+updated: 2026-12-31T04:56Z
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
 ---
@@ -77,3 +77,6 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
   - Yes that's good. Ship it. One detail: clicking on a menu item unfocuses the row for just a few frames. We need to get kit coordinator on the case to get it fixed.
 - 2026-12-31T04:54Z Approved preview on kit/t2417-keep-dock at 892f6e13f1, Apps/Files/Keep a folder in the dock. Both context menus offer Add to Dock for an unpinned folder and Remove from Dock for a pinned one, without a check mark.
 - 2026-12-31T04:54Z Filed T2863 for the brief loss of row focus with a menu action in the shared control. Kit has the preview and steps. Keep the approved sample available while connecting the live action separately.
+- 2026-12-31T04:55Z Kit confirmed the joint target is desktop 85. Files uses the service on main. Kit will put the dock’s removal action on the current code and handle T2863 in the shared control. Testing the Files side separately from the preview.
+- 2026-12-31T04:56Z Working on kit/t2417-live from 57a5db57d8. Files now has a shared Rename menu and separate Home and external disk views.
+  - I’ll keep Rename intact, add the Dock action for the List view and Home shortcuts, and use distinct actions so a changed list cannot reverse a choice.

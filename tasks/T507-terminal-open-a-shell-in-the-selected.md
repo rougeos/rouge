@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T04:22Z
-blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
-waiting: the owner
+updated: 2026-12-31T04:57Z
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -72,6 +70,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T00:57Z agent: The new agent compared the fonts in T2833. At 11 pt, the same command was 13 pixels tall in both the interface and Terminal at 1×. At 2× it was 24 and 25 pixels tall.
   - The difference is mostly spacing. The command took 88 pt across in Inter and 126 pt in Terminal, where even a narrow letter gets a full cell. Ten zeroes took almost the same width in both.
   - I recommend keeping Terminal at 11 pt and leaving the shared scale alone. Shrinking all monospace text would make digits and letters smaller even where they already match.
+- 2026-12-31T04:55Z owner: I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:57Z agent, state: I’ll compare the left pane’s corners with the two on the right and keep the 11 pt text unchanged. The mixed-font comparison gets its own preview task.
+- 2026-12-31T04:57Z agent: T2864 is the separate review for Inter and monospace together on the same line at the same point size.
 
 ## Done when
 
@@ -322,3 +324,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - For the live app, keep each pane’s terminal hook mounted above the selected tab’s split view. The scripted preview at ac1a91c0d9 replaces that view on a switch. Closing the window should detach and leave the environment’s shell running.
   - This was a source and test review. The live switch, focus, clipboard and reattachment checks remain open.
 - 2026-12-31T04:22Z The Kit host in image 34 on main at 7ce0fed8bb enables terminal-engine and depends on the Ghostty library. This confirms the build inputs only. The installed arm64 engine trial and the live Terminal app are separate checks.
+- 2026-12-31T04:57Z unblocked: Inspect the corner rendering on the tall left pane. Keep the two right panes for comparison.
+- 2026-12-31T04:57Z Owner, 2026-12-31 04:55 UTC
+  - I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
