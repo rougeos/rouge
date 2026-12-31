@@ -1,8 +1,9 @@
 //! The terminal element (`kit_core::terminal`) drawn with Rune's cell grid: one element for the
 //! whole screen, a row shaped once and kept while it is unchanged.
 //!
-//! A row is its plain letters as one shaped line. A wide letter, one with combining marks and one
-//! that may come from a fallback font is pinned to its own column, so that it cannot move the
+//! A row is its plain letters as one shaped line. Box drawing, blocks and their like are not
+//! taken from the font: `terminal_glyphs` draws them to fit the cell. A wide letter, one with
+//! combining marks and one that may come from a fallback font is pinned to its own column, so that it cannot move the
 //! columns after it. Backgrounds and the selection are fills, the cursor a fill or strokes.
 //!
 //! A cell is a whole number of device pixels, and the font's size is chosen so that its advance is
@@ -28,6 +29,7 @@ use rune::{El, GridRow, Ime, ImePurpose, Span, TextDecoration, TextStyle, Tx, el
 
 use crate::HANDLE;
 use crate::paint::color;
+use crate::terminal_glyphs::{CellPixels, Glyphs, is_ours};
 use crate::view::Host;
 
 /// The font's size before it is fitted to whole pixels, in points, where the view says none.
@@ -301,10 +303,11 @@ fn rebuild(source: &str) {
 
 /// A cell's width and height in points, and the style of its text.
 #[derive(Clone, Copy)]
-struct Metrics {
-    width: f32,
-    height: f32,
-    text: TextStyle,
+pub(crate) struct Metrics {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) text: TextStyle,
+    pub(crate) scale: f32,
 }
 
 /// The size that a view asks for.
@@ -321,12 +324,12 @@ fn fit(asked: f32, advance: f32, scale: f32) -> (f32, f32, f32) {
     (pixels / scale, (size * 1.35 * scale).round().max(1.0) / scale, size)
 }
 
-fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
+pub(crate) fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
     let style = |size: f32| TextStyle::new(size, 400.0).mono();
     let asked = text_size(asked);
     let advance = rune::text::measure("0000000000", &[], style(asked), None).0 / 10.0;
     let (width, height, size) = fit(asked, advance, scale);
-    Metrics { width, height, text: style(size) }
+    Metrics { width, height, text: style(size), scale }
 }
 
 /// Whether a cell may be part of its row's one line: a single letter that the monospace font has.
@@ -334,7 +337,7 @@ fn is_plain(text: &str, cell: &Cell) -> bool {
     let mut letters = text.chars();
     match (letters.next(), letters.next()) {
         (None, _) => true,
-        (Some(c), None) => cell.width == 1 && (u32::from(c) < 0x250 || (0x2500..0x25A0).contains(&u32::from(c))),
+        (Some(c), None) => cell.width == 1 && u32::from(c) < 0x250,
         _ => false,
     }
 }
@@ -382,13 +385,18 @@ fn look(cell: &Cell, is_under_block: bool, is_dark: bool) -> Look {
     }
 }
 
-fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_keyboard: bool) -> Rc<GridRow> {
+pub(crate) fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_keyboard: bool) -> Rc<GridRow> {
     let block = cursor.filter(|c| has_keyboard && c.shape == CursorShape::Block);
     let mut line = String::new();
     // The runs of the line, by bytes, and the backgrounds, by columns.
     let mut runs: Vec<(std::ops::Range<usize>, Look)> = Vec::new();
     let mut fills: Vec<(u16, u16, rune::Color)> = Vec::new();
     let mut pinned: Vec<(u16, u16, &str, Look)> = Vec::new();
+    // The characters that are drawn, and the line as a screen reader reads it with them.
+    let pixels = CellPixels::new(m.width, m.height, m.text.size, m.scale);
+    let mut glyphs = Glyphs::default();
+    let mut read = String::new();
+    let mut has_glyphs = false;
     for (column, (text, cell)) in (0u16..).zip(row.cells()) {
         if cell.width == 0 {
             continue;
@@ -403,14 +411,30 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             }
         }
         let start = line.len();
-        if is_plain(text, cell) {
-            line.push_str(if text.is_empty() { " " } else { text });
+        let mut letters = text.chars();
+        let drawn = match (letters.next(), letters.next()) {
+            (Some(c), None) if cell.width == 1 && is_ours(c) => Some(c),
+            _ => None,
+        };
+        if drawn.is_some() || is_plain(text, cell) {
+            // A drawn character leaves a space in the line, so that its underline is drawn and the
+            // letters after it stay where they are.
+            let shown = if drawn.is_some() || text.is_empty() { " " } else { text };
+            line.push_str(shown);
+            read.push_str(if drawn.is_some() { text } else { shown });
+            if let Some(c) = drawn {
+                glyphs.push(c, column, pixels, l.text);
+                has_glyphs = true;
+            }
             match runs.last_mut() {
                 Some((range, last)) if range.end == start && *last == l => range.end = line.len(),
                 _ => runs.push((start..line.len(), l)),
             }
         } else {
-            (0..width).for_each(|_| line.push(' '));
+            (0..width).for_each(|_| {
+                line.push(' ');
+                read.push(' ');
+            });
             pinned.push((column, width, text, l));
         }
     }
@@ -453,17 +477,23 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             built = built.cell_decoration(column, TextDecoration::strikethrough(0..text.len()).color(l.text));
         }
     }
+    if has_glyphs {
+        built = built.reading_line(read);
+    }
+    let mut shape = glyphs.shape(m.scale);
     // The cursor where it is not a filled block: strokes over the text.
     if let Some(c) = cursor.filter(|_| block.is_none()) {
         let (x, w, h) = (f32::from(c.column) * m.width, m.width, m.height);
         let ink = color(palette::text(is_dark));
-        let shape = rune::Shape::new();
-        built = built.shape(match (has_keyboard, c.shape) {
+        shape = match (has_keyboard, c.shape) {
             (true, CursorShape::Bar) => shape.rect([x, 0.0, 2.0, h], ink),
             (true, _) => shape.rect([x, h - 2.0, w, 2.0], ink),
             // Without the keyboard: an outline, whatever its shape.
             (false, _) => shape.rect([x, 0.0, w, 1.0], ink).rect([x, h - 1.0, w, 1.0], ink).rect([x, 1.0, 1.0, h - 2.0], ink).rect([x + w - 1.0, 1.0, 1.0, h - 2.0], ink),
-        });
+        };
+    }
+    if !shape.is_empty() {
+        built = built.shape(shape);
     }
     Rc::new(built)
 }
