@@ -117,6 +117,24 @@ pub fn identify_pinned(directory: BorrowedFd<'_>, item: BorrowedFd<'_>) -> Resul
     sys::Volume::of(directory.as_raw_fd())?.identify_pinned(item.as_raw_fd())
 }
 
+/// The volume of an open folder, asked once, for one who compares very many entries of it and of
+/// folders below it: then each costs one call.
+#[cfg(target_os = "linux")]
+pub(super) struct OnVolume(sys::Volume);
+
+#[cfg(target_os = "linux")]
+impl OnVolume {
+    pub(super) fn of(folder: BorrowedFd<'_>) -> Result<OnVolume, IdentityError> {
+        sys::Volume::of(folder.as_raw_fd()).map(OnVolume)
+    }
+
+    /// The identity of the entry `name` of `directory`, which is on this volume through the same
+    /// mount, or it is [`Unavailable::OtherMount`].
+    pub(super) fn identify(&self, directory: BorrowedFd<'_>, name: &CStr) -> Result<Identity, IdentityError> {
+        self.0.identify_in(directory.as_raw_fd(), name)
+    }
+}
+
 /// The same reason again, for the next entry.
 fn again(e: &IdentityError) -> IdentityError {
     match e {
@@ -208,6 +226,11 @@ mod sys {
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
             self.own(handle(self.fd, name, 0))
+        }
+
+        /// Of an entry of another folder of the volume.
+        pub fn identify_in(&self, directory: libc::c_int, name: &CStr) -> Result<Identity, IdentityError> {
+            self.own(handle(directory, name, 0))
         }
 
         pub fn identify_pinned(&self, item: libc::c_int) -> Result<Identity, IdentityError> {

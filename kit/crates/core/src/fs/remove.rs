@@ -143,6 +143,7 @@ mod linux {
     use std::sync::atomic::Ordering;
 
     use super::super::trash::{PARTIAL, numbered, part, record_name};
+    use super::super::identity::OnVolume;
     use super::super::{IdentityError, Unavailable, entry_name, identify_entries, identify_open, read_trash_record, stat_at};
     use super::{MOST_ENTRIES, Reason, Recovered, Recovery, Removal, RemoveControl, RemoveError};
 
@@ -476,6 +477,13 @@ mod linux {
         let is_folder_item = list[0].facts.is_folder();
         let mut is_marked = false;
         let mut removed = 0;
+        let volume = match OnVolume::of(trash.removing.as_fd()) {
+            Ok(volume) => volume,
+            Err(e) => {
+                note(reason, io::Error::other(e));
+                return 0;
+            }
+        };
         for index in (0..list.len()).rev() {
             if control.is_canceled.load(Ordering::Relaxed) {
                 break;
@@ -486,7 +494,7 @@ mod linux {
                 is_marked = true;
                 mark_partial(&trash.info, name, identity);
             }
-            match remove_listed(&trash.removing, list, index) {
+            match remove_listed(&trash.removing, &volume, list, index) {
                 Ok(true) => {
                     list[index].is_gone = true;
                     removed += 1;
@@ -505,7 +513,7 @@ mod linux {
     }
 
     /// Removes the entry `list[index]`, if it is still what was listed. False if it is not there.
-    fn remove_listed(removing: &File, list: &[Entry], index: usize) -> Result<bool, Reason> {
+    fn remove_listed(removing: &File, volume: &OnVolume, list: &[Entry], index: usize) -> Result<bool, Reason> {
         let entry = &list[index];
         let reason = |e: io::Error| match e.raw_os_error() {
             Some(libc::EXDEV | libc::EBUSY) => Reason::OtherVolume,
@@ -518,15 +526,8 @@ mod linux {
             Ok(parent) => parent,
             Err(e) => return gone(e),
         };
-        let now = match Facts::of(&parent, &entry.name) {
-            Ok(now) => now,
-            Err(e) => return gone(e),
-        };
-        if (now.device, now.number) != (entry.facts.device, entry.facts.number) {
-            return Err(Reason::Kept);
-        }
-        match identity(&parent, OsStr::from_bytes(entry.name.to_bytes())) {
-            Ok(found) if found == entry.identity => {}
+        match volume.identify(parent.as_fd(), &entry.name) {
+            Ok(found) if found.as_bytes() == entry.identity => {}
             Ok(_) => return Err(Reason::Kept),
             Err(IdentityError::Missing) => return Ok(false),
             Err(IdentityError::Unavailable(Unavailable::OtherMount)) => return Err(Reason::OtherVolume),
@@ -535,12 +536,12 @@ mod linux {
         }
         let is_folder = entry.facts.is_folder();
         // Looked at last, right before the removal.
-        if !is_folder {
-            match Facts::of(&parent, &entry.name) {
-                Ok(last) if !entry.facts.is_changed(&last) => {}
-                Ok(_) => return Err(Reason::Kept),
-                Err(e) => return gone(e),
-            }
+        let last = match Facts::of(&parent, &entry.name) {
+            Ok(last) => last,
+            Err(e) => return gone(e),
+        };
+        if (last.device, last.number) != (entry.facts.device, entry.facts.number) || (!is_folder && entry.facts.is_changed(&last)) {
+            return Err(Reason::Kept);
         }
         let flags = if is_folder { libc::AT_REMOVEDIR } else { 0 };
         // SAFETY: the name is NUL-terminated and one entry's, and the folder is open.
