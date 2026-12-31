@@ -345,6 +345,8 @@ def shown_again(s, p, at):
     finally:
         sway("output", name, "unplug")
     wait_for(lambda: s.events("closed", name="tap"), 10, 0.02)
+    # `thief` has the keyboard, so that `tap` is not given it as it comes: only the first frame holds it.
+    s.cmd("set", names=["tap", "thief"])
     time.sleep(1)
     n = len(q.answers())
     began = time.time() * 1000
@@ -388,7 +390,7 @@ def waited(s, p, at):
     name = "HEADLESS-%d" % (max(int(o.split("-")[-1]) for o in before) + 2)
     s.cmd("set", names=[])
     s.cmd("display", name="tap", to=name, required=True)
-    q.comes(lambda: s.cmd("set", names=["tap"]))
+    q.comes(lambda: s.cmd("set", names=["tap", "thief"]))
     time.sleep(1)
     n = len(q.answers())
     made = []
