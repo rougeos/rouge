@@ -1130,7 +1130,7 @@ export const useTimeZones = controller(function useTimeZones(): SystemValue<Time
 | `{ kind: "value", value: { kind: "listed", zones } }` | at least one identifier |
 
 - The list is asked for when something first reads it, not at a start and not again while the helper runs.
-  After `failed`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
+  After `failed` or `noService`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
 - `zones` is in the system's spelling and order, about 600 of them. Older spellings are in it beside the newer
   ones (`Asia/Calcutta` and `Asia/Kolkata`), and names that are no place (`Factory`, `Zulu`).
 - At most 2048 names of at most 128 characters each are taken. A name that has not the form of a zone's is
