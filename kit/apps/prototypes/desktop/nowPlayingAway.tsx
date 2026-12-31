@@ -33,8 +33,6 @@ interface NowPlayingAwayProps {
   readonly center?: readonly [number, number];
   /** Its size, when it is set rather than its content's. */
   readonly size?: readonly [number, number];
-  /** How far down it moves besides, in points (beside the notch, into the title's pill). */
-  readonly drop?: number;
   readonly children: ReactNode;
 }
 
@@ -43,14 +41,14 @@ interface NowPlayingAwayProps {
 //
 
 export const NowPlayingAway: FC<NowPlayingAwayProps> = props => {
-  const { grow, isMoving, from, to, grown, shown, blur, center, size, drop = 0, children } = props;
+  const { grow, isMoving, from, to, grown, shown, blur, center, size, children } = props;
   const scale = 1 + (to.w / from.w - 1) * grown;
   const fromX = from.x + from.w / 2;
   const fromY = from.y + from.h / 2;
   const [x, y] = center ? [(center[0] - fromX) * (scale - 1), (center[1] - fromY) * (scale - 1)] : [0, 0];
   const style = {
     ...(size ? { w: size[0], h: size[1] } : {}),
-    off: [(to.x + to.w / 2 - fromX) * grown + x, (to.y + to.h / 2 - fromY) * grown + y + drop],
+    off: [(to.x + to.w / 2 - fromX) * grown + x, (to.y + to.h / 2 - fromY) * grown + y],
     scale,
   };
 
