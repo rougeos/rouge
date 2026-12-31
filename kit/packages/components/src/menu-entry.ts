@@ -33,6 +33,9 @@ export type MenuEntry =
     readonly isWarning?: boolean;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
+    /** With `isChecked`: several rows of this menu can be on at once. The row is taller and says it
+     *  is on by the disc round its sign, not by a check. The system's own menu (macOS) draws a check. */
+    readonly isAmongMany?: boolean;
     readonly isSwitchedOn?: boolean;
     /** From 0 to 1. Its `onLevel` is told each level it is moved to. The system's own menu (macOS)
      *  cannot draw one and leaves the row out. */

@@ -14,6 +14,8 @@
     "./bluetoothModel": "./src/bluetoothModel.ts",
     "./bluetoothTile": "./src/bluetoothTile.tsx",
     "./useBluetooth": "./src/useBluetooth.ts",
+    "./keepAwakeTile": "./src/keepAwakeTile.tsx",
+    "./useKeepAwake": "./src/useKeepAwake.ts",
     "./soundFixture": "./src/soundFixture.ts",
     "./soundMenu": "./src/soundMenu.ts",
     "./soundModel": "./src/soundModel.ts",

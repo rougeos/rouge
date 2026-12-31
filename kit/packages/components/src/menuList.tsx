@@ -106,6 +106,10 @@ const ICON_STROKE = 1.75;
 const MIN_WIDTH = 160;
 /** A step of Left and Right on a slider's row. */
 const LEVEL_STEP = 0.05;
+/** A row that can be on beside others (T2360, in a design round): as tall as a row of two lines
+ *  (spacing.md), with a disc as large as a large control round its sign, the sign a large
+ *  control's. */
+const MANY_ROW = { height: 40, disc: 28, icon: 16 };
 
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
@@ -310,6 +314,28 @@ const Detail = tiwi.text`
   text-secondary-material
 `;
 
+// Round the sign of a row that can be on beside others: quiet while it is off, so that the row is
+// seen to be one that turns on, and filled with the accent while it is on.
+const Disc = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-7
+  me-2
+  shrink-0
+  rounded-full
+
+  ${{
+    look: {
+      off: "bg-fill-2",
+      on: `
+        bg-accent
+        text-accent-ink
+      `,
+    },
+  }}
+`;
+
 const Slot = tiwi.view`
   flex
   items-center
@@ -403,7 +429,8 @@ export const MenuList: FC<MenuListProps> = props => {
   const openSubNow = useRef(sub);
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
-  const hasIcons = items.some((i) => i.icon || i.app);
+  // A row with a disc has its sign in the disc: it keeps no column for the others.
+  const hasIcons = items.some((i) => !i.isAmongMany && (i.icon || i.app));
   // Its tile, as an app's icon, is a little larger than a sign: the drawing fills less of its box.
   const drawnSize = m.icon + 2;
   const drawnOf = useDrawnIcons(drawnSize);
@@ -721,10 +748,14 @@ export const MenuList: FC<MenuListProps> = props => {
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
-                style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
+                style={{ ...text, h: e.isAmongMany ? MANY_ROW.height : m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
-                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
+                {e.isAmongMany ? (
+                  <Disc role="none" $look={isOn ? "on" : "off"} testID={`${lk}-${e.value}-disc`}>
+                    {e.app ? <AppIcon icon={e.app.file} size={MANY_ROW.icon + 8} /> : e.icon && !isDrawnIcon(e.icon) ? <Icon icon={e.icon} size={MANY_ROW.icon} /> : undefined}
+                  </Disc>
+                ) : hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
                 {isSlider(e) ? (
                   <SliderSlot role="none">
                     <Slider label={e.label} value={e.level} isDrawnInRow isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />
@@ -741,8 +772,8 @@ export const MenuList: FC<MenuListProps> = props => {
                 {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
                 {/* A row that opens a submenu and is checked has both, the check first. */}
-                {e.submenu && isOn ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
-                {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {e.submenu && isOn && !e.isAmongMany ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
+                {(isCheckable && !e.isAmongMany) || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn && !e.isAmongMany ? <Icon icon={check} /> : undefined}</Slot> : undefined}
                 {isSwitch(e) ? <SwitchSlot role="none"><Switch isDrawnOnly isChecked={e.isSwitchedOn} testID={`${lk}-${e.value}-switch`} /></SwitchSlot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>

@@ -62,8 +62,8 @@ export const KeepAwakeTile: FC<KeepAwakeTileProps> = props => {
       state={holding.length > 0 || until !== undefined ? "on" : "off"}
       menuLabel={apps.length > 0 ? t`Keep Awake Options for ${asking}` : undefined}
       menu={apps.length > 0 ? [
-        { value: HOUR, label: t`For 1 hour`, icon: clock, isChecked: until !== undefined },
-        ...apps.map(app => ({ value: app.id, label: app.name, app: { file: app.icon }, isChecked: !app.isStopped })),
+        { value: HOUR, label: t`For 1 hour`, icon: clock, isChecked: until !== undefined, isAmongMany: true },
+        ...apps.map(app => ({ value: app.id, label: app.name, app: { file: app.icon }, isChecked: !app.isStopped, isAmongMany: true })),
       ] : undefined}
       isMenuInitiallyOpen={isMenuInitiallyOpen}
       toggleRef={toggleRef}
