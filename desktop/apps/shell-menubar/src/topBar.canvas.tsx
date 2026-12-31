@@ -859,9 +859,10 @@ const SILENT: NowPlayingController = {
 };
 
 export const BatteryPluggedIn = entry("Battery: plugged in", () => {
-  const k = useKnobs({ "Plugged In": false });
+  const k = useKnobs({ "Plugged In": false, Battery: knob<"charging" | "full">("charging", ["charging", "full"]) });
+  const tried = k["Plugged In"] ? k.Battery : "discharging";
   const bars = [
-    ["Try the Plugged In switch", charge(57, k["Plugged In"] ? "charging" : "discharging")],
+    ["Try the Plugged In switch", charge(k.Battery === "full" ? 100 : 57, tried)],
     ...PLUG_STATES.map(([label, state]) => [label, charge(state === "notCharging" ? 80 : 57, state)] as const),
   ] as const;
   return (
@@ -892,7 +893,7 @@ export const BatteryPluggedIn = entry("Battery: plugged in", () => {
       ))}
       <Label>Enlarged, at 57%</Label>
       <Control>
-        {([["On battery", false, false], ["Charging", true, false], ["On power: the plug", false, true], ["Or: the bolt whenever on power", true, false]] as const).map(([label, isCharging, isPluggedIn]) => (
+        {([["On battery", false, false], ["Charging", true, false], ["On power", false, true], ["Or: the bolt for both", true, false]] as const).map(([label, isCharging, isPluggedIn]) => (
           <Large key={label}>
             <Icon icon={batteryLevel(57, isCharging, 1.75, isPluggedIn)} size={96} />
             <CellLabel>{label}</CellLabel>
