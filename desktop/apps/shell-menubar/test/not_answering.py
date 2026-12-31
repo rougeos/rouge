@@ -92,9 +92,9 @@ class Bar(Dock):
 
     def icons(self):
         """How many icons the button has: what of the app's icon is drawn inside it."""
-        _, _, w, _ = self.node(f"{STUCK}-shape")["bounds"]
-        # (Each icon is 16 points, with 6 between two and 6 at each side.)
-        return round((w - 12 + 6) / 22)
+        _, _, w, _ = self.button()["bounds"]
+        # (Each icon is 16 points, with 6 between two, 6 at each side of the shape and 2 beside it.)
+        return round((w - 10) / 22)
 
     def rows(self):
         """The menu's rows from the top: the value's words, what is said after them, whether disabled, and where."""
@@ -180,8 +180,9 @@ def run(d, manager, writer, notes):
     time.sleep(0.7)
     check("not-answering.press-does-nothing", d.open_menus() == [], {"open": d.open_menus()})
 
-    button = d.node(f"{STUCK}-shape")
-    ends = [bounds[0] for id, bounds in d.bar_places().items() if id in ("menu-bar-clock-shape", "menu-bar-wifi-shape", "menu-bar-battery-shape")]
+    button = d.button()
+    # What stands at the bar's end, by the middle of the screen: the status and the clock.
+    ends = [bounds[0] for bounds in d.bar_places().values() if bounds[0] > 640 and bounds[2] < 640]
     check("not-answering.button", stuck and button is not None and d.icons() == 1 and bool(ends) and button["bounds"][0] + button["bounds"][2] <= min(ends),
           {"button": button and button["bounds"], "end": ends, "icons": button and d.icons()})
     during = d.bar_places()
@@ -198,7 +199,7 @@ def run(d, manager, writer, notes):
     wait_for(lambda: d.open_menus() == [], 5, 0.05)
     check("not-answering.back", d.button() is None and d.disabled() == [] and back > 180 and opens, {"disabled": d.disabled(), "ink": back, "opens": opens})
     moved = {id: [places.get(id), during.get(id), after.get(id)] for id in places.keys() | during.keys() if not places.get(id) == during.get(id) == after.get(id)}
-    check("not-answering.nothing-moves", len(places) >= 6 and moved == {}, {"moved": moved, "compared": len(places)})
+    check("not-answering.nothing-moves", len(places) >= 6 and any(b[0] > 640 for b in places.values()) and moved == {}, {"moved": moved, "compared": sorted(places)})
 
     # One behind, asked by a press on its icon in the dock.
     behind.stops()
