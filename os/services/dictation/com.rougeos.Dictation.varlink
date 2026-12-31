@@ -12,8 +12,10 @@ method GetStatus() -> (
 )
 
 # Transcribe 16 kHz mono signed 16-bit little-endian PCM audio passed as
-# exactly one SCM_RIGHTS file descriptor (regular file or FIFO, 1..=960000
-# samples, i.e. at most 60 seconds / 1,920,000 bytes).
+# exactly one SCM_RIGHTS file descriptor (regular file or FIFO, 320..=960000
+# samples, i.e. 20 ms to 60 seconds / 640..=1,920,000 bytes). Audio whose mel
+# frame count exceeds the selected model's compiled frame capacity is rejected
+# with InvalidParameter("audio_too_long").
 method Transcribe(
   model_id: string,
   language: string,

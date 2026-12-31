@@ -25,11 +25,14 @@ ReadOnlyPaths=/run
 BindReadOnlyPaths=-/var/lib/rouge/models/dictation
 ProtectHome=yes
 PrivateTmp=yes
-# PrivateDevices=no exposes /dev/accel/accel0; DevicePolicy=closed blocks all
-# other device nodes.
+# PrivateDevices=no exposes /dev/accel/*; DevicePolicy=closed blocks all other
+# device classes. Using DeviceAllow=char-accel rw avoids a socket-activation
+# boot-probe race if the service starts before /dev/accel/accel0 finishes
+# probing, while 72-accel-rouge-apple.rules restricts group rouge-accel
+# exclusively to the Apple ANE device node.
 PrivateDevices=no
 DevicePolicy=closed
-DeviceAllow=/dev/accel/accel0 rw
+DeviceAllow=char-accel rw
 # No network, no SysV IPC, private kernel keyring.
 PrivateNetwork=yes
 IPAddressDeny=any
@@ -53,8 +56,12 @@ RestrictRealtime=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
+# On aarch64, glibc implements getrlimit() (used by pthread_create / Rust
+# thread spawning) via prlimit64, which is part of @resources; re-allow only
+# prlimit64 after denying @privileged @resources @aio.
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
+SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Bounded memory and task count: 1 accept thread + 6 serve threads + 1 active

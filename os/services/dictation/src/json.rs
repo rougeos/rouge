@@ -2,6 +2,7 @@
 //! Minimal strict RFC 8259 JSON parser and encoder (zero external crates,
 //! depth limit, duplicate-key rejection, strict integer and string accessors).
 
+use std::collections::HashSet;
 use std::fmt;
 
 const MAX_DEPTH: usize = 32;
@@ -233,6 +234,7 @@ impl<'a> Parser<'a> {
         self.pos += 1;
         self.ws();
         let mut entries: Vec<(String, JsonValue)> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
         if self.peek() == Some(b'}') {
             self.pos += 1;
             self.depth -= 1;
@@ -244,7 +246,7 @@ impl<'a> Parser<'a> {
                 return Err(self.err("expected key"));
             }
             let k = self.str()?;
-            if entries.iter().any(|(ek, _)| ek == &k) {
+            if !seen.insert(k.clone()) {
                 return Err(self.err(format!("duplicate key '{k}'")));
             }
             self.ws();

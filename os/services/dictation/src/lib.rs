@@ -81,6 +81,22 @@ impl Drop for JobGuard<'_> {
     }
 }
 
+/// Format a worker error strictly according to `com.rougeos.Dictation.varlink`:
+/// parameterless errors (`NotAllowed`, `BadRequest`, `ModelNotFound`, `Busy`,
+/// `Timeout`) carry empty `{}` parameters; only errors declared with
+/// `(code: string)` include `code`.
+pub fn worker_error_reply(error: &str, code: &str) -> String {
+    match error {
+        "NotAllowed" | "BadRequest" | "ModelNotFound" | "Busy" | "Timeout" => {
+            error_reply(error, None)
+        }
+        "InvalidParameter" | "ModelInvalid" | "Unavailable" | "Failed" => {
+            error_reply(error, Some(code))
+        }
+        _ => error_reply("Failed", Some("worker_failed")),
+    }
+}
+
 pub struct DictationService {
     cfg: ServiceConfig,
     job_active: AtomicBool,
@@ -127,7 +143,7 @@ impl DictationService {
 
         let (raw, mut fds) = match read_varlink_with_fds(&stream, MESSAGE_MAX, READ_TIMEOUT) {
             Ok(v) => v,
-            Err(FrameError::TooLong | FrameError::ControlTruncated) => {
+            Err(FrameError::TooLong | FrameError::TooManyFds | FrameError::ControlTruncated) => {
                 let reply = error_reply("BadRequest", None);
                 let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
                 return;
@@ -223,11 +239,7 @@ impl DictationService {
                                         duration_ms,
                                     } => transcribe_reply(&transcript, &language, duration_ms),
                                     WorkerOutcome::Error { error, code } => {
-                                        if error == "ModelNotFound" {
-                                            error_reply("ModelNotFound", None)
-                                        } else {
-                                            error_reply(&error, Some(&code))
-                                        }
+                                        worker_error_reply(&error, &code)
                                     }
                                     WorkerOutcome::Timeout => error_reply("Timeout", None),
                                     WorkerOutcome::ClientDisconnected => return,

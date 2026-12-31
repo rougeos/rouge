@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Linux `DRM_IOCTL_ANE_*` ABI v1 userspace client (`drm/ane_accel.h`).
 //!
-//! Portable ABI definitions compile on every target; actual `/dev/accel/accel0`
-//! ioctl and mmap execution is guarded with `#[cfg(target_os = "linux")]`.
+//! Portable ABI definitions compile on every target; actual accel device ioctl
+//! and mmap execution is guarded with `#[cfg(target_os = "linux")]`.
 
 pub const DRM_IOCTL_BASE: u32 = b'd' as u32;
 pub const DRM_COMMAND_BASE: u32 = 0x40;
 
 pub const DRM_ANE_ABI_V1: u32 = 1;
 pub const DRM_ANE_CHIP_H13: u32 = 13;
+pub const DRM_ANE_CHIP_H14: u32 = 14;
+pub const DRM_ANE_CHIP_H15: u32 = 15;
+pub const DRM_ANE_CHIP_H16: u32 = 16;
 pub const DRM_ANE_TILE_COUNT: usize = 0x20;
 pub const DRM_ANE_FIFO_NID: u32 = 0x40;
 pub const DRM_ANE_CMD_GRAN: usize = 0x10;
@@ -18,7 +21,14 @@ pub const DRM_ANE_CMD_BO_INIT: u32 = DRM_COMMAND_BASE + 0x01;
 pub const DRM_ANE_CMD_BO_FREE: u32 = DRM_COMMAND_BASE + 0x02;
 pub const DRM_ANE_CMD_SUBMIT: u32 = DRM_COMMAND_BASE + 0x03;
 
-pub const DEFAULT_ACCEL_DEVICE: &str = "/dev/accel/accel0";
+/// Strict aggregate buffer-object allocation budget per `.anec` submission
+/// (256 MiB, keeping worker peak memory comfortably below `MemoryMax=2G`).
+pub const MAX_TOTAL_BO_BYTES: usize = 256 << 20;
+
+/// Stable udev symlink created by `72-accel-rouge-apple.rules`, scoped strictly
+/// to `/dev/accel/` with fallback to `/dev/accel/accel0`.
+pub const DEFAULT_ACCEL_DEVICE: &str = "/dev/accel/apple-ane";
+pub const FALLBACK_ACCEL_DEVICE: &str = "/dev/accel/accel0";
 
 pub const fn drm_iowr(nr: u32, size: usize) -> u64 {
     const IOC_WRITE: u32 = 1;
@@ -101,6 +111,29 @@ pub enum AneError {
     Failed(String),
 }
 
+/// Canonical accelerator identifier string reported by `GetStatus` for a chip family.
+pub fn chip_family_name(chip_family: u32) -> Option<&'static str> {
+    match chip_family {
+        DRM_ANE_CHIP_H13 => Some("apple-h13"),
+        DRM_ANE_CHIP_H14 => Some("apple-h14"),
+        DRM_ANE_CHIP_H15 => Some("apple-h15"),
+        DRM_ANE_CHIP_H16 => Some("apple-h16"),
+        _ => None,
+    }
+}
+
+/// Validate that a signed model manifest's declared `accelerator` matches the
+/// hardware `DrmAneGetCaps.chip_family` reported by the kernel driver.
+pub fn accelerator_matches_chip_family(manifest_accel: &str, chip_family: u32) -> bool {
+    match chip_family {
+        DRM_ANE_CHIP_H13 => matches!(manifest_accel, "apple-h13" | "apple-ane-h13"),
+        DRM_ANE_CHIP_H14 => matches!(manifest_accel, "apple-h14" | "apple-ane-h14"),
+        DRM_ANE_CHIP_H15 => matches!(manifest_accel, "apple-h15" | "apple-ane-h15"),
+        DRM_ANE_CHIP_H16 => matches!(manifest_accel, "apple-h16" | "apple-ane-h16"),
+        _ => false,
+    }
+}
+
 /// Set the FIFO network ID field in the bootstrap descriptor header word.
 pub fn patch_btsp_nid(btsp_bytes: &mut [u8], nid: u32) {
     if btsp_bytes.len() < 4 {
@@ -114,7 +147,7 @@ pub fn patch_btsp_nid(btsp_bytes: &mut [u8], nid: u32) {
 /// Probe accelerator availability without panicking.
 pub fn probe_accelerator(device_path: &str) -> (bool, &'static str) {
     match linux_client::AneDevice::open(device_path) {
-        Ok(_) => (true, "apple-ane"),
+        Ok(dev) => (true, dev.accelerator_name()),
         Err(_) => (false, "none"),
     }
 }
@@ -122,9 +155,13 @@ pub fn probe_accelerator(device_path: &str) -> (bool, &'static str) {
 #[cfg(target_os = "linux")]
 pub mod linux_client {
     use super::*;
-    use crate::anec::{parse_anec_header, ANEC_HEADER_SIZE, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT};
-    use std::fs::{File, OpenOptions};
-    use std::os::fd::AsRawFd;
+    use crate::anec::{
+        pack_fp16_surface, parse_anec_header, unpack_fp16_surface, ANEC_HEADER_SIZE,
+        BAR_ROLE_INPUT, BAR_ROLE_OUTPUT,
+    };
+    use std::ffi::CString;
+    use std::fs::File;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
     fn align_up(v: usize, align: usize) -> Result<usize, AneError> {
         let mask = align - 1;
@@ -143,27 +180,109 @@ pub mod linux_client {
         }
     }
 
+    fn is_valid_accel_node_name(name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("accel") else {
+            return false;
+        };
+        !rest.is_empty() && rest.len() <= 4 && rest.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    fn open_chr_nofollow(path: &str) -> Result<File, AneError> {
+        let cpath = CString::new(path).map_err(|_| AneError::Unavailable("no_accelerator"))?;
+        let flags = libc::O_RDWR | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+        // SAFETY: valid NUL-terminated path and POSIX open flags.
+        let fd = unsafe { libc::open(cpath.as_ptr(), flags) };
+        if fd < 0 {
+            return Err(AneError::Unavailable("no_accelerator"));
+        }
+        // SAFETY: newly opened FD owned by this function.
+        let owned = unsafe { OwnedFd::from_raw_fd(fd) };
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(owned.as_raw_fd(), &mut st) } != 0 {
+            return Err(AneError::Unavailable("no_accelerator"));
+        }
+        if (st.st_mode & libc::S_IFMT) != libc::S_IFCHR {
+            return Err(AneError::Unavailable("not_char_device"));
+        }
+        Ok(File::from(owned))
+    }
+
+    /// Resolve the udev-managed `/dev/accel/apple-ane` symlink strictly within
+    /// `/dev/accel/` to `accel[0-9]+`, then open that character node with
+    /// `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. Any other path is opened directly
+    /// with `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC` and verified `S_IFCHR`.
+    fn open_accel_file(path: &str) -> Result<File, AneError> {
+        if path == DEFAULT_ACCEL_DEVICE {
+            if let Ok(target) = std::fs::read_link(path) {
+                if let Some(name) = target.to_str() {
+                    if is_valid_accel_node_name(name) {
+                        let resolved = format!("/dev/accel/{name}");
+                        return open_chr_nofollow(&resolved);
+                    }
+                }
+            }
+            if let Ok(file) = open_chr_nofollow(FALLBACK_ACCEL_DEVICE) {
+                return Ok(file);
+            }
+            return Err(AneError::Unavailable("no_accelerator"));
+        }
+        open_chr_nofollow(path)
+    }
+
     pub struct AneDevice {
         file: File,
         pub caps: DrmAneGetCaps,
     }
 
-    pub struct AneBo {
-        pub handle: u32,
-        pub size: usize,
-        pub map_len: usize,
-        pub ptr: *mut u8,
+    /// RAII accelerator buffer object mapped via `mmap`. Unmaps memory and
+    /// releases the kernel GEM handle automatically on `Drop`.
+    pub struct AneBo<'a> {
+        dev: &'a AneDevice,
+        handle: u32,
+        size: usize,
+        map_len: usize,
+        ptr: *mut u8,
+    }
+
+    impl AneBo<'_> {
+        pub fn handle(&self) -> u32 {
+            self.handle
+        }
+
+        pub fn size(&self) -> usize {
+            self.size
+        }
+
+        pub fn as_slice(&self) -> &[u8] {
+            // SAFETY: `ptr` is a valid read/write mmap of at least `size` bytes
+            // owned uniquely by this `AneBo` until `Drop`.
+            unsafe { std::slice::from_raw_parts(self.ptr, self.size) }
+        }
+
+        pub fn as_mut_slice(&mut self) -> &mut [u8] {
+            // SAFETY: `&mut self` guarantees exclusive access to the mapping.
+            unsafe { std::slice::from_raw_parts_mut(self.ptr, self.size) }
+        }
+    }
+
+    impl Drop for AneBo<'_> {
+        fn drop(&mut self) {
+            // SAFETY: unmaps the mapping created in `alloc_bo` exactly once.
+            unsafe {
+                libc::munmap(self.ptr.cast(), self.map_len);
+            }
+            let _ = self.dev.free_handle(self.handle);
+        }
     }
 
     impl AneDevice {
         pub fn open(path: &str) -> Result<Self, AneError> {
-            let file = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(path)
-                .map_err(|_| AneError::Unavailable("no_accelerator"))?;
-            let mut caps = DrmAneGetCaps::default();
-            // SAFETY: ioctl fills DrmAneGetCaps on an open accel device FD.
+            let file = open_accel_file(path)?;
+            let mut caps = DrmAneGetCaps {
+                size: std::mem::size_of::<DrmAneGetCaps>() as u32,
+                ..DrmAneGetCaps::default()
+            };
+            // SAFETY: ioctl fills DrmAneGetCaps on an open accel char-device FD.
             let rc = unsafe {
                 libc::ioctl(
                     file.as_raw_fd(),
@@ -180,9 +299,13 @@ pub mod linux_client {
             Ok(Self { file, caps })
         }
 
-        pub fn alloc_bo(&self, size: usize) -> Result<AneBo, AneError> {
-            if size == 0 || size > (512 << 20) {
-                return Err(AneError::Failed("invalid BO size".into()));
+        pub fn accelerator_name(&self) -> &'static str {
+            chip_family_name(self.caps.chip_family).unwrap_or("apple-ane")
+        }
+
+        pub fn alloc_bo(&self, size: usize) -> Result<AneBo<'_>, AneError> {
+            if size == 0 || size > MAX_TOTAL_BO_BYTES {
+                return Err(AneError::Failed("invalid_bo_size".into()));
             }
             let map_len = align_up(size, kernel_page_size())?;
             let mut init = DrmAneBoInit {
@@ -218,6 +341,7 @@ pub mod linux_client {
                 return Err(AneError::Failed("bo_mmap_failed".into()));
             }
             Ok(AneBo {
+                dev: self,
                 handle: init.handle,
                 size,
                 map_len,
@@ -241,128 +365,90 @@ pub mod linux_client {
             Ok(())
         }
 
-        pub fn free_bo(&self, bo: AneBo) {
-            // SAFETY: unmaps the mapping created in alloc_bo once.
-            unsafe {
-                libc::munmap(bo.ptr.cast(), bo.map_len);
-            }
-            let _ = self.free_handle(bo.handle);
-        }
-
         pub fn run_anec(
             &self,
             anec_bytes: &[u8],
             input_surfaces: &[(u8, &[u8])],
         ) -> Result<Vec<(u8, Vec<u8>)>, AneError> {
             let hdr = parse_anec_header(anec_bytes).map_err(AneError::Failed)?;
-            if hdr.tsk_size == 0 || (hdr.tsk_size as usize) % DRM_ANE_CMD_GRAN != 0 {
-                return Err(AneError::Failed("invalid_tsk_size".into()));
-            }
-            if hdr.td_count == 0 || hdr.td_count > 0xffff {
-                return Err(AneError::Failed("invalid_td_count".into()));
-            }
-            if hdr.td_size < 4 || hdr.td_size > 0x40000 || (hdr.td_size & 3) != 0 {
-                return Err(AneError::Failed("invalid_td_size".into()));
-            }
-            let span = hdr
-                .td_count
-                .checked_mul(hdr.td_size)
-                .ok_or_else(|| AneError::Failed("td_span_overflow".into()))?;
-            if u64::from(span) > hdr.tsk_size {
-                return Err(AneError::Failed("td_span_exceeds_tsk".into()));
-            }
             let cmd_krn_u64 = hdr
                 .tsk_size
                 .checked_add(hdr.krn_size)
                 .ok_or_else(|| AneError::Failed("anec_size_overflow".into()))?;
             let cmd_krn_size = usize::try_from(cmd_krn_u64)
                 .map_err(|_| AneError::Failed("anec_size_overflow".into()))?;
-            if ANEC_HEADER_SIZE.saturating_add(cmd_krn_size) > anec_bytes.len() {
-                return Err(AneError::Failed("anec_truncated".into()));
-            }
             let cmd_alloc_size = cmd_krn_size.max((hdr.tsk_size as usize).saturating_add(1));
-            let cmd_bo = self.alloc_bo(cmd_alloc_size)?;
-            let btsp_bo = match self.alloc_bo(hdr.td_size as usize) {
-                Ok(b) => b,
-                Err(e) => {
-                    self.free_bo(cmd_bo);
-                    return Err(e);
-                }
-            };
 
-            // SAFETY: bounds checked above; cmd_bo.size >= cmd_krn_size and btsp_bo.size >= td_size.
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    anec_bytes.as_ptr().add(ANEC_HEADER_SIZE),
-                    cmd_bo.ptr,
-                    cmd_krn_size,
-                );
-                std::ptr::copy_nonoverlapping(
-                    anec_bytes.as_ptr().add(ANEC_HEADER_SIZE),
-                    btsp_bo.ptr,
-                    hdr.td_size as usize,
-                );
-                let btsp_slice = std::slice::from_raw_parts_mut(btsp_bo.ptr, hdr.td_size as usize);
-                patch_btsp_nid(btsp_slice, DRM_ANE_FIFO_NID);
+            // Validate caller provided exact inputs for every BAR_ROLE_INPUT slot.
+            let expected_inputs = hdr.input_slots();
+            if input_surfaces.len() != expected_inputs.len() {
+                return Err(AneError::Failed("input_slot_count_mismatch".into()));
             }
+            for &slot in &expected_inputs {
+                let Some((_, data)) = input_surfaces.iter().find(|(s, _)| *s == slot) else {
+                    return Err(AneError::Failed("missing_input_slot".into()));
+                };
+                let layout = hdr.surface_layout(slot).map_err(AneError::Failed)?;
+                if data.len() != layout.logical_bytes {
+                    return Err(AneError::Failed("input_size_mismatch".into()));
+                }
+            }
+
+            // Enforce aggregate BO memory budget before allocating any kernel BO.
+            let mut total_bo_bytes = cmd_alloc_size
+                .checked_add(hdr.td_size as usize)
+                .ok_or_else(|| AneError::Failed("bo_budget_overflow".into()))?;
+            for slot in 3..DRM_ANE_TILE_COUNT {
+                let tsz = hdr.tiles[slot] as usize;
+                if tsz > 0 {
+                    total_bo_bytes = total_bo_bytes
+                        .checked_add(tsz)
+                        .ok_or_else(|| AneError::Failed("bo_budget_overflow".into()))?;
+                }
+            }
+            if total_bo_bytes > MAX_TOTAL_BO_BYTES {
+                return Err(AneError::Failed("bo_budget_exceeded".into()));
+            }
+
+            let mut cmd_bo = self.alloc_bo(cmd_alloc_size)?;
+            let mut btsp_bo = self.alloc_bo(hdr.td_size as usize)?;
+
+            cmd_bo.as_mut_slice()[..cmd_krn_size]
+                .copy_from_slice(&anec_bytes[ANEC_HEADER_SIZE..ANEC_HEADER_SIZE + cmd_krn_size]);
+            btsp_bo.as_mut_slice()[..hdr.td_size as usize]
+                .copy_from_slice(&anec_bytes[ANEC_HEADER_SIZE..ANEC_HEADER_SIZE + hdr.td_size as usize]);
+            patch_btsp_nid(btsp_bo.as_mut_slice(), DRM_ANE_FIFO_NID);
 
             let mut submit = DrmAneSubmit {
                 tsk_size: hdr.tsk_size,
                 td_count: hdr.td_count,
                 td_size: hdr.td_size,
                 handles: [0; DRM_ANE_TILE_COUNT],
-                btsp_handle: btsp_bo.handle,
+                btsp_handle: btsp_bo.handle(),
                 pad: 0,
             };
-            submit.handles[0] = cmd_bo.handle;
+            submit.handles[0] = cmd_bo.handle();
 
-            let mut allocated: Vec<(u8, AneBo)> = Vec::new();
-            let mut alloc_err: Option<AneError> = None;
-            if hdr.tiles[3] > 0 {
-                match self.alloc_bo(hdr.tiles[3] as usize) {
-                    Ok(sbo) => {
-                        submit.handles[3] = sbo.handle;
-                        allocated.push((3, sbo));
-                    }
-                    Err(e) => alloc_err = Some(e),
+            // Every AneBo is owned by `allocated` and freed automatically on Drop.
+            let mut allocated: Vec<(u8, AneBo<'_>)> = Vec::new();
+            for slot in 3..DRM_ANE_TILE_COUNT {
+                if hdr.tiles[slot] == 0 {
+                    continue;
                 }
-            }
-            if alloc_err.is_none() {
-                for slot in 4..DRM_ANE_TILE_COUNT {
-                    if hdr.tiles[slot] == 0 {
-                        continue;
-                    }
-                    match self.alloc_bo(hdr.tiles[slot] as usize) {
-                        Ok(bo) => {
-                            submit.handles[slot] = bo.handle;
-                            allocated.push((slot as u8, bo));
-                        }
-                        Err(e) => {
-                            alloc_err = Some(e);
-                            break;
-                        }
-                    }
-                }
+                let bo = self.alloc_bo(hdr.tiles[slot] as usize)?;
+                submit.handles[slot] = bo.handle();
+                allocated.push((slot as u8, bo));
             }
 
-            if let Some(err) = alloc_err {
-                for (_, bo) in allocated {
-                    self.free_bo(bo);
-                }
-                self.free_bo(btsp_bo);
-                self.free_bo(cmd_bo);
-                return Err(err);
-            }
-
-            for (slot, bo) in &allocated {
+            for (slot, bo) in &mut allocated {
                 if hdr.bar_roles[*slot as usize] == BAR_ROLE_INPUT {
-                    if let Some((_, data)) = input_surfaces.iter().find(|(b, _)| *b == *slot) {
-                        let copy_len = data.len().min(bo.size);
-                        // SAFETY: copy_len <= bo.size and <= data.len().
-                        unsafe {
-                            std::ptr::copy_nonoverlapping(data.as_ptr(), bo.ptr, copy_len);
-                        }
-                    }
+                    let (_, data) = input_surfaces
+                        .iter()
+                        .find(|(b, _)| *b == *slot)
+                        .ok_or_else(|| AneError::Failed("missing_input_slot".into()))?;
+                    let layout = hdr.surface_layout(*slot).map_err(AneError::Failed)?;
+                    pack_fp16_surface(&layout, data, bo.as_mut_slice())
+                        .map_err(|e| AneError::Failed(e.into()))?;
                 }
             }
 
@@ -375,42 +461,39 @@ pub mod linux_client {
                 )
             };
 
-            let result = if rc != 0 {
-                Err(AneError::Failed("submit_failed".into()))
-            } else {
-                let mut outputs = Vec::new();
-                for (slot, bo) in &allocated {
-                    if hdr.bar_roles[*slot as usize] == BAR_ROLE_OUTPUT {
-                        let mut out = vec![0u8; bo.size];
-                        // SAFETY: out.len() == bo.size.
-                        unsafe {
-                            std::ptr::copy_nonoverlapping(bo.ptr, out.as_mut_ptr(), bo.size);
-                        }
-                        outputs.push((*slot, out));
-                    }
-                }
-                Ok(outputs)
-            };
-
-            for (_, bo) in allocated {
-                self.free_bo(bo);
+            if rc != 0 {
+                return Err(AneError::Failed("submit_failed".into()));
             }
-            self.free_bo(btsp_bo);
-            self.free_bo(cmd_bo);
-            result
+
+            let mut outputs = Vec::new();
+            for (slot, bo) in &allocated {
+                if hdr.bar_roles[*slot as usize] == BAR_ROLE_OUTPUT {
+                    let layout = hdr.surface_layout(*slot).map_err(AneError::Failed)?;
+                    let unpacked = unpack_fp16_surface(&layout, bo.as_slice())
+                        .map_err(|e| AneError::Failed(e.into()))?;
+                    outputs.push((*slot, unpacked));
+                }
+            }
+            Ok(outputs)
         }
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 pub mod linux_client {
-    use super::AneError;
+    use super::{chip_family_name, AneError, DrmAneGetCaps};
 
-    pub struct AneDevice;
+    pub struct AneDevice {
+        pub caps: DrmAneGetCaps,
+    }
 
     impl AneDevice {
         pub fn open(_path: &str) -> Result<Self, AneError> {
             Err(AneError::Unavailable("no_accelerator"))
+        }
+
+        pub fn accelerator_name(&self) -> &'static str {
+            chip_family_name(self.caps.chip_family).unwrap_or("apple-ane")
         }
 
         pub fn run_anec(
@@ -438,6 +521,11 @@ mod tests {
         assert_eq!(DRM_IOCTL_ANE_BO_INIT, 0xc018_6441);
         assert_eq!(DRM_IOCTL_ANE_BO_FREE, 0xc008_6442);
         assert_eq!(DRM_IOCTL_ANE_SUBMIT, 0xc098_6443);
+
+        assert!(accelerator_matches_chip_family("apple-h13", DRM_ANE_CHIP_H13));
+        assert!(accelerator_matches_chip_family("apple-ane-h13", DRM_ANE_CHIP_H13));
+        assert!(!accelerator_matches_chip_family("apple-h16", DRM_ANE_CHIP_H13));
+        assert!(!accelerator_matches_chip_family("apple-h13", 99));
 
         let mut btsp = [0u8; 8];
         btsp[0..4].copy_from_slice(&0x0200_0000u32.to_le_bytes());

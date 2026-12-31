@@ -139,7 +139,7 @@ fn fft_radix2(re: &mut [f64; N_FFT], im: &mut [f64; N_FFT]) {
 }
 
 fn apply_dither(samples: &mut [f32], dither: f32) {
-    if dither <= 0.0 || samples.is_empty() {
+    if !dither.is_finite() || dither <= 0.0 || samples.is_empty() {
         return;
     }
     let mut state =
@@ -205,8 +205,25 @@ pub fn extract_mel_features(
         return Err("audio produces fewer than 2 valid mel frames".into());
     }
 
+    let out_frames = match target_frames {
+        Some(t) if t > 0 => t,
+        _ => stft_frames,
+    };
+    if valid_frames > out_frames {
+        return Err(format!(
+            "audio exceeds model frame limit: {valid_frames} > {out_frames}"
+        ));
+    }
+
+    let mel_elems = valid_frames
+        .checked_mul(N_MELS)
+        .ok_or_else(|| "mel frame buffer size overflow".to_string())?;
+    let out_elems = out_frames
+        .checked_mul(N_MELS)
+        .ok_or_else(|| "output mel buffer size overflow".to_string())?;
+
     let mel_filters = build_slaney_mel_filters();
-    let mut mel = vec![0.0f32; valid_frames * N_MELS];
+    let mut mel = vec![0.0f32; mel_elems];
     let mut re = [0.0f64; N_FFT];
     let mut im = [0.0f64; N_FFT];
     let mut power = [0.0f32; N_FREQ_BINS];
@@ -258,13 +275,8 @@ pub fn extract_mel_features(
         inv_std[m] = 1.0 / (std + NORM_EPSILON);
     }
 
-    let out_frames = match target_frames {
-        Some(t) if t > 0 => t,
-        _ => stft_frames,
-    };
-    let copy_frames = valid_frames.min(out_frames);
-    let mut out = vec![0.0f32; out_frames * N_MELS];
-    for t in 0..copy_frames {
+    let mut out = vec![0.0f32; out_elems];
+    for t in 0..valid_frames {
         let src = &mel[t * N_MELS..(t + 1) * N_MELS];
         let dst = &mut out[t * N_MELS..(t + 1) * N_MELS];
         for m in 0..N_MELS {
@@ -275,6 +287,6 @@ pub fn extract_mel_features(
     Ok(MelOutput {
         data: out,
         frames: out_frames,
-        valid_frames: copy_frames,
+        valid_frames,
     })
 }

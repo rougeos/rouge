@@ -6,12 +6,13 @@ use crate::math::{
     apply_rope_vec, dot_f32, f16_to_f32, linear_f16, rms_norm_inplace, rms_norm_vec, silu,
     softmax_inplace,
 };
-use crate::tokenizer::EOS_TOKEN_ID;
 
 pub const CAD2_MAGIC: [u8; 4] = *b"CAD2";
 pub const CAD2_VERSION: u32 = 1;
 pub const RMS_NORM_EPS: f32 = 2.441_406_3e-10;
 pub const ROPE_THETA: f32 = 10_000.0;
+const MAX_T_ENC: usize = 16_384;
+const MAX_NEW_TOKENS: usize = 4_096;
 
 #[derive(Debug, Clone)]
 pub struct DecoderConfig {
@@ -182,17 +183,60 @@ impl DecoderModel {
         max_new_tokens: usize,
         threads: usize,
     ) -> Result<Vec<u32>, String> {
+        self.greedy_decode_with_eos(
+            encoder_hidden_states,
+            t_enc,
+            prompt_ids,
+            max_new_tokens,
+            threads,
+            3,
+        )
+    }
+
+    pub fn greedy_decode_with_eos(
+        &self,
+        encoder_hidden_states: &[f32],
+        t_enc: usize,
+        prompt_ids: &[u32],
+        max_new_tokens: usize,
+        threads: usize,
+        eos_token_id: u32,
+    ) -> Result<Vec<u32>, String> {
         let c = &self.cfg;
-        if t_enc == 0 || encoder_hidden_states.len() != t_enc.saturating_mul(c.enc_proj_size) {
+        if t_enc == 0 || t_enc > MAX_T_ENC {
+            return Err("t_enc out of bounds".into());
+        }
+        let expected_enc = t_enc
+            .checked_mul(c.enc_proj_size)
+            .ok_or_else(|| "encoder shape overflow".to_string())?;
+        if encoder_hidden_states.len() != expected_enc {
             return Err("encoder_hidden_states shape mismatch".into());
         }
         if prompt_ids.is_empty() {
             return Err("prompt_ids cannot be empty".into());
         }
+        if max_new_tokens > MAX_NEW_TOKENS {
+            return Err("max_new_tokens exceeds limit".into());
+        }
+        if (eos_token_id as usize) >= c.vocab_size {
+            return Err("eos_token_id out of range".into());
+        }
+        if max_new_tokens == 0 {
+            return Ok(Vec::new());
+        }
+
+        let proj_len = t_enc
+            .checked_mul(c.hidden_size)
+            .ok_or_else(|| "proj_buf size overflow".to_string())?;
+        let cross_cache_len = c
+            .num_heads
+            .checked_mul(t_enc)
+            .and_then(|v| v.checked_mul(c.head_dim))
+            .ok_or_else(|| "cross KV cache size overflow".to_string())?;
 
         let mut cross_k: Vec<Vec<f32>> = Vec::with_capacity(c.num_layers);
         let mut cross_v: Vec<Vec<f32>> = Vec::with_capacity(c.num_layers);
-        let mut proj_buf = vec![0.0f32; t_enc * c.hidden_size];
+        let mut proj_buf = vec![0.0f32; proj_len];
 
         for l in &self.layers {
             linear_f16(
@@ -204,7 +248,7 @@ impl DecoderModel {
                 &mut proj_buf,
                 threads,
             );
-            let mut k_cache = vec![0.0f32; c.num_heads * t_enc * c.head_dim];
+            let mut k_cache = vec![0.0f32; cross_cache_len];
             for t in 0..t_enc {
                 for h in 0..c.num_heads {
                     let src = &proj_buf[t * c.hidden_size + h * c.head_dim
@@ -225,7 +269,7 @@ impl DecoderModel {
                 &mut proj_buf,
                 threads,
             );
-            let mut v_cache = vec![0.0f32; c.num_heads * t_enc * c.head_dim];
+            let mut v_cache = vec![0.0f32; cross_cache_len];
             for t in 0..t_enc {
                 for h in 0..c.num_heads {
                     let src = &proj_buf[t * c.hidden_size + h * c.head_dim
@@ -238,12 +282,21 @@ impl DecoderModel {
             cross_v.push(v_cache);
         }
 
-        let max_seq = prompt_ids.len() + max_new_tokens + 1;
+        let max_seq = prompt_ids
+            .len()
+            .checked_add(max_new_tokens)
+            .and_then(|v| v.checked_add(1))
+            .ok_or_else(|| "max_seq overflow".to_string())?;
+        let self_kv_len = c
+            .num_kv_heads
+            .checked_mul(max_seq)
+            .and_then(|v| v.checked_mul(c.head_dim))
+            .ok_or_else(|| "self KV cache size overflow".to_string())?;
         let mut self_k: Vec<Vec<f32>> = (0..c.num_layers)
-            .map(|_| vec![0.0f32; c.num_kv_heads * max_seq * c.head_dim])
+            .map(|_| vec![0.0f32; self_kv_len])
             .collect();
         let mut self_v: Vec<Vec<f32>> = (0..c.num_layers)
-            .map(|_| vec![0.0f32; c.num_kv_heads * max_seq * c.head_dim])
+            .map(|_| vec![0.0f32; self_kv_len])
             .collect();
 
         let mut hidden = vec![0.0f32; c.hidden_size];
@@ -424,15 +477,15 @@ impl DecoderModel {
                     threads,
                 );
 
-                let mut best_id = 0u32;
+                let mut best_id: Option<u32> = None;
                 let mut best_val = f32::NEG_INFINITY;
                 for (i, &v) in logits.iter().enumerate() {
-                    if v > best_val {
+                    if v.is_finite() && (best_id.is_none() || v > best_val) {
                         best_val = v;
-                        best_id = i as u32;
+                        best_id = Some(i as u32);
                     }
                 }
-                Ok(best_id)
+                best_id.ok_or_else(|| "decoder produced non-finite logits".to_string())
             };
 
         let mut next_tok = 0u32;
@@ -443,9 +496,9 @@ impl DecoderModel {
 
         let mut generated = Vec::new();
         let mut pos = prompt_ids.len();
-        for _ in 0..max_new_tokens {
+        for step in 0..max_new_tokens {
             generated.push(next_tok);
-            if next_tok == EOS_TOKEN_ID {
+            if next_tok == eos_token_id || step + 1 == max_new_tokens {
                 break;
             }
             next_tok = forward_one_token(next_tok, pos, true)?;

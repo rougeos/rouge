@@ -27,9 +27,12 @@ pub fn f32_to_f16(v: f32) -> u16 {
         if new_exp < -10 {
             return sign;
         }
-        let m = (mant | 0x0080_0000) >> (1 - new_exp);
+        let shift = (1 - new_exp) as u32;
+        let full = mant | 0x0080_0000;
+        let dropped = full & ((1u32 << shift) - 1);
+        let m = full >> shift;
         let round = (m >> 12) & 1;
-        let sticky = (m & 0xfff) != 0;
+        let sticky = (m & 0xfff) != 0 || dropped != 0;
         let res = (m >> 13) + u32::from(round != 0 && (sticky || ((m >> 13) & 1) != 0));
         return sign | (res as u16);
     }
@@ -79,10 +82,11 @@ pub fn f16_to_f32(h: u16) -> f32 {
 
 #[inline]
 pub fn dot_f32_f16(a: &[f32], b: &[u16]) -> f32 {
-    debug_assert_eq!(a.len(), b.len());
+    assert_eq!(a.len(), b.len(), "dot_f32_f16 length mismatch");
     #[cfg(target_arch = "aarch64")]
     {
-        // SAFETY: ARMv8.0-A AdvSIMD is mandatory on all aarch64 targets.
+        // SAFETY: ARMv8.0-A AdvSIMD is mandatory on all aarch64 targets and
+        // `a.len() == b.len()` was just verified above.
         unsafe { dot_f32_f16_neon(a, b) }
     }
     #[cfg(not(target_arch = "aarch64"))]
@@ -191,10 +195,11 @@ unsafe fn dot_f32_f16_neon(a: &[f32], b: &[u16]) -> f32 {
 
 #[inline]
 pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
-    debug_assert_eq!(a.len(), b.len());
+    assert_eq!(a.len(), b.len(), "dot_f32 length mismatch");
     #[cfg(target_arch = "aarch64")]
     {
-        // SAFETY: ARMv8.0-A AdvSIMD is mandatory on all aarch64 targets.
+        // SAFETY: ARMv8.0-A AdvSIMD is mandatory on all aarch64 targets and
+        // `a.len() == b.len()` was just verified above.
         unsafe { dot_f32_neon(a, b) }
     }
     #[cfg(not(target_arch = "aarch64"))]
@@ -243,11 +248,27 @@ pub fn linear_f16(
     out: &mut [f32],
     threads: usize,
 ) {
-    debug_assert_eq!(x.len(), seq * in_dim);
-    debug_assert_eq!(w_t.len(), out_dim * in_dim);
-    debug_assert_eq!(out.len(), seq * out_dim);
+    assert_eq!(
+        Some(x.len()),
+        seq.checked_mul(in_dim),
+        "linear_f16 input length mismatch"
+    );
+    assert_eq!(
+        Some(w_t.len()),
+        out_dim.checked_mul(in_dim),
+        "linear_f16 weight length mismatch"
+    );
+    assert_eq!(
+        Some(out.len()),
+        seq.checked_mul(out_dim),
+        "linear_f16 output length mismatch"
+    );
 
-    let nthreads = threads.clamp(1, 4).min(out_dim.max(1));
+    if seq == 0 || out_dim == 0 {
+        return;
+    }
+
+    let nthreads = threads.clamp(1, 4).min(out_dim);
     if nthreads == 1 || out_dim.saturating_mul(in_dim) < 262_144 {
         for s in 0..seq {
             let xr = &x[s * in_dim..(s + 1) * in_dim];
@@ -262,37 +283,7 @@ pub fn linear_f16(
     if seq == 1 {
         let xr = x;
         let chunk = out_dim.div_ceil(nthreads);
-        thread::scope(|sc| {
-            for (tid, out_chunk) in out.chunks_mut(chunk).enumerate() {
-                let o_start = tid * chunk;
-                sc.spawn(move || {
-                    for (j, slot) in out_chunk.iter_mut().enumerate() {
-                        let o = o_start + j;
-                        *slot = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
-                    }
-                });
-            }
-        });
-    } else if seq >= nthreads {
-        let s_chunk = seq.div_ceil(nthreads);
-        thread::scope(|sc| {
-            for (tid, out_chunk) in out.chunks_mut(s_chunk * out_dim).enumerate() {
-                let s_start = tid * s_chunk;
-                let s_cnt = out_chunk.len() / out_dim;
-                sc.spawn(move || {
-                    for ds in 0..s_cnt {
-                        let s = s_start + ds;
-                        let xr = &x[s * in_dim..(s + 1) * in_dim];
-                        let or = &mut out_chunk[ds * out_dim..(ds + 1) * out_dim];
-                        for o in 0..out_dim {
-                            or[o] = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
-                        }
-                    }
-                });
-            }
-        });
-    } else {
-        let chunk = out_dim.div_ceil(nthreads);
+        let mut fallback_ranges: Vec<(usize, usize)> = Vec::new();
         let partials: Vec<(usize, Vec<f32>)> = thread::scope(|sc| {
             let mut handles = Vec::with_capacity(nthreads);
             for tid in 0..nthreads {
@@ -301,7 +292,89 @@ pub fn linear_f16(
                     break;
                 }
                 let o1 = (o0 + chunk).min(out_dim);
-                handles.push(sc.spawn(move || {
+                if tid + 1 == nthreads {
+                    fallback_ranges.push((o0, o1));
+                    continue;
+                }
+                match thread::Builder::new().spawn_scoped(sc, move || {
+                    let mut buf = vec![0.0f32; o1 - o0];
+                    for (j, slot) in buf.iter_mut().enumerate() {
+                        let o = o0 + j;
+                        *slot = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
+                    }
+                    (o0, buf)
+                }) {
+                    Ok(h) => handles.push(h),
+                    Err(_) => fallback_ranges.push((o0, o1)),
+                }
+            }
+            for &(o0, o1) in &fallback_ranges {
+                for o in o0..o1 {
+                    out[o] = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
+                }
+            }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for (o0, buf) in partials {
+            out[o0..o0 + buf.len()].copy_from_slice(&buf);
+        }
+    } else if seq >= nthreads {
+        let s_chunk = seq.div_ceil(nthreads);
+        let mut fallback_ranges: Vec<(usize, usize)> = Vec::new();
+        let partials: Vec<(usize, Vec<f32>)> = thread::scope(|sc| {
+            let mut handles = Vec::with_capacity(nthreads);
+            for tid in 0..nthreads {
+                let s0 = tid * s_chunk;
+                if s0 >= seq {
+                    break;
+                }
+                let s1 = (s0 + s_chunk).min(seq);
+                if tid + 1 == nthreads {
+                    fallback_ranges.push((s0, s1));
+                    continue;
+                }
+                match thread::Builder::new().spawn_scoped(sc, move || {
+                    let mut buf = vec![0.0f32; (s1 - s0) * out_dim];
+                    for ds in 0..(s1 - s0) {
+                        let s = s0 + ds;
+                        let xr = &x[s * in_dim..(s + 1) * in_dim];
+                        let or = &mut buf[ds * out_dim..(ds + 1) * out_dim];
+                        for o in 0..out_dim {
+                            or[o] = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
+                        }
+                    }
+                    (s0, buf)
+                }) {
+                    Ok(h) => handles.push(h),
+                    Err(_) => fallback_ranges.push((s0, s1)),
+                }
+            }
+            for &(s0, s1) in &fallback_ranges {
+                for s in s0..s1 {
+                    let xr = &x[s * in_dim..(s + 1) * in_dim];
+                    let or = &mut out[s * out_dim..(s + 1) * out_dim];
+                    for o in 0..out_dim {
+                        or[o] = dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
+                    }
+                }
+            }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for (s0, buf) in partials {
+            out[s0 * out_dim..s0 * out_dim + buf.len()].copy_from_slice(&buf);
+        }
+    } else {
+        let chunk = out_dim.div_ceil(nthreads);
+        let partials: Vec<(usize, Vec<f32>)> = thread::scope(|sc| {
+            let mut handles = Vec::with_capacity(nthreads);
+            let mut inline_results = Vec::new();
+            for tid in 0..nthreads {
+                let o0 = tid * chunk;
+                if o0 >= out_dim {
+                    break;
+                }
+                let o1 = (o0 + chunk).min(out_dim);
+                let run_slice = move || {
                     let len = o1 - o0;
                     let mut buf = vec![0.0f32; seq * len];
                     for s in 0..seq {
@@ -312,9 +385,31 @@ pub fn linear_f16(
                         }
                     }
                     (o0, buf)
-                }));
+                };
+                if tid + 1 == nthreads {
+                    inline_results.push(run_slice());
+                } else {
+                    match thread::Builder::new().spawn_scoped(sc, run_slice) {
+                        Ok(h) => handles.push(h),
+                        Err(_) => {
+                            let len = o1 - o0;
+                            let mut buf = vec![0.0f32; seq * len];
+                            for s in 0..seq {
+                                let xr = &x[s * in_dim..(s + 1) * in_dim];
+                                for o in o0..o1 {
+                                    buf[s * len + (o - o0)] =
+                                        dot_f32_f16(xr, &w_t[o * in_dim..(o + 1) * in_dim]);
+                                }
+                            }
+                            inline_results.push((o0, buf));
+                        }
+                    }
+                }
             }
-            handles.into_iter().map(|h| h.join().unwrap()).collect()
+            for h in handles {
+                inline_results.push(h.join().unwrap());
+            }
+            inline_results
         });
         for (o0, buf) in partials {
             let len = buf.len() / seq;
@@ -328,7 +423,12 @@ pub fn linear_f16(
 
 #[inline]
 pub fn rms_norm_vec(x: &[f32], w: &[f32], eps: f32, out: &mut [f32]) {
+    assert_eq!(x.len(), w.len(), "rms_norm_vec weight length mismatch");
+    assert_eq!(x.len(), out.len(), "rms_norm_vec output length mismatch");
     let n = x.len();
+    if n == 0 {
+        return;
+    }
     let mut ss = 0.0f32;
     for &v in x {
         ss += v * v;
@@ -341,7 +441,11 @@ pub fn rms_norm_vec(x: &[f32], w: &[f32], eps: f32, out: &mut [f32]) {
 
 #[inline]
 pub fn rms_norm_inplace(x: &mut [f32], w: &[f32], eps: f32) {
+    assert_eq!(x.len(), w.len(), "rms_norm_inplace weight length mismatch");
     let n = x.len();
+    if n == 0 {
+        return;
+    }
     let mut ss = 0.0f32;
     for &v in x.iter() {
         ss += v * v;
@@ -377,17 +481,32 @@ pub fn silu(x: f32) -> f32 {
 
 #[inline]
 pub fn softmax_inplace(x: &mut [f32]) {
+    if x.is_empty() {
+        return;
+    }
     let mut max_v = f32::NEG_INFINITY;
     for &v in x.iter() {
+        if v.is_nan() {
+            x.fill(0.0);
+            return;
+        }
         if v > max_v {
             max_v = v;
         }
+    }
+    if !max_v.is_finite() {
+        x.fill(0.0);
+        return;
     }
     let mut sum = 0.0f32;
     for v in x.iter_mut() {
         let e = (*v - max_v).exp();
         *v = e;
         sum += e;
+    }
+    if !sum.is_finite() || sum <= 0.0 {
+        x.fill(0.0);
+        return;
     }
     let inv = 1.0 / sum;
     for v in x.iter_mut() {

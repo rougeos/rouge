@@ -6,7 +6,7 @@ use rouge_dictation::worker::run_worker_cli;
 
 #[cfg(target_os = "linux")]
 fn run_daemon() -> ! {
-    use rouge_dictation::ipc::error_reply;
+    use rouge_dictation::ipc::refusal_frame;
     use rouge_dictation::policy::VerifiedCaller;
     use rouge_dictation::{log, DictationService, ServiceConfig};
     use std::sync::Arc;
@@ -25,7 +25,7 @@ fn run_daemon() -> ! {
     };
     let svc = Arc::new(DictationService::new(ServiceConfig::default()));
     let slots = rouge_peer::Slots::new(PER_UID, TOTAL);
-    let refusal = error_reply("NotAllowed", None).into_bytes();
+    let refusal = refusal_frame();
 
     log!("rouge-dictation: ready");
     let err = rouge_peer::serve(&listener, &slots, refusal, move |stream, caller| {

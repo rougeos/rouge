@@ -343,6 +343,23 @@ fn minimal_anec() -> Vec<u8> {
     buf[20..24].copy_from_slice(&1u32.to_le_bytes());
     buf[24..32].copy_from_slice(&32u64.to_le_bytes());
     buf[32..40].copy_from_slice(&32u64.to_le_bytes());
+    buf[40..44].copy_from_slice(&1u32.to_le_bytes()); // src_count
+    buf[44..48].copy_from_slice(&1u32.to_le_bytes()); // dst_count
+
+    let in_bytes: u32 = 16 * 128 * 2;
+    let out_bytes: u32 = 2 * 4 * 2;
+    buf[0x30 + 4 * 4..0x30 + 5 * 4].copy_from_slice(&in_bytes.to_le_bytes());
+    buf[0x30 + 5 * 4..0x30 + 6 * 4].copy_from_slice(&out_bytes.to_le_bytes());
+
+    let write_nchw = |buf: &mut [u8], slot: usize, dims: [u64; 6]| {
+        for (j, val) in dims.iter().enumerate() {
+            let off = 0xb0 + (slot * 6 + j) * 8;
+            buf[off..off + 8].copy_from_slice(&val.to_le_bytes());
+        }
+    };
+    write_nchw(&mut buf, 4, [1, 1, 16, 128, 256, 16 * 256]);
+    write_nchw(&mut buf, 5, [1, 1, 2, 4, 8, 16]);
+
     buf[0x6b0 + 4] = BAR_ROLE_INPUT;
     buf[0x6b0 + 5] = BAR_ROLE_OUTPUT;
     buf
@@ -410,8 +427,8 @@ fn create_signed_model(models_root: &Path, keys_dir: &Path, model_id: &str, seed
         r#"{{
   "format_version": 1,
   "model_id": "{model_id}",
-  "accelerator": "apple-ane-h13",
-  "mel_frames": 8,
+  "accelerator": "apple-h13",
+  "mel_frames": 16,
   "encoder_anec": "encoder.anec",
   "decoder_cad2": "decoder.cad2",
   "tokenizer_json": "tokenizer.json",
@@ -723,14 +740,14 @@ fn dt4_audio_limits_and_fd_validation_refusals() {
     );
     assert!(r.contains("InvalidParameter") && r.contains("audio_fd_count"), "{r}");
 
-    // 5. Extra SCM_RIGHTS FD (2 FDs)
+    // 5. Extra SCM_RIGHTS FD (2 FDs): rejected immediately by frame FD cap as BadRequest
     let r = call_service(
         &svc,
         user_caller(),
         r#"{"method":"com.rougeos.Dictation.Transcribe","parameters":{"model_id":"m1","language":"en","sample_rate":16000,"sample_count":1600}}"#,
         &[good_audio.as_fd(), good_audio.as_fd()],
     );
-    assert!(r.contains("InvalidParameter") && r.contains("audio_fd_count"), "{r}");
+    assert!(r.contains("com.rougeos.Dictation.BadRequest"), "{r}");
 
     // 6. Unexpected FD attached to GetStatus
     let r = call_service(
@@ -1051,7 +1068,7 @@ fn dt8_static_unit_sysusers_udev_and_hygiene_assertions() {
         "PrivateTmp=yes",
         "PrivateDevices=no",
         "DevicePolicy=closed",
-        "DeviceAllow=/dev/accel/accel0 rw",
+        "DeviceAllow=char-accel rw",
         "PrivateNetwork=yes",
         "IPAddressDeny=any",
         "RestrictAddressFamilies=AF_UNIX",
@@ -1064,6 +1081,7 @@ fn dt8_static_unit_sysusers_udev_and_hygiene_assertions() {
         "SystemCallArchitectures=native",
         "SystemCallFilter=@system-service",
         "SystemCallFilter=~@privileged @resources @aio",
+        "SystemCallFilter=prlimit64",
         "LimitCORE=0",
         "MemorySwapMax=0",
         "MemoryMax=2G",
@@ -1116,6 +1134,7 @@ fn dt8_static_unit_sysusers_udev_and_hygiene_assertions() {
         assert!(u.contains(r#"GROUP:="rouge-accel""#));
         assert!(u.contains(r#"MODE:="0660""#));
         assert!(u.contains(r#"TAG-="uaccess""#));
+        assert!(u.contains(r#"SYMLINK+="accel/apple-ane""#));
     }
     let modprobe = repo_root.join("os/files/variants/apple/modprobe.d/50-rouge-apple.conf");
     if modprobe.is_file() {

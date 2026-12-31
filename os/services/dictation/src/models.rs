@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Safe model bundle opening (`openat2` with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`),
-//! Ed25519 manifest signature verification against pinned keys, and zero-TOCTOU
-//! SHA-256 verification over already-opened file descriptors.
+//! Ed25519 manifest signature verification against pinned keys, zero-TOCTOU
+//! `fdopendir` enumeration, and streaming per-file SHA-256 verification over
+//! already-opened file descriptors.
 
 use crate::crypto::{ct_eq, ed25519_verify, hex_decode, sha256};
 use crate::ipc::is_valid_model_id;
 use crate::json;
-use std::ffi::CString;
+use crate::tokenizer::is_safe_language_tag;
+use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -19,7 +21,9 @@ const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 const MAX_SIG_BYTES: usize = 256;
 const MAX_KEY_FILE_BYTES: usize = 256;
 const MAX_MODEL_FILE_BYTES: usize = 512 * 1024 * 1024;
-const MAX_MANIFEST_FILES: usize = 16;
+const MAX_MANIFEST_FILES: usize = 64;
+const MAX_ENCODER_SUBGRAPHS: usize = 48;
+const MAX_SUPPORTED_LANGUAGES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelError {
@@ -40,16 +44,30 @@ pub struct ModelManifest {
     pub model_id: String,
     pub accelerator: String,
     pub mel_frames: usize,
-    pub encoder_anec: String,
+    pub enc_frames: Option<usize>,
+    pub enc_dim: Option<usize>,
+    pub eos_token_id: Option<u32>,
+    pub supported_languages: Option<Vec<String>>,
+    /// Ordered list of `.anec` encoder subgraphs (len == 1 for single-subgraph
+    /// bundles using `encoder_anec`, or >= 1 for `encoder_subgraphs`).
+    pub encoder_subgraphs: Vec<String>,
+    pub plan_json: Option<String>,
     pub decoder_cad2: String,
     pub tokenizer_json: String,
     pub files: Vec<ManifestFileEntry>,
 }
 
+impl ModelManifest {
+    pub fn file_entry(&self, path: &str) -> Option<&ManifestFileEntry> {
+        self.files.iter().find(|e| e.path == path)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct VerifiedModel {
     pub manifest: ModelManifest,
-    pub encoder_anec: Vec<u8>,
+    pub encoder_subgraphs: Vec<Vec<u8>>,
+    pub plan_json: Option<Vec<u8>>,
     pub decoder_cad2: Vec<u8>,
     pub tokenizer_json: Vec<u8>,
 }
@@ -73,6 +91,10 @@ fn openat_beneath(dir: BorrowedFd<'_>, name: &str, is_dir: bool) -> io::Result<O
     let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     if is_dir {
         flags |= libc::O_DIRECTORY;
+    } else {
+        // O_NONBLOCK prevents a FIFO in models_root or keys_dir from blocking
+        // openat2() before fstat_regular_size() rejects non-regular files.
+        flags |= libc::O_NONBLOCK;
     }
     how.flags = flags as u64;
     how.resolve = libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_BENEATH | libc::RESOLVE_NO_MAGICLINKS;
@@ -102,6 +124,8 @@ fn openat_beneath(dir: BorrowedFd<'_>, name: &str, is_dir: bool) -> io::Result<O
     let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     if is_dir {
         flags |= libc::O_DIRECTORY;
+    } else {
+        flags |= libc::O_NONBLOCK;
     }
     // SAFETY: POSIX openat with single non-slash component and O_NOFOLLOW.
     let fd = unsafe { libc::openat(dir.as_raw_fd(), cname.as_ptr(), flags) };
@@ -113,7 +137,9 @@ fn openat_beneath(dir: BorrowedFd<'_>, name: &str, is_dir: bool) -> io::Result<O
 }
 
 fn open_dir_root(path: &Path) -> io::Result<OwnedFd> {
-    let raw = path.to_str().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let raw = path
+        .to_str()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let cpath = CString::new(raw).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
     let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     // SAFETY: POSIX open with valid CString.
@@ -123,6 +149,46 @@ fn open_dir_root(path: &Path) -> io::Result<OwnedFd> {
     }
     // SAFETY: newly opened descriptor owned by us.
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Enumerate entry names directly from an already-opened directory descriptor
+/// via `dup` + `fdopendir` + `readdir` (zero path TOCTOU).
+fn read_dir_names_from_fd(dir_fd: BorrowedFd<'_>) -> io::Result<Vec<String>> {
+    // SAFETY: dup creates an independent FD for fdopendir to own/close.
+    let dup_fd = unsafe { libc::fcntl(dir_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+    if dup_fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: dup_fd is a valid directory FD; fdopendir takes ownership on success.
+    let dirp = unsafe { libc::fdopendir(dup_fd) };
+    if dirp.is_null() {
+        let err = io::Error::last_os_error();
+        unsafe {
+            libc::close(dup_fd);
+        }
+        return Err(err);
+    }
+
+    let mut names = Vec::new();
+    loop {
+        // SAFETY: dirp is a live DIR* owned exclusively by this call.
+        let ent = unsafe { libc::readdir(dirp) };
+        if ent.is_null() {
+            break;
+        }
+        // SAFETY: d_name is NUL-terminated per POSIX.
+        let cstr = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
+        if let Ok(s) = cstr.to_str() {
+            if s != "." && s != ".." {
+                names.push(s.to_string());
+            }
+        }
+    }
+    // SAFETY: closes dirp and its underlying dup_fd exactly once.
+    unsafe {
+        libc::closedir(dirp);
+    }
+    Ok(names)
 }
 
 fn fstat_regular_size(fd: BorrowedFd<'_>) -> Result<u64, ModelError> {
@@ -207,24 +273,21 @@ fn parse_ed25519_sig(raw: &[u8]) -> Option<[u8; 64]> {
     None
 }
 
-/// Load pinned Ed25519 public keys (`*.pub`) from `keys_dir` without following symlinks.
+/// Load pinned Ed25519 public keys (`*.pub`) from `keys_dir` without following
+/// symlinks, blocking on FIFOs, or re-traversing paths.
 pub fn load_pinned_keys(keys_dir: &Path) -> Vec<[u8; 32]> {
     let Ok(dir_fd) = open_dir_root(keys_dir) else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(keys_dir) else {
+    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd()) else {
         return Vec::new();
     };
     let mut keys = Vec::new();
-    for entry in entries.flatten() {
-        let fname = entry.file_name();
-        let Some(name) = fname.to_str() else {
-            continue;
-        };
-        if !name.ends_with(".pub") || !is_safe_filename(name) {
+    for name in names {
+        if !name.ends_with(".pub") || !is_safe_filename(&name) {
             continue;
         }
-        let Ok(fd) = openat_beneath(dir_fd.as_fd(), name, false) else {
+        let Ok(fd) = openat_beneath(dir_fd.as_fd(), &name, false) else {
             continue;
         };
         let Ok(bytes) = read_regular_fd_bounded(fd, MAX_KEY_FILE_BYTES) else {
@@ -246,7 +309,13 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
             "model_id",
             "accelerator",
             "mel_frames",
+            "enc_frames",
+            "enc_dim",
+            "eos_token_id",
+            "supported_languages",
             "encoder_anec",
+            "encoder_subgraphs",
+            "plan_json",
             "decoder_cad2",
             "tokenizer_json",
             "files",
@@ -272,7 +341,12 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
     let accelerator = root
         .get_str("accelerator")
         .map_err(|_| ModelError::Invalid("manifest_accelerator"))?;
-    if accelerator.is_empty() || accelerator.len() > 64 {
+    if accelerator.is_empty()
+        || accelerator.len() > 64
+        || !accelerator
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
         return Err(ModelError::Invalid("manifest_accelerator"));
     }
 
@@ -283,9 +357,131 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         return Err(ModelError::Invalid("manifest_mel_frames"));
     }
 
-    let encoder_anec = root
-        .get_str("encoder_anec")
+    let enc_frames = match root
+        .get_opt("enc_frames")
+        .map_err(|_| ModelError::Invalid("manifest_fields"))?
+    {
+        Some(_) => {
+            let v = root
+                .get_u32("enc_frames")
+                .map_err(|_| ModelError::Invalid("manifest_enc_frames"))?
+                as usize;
+            if !(1..=16_384).contains(&v) {
+                return Err(ModelError::Invalid("manifest_enc_frames"));
+            }
+            Some(v)
+        }
+        None => None,
+    };
+
+    let enc_dim = match root
+        .get_opt("enc_dim")
+        .map_err(|_| ModelError::Invalid("manifest_fields"))?
+    {
+        Some(_) => {
+            let v = root
+                .get_u32("enc_dim")
+                .map_err(|_| ModelError::Invalid("manifest_enc_dim"))? as usize;
+            if !(1..=16_384).contains(&v) {
+                return Err(ModelError::Invalid("manifest_enc_dim"));
+            }
+            Some(v)
+        }
+        None => None,
+    };
+
+    let eos_token_id = match root
+        .get_opt("eos_token_id")
+        .map_err(|_| ModelError::Invalid("manifest_fields"))?
+    {
+        Some(_) => Some(
+            root.get_u32("eos_token_id")
+                .map_err(|_| ModelError::Invalid("manifest_eos_token_id"))?,
+        ),
+        None => None,
+    };
+
+    let supported_languages = match root
+        .get_opt("supported_languages")
+        .map_err(|_| ModelError::Invalid("manifest_fields"))?
+    {
+        Some(v) => {
+            let arr = v
+                .as_array()
+                .map_err(|_| ModelError::Invalid("manifest_languages"))?;
+            if arr.is_empty() || arr.len() > MAX_SUPPORTED_LANGUAGES {
+                return Err(ModelError::Invalid("manifest_languages"));
+            }
+            let mut langs = Vec::with_capacity(arr.len());
+            for item in arr {
+                let s = item
+                    .as_str()
+                    .map_err(|_| ModelError::Invalid("manifest_languages"))?;
+                if !is_safe_language_tag(s) {
+                    return Err(ModelError::Invalid("manifest_languages"));
+                }
+                langs.push(s.to_string());
+            }
+            Some(langs)
+        }
+        None => None,
+    };
+
+    let single_enc = root
+        .get_opt("encoder_anec")
         .map_err(|_| ModelError::Invalid("manifest_files"))?;
+    let multi_enc = root
+        .get_opt("encoder_subgraphs")
+        .map_err(|_| ModelError::Invalid("manifest_files"))?;
+
+    let encoder_subgraphs = match (single_enc, multi_enc) {
+        (Some(v), None) => {
+            let s = v
+                .as_str()
+                .map_err(|_| ModelError::Invalid("manifest_files"))?;
+            if !is_safe_filename(s) {
+                return Err(ModelError::Invalid("unsafe_path"));
+            }
+            vec![s.to_string()]
+        }
+        (None, Some(v)) => {
+            let arr = v
+                .as_array()
+                .map_err(|_| ModelError::Invalid("manifest_files"))?;
+            if arr.is_empty() || arr.len() > MAX_ENCODER_SUBGRAPHS {
+                return Err(ModelError::Invalid("manifest_files"));
+            }
+            let mut list = Vec::with_capacity(arr.len());
+            for item in arr {
+                let s = item
+                    .as_str()
+                    .map_err(|_| ModelError::Invalid("manifest_files"))?;
+                if !is_safe_filename(s) {
+                    return Err(ModelError::Invalid("unsafe_path"));
+                }
+                list.push(s.to_string());
+            }
+            list
+        }
+        _ => return Err(ModelError::Invalid("manifest_files")),
+    };
+
+    let plan_json = match root
+        .get_opt("plan_json")
+        .map_err(|_| ModelError::Invalid("manifest_files"))?
+    {
+        Some(v) => {
+            let s = v
+                .as_str()
+                .map_err(|_| ModelError::Invalid("manifest_files"))?;
+            if !is_safe_filename(s) {
+                return Err(ModelError::Invalid("unsafe_path"));
+            }
+            Some(s.to_string())
+        }
+        None => None,
+    };
+
     let decoder_cad2 = root
         .get_str("decoder_cad2")
         .map_err(|_| ModelError::Invalid("manifest_files"))?;
@@ -293,10 +489,7 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         .get_str("tokenizer_json")
         .map_err(|_| ModelError::Invalid("manifest_files"))?;
 
-    if !is_safe_filename(encoder_anec)
-        || !is_safe_filename(decoder_cad2)
-        || !is_safe_filename(tokenizer_json)
-    {
+    if !is_safe_filename(decoder_cad2) || !is_safe_filename(tokenizer_json) {
         return Err(ModelError::Invalid("unsafe_path"));
     }
 
@@ -342,7 +535,17 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         });
     }
 
-    for required in [encoder_anec, decoder_cad2, tokenizer_json] {
+    for sg in &encoder_subgraphs {
+        if !files.iter().any(|f| f.path == *sg) {
+            return Err(ModelError::Invalid("missing_required_file"));
+        }
+    }
+    if let Some(ref plan) = plan_json {
+        if !files.iter().any(|f| f.path == *plan) {
+            return Err(ModelError::Invalid("missing_required_file"));
+        }
+    }
+    for required in [decoder_cad2, tokenizer_json] {
         if !files.iter().any(|f| f.path == required) {
             return Err(ModelError::Invalid("missing_required_file"));
         }
@@ -353,7 +556,12 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         model_id: model_id.to_string(),
         accelerator: accelerator.to_string(),
         mel_frames,
-        encoder_anec: encoder_anec.to_string(),
+        enc_frames,
+        enc_dim,
+        eos_token_id,
+        supported_languages,
+        encoder_subgraphs,
+        plan_json,
         decoder_cad2: decoder_cad2.to_string(),
         tokenizer_json: tokenizer_json.to_string(),
         files,
@@ -388,9 +596,53 @@ pub fn verify_manifest_in_dir(
     parse_manifest(&manifest_bytes, expected_model_id)
 }
 
-/// Zero-TOCTOU load: verifies the Ed25519 manifest signature, then opens every
-/// listed payload file with `openat2(RESOLVE_NO_SYMLINKS|RESOLVE_BENEATH)`,
-/// reads its exact bytes from that FD, and verifies its SHA-256 before returning.
+/// Open, stat-check, read, and SHA-256-verify ONE manifest-listed file from
+/// `model_dir_fd` with zero TOCTOU so callers can stream large files one by one
+/// and drop each buffer immediately after parsing or hardware submission.
+pub fn load_verified_file(
+    model_dir_fd: BorrowedFd<'_>,
+    manifest: &ModelManifest,
+    rel_path: &str,
+) -> Result<Vec<u8>, ModelError> {
+    let entry = manifest
+        .file_entry(rel_path)
+        .ok_or(ModelError::Invalid("missing_required_file"))?;
+    let fd = openat_beneath(model_dir_fd, &entry.path, false)
+        .map_err(|_| ModelError::Invalid("unsafe_path"))?;
+    let actual_size = fstat_regular_size(fd.as_fd())?;
+    if actual_size != entry.size {
+        return Err(ModelError::Invalid("size_mismatch"));
+    }
+    let data = read_regular_fd_bounded(fd, entry.size as usize)?;
+    if data.len() as u64 != entry.size {
+        return Err(ModelError::Invalid("size_mismatch"));
+    }
+    let digest = sha256(&data);
+    if !ct_eq(&digest, &entry.sha256) {
+        return Err(ModelError::Invalid("hash_mismatch"));
+    }
+    Ok(data)
+}
+
+/// Verify that every file referenced by `manifest` exists as a non-symlink
+/// regular file under `model_dir_fd` with the exact manifest-declared byte size.
+pub fn check_manifest_files_present(
+    model_dir_fd: BorrowedFd<'_>,
+    manifest: &ModelManifest,
+) -> Result<(), ModelError> {
+    for entry in &manifest.files {
+        let fd = openat_beneath(model_dir_fd, &entry.path, false)
+            .map_err(|_| ModelError::Invalid("missing_required_file"))?;
+        let actual_size = fstat_regular_size(fd.as_fd())?;
+        if actual_size != entry.size {
+            return Err(ModelError::Invalid("size_mismatch"));
+        }
+    }
+    Ok(())
+}
+
+/// Zero-TOCTOU full bundle load: verifies the Ed25519 manifest signature, then
+/// opens, reads, and SHA-256-verifies every listed payload file from `model_dir_fd`.
 pub fn verify_and_load_model_from_dir_fd(
     model_dir_fd: BorrowedFd<'_>,
     expected_model_id: &str,
@@ -398,43 +650,40 @@ pub fn verify_and_load_model_from_dir_fd(
 ) -> Result<VerifiedModel, ModelError> {
     let manifest = verify_manifest_in_dir(model_dir_fd, expected_model_id, keys)?;
 
-    let mut encoder_anec = None;
-    let mut decoder_cad2 = None;
-    let mut tokenizer_json = None;
+    let mut encoder_subgraphs = Vec::with_capacity(manifest.encoder_subgraphs.len());
+    for sg in &manifest.encoder_subgraphs {
+        encoder_subgraphs.push(load_verified_file(model_dir_fd, &manifest, sg)?);
+    }
+    let plan_json = match manifest.plan_json.as_deref() {
+        Some(p) => Some(load_verified_file(model_dir_fd, &manifest, p)?),
+        None => None,
+    };
+    let decoder_cad2 = load_verified_file(model_dir_fd, &manifest, &manifest.decoder_cad2)?;
+    let tokenizer_json = load_verified_file(model_dir_fd, &manifest, &manifest.tokenizer_json)?;
 
+    // Also verify any extra files declared in manifest.files[] so nothing is skipped.
     for entry in &manifest.files {
-        let fd = openat_beneath(model_dir_fd, &entry.path, false)
-            .map_err(|_| ModelError::Invalid("unsafe_path"))?;
-        let actual_size = fstat_regular_size(fd.as_fd())?;
-        if actual_size != entry.size {
-            return Err(ModelError::Invalid("size_mismatch"));
-        }
-        let data = read_regular_fd_bounded(fd, entry.size as usize)?;
-        if data.len() as u64 != entry.size {
-            return Err(ModelError::Invalid("size_mismatch"));
-        }
-        let digest = sha256(&data);
-        if !ct_eq(&digest, &entry.sha256) {
-            return Err(ModelError::Invalid("hash_mismatch"));
-        }
-        if entry.path == manifest.encoder_anec {
-            encoder_anec = Some(data);
-        } else if entry.path == manifest.decoder_cad2 {
-            decoder_cad2 = Some(data);
-        } else if entry.path == manifest.tokenizer_json {
-            tokenizer_json = Some(data);
+        let already = entry.path == manifest.decoder_cad2
+            || entry.path == manifest.tokenizer_json
+            || manifest.plan_json.as_deref() == Some(entry.path.as_str())
+            || manifest.encoder_subgraphs.iter().any(|s| s == &entry.path);
+        if !already {
+            let _ = load_verified_file(model_dir_fd, &manifest, &entry.path)?;
         }
     }
 
     Ok(VerifiedModel {
         manifest,
-        encoder_anec: encoder_anec.ok_or(ModelError::Invalid("missing_required_file"))?,
-        decoder_cad2: decoder_cad2.ok_or(ModelError::Invalid("missing_required_file"))?,
-        tokenizer_json: tokenizer_json.ok_or(ModelError::Invalid("missing_required_file"))?,
+        encoder_subgraphs,
+        plan_json,
+        decoder_cad2,
+        tokenizer_json,
     })
 }
 
-/// List model IDs under `models_root` whose manifests verify against `keys_dir`.
+/// List model IDs under `models_root` whose Ed25519 manifests verify against
+/// `keys_dir` AND whose referenced payload files are present with matching
+/// regular-file sizes.
 pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> {
     let keys = load_pinned_keys(keys_dir);
     if keys.is_empty() {
@@ -443,23 +692,21 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
     let Ok(root_fd) = open_dir_root(models_root) else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(models_root) else {
+    let Ok(names) = read_dir_names_from_fd(root_fd.as_fd()) else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for entry in entries.flatten() {
-        let fname = entry.file_name();
-        let Some(name) = fname.to_str() else {
-            continue;
-        };
-        if !is_valid_model_id(name) {
+    for name in names {
+        if !is_valid_model_id(&name) {
             continue;
         }
-        let Ok(dir_fd) = openat_beneath(root_fd.as_fd(), name, true) else {
+        let Ok(dir_fd) = openat_beneath(root_fd.as_fd(), &name, true) else {
             continue;
         };
-        if verify_manifest_in_dir(dir_fd.as_fd(), name, &keys).is_ok() {
-            found.push(name.to_string());
+        if let Ok(manifest) = verify_manifest_in_dir(dir_fd.as_fd(), &name, &keys) {
+            if check_manifest_files_present(dir_fd.as_fd(), &manifest).is_ok() {
+                found.push(name);
+            }
         }
     }
     found.sort();

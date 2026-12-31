@@ -15,6 +15,7 @@ pub const MAX_SAMPLE_COUNT: u32 = 960_000;
 pub const MAX_AUDIO_BYTES: usize = (MAX_SAMPLE_COUNT as usize) * 2;
 pub const MIN_SAMPLE_COUNT: u32 = 320;
 const MAX_RECV_FDS: usize = 8;
+pub const MAX_FRAME_FDS: usize = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -37,6 +38,7 @@ pub enum RequestError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FrameError {
     TooLong,
+    TooManyFds,
     Timeout,
     Closed,
     ControlTruncated,
@@ -151,6 +153,14 @@ pub fn error_reply(name: &str, code: Option<&str>) -> String {
     }
 }
 
+/// Build the NUL-terminated Varlink `NotAllowed` refusal frame passed to
+/// `rouge_peer::serve`.
+pub fn refusal_frame() -> Vec<u8> {
+    let mut bytes = error_reply("NotAllowed", None).into_bytes();
+    bytes.push(0);
+    bytes
+}
+
 pub fn status_reply(available: bool, accelerator: &str, models: &[String]) -> String {
     format!(
         "{{\"parameters\":{{\"available\":{},\"accelerator\":{},\"models\":{}}}}}",
@@ -169,12 +179,27 @@ pub fn transcribe_reply(transcript: &str, language: &str, duration_ms: u64) -> S
     )
 }
 
-/// Validate that `fd` is a regular file or FIFO and (if regular) does not exceed
-/// `MAX_AUDIO_BYTES` and matches `expected_bytes`.
+/// Validate that `fd` is readable (never `O_WRONLY`/`O_PATH`), is a regular
+/// file or FIFO, and (if regular) matches `expected_bytes <= MAX_AUDIO_BYTES`.
 pub fn validate_audio_fd(fd: BorrowedFd<'_>, expected_bytes: usize) -> Result<(), &'static str> {
     if expected_bytes == 0 || expected_bytes > MAX_AUDIO_BYTES {
         return Err("sample_count");
     }
+    // Reject write-only or O_PATH descriptors before attempting any read.
+    // SAFETY: fcntl(F_GETFL) on a valid borrowed descriptor.
+    let fl = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+    if fl < 0 {
+        return Err("audio_fd_mode");
+    }
+    let accmode = fl & libc::O_ACCMODE;
+    if accmode == libc::O_WRONLY {
+        return Err("audio_fd_mode");
+    }
+    #[cfg(target_os = "linux")]
+    if (fl & libc::O_PATH) != 0 {
+        return Err("audio_fd_mode");
+    }
+
     // SAFETY: zero-initialized stat buffer populated by POSIX fstat.
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
     let rc = unsafe { libc::fstat(fd.as_raw_fd(), &mut st) };
@@ -202,18 +227,88 @@ pub fn validate_audio_fd(fd: BorrowedFd<'_>, expected_bytes: usize) -> Result<()
 }
 
 /// Strictly read exactly `expected_bytes` from an already-validated regular file
-/// or FIFO descriptor, rejecting premature EOF or any extra trailing byte.
+/// or FIFO descriptor.
+///
+/// - For `S_IFREG`: reads via `pread()` from offset 0 (immune to shared caller
+///   file offsets / concurrent `lseek()`) and checks EOF at `expected_bytes`.
+/// - For `S_IFIFO`: sets `O_NONBLOCK`, reads under `poll()` until exactly
+///   `expected_bytes` arrive, then performs ONE non-blocking 1-byte check for
+///   already-buffered trailing data without stalling if the writer keeps its
+///   write end open while awaiting the Varlink reply.
 pub fn read_exact_audio_fd(
     fd: BorrowedFd<'_>,
     expected_bytes: usize,
     timeout: Duration,
 ) -> Result<Vec<u8>, &'static str> {
     validate_audio_fd(fd, expected_bytes)?;
+
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
+        return Err("audio_fd_stat");
+    }
+    let kind = st.st_mode & libc::S_IFMT;
+
+    if kind == libc::S_IFREG {
+        let mut buf = vec![0u8; expected_bytes];
+        let mut off = 0usize;
+        while off < expected_bytes {
+            // SAFETY: buf[off..] is valid writable memory; pread does not use/modify offset.
+            let n = unsafe {
+                libc::pread(
+                    fd.as_raw_fd(),
+                    buf[off..].as_mut_ptr().cast(),
+                    expected_bytes - off,
+                    off as libc::off_t,
+                )
+            };
+            if n < 0 {
+                if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err("audio_read");
+            }
+            if n == 0 {
+                return Err("audio_truncated");
+            }
+            off += n as usize;
+        }
+        // Verify no extra bytes were appended past expected_bytes.
+        let mut extra = [0u8; 1];
+        loop {
+            let n = unsafe {
+                libc::pread(
+                    fd.as_raw_fd(),
+                    extra.as_mut_ptr().cast(),
+                    1,
+                    expected_bytes as libc::off_t,
+                )
+            };
+            if n < 0 {
+                if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err("audio_read");
+            }
+            if n > 0 {
+                return Err("audio_oversized");
+            }
+            break;
+        }
+        return Ok(buf);
+    }
+
+    // S_IFIFO: ensure O_NONBLOCK so read() can never block indefinitely if a
+    // second reader races with poll(POLLIN).
+    let fl = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+    if fl < 0 || unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, fl | libc::O_NONBLOCK) } != 0 {
+        return Err("audio_read");
+    }
+
     let deadline = Instant::now() + timeout;
     let mut buf = Vec::with_capacity(expected_bytes.min(MAX_AUDIO_BYTES));
     let mut chunk = [0u8; 16_384];
 
-    while buf.len() <= expected_bytes {
+    while buf.len() < expected_bytes {
         let Some(left) = deadline.checked_duration_since(Instant::now()) else {
             return Err("audio_timeout");
         };
@@ -234,32 +329,36 @@ pub fn read_exact_audio_fd(
         if pr == 0 {
             continue;
         }
-        let want = (expected_bytes + 1 - buf.len()).min(chunk.len());
-        // SAFETY: chunk[..want] is valid writable memory.
+        let want = (expected_bytes - buf.len()).min(chunk.len());
+        // SAFETY: chunk[..want] is valid writable memory; fd is O_NONBLOCK.
         let n = unsafe { libc::read(fd.as_raw_fd(), chunk.as_mut_ptr().cast(), want) };
         if n < 0 {
             let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            if err.kind() == io::ErrorKind::WouldBlock {
+            if matches!(err.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) {
                 continue;
             }
             return Err("audio_read");
         }
         if n == 0 {
-            break;
+            return Err("audio_truncated");
         }
-        let got = n as usize;
-        if buf.len() + got > expected_bytes {
-            return Err("audio_oversized");
-        }
-        buf.extend_from_slice(&chunk[..got]);
+        buf.extend_from_slice(&chunk[..n as usize]);
     }
 
-    if buf.len() < expected_bytes {
-        return Err("audio_truncated");
+    // One non-blocking 1-byte probe: reject immediately-buffered trailing data
+    // without stalling if the writer keeps its end open waiting for the reply.
+    let mut extra = [0u8; 1];
+    loop {
+        let n = unsafe { libc::read(fd.as_raw_fd(), extra.as_mut_ptr().cast(), 1) };
+        if n > 0 {
+            return Err("audio_oversized");
+        }
+        if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        break;
     }
+
     Ok(buf)
 }
 
@@ -348,7 +447,9 @@ pub fn read_varlink_with_fds(
             return Err(FrameError::Io(err.kind()));
         }
 
-        // Collect every received FD into OwnedFd immediately so none can leak.
+        // Collect every received FD into OwnedFd immediately so none can leak,
+        // and enforce a strict total FD cap across the entire Varlink frame.
+        let mut too_many_fds = false;
         let mut cmsg = unsafe { libc::CMSG_FIRSTHDR(&hdr) };
         while !cmsg.is_null() {
             let (level, ty, len) = unsafe { ((*cmsg).cmsg_level, (*cmsg).cmsg_type, (*cmsg).cmsg_len) };
@@ -368,14 +469,26 @@ pub fn read_varlink_with_fds(
                         // SAFETY: newly received descriptor owned by this process.
                         let owned = unsafe { OwnedFd::from_raw_fd(raw) };
                         let _ = set_cloexec(owned.as_raw_fd());
-                        fds.push(owned);
+                        if fds.len() < MAX_FRAME_FDS && !too_many_fds {
+                            fds.push(owned);
+                        } else {
+                            // Drop excess descriptor immediately to prevent FD exhaustion.
+                            drop(owned);
+                            too_many_fds = true;
+                        }
                     }
                 }
             }
             cmsg = unsafe { libc::CMSG_NXTHDR(&hdr, cmsg) };
         }
 
+        if too_many_fds {
+            fds.clear();
+            return Err(FrameError::TooManyFds);
+        }
+
         if (hdr.msg_flags & libc::MSG_CTRUNC) != 0 {
+            fds.clear();
             return Err(FrameError::ControlTruncated);
         }
 
@@ -520,11 +633,22 @@ pub fn send_varlink_with_fds(
     }
 }
 
-/// Non-blocking check for whether the peer has closed its end of the socket.
+/// Non-blocking check for whether the peer has closed its read side / exited.
+///
+/// Only `POLLHUP | POLLERR | POLLNVAL` indicates true peer departure; a client
+/// calling `shutdown(SHUT_WR)` while still waiting for the Varlink reply only
+/// asserts `POLLIN`/`POLLRDHUP` and must NOT be treated as a disconnect.
 pub fn peer_has_left(stream: &UnixStream) -> bool {
+    #[cfg(target_os = "linux")]
+    let events = 0;
+    // On macOS/BSD, poll() only reports POLLHUP on a closed Unix socket when
+    // POLLOUT is polled (0 ms non-blocking check; SHUT_WR leaves POLLOUT clean).
+    #[cfg(not(target_os = "linux"))]
+    let events = libc::POLLOUT;
+
     let mut pfd = libc::pollfd {
         fd: stream.as_raw_fd(),
-        events: libc::POLLIN,
+        events,
         revents: 0,
     };
     // SAFETY: one valid pollfd, 0 ms timeout.
@@ -532,23 +656,7 @@ pub fn peer_has_left(stream: &UnixStream) -> bool {
     if r <= 0 {
         return false;
     }
-    if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0 {
-        return true;
-    }
-    if (pfd.revents & libc::POLLIN) != 0 {
-        let mut b = [0u8; 1];
-        // SAFETY: peek 1 byte without consuming it to detect EOF.
-        let n = unsafe {
-            libc::recv(
-                stream.as_raw_fd(),
-                b.as_mut_ptr().cast(),
-                1,
-                libc::MSG_PEEK | libc::MSG_DONTWAIT,
-            )
-        };
-        return n == 0;
-    }
-    false
+    (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0
 }
 
 /// Extract fields from a parsed JSON reply object in tests.

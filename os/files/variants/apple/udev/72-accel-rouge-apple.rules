@@ -9,6 +9,6 @@
 ACTION=="remove", GOTO="rouge_apple_accel_end"
 SUBSYSTEM!="accel", GOTO="rouge_apple_accel_end"
 
-SUBSYSTEMS=="platform", DRIVERS=="ane", KERNEL=="accel*", OWNER:="root", GROUP:="rouge-accel", MODE:="0660", TAG-="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="ane", KERNEL=="accel*", OWNER:="root", GROUP:="rouge-accel", MODE:="0660", TAG-="uaccess", SYMLINK+="accel/apple-ane"
 
 LABEL="rouge_apple_accel_end"

@@ -3,12 +3,15 @@
 #
 # Uses rouge-peer (os/peer/) for caller verification and pure-Rust std for
 # Ed25519/SHA-256 verification, log-mel extraction, Linux DRM accel ioctl
-# submission, and FP16 NEON decoding. Only libc (via rouge-peer) is vendored.
+# submission, and FP16 NEON decoding. Only `libc` (via rouge-peer) is vendored,
+# enforced by the install-time crate allowlist below.
 #
-# Cargo's [profile.release] strips the binary itself (strip = true), so
-# BuildStream's debug-split step is disabled (strip-binaries: '') and the
-# install guard verifies the shipped binary is a stripped ELF64 with no
-# .symtab/.debug_* sections and no test/signing helper compiled in.
+# BuildStream's debug-split step is disabled (strip-binaries: ''). Instead, we
+# first compile unstripped (CARGO_PROFILE_RELEASE_STRIP=none) so the build guard
+# inspects the real ELF `.symtab` for forbidden signing/mock symbols, then strip
+# the binary and verify ELF64 PIE (`ET_DYN`), Full RELRO (`PT_GNU_RELRO` +
+# `BIND_NOW`), non-executable stack (`PT_GNU_STACK` without `PF_X`), zero
+# `.symtab`/`.debug*` sections, and zero forbidden literals.
 #
 # Kept in oci/test/stack.bst only (os/files/product-absent keeps it out of
 # every product image until both outside security readings and unprivileged
@@ -38,7 +41,7 @@ depends:
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'
   MAXJOBS: '%{max-jobs}'
-  RUSTFLAGS: '-D warnings'
+  RUSTFLAGS: '-D warnings -C relocation-model=pic -C link-arg=-Wl,-z,relro,-z,now -C link-arg=-Wl,-z,noexecstack'
 
 environment-nocache:
 - MAXJOBS
@@ -53,18 +56,59 @@ variables:
 config:
   build-commands:
   - cargo test --release --frozen --offline --manifest-path services/dictation/Cargo.toml --all-targets --jobs "${MAXJOBS}"
-  - cargo build --release --frozen --offline --manifest-path services/dictation/Cargo.toml --jobs "${MAXJOBS}"
+  - CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --frozen --offline --manifest-path services/dictation/Cargo.toml --jobs "${MAXJOBS}"
+  - |
+    set -eu
+    unstripped="services/dictation/target/release/rouge-dictation"
+    python3 -I - "$unstripped" <<'PY'
+    import struct, sys
+    data = open(sys.argv[1], "rb").read()
+    assert data[:4] == b"\x7fELF" and data[4] == 2, "not ELF64"
+    endian = "<" if data[5] == 1 else ">"
+    e_shoff = struct.unpack_from(endian + "Q", data, 40)[0]
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", data, 58)
+    shs = []
+    for i in range(e_shnum):
+        sh_name, sh_type, _flags, _addr, sh_off, sh_sz, sh_link, _info, _align, sh_entsize = (
+            struct.unpack_from(endian + "IIQQQQIIQQ", data, e_shoff + i * e_shentsize)
+        )
+        shs.append((sh_name, sh_type, sh_off, sh_sz, sh_link, sh_entsize))
+    symtabs = [s for s in shs if s[1] == 2]
+    assert symtabs, "expected SHT_SYMTAB in unstripped binary before symbol audit"
+    forbidden = ("ed25519_sign", "sign_manifest", "sign-manifest", "ROUGE_DICTATION_TEST_MOCK")
+    for _, _, sh_off, sh_sz, sh_link, sh_entsize in symtabs:
+        assert sh_entsize >= 24 and sh_link < len(shs)
+        str_off, str_sz = shs[sh_link][2], shs[sh_link][3]
+        strtab = data[str_off:str_off + str_sz]
+        for off in range(sh_off, sh_off + sh_sz, sh_entsize):
+            st_name = struct.unpack_from(endian + "I", data, off)[0]
+            end = strtab.find(b"\0", st_name)
+            sym = strtab[st_name:end].decode("ascii", "replace")
+            for bad in forbidden:
+                assert bad not in sym, f"forbidden symbol {bad!r} found in unstripped .symtab: {sym!r}"
+    PY
+    strip --strip-all "$unstripped"
   install-commands:
   - install -Dm755 services/dictation/target/release/rouge-dictation "%{install-root}%{libexecdir}/%{name}/rouge-dictation"
   - install -Dm644 -t "%{install-root}%{unitdir}" services/dictation/units/rouge-dictation.service services/dictation/units/rouge-dictation.socket
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-dictation.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-dictation.socket"
+  # os/tools/service-check requires usr/lib/sysusers.d/{name}.conf; ASCII order
+  # runs 50-rouge-accel.conf (from rouge/dictation-rights.bst) before rouge-dictation.conf.
   - install -Dm644 services/dictation/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-dictation.conf"
   - install -Dm644 services/dictation/com.rougeos.Dictation.varlink "%{install-root}%{sharedir}/com.rougeos.Dictation.varlink"
   - install -Dm644 services/dictation/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
+    set -eu
     for d in .cargo-home/vendor/*/; do
       c=$(basename "$d")
+      case "$c" in
+        libc|libc-*) ;;
+        *)
+          echo "dictation.bst: unexpected vendored crate '$c' (only libc is allowed)" >&2
+          exit 1
+          ;;
+      esac
       texts=0
       for f in "$d"*; do
         [ -f "$f" ] || continue
@@ -88,8 +132,44 @@ config:
     data = open(sys.argv[1], "rb").read()
     assert data[:4] == b"\x7fELF" and data[4] == 2, "not ELF64"
     endian = "<" if data[5] == 1 else ">"
+    e_type = struct.unpack_from(endian + "H", data, 16)[0]
+    assert e_type == 3, f"binary is not PIE (ET_DYN=3): e_type={e_type}"
+    e_phoff = struct.unpack_from(endian + "Q", data, 32)[0]
     e_shoff = struct.unpack_from(endian + "Q", data, 40)[0]
-    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", data, 58)
+    e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHHHH", data, 54)
+
+    has_relro = False
+    has_nx_stack = False
+    dyn_off = dyn_sz = None
+    for i in range(e_phnum):
+        p_type, p_flags, p_off, _vaddr, _paddr, p_filesz, _memsz, _align = (
+            struct.unpack_from(endian + "IIQQQQQQ", data, e_phoff + i * e_phentsize)
+        )
+        if p_type == 0x6474e552:  # PT_GNU_RELRO
+            has_relro = True
+        elif p_type == 0x6474e551:  # PT_GNU_STACK
+            assert (p_flags & 1) == 0, f"executable stack detected: p_flags={p_flags:#x}"
+            has_nx_stack = True
+        elif p_type == 2:  # PT_DYNAMIC
+            dyn_off, dyn_sz = p_off, p_filesz
+
+    assert has_relro, "missing PT_GNU_RELRO"
+    assert has_nx_stack, "missing non-executable PT_GNU_STACK"
+    assert dyn_off is not None, "missing PT_DYNAMIC"
+
+    has_bind_now = False
+    for off in range(dyn_off, dyn_off + dyn_sz, 16):
+        d_tag, d_val = struct.unpack_from(endian + "qQ", data, off)
+        if d_tag == 0:
+            break
+        if d_tag == 24:  # DT_BIND_NOW
+            has_bind_now = True
+        elif d_tag == 30 and (d_val & 0x8):  # DT_FLAGS & DF_BIND_NOW
+            has_bind_now = True
+        elif d_tag == 0x6ffffffb and (d_val & 0x1):  # DT_FLAGS_1 & DF_1_NOW
+            has_bind_now = True
+    assert has_bind_now, "Full RELRO missing BIND_NOW / DF_1_NOW"
+
     assert e_shnum > 0 and e_shstrndx < e_shnum, "invalid ELF section headers"
     shstr_off, shstr_sz = struct.unpack_from(endian + "QQ", data, e_shoff + e_shstrndx * e_shentsize + 24)
     shstr = data[shstr_off:shstr_off + shstr_sz]

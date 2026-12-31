@@ -1,6 +1,16 @@
 # What the base grants rouge-dictation (services/dictation/dictation.bst;
-# T2621): the dedicated rouge-accel group (GID 846, zero static members) used
-# by accelerator udev isolation rules and SupplementaryGroups=rouge-accel.
+# T2621):
+# - the dedicated rouge-accel group (GID 846, zero static members) used by
+#   accelerator udev isolation rules and SupplementaryGroups=rouge-accel;
+# - the root-owned Ed25519 trust-anchor directory /usr/share/rouge/dictation/keys
+#   (empty by default so the service fails closed with `no_keys` until a signed
+#   image trust-anchor element provisions production `.pub` keys).
+#
+# Hardware-specific accelerator udev rules (e.g. 72-accel-rouge-apple.rules in
+# variants/apple/config.bst) intentionally live in each hardware variant rather
+# than as a dependency here so that services/dictation/dictation.bst stays
+# hardware-agnostic and never pulls in `variants/*`.
+#
 # Kept apart from the service's own element so the service cannot widen its
 # device group or trust anchors.
 # License texts: none. Only our own sysusers file (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
@@ -23,3 +33,4 @@ variables:
 config:
   install-commands:
   - install -Dm644 sysusers/50-rouge-accel.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-accel.conf"
+  - install -dm755 "%{install-root}%{datadir}/rouge/dictation/keys"

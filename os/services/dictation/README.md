@@ -14,7 +14,8 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
     bundles whose Ed25519 manifests verify.
   - `Transcribe(model_id, language, sample_rate, sample_count)` takes exactly
     one `SCM_RIGHTS` audio descriptor (`S_ISREG` or `S_ISFIFO`, 16 kHz mono
-    PCM16 little-endian, at most 60 seconds / 1,920,000 bytes).
+    PCM16 little-endian, 320..=960,000 samples / 20 ms to 60 seconds /
+    640..=1,920,000 bytes).
 - **Signed AOT bundles only**: models under `/var/lib/rouge/models/dictation/<model_id>/`
   are opened via `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`. Every
   manifest must verify against a pinned Ed25519 public key in
@@ -22,8 +23,9 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   verified over its already-opened file descriptor before use (zero TOCTOU).
   No ONNX parser, compiler, or dynamic code generation exists in the service.
 - **One-shot worker subprocess**: each `Transcribe` request forks/execs
-  `rouge-dictation --worker` inheriting only FD 3 (validated audio), FD 4
-  (`openat2` model directory), and FD 5 (result pipe). The daemon enforces a
+  `rouge-dictation --worker` inheriting only three validated FDs passed via
+  `--audio-fd`, `--model-dir-fd`, and `--result-fd`, while all other FDs `>= 3`
+  are marked `FD_CLOEXEC` via `CLOSE_RANGE_CLOEXEC`. The daemon enforces a
   30-second wall-clock deadline and client-disconnect cancellation with
   `SIGKILL` + `wait`. The worker exits immediately upon completion so all
   accelerator buffer objects and model weights are released.
@@ -62,4 +64,8 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   because systemd implements them with a seccomp filter that returns `ENOSYS`
   for `openat2(RESOLVE_BENEATH)`.
 - `PrivateDevices=no` is paired with `DevicePolicy=closed` and
-  `DeviceAllow=/dev/accel/accel0 rw`.
+  `DeviceAllow=char-accel rw` (avoiding boot-probe races before `/dev/accel/*`
+  appears while `72-accel-rouge-apple.rules` restricts group `rouge-accel`
+  exclusively to Apple ANE and adds `/dev/accel/apple-ane`).
+- `SystemCallFilter=prlimit64` is explicitly re-allowed after `~@resources` so
+  glibc's aarch64 `getrlimit()` implementation works during thread creation.
