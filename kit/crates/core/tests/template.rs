@@ -73,7 +73,7 @@ fn a_node_for_a_record() {
 #[test]
 fn a_row_described_by_a_field_it_may_not_have() {
     let t = TNode::decode(&json!({"kind": "view", "bind": {"description": {"f": "why"}}})).unwrap();
-    let said = |rec: Value| t.props_for(&rec.into(), 0.0).unwrap().description;
+    let said = |rec: Value| t.props_for(&rec.into(), 0.0).unwrap().description.clone();
     assert_eq!(said(json!({"why": "This disk is not connected"})).as_deref(), Some("This disk is not connected"));
     assert_eq!(said(json!({})), None, "a record without the field has no description");
 }

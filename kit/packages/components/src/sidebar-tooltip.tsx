@@ -49,7 +49,10 @@ const RECHECK_MS = 200;
 
 export function useSidebarTooltip(options: {
   readonly list: RefObject<HostNode | null>;
+  /** What is around the list, as wide as the sidebar: its place in the window is known. */
   readonly holder: RefObject<HostNode | null>;
+  /** The rows reach over the pane's margin, and end at the sidebar's edge (`Outer`, `Rows`). */
+  readonly hasPaneMargin: boolean;
   /** The row at this place in the list, when it has a tooltip. */
   readonly rowAt: (index: number) => SidebarTooltipRow | undefined;
   readonly rowHeight: number;
@@ -64,7 +67,7 @@ export function useSidebarTooltip(options: {
   readonly hide: () => void;
   readonly panel: ReactNode;
 } {
-  const { list, holder, rowAt, rowHeight, topInset, isOff, testID } = options;
+  const { list, holder, hasPaneMargin, rowAt, rowHeight, topInset, isOff, testID } = options;
   const isRtl = useLocale().direction === "rtl";
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   const open = useRef<Shown | undefined>(undefined);
@@ -90,9 +93,8 @@ export function useSidebarTooltip(options: {
   /** The row under the pointer that has a tooltip, and where its name starts; nothing over the list's
    *  margins or over one of the row's buttons. */
   const under = () => {
-    const node = list.current;
-    const box = node ? native.rect(node) : null;
-    const scrolled = node ? native.scroll(node) : null;
+    const box = holder.current ? native.rect(holder.current) : null;
+    const scrolled = list.current ? native.scroll(list.current) : null;
     if (!box) {
       return undefined;
     }
@@ -106,7 +108,7 @@ export function useSidebarTooltip(options: {
     }
     // From the row's start edge, whichever side that is.
     const along = isRtl ? left + width - PILL_INSET - x : x - left - PILL_INSET;
-    const length = width - 2 * PILL_INSET;
+    const length = width - PILL_INSET - (hasPaneMargin ? 0 : PILL_INSET);
     const buttonsEnd = length - PILL_PADDING;
     if (along < 0 || along >= length || (along >= buttonsEnd - row.buttons * BUTTON && along < buttonsEnd)) {
       return undefined;

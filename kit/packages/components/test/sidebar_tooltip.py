@@ -6,6 +6,7 @@ test/app/sidebarTooltip.tsx.
 - `.place`: above the row, on its middle;
 - `.warm`: on to another row at once, and where its name is cut the tooltip says the name first;
 - `.button`: none over the row's button;
+- `.edges`: the row's words to its button's edges and to the row's ends, also in a window's pane;
 - `.none`: none over a row without one, a heading, the list's margin, or outside;
 - `.scroll`: after a scroll under a still pointer, the tooltip of the row now there;
 - `.deep`: a row far down a scrolled list has its own;
@@ -30,9 +31,9 @@ AWAY = "This disk is not connected"
 LONG = "Quarterly Reports and Budgets"
 
 
-def tip(a):
+def tip(a, sidebar="st"):
     """The words the sidebar's tooltip shows, or None."""
-    n = find(a.tree(), "st-row-tip") or {}
+    n = find(a.tree(), f"{sidebar}-row-tip") or {}
     return n.get("label") if n.get("role") == "tooltip" else None
 
 
@@ -53,6 +54,22 @@ def rest(a, id):
     move(a, id)
     time.sleep(1.3)
     return tip(a)
+
+
+def edges(a, sidebar, row):
+    """What the tooltip says with the pointer just inside and just outside the row's button, and just
+    inside the row's two ends."""
+    box = find(a.tree(), f"{sidebar}-{row}")["bounds"]
+    button = find(a.tree(), f"{sidebar}-{row}-remove")["bounds"]
+    window = window_rect(a.p.pid)
+    said = {}
+    for name, x in (("start", box[0] + 2), ("before button", button[0] - 2), ("button start", button[0] + 2),
+                    ("button end", button[0] + button[2] - 2), ("after button", button[0] + button[2] + 1)):
+        away(a)
+        pointer("move", int(window["x"] + x), int(window["y"] + box[1] + box[3] / 2))
+        time.sleep(1.2)
+        said[name] = tip(a, sidebar)
+    return said
 
 
 def run(a):
@@ -104,6 +121,10 @@ def run(a):
     away(a)
     none["left"] = tip(a)
     check("sidebar-tooltip.none", set(none.values()) == {None}, none)
+    for sidebar, words in (("st", AWAY), ("pane", "Not connected")):
+        found = edges(a, sidebar, "away")
+        check(f"sidebar-tooltip.edges.{sidebar}", found == {"start": words, "before button": words, "button start": None,
+                                                           "button end": None, "after button": words}, found)
     before = rest(a, "st-away")
     a.inspect.call("scroll", id="st-list", y=28)
     time.sleep(0.8)
@@ -126,7 +147,7 @@ def run(a):
 
 def main():
     os.makedirs(LOGS, exist_ok=True)
-    a = App(bundle=os.path.join(HERE, "app", "dist", "sidebarTooltip.mjs"), size="640x480", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=os.path.join(HERE, "app", "dist", "sidebarTooltip.mjs"), size="720x480", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()

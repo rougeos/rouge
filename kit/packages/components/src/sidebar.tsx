@@ -836,8 +836,9 @@ export const Sidebar: FC<SidebarProps> = props => {
 
   // Only a sidebar with a tooltip to show listens for the pointer.
   const hasTooltips = useMemo(() => flat.some((f) => f.item?.tooltip !== undefined), [flat]);
+  const hasPaneMargin = useContext(PaneMarginContext);
   const tooltip = useSidebarTooltip({
-    list: listRef, holder: wrapRef, rowHeight, topInset, isOff: !!menu?.isOpen, testID,
+    list: listRef, holder: wrapRef, hasPaneMargin, rowHeight, topInset, isOff: !!menu?.isOpen, testID,
     rowAt: (index) => {
       const f = flat[index];
       const it = f?.item;
@@ -982,7 +983,6 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
-  const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);

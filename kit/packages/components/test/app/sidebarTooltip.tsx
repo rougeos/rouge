@@ -5,6 +5,7 @@ import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { folder, x } from "@rouge-kit/icons";
 import { Row, Sidebar, type SidebarAction, type SidebarItem, type SidebarSection } from "../../src/index.ts";
+import { PaneMarginContext } from "../../src/window-context.ts";
 
 //
 // Constants.
@@ -24,6 +25,7 @@ const SECTIONS: SidebarSection[] = [{ id: "fav", title: "Favorites", items: [
   ...filler(30, 10),
 ] }];
 const QUIET: SidebarSection[] = [{ id: "q", title: "Quiet", items: filler(100, 5) }];
+const PANE: SidebarSection[] = [{ id: "p", title: "In a pane", items: [{ id: "away", label: "Vault", icon: folder, tooltip: "Not connected" }] }];
 
 //
 // Style.
@@ -33,7 +35,7 @@ const Page = tiwi(Row)`
   items-start
   gap-4
   pt-20
-  ps-32
+  ps-4
   w-full
   h-full
   bg-surface-1
@@ -58,6 +60,12 @@ const App: FC = () => (
     </Pane>
     <Pane>
       <Sidebar label="Quiet" sections={QUIET} testID="quiet" />
+    </Pane>
+    <Pane>
+      {/* As in a window's pane, where the rows end at the sidebar's edge. */}
+      <PaneMarginContext.Provider value={true}>
+        <Sidebar label="Pane" sections={PANE} actions={REMOVE} actionsShown="always" testID="pane" />
+      </PaneMarginContext.Provider>
     </Pane>
   </Page>
 );
