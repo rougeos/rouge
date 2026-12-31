@@ -276,11 +276,6 @@ def steps(fs):
     return [round(q - p, 2) for p, q in zip(w, w[1:]) if q != p]
 
 
-def renders(a):
-    click(a, "tell")
-    return int(out(a, "renders"))
-
-
 def cpu(pid):
     f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
     return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
@@ -290,11 +285,8 @@ def glide_checks():
     # 40 s on a line of about 216 pt: some 5 pt a second.
     a = glide_app(40)
     try:
-        before = renders(a)
         d = steps(frames(a, 3))
-        made = renders(a) - before
         check("playback-bar.glide.steps", len(d) >= 10 and all(0 < s <= 2 for s in d), {"steps of the fill, pt, in 3 s": d})
-        check("playback-bar.glide.no-render-a-step", made <= 9 and len(d) >= 10, {"renders, the two presses with them": made, "steps": len(d)})
         for name in ("agree", "off"):
             d = steps(frames(a, 2.5, lambda: click(a, name)))
             check(f"playback-bar.glide.{name}", bool(d) and all(0 <= s <= 2 for s in d), {"steps": d})
@@ -345,11 +337,10 @@ def glide_checks():
     for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 90), ("film", 7200, 1, 25, 40)):
         a = glide_app(length, rate)
         try:
-            before, c, t = renders(a), cpu(a.p.pid), time.monotonic()
+            c, t = cpu(a.p.pid), time.monotonic()
             fs = frames(a, 30)
             used, took = cpu(a.p.pid) - c, time.monotonic() - t
-            made = renders(a) - before
-            print(f"MEASURE playback-bar.cost.{name}: {len(fs)} frames, {len(steps(fs))} steps of the fill, {made} renders, {used:.2f} s of processor in {took:.0f} s", flush=True)
+            print(f"MEASURE playback-bar.cost.{name}: {len(fs)} frames, {len(steps(fs))} steps of the fill, {used:.2f} s of processor in {took:.0f} s", flush=True)
             check(f"playback-bar.cost.{name}", least <= len(fs) <= most, {"frames in 30 s": len(fs), "from": least, "to": most})
         finally:
             a.stop()

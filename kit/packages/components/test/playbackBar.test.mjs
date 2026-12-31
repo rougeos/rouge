@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, Profiler } from "react";
 import { act, create } from "react-test-renderer";
 import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
 
@@ -211,7 +211,8 @@ function gliding(props, { width = 192, isReduced = false } = {}) {
   m.native.setValue = (name, v) => set.push({ at: now, v });
   const full = { label: "Position", itemKey: 1, position: { seconds: 34, at: 0, rate: 1 }, length: 96, canSeek: true, times: "left", testID: "p", onSeek: () => {}, ...props };
   const fakes = [m.fake(m.useViewSize, () => ({ width, height: 6 })), m.fake(m.useDisplayScale, () => 1), m.fake(m.useIsMotionReduced, () => isReduced)];
-  const of = () => h(m.Fakes, { fakes }, h(m.PlaybackBar, full));
+  let commits = 0;
+  const of = () => h(Profiler, { id: "bar", onRender: () => { commits += 1; } }, h(m.Fakes, { fakes }, h(m.PlaybackBar, full)));
   let tree;
   act(() => {
     tree = create(of());
@@ -222,6 +223,7 @@ function gliding(props, { width = 192, isReduced = false } = {}) {
   return {
     set,
     played,
+    commits: () => commits,
     /** The seconds the fill is drawn at, by its bound value or else its style. */
     at: () => (played().bind ? 1 + set.at(-1).v / width : 1 + parseFloat(played().style.abs[0]) / 100) * full.length,
     line: () => hosts((p) => p.role === "slider")[0],
@@ -231,7 +233,10 @@ function gliding(props, { width = 192, isReduced = false } = {}) {
 
 test("moving, the fill takes a step when it has a pixel to go, and no render makes it", () => {
   const t = gliding({});
+  const mountedIn = t.commits();
   pass(3000);
+  // The words change at each second; a step renders nothing.
+  assert.ok(t.commits() - mountedIn <= 4, `${t.commits() - mountedIn} renders in 3 s`);
   assert.ok(t.set.length >= 5 && t.set.length <= 7, `half a second a pixel: ${t.set.length} steps in 3 s`);
   const steps = t.set.slice(1).map((s, i) => [s.v - t.set[i].v, s.at - t.set[i].at]);
   assert.ok(steps.every(([v, ms]) => v === 1 && ms >= 480 && ms <= 530), JSON.stringify(steps));
@@ -274,7 +279,8 @@ test("a pause stops the fill where it is", () => {
   const t = gliding({});
   pass(3000);
   const before = t.at();
-  t.report({ seconds: 36.6, at: 3000, rate: 0 });
+  // A second behind, as a player's last word can be: the fill does not go back to it.
+  t.report({ seconds: 36, at: 3000, rate: 0 });
   assert.ok(Math.abs(t.at() - before) <= 0.5, `${before} to ${t.at()}`);
   const from = t.set.length;
   pass(3000);

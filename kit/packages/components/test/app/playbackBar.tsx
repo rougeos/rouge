@@ -7,7 +7,7 @@
 // Buttons: play (play or pause), mute (the player stops answering), unknown (the length), fixed (it
 // can no longer go to a place), and other-soon and fixed-soon, which change the item, or take the
 // seek away, a moment later, while the line is held. What was asked, and the holds, are written out.
-import { Profiler, useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, PlaybackBar, Row } from "../../src/index.ts";
@@ -116,22 +116,17 @@ const App: FC = () => {
 };
 
 /** One bar, 300 pt, whose position is a point in time, for how its fill moves and what that costs:
- *  GLIDE_LENGTH seconds, GLIDE_RATE. Its player reports when a button says so, and `tell` writes
- *  how often the bar was rendered. */
+ *  GLIDE_LENGTH seconds, GLIDE_RATE. Its player reports when a button says so. */
 const Glide: FC = () => {
   const length = Number(process.env.GLIDE_LENGTH);
   const [position, setPosition] = useState(() => ({ seconds: Number(process.env.GLIDE_START ?? length / 4), at: performance.now(), rate: Number(process.env.GLIDE_RATE) }));
-  const [renders, setRenders] = useState(0);
-  const count = useRef(0);
   const report = (off: number, rate = position.rate) =>
     setPosition({ seconds: position.seconds + ((performance.now() - position.at) / 1000) * position.rate + off, at: performance.now(), rate });
 
   return (
     <Page>
       <view style={{ w: 300 }}>
-        <Profiler id="bar" onRender={() => { count.current += 1; }}>
-          <PlaybackBar label="Position" itemKey={1} position={position} length={length} canSeek times="total" testID="bar" onSeek={() => {}} />
-        </Profiler>
+        <PlaybackBar label="Position" itemKey={1} position={position} length={length} canSeek times="total" testID="bar" onSeek={() => {}} />
       </view>
       <Row className="gap-2">
         <Button testID="agree" onPress={() => report(0)}>Agree</Button>
@@ -139,9 +134,7 @@ const Glide: FC = () => {
         <Button testID="jump" onPress={() => report(-length / 4)}>Jump</Button>
         <Button testID="pause" onPress={() => report(0, 0)}>Pause</Button>
         <Button testID="resume" onPress={() => report(0, 1)}>Resume</Button>
-        <Button testID="tell" onPress={() => setRenders(count.current)}>Tell</Button>
       </Row>
-      <Out id="out-renders" v={renders} />
     </Page>
   );
 };
