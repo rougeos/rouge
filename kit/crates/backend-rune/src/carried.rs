@@ -7,23 +7,37 @@ use kit_core::NodeId;
 use kit_core::props::{Offer, Props, Taken};
 use kit_core::protocol::{Event, listen};
 use rune::el::El;
-use rune::{DragItem, Tx};
+use rune::{DragItem, DragOutcome, Tx};
 
 use crate::host::Host;
-use crate::emit;
+use crate::{emit, own_drag};
 
 /// `e`, from which a drag carries the node's offer, when it has one. From a selected row of a
-/// template list it carries every selected row's.
+/// template list it carries every selected row's. The program hears when it begins and ends
+/// ([`own_drag`]).
 pub(crate) fn offered(e: El, id: NodeId, p: &Props) -> El {
-    let Some(offer) = p.rare.as_ref().and_then(|r| r.offer.as_ref()) else { return e };
-    let own = carrying(offer);
-    if p.selected && crate::template::is_row(id) {
-        e.drag_out(move |h: &Host| crate::template::selected_offer(h, id).map(|all| carrying(&all)).filter(|item| !item.is_empty()))
-    } else if own.is_empty() {
-        e
-    } else {
-        e.drag_out_any(move || Some(own.clone()))
+    let Some(offer) = p.rare.as_ref().and_then(|r| r.offer.clone()) else { return e };
+    let is_selection = p.selected && crate::template::is_row(id);
+    if !is_selection && carrying(&offer).is_empty() {
+        return e;
     }
+    e.drag_out(move |h: &Host| {
+        let all = if is_selection { crate::template::selected_offer(h, id)? } else { offer.clone() };
+        let item = carrying(&all);
+        (!item.is_empty()).then(|| {
+            own_drag::began(h, id, &all);
+            item
+        })
+    })
+    .on_drag_start(move |_h: &mut Host, tx: &mut Tx| {
+        own_drag::started(id);
+        tx.live_only();
+    })
+    .on_drag_end(move |_h: &mut Host, outcome: DragOutcome, tx: &mut Tx| {
+        let is_dropped = matches!(outcome, DragOutcome::Copied | DragOutcome::Moved | DragOutcome::Linked);
+        own_drag::ended(id, is_dropped);
+        tx.live_only();
+    })
 }
 
 /// The renderer's form of an offer.

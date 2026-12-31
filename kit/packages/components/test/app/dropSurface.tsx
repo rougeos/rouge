@@ -1,7 +1,8 @@
 // A panel of the desktop that takes files dragged from an app's window, as a dock's Trash would
-// (test/drag_out.py; T2888): a surface at the bottom of the screen that takes the pointer by
+// (test/drag_out.py, test/drag_own.py; T2888, T2903): a surface at the bottom of the screen that takes the pointer by
 // regions, with a tile that is such a region and one beside it that is not.
 import { useState, type FC } from "react";
+import { createConnection } from "node:net";
 import { render, ShellSurface, type Dropped } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -37,7 +38,11 @@ const Said = tiwi.text`
 const App: FC = () => {
   const [got, setGot] = useState<readonly Dropped[]>([]);
   const [over, setOver] = useState<readonly string[]>([]);
-  const take = (dropped: Dropped) => setGot(was => [...was, dropped]);
+  // What a dock does: hands the paths to the program it has them for, by a road of its own.
+  const take = (dropped: Dropped) => {
+    if (process.env.OWN_SOCK) createConnection(process.env.OWN_SOCK).end(JSON.stringify(dropped.files));
+    setGot(was => [...was, dropped]);
+  };
   const told = (tile: string) => (isOver: boolean) => setOver(was => [...was, `${tile} ${isOver}`]);
   return (
     <ShellSurface name="drop-bar" level="aboveWindows" edge="bottom" thickness={160} pointer="regions">

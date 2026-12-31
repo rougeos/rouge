@@ -150,6 +150,11 @@ pub(crate) fn selected_offer(h: &Host, id: NodeId) -> Option<Offer> {
     Some(all)
 }
 
+/// The list and the key of the row that the element `id` is of; `None` for a node of the tree.
+pub(crate) fn row_of(id: NodeId) -> Option<(NodeId, String)> {
+    ACTIONS.lock().unwrap().as_ref()?.get(&id).map(|a| (a.list, a.key.clone()))
+}
+
 /// The template's node that offers something to a drag.
 fn offering(t: &TNode) -> Option<&TNode> {
     if t.bind_offer.is_some() || t.props.rare.as_ref().is_some_and(|r| r.offer.is_some()) {
