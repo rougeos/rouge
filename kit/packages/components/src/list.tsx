@@ -187,7 +187,7 @@ const SIDEBAR_ROW_HEIGHT = 52;
 const SIDEBAR_DETAIL_ROW_HEIGHT = 67;
 /** The list's padding above its first row and below its last (the Scroller's `py-[3px]`, to be
  *  changed with it), which is also the room a row brought into view keeps from the edge: the lean of
- *  T1953, the owner's to change. */
+ *  T1953, settled by the owner. */
 const ENDS = 3;
 // How far in from the list's start a menu about no row opens from the keyboard: where the rows begin.
 const BLANK_INSET = 10;
