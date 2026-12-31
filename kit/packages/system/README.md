@@ -1217,8 +1217,9 @@ seconds where Files starts and never shows a dialog.
 **Which window it belongs to.** The one that has the keyboard at the call, else the one used last. It is over
 that window and holds it. With no window open, or on a display server that gives no handle, the dialog is
 asked for without one, and the desktop places it. A window that closes while the dialog is up takes it along
-(`canceled`). A window that the app has removed in the same press may still be picked, or another of the app's:
-keep the window that asks.
+(`canceled`). A window that the app removes in the same press as it asks may still be picked: the request is then
+answered `canceled` as that window goes, or the dialog is over a window of the app's that stays. Both were
+seen (`choice.same-tick`), and neither leaves a request open. Keep the window that asks.
 
 A folder that the answer names may be refused by the service that is to use it (Home as a whole, a hidden
 folder): `chooseFolder` promises nothing about that. For a canvas entry: `fakeFolderChooser` and
