@@ -2,10 +2,10 @@
 id: T2863
 title: Context menu — Keep the folder row highlighted when picking an action
 status: in-progress
-owner: kit-coordinator
+owner: t2863-mac
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:58Z
+updated: 2026-12-31T07:42Z
 parent: T2417
 ---
 
@@ -45,3 +45,16 @@ The entry is Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock at 892f
   - A Files test broke with it: when the menu closes, the list asks where the keyboard is, and a component's test has no renderer to answer. The framework now answers "nowhere" there, so no app has to change its tests.
   - All packages' tests: gh-52912265638. Two more rounds on the new commit: gh-52912272416 (arm64), gh-52912289325 (x86_64).
 - 2026-12-31T05:58Z x86_64's rounds started again as gh-52912323432: the first one had no built module and was stopped.
+- 2026-12-31T06:15Z All green on the new commit: every package's tests (gh-52912265638), and two more rounds on arm64 (gh-52912272416) and x86_64 (gh-52912323432). Joined into the 85th build.
+  - Not looked at: the Mac, where it was seen first. The part runs there in the build's own checks.
+- 2026-12-31T06:15Z Correction to the last entry: the Mac's checks do not have this part, so nothing has shown yet that it is gone there. It is now being tried on a Mac, with and without the repair.
+- 2026-12-31T06:15Z assigned: t2863-mac
+- 2026-12-31T06:17Z t2863-mac: writing the Mac trial: the system's menu (the Mac's default), ours in the window and ours in a popup window, with and without the repair. First round on a hosted Mac.
+- 2026-12-31T07:06Z t2863-mac: first round on a hosted Mac (gh-52920063772, one round, renderer's drawn frames and the window server's pictures agree).
+  - In our own menu in the window (KIT_SYSTEM_MENUS=0) one frame after every dismissal is unfocused, the same with and without the repair, in Table and accent Sidebar: the repair does not hold there.
+  - The system's menu (the Mac's default) shows no unfocused frame on item, Escape or outside. Now tracing the order of events.
+- 2026-12-31T07:15Z t2863-mac: cause found on a hosted Mac (trace, gh-52921173386). As the menu goes, the answer about where the focus is comes from the frame still on screen, about 12 ms before the list hears the focus is back, so the repair let go too early.
+  - New repair (bca25b9541): the list keeps its look until the frame without the menu is on screen. First trial green in our menu in the window (gh-52921630437).
+  - Now: all three menus, with and without.
+- 2026-12-31T07:42Z t2863-mac: the repair that asked for the shown frame did not hold (the window's answer to one window did not come on the hosted Mac). Now: the list waits 100 ms for the focus to come back, then asks where it went (c994a7f569); green on a hosted Mac 15 in the system's menu and ours in the window.
+  - Running: the same on macOS 27 (the owner's version), and the Linux parts on both processors.

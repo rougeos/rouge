@@ -134,6 +134,15 @@ test("the sound devices, read as the helper writes them, and a choice", () => {
     inputs: [],
   });
   assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });
+  // What has nothing connected, by the same words; a helper that does not name it leaves no list.
+  const screen = { id: 90, name: "Screen", kind: "screen", number: 2, isDefault: false };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers], inputs: [], disconnectedOutputs: [screen], disconnectedInputs: [] }, 0), {
+    outputs: [speakers],
+    inputs: [],
+    disconnectedOutputs: [screen],
+    disconnectedInputs: [],
+  });
+  assert.deepEqual(Object.keys(sound.devices.read({ outputs: [], inputs: [], disconnectedOutputs: 7 }, 0)), ["outputs", "inputs"]);
   assert.deepEqual(sound.devices.write({ output: 30 }), { output: 30 });
   assert.deepEqual(sound.devices.write({ input: 61 }), { input: 61 });
 });

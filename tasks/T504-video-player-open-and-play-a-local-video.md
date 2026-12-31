@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T22:05Z
-blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
+updated: 2026-12-31T08:34Z
+blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.
 waiting: the owner
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
@@ -21,6 +21,15 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-29T18:55Z agent, iteration 1: Open Local video to see the first player design. The controls sit below the picture so they never cover it.
   - Try Play, Pause and dragging the timeline. At the end, try Replay. This preview uses a still picture and a simulated clock, with no sound. The second window shows a file the player can’t open.
   - your turn: Do the controls feel right here, and is the explanation for an unsupported file clear?
+- 2026-12-31T08:02Z owner: A few changes:
+  - Let's try a clickable progress bar rather than a slider.
+  - Let clicking on the video itself do play/pause.
+  - Rest is good.
+- 2026-12-31T08:04Z agent, state: seen
+- 2026-12-31T08:04Z agent, state: Updating the progress bar and making the picture play and pause on click.
+- 2026-12-31T08:07Z agent, iteration 2: Click the picture to play or pause. Click anywhere on the progress bar to jump there, or drag along it and release.
+  - Try clicking three quarters of the way across while paused. The time should move to 1:12 and stay there. Click the picture and watch the time advance. The preview still uses a silent, still picture.
+  - your turn: Do these two changes feel right?
 
 ## Done when
 
@@ -63,3 +72,21 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-29T22:05Z OS and Kit confirmed com.rougeos.Videos for the first player package. Kit plans to add kit.decodesVideo in T2642 for desktop 78. Earlier packagers reject this field.
   - Set it to true alongside playsSound and the document types once supported. Check that it adds only xdg-run/rouge-media/decode:ro. The image must separately grant that socket to the player (T2628). Decoding needs no network access.
   - Check H.264 and H.265 with AAC on both architectures in the installed Flatpak. Record which decoder handled the picture and verify sound stays in sync after a seek. Iteration 1 still awaits review.
+- 2026-12-31T07:05Z blocked: In the video player, do the controls work well below the picture, and is it clear why the second file won’t play? The preview simulates playback with a still image and no sound.
+- 2026-12-31T08:04Z Owner, 31 December 2026
+  - Let's try a clickable progress bar rather than a slider.
+  - Let clicking on the video itself do play/pause.
+  - Rest is good.
+- 2026-12-31T08:04Z unblocked: The owner reviewed the player and asked for two changes to its controls.
+- 2026-12-31T08:04Z started: Iteration 2 keeps the rest of the design and changes how you seek, play and pause.
+- 2026-12-31T08:05Z Now Playing already accepts clicks on the line through Kit. T2902 asks Kit how to share that control with Video while keeping keyboard access.
+- 2026-12-31T08:06Z The Now Playing panel already lets people click or drag a line, then release to seek. The Video preview will use the same gesture, with keyboard access and spoken times.
+- 2026-12-31T08:06Z Kit confirmed that Video and Now Playing will use PlaybackBar in T2902. The preview will use the existing track and adjustment events until the shared control is available.
+  - I brought the preview’s Canvas and its controls up to date with main. Their types passed on the local branch at 53ed63393c.
+- 2026-12-31T08:07Z In the preview, the picture and the button now share Play, Pause and Replay. The bar shows the time under the pointer and requests one seek on release. Escape cancels it.
+  - The keyboard can move five seconds at a time or jump to either end. An unknown length leaves the line empty and inactive.
+  - The bar is separate so Kit’s shared control can replace it in T2902. Type checking, rendering and trying the controls are with the Apps coordinator.
+- 2026-12-31T08:07Z Iteration 2 is local on kit/t504-video at 0bc252a864. I reviewed the click, drag, cancel and keyboard handlers. Video and Canvas passed type checking and both entries rendered in light and dark.
+  - The accessibility tree shows Play Video over the full picture and a 22-point target around the 6-point bar. Playback Position reads 0:34 of 1:36. Actual input, playback and synchronization still need checking after design approval.
+- 2026-12-31T08:07Z blocked: Waiting for the owner to try clicking the picture and the progress bar in iteration 2. The shared playback bar is in T2902.
+- 2026-12-31T08:34Z blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.

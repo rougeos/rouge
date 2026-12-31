@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T00:26Z
+updated: 2026-12-31T07:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -22,15 +22,17 @@ Use T2059 to help choose which browser workflows to keep. Give people a way to m
 
 ## Choice
 
-When you choose Journal after following a link, should you return to the article or open the saved front page?
+How should a Favorite work with open tabs in the Cosmos browser?
 
-Try T2058 in Open Preview. Close the article and choose Journal again. All three versions keep the saved address until you remove it.
+You suggested that Favorites and tabs could work more closely together. Use this task’s Open Preview button to compare three options.
 
-The Arc and Chrome study is in specs/cosmos-comparison.md. You can add any other features you want from the worksheet to your reply.
+Imagine you saved the Journal front page, followed a link to “A winter crossing” and switched tabs. Click Journal in each example. Then close the article and click Journal again.
 
-1. Resume the article in its open tab. Keep a separate shortcut that opens the front page after Close.
-2. Use one persistent item for both the Favorite and its tab. Closing the page leaves that item in place.
-3. Always open the saved front page like a bookmark. Keep the article independent.
+Closing the article never removes the Favorite. In the first two examples, the house button beside the address takes you to the front page while the article is open.
+
+1. Keep Journal and the article’s tab separate. Click Journal to bring that tab forward. After you close the tab, Journal opens the front page.
+2. One persistent item shows the article title under Journal, with no separate tab. Click Journal to resume the article. After you close it, Journal stays and opens the front page next time.
+3. Ordinary bookmark opens the front page in a new tab every time. The article keeps its own tab, but repeated clicks add tabs.
 
 Lean: 1
 
@@ -40,6 +42,7 @@ Lean: 1
   - Choose Journal under Favorites in the sidebar of each example (A winter crossing is open in the background).
   - Compare: Shortcut brings its tab forward; One persistent item shows the article inside Journal; Ordinary bookmark opens The outer islands in a fresh tab.
   - Try closing the article with × and choosing Journal again, and switching to Top tabs.
+- 2026-12-31T07:05Z agent: How should a Favorite work with open tabs? Use Open Preview on this task to compare all three options. Choose Journal with the article open, then close the article and choose Journal again.
 
 ## Done when
 
@@ -71,3 +74,4 @@ Lean: 1
 - 2026-12-27T23:50Z T2248 reopened the saved shortlist in a fresh Chromium profile. All 51 fields matched, including unanswered ones. Declining replacement protected an edit. Each example can be tried without selecting a preference.
   - The check used generated answers. The choice of layout, Favorites and features remains open.
 - 2026-12-31T00:26Z preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark
+- 2026-12-31T07:05Z reworded: How should a Favorite work with open tabs in the Cosmos browser? You suggested that Favorites and tabs could work more closely together. Use this task’s Open Preview button to compare three options. Imagine you saved the Journal front page, followed a link to “A winter crossing” and switched tabs. Click Journal in each example. Then close the article and click Journal again. Closing the article never removes the Favorite. In the first two examples, the house button beside the address takes you to the front page while the article is open. (1: Keep Journal and the article’s tab separate. Click Journal to bring that tab forward. After you close the tab, Journal opens the front page.; 2: One persistent item shows the article title under Journal, with no separate tab. Click Journal to resume the article. After you close it, Journal stays and opens the front page next time.; 3: Ordinary bookmark opens the front page in a new tab every time. The article keeps its own tab, but repeated clicks add tabs.)

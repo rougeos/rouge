@@ -27,7 +27,7 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, OwnSource, Remembered } from "./sources.ts";
+import type { ComputerKeyboard, OwnSource, Remembered, SoundDevices } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -324,6 +324,15 @@ export const fakeAnswers: {
   changed: { kind: "refused", reason: "changed" },
   notKnown: { kind: "notKnown" },
   noService: { kind: "noService" },
+};
+
+/** What `sound.devices` holds, for the fake controller of a canvas entry: speakers and a microphone
+ *  in use, and a screen and a line input with nothing connected. */
+export const fakeSoundDevices: Required<SoundDevices> = {
+  outputs: [{ id: 1, name: "Speakers", kind: "speakers", number: undefined, isDefault: true }],
+  inputs: [{ id: 2, name: "Microphone", kind: "microphone", number: undefined, isDefault: true }],
+  disconnectedOutputs: [{ id: 3, name: "Screen", kind: "screen", number: undefined, isDefault: false }],
+  disconnectedInputs: [{ id: 4, name: "Line In", kind: "line-in", number: undefined, isDefault: false }],
 };
 
 /** An environment of the stand-in: what is left out is stopped, empty and ready. */

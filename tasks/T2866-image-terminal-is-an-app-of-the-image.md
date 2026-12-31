@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T05:32Z
+updated: 2026-12-31T07:06Z
 parent: T507
 ---
 
@@ -35,3 +35,6 @@ It is built like Notes (T2853) and Software: from the image's own pinned desktop
 - 2026-12-31T05:30Z Package, rights list and the launcher test written on a branch; the rights check refuses each added right. The app's source waits for its commit on main, so the image is not built yet.
 - 2026-12-31T05:32Z A trial commit on top moves the desktop's revision to Apps' branch; neither is pushed or built. The test opens Terminal with and without an environment and has not run on an image yet.
 - 2026-12-31T05:32Z Coordinator: the package and its test are read. Terminal gets a window, the graphics card and the sessions' socket to read, and nothing else; the build stops at any other right. The test opens it with no environment, then types into a real shell, makes the window smaller, closes it, finds the same shell again, and shows that another app does not get the socket. Nothing has run on an image yet: the first run starts when image 35 is built, and covers Notes (T2853) too.
+- 2026-12-31T05:50Z Coordinator: the first run on an image has started, together with the first environment (T2867) and Notes (T2853).
+- 2026-12-31T07:01Z The trial image with Terminal did not build: two words of the temporary tab strip (Close Tab, New Tab) have no translations, and the build refuses that. Nothing about Terminal was judged. A new source commit is asked for.
+- 2026-12-31T07:06Z The trial image is being built again, with the missing translations (52920740012).

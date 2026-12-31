@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T04:48Z
-blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
+updated: 2026-12-31T08:29Z
+blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
 parent: T508
 ---
 
@@ -357,3 +357,7 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T04:10Z I checked the image 35 candidate at c042363850. The Software package, catalog reader, Kit host, Files and compositor test hooks all pin c21330eeac. Still need the TEST artifact and installed checks.
 - 2026-12-31T04:23Z OS will check Text Editor on the x86_64 PC with its permission report on image 35. The full image run is 52900457815 at c042363850. The arm64 check and recovery after a lost reply remain separate.
 - 2026-12-31T04:48Z All 43 active jobs in main run 52898727777 at c21330eeac passed. I checked both unit jobs and both catalog reader jobs. The signed package trial on image 35 remains open.
+- 2026-12-31T07:06Z T2069 now covers one complete import and both interruptions on each processor using signed local catalogs. Separately check Flatport’s hardware report against its actual source, version and bundle as part of the first install on each target. The local catalog did not include a published Flatport report.
+- 2026-12-31T07:06Z blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+- 2026-12-31T08:29Z I checked image 35 on main at 72b3552de5. Files, Software, its catalog reader and the runtime all use c21330eeac. The image includes the names of built-in apps (T2851).
+  - OS reports that the branch passed in run 52922597388. The build from main is 52931426174. OS will check the PC after that build passes. The signed install on arm64 still needs its own check.
