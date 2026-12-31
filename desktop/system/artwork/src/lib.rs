@@ -1,8 +1,8 @@
 //! The picture of what is playing: a media player names one by an address, `mpris:artUrl`, and
 //! this program finds it, bounds it and has it decoded in confinement. The design, with what it
-//! defends against, is kit/docs/proposals/now-playing-artwork.md (T677); this is its first step,
-//! a picture inside the message (`data:`) and a file of a sandboxed app's own. No web address is
-//! followed, and no name is looked up.
+//! defends against, is kit/docs/proposals/now-playing-artwork.md (T677): a picture inside the
+//! message (`data:`), a file of a sandboxed app's own, and an `https:` address for a sandboxed app
+//! that has the network (web/).
 //!
 //! One run is one request, on the connection given as the standard input: a line with a player's
 //! unique name on the session bus (`:1.42`), a space, and what is wanted of it (song.rs). The answer
@@ -24,6 +24,7 @@ mod player;
 pub mod process;
 pub mod says;
 pub mod song;
+pub mod web;
 
 use std::ffi::c_int;
 use std::io::Write;
@@ -57,6 +58,8 @@ pub struct Outside {
     pub decoder: PathBuf,
     /// A process's control group, by its number.
     pub group_of: fn(i32) -> Option<String>,
+    /// What a web address takes.
+    pub web: web::Web,
 }
 
 enum Answer {
@@ -170,6 +173,11 @@ fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec
         Address::File(path) => {
             let app = process.sandboxed_app(outside.group_of)?;
             bytes::sealed(folder::open(&app, &path)?)?
+        }
+        Address::Web(url) => {
+            // Settled before any name is looked up, since a lookup alone can carry data out.
+            process.has_network(outside.group_of).then_some(())?;
+            web::fetch(&outside.web, &url)?
         }
     };
     let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);

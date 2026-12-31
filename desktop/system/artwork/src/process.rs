@@ -68,6 +68,11 @@ impl Process {
         })
     }
 
+    /// Whether this is certainly a sandboxed app whose running instance has the network.
+    pub fn has_network(&self, group_of: fn(i32) -> Option<String>) -> bool {
+        self.sandbox(group_of).and_then(|(_, instance)| small(folder::instance(&instance)?.info)).is_some_and(|info| has_network(&info))
+    }
+
     /// The process's number, if it is the account's and still there.
     pub fn number(&self) -> Option<i32> {
         self.known(Some)
@@ -164,6 +169,11 @@ pub fn is_app_id(id: &str) -> bool {
     id.len() <= 255 && id.contains('.') && id.split('.').all(is_part)
 }
 
+/// Whether an instance's facts say that it shares the network.
+fn has_network(info: &str) -> bool {
+    said(info, "[Context]", "shared").is_some_and(|shared| shared.split(';').any(|what| what == "network"))
+}
+
 /// `name` in the `[Application]` part of an instance's facts.
 fn name_in(info: &str) -> Option<&str> {
     said(info, "[Application]", "name")
@@ -245,6 +255,14 @@ mod tests {
         assert_eq!(name_in("[Instance]\nname=org.a.b\n"), None);
         assert_eq!(name_in("name=org.a.b\n[Application]\n[Context]\nname=org.c.d\n"), None);
         assert_eq!(name_in(""), None);
+    }
+
+    #[test]
+    fn the_network_only_as_the_facts_say() {
+        assert!(has_network("[Application]\nname=a.b\n\n[Context]\nshared=network;ipc;\n"));
+        for no in ["", "[Context]\nshared=ipc;\n", "[Context]\nshared=!network;\n", "[Context]\nshared=networkx;\n", "[Instance]\nshared=network;\n", "shared=network;\n"] {
+            assert!(!has_network(no), "{no:?}");
+        }
     }
 
     #[test]
