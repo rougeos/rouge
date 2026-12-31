@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:32Z
+updated: 2026-12-31T14:42Z
 parent: T2946
 ---
 
@@ -29,3 +29,11 @@ ShellSurface takes a display name. The lock gets the list from its own connectio
 - 2026-12-31T14:32Z Accepted. The compositor gives the setup program the same two messages that the locked screen's program has: the displays with the main one first, and a level after a key for it. Nothing else of the desktop is told there, and the menu bar stays the only one that changes a level. T2946's agent builds it on kit/t2964-setup-line; the names for Apps come first in this log.
 - 2026-12-31T14:32Z started
 - 2026-12-31T14:32Z Started, on kit/t2964-setup-line above T2946's 0661fbcbe6.
+- 2026-12-31T14:34Z Names, for Apps to start against (built now; on kit/t2964-setup-line):
+  - The setup program declares `kit.drawsPersonalSetup` (with `hasWindow: false`), which also writes `personal_setup = yes` into its piece file.
+  - From `@rouge-kit/shell-menubar/setupLine`:
+  - `watchDisplays(listener: (displays: readonly string[]) => void): { now: readonly string[] | undefined; stop: () => void }`, the displays by name, the main one first.
+  - `watchLevel(listener: (change: SystemChange) => void): () => void`, after a key for the volume, the brightness or the keyboard light.
+  - `SystemChange` is the type of `@rouge-kit/shell-menubar/overlay`, which `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill` takes.
+- 2026-12-31T14:42Z Compositor half built and checked on arm64 (hosted): the step personal_setup with the new line part and lock_levels, pixman and gles, 220 passes, no failure; 831 unit tests. Next: the Kit side's tests and interface lists, then checks shown red.
+  - T2946's whole desktop run 52981962843 at 1163dc45d0 ended green, both processors.

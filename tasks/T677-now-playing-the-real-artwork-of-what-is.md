@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T12:28Z
+updated: 2026-12-31T13:51Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -201,3 +201,12 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T11:39Z Two outside readers have read the second step. Neither found a way for a web page to reach the home network, or for a hostile server to get out of the confined program. Smaller repairs are being made; then it goes in together with the base's half.
 - 2026-12-31T12:11Z Both outside readings' points are dealt with on the branch and checked on both processors; taking each rule away again now.
 - 2026-12-31T12:28Z Web pictures: on kit/t677-web-artwork at dce43ade3f, both outside readings' points handled and the checks green on both processors (at d325dde679). Two runs that take rules away are still going; the note for whoever goes on is build/handoff-kit/T677-web.md.
+- 2026-12-31T12:34Z Taken over from the stopped agent at a session rotation: reading the last two runs that take rules away, then the whole runs on kit/t677-web-artwork at dce43ade3f.
+- 2026-12-31T12:37Z Web pictures: the last two runs that take rules away are read, on both processors: each of the eleven rules taken away shows a failing test or check by name, and the full checks at dce43ade3f pass (43 and 188 unit tests, 251 checks).
+  - A whole kit run of the branch with x86_64 is going (run 52965659744). No desktop run: these commits change nothing it checks.
+- 2026-12-31T13:49Z The whole kit run of kit/t677-web-artwork at dce43ade3f passed on both processors (run 52965659744): every job green, no FAIL line. The picture program's checks ran in it on both.
+  - Still not shown: the image's kernel, certificates and resolver, a real server, a real player. Before it can land: the OS side's lines, sent through the kit coordinator.
+- 2026-12-31T13:50Z The web part is accepted and joined into build 87. After the two outside readings came two commits of repairs; the coordinator has read those whole: each one makes a limit tighter, and where a protection cannot be put on, no picture is shown.
+  - The whole kit run at dce43ade3f is green on both processors (251 checks of the picture program on each).
+  - Still to be proven on an image: a real picture from a real server, the confinement on the image's kernel, and that nothing is written to the journal. The base's lines are with the OS coordinator.
+- 2026-12-31T13:51Z Kit has accepted the second step (a cover picture from a web address) for desktop 87. With it, for image 38, the base adds: curl as a named part of the desktop, the service's description, and a test on the image with one real picture from the web. That starts when desktop 87 is named.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2943-choose-folder
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:28Z
+updated: 2026-12-31T14:39Z
 parent: T2726
 ---
 
@@ -21,10 +21,10 @@ It can be built and used with a fake now. On a computer it works once the dialog
 
 ## Done when
 
-- [ ] One call in the system's library opens the folder dialog over the asking window and gives the folder's real path, a cancel, or that no dialog can be shown
-- [ ] Only a program outside a sandbox gets a real path; one inside is told so, and never gets a path that a service cannot use
-- [ ] A window that closes, a second request and a dialog service that ends are handled, each with a check that was red before
-- [ ] A fake for the canvas, a page in the docs, and Apps is told
+- [x] One call in the system's library opens the folder dialog over the asking window and gives the folder's real path, a cancel, or that no dialog can be shown
+- [x] Only a program outside a sandbox gets a real path; one inside is told so, and never gets a path that a service cannot use
+- [x] A window that closes, a second request and a dialog service that ends are handled, each with a check that was red before
+- [x] A fake for the canvas, a page in the docs, and Apps is told
 - [ ] Tried once from Settings on an image that has the dialogs
 
 ## Log
@@ -35,3 +35,12 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T11:59Z Sent the coordinator the call's names (chooseFolder, folderChooser, fakes). Now reading the portal front end 1.22.1 and the framework's bus code.
 - 2026-12-31T12:13Z Call, chooser source and fakes written and pushed to kit/t2943-choose-folder (8a52a51f23). Front end 1.22.1 read: the file chooser is exported only where a service is set up, so asking its version says whether there is one. Trial build running on a hosted runner.
 - 2026-12-31T12:28Z Handoff: code and tests pushed to kit/t2943-choose-folder (8a52a51f23), not yet compiled or run green; hosted trial gh-52962060975 is running. Note in build/handoff-kit/T2943.md.
+- 2026-12-31T12:34Z Took over from the stopped agent: reading the first compile (hosted job gh-52962060975), then repairs, the whole kit run and the red checks.
+- 2026-12-31T13:06Z First compile read: one borrow error in chooser.rs (the module never built, and a test without it left pretend portals running, so the job hit its 45 minutes). Repaired, with two faults of the test itself; core tests pass. Second targeted job running.
+- 2026-12-31T13:16Z Module builds and clippy passes on the branch; system tests had one wrong expectation of the test itself, fixed. Whole kit run 52971468659 (with x86_64) started at a608ecedb2; in parallel a hosted job takes out one mechanism at a time (gh-52971464656).
+- 2026-12-31T14:10Z Every mechanism of the call was taken out once and a system test went red each time (gh-52971464656). Faults found by the first run and repaired: the interface lists, the two tests of the window and of a bus with no portal. Both new parts pass on a hosted runner. Second whole run started at 9c52800729 with x86_64 at once.
+- 2026-12-31T14:39Z checked: One call in the system's library opens the folder dialog over the asking window and gives the folder's real path, a cancel, or that no dialog can be shown
+- 2026-12-31T14:39Z checked: Only a program outside a sandbox gets a real path; one inside is told so, and never gets a path that a service cannot use
+- 2026-12-31T14:39Z checked: A window that closes, a second request and a dialog service that ends are handled, each with a check that was red before
+- 2026-12-31T14:39Z checked: A fake for the canvas, a page in the docs, and Apps is told
+- 2026-12-31T14:39Z Removed a second way of picking the window that no check could tell from the first (used last is noted whenever a window gets the keyboard); the other-app check now makes sure the keyboard is in the other app. Whole run restarted at the new head a30bd43ae0: 52983382127.

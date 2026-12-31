@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:17Z
+updated: 2026-12-31T13:20Z
 ---
 
 ## Goal
@@ -77,3 +77,4 @@ Lean: 1
   - Nothing gets louder by itself. After the update the same loudness shows at another position: 50% on the laptop's speakers becomes 51%, on the USB speakers 36%.
   - Left: the USB speakers plugged into a computer with this build. 25% must be 22.5 dB below full.
 - 2026-12-31T12:17Z assigned: kit-coordinator
+- 2026-12-31T13:20Z One check still expected the old figure: the swipe over the volume's row in the sound menu. The sound itself is as decided. Found by T2940's agent, repaired in build 86 (32e603a7f1). The early kit run of 86 was made before the curve was in, so the curve's checks are proven only by 86's next whole run.
