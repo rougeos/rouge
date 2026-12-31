@@ -15,7 +15,7 @@ import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteName
 import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
-import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import { entryBytes, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -1417,6 +1417,58 @@ export class FolderCache extends FolderListings {
       const directory = await this.pinFolder("trash", volume);
       if (!this.closed) return { directory, volume, fs };
       await directory.close();
+    } catch (error) {
+      return missingFolder(error as NodeJS.ErrnoException);
+    }
+  }
+
+  // Borrow the verified Trash. Only payloads supply rows. A missing layout
+  // gives no listing, and a change during the read invalidates the whole one.
+  async listTrash(trash: HomeTrash, signal?: AbortSignal): Promise<readonly TrashEntry[] | undefined> {
+    const check = () => {
+      signal?.throwIfAborted();
+      if (this.closed) throw staleEntry();
+    };
+    check();
+    const path = join(trash.volume, "trash");
+    const top = await trash.directory.stat({ bigint: true });
+    const root = process.platform === "linux" ? `/proc/self/fd/${trash.directory.fd}` : path;
+    const files = join(root, "files");
+    const info = join(root, "info");
+    try {
+      if (!sameFile(top, await lstat(path, { bigint: true }))) return;
+      const records = await lstat(info, { bigint: true });
+      if (!records.isDirectory() || records.dev !== top.dev) return;
+      const folder = await open(files, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
+      try {
+        const before = await folder.stat({ bigint: true });
+        if (before.dev !== top.dev) return;
+        check();
+        const directory = process.platform === "linux" ? `/proc/self/fd/${folder.fd}` : files;
+        const entries = await readdir(directory, { withFileTypes: true, encoding: "buffer" });
+        const rows: TrashEntry[] = [];
+        for (let i = 0; i < entries.length; i += DETAIL_BATCH) {
+          check();
+          const batch = entries.slice(i, i + DETAIL_BATCH);
+          const answers = await Promise.allSettled(batch.map(entry => trash.fs.readTrashRecord(trash.directory, entry.name)));
+          check();
+          const proof = await trash.fs.identifyEntries(folder, batch.map(entry => entry.name));
+          for (const [index, answer] of answers.entries()) {
+            if (answer.status === "rejected") throw answer.reason;
+            if (answer.value.kind === "noTrash") return;
+            const identity = proof.entries[index];
+            if (identity.kind === "missing") throw staleEntry();
+            rows.push(trashEntry(batch[index], identity, answer.value));
+          }
+        }
+        for (const [name, original] of [[files, before], [info, records], [path, top]] as const) {
+          if (!sameFile(original, await lstat(name, { bigint: true }))) throw staleEntry();
+        }
+        check();
+        return rows;
+      } finally {
+        await folder.close();
+      }
     } catch (error) {
       return missingFolder(error as NodeJS.ErrnoException);
     }
