@@ -181,9 +181,10 @@ def run(d, manager, writer, notes):
     check("not-answering.press-does-nothing", d.open_menus() == [], {"open": d.open_menus()})
 
     button = d.button()
-    # What stands at the bar's end, by the middle of the screen: the status and the clock.
+    # What stands at the bar's end, by the middle of the screen: the status and the clock. Neighbours'
+    # targets lie over each other by 2 points, as everywhere at this end of the bar.
     ends = [bounds[0] for bounds in d.bar_places().values() if bounds[0] > 640 and bounds[2] < 640]
-    check("not-answering.button", stuck and button is not None and d.icons() == 1 and bool(ends) and button["bounds"][0] + button["bounds"][2] <= min(ends),
+    check("not-answering.button", stuck and button is not None and d.icons() == 1 and bool(ends) and button["bounds"][0] + button["bounds"][2] <= min(ends) + 2.1,
           {"button": button and button["bounds"], "end": ends, "icons": button and d.icons()})
     during = d.bar_places()
     pictures(d, "front")
