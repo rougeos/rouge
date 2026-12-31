@@ -24,7 +24,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { Button, IconButton, Menu, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
+      export { Button, Dialog, IconButton, Menu, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
     resolveDir: join(import.meta.dirname, "../src"),
   },
   outfile: bundle,
@@ -41,7 +41,7 @@ await build({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
 const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
-  Button, IconButton, Menu, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
+  Button, Dialog, IconButton, Menu, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
@@ -52,9 +52,16 @@ async function mount(t, environments, saved, sample) {
   const actions = [];
   const closed = [];
   const output = [];
+  const listeners = new Map();
+  const answers = [];
+  const tell = (id, news) => act(() => { listeners.get(id)({ reset: 1, ...news }); });
   let serial = 0;
   globalThis.__kitHost = {
-    terminalOpen: () => ++serial,
+    terminalOpen(_source, onNews) {
+      listeners.set(++serial, onNews);
+      return serial;
+    },
+    terminalPasteAnswered: (id, ticket, isPasted) => answers.push([id, ticket, isPasted]),
     terminalShown(id, visible) {
       if (visible) shown.add(id);
       else shown.delete(id);
@@ -113,7 +120,7 @@ async function mount(t, environments, saved, sample) {
   const props = type => root.root.findByType(type).props;
   const control = (type, id) => root.root.findAllByType(type).find(item => item.props.testID === id)?.props;
   return {
-    sessions, service, detached, shown, actions, output, closed, stop, start, props, control,
+    sessions, service, detached, shown, actions, output, closed, stop, start, props, control, tell, answers,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
@@ -183,6 +190,65 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   assert.deepEqual(ui.detached.slice(5), ["new3", "one"]);
   assert.equal(ui.props(Tabs).selected, "new1");
   assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2"]);
+});
+
+test("a paste waits for explicit confirmation, with Cancel as the default even for a final Return", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.tell(1, { is: "confirmPaste", ticket: 1, lines: 1 });
+  assert.deepEqual(ui.answers, []);
+  assert.equal(String(ui.props(Dialog).description), "Pasting 1 line with a final line break may run the command right away.");
+  assert.equal(ui.control(Button, "terminal-paste-cancel").isDefault, true);
+  assert.equal(ui.control(Button, "terminal-paste-confirm").isDefault, false);
+  await ui.press("terminal-paste-cancel");
+  assert.equal(ui.has("terminal-paste"), false);
+  assert.deepEqual(ui.answers, [[1, 1, false]]);
+
+  await ui.tell(1, { is: "confirmPaste", ticket: 2, lines: 4 });
+  assert.equal(String(ui.props(Dialog).description), "Pasting 4 lines may run commands right away.");
+  const confirm = ui.control(Button, "terminal-paste-confirm").onPress;
+  await act(() => { confirm(); confirm(); });
+  assert.equal(ui.has("terminal-paste"), false);
+  assert.deepEqual(ui.answers, [[1, 1, false], [1, 2, true]]);
+});
+
+test("a dropped paste or hidden tab cannot answer a later question", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.tell(1, { is: "confirmPaste", ticket: 1, lines: 2 });
+  const stale = ui.props(Dialog).onConfirm;
+  await ui.tell(1, { is: "pasteDropped", ticket: 1 });
+  assert.equal(ui.has("terminal-paste"), false);
+  await ui.tell(1, { is: "confirmPaste", ticket: 2, lines: 3 });
+  await act(stale);
+  assert.equal(ui.has("terminal-paste"), true);
+  const hidden = ui.props(Dialog).onConfirm;
+  await ui.add();
+  assert.equal(ui.has("terminal-paste"), false);
+  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 1 });
+  await act(hidden);
+  assert.equal(ui.has("terminal-paste"), true);
+  await ui.press("terminal-paste-confirm");
+  assert.deepEqual(ui.answers, [[2, 1, true]]);
+
+  await ui.tell(2, { is: "confirmPaste", ticket: 2, lines: 2 });
+  const closed = ui.props(Dialog).onConfirm;
+  await ui.stop();
+  await act(closed);
+  assert.deepEqual(ui.answers, [[2, 1, true]]);
+});
+
+test("a lost connection cancels its paste, and a new connection can ask again in the same pane", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 3 });
+  const stale = ui.props(Dialog).onConfirm;
+  await act(async () => { ui.sessions[1].finish({ kind: "disconnected" }); });
+  assert.equal(ui.has("terminal-paste"), false);
+  assert.deepEqual(ui.answers, [[2, 1, false]]);
+  await ui.press("terminal-screen-new1-refresh");
+  await ui.tell(3, { is: "confirmPaste", ticket: 1, lines: 1 });
+  await act(stale);
+  await ui.press("terminal-paste-confirm");
+  assert.deepEqual(ui.answers, [[2, 1, false], [3, 1, true]]);
 });
 
 test("a stopped environment needs one explicit press, including a delayed double press", async t => {
