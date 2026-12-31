@@ -96,7 +96,37 @@ def devmode(on):
     end = time.time() + 30
     while row().get("dev_mode") is not on and time.time() < end:
         time.sleep(0.5)
-    return {"dev_mode": row().get("dev_mode"), "said": said}
+    return {"dev_mode": row().get("dev_mode"), "said": said, **({"first": first()} if on else {})}
+
+
+def first():
+    """The first environment as the switch itself makes it (T2867): read from the
+    files, since a call of List would make it too."""
+    at = os.path.expanduser("~/config/environments")
+    end = time.time() + 20
+    while not os.path.exists(f"{at}/first-made") and time.time() < end:
+        time.sleep(0.5)
+    made = []
+    for name in os.listdir(at) if os.path.isdir(at) else []:
+        try:
+            with open(f"{at}/{name}/environment.json") as f:
+                made.append(json.load(f))
+        except OSError:
+            pass  # the mark, or no environment
+    return {"mark": os.path.exists(f"{at}/first-made"), "made": made,
+            "folder": os.path.isdir(os.path.expanduser("~/user/Projects"))}
+
+
+def undone(ids):
+    """Removes the environments `ids` and what the first one and the test left."""
+    said = [run(ENV, "remove", i) for i in ids]
+    shutil.rmtree(os.path.expanduser("~/user/g7term"), True)
+    for path, away in (("~/user/Projects", os.rmdir), ("~/config/environments/first-made", os.remove)):
+        try:
+            away(os.path.expanduser(path))
+        except OSError as e:
+            said.append(str(e))
+    return said
 
 
 def environment():
@@ -150,5 +180,5 @@ if __name__ == "__main__":
             "env": environment,
             "list": lambda: ask(sessions, "com.rougeos.Environments.List"),
             "beside": beside,
-            "remove": lambda: run(ENV, "remove", sys.argv[2]) + (shutil.rmtree(os.path.expanduser("~/user/g7term"), True),),
+            "remove": lambda: undone(sys.argv[2:]),
         }[what]()))
