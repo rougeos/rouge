@@ -2053,7 +2053,10 @@ def t_play():
         checks13["UPower refuses the person at the screen, by name and by number"] = (
             "Access denied" in f13.get("upower", "") and "Access denied" in f13.get("upower-by-number", ""))
         checks13["UPower refuses another account"] = "Access denied" in f13.get("upower-other", "")
-        checks13["reading through UPower still answers"] = re.fullmatch(r"i \d+", f13.get("read", "")) is not None
+        # With no such light, as in this machine, UPower has no object for one
+        # since 1.91.6, and says so itself: the bus let the question through.
+        checks13["reading through UPower still answers"] = re.fullmatch(
+            r"i \d+|Call failed: Object does not exist at path .*", f13.get("read", "")) is not None
         checks13["the login service sets a light for the person in front"] = (
             f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
         checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
