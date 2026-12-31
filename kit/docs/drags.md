@@ -272,6 +272,29 @@ press's travel on, with a picture of the element under the pointer.
 - A list of an app's own, built on the template list, gets the same when its rows carry `offer`
   and `aria-selected`.
 
+### A large folder
+
+`offer` is read for every row, so keep it the same function (`useCallback`, or one outside the
+component). One written inline is a new function at every render and is read for every row again.
+
+Measured with 10,000 files (`tests/bench/large_offer.py`, a hosted Linux arm64 runner, medians of
+five rounds, none against offered by a kept function):
+
+| | table | grid |
+| --- | --- | --- |
+| first draw | 111 → 125 ms | 95 → 112 ms |
+| selection moved by an arrow key | 12.9 → 13.0 ms | 11.3 → 10.9 ms |
+| Select All | 56.5 → 60.1 ms | 41.1 → 47.8 ms |
+| start of a drag of all of them | 12.5 ms | 12.5 ms |
+
+Written inline, an arrow key takes 17 ms in either. The first draw's extra is the 10,000 offers
+being made and sent.
+
+The drag carries every file or none. A Rouge window reads at most 1 MiB of file addresses from a
+drag (about 100 bytes a file in a long folder's name, so some 8,000 files; about 30,000 under a
+short one). Over that it takes none of them: it does not light up for the drag, and nothing is
+dropped. Raising the limit is a change on the renderer's fork.
+
 ### The picture, and the end
 
 - The picture under the pointer is the row or item that was pressed. It shows no count of the
@@ -299,19 +322,13 @@ press's travel on, with a picture of the element under the pointer.
   before the drag starts (`DragItem::image` replaces the picture, and `on_image` only shows it).
 - Moving instead of copying, a drop on the window the drag came from, a given file read inside a
   sandbox.
-- The identity of a file in the offer (below).
 
 ### A receiver that must know it is the same file
 
-The drop gives paths. Between the drawing and the drop, a path may come to name something else. A
-receiver that compares device and inode (the dock's Trash, T2884) needs from the offer, for each
-file and in the same order: the path's bytes, the device and the inode, read by the source without
-following a link. Neither side can carry that today: an offer holds text paths (a name that is not
-UTF-8 cannot be offered), the drag has no form of its own for more, and the renderer hands a
-receiver only files and texts. Carrying it takes a type of the drag's own, which the renderer can
-send (`DragItem::data`) and cannot yet hand to an element that takes it: a change on the fork.
-Without one, the receiver can hand the paths to the app that offered them (Files), which knows what
-it drew and compares there.
+The drop gives paths, and between the drawing and the drop a path may come to name something else.
+The drag carries no identity of a file for that: it is agreed with Apps that Files acts only on
+files which it itself offered in that drag. The dock hands Files the paths, and Files, which knows
+what it drew, compares them there.
 
 ## What it does not cover
 

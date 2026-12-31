@@ -5,6 +5,8 @@ rows and `IconGrid` items, with the whole selection; `takes` with `onDrop` and `
 built is described in [drags.md](../drags.md), "Out of the window", which is the word where the two
 differ. Not built: the start and end of a drag, `picture`, `canMove`, a count on the picture, a drop
 on the same window, reading a given file in a sandbox, the file's identity.
+The dock's Trash needs no identity in the drag: it is agreed with Apps that Files acts only on files
+which it itself offered in that drag.
 
 ## What there is
 
