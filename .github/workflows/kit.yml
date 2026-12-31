@@ -828,9 +828,10 @@ jobs:
       # On the runner itself: mounting takes root, which the suites' container does not have. It uses
       # the unit-rust suite's test program, in that container's image.
       if: ${{ !cancelled() && matrix.suite == 'unit-rust' }}
-      timeout-minutes: 4
+      timeout-minutes: 30
       run: |
         t=$(date +%s); code=0
+        kit/tests/ci/box.sh run "cargo test --release --locked -p kit-core --lib --no-run"
         kit/tests/ci/fs-volumes.sh >"$KIT_CI_LOGS/fs-volumes.log" 2>&1 || code=$?
         cat "$KIT_CI_LOGS/fs-volumes.log"
         printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
