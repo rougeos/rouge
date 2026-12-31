@@ -94,6 +94,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D484](D484-a-small-floating-piece-of-an-app.md) | Any installed app may keep a small piece over the other windows, within tight limits | decided | 2026-12-30 |
 | [D485](D485-an-app-with-no-window-is-not-shown-as-running.md) | An app that stays running without a window quits, and looks closed, like any other app | decided | 2026-12-29 |
 | [D486](D486-room-for-a-small-write.md) | App databases keep room for a small write on a full disk | decided | 2026-12-30 |
+| [D600](D600-feature-names-across-languages.md) | Which feature names stay in English across languages | decided | 2026-12-30 |
 
 ### Base and build
 

@@ -5,9 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T04:57Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T00:22Z
 ---
 
 ## Goal
@@ -46,10 +44,14 @@ Which localization rule and focused-agent-mode name do you want?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T00:17Z option 1: Follow Apple's split (keep Cosmos, Rewind, Keystone, Tether + agent mode in English; translate Launcher, Agents, Keyring, Peek, Workbench)
+
 ## Done when
 
-- [ ] Owner picks or refines the shortlist of branded feature names
-- [ ] Approved feature names and icon briefs documented in specs/39-website.md and shared with kit-coordinator and apps-coordinator
+- [x] Owner picks or refines the shortlist of branded feature names
+- [x] Approved feature names and icon briefs documented in specs/39-website.md and shared with kit-coordinator and apps-coordinator
 
 ## Log
 
@@ -59,3 +61,12 @@ Lean: 1
 - 2026-12-27T04:57Z Recorded owner picks from 2026-12-27: Rewind (snapshots/backup), Launcher (plain), Peek (instant file preview), Keystone (verified boot/encryption/sandboxing), Workbench (dev containers), Agents (plain), Keyring (passwords/autofill), Tether (cross-device/Apple bridge), alongside Cosmos (browser).
   - Noted that SkyDive is an OpenAI name used only as a reference placeholder in D89 and must not be used as our public brand name; sending a short replacement shortlist and Apple's localization rule in follow-up.
 - 2026-12-27T04:57Z asked: Recorded your 8 picks (Rewind, Launcher, Peek, Keystone, Workbench, Agents, Keyring, Tether) alongside Cosmos, and removed SkyDive as a Rouge brand name. Two quick follow-ups to close out T1675: (1) For (b) — what does Apple do across languages? Apple splits names into two buckets: - Coined or signature brand names stay in English everywhere: AirDrop, Time Machine, Spotlight, Continuity, Handoff, AirPlay, FaceTime, iCloud. - Plain everyday words and system app names are translated into each locale: Keychain (Trousseau d'acces / Schlusselbund), Quick Look (Coup d'oeil / Ubersicht), Preview (Apercu), Files (Fichiers), Passwords (Mots de passe). Applying Apple's exact split to our list: - Stay in English everywhere (signature brands): Cosmos, Rewind, Keystone, Tether, and the new name for focused agent mode. - Translate naturally per locale (plain system apps and common nouns): Launcher, Agents, Files, Preview, Keyring (like Keychain), Peek (like Quick Look), and Workbench (or keep Workbench/Peek in English if you want them as signature brands). (2) Replacement name for focused agent mode (D89 — where the whole desktop drops down like Time Machine and an agent takes a clean full-screen space with a window and live overlays): - Stage — your desktop steps back and the agent brings a window onto a clean, dedicated stage (icon: raised framed plane) - Deck — tactile, 4 letters, pairs naturally with Workbench, Peek, and Tether (icon: angled sliding plane) - Backstage — captures the desktop sliding away to reveal the agent's workspace behind it (icon: layered plane) - Vantage — calm, elevated view watching the agent work with live overlays (icon: minimal split horizon) Which localization rule and focused-agent-mode name do you want? (1: Follow Apple's split (keep Cosmos, Rewind, Keystone, Tether + agent mode in English; translate Launcher, Agents, Keyring, Peek, Workbench); 2: Keep all branded feature names in English everywhere (Cosmos, Rewind, Peek, Keystone, Workbench, Keyring, Tether + agent mode; translate only plain apps like Launcher and Agents); 3: Translate every common-word name (keep only Cosmos and the OS name untranslated); 4: I will specify the split and pick or write the agent-mode name)
+- 2026-12-31T00:17Z answered: option 1 (Follow Apple's split (keep Cosmos, Rewind, Keystone, Tether + agent mode in English; translate Launcher, Agents, Keyring, Peek, Workbench))
+- 2026-12-31T00:18Z The owner chose option 1 for localization. Keep Cosmos, Rewind, Keystone and Tether in English. Translate Launcher, Agents, Keyring, Peek and Workbench.
+  - The eventual name of the focused agent mode will also stay in English. This answer did not select a name. T2374 still covers review of the artwork.
+- 2026-12-31T00:18Z checked: Owner picks or refines the shortlist of branded feature names
+- 2026-12-31T00:20Z The focused mode gets its own naming question in T2828 so a decision to wait for a prototype leaves the localization rule in force. The six icon briefs follow the current T2374 study.
+- 2026-12-31T00:22Z Recorded D600 and the six proposed icon briefs in the website spec. Shared the names, translation rules and drawings to review with the Kit and Apps coordinators.
+  - T2374 remains open for artwork approval. No assets, app labels or previews changed.
+- 2026-12-31T00:22Z checked: Approved feature names and icon briefs documented in specs/39-website.md and shared with kit-coordinator and apps-coordinator
+- 2026-12-31T00:22Z Checked all nine names in the table, the six SVG study filenames, links and both index entries. The decision checker validated 443 records. Board validation and the whitespace check passed.
