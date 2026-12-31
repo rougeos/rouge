@@ -383,6 +383,7 @@ pub struct Comp {
     /// client either.
     pub kept_presses: Vec<u32>,
     /// Buttons whose last press was made in a popup (`menu_presses_end`).
+    pub lost_click: bool,
     pub menu_presses: Vec<u32>,
     /// A press on an inactive window's own surface, sent to its app before
     /// the window is activated (`button_input`; T275, C1; D213): the window
@@ -775,6 +776,7 @@ impl Comp {
             client_grab: None,
             held_press: None,
             kept_presses: Vec::new(),
+            lost_click: false,
             menu_presses: Vec::new(),
             activating: None,
             desktop_changes: Default::default(),
@@ -2782,6 +2784,19 @@ impl Comp {
         self.release_comes();
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
         crate::t2954(format_args!("button {}", if is_down { "down" } else { "up" }));
+        // TEMPORARY: the click broken on purpose while an item waits for its app.
+        if let Some(broken) = std::env::var_os("T2954_BREAK")
+            && self.app_menu.is_some()
+        {
+            if broken == "refused-and-lost" && is_down {
+                self.app_menu_over(false);
+            }
+            self.lost_click = true;
+        }
+        if self.lost_click {
+            self.lost_click = is_down;
+            return;
+        }
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
