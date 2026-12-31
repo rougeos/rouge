@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T16:06Z
+updated: 2026-12-31T16:25Z
 blocked: Waiting for desktop 87 and a clean installation with image choices and colors (T2937, T2951), the folder chooser enabled (T659, T1701, T2943) and the two installed editors (T2358). Verify which commands and folder access remain after unlink and reopen.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -266,3 +266,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - The solid picker colors match the approved accent swatches at a1207edb0b. The shared Terminal icons use gradients. Substituting either end of a gradient would change the approved swatches.
 - 2026-12-31T16:03Z Pushed in build 87 (e61c9b154a); its whole kit run 52995873507 is going on both processors.
 - 2026-12-31T16:06Z Kit published the Settings change in desktop 87 at e61c9b154a. I compared it with e98c1e27b6 and the Settings sources match. Framework run 52995873507 is checking the joined tree. The desktop run 52990251019 predates the change. Still waiting on the installed checks.
+- 2026-12-31T16:25Z The desktop link question and link API in T2357 are already on main. Asked OS to separate the editor checks in T2358 from the remaining icon and menu work if possible.
+  - Settings still needs the installed folder dialog, two editors and the service on the same image.

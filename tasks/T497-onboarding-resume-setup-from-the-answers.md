@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:11Z
+updated: 2026-12-31T16:26Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -597,3 +597,28 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T16:09Z Arm64 job 52996308813 at be3d89dff3 passed 61 of 61. I checked each of the 144 results under load. All showed the stale page followed by a refused finish with zero edits before the missing reading arrived. The median test took 554 ms and the longest 1,116 ms. The x86_64 result is pending.
 - 2026-12-31T16:11Z The x86_64 run 52996323768 at be3d89dff3 also passed 61 of 61 and 144 of 144 at 24 in parallel. I checked all 288 individual results from both jobs. No write occurred after pressing Finish on the stale page. On x86_64 the median was 811 ms and the maximum 1,664 ms.
   - The two bundles match the local build. Both passed types and the seven draft catalog checks. Sent the revision to Kit for the next join. The computer program still ends at Privacy.
+- 2026-12-31T16:11Z Kit joined be3d89dff3 locally at 3c81441b37. I compared the Onboarding trees and they match. Framework run 52995873507 started before this test change. Next is the first account and recovery flow after Privacy.
+- 2026-12-31T16:13Z Resumed from desktop 87 and the tested change be3d89dff3. One implementation assignment covers the first account, recovery and sign-in after Privacy.
+  - The image keeps its stand-in while these screens are checked with the setup service doubles.
+- 2026-12-31T16:14Z The setup controller currently hides the screen as soon as account creation starts. I’m keeping the same first-account operation visible through creation, key confirmation and sign-in, with a separate check of the saved computer name.
+- 2026-12-31T16:16Z Connected Privacy to the account form and recovery page. Back asks before discarding the key. A new password form opens after an undo. The account service handles confirmation and the single sign-in attempt. I’m checking these paths with generated surface events.
+- 2026-12-31T16:17Z Added 31 drafts in each of the seven languages for the first account and recovery. Each release catalog check passed with 118 messages and no missing, broken or stale entries.
+  - I compared the 87 earlier entries in each file with be3d89dff3. Their text and review states are unchanged.
+- 2026-12-31T16:19Z All 68 local tests passed, including seven new generated surface checks. Types, lint, six component checks and the 451 KiB bundle passed.
+  - The new cases cover late name readings, an invalidated save, refusal, leaving before and after the key, restart, lost replies, a state retry and slow sign-in. They use Kit’s simulated account service.
+  - Two canvas entries use sample data. First sign-in on the installed image and the physical display remain untested. The stand-in is unchanged.
+- 2026-12-31T16:20Z I repeated all 68 tests locally. Review found that setup can show Signing In when a status check only established that an account exists.
+  - Check this case separately. A held key should also leave the reminder to keep the recovery key on screen. The Mac lacks a matching render module, so the two new panels will be checked on Linux.
+- 2026-12-31T16:20Z Only an active sign-in now shows Signing In. Setup shows Checking Account during confirmation and leaves the background when the operation ends. A held key no longer dismisses the reminder to keep the recovery key.
+  - All 13 account and language checks passed. Switching the live catalog left the same secure input mounted and preserved the confirmed keyboard, language and Privacy answers. Types and lint passed.
+- 2026-12-31T16:21Z Pushed fe705aaead to kit/t497-program. The page now names sign-in only while the service is signing in. Try Again requires a fresh press.
+  - All 71 local tests, six structure checks, types, lint, 119 messages per language and the 451 KiB build passed. Switching languages redraws the form in place and preserves its choices.
+  - At 16:21 UTC arm64 trial 52998587994 reused the module from 52995873507. The x86_64 trial 52998600990 needs to build it. Both check the sample panels in eight languages at both scales. Review any delay by 16:40 UTC.
+- 2026-12-31T16:22Z Kit can still take the account screens in desktop 87 after both trials. The branch starts from published desktop 87 and differs from the newer local join 3c81441b37 only in Onboarding.
+  - OS confirmed that the stand-in will stay until the program has proved sign-in on an image.
+- 2026-12-31T16:24Z Arm64 52998587994 passed all 71 checks. I checked both panels across all eight languages and both scales, 64 light and dark pictures in all. The bundle matches the local build.
+  - In the German dark example the full sample key fits on two lines. All 16 recovery trees contain all eight groups in a 408 by 42 point area. The English and French account forms also fit.
+  - OS accepted the package and walking instructions for T2944. The test needs image 38 with the matching framework. It will try offline setup and wired networking on disposable installations.
+- 2026-12-31T16:26Z The x86_64 trial 52998600990 passed 71 of 71 and 64 snapshots. I compared all 32 pairs of trees with arm64. The roles and bounds of the controls match at both scales. Both bundles match the local build with the T2944 arguments.
+  - The arm64 job took 58 seconds for preparation and 29 to run. Building the x86_64 module took the command to 170 seconds after 67 seconds of preparation.
+  - Sent fe705aaead to Kit for desktop 87 and the test details to OS. These trials used generated inputs and a simulated service. Installed sign-in still needs image 38.

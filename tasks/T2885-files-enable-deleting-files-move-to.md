@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T15:04Z
+updated: 2026-12-31T16:22Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -168,3 +168,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T14:59Z I checked the failed shell menu test in both logs from 52980320086. Files opened each requested window in the correct folder. The test expected File alone and failed when Edit appeared for Undo.
   - Kit updated the exact list to File and Edit on both desktop branches. Check the result of 52986248955. Include the app-menus test when a menu title changes.
 - 2026-12-31T15:04Z A check of the bar's menus still expected Files to have the File menu alone; Move to Trash brought Edit, for Undo. The check is corrected in builds 86 and 87 and passes on arm64 (hosted run 52986564795). Files itself was right.
+- 2026-12-31T16:22Z OS confirmed that image 36 will have the Trash folder but no Files menu commands. Use its own controller for the storage checks. The first trial of the installed commands needs image 37 and desktop 86.

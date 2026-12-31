@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T16:01Z
+updated: 2026-12-31T16:22Z
 blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -680,3 +680,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-31T15:34Z Desktop 86 run 52989870705 reported an arm64 failure in the test of several apps asking for dialogs at once. The first request was still pending, but the dialog the test picked belonged to another app. Sent the failing check to Kit. The image trial remains pending.
 - 2026-12-31T15:35Z Kit confirmed the failure was a timing error in the portal test. An earlier dialog could arrive after the test had moved on to the next app. I read 5782d9764a in desktop 87. The test now waits for the earlier dialog before asking for the next one. Kit is repeating the desktop 86 job. No Files change is needed for this failure.
 - 2026-12-31T16:01Z The repeated desktop 86 run 52989870705 at 9716be8b25 passed all eight parts on arm64 and all eight on x86_64. Kit’s separate framework run 52989867073 is still building for x86_64. The OS trial T2950 still needs image 36.
+- 2026-12-31T16:22Z OS confirmed that image 36 still pins desktop 85 at 08d9aadffa. The second full run of its base update is in progress. OS will send the two TEST artifacts for T2950 once image 36 has built.
