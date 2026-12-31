@@ -408,8 +408,8 @@ def keys(hc, say, renderer, target, work):
             d.ask("test_motion", **d.at(a))
             stays_free = not a.is_held()
             moved = a.mark()
-            d.move(20)
-            free = bool(a.since(moved, "motion"))
+            # (Until the desktop it is on is back in its place.)
+            free = bool(hc.wait_for(lambda: d.move(20) and d.move(-20) and a.since(moved, "motion"), 3))
             say(gone and stays_free and free, f"{name} gives the pointer back, and it takes a new press: gone {gone}, free after {stays_free}, moves {free}")
             a("free")
 
@@ -465,7 +465,10 @@ def other_ends(hc, say, renderer, target, work):
             do(a)
             gone = a.wait("unlocked", mark) is not None
             say(gone and not a.is_held(), f"{name} ends it: {a.since(mark)[-4:]}")
-            return a
+            # (Its menu or its dialog would keep the next window from the keyboard.)
+            while d.clients:
+                d.clients.pop().close()
+            hc.wait_for(lambda: not d.windows(), 5)
 
         ends("another window that opens with the keyboard", lambda a: d.client())
         ends("a dialog over it", lambda a: a("dialog 200 100"))
