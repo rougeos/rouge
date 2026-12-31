@@ -11,12 +11,26 @@ export const LOCAL_LIBRARY = 1;
 // database and never read those fields as DocumentEditor values.
 const NOTES_ID = 0x4e4f5445; // NOTE
 const DOCUMENT_VERSION = 3;
+const PLACE_VERSION = 4;
 
-export function prepareLibrary(db: LiveDb) {
-  db.transaction(() => {
+function addPlaces(db: LiveDb) {
+  db.raw.exec(`
+    CREATE TABLE places (
+      library_id INTEGER NOT NULL,
+      note_id TEXT NOT NULL,
+      place TEXT NOT NULL,
+      PRIMARY KEY(library_id, note_id),
+      FOREIGN KEY(library_id, note_id) REFERENCES notes(library_id, note_id) ON DELETE CASCADE
+    ) STRICT;
+    PRAGMA user_version = ${PLACE_VERSION};
+  `);
+}
+
+export function prepareLibrary(db: LiveDb, shapeVersion = 0) {
+  return db.transaction(() => {
     const version = db.get<{ user_version: number }>("PRAGMA user_version")?.user_version;
     const id = db.get<{ application_id: number }>("PRAGMA application_id")?.application_id;
-    if (version === DOCUMENT_VERSION && id === NOTES_ID) {
+    if ((version === DOCUMENT_VERSION || version === PLACE_VERSION) && id === NOTES_ID) {
       // Refuse an incomplete library at open, before mounting the editor.
       const local = db.get(
         `SELECT 1 FROM libraries l
@@ -29,6 +43,13 @@ export function prepareLibrary(db: LiveDb) {
       if (!local) {
         throw new Error("Missing local Notes library");
       }
+      if (version === PLACE_VERSION) {
+        return;
+      }
+      if (shapeVersion < PLACE_VERSION) {
+        return "keep";
+      }
+      addPlaces(db);
       return;
     }
     if (version !== 0 || id !== 0 || db.get("SELECT 1 FROM sqlite_schema")) {
@@ -59,8 +80,8 @@ export function prepareLibrary(db: LiveDb) {
       ) STRICT;
 
       PRAGMA application_id = ${NOTES_ID};
-      PRAGMA user_version = ${DOCUMENT_VERSION};
     `);
+    addPlaces(db);
   });
 }
 
@@ -68,18 +89,23 @@ export async function openNotesDb(data = appFolders().data) {
   if (!data) {
     throw new Error("Notes requires its own data folder");
   }
-  // There is no migration from a prototype. Don't replace an earlier
-  // backup with a library we will refuse. Set shapeVersion to the version
-  // of the first migration that changes the schema when we add one.
-  const db = await LiveDb.open(join(data, "notes.sqlite"), { newestVersion: DOCUMENT_VERSION, shapeVersion: 0 });
-  if ("reason" in db) {
-    return db;
-  }
-  try {
-    prepareLibrary(db);
-    return db;
-  } catch (error) {
+  // Never replace a backup with a refused prototype. Only a recognized
+  // document library needs a second open, with Kit's backup before migration.
+  let shapeVersion = 0;
+  for (;;) {
+    const db = await LiveDb.open(join(data, "notes.sqlite"), { newestVersion: PLACE_VERSION, shapeVersion });
+    if ("reason" in db) {
+      return db;
+    }
+    try {
+      if (prepareLibrary(db, shapeVersion) !== "keep") {
+        return db;
+      }
+    } catch (error) {
+      db.raw.close();
+      throw error;
+    }
     db.raw.close();
-    throw error;
+    shapeVersion = PLACE_VERSION;
   }
 }

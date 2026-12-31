@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { DocumentPlace } from "@rouge-kit/components";
 import { plural, t } from "@rouge-kit/intl";
 import { getDb, useLiveQuery, type LiveDb } from "@rouge-kit/live-query";
 import { controller, onClosing, type ClosingReason } from "@rouge-kit/react";
@@ -31,16 +32,29 @@ type Editor = { readonly current: Failure | "closed" | undefined };
 export interface NotesController {
   readonly notes: readonly NoteSummary[];
   readonly note: Note | undefined;
+  readonly place: DocumentPlace | undefined;
   readonly failure: Failure["kind"] | undefined;
   readonly create: () => string | undefined;
   readonly select: (noteId: string) => void;
   readonly change: (document: string) => void;
+  readonly keepPlace: (place: DocumentPlace) => void;
   readonly retry: () => void;
 }
 
 interface QuitQuestion {
   readonly count: number;
   readonly cancel: () => void;
+}
+
+function isOffset(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPlace(value: DocumentPlace) {
+  const selection = value?.selection;
+  const top = value?.top;
+  return isOffset(selection?.start) && isOffset(selection.end) && selection.start <= selection.end
+    && (top === undefined || (isOffset(top?.at) && typeof top.into === "number" && Number.isFinite(Math.fround(top.into))));
 }
 
 function update(db: LiveDb, edit: Note, original: Note) {
@@ -224,6 +238,45 @@ export const useNotes = controller(function useNotes(
   let recovery = shown;
   let note: Note | undefined = shown?.draft ?? saved;
 
+  // The editor reads its place only when it opens. A move in another
+  // window should neither move this editor nor refresh its document.
+  const noteId = note?.noteId;
+  const place = useMemo(() => {
+    if (noteId === undefined) {
+      return;
+    }
+    try {
+      const row = db.get<{ place: string }>(
+        "SELECT place FROM places WHERE library_id = ? AND note_id = ?", [libraryId, noteId],
+      );
+      if (!row) {
+        return;
+      }
+      const value: DocumentPlace = JSON.parse(row.place);
+      return isPlace(value) ? value : undefined;
+    } catch {
+      // An unreadable place still opens the note at its start.
+    }
+  }, [db, libraryId, noteId]);
+
+  const keepPlace = (to: DocumentPlace) => {
+    // The last move can arrive as the editor goes away, after selection
+    // changed. Use its own key and write only if the note still exists.
+    if (noteId === undefined || db !== getDb() || !isPlace(to)) {
+      return;
+    }
+    try {
+      db.run(
+        `INSERT INTO places (library_id, note_id, place)
+         SELECT library_id, note_id, ? FROM notes WHERE library_id = ? AND note_id = ?
+         ON CONFLICT(library_id, note_id) DO UPDATE SET place = excluded.place`,
+        [JSON.stringify(to), libraryId, noteId], ["places"],
+      );
+    } catch {
+      // Losing a move leaves the text, including any draft and Retry, alone.
+    }
+  };
+
   const keep = (kind: "save" | "conflict", draft: Note) => {
     if (!note) {
       return;
@@ -340,12 +393,12 @@ export const useNotes = controller(function useNotes(
   };
 
   return {
-    notes, note, failure: failure?.kind, create, select,
+    notes, note, place, failure: failure?.kind, create, select,
     change: document => {
       if (note) {
         save({ ...note, document });
       }
     },
-    retry,
+    keepPlace, retry,
   };
 });
