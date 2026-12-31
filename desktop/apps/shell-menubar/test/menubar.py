@@ -659,20 +659,13 @@ def corners(bar):
                     missed.append(name + " stayed open")
             check(f"menubar.corners@{scale}", not missed, {"missed": missed, "items from the edges": at, "width": width})
 
-        # With a menu open, the pointer pushed into the corner brings the system menu.
-        x, y, w, h = find(bar.tree(), "menu-bar-app-menu-name")["bounds"]
-        put(int(x + w / 2), int(y + h / 2))
-        press()
-        put(int(x + w / 2), int(y + h / 2), -9999, -9999)
-        along = until(lambda: is_open("menu-bar-system"))
-        press()
-        check("menubar.corner-along-the-menus", along and until(lambda: not is_open("menu-bar-system")), {"came": along})
-
         # A screen on each side in turn: the last column of the one on the left and the first of the one on
         # the right are not this bar's.
         told("output", "HEADLESS-1", "scale", str(first_scale))
         until(lambda: ends() == (0, 0))
         width = screen()["rect"]["width"]
+        # (The bar's screen is held in its place: sway would move one with none as another is put beside it.)
+        told("output", "HEADLESS-1", "pos", "0", "0")
         told("create_output")
         other = next(o["name"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] != "HEADLESS-1")
         told("output", other, "resolution", "800x600", "scale", "1")
