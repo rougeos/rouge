@@ -173,7 +173,7 @@ def run(card, target, rt):
 
         window("a")
         row, one, _ = desktops()
-        devices = hc.ask(ctl, {"cmd": "touchpad"})["devices"]
+        devices = hc.ask(ctl, {"cmd": "touchpad"})["touchpad"]["devices"]
         check([d["name"] for d in devices] == ["rouge-swipe-check"] and row == [one],
               f"the input library takes it for a touchpad, and there is one desktop: {devices}, {row}")
 
