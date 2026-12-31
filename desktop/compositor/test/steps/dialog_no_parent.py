@@ -7,7 +7,7 @@ import os
 import socket
 import time
 
-SECONDS = (9, 9)
+SECONDS = (9, 9)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Mail", "org.example.Film"
 MANAGER = "/user.slice/user-1000.slice/user@1000.service"
@@ -180,17 +180,16 @@ def step(hc, renderer, target, work):
         click(a)
         click(f)
         files, d = dialog(ask())
-        say(win(d)["dialog"]["parent"] == a, f"of two windows, the app not in front: the one last used, not the newest: {win(d)['dialog']['parent']}, not {a} of {a}, {a2}")
+        say(win(d)["dialog"]["parent"] == a, f"of two windows, the app not in front: the one last used, not the newest: {win(d)['dialog']['parent']}, want {a} of {a}, {a2}")
         closed(files, d)
         click(a2)
-        x, y = point(a)
-        do("test_button", x=x, y=y, state="press")
-        held = focused(), order()[-1]
-        handle = ask()
-        do("test_button", x=x, y=y, state="release")
-        files, d = dialog(handle)
-        say(held == ([a], a2) and win(d)["dialog"]["parent"] == a,
-            f"the window with the keyboard, under the app's other one: {held}, parent {win(d)['dialog']['parent']}, not {a}")
+        # (The keyboard alone: the other window stays over it.)
+        do("test_focus", id=a)
+        hc.wait_for(lambda: focused() == [a], 3)
+        under = focused(), order()[-1]
+        files, d = dialog(ask())
+        say(under == ([a], a2) and win(d)["dialog"]["parent"] == a,
+            f"the window with the keyboard, under the app's other one: {under}, parent {win(d)['dialog']['parent']}, want {a}")
         # A second request while its dialog has the keyboard: the same window.
         files2, d2 = dialog(ask())
         say(win(d2)["dialog"]["parent"] == a and focused() == [d],
