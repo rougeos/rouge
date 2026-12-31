@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T11:38Z
-blocked: Does adding and editing a development environment feel consistent with the rest of Settings? Try Add…, remove a folder from the new environment and rename it. Ubuntu is an example.
+updated: 2026-12-31T12:00Z
+blocked: Do the name fields and folder picker feel right in Settings? Open Website in Editor links to compare two folders named Assets.
 waiting: the owner
 parent: T498
-preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
+preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
 ---
 
@@ -47,6 +47,22 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - In Environments, choose Add… at the top. Ubuntu and Projects are selected in this example. Enter a name, add Downloads and click Create.
   - The new environment’s page opens. Use the minus button beside Downloads to remove it from the list. Try Rename… to change the environment’s name.
   - This preview uses sample data. The choice of Linux for new environments is a separate decision.
+- 2026-12-31T11:49Z owner: Ok that's better.
+  - No need for the "Developer mode is on..." message.
+  - In the new dialog: use the new borderless right aligned input we introduced with onboarding.
+  - The rename row also could use some love. And the dialog too.
+  - The add button should open a standard folder picker.
+  - We could have a secondary text that shows a full path next to the folder name.
+- 2026-12-31T11:50Z agent, state: seen
+- 2026-12-31T11:50Z agent, state: I’ll remove the Developer Mode note, use the onboarding name field in both dialogs and simplify the Rename row. Add a Folder will open the folder picker over sample data. I’ll show the full path beside each folder name.
+- 2026-12-31T11:55Z agent, iteration 5: Do the name fields and folder picker feel right in Settings?
+  - Open Preview again for this version. In Environments, click Add… at the top. Name the environment. Under Folders, click Add…, select Downloads and click Choose. Click Create, then try Rename… on the page that opens.
+  - In Editor links, open Website. Can you tell the two Assets folders apart from their paths?
+  - The picker uses sample folders. Nothing on your computer changes.
+- 2026-12-31T11:59Z agent, iteration 6: The folder picker now puts keyboard focus on the list as a whole until you select a folder. Return should choose the same folder as the Choose button.
+  - Reopen the preview. In Environments, click Add… and enter a name. Under Folders, click Add… and double-click Downloads. With no row selected, press Return. Does it add Downloads as you expected?
+  - Try Create and Rename…, then open Website in Editor links. Do the fields feel right and can you tell the two Assets folders apart?
+  - These are sample folders. Nothing on your computer changes.
 
 ## Done when
 
@@ -142,3 +158,24 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T11:38Z In the OS work for image 36, List includes the full image name for each environment. I checked the interface at bd51e084a0. Kit T2940 will expose it alongside the choices from T2937. Match by full image name. If a choice has gone away, display the recorded full name.
   - I reviewed the two sample changes in 539c85c0e0. The focused type check passed. Both lists drew at 1× and 2× in light and dark. I inspected the New Environment dialog in the preview wrapper with Ubuntu and Projects selected. Website kept Debian and Tools kept Fedora. No real downloads or keyboard checks.
 - 2026-12-31T11:38Z blocked: Does adding and editing a development environment feel consistent with the rest of Settings? Try Add…, remove a folder from the new environment and rename it. Ubuntu is an example.
+- 2026-12-31T11:50Z unblocked
+- 2026-12-31T11:50Z The owner, 2026-12-31, on iteration 4
+  - Ok that's better.
+  - No need for the "Developer mode is on..." message.
+  - In the new dialog: use the new borderless right aligned input we introduced with onboarding.
+  - The rename row also could use some love. And the dialog too.
+  - The add button should open a standard folder picker.
+  - We could have a secondary text that shows a full path next to the folder name.
+- 2026-12-31T11:51Z The current preview predates the onboarding field from T2787. Keep iteration 4 available while bringing its Settings screens onto the current framework. Use the Files chooser with sample folders for this round.
+- 2026-12-31T11:52Z The prototype now type-checks on the current Kit in a separate preview worktree. It reuses a matching native module. The existing Files dialog says “Choose a file” even when showing folders, so this preview will use a folder choice with the Files browser. All locations and selections are examples.
+- 2026-12-31T11:55Z preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
+- 2026-12-31T11:55Z I reviewed the signed local preview at 88bf4dda9c on kit/t2726-picker. The new and rename dialogs use the onboarding field. The details row shows the name and image. The extra Developer Mode text is gone.
+  - The sample opens the Files chooser from both folder lists. Two Assets folders in Website show their different paths. Choosing the same path twice is disabled. The controller uses sample data only.
+  - The focused type check passed. Both entries drew at 1× and 2× in light and dark. I inspected seven additional states with the preview wrapper, including both dialogs and a folder selection. Keyboard and pointer behavior and real folder access have not been tested.
+- 2026-12-31T11:55Z blocked: Do the name fields and folder picker feel right in Settings? Open Website in Editor links to compare two folders named Assets.
+- 2026-12-31T11:58Z OS expects the system chooser to return the real path to Settings without a grant to a linked app. The service checks the directory again. A refusal must identify the folder and preserve the draft. The installed path still needs a check with Kit and Files.
+  - Reading the table showed that Return with no selection can select the first child while Choose names the current folder. Keep the focus on the list until a row is selected, then check this behavior on the installed system.
+- 2026-12-31T11:59Z The local preview at 94eda60f71 uses list focus for the folder picker so the first child no longer claims Return by default. The focused type check passed and both entries drew again in light and dark. The keyboard check remains open.
+  - Kit confirmed T2943. Use the standard request from Settings and keep Add under Folders disabled while availability is unknown or the chooser is unavailable. Keep Projects as the default. Handle a failure after pressing Add without losing the draft. The live request needs T659 and T1701.
+- 2026-12-31T12:00Z I checked the T2943 proposal against the environment service types. Create and SetFolders accept text paths. If chooseFolder returns bytes for a name that is not valid UTF-8, explain that the folder cannot be used. Never substitute text for those bytes.
+  - A second attempt while the dialog is busy must leave the original request alone. Canceled or unavailable leaves the list unchanged. Keep Add available for a retry once folderChooser reports availability. The Kit call is still in development.

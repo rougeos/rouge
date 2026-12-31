@@ -110,7 +110,11 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    On arm64 and x86_64 (52953324531, 52953330473), Return, Escape and Cancel sent nothing. Paste sent the text once to the selected pane. Reconnecting dismissed the warning. Check the installed clipboard with both shortcut settings and the Edit menu (T2349). Verify that Clear History keeps the current screen. Before shipping, settle how to recover from an app crash without replaying the output that caused it (T2810).
 
-   **Manage environments in Settings (T2726, T2356, T2357).** The fourth preview at `539c85c0e0` shows Ubuntu for Development and new environments. The existing Website and Tools examples keep Debian and Fedora. Use the Settings add control above the list to open a New Environment dialog. Choose a name, base image and folders. Start the folder list with Projects. Let people rename an environment, add or remove folders and switch apps on or off. Omit app descriptions.
+   **Manage environments in Settings (T2726, T2356, T2357).** The sixth preview at `94eda60f71` uses the onboarding name field for New Environment and Rename. Add above the list opens New Environment with Projects selected. Ubuntu is an example. In an environment, show the name and image together. Let people rename it, add or remove folders and switch individual apps on or off.
+
+   **Choose a folder (T2943, T659, T1701).** The preview uses Files with sample folders. Show each folder’s path beside its name. In Settings, enable Add under Folders only when the standard chooser is available. Cancel keeps the draft. Check that Return chooses the same folder as Choose. Verify that Settings receives the real path and that picking a folder gives no editor access.
+
+   The environment service accepts directories at or under `~/user` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
 
    Use the system’s list of images and eligible apps (OS T2937, Kit T2940). Preselect the image marked as the default. For an existing environment, match its recorded image to the list. Show the recorded name in full if the image is no longer offered. Image 36 uses Debian for testing. OS is evaluating Ubuntu with Homebrew and Podman in T2939. The default remains open.
 
@@ -149,6 +153,8 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
    **Screen reader (T1105, D478).** The installed reader gave the correct folder counts on all six visits on arm64 image 30. Image 31 announced the first selection and the two selected items on return once each (T2644). The Files branch keeps keyboard focus on the listing when Ctrl+O opens a folder after a click on Back. Repeat with one and five rows on the installed reader. Check the separate count of available items in Large Icons with Kit (T2797).
 
 4. **Open and save a document across apps.** Keep the approved compact and full Save layouts (T659). In Open, keep Allow changes checked by default where offered. Show the Read Only column when the folder contains a read-only file. OS found the same behavior with and without its proposed portal patch. Check the installed portal (T2782) with the desktop change (T935). Both files in a mixed selection must arrive. With the box checked, the app may save only the writable file. With the box unchecked, it may save neither.
+
+   **Requests for a folder (T659, T1718, T2943).** Files currently accepts requests to pick files or save. Add support for choosing one folder through the same dialog. Keep browsing separate from confirmation. Check Home and the top of a drive cannot be shared (T2668, T2669). Verify Settings and a sandboxed caller separately.
 
    **Unreadable items (T659, T2840).** If Kit reports a file or folder that cannot be read, keep Open on screen with the selection intact. Identify the affected item so the person can change the selection or try again. Send nothing to the caller until the whole selection passes. Save keeps its existing checks.
 

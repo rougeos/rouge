@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T07:21Z
+updated: 2026-12-31T11:59Z
 blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -656,3 +656,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-31T07:17Z Owner reported on M1 Air Image 34 (2026-12-30): open file / save file dialogs did not work from the Helion apps. Escalated T1701 -> T659 enabling of the native file chooser onto the active M1 Air path.
 - 2026-12-31T07:19Z The Air check on image 34 confirms the impact on Helion. Kit reports its provider is on main and the windowless caller fix landed in desktop 84. Requested the next private test pairing from OS. Registration stays off until the paired check.
 - 2026-12-31T07:21Z OS confirmed a local paired trial when an image includes desktop 84. The patch still needs a decision in T1701 before publication. The image 35 build is repeating after an unrelated test change.
+- 2026-12-31T11:58Z I compared the Files adapter with T1718 for the Settings folder request in T2726. Files handles Open for files and Save. Its in-process transfer picker cannot answer Settings. The desktop can forward a folder request, but the Files adapter currently rejects one.
+  - Use the same Files dialog for folders. Keep browsing separate from confirmation, reject Home as a whole and retain the drive rules from T2668 and T2669. Registration stays off until the paired trial.
+- 2026-12-31T11:59Z Kit confirmed the standard folder request for Settings in T2943. Check one folder under Home with Settings outside the sandbox. Confirm the real path reaches the environment service and no editor gets access by selecting a folder. Keep this check separate from Open and Save for sandboxed apps.
