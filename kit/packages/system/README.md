@@ -1100,13 +1100,62 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
   replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
   only, so a page never sees it.
-- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **The time zone:** see [the zones to choose from](#the-time-zones-to-choose-from).
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
 - **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
   fresh by then. It still proves nothing: only `kept` says saved.
-- **Not here:** the lists of languages, keyboards and zones to choose from
+- **Not here:** the lists of languages and keyboards to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### The time zones to choose from
+
+`computer.timeZones` (T2961) is what the computer itself accepts, before sign-in and after. It is read, never
+written: the choice is written to `computer.timeZone`. Never offer the runtime's own list
+(`Intl.supportedValuesOf`): under Node it has no `Etc/UTC` and says `Asia/Calcutta` for `Asia/Kolkata`.
+
+```ts
+import { computer, useSystemValue, type SystemValue, type TimeZoneList } from "@rouge-kit/system";
+
+export const useTimeZones = controller(function useTimeZones(): SystemValue<TimeZoneList> {
+  return useSystemValue(computer.timeZones);
+});
+```
+
+| What it says | Meaning |
+| --- | --- |
+| `{ kind: "unknown" }` | no answer yet |
+| `{ kind: "noService" }` | nothing to ask: no time service, no helper (a sandbox, a Mac) |
+| `{ kind: "value", value: { kind: "failed" } }` | asked, and no list came: refused, no answer in 10 s, or no zone in it |
+| `{ kind: "value", value: { kind: "listed", zones } }` | at least one identifier |
+
+- The list is asked for when something first reads it, not at a start and not again while the helper runs.
+  After `failed`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
+- `zones` is in the system's spelling and order, about 600 of them. Older spellings are in it beside the newer
+  ones (`Asia/Calcutta` and `Asia/Kolkata`), and names that are no place (`Factory`, `Zulu`).
+- At most 2048 names of at most 128 characters each are taken. A name that has not the form of a zone's is
+  left out, alone.
+
+**UTC.** Two rules, both from [the base's document](../../../os/docs/computer-answers.md):
+
+1. Offer and send `Etc/UTC`, never `UTC`, which the service may take without writing. So `zones` leaves out
+   the bare `UTC` where it has `Etc/UTC`.
+2. `computer.timeZone` in force as `UTC` with `kept` `unanswered` is a new computer where nobody chose: ask,
+   and do not show UTC as chosen.
+
+**The name a person reads.** Keep the identifier as the value, and make the words from it only to draw them.
+`Intl` does that for most, but knows some zones by another spelling: never write back what
+`resolvedOptions().timeZone` says, and catch what it throws (it refuses `Factory`). Run under Node 26.15.1:
+
+```ts
+const words = (zone: string, style: "longGeneric" | "long") =>
+  new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")?.value;
+words("Asia/Kolkata", "longGeneric"); // "India Standard Time"; the city, "Kolkata", is the identifier's last part
+words("Etc/UTC", "long");             // "Coordinated Universal Time" ("longGeneric" says "GMT+00:00")
+```
+
+A test or a canvas entry gets a short list from `FAKE_TIME_ZONES`, and `startFakeComputer({ timeZones })` says
+any of the four (`@rouge-kit/system/testing`).
 
 ### After `unknown`
 

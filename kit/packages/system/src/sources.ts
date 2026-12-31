@@ -992,6 +992,29 @@ function remembered<T>(name: string, read: (json: unknown) => T | undefined): Wr
   };
 }
 
+/** The zones the computer accepts, once it has answered: `zones` holds at least one, in the
+ *  system's spelling and order, older spellings of a place among them (`Asia/Calcutta` beside
+ *  `Asia/Kolkata`). `failed`: it was asked and no list came; stop reading and read again to ask
+ *  once more. */
+export type TimeZoneList =
+  | { readonly kind: "listed"; readonly zones: readonly string[] }
+  | { readonly kind: "failed" };
+
+// The rule for UTC (os/docs/computer-answers.md), for what is offered here: `Etc/UTC` is the choice.
+// The bare `UTC` is what the system says with nothing chosen, and a write of it may change nothing,
+// so it is not offered beside `Etc/UTC`.
+function readTimeZones(json: unknown): TimeZoneList {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const given = Array.isArray(o.zones) ? o.zones.filter((zone): zone is string => typeof zone === "string" && zone !== "") : [];
+  const zones = given.includes("Etc/UTC") ? given.filter((zone) => zone !== "UTC") : given;
+  return o.kind === "listed" && zones.length > 0 ? { kind: "listed", zones } : { kind: "failed" };
+}
+
+// Served only while watched: the list is long, and few apps offer it.
+const timeZones: HelperSource<TimeZoneList> = {
+  family: "computer", name: "computer.timeZones", read: readTimeZones, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
 /** The computer's name, the static one. */
 export interface ComputerName extends Remembered<string> {
   /** `""` where no name was ever set, which is no error; undefined where the service does not say. */
@@ -1016,13 +1039,17 @@ function computerName(): WritableSource<ComputerName, string> {
 }
 
 /** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`), time
- *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`) and name (`checkComputerName`
- *  says what can be one). A write is `done` once the choice
- *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
+ *  zone (`Europe/Zurich`) and name (`checkComputerName` says what can be one). A write is `done`
+ *  once the choice is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept`
+ *  or `unknown`. `timeZones` is read only: the zones there are to choose from.
+ *
+ *  UTC: offer and send `Etc/UTC`, never `UTC` (`timeZones` does so). `timeZone` in force as `UTC`
+ *  with `kept` `unanswered` is a new computer where nobody chose: ask, do not show it as chosen. */
 export const computer = {
   keyboard: remembered("computer.keyboard", readKeyboard),
   language: remembered("computer.language", readName),
   timeZone: remembered("computer.timeZone", readName),
+  timeZones,
   name: computerName(),
 } as const;
 

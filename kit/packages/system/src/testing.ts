@@ -27,7 +27,7 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices } from "./sources.ts";
+import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -586,12 +586,21 @@ export const fakeDevelopmentEnvironments: {
   folderRefused: { kind: "refused", reason: "folder", folder: "/home/ada/Desktop" },
 };
 
+/** A short list as a computer gives it, for a test or a canvas entry. */
+export const FAKE_TIME_ZONES: readonly string[] = [
+  "Africa/Cairo", "America/Argentina/Salta", "America/New_York", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney",
+  "Etc/UTC", "Europe/London", "Europe/Zurich",
+];
+
 export interface FakeComputerStart {
   /** Each starts unanswered and with nothing in force where it is left out. */
   readonly keyboard?: Remembered<ComputerKeyboard>;
   readonly language?: Remembered<string>;
   readonly timeZone?: Remembered<string>;
   readonly name?: ComputerName;
+  /** What `computer.timeZones` says when read: a list of `FAKE_TIME_ZONES` where left out.
+   *  `unknown`: no answer yet. */
+  readonly timeZones?: TimeZoneList | { readonly kind: "unknown" } | { readonly kind: "noService" };
   /** How every write ends; a name that cannot be one ends `invalid` whatever is said here. */
   readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
 }
@@ -612,7 +621,7 @@ export interface FakeComputer {
 export async function startFakeComputer(start: FakeComputerStart = {}): Promise<FakeComputer> {
   const folder = await mkdtemp(join(tmpdir(), "kit-computer-"));
   const plan = join(folder, "plan.json");
-  let now: FakeComputerStart = start;
+  let now: FakeComputerStart = { ...start, timeZones: start.timeZones ?? { kind: "listed", zones: FAKE_TIME_ZONES } };
   let turn = 0;
   // Put in its place whole: the stand-in reads it as soon as it is there.
   const put = async (told: readonly string[]) => {

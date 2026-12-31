@@ -797,10 +797,23 @@ looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
-Four sources, `computer.keyboard`, `computer.language`, `computer.timeZone` (T1780) and `computer.name`
-(T2947), each `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`, the name with
+Five sources. Four, `computer.keyboard`, `computer.language`, `computer.timeZone` (T1780) and `computer.name`
+(T2947), are each `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`, the name with
 `"defaultName"` beside them; how an app uses them is in the
 [package's README](../../kit/packages/system/README.md#what-the-computer-remembers).
+
+The fifth, `computer.timeZones` (T2961), is served only while watched (`{"watch":["computer.timeZones"]}`):
+`{"kind":"listed","zones":[…]}` or `{"kind":"failed"}`, or the state `noService`.
+
+- **The call** is `ListTimezones` on `timedate1`, once: a list that came is kept while the helper runs and told
+  again at a later watch. A failure is not kept, so the next watch asks again. It has 10 s.
+- **It is input:** at most 2048 names of at most 128 bytes, letters, digits and `_-+/`, no empty part. Another
+  name is left out alone. No name left is `failed`.
+- **Who may ask:** anyone, the first setup's user before an account too. systemd's bus policy lets every user
+  send to `timedate1`, and `ListTimezones` asks for no right. Run as `nobody` on Fedora 44 (systemd 259);
+  read, not run, for our image and for setup's user.
+- **What it costs:** there, 598 names, 8.5 KB of names in all, the longest of 32 bytes; a call took 3 to 8 ms
+  with the service running and 11 to 32 ms when it had to start.
 
 - **In force** is from systemd's `locale1`, `timedate1` and `hostname1` (the static name) on the system bus:
   read at the start, at their signals, when a new connection has their name, and when what is kept changes.
