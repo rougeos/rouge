@@ -47,15 +47,19 @@ struct Answer(Option<String>);
 
 impl Comp {
     /// The window of `app` that a dialog for it goes over: the one with the keyboard, or that the
-    /// dialog with the keyboard belongs to; else the topmost, one in sight before one that is not.
-    /// Only an app in Flatpak's sandbox has one, by the sandbox's own id.
+    /// dialog with the keyboard belongs to; else the topmost on a desktop in sight; else the topmost on
+    /// one out of sight. Whichever way, it is one that can be named: of the app, which only one in
+    /// Flatpak's sandbox has, by the sandbox's own id; shown on a desktop (so mapped); not minimized,
+    /// as a hidden app's windows are; and a toplevel, which a handle is made for.
     fn window_to_ask_over(&self, app: &str) -> Option<Window> {
         let is_apps = |w: &Window| {
             let data = client_id(w).and_then(|c| self.dh.backend_handle().get_client_data(c).ok());
             data.is_some_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| is_flatpak_app(c, app)))
         };
-        let front = self.keyboard_window().ok().flatten().and_then(|w| once(w.clone()).chain(parents(&w)).find(|w| is_apps(w)));
-        front.or_else(|| self.space.all().rev().find(|w| !self.is_minimized(w) && is_apps(w)).cloned())
+        let can_be_named = |w: &Window| w.toplevel().is_some() && self.space.all().any(|shown| shown == w) && !self.is_minimized(w) && is_apps(w);
+        let front = self.keyboard_window().ok().flatten().and_then(|w| once(w.clone()).chain(parents(&w)).find(|w| can_be_named(w)));
+        let topmost = |in_sight: bool| self.space.all().rev().find(|w| self.space.is_in_sight(w) == in_sight && can_be_named(w)).cloned();
+        front.or_else(|| topmost(true)).or_else(|| topmost(false))
     }
 }
 

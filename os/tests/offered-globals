@@ -66,9 +66,6 @@ org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always 
 # The portal service asks whether the person has just pressed something in an
 # app, before it opens that app's web link (T2055).
 rouge_press_manager_v1                  | portal   | D255              | always   | 1
-# The portal service asks which window of an app a file dialog goes over,
-# where the app named none (T2844).
-rouge_parent_manager_v1                 | portal   | not ruled (T2844) | always   | 1
 # Task Manager asks running copies of apps to quit (T1151).
 rouge_quit_manager_v1                   | task-manager | D541          | always   | 1
 

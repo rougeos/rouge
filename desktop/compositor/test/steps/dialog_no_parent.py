@@ -247,6 +247,34 @@ def step(hc, renderer, target, work):
         ok = hc.wait_for(lambda: focused() == [a], 3)
         say(ok, f"and going to the app then brings its window alone: keyboard {focused()}, want {[a]}")
         closed(files, d)
+
+        # Hidden (Command-H): the same.
+        click(a)
+        for code, state in ((125, "press"), (35, "press"), (35, "release"), (125, "release")):
+            do("test_key", code=code, state=state)
+        ok = hc.wait_for(lambda: win(a)["minimized"], 3)
+        r = ask()
+        say(ok and r == "none", f"an app that is hidden has none: {r[:8]}")
+        bring(a)
+        hc.wait_for(lambda: focused() == [a], 3)
+
+        # One in sight before one that is not, however lately used; one out of sight where there is no other.
+        one = do("desktops")["rows"][0]["in_sight"]
+        two = do("test_desktop_add")["desktop"]
+        do("test_desktop_go", desktop=two)
+        a3 = new_window(app, "extra 2 200 150 888888")
+        do("test_desktop_go", desktop=one)
+        click(f)
+        files, d = dialog(ask())
+        say(win(d)["dialog"]["parent"] == a, f"a window on the desktop in sight before one on another, used since: {win(d)['dialog']['parent']}, want {a} of {a}, {a3}")
+        closed(files, d)
+        click(a)
+        app("minimize")
+        hc.wait_for(lambda: win(a)["minimized"], 3)
+        click(f)
+        files, d = dialog(ask())
+        say(win(d)["dialog"]["parent"] == a3, f"and one on another desktop where no other can be named: {win(d)['dialog']['parent']}, want {a3}")
+        closed(files, d)
     finally:
         for p in probes:
             p.close()

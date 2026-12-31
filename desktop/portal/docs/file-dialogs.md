@@ -178,8 +178,15 @@ that the front end gave, and passes the handle on as the request's `parent`. To 
 
 - **When:** at once as the request comes, while the person is still where they asked from. Files is asked once
   the answer is there.
-- **How long it waits:** 250 ms at most (`ASK_WITHIN`). No answer, no such global, or "none": the request goes
-  on with no parent.
+- **How long it waits:** 250 ms at most from the request (`ASK_WITHIN`). No answer, no such global, or "none":
+  the request goes on with no parent, and a later answer is dropped. A request that ends stops its question.
+- **How many at once:** 8 (`LOOKUPS`), each on a connection; the others wait their turn inside their own 250 ms.
+  With 64 dialogs open the service has 64 connections for handles, one for the screen-on list, 8 for these
+  questions, of the 128 that the compositor takes from one process: more than 50 stay for its other questions.
+- **At the limit:** the compositor keeps 64 handles for the service, and 64 uses of them for Files, as many as
+  there can be requests. With 64 open, one that comes as another ends may be asked before the compositor has
+  taken the ended one's handle back, and then has no parent, as any request with none. Room for twice as many
+  would raise what every app may hold, for one dialog in that one moment.
 - **The handle is the request's:** a connection for each request, open as long as the request is. Its end
   withdraws the handle: answered, closed, or the front end or the service gone.
 - **Which window**, and when there is none: `activation.md`, "A dialog that names no window".

@@ -1506,7 +1506,7 @@ class Parents:
     answers nothing to `ask`. `asked`: the apps; `open`: the connections that asked and are still there."""
 
     def __init__(self, path, offers=True):
-        self.says, self.offers, self.asked, self.open = "h1", offers, [], set()
+        self.says, self.offers, self.asked, self.open, self.most = "h1", offers, [], set(), 0
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -1553,6 +1553,7 @@ class Parents:
                     self.asked.append(body[8:8 + size - 1].decode())
                     objects[id] = "answer"
                     self.open.add(connection)
+                    self.most = max(self.most, len(self.open))
                     if self.says == "stuck":
                         hung = True
                     elif self.says:
@@ -1610,6 +1611,24 @@ def parents(desk):
     check("a compositor that does not answer is waited for a quarter of a second, and the dialog comes", given(dialog) is None and 0.2 < seconds < AT_ONCE and over(0), (seconds, given(dialog), len(compositor.open)))
     dialog.end("canceled")
     desk.ended(asked)
+    # A request that ends takes its lookup with it, at once: well before the quarter second.
+    before, asked_before = desk.count(), len(compositor.asked)
+    asked = Asked(desk, app=next(ids), parent="")
+    desk.until(lambda: len(compositor.asked) > asked_before and len(compositor.open) == 1)
+    asked.close()
+    seconds = timed(lambda: desk.until(lambda: not compositor.open))
+    check("a request that is closed while the compositor is asked takes the question with it", seconds < 0.1, (seconds, len(compositor.open)))
+    desk.ended(asked)
+    # Many at once: a few are asked at a time, and each waits its quarter second from the request.
+    compositor.most, before = 0, desk.count()
+    many = []
+    seconds = timed(lambda: (many.extend(Asked(desk, app=next(ids), parent="") for _ in range(20)), desk.dialog(before + 20)))
+    check("of many requests at once a few are asked at the same time", 0 < compositor.most <= 8, compositor.most)
+    check("and none waits longer for its turn than it may wait for the answer", seconds < 0.45 and over(0), (seconds, len(compositor.open)))
+    for dialog, asked in zip(desk.files.dialogs[before:], many):
+        dialog.end("canceled")
+    for asked in many:
+        desk.ended(asked)
     compositor.says, compositor.offers = "h1", False
     asked, dialog = desk.show(app=next(ids), parent="")
     check("one that has no such global: the same, with no wait", given(dialog) is None, given(dialog))

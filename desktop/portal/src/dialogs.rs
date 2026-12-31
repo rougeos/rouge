@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rouge_bus::{BUS, is_from_bus, send};
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
+use tokio::task::AbortHandle;
 use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{DynamicType, Value};
@@ -243,9 +244,20 @@ enum About {
 /// The window that the compositor is asked for where the app named none.
 #[derive(Debug)]
 enum Over {
-    Asking,
+    /// Until then, and no longer than the request is there: whatever ends this ends the lookup.
+    Asking { until: Instant, _lookup: Lookup },
     /// What it said, kept until the request ends: then the handle is withdrawn.
     Known { _held: Option<Parent> },
+}
+
+/// The task that asks, stopped when this goes.
+#[derive(Debug)]
+struct Lookup(AbortHandle);
+
+impl Drop for Lookup {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 /// A thread that looks at a disk, also when nobody waits for it any more.
@@ -343,6 +355,8 @@ pub struct Dialogs {
     home: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
+    /// The turns of the lookups of windows (parent.rs).
+    lookups: Arc<Semaphore>,
     /// Told what an app is given, so that a drive is held for it at once (disks.rs).
     disks: mpsc::Sender<disks::Event>,
     /// What the desktop is told of a dialog that failed.
@@ -375,6 +389,7 @@ impl Dialogs {
             entries_read: Arc::new(()),
             home: entry::account().join("user"),
             said: HashMap::new(),
+            lookups: Arc::new(Semaphore::new(parent::LOOKUPS)),
             disks,
             told: Told::new(told, run),
         };
@@ -426,7 +441,7 @@ impl Dialogs {
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, entry) => self.learned(id, entry, now),
-            Event::Over(id, parent) => self.parent_told(id, parent),
+            Event::Over(id, parent) => self.parent_told(id, parent, now),
             Event::Held(id, uris) => self.held(id, uris, now)?,
         }
         self.go_on(now)
@@ -482,14 +497,16 @@ impl Dialogs {
         let about = if is_asked { About::Nothing } else { About::Known(Entry::Free) };
         let old_files = self.files.owner.clone();
         // At once: the person is still where they asked from.
-        let over = if request.needs_parent() { Over::Asking } else { Over::Known { _held: None } };
-        if matches!(over, Over::Asking) {
-            let (bus, tell, app) = (self.connection.clone(), self.tell.clone(), request.app.clone());
-            tokio::spawn(async move {
-                let parent = parent::ask(&bus, &app).await;
+        let over = if request.needs_parent() {
+            let (bus, turns, tell, app) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone());
+            let lookup = tokio::spawn(async move {
+                let parent = parent::ask(&bus, &turns, &app).await;
                 let _ = tell.send(Event::Over(id, parent)).await;
             });
-        }
+            Over::Asking { until: after(now, parent::ASK_WITHIN), _lookup: Lookup(lookup.abort_handle()) }
+        } else {
+            Over::Known { _held: None }
+        };
         self.requests.insert(id, Open { request, answer, started: now, old_files, about, over, stage: Stage::Waiting, filter: None, may_save: false });
     }
 
@@ -535,14 +552,26 @@ impl Dialogs {
         }
     }
 
-    /// Which window the dialog goes over, or none. For a request that has ended meanwhile the answer
-    /// is dropped, and with it the handle.
-    fn parent_told(&mut self, id: u64, parent: Option<Parent>) {
+    /// Which window the dialog goes over, or none. For a request that has ended meanwhile, or waits no
+    /// longer, the answer is dropped, and with it the handle.
+    fn parent_told(&mut self, id: u64, parent: Option<Parent>, now: Instant) {
         let Some(open) = self.requests.get_mut(&id) else { return };
+        if !matches!(&open.over, Over::Asking { until, .. } if now < *until) {
+            return;
+        }
         if let Some(parent) = &parent {
             open.request.set_parent(&parent.handle);
         }
         open.over = Over::Known { _held: parent };
+    }
+
+    /// Those that have waited long enough for the compositor go on with no parent.
+    fn stop_asking(&mut self, now: Instant) {
+        for open in self.requests.values_mut() {
+            if matches!(&open.over, Over::Asking { until, .. } if *until <= now) {
+                open.over = Over::Known { _held: None };
+            }
+        }
     }
 
     // ---- What Files and the bus answer.
@@ -779,6 +808,7 @@ impl Dialogs {
 
     fn go_on(&mut self, now: Instant) -> Result<(), Failure> {
         self.read_entries(now);
+        self.stop_asking(now);
         self.begin_looks(now)?;
         self.begin_dialogs(now)?;
         Ok(())
@@ -862,6 +892,9 @@ impl Dialogs {
         let mut next: Vec<Instant> = [self.files.silent_at(), ending].into_iter().flatten().filter(|at| *at > now).collect();
         for open in self.requests.values() {
             next.extend((!matches!(open.about, About::Known(_))).then_some(after(open.started, UNTIL_ENTRY)));
+            if let Over::Asking { until, .. } = &open.over {
+                next.push(*until);
+            }
             match &open.stage {
                 Stage::Waiting => next.push(self.waits_until(open, now)),
                 Stage::Asked(asked) => {

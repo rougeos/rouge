@@ -214,9 +214,10 @@ The app's windows are those of Flatpak's sandbox with its id: no unit's name and
 them it is:
 
 1. the one with the keyboard, or that the dialog with the keyboard belongs to;
-2. else the topmost on a desktop in sight, then on one out of sight.
+2. else the topmost on a desktop in sight;
+3. else the topmost on a desktop out of sight.
 
-A minimized or hidden window is none. The handle stands as long as the service holds the answer's object, at most 64
+A window that is not shown, minimized or hidden is none. The handle stands as long as the service holds the answer's object, at most 64
 at a time, and ends with its window.
 
 What follows is the table above, as for any dialog with a parent:
