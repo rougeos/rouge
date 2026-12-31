@@ -1771,6 +1771,65 @@ The names and texts in an answer are other people's words: plain text, in no log
 the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
 person that have work under way (`setUnfinishedWork`), read before the calls above.
 
+## Cities (`useCitySearch`, `useCity`)
+
+Who keeps location services off types a city instead (T2962). The system carries a list of about 65,000
+cities, `/usr/share/rouge-cities/cities.tsv`, and these two look in it. Nothing that is typed leaves the
+computer, and nothing of it is written to a log, an error or a file. An app calls them in a controller hook
+of its own, which a canvas entry fakes with `fakeCities`.
+
+```ts
+const search = useCitySearch(typed);
+const saved = useCity(account.place?.city);
+// To save a choice: privacy: { place: city.place }
+```
+
+| `useCitySearch(typed)` | |
+| --- | --- |
+| `idle` | nothing is typed |
+| `unknown` | the first answer is on its way |
+| `noList`, with `why` | there is no list to look in: `missing`, `version` (a form that this library does not know) or `broken` |
+| `value` | `cities`, at most 24 (`CITIES_AT_MOST`), the largest first; none is no match. `hasMore`: there are more, so ask for more letters. `isOutdated`: these are of an earlier text, and the answer is on its way |
+
+| A `City` | |
+| --- | --- |
+| `number` | its lasting number in the list |
+| `name` | in the app's language (`de`, `fr`, `es`, `pt`, `it`, `zh`, `ko`), else in English |
+| `region` | in English, `""` where the list has none |
+| `country`, `countryName` | two letters, and the name in the app's language |
+| `zone` | a time zone's name, or `undefined` where the list is not sure: the city can still be chosen, so ask for the zone |
+| `place` | `{ city, name, latitude, longitude }`: what to save, exactly (`AccountPlace`) |
+
+Show the region and the country with every name: thousands of names are there more than once.
+
+`useCity(number)` is `idle` with no number, then `unknown`, then `city`, `notInList` (a newer list no longer
+has it) or `noList`. For anything but `city`, keep and show the saved name, and replace nothing.
+
+### What finds a city
+
+- The start of its name, or of a later word of it ("Francisco"), in English, in any of the seven other
+  languages or in the country's own, whatever language the app is in.
+- Case and accents do not count, nor the difference between `ł` and `l`, `ø` and `o`, `đ` and `d`, `’` and
+  `'`. A hyphen does: "saint denis" does not find "Saint-Denis", "denis" does.
+- A second part narrows, after a comma or a space: the start of a word of the region or of the country's name
+  in the app's language, or the country's two letters. "Springfield Illinois", "Santa Cruz, US".
+- The cities whose name starts with all that was typed come first ("New York"), and then those that the
+  narrowed readings find, each group the largest first.
+
+A region has an English name only, and a country is matched in the app's language only. A person with a German
+app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten" or
+"Springfield US"; not "München Bayern" (the list says Bavaria), "Springfield United States" or "Springfield
+USA".
+
+### When it is read
+
+The file is read at the first letter typed or the first number looked up, not when the app starts, and let go
+ten seconds after no search holds it. A search holds it while its field has text. Reading it takes a fraction
+of a second, off the app's main thread or in short turns of it; each search after that a few milliseconds.
+
+In a test, `startFakeCities()` of `@rouge-kit/system/testing` gives this process a small made list, or a text
+of the test's own, until `stop()`.
+
 ## The first account, for the setup program
 
 `@rouge-kit/system/first-account` makes the first account of a new computer, shows its recovery key and signs
