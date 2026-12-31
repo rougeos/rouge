@@ -1228,13 +1228,17 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 /// What a menu or a select's list keeps above and below its rows (`py-1`, menuList.tsx).
 const LIST_EDGE: f32 = 4.0;
 
-/// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border
-/// (half a point at each end), and whole rows. Its scroll area, a child's child, says the
-/// height of a row by the strip it keeps at an end.
+/// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border,
+/// and whole rows. Its scroll area, a child's child, says the height of a row by the strip it
+/// keeps at an end. A scroll area a point short of its rows is one no key's reveal lands in: the
+/// renderer then takes the snap point at the far end.
 fn list_step(tree: &Tree, menu: &Node) -> [f32; 2] {
     let frames = menu.children.iter().filter_map(|c| tree.nodes.get(c));
     let strip = frames.flat_map(|frame| &frame.children).find_map(|c| tree.nodes.get(c)?.props.end_strips);
-    strip.map_or([0.0; 2], |row| [2.0 * LIST_EDGE + 1.0, row])
+    // The hairline (`border-hairline`, half a point) is laid out as whole pixels, one at least.
+    let pixel = crate::zoom_view::pixel();
+    let border = (0.5 / pixel).round().max(1.0) * pixel;
+    strip.map_or([0.0; 2], |row| [2.0 * (LIST_EDGE + border), row])
 }
 
 /// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).

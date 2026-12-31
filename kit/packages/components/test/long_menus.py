@@ -38,11 +38,11 @@ STRIP = 28
 def held_rect(rect, surfaces):
     """`rect` as tall as a list too long for it is drawn. A popup's surface is as tall as the
     display server made it, and the list in it ends on a whole row (the padding, the border and
-    rows; view.rs, `list_step`): what is left under it is transparent. In the window the rect is
+    rows at scale 1, as these are; view.rs, `list_step`): what is left under it is transparent. In the window the rect is
     the list's own."""
-    if not rect or not surfaces or rect[3] < 9 + ROW:
+    if not rect or not surfaces or rect[3] < 2 * PAD + ROW:
         return rect
-    return [rect[0], rect[1], rect[2], 9 + (rect[3] - 9) // ROW * ROW]
+    return [rect[0], rect[1], rect[2], 2 * PAD + (rect[3] - 2 * PAD) // ROW * ROW]
 
 
 # A highlighted row's top, in a list `m`: the first row's place, the last's, and the last's above
@@ -236,6 +236,13 @@ def keys(r, path):
             elif took > 0.2:
                 late.append((code, i, round(took, 2)))
     check(f"long.{path}.arrows", not bad, f"{len(bad)} of 118 keys left the highlight out of view, first {bad[:3]}")
+    # Past the view's end the list moves as far as it must: the row stays at the end it left by.
+    r.key(HOME)
+    r.key(DOWN, 30)
+    down, ok_down, _, _ = r.shown(at=above_strip)
+    r.key(UP, 20)
+    up, ok_up, _, _ = r.shown(at=below_strip)
+    check(f"long.{path}.arrows-at-the-end", ok_down and ok_up, f"after 30 down: {down} (expected {above_strip(r.rect)}), then 20 up: {up} (expected {below_strip(r.rect)})")
     print(f"MEASURE long.{path}.arrows pictures-without-highlight={sum(b[2] for b in blank)} {blank[:4]} slower-than-200ms={len(late)} {late[:4]}", flush=True)
     for name, code, value, at in (("end", END, "v60", last_row), ("home", HOME, "v1", first_row), ("typed", KEY_Z, "v50", above_strip)):
         r.key(code)
