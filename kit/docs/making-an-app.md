@@ -226,7 +226,7 @@ An app that records or films says so, and why, in its `kit` section (D204, D450)
 The package's `metadata` then has a group of ours, which other systems pass over:
 
 ```ini
-[X-Rouge-Permissions]
+[X-Sandbox-Permissions]
 microphone=To record voice messages
 microphone[de]=Für Sprachnachrichten
 camera=To scan a page into a note
