@@ -921,7 +921,8 @@ fn measure() {
             fs::create_dir(&folder).unwrap();
         }
     };
-    let kinds: [(&str, &dyn Fn(&Path)); 3] = [("100000 in one folder", &flat), ("100000 as packages", &packages), ("1000 levels", &deep)];
+    type Make<'a> = &'a dyn Fn(&Path);
+    let kinds: [(&str, Make); 3] = [("100000 in one folder", &flat), ("100000 as packages", &packages), ("1000 levels", &deep)];
     let sync = || assert!(Command::new("sync").status().unwrap().success());
     for (kind, make) in kinds {
         for round in 0..3 {

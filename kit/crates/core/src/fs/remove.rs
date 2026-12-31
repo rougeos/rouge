@@ -178,8 +178,8 @@ mod linux {
         is_gone: bool,
     }
 
-    /// Added to the time of change of the entries with these numbers: a check's file from a clock
-    /// that was ahead.
+    // Added to the time of change of the entries with these numbers: a check's file from a clock
+    // that was ahead.
     #[cfg(test)]
     thread_local!(pub(super) static AHEAD: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) });
 
