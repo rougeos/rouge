@@ -1,5 +1,6 @@
 // Removing one confirmed item from the Trash for good (README.md). The operation is the framework's
 // core's (crates/core/src/fs/remove.rs), run by the native module on a thread of its own.
+import { addAbortListener } from "node:events";
 import { getSystemErrorName, types } from "node:util";
 import { loadHost, type NativeRemoveControl } from "@rouge-kit/react/platform";
 import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
@@ -23,30 +24,35 @@ export interface RemoveOptions {
   readonly onProgress?: (progress: RemoveProgress) => void;
 }
 
-/** How it ended. `name` is the item's name in `files` where something of it survives there; without
- *  one, it is still set aside, and `recoverTrashRemovals` brings it back. */
+/** How it ended. The item never moves: what is left of it is in `files` under `name`, with its
+ *  record. */
 export type RemoveResult =
   /** The item is gone, with its record unless `isRecordLeft`. */
   | { readonly kind: "removed"; readonly entries: number; readonly isRecordLeft: boolean }
   /** The Trash has no item of that name. */
   | { readonly kind: "missing" }
   /** The item or its record is not the confirmed one. Nothing was removed. */
-  | { readonly kind: "changed"; readonly name?: Uint8Array }
-  /** Some of the item is left, with its record. `kept`: content that was not in it, or not so, when
-   *  the removal started. `otherVolume`: something is mounted inside. */
-  | {
-    readonly kind: "partial";
-    readonly name?: Uint8Array;
-    readonly removed: number;
-    readonly listed: number;
-    readonly reason: "kept" | "otherVolume";
-  }
-  | { readonly kind: "partial"; readonly name?: Uint8Array; readonly removed: number; readonly listed: number; readonly reason: "failed"; readonly code: string }
+  | { readonly kind: "changed"; readonly name: Uint8Array }
+  /** Some of the item is left. `kept`: content that was not in it, or not so, when the removal
+   *  started. `otherVolume`: something is mounted inside. */
+  | Left & { readonly kind: "partial"; readonly reason: "kept" | "otherVolume" }
+  | Left & { readonly kind: "partial"; readonly reason: "failed"; readonly code: string }
   /** `signal` stopped it; what had not gone yet is left. */
-  | { readonly kind: "stopped"; readonly name?: Uint8Array; readonly removed: number; readonly listed: number }
+  | Left & { readonly kind: "stopped" }
   /** Nothing was removed. `tooMany`: a folder with more than two million entries. */
   | { readonly kind: "failed"; readonly name?: Uint8Array; readonly reason: "noTrash" | "invalidName" | "otherVolume" | "unsupported" | "tooMany" }
   | { readonly kind: "failed"; readonly name?: Uint8Array; readonly reason: "system"; readonly code: string };
+
+/** What an answer says of an item of which something is left. */
+export interface Left {
+  readonly name: Uint8Array;
+  readonly removed: number;
+  readonly listed: number;
+  /** The item's record says that it is partly gone (`isPartial` of `readTrashRecord`). False where
+   *  nothing is gone, where it has no record, and where the record could not be written: keep this
+   *  answer for as long as the person is to be told, since after a restart nothing says it. */
+  readonly isMarked: boolean;
+}
 
 const PROGRESS_MS = 100;
 
@@ -80,39 +86,40 @@ export async function removeFromTrash(trash: OpenDirectory, name: EntryName, opt
     throw new Error("removeFromTrash: the native module is older than @rouge-kit/fs; build it again");
   }
   if (signal?.aborted) {
-    return { kind: "stopped", name: bytes, removed: 0, listed: 0 };
+    // Nothing is opened: whether an earlier removal marked it, `readTrashRecord` says.
+    return { kind: "stopped", name: bytes, removed: 0, listed: 0, isMarked: false };
   }
   const control = new host.NativeRemoveControl();
   const reporter = onProgress && reportProgress(control, onProgress);
   const cancel = () => control.cancel();
-  signal?.addEventListener("abort", cancel);
+  // Heard also where an earlier listener of the signal stops the event.
+  const listening = signal && addAbortListener(signal, cancel);
   try {
     const answer = await host.removeFromTrash(directory, bytes, item, record, control);
     reporter?.read();
-    const now = "now" in answer && answer.now ? { name: answer.now } : {};
     switch (answer.kind) {
       case "removed":
         return { kind: answer.kind, entries: answer.entries, isRecordLeft: answer.isRecordLeft };
       case "missing":
         return { kind: answer.kind };
       case "changed":
-        return { kind: answer.kind, ...now };
+        return { kind: answer.kind, name: bytes };
       case "stopped":
-        return { kind: answer.kind, ...now, removed: answer.removed, listed: answer.listed };
+        return { kind: answer.kind, name: bytes, removed: answer.removed, listed: answer.listed, isMarked: answer.isMarked };
       case "partial": {
-        const counts = { removed: answer.removed, listed: answer.listed };
+        const left = { name: bytes, removed: answer.removed, listed: answer.listed, isMarked: answer.isMarked };
         return answer.reason === "failed"
-          ? { kind: answer.kind, ...now, ...counts, reason: answer.reason, code: getSystemErrorName(-answer.errno) }
-          : { kind: answer.kind, ...now, ...counts, reason: answer.reason };
+          ? { kind: answer.kind, ...left, reason: answer.reason, code: getSystemErrorName(-answer.errno) }
+          : { kind: answer.kind, ...left, reason: answer.reason };
       }
       case "failed":
         return answer.reason === "system"
-          ? { kind: answer.kind, ...now, reason: answer.reason, code: getSystemErrorName(-answer.errno) }
-          : { kind: answer.kind, ...now, reason: answer.reason };
+          ? { kind: answer.kind, name: bytes, reason: answer.reason, code: getSystemErrorName(-answer.errno) }
+          : { kind: answer.kind, name: bytes, reason: answer.reason };
     }
   } finally {
     reporter?.stop();
-    signal?.removeEventListener("abort", cancel);
+    listening?.[Symbol.dispose]();
   }
 }
 

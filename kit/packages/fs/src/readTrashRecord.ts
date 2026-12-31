@@ -15,7 +15,9 @@ export interface TrashRecord {
   readonly parent: Uint8Array | undefined;
   /** The item's own, for `putBack`. */
   readonly item: Uint8Array | undefined;
-  /** `removeFromTrash` began on this folder, so part of what was in it may be gone. */
+  /** Known to be partly gone: `removeFromTrash` wrote it here before removing anything of this
+   *  folder. False means nothing: where the record could not be written, nothing on the disk tells a
+   *  whole folder from a partly removed one. */
   readonly isPartial: boolean;
 }
 
