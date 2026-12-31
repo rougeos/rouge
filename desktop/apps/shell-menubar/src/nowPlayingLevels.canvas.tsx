@@ -192,4 +192,4 @@ export const LiveLevels = entry("Menu bar: live levels (T2911)", () => {
       {WAYS.map(way => <WayRow key={way.label} way={way} isPlaying={k.music === "playing"} />)}
     </Page>
   );
-}, { group: "Desktop/Menu bar", size: [1140, 520], padding: 24, background: "sunken" });
+}, { group: "Desktop/Menu bar", size: [1140, 590], padding: 24, background: "sunken" });
