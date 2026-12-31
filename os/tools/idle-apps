@@ -49,8 +49,10 @@ PORT = 9222
 NOT_LOADED = 5                          # this many pages in a row that do not load end a set-up
 MIB = 1 << 20
 POOL_SMALL_MIB = 700                      # zswap's pool in E and F
-LRU_GEN = "/sys/kernel/debug/lru_gen"     # the generations of each group's pages, and their ages
-AGE_EVERY_S = 45                          # a generation is made this often in F
+# The generations of each group's pages and their ages. The plain lru_gen file, which could make one,
+# does not open under the kernel's lockdown; this one is read only and does.
+LRU_GEN = "/sys/kernel/debug/lru_gen_full"
+AGE_EVERY_S = 45                          # in F the kernel is asked for a new generation this long after the last
 
 CHROMIUM = "org.chromium.Chromium"
 FIREFOX = "org.mozilla.firefox"
@@ -900,16 +902,19 @@ class Sender(threading.Thread):
 # ---- idle pages inside one group (F) --------------------------------------------------------
 
 def generations():
-    """The multi-generational LRU's own account: {group's path: (id, [(number, age in ms, anonymous pages)])}."""
+    """The multi-generational LRU's own account of each group's anonymous pages:
+    {group's path: [(number, age in ms, pages)]}, the generations that still hold the group's pages."""
     out, group = {}, None
     with open(LRU_GEN) as f:
         for line in f:
             fields = line.split()
             if fields[:1] == ["memcg"]:
                 group = fields[2] if len(fields) > 2 else "/"
-                out[group] = (int(fields[1]), [])
-            elif fields and fields[0].isdigit() and group:
-                out[group][1].append((int(fields[0]), int(fields[1]), int(fields[2].rstrip("x"))))
+                out[group] = []
+            # A generation's line is "number age anon file"; an x marks one already emptied. The
+            # other lines of the file are longer.
+            elif len(fields) == 4 and fields[0].isdigit() and group and not fields[2].endswith("x"):
+                out[group].append((int(fields[0]), int(fields[1]), int(fields[2])))
     return out
 
 
@@ -919,16 +924,18 @@ def untouched_bytes(gens, idle_ms):
     age = {number: ms for number, ms, _ in gens}
     newest = max(age, default=0)
     page = os.sysconf("SC_PAGE_SIZE")
-    return sum(anon for number, _, anon in gens if number <= newest - 2 and age.get(number + 1, 0) >= idle_ms) * page
+    return sum(pages for number, _, pages in gens if number <= newest - 2 and age.get(number + 1, 0) >= idle_ms) * page
 
 
 class PageSender(Sender):
-    """The browser's pages share one group, which is never idle. A generation is made in it every
-    AGE_EVERY_S, and only as much as lies in generations left alone for idle_s is reclaimed."""
+    """The browser's pages share one group, which is never idle. Only as much is reclaimed of it
+    as lies in generations left alone for idle_s. Where the group is down to the two generations
+    that are never evicted, a reclaim request makes the kernel age it: one of 1 MiB is made when
+    the youngest is AGE_EVERY_S old, so that there are ages before memory is short."""
 
     def __init__(self, person, idle_s):
         super().__init__(person, idle_s)
-        self.aged, self.passes, self.eligible, self.why = {}, 0, 0, None
+        self.passes, self.eligible, self.why = 0, 0, None
         self.gens = []
 
     def run(self):
@@ -942,26 +949,27 @@ class PageSender(Sender):
     def turn(self):
         kept = generations()
         eligible, largest = 0, 0
+        page = os.sysconf("SC_PAGE_SIZE")
         for group in [g for g in self.person.groups() if CHROMIUM in g]:
-            found = kept.get(group[len("/sys/fs/cgroup"):])
-            if not found:
+            gens = kept.get(group[len("/sys/fs/cgroup"):])
+            if not gens:
                 continue
-            number, gens = found
-            total = sum(anon for _, _, anon in gens)
+            total = sum(pages for _, _, pages in gens)
             if total > largest:
                 largest = total
-                self.gens = [(ms // 1000, anon * os.sysconf("SC_PAGE_SIZE") // MIB) for _, ms, anon in gens]
-            if time.monotonic() - self.aged.get(group, 0) >= AGE_EVERY_S:
-                self.aged[group] = time.monotonic()
-                try:
-                    write(LRU_GEN, f"+ {number} 0 {max(n for n, _, _ in gens)}")
-                    self.passes += 1
-                except FileExistsError:
-                    pass            # the kernel is making one itself
-                continue            # the ages have moved: read them again next turn
+                self.gens = [(ms // 1000, pages * page // MIB) for _, ms, pages in gens]
             left = untouched_bytes(gens, self.idle_s * 1000)
             eligible += left
-            self.take(group, left)
+            if left >= 4 * MIB:
+                self.take(group, left)
+            elif len(gens) <= 2 and min(ms for _, ms, _ in gens) >= AGE_EVERY_S * 1000 and not self.busy():
+                try:
+                    write(group + "/memory.reclaim", f"{MIB} swappiness=max")
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    continue        # the group has ended
+                self.passes += 1
         self.eligible = eligible // MIB
 
     def take(self, group, left):
@@ -1283,7 +1291,7 @@ class Setup:
             out.update(send_cpu_s=round(self.sender.cpu_s + (self.pager.cpu_s if self.pager else 0), 1))
         if self.pager:
             out.update(pages_sent_mib=self.pager.sent // MIB, pages_eligible_mib=self.pager.eligible,
-                       agings=self.pager.passes, pages_held_back=self.pager.stopped_for_pressure, generations=self.pager.gens)
+                       agings_asked=self.pager.passes, pages_held_back=self.pager.stopped_for_pressure, generations=self.pager.gens)
         return out
 
     def check(self):
