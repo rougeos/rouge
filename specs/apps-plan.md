@@ -24,6 +24,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 All 30 open Apps previews could find a matching native module on December 30 (T2843). A hosted Mac supplied the one missing build for external disks. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
 
+**Desktop 84 (T2849, T102).** Files needs the new Peek panel and its page shortcuts in the same build. Keep the thumbnail choice with each window. Check stepping between files, dismissal and slow reads in the file dialog on both processors. Move Preview’s reader (T643) to the same page column and shortcuts independently.
+
 ## Order of work
 
 **Desktop 81 and image 33 (December 30).** Desktop 81 landed at `c0b80c9d85`. Its dock responds across the full height of an item (T2790). Software and Cosmos landed together at `f148979be1`, the common revision in the image 33 build (`231cdf883a`). Both Linux architectures passed the Apps unit and screen checks. All 43 active jobs in the full run (52785374414) passed. Kit’s report flagged six checks per processor without a verdict in five runs. Kit tracks GTK drag and app launch coverage in T2800. T2668 tracks the external disk check. Verify the installed packages before closing T851 and T503.

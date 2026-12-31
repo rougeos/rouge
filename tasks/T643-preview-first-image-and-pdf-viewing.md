@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:32Z
-blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+updated: 2026-12-31T02:27Z
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -352,3 +351,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - This measures the read, not window launch. Preview keeps the first picture visible during the second read. Sent Kit the measurement.
 - 2026-12-31T00:32Z I checked that Kit’s desktop 83 candidate at 5431187403 contains 7fff7b9aff unchanged in the four reader and layout files. Preview keys PdfReader by source identifier, so even a document with the same page count gets a fresh strip.
 - 2026-12-31T00:32Z blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+- 2026-12-31T02:27Z unblocked: Kit supplied the shared page column and page keys at c6a1505eb4. The reader can adopt them independently of the transfer notices and installed access.
+- 2026-12-31T02:27Z started: Use the same page column and commands as Peek on the approved reader branch. Keep this separate from the required Files change in T2849.
