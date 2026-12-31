@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:33Z
+updated: 2026-12-30T23:23Z
 ---
 
 ## Goal
@@ -42,3 +42,12 @@ The moves for locking, waking and unlocking were built in T2220. The one from th
   - To be seen on the laptop: whether the first sign-in after a start is in time for it. The compositor's log says how long it waited.
   - Left: signing out.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T22:25Z The check of the desktop's arrival was red once in the 82nd build's run, on arm64: the first picture of the move differed from the sign-in screen's last by 5% of its points. In 14 earlier runs it was 0, one of them with the same code of the product. The cause is being looked for; the job is repeated beside it.
+- 2026-12-30T22:26Z Red first picture: sources say the picture is the frame composed last, and the move runs by the clock from `front`. The check is being repeated with a record of how far the move was at each picture.
+- 2026-12-30T22:45Z Reproduced: 84 repeats of the arrival check on hosted arm64, 7 red, all with busy processors (0/28 quiet, 2/28 with 4 busy loops, 5/28 with 8; runs 52852896258 to 52852946238). In each red one the first picture was asked for at once and answered about 1 s later, when the move was over. The check reads the latest frame, not the first. Repairing the check.
+- 2026-12-30T23:22Z The red arrival check was the check's fault, not the desktop's: the picture is of the frame drawn last when the compositor answers, and on a busy runner that was a later one of the move.
+  - Repaired on kit/t2765-arrival-check (daea66d6cb): the first picture is taken with the move held at its start and the lock program standing still. 84 repeats on arm64 with no red (runs 52857124689 to 52857167441; 7 of 84 before). Red with a wrong picture (runs 52857175459, 52860415817).
+  - Seen on the way, on software rendering only: the compositor answers nothing for 0.4 to 1.2 s early in the move. Not looked at on a real computer.
+- 2026-12-30T23:23Z The repaired arrival check is read and accepted for the 83rd build (kit/t2765-arrival-check, daea66d6cb): 0 red in 84 repeats, quiet and with busy processors, where 7 in 84 were red before; three faults put in are each red.
+  - The desktop was never at fault: the check took its first picture late on a busy machine.
+  - To watch on the laptop: whether the sign-in picture holds and then jumps. With software drawing the first moments of the move are slow; on a real graphics card this is not known.

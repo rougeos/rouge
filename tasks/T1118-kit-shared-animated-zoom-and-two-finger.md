@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T18:52Z
+updated: 2026-12-30T22:19Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -26,8 +26,8 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 
 ## Done when
 
-- [ ] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
-- [ ] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
+- [x] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- [x] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
 - [ ] After design approval check the shared behavior on both Linux targets. Record actual touchpad coverage separately from synthetic events, publish the change for apps and land it.
   - Open: with the pointer over a scroll bar that shows, Control with the wheel scrolls and does not zoom.
   - Open: a second command while one is under way starts again from no speed.
@@ -364,3 +364,10 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
 - 2026-12-30T18:52Z assigned: kit-coordinator
 - 2026-12-30T18:52Z On main with the 81st build. Apps measured it in the macOS machine (T643): the point stays under the fingers within 0.6 points. Waits for the owner's fingers on a real trackpad.
+- 2026-12-30T21:51Z The zoom's check was red once in the 82nd build's run, and once before in a branch's run: "jumped" on the way back after a pinch. The zoom is right, the check was not.
+  - What a frame shows of a way was worked out right after the frame before it was drawn. The check compared it with the wrong frame's time, so a long frame followed by a short one looked like a jump.
+  - On generated frames with the red run's figures the old check was red in 185 of 400 clean ways, the repaired one in none. Both still catch each of 400 jumps of 60 points.
+- 2026-12-30T22:19Z The owner tried the zoom in Preview on a real trackpad and approved it, in T643's thread, 2026-12-30T22:17Z: "Yes, that works. Ship it!"
+  - It is on main with the 81st build. The three small open points under the last item stay.
+- 2026-12-30T22:19Z checked: Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- 2026-12-30T22:19Z checked: Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.

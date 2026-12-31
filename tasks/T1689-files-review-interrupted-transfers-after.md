@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T23:12Z
-blocked: Waiting for feedback on iteration 3. Verify real recovery, dismissal and a late result after approval.
+updated: 2026-12-30T23:43Z
+blocked: Waiting for feedback on the first-row fade, confirmed error and Review panel in iteration 4. Live recovery, a late result and dismissal across restarts follow design approval.
 waiting: the owner
 parent: T881
 preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
@@ -39,6 +39,17 @@ Design this separately from T797. Show what is known and where to look without r
   - Skip and Keep Both are the only conflict buttons. In the long example, the last line fades before the buttons.
   - The two Coast survey transfers now tell you which name or folders to check. Locations shows both full paths. The last copy hadn’t started when Files last checked. These are sample files.
   - your turn: Does this give you enough information to decide what to do after reopening Files?
+- 2026-12-30T23:34Z owner: - There's no long example that fades.
+  - These failed states are 100% useless in their current state. First, EXPLAIN TO ME when that can happen and why we display this. 2nd, if it's because of an error, it should look like an error. "Check both folders"? What is this supposed to be...
+- 2026-12-30T23:36Z agent, state: This can happen if Files crashes or the computer loses power during a move. For example, you move Coast survey.pdf from South to Archive. Files saves the two locations before it starts. It can finish moving the file and then stop before it saves the result.
+  - On reopening, we show the notice because the move might have finished, stopped partway through or still be running in another session. Repeating it could create a second copy or affect the wrong file. A normal completed transfer clears on its own.
+  - “Check both folders” leaves you to do the investigation. I’ll separate confirmed errors from interruptions, show what Files can tell you about that file, and make the long example visible in the preview you open.
+- 2026-12-30T23:37Z agent: More precisely, a move on one disk changes the name and location in one step. The interruption can come just before or just after that step. The file isn’t half moved. What may be missing is Files’ record of which happened.
+  - I checked the preview too. The first example only showed “Map 2.pdf”. I’d put the long name in a separate example, so the one you opened had nothing to fade.
+- 2026-12-30T23:43Z agent, iteration 4: The first row now has a long name. “Keep both as…” fades before Skip and Keep Both.
+  - The red warning means the copy failed because the disk was full. For Survey.pdf, Files didn’t get the final result. This can also happen briefly while Files is still open if it has to wait to save the result.
+  - Choose Review beside Survey.pdf. The example finds that name in Archive and no longer finds it in South/Surveys. It can’t tell from the name alone whether it’s the same file. These are sample files.
+  - Does Review give you enough information to decide what to do next?
 
 ## Done when
 
@@ -130,3 +141,23 @@ Design this separately from T797. Show what is known and where to look without r
 - 2026-12-30T23:12Z I checked the three revised examples on kit/t1689-preview at 4cf63a3da7 against T797 and the saved records in T1682. The middle line already used 13 pt. Its weight and color now match the approved conflict row.
   - A missing answer can mean a transfer finished before Files saved its result. A matching filename or byte count cannot prove which copy arrived. The sample shows where to check and never repeats the transfer.
 - 2026-12-30T23:12Z blocked: Waiting for feedback on iteration 3. Verify real recovery, dismissal and a late result after approval.
+- 2026-12-30T23:36Z unblocked: The owner asked when this can happen and why the notice exists. Reassessing the information and actions before the next preview.
+- 2026-12-30T23:36Z started: Compare what Files knows after a restart with a confirmed error. Check the exact long example in the first entry.
+- 2026-12-30T23:36Z The owner, 2026-12-30, on iteration 3
+  - “- There's no long example that fades.
+  - These failed states are 100% useless in their current state. First, EXPLAIN TO ME when that can happen and why we display this. 2nd, if it's because of an error, it should look like an error. "Check both folders"? What is this supposed to be...”
+- 2026-12-30T23:37Z I reopened the saved drawings from iteration 3. The default example showed “Keep both as Map 2.pdf” and had nothing to fade. Only the third example, labelled “Transfer review — keep both”, had the long text. I should have put it in the first view.
+  - The previous three recovery rows all used the same treatment. I asked for a separate read of what Files knows at restart and a design that distinguishes a confirmed error from an interruption without giving the person a list of chores.
+- 2026-12-30T23:38Z Reviewed the saved and live transfer records at 219fab65c9. A saved request can have no start, no recorded outcome after starting, or an actual result. An older session may still complete it. Only a matching live transfer can stop or retry.
+  - The previous iteration reduced these to three vague rows. The next preview will distinguish a confirmed disk error from an interruption. Review will compare what appears at the named locations now, using sample data. A matching name cannot prove a move succeeded.
+- 2026-12-30T23:38Z The existing busy conflict test also shows a brief gap while Files is open. Another writer can hold up saving a result. Both windows recover the conflict once the write succeeds, without repeating the copy. A missing record alone cannot prove a crash.
+  - I checked dismissal in the combined branch. It uses an in-memory set. Before landing, verify that a dismissed notice stays dismissed across a restart and that a new result from another session still replaces it. Never erase a live request to hide its notice.
+- 2026-12-30T23:39Z A saved result can be missing while Files is still running, including while a conflict answer waits to be written. The next preview will separate a reported error from a missing confirmation and a request last seen queued. Review will show what each saved name matches now in the sample.
+- 2026-12-30T23:41Z The first draft now shows a long Keep Both proposal in every entry. In the default view, a red alert marks the reported disk error and a question mark marks the unconfirmed move. Review shows the two saved paths and the names found there in the sample.
+  - The Files type check and both scales passed. The queued example clips its destination. I’ll shorten that line and check the individual disclosures.
+- 2026-12-30T23:43Z Reviewed 8806696899 on kit/t1689-preview. The first window now opens with the long name. The proposal fades 8 pt before the button column. The full disk example has a red warning. I inspected the initial window and the expanded error, move, unavailable source, pending copy and confirmed result in the sample drawings.
+  - The move compares the name in South/Surveys and Archive. The copy example shows an unreadable source and the new name in Archive. These are sample observations. Input, disk reads, late replies and dismissal across restarts still need live verification.
+- 2026-12-30T23:43Z Reviewed all three entries and eight extra static states at 1× and 2× in light and dark. The 13 pt conflict lines end 8 pt before Skip. The proposed name fades in the first row of all three entries. The queued row now shows Notes → Documents in full.
+  - Review shows no match in South and a name match in Archive for the move. The copy shows an unreadable source and a match for Survey 2.pdf. The warning explains why the name alone can’t confirm the transfer.
+  - Files types and the diff check passed. The preview changes are unstaged for coordinator review. Static samples only, with no input, real file operations, timed confirmation, persistent dismissal, restart or Linux checks.
+- 2026-12-30T23:43Z blocked: Waiting for feedback on the first-row fade, confirmed error and Review panel in iteration 4. Live recovery, a late result and dismissal across restarts follow design approval.

@@ -20,9 +20,13 @@ pub enum Who {
 }
 
 impl Who {
-    /// Software gets what only reads the machine.
+    /// Software gets what it needs to show, install, update and remove apps
+    /// (D410), and nothing else: not `Read`, `About` or `Links`, which it does
+    /// not use, and not the setting for updates, which one taken over could
+    /// turn off.
     pub fn may(self, call: &Call) -> bool {
-        self == Who::Person || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. })
+        self == Who::Person
+            || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. } | Call::Look { .. } | Call::Access { .. } | Call::Refresh { .. } | Call::Change(_) | Call::Cancel { .. })
     }
 }
 
@@ -84,18 +88,20 @@ pub struct Callers {
     software: PathBuf,
     /// The list of the ids kept for the system.
     reserved: PathBuf,
+    /// The image's own app installation.
+    core: PathBuf,
     rooms: [Room; 2],
 }
 
 impl Callers {
     pub fn of_image() -> Callers {
-        Callers::by(SOFTWARE.into(), reserved::LIST.into())
+        Callers::by(SOFTWARE.into(), reserved::LIST.into(), rouge_peer::IMAGE_APPS.into())
     }
 
     /// Software has half of the sixteen connections and two of the ten `Watch`,
     /// so that it never shuts out the person's own programs.
-    pub fn by(software: PathBuf, reserved: PathBuf) -> Callers {
-        Callers { software, reserved, rooms: [Room::new(crate::CONNECTIONS, 8), Room::new(8, 2)] }
+    pub fn by(software: PathBuf, reserved: PathBuf, core: PathBuf) -> Callers {
+        Callers { software, reserved, core, rooms: [Room::new(crate::CONNECTIONS, 8), Room::new(8, 2)] }
     }
 
     pub fn room(&self, who: Who) -> &Room {
@@ -103,18 +109,14 @@ impl Callers {
     }
 
     /// Asked once, when a caller connects, and it holds for that connection.
+    /// `mounts`: the caller's mount list and our own.
     ///
-    /// The id says that an app is the image's own because it is kept: Flatpak
-    /// starts what has such an id from the image and from nowhere else. So the
-    /// id has to be on the list, and the list has to be readable. This is not
-    /// enough any more once our apps are updated from a source of their own
-    /// (T2312): which build the caller runs, and who signed it, has to be read
-    /// here then.
-    pub fn who(&self, kind: &Kind) -> Option<Who> {
-        let Kind::User { sandbox } = kind else { return None };
-        let Sandbox::Flatpak { app_id } = sandbox else { return Some(Who::Person) };
-        let is_software = reserved::read(&self.software, HEADER)? == [app_id.as_str()];
-        (is_software && reserved::is_under(app_id, &reserved::names(&self.reserved)?)).then_some(Who::Software)
+    /// Which sandboxed app is Software: `rouge_peer::is_image_app`.
+    pub fn who(&self, kind: &Kind, mounts: &dyn Fn() -> Option<(String, String)>) -> Option<Who> {
+        if matches!(kind, Kind::User { sandbox: Sandbox::None }) {
+            return Some(Who::Person);
+        }
+        rouge_peer::is_image_app(kind, &self.software, HEADER, &self.reserved, &self.core, mounts).then_some(Who::Software)
     }
 }
 
@@ -127,13 +129,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rouge-apps-callers-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (software, reserved) = (dir.join("software"), dir.join("reserved-ids"));
-        let callers = Callers::by(software.clone(), reserved.clone());
-        let app = |id: &str| callers.who(&Kind::User { sandbox: Sandbox::Flatpak { app_id: id.into() } });
+        let callers = Callers::by(software.clone(), reserved.clone(), "/usr/share/core".into());
+        let none = || None;
+        let app = |id: &str| {
+            let mounts = format!("50 1 0:40 /usr/share/core/app/{id}/a/b/c/files /app ro - x o ro\n51 1 0:40 /usr/share/core/runtime/r/a/1/c/files /usr ro - x o ro\n");
+            let ours = "20 1 0:40 / / rw - x d rw\n".to_owned();
+            callers.who(&Kind::User { sandbox: Sandbox::Flatpak { app_id: id.into() } }, &|| Some((mounts.clone(), ours.clone())))
+        };
         const STORE: &str = "com.rougeos.Store";
         let named = |text: &str| std::fs::write(&software, text).unwrap();
         let kept = |text: &str| std::fs::write(&reserved, text).unwrap();
 
-        assert_eq!((callers.who(&Kind::User { sandbox: Sandbox::None }), app(STORE)), (Some(Who::Person), None), "an image without the two files");
+        assert_eq!((callers.who(&Kind::User { sandbox: Sandbox::None }, &none), app(STORE)), (Some(Who::Person), None), "an image without the two files");
         named("rouge-software 1\n# x\ncom.rougeos.Store\n");
         assert_eq!(app(STORE), None, "without the list");
         kept("rouge-reserved-ids 1\ncom.rougeos\n");
@@ -151,7 +158,7 @@ mod tests {
             assert_eq!(app(STORE), None, "{text:?}");
         }
         for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
-            assert_eq!(callers.who(&kind), None);
+            assert_eq!(callers.who(&kind, &none), None);
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -166,7 +173,7 @@ mod tests {
 
     #[test]
     fn each_has_places_of_its_own() {
-        let callers = Callers::by(PathBuf::new(), PathBuf::new());
+        let callers = Callers::by(PathBuf::new(), PathBuf::new(), PathBuf::new());
         let (person, software) = (callers.room(Who::Person), callers.room(Who::Software));
         let all = |seats: &Seats| std::iter::from_fn(|| seats.take()).map(std::mem::forget).count();
         assert_eq!((all(&software.calls), all(&software.watches), all(&software.texts)), (8, 2, 1));

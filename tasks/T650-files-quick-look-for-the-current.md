@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:18Z
-blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.
+updated: 2026-12-31T01:55Z
+blocked: Waiting for the owner’s review of the translucent close button and picture surround in iteration 12. Kit’s PDF design remains separate in T102.
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-neutral: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
@@ -93,6 +93,12 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-27T04:58Z agent, state: I’ll try neutral window controls with their icons visible at rest on both versions. I’ll keep the current title bar spacing and picture changes.
 - 2026-12-27T05:07Z agent, iteration 11: The Quick Look close button is gray with the × always visible, even while the first picture loads. The Files window behind it keeps its accent color.
   - Press Space on a picture in either version. Try Moonrise first to see the loading panel. Does the new control look right, and which surround should we keep, inset or edge to edge?
+- 2026-12-31T00:24Z owner: Size is good. Button could use transparency. Background will be window material.
+- 2026-12-31T00:26Z agent, state: I’ll keep the size and the visible ×, make the button translucent and use the window material behind it. I’ll keep both picture layouts available for comparison.
+- 2026-12-31T00:30Z agent, iteration 12: The close button is now more translucent, with the same size and a visible ×. Both picture layouts and the loading panel use the window material.
+  - Select Moonrise and press Space to see the button while the picture loads. In Quick Look Inset the material frames the picture. In Quick Look the picture reaches the edges.
+  - Does the button look right now, and which border would you keep?
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -330,3 +336,18 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-27T05:07Z preview: canvas kit/t650-neutral: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
 - 2026-12-27T05:07Z blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.
 - 2026-12-27T05:18Z I compared the existing inactive control again with Kit. The pressed and resting fills are identical and the dark bar would keep the black symbol. Asked for the shared option to preserve contrast and press feedback if the owner approves the preview.
+- 2026-12-31T00:26Z unblocked: The owner approved the size and requested a translucent button over window material.
+- 2026-12-31T00:26Z started: Revise the close control in both existing previews. Coordinate the shared control with Kit.
+- 2026-12-31T00:26Z The owner, 2026-12-30, on iteration 11
+  - “Size is good. Button could use transparency. Background will be window material.”
+- 2026-12-31T00:27Z Only the inset panel currently uses Kit’s window material. I’ll apply the same tint and blur to both layouts and the initial wait.
+  - For the close button, fill-3 lowers the resting opacity from 15% to 10% in light and 22% to 17% in dark. The × and stronger pressed fill stay.
+- 2026-12-31T00:28Z Applied the three standalone canvas updates that the preview needs for the window minimum and page tabs. The existing native module matches the branch’s inputs.
+- 2026-12-31T00:30Z The scoped type check passed. Both focused tabs showed Moonrise loading and then the picture at 1× and 2× in light and dark.
+  - The close button keeps its 20 pt hit area. The picture bar centers it 19 pt from each edge. The press uses 22% black in light and 30% white in dark.
+  - The original entries and eight open examples also drew at both scales. The open examples used scratch copies to set the initial selection. No live clicks, keys or motion checks.
+- 2026-12-31T00:30Z The board still flags two earlier menu changes after applying the current preview tabs. The toolbar and tabs match main, and the focused canvas keeps this branch’s task imports. Sent this to the coordinator.
+- 2026-12-31T00:30Z I reviewed 3f0cbb6c7a in the focused preview. Both layouts and the loading panel use the shared window tint and blur. The close button keeps its 20 × 20 pt target. The × stays visible at rest.
+  - The canvas tabs and toolbar match main. The focused canvas differs only in two imports for the old folder layout. I checked both tabs off screen. The board still flags older menu edits that the new tabs replaced.
+- 2026-12-31T00:30Z blocked: Waiting for the owner’s review of the translucent close button and picture surround in iteration 12. Kit’s PDF design remains separate in T102.
+- 2026-12-31T01:55Z Kit is comparing three translucent gray buttons over different backgrounds in T2306. Keep the approved size and current preview while that review is open. Use the shared result for the final appearance.

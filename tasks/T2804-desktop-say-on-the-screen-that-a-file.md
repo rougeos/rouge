@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T20:25Z
+updated: 2026-12-30T23:24Z
 parent: T935
 ---
 
@@ -28,3 +28,4 @@ The words are decided in desktop/portal/docs/file-dialogs.md: "Firefox asked for
 - 2026-12-30T20:22Z Checks passed on hosted arm64 and x86_64 at 001360716c (runs gh-52827050418, gh-52827065426): the new check passes with the change and fails without it; pictures looked at in light and dark. Left: the coordinator's full workflow run.
 - 2026-12-30T20:25Z assigned: kit-coordinator
 - 2026-12-30T20:25Z Read and accepted, with its pictures; joined into the 82nd build's branch (68e616cf9f). Left: seen on an image with the real Files.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

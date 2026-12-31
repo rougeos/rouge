@@ -5,9 +5,10 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-31T02:12Z
 waiting: the owner
 parent: T780
+preview: canvas kit/t2475-preview: Launcher: names that begin alike
 ---
 
 ## Goal
@@ -25,6 +26,13 @@ The owner's look can come after it is on main.
   - A very long name reads as in Files: 'Remot…on' over 'Manager'.
   - Pictures (German, rows of one and of two lines, one tile selected): build/worktrees/t2475-names/build/t2475/launcher-names-light.png and launcher-names-dark.png.
   - Your look can come after it is on main.
+- 2026-12-31T02:11Z owner: Can I see what this looks like in a preview?
+- 2026-12-31T02:11Z agent, state: Seen: a preview of the launcher with long names. Some minutes.
+- 2026-12-31T02:12Z agent, iteration 2: Press Open Preview: the launcher with LibreOffice's apps side by side, as it works today.
+  - A name that does not fit on one line takes two, so LibreOffice Calc and LibreOffice Draw can be told apart.
+  - A name that needs more than two lines is cut in the middle, as in Files' icon view: the last one in the third row, "Remot…on Manager".
+  - The icons are stand-ins, since the preview has no installed apps. You can type in the field.
+  - Your turn: is this right, or what should change?
 
 ## Done when
 
@@ -44,3 +52,4 @@ The owner's look can come after it is on main.
 - 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
 - 2026-12-29T00:03Z On main with the sixty-seventh build (d3b0f05777). The owner's look can come at any time; the task stays open for it.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-31T02:12Z preview: canvas kit/t2475-preview: Launcher: names that begin alike

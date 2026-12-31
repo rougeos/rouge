@@ -30,7 +30,9 @@
 # else with polkit (os/docs/flatpak-ceiling.md, task T2530, D475); 0019, an
 # app's /tmp is its tmp folder (task T2546, decision D474); 0020, an app that
 # may use X11 gets an X server of its own at each start (os/docs/x11-apps.md,
-# task T919, decision D196). Replaces
+# task T919, decision D196); 0021, on an account with dev mode an app may ask
+# for host commands, and a linked one is given its environments' folders
+# (os/services/environments/README.md, task T2356). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

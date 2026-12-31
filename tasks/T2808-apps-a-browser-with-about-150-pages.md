@@ -1,11 +1,11 @@
 ---
 id: T2808
 title: Apps: a browser with about 150 pages reaches our limit of processes
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T20:21Z
+updated: 2026-12-30T20:54Z
 parent: T2780
 ---
 
@@ -21,4 +21,13 @@ With compressed memory only, another end came first: at 144 open the system's me
 
 - [ ] The limit for an app is measured and raised, and a fork bomb in an app still stops at it while the session can start programs
 - [ ] It holds on a computer with 8 GB of memory and on one with 4 GB
-- [ ] It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them
+- [x] It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them
+
+## Log
+
+- 2026-12-30T20:35Z started
+- 2026-12-30T20:53Z Limit set to 20% of the system's tasks per app (about 6,200 on 4 GiB, 12,000 on 8 GB), on branch base/app-tasks at 7007848323. In a hosted VM, M1's new judgement fails with the old 4,096 and passes with 20%. Not tried with a real browser yet; what the memory watcher ends first is written up for a decision.
+- 2026-12-30T20:53Z Coordinator: the new limit is read and accepted for image 34 (c242445533, 7007848323): an app may have a fifth of the system's processes and threads, about 12,000 on 8 GB, where 400 browser pages need about 10,800.
+  - What ends first when memory is full stays as it is: the guard pauses and asks, systemd-oomd stands behind it, since it alone acts when the guard fails.
+  - Whether a browser can lose single pages instead of all needs one measurement with a real browser; it is taken along with the next run on the test PC (T2780).
+- 2026-12-30T20:54Z checked: It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them

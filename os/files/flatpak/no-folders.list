@@ -7,3 +7,5 @@
 # com.rougeos.TestSample is the TEST app of delivery/test-app.bst, which is
 # in no image.
 com.rougeos.TestSample
+# com.rougeos.Cosmos, the browser (delivery/cosmos.bst, T2731).
+com.rougeos.Cosmos

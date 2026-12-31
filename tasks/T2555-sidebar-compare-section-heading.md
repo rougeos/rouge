@@ -5,7 +5,7 @@ status: in-progress
 owner: t2555-sidebar-headings
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:11Z
+updated: 2026-12-31T01:30Z
 waiting: the owner
 parent: T2032
 preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
@@ -30,6 +30,8 @@ Owner, 28 December 2026, T2032 iteration 4
   - E: today's letters, 4 pt more room above and 4 pt less below (the most that fits without taller rows). 5.0 / 8.7.
   - I recommend D: headings stop looking like items at once and stay readable; its weak point is languages without capitals.
   - your turn: which letter? (or a mix, such as D with E's spacing)
+- 2026-12-31T01:06Z agent, state: You asked in T1960 for one heading in the sidebar and in tables. The next preview shows both together, there; no answer is needed here.
+- 2026-12-31T01:30Z agent, state: The headings are ready to look at in T1960, sidebar and table together. No answer is needed here.
 
 ## Done when
 

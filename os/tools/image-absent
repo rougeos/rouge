@@ -44,6 +44,7 @@ ABSENT = [
         f"{d}/dbus-1/system.d/{f}.conf" for d in ("usr/share", "etc") for f in ("org.freedesktop.NetworkManager", "wpa_supplicant")]),
     ("networkd's own bus file beside ours (T2345)", [f"{d}/dbus-1/system.d/org.freedesktop.network1.conf" for d in ("usr/share", "etc")]),
     ("BlueZ's own bus file beside ours (T2246)", [f"{d}/dbus-1/system.d/bluetooth.conf" for d in ("usr/share", "etc")]),
+    ("Zig, a tool of the build alone (T2734)", ["usr/lib/*/rouge-zig", "usr/lib/*/rouge-zig/*"]),
     ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
 ]
 

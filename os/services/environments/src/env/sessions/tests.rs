@@ -359,3 +359,35 @@ fn an_exec_that_failed_is_not_said_to_have_started_nothing_where_that_is_not_kno
         assert_eq!(begun(unsaid, || false), Err(not_known()), "{unsaid}");
     }
 }
+
+#[test]
+fn who_is_answered() {
+    let dir = scratch("answered");
+    let (terminal, reserved) = (dir.join("terminal"), dir.join("reserved-ids"));
+    std::fs::write(&reserved, "rouge-reserved-ids 1\ncom.rougeos\n").unwrap();
+    let core = Path::new("/usr/share/core");
+    // The image's build of whatever asks.
+    let mounts = |id: &str| {
+        let theirs = format!("50 1 0:40 /usr/share/core/app/{id}/a/b/c/files /app ro - x o ro\n51 1 0:40 /usr/share/core/runtime/r/a/1/c/files /usr ro - x o ro\n");
+        Some((theirs, "20 1 0:40 / / rw - x d rw\n".to_owned()))
+    };
+    let is = |sandbox: Sandbox| {
+        let kind = Kind::User { sandbox };
+        let id = match &kind {
+            Kind::User { sandbox: Sandbox::Flatpak { app_id } } => app_id.clone(),
+            _ => String::new(),
+        };
+        is_answered(&kind, &terminal, &reserved, core, &|| mounts(&id))
+    };
+    let app = |id: &str| is(Sandbox::Flatpak { app_id: id.into() });
+    assert!(is(Sandbox::None) && !app("com.rougeos.Terminal"), "an image that names no Terminal");
+    std::fs::write(&terminal, "rouge-terminal 1\ncom.rougeos.Terminal\n").unwrap();
+    assert!(is(Sandbox::None) && app("com.rougeos.Terminal"));
+    for id in ["com.rougeos.Store", "com.rougeos.Files", "org.example.Terminal"] {
+        assert!(!app(id), "{id}");
+    }
+    for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
+        assert!(!is_answered(&kind, &terminal, &reserved, core, &|| mounts("com.rougeos.Terminal")), "{kind:?}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

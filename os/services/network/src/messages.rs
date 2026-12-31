@@ -197,6 +197,7 @@ pub struct Joined {
     pub bars: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub network: Option<String>,
+    pub addresses: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
