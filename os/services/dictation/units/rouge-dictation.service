@@ -1,0 +1,68 @@
+# Confined on-device dictation service (T2621; os/services/dictation/README.md).
+# Executes only Ed25519-signed AOT model bundles via /dev/accel/accel0 inside a
+# 1-shot worker subprocess per job.
+[Unit]
+Description=Rouge dictation service
+Requires=rouge-dictation.socket
+After=rouge-dictation.socket
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-dictation/rouge-dictation
+# Fixed UID/GID 863 (os/files/services/users); rouge-accel (GID 846) has zero
+# static members in /etc/group and is attached exclusively here.
+User=rouge-dictation
+Group=rouge-dictation
+SupplementaryGroups=rouge-accel
+UMask=0077
+# No capabilities and no privilege escalation.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# Strict read-only filesystem; models are bind-mounted read-only if present.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+BindReadOnlyPaths=-/var/lib/rouge/models/dictation
+ProtectHome=yes
+PrivateTmp=yes
+# PrivateDevices=no exposes /dev/accel/accel0; DevicePolicy=closed blocks all
+# other device nodes.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/accel/accel0 rw
+# No network, no SysV IPC, private kernel keyring.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# Kernel hardening. Not ProtectProc=invisible: rouge-peer reads
+# /proc/PID/cgroup and /proc/PID/mountinfo to authenticate callers.
+# Not RestrictSUIDSGID=yes or DynamicUser=yes: systemd implements those with a
+# seccomp filter that breaks openat2(RESOLVE_BENEATH) with ENOSYS.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Bounded memory and task count: 1 accept thread + 6 serve threads + 1 active
+# 1-shot worker subprocess (up to 4 NEON decoder threads) <= 12 tasks < 16.
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=16
+Restart=on-failure
+RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5

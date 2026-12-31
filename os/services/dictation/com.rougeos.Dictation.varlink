@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Confined on-device speech-to-text service (`rouge-dictation`).
+# Socket: /run/rouge-dictation/socket (socket-activated; caller verified via
+# rouge-peer before any payload is processed).
+interface com.rougeos.Dictation
+
+# Return accelerator availability and the IDs of verified installed models.
+method GetStatus() -> (
+  available: bool,
+  accelerator: string,
+  models: []string
+)
+
+# Transcribe 16 kHz mono signed 16-bit little-endian PCM audio passed as
+# exactly one SCM_RIGHTS file descriptor (regular file or FIFO, 1..=960000
+# samples, i.e. at most 60 seconds / 1,920,000 bytes).
+method Transcribe(
+  model_id: string,
+  language: string,
+  sample_rate: int,
+  sample_count: int
+) -> (
+  transcript: string,
+  language: string,
+  duration_ms: int
+)
+
+# Caller is not root or an unsandboxed process of a signed-in person
+# (Flatpak sandboxes and non-root system units are refused).
+error NotAllowed ()
+
+# Malformed, non-object, oversized, or truncated Varlink frame or control data.
+error BadRequest ()
+
+# Parameter validation failed: `code` names the rejected field or constraint.
+error InvalidParameter (code: string)
+
+# Requested `model_id` does not exist under the model directory.
+error ModelNotFound ()
+
+# Model manifest signature, hash, or path safety check failed.
+error ModelInvalid (code: string)
+
+# Accelerator device or verified runtime dependency is unavailable.
+error Unavailable (code: string)
+
+# Concurrent transcription slot limit reached.
+error Busy ()
+
+# One-shot worker subprocess exceeded its wall-clock deadline.
+error Timeout ()
+
+# Internal execution failure (`code` is a machine identifier, never prose).
+error Failed (code: string)

@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! `rouge-dictation` — confined on-device speech-to-text service (`T2621`).
+//!
+//! Serves `com.rougeos.Dictation` over a socket-activated Unix socket,
+//! authenticating callers with `rouge-peer` (refusing Flatpak sandboxes and
+//! non-root system units), verifying Ed25519-signed AOT model bundles via
+//! `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`, and executing each job in
+//! a 1-shot worker subprocess bounded by a strict wall-clock deadline.
+
+/// Non-panicking logger (drops lines if stderr is closed; required by `os/tools/log-lines`).
+#[macro_export]
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        let mut text = ::std::format!($($line)*);
+        text.push('\n');
+        let _ = ::std::io::stderr().write_all(text.as_bytes());
+    }};
+}
+
+pub mod anec;
+pub mod ane_uapi;
+pub mod crypto;
+pub mod decoder;
+pub mod ipc;
+pub mod json;
+pub mod math;
+pub mod mel;
+pub mod models;
+pub mod policy;
+pub mod tokenizer;
+pub mod worker;
+
+use crate::ane_uapi::{probe_accelerator, DEFAULT_ACCEL_DEVICE};
+use crate::ipc::{
+    error_reply, read_varlink_with_fds, status_reply, transcribe_reply, validate_audio_fd,
+    write_varlink, FrameError, Request, RequestError, MESSAGE_MAX,
+};
+use crate::models::{
+    list_verified_models, open_model_dir, ModelError, DEFAULT_KEYS_DIR, DEFAULT_MODELS_ROOT,
+};
+use crate::policy::VerifiedCaller;
+use crate::worker::{spawn_worker_job, WorkerArgs, WorkerOutcome};
+
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
+
+pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
+pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+pub const DEFAULT_JOB_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone)]
+pub struct ServiceConfig {
+    pub models_root: PathBuf,
+    pub keys_dir: PathBuf,
+    pub accel_device: String,
+    pub job_timeout: Duration,
+    pub worker_exe: Option<PathBuf>,
+}
+
+impl Default for ServiceConfig {
+    fn default() -> Self {
+        Self {
+            models_root: PathBuf::from(DEFAULT_MODELS_ROOT),
+            keys_dir: PathBuf::from(DEFAULT_KEYS_DIR),
+            accel_device: DEFAULT_ACCEL_DEVICE.to_string(),
+            job_timeout: DEFAULT_JOB_TIMEOUT,
+            worker_exe: None,
+        }
+    }
+}
+
+struct JobGuard<'a>(&'a AtomicBool);
+
+impl Drop for JobGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+pub struct DictationService {
+    cfg: ServiceConfig,
+    job_active: AtomicBool,
+}
+
+impl DictationService {
+    pub fn new(cfg: ServiceConfig) -> Self {
+        Self {
+            cfg,
+            job_active: AtomicBool::new(false),
+        }
+    }
+
+    fn try_acquire_job(&self) -> Option<JobGuard<'_>> {
+        if self
+            .job_active
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+        {
+            Some(JobGuard(&self.job_active))
+        } else {
+            None
+        }
+    }
+
+    /// Handle one already-authenticated Varlink connection.
+    /// Never logs audio samples, sample stats, or transcript content.
+    pub fn handle_connection(&self, stream: UnixStream, caller: VerifiedCaller) {
+        if !caller.is_allowed() {
+            static REFUSED: AtomicU64 = AtomicU64::new(0);
+            let n = REFUSED.fetch_add(1, Ordering::Relaxed);
+            if n % 100 == 0 {
+                log!(
+                    "rouge-dictation: uid {} ({}) refused ({} so far)",
+                    caller.uid,
+                    caller.class(),
+                    n + 1
+                );
+            }
+            let reply = error_reply("NotAllowed", None);
+            let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+            return;
+        }
+
+        let (raw, mut fds) = match read_varlink_with_fds(&stream, MESSAGE_MAX, READ_TIMEOUT) {
+            Ok(v) => v,
+            Err(FrameError::TooLong | FrameError::ControlTruncated) => {
+                let reply = error_reply("BadRequest", None);
+                let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                return;
+            }
+            Err(FrameError::Closed | FrameError::Timeout | FrameError::Io(_)) => {
+                static NO_MSG: AtomicU64 = AtomicU64::new(0);
+                let n = NO_MSG.fetch_add(1, Ordering::Relaxed);
+                if n % 1000 == 0 {
+                    log!(
+                        "rouge-dictation: uid {} ({}): no complete request ({} so far)",
+                        caller.uid,
+                        caller.class(),
+                        n + 1
+                    );
+                }
+                return;
+            }
+        };
+
+        let request = match ipc::parse_request(&raw) {
+            Ok(req) => req,
+            Err(RequestError::BadRequest) => {
+                let reply = error_reply("BadRequest", None);
+                let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                return;
+            }
+            Err(RequestError::MethodNotFound) => {
+                let reply = error_reply("org.varlink.service.MethodNotFound", None);
+                let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                return;
+            }
+            Err(RequestError::InvalidParameter(code)) => {
+                let reply = error_reply("InvalidParameter", Some(code));
+                let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                return;
+            }
+        };
+
+        let reply = match request {
+            Request::GetStatus => {
+                if !fds.is_empty() {
+                    error_reply("InvalidParameter", Some("unexpected_fd"))
+                } else {
+                    let (available, accelerator) = probe_accelerator(&self.cfg.accel_device);
+                    let models = list_verified_models(&self.cfg.models_root, &self.cfg.keys_dir);
+                    status_reply(available, accelerator, &models)
+                }
+            }
+            Request::Transcribe {
+                model_id,
+                language,
+                sample_rate,
+                sample_count,
+            } => {
+                if fds.len() != 1 {
+                    error_reply("InvalidParameter", Some("audio_fd_count"))
+                } else {
+                    let audio_fd = fds.pop().unwrap();
+                    let expected_bytes = (sample_count as usize) * 2;
+                    if let Err(code) = validate_audio_fd(audio_fd.as_fd(), expected_bytes) {
+                        error_reply("InvalidParameter", Some(code))
+                    } else {
+                        let Some(_job_guard) = self.try_acquire_job() else {
+                            let reply = error_reply("Busy", None);
+                            let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                            return;
+                        };
+                        match open_model_dir(&self.cfg.models_root, &model_id) {
+                            Err(ModelError::NotFound) => error_reply("ModelNotFound", None),
+                            Err(ModelError::Invalid(code)) => {
+                                error_reply("ModelInvalid", Some(code))
+                            }
+                            Ok(model_dir_fd) => {
+                                let wargs = WorkerArgs {
+                                    model_id,
+                                    language,
+                                    sample_rate,
+                                    sample_count,
+                                    keys_dir: self.cfg.keys_dir.clone(),
+                                    accel_device: self.cfg.accel_device.clone(),
+                                };
+                                match spawn_worker_job(
+                                    self.cfg.worker_exe.as_deref(),
+                                    &wargs,
+                                    audio_fd,
+                                    model_dir_fd,
+                                    self.cfg.job_timeout,
+                                    Some(&stream),
+                                ) {
+                                    WorkerOutcome::Ok {
+                                        transcript,
+                                        language,
+                                        duration_ms,
+                                    } => transcribe_reply(&transcript, &language, duration_ms),
+                                    WorkerOutcome::Error { error, code } => {
+                                        if error == "ModelNotFound" {
+                                            error_reply("ModelNotFound", None)
+                                        } else {
+                                            error_reply(&error, Some(&code))
+                                        }
+                                    }
+                                    WorkerOutcome::Timeout => error_reply("Timeout", None),
+                                    WorkerOutcome::ClientDisconnected => return,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+    }
+}
