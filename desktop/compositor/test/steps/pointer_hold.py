@@ -513,10 +513,11 @@ def hangs(hc, say, renderer, target, work):
         a = d.client()
         d.lock(a)
         mark = a.mark()
-        a.start("nap 2000")
-        d.ask("test_ping", id=a.w["id"])
+        a.start("nap 4000")
+        # (Asked until a ping is out that it does not read: a press sends one too, and none follows it at once.)
+        is_quiet = hc.wait_for(lambda: d.ask("test_ping", id=a.w["id"]) and not next(w for w in d.windows() if w["id"] == a.w["id"])["answering"], 3.5)
         a.finish()
-        say(a.wait("unlocked", mark) is not None, f"an app that stops answering loses it: {a.since(mark)}")
+        say(is_quiet and a.wait("unlocked", mark) is not None, f"an app that stops answering loses it: marked {bool(is_quiet)}, {a.since(mark)}")
     finally:
         d.close()
 
