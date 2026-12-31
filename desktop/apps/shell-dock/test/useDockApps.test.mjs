@@ -17,9 +17,9 @@ const STAND_INS = {
   "@rouge-kit/shell-feed": "export const leaveDock = () => {}, openLauncher = () => {}, quitApps = () => {}, showDock = () => {}; export const sayStarting = () => { globalThis.dock.said.push('starts'); return () => void globalThis.dock.said.push('unopened'); };",
   "@rouge-kit/shell-launcher/starts": "export const noteStart = () => {};",
   "@rouge-kit/system": "export const apps = { names: {} }; export const useSystemValue = () => globalThis.dock.installed;",
-  "./dockRow.ts": "export const canMove = () => false, hasEnded = () => false, minimizedWindows = () => []; export const dockRow = () => [{ id: '" + APP + "', condition: globalThis.dock.condition, windows: [] }];",
+  "./dockRow.ts": "export const canMove = () => false, hasEnded = () => false, minimizedWindows = () => []; export const dockRow = () => [{ id: '" + APP + "', condition: globalThis.dock.condition, windows: [], ...globalThis.dock.row }];",
   "./useDockSettings.ts": "export const useDockSettings = () => ({ isRead: true, kept: [], onKeep: () => {} });",
-  "./useDockWindows.ts": "const none = []; export const useDockWindows = () => ({ windows: none });",
+  "./useDockWindows.ts": "const none = []; export const useDockWindows = () => ({ windows: none, onBring: window => void globalThis.dock.said.push('brings ' + window) });",
 };
 // React is a dependency of the components, not of this folder.
 const components = createRequire(new URL("../../../../kit/packages/components/package.json", import.meta.url));
@@ -73,4 +73,26 @@ test("an app that does not start, or ends before its window, is said; one that s
   await press("started");
   assert.deepEqual(globalThis.dock.said, ["starts"]);
   await act(async () => drawn.unmount());
+});
+
+test("a press on the app in front asks for its window and starts nothing", async () => {
+  const { useDockApps } = await import("../src/useDockApps.ts");
+  const row = windows => ({ state: { condition: "open", windows: windows.length }, isInFront: true, windows });
+  globalThis.dock = { installed: { kind: "value", value: { isWhole: true } }, condition: "running", said: [] };
+  let dock;
+  const Dock = () => {
+    dock = useDockApps(false);
+    return null;
+  };
+  const press = async windows => {
+    Object.assign(globalThis.dock, { row: row(windows), said: [], installed: { kind: "value", value: { isWhole: true } } });
+    let drawn;
+    await act(async () => (drawn = render(React.createElement(Dock))));
+    await act(async () => dock.onPress(dock.apps[0]));
+    await act(async () => drawn.unmount());
+    return globalThis.dock.said;
+  };
+
+  assert.deepEqual(await press([{ window: 7, isMinimized: false }]), ["brings 7"]);
+  assert.deepEqual(await press([]), []);
 });

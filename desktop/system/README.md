@@ -113,10 +113,11 @@ the accent, contrast, motion). The file, its keys and what each says are in the
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
-  `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
+  `accentFollowsWallpaper`, `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
   cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
 - **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
   Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+  `accentColor` and `accentFollowsWallpaper` are the two that change more than their own key, below.
 - **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
   it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
   `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
@@ -133,6 +134,34 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+#### The accent that follows the wallpaper
+
+`accentFollowsWallpaper`: absent is nobody has chosen, which does what `false` does.
+
+- **While it is `true`**, each picture chosen, by any app, gives `accentColor` its color. The wallpaper
+  family does it: both files are written under one hold of the folder's lock, and each new file is
+  whole on the disk before either takes its place. On a full disk neither changes. Once the wallpaper's
+  file is in its place the picture is chosen: an accent that cannot follow then is put right later. Where
+  `appearance.json` cannot be read, the picture is chosen and the accent stays.
+- **Turning it on** matches the picture there is, in the same write. **Turning it off** keeps the color.
+- **A write of `accentColor`** sets it to `false` in the same write: also of the color there is, and of
+  the default.
+- **A picture's color** is the one in the file beside it where that is understood: the picture's whole
+  name with `.json` behind it, `{"version":1,"accent":"#rrggbb"}`, 4 KiB at most, not a link. Else
+  the nearest, in hue, of our six accents (`#f0b100`, `#00c950`, `#00bba7`, `#2b7fff`, `#8e51ff`,
+  `#fb2c36`) to the picture's main color. That color is clear where the pixels within 60 degrees of
+  hue of each other are at least 15% of the picture and 60% of its colored pixels; colored is an
+  OKLab chroma of 0.04 and a lightness over 0.2. A gray picture, a black and white one, or one of
+  many colors has none, and the accent stays. So does it with the gradient.
+- **The color is kept** in `wallpaper.json` with the copy's name (`accent`), so the file beside the
+  picture is read once, when the picture is chosen. A picture chosen before this has none kept:
+  turning following on draws the copy small and reads it.
+- **`accentMatchedTo`**, in `appearance.json`, is the helper's own note of the copy that the accent
+  was matched to. Where a writer was ended between the two files, the next helper of either family
+  sees that another copy is the wallpaper, and puts the accent right.
+- **An older image** keeps these keys (writes keep what they do not know) and acts on none: a color
+  chosen there does not turn following off, and it stays until the next picture is chosen.
+
 ### `wallpaper`
 
 One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
@@ -140,9 +169,11 @@ One source, `wallpaper.settings`: the picture behind everything, `~/config/deskt
 `~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
 ([its README](../compositor/README.md)).
 
-- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **The value** has `picture`, the copy's path, to show it, and `choice`: `"picture"`, or `"gradient"`
+  where the person has chosen it. Nobody has chosen with `{}`: there is no file.
 - **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
-  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+  an array of its bytes where they are not UTF-8, or `null` for the gradient, which makes the file if
+  there is none.
 - **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
   for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
   Where the file system can share the blocks of two files, it costs nothing. The copy before it is
@@ -797,24 +828,39 @@ looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
-Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
-`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+Five sources. Four, `computer.keyboard`, `computer.language`, `computer.timeZone` (T1780) and `computer.name`
+(T2947), are each `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`, the name with
+`"defaultName"` beside them; how an app uses them is in the
 [package's README](../../kit/packages/system/README.md#what-the-computer-remembers).
 
-- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
-  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
-  are not started again for that: the base looks at its files after each use of them, so asking at each look
-  would start them for ever. Signals are hints: one
+The fifth, `computer.timeZones` (T2961), is served only while watched (`{"watch":["computer.timeZones"]}`):
+`{"kind":"listed","zones":[…]}` or `{"kind":"failed"}`, or the state `noService`.
+
+- **The call** is `ListTimezones` on `timedate1`, once: a list that came is kept while the helper runs and told
+  again at a later watch. A failure is not kept, so the next watch asks again. It has 10 s.
+- **It is input:** at most 2048 names of at most 128 bytes, letters, digits and `_-+/`, no empty part. Another
+  name is left out alone. No name left is `failed`.
+- **Who may ask:** anyone, the first setup's user before an account too. systemd's bus policy lets every user
+  send to `timedate1`, and `ListTimezones` asks for no right. Run as `nobody` on Fedora 44 (systemd 259);
+  read, not run, for our image and for setup's user.
+- **What it costs:** there, 598 names, 8.5 KB of names in all, the longest of 32 bytes; a call took 3 to 8 ms
+  with the service running and 11 to 32 ms when it had to start.
+
+- **In force** is from systemd's `locale1`, `timedate1` and `hostname1` (the static name) on the system bus:
+  read at the start, at their signals, when a new connection has their name, and when what is kept changes.
+  They end for lack of work and are not started again for that: the base looks at its files after each use of
+  them, so asking at each look would start them for ever. Signals are hints: one
   question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
   was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
   first, and if that fails too the write ends `unavailable`.
 - **Kept** is from the base's list, `/run/rouge-computer/answered.json`
   ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
   folder watched.
-- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+- **A write** is one call, `SetX11Keyboard`, `SetLocale`, `SetTimezone` or `SetStaticHostname`, that lets the user be asked for a
   password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
   has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
   answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **A lost answer.** The service is read before the write ends `unknown`.
 - **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
   shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
 
@@ -847,9 +893,11 @@ The sound helper's memory does not grow with the server: with the stand-ins, 400
 
 `kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
 and what it defends against are in
-[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). This is
-its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
-(`file:`). It follows no web address and looks up no name.
+[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). It takes
+a picture inside the player's message (`data:`), a file of a sandboxed app's own (`file:`), and an
+`https:` address for a sandboxed app whose instance has the network (`artwork/src/web/`): the name
+is looked up once through systemd-resolved, the address judged, and a web client, the same file
+started fresh and confined by Landlock and a system-call filter, is given the one connection.
 
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
@@ -878,8 +926,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
   answer. So a caller that wants the answer keeps both sides open until it has it.
 
-**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
-decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+**In the image,** its socket and its unit are the base's ([os/services/now-playing](../../os/services/now-playing/README.md), T882).
 
 What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
 undo by mistake:
@@ -894,10 +941,11 @@ undo by mistake:
 `fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
 which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
 no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
-the helper's asking of it.
+the helper's asking of it. For a web address the fake also stands in for the resolver and the
+server (a TLS server of the check's own), and can be a probe in the web client's place.
 
-**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
-the image.
+**Not checked there:** a real sandboxed player, the real decoder, the unit's limits, the tenth
+version of Landlock and the resolver service. They need the image.
 
 ## The menus program
 
