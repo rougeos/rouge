@@ -37,7 +37,8 @@ def step(hc, renderer, target, work):
         cenv = {k: v for k, v in asked.items() if k != "PROBE_CONTROL"}
         W, H = hc.SIZE
         dock = hc.ShellProbe(listener)
-        dock(f"layer {DOCK} top 400 56 222222 anchor=b keyboard=none")
+        # (One that keeps no room hides: hiding.rs.)
+        dock(f"layer {DOCK} top 400 56 222222 anchor=b exclusive=56 keyboard=none")
 
         def windows():
             return [w for w in hc.told_to(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
@@ -56,10 +57,15 @@ def step(hc, renderer, target, work):
             dock("feed-write " + (json.dumps(line, separators=(",", ":")) + "\n").encode().hex())
 
         def press():
+            before = presses()
             hc.told_to(ctl, {"cmd": "test_click", "x": W // 2, "y": H - 28})
+            # (Without it the press fell on the desktop, which takes the keyboard from the windows too.)
+            assert hc.wait_for(lambda: presses() == before + 2, 2), "the press is not the dock's"
+
+        def presses():
+            return int(dock("pointer").split()[3])
 
         def token():
-            dock("pointer")  # what was sent to it is read first
             return dock("token last").split()[-1]
 
         def goes_to(i, within=0.5):
