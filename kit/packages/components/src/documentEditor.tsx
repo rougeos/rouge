@@ -40,18 +40,6 @@ import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 
 //
-// Constants.
-//
-
-/** How long after the last move a place is told, and at the latest while the moves go on. */
-const QUIET = 500;
-const AT_LATEST = 5000;
-
-/** A document opens at its start: a field's caret is at the end of its text otherwise, and the first
- *  focus would scroll a long one to its end. */
-const START = { start: 0, end: 0 } as const;
-
-//
 // Types.
 //
 
@@ -62,6 +50,18 @@ export interface DocumentPlace {
   /** What was at the top; absent where it was not scrolled. */
   readonly top?: TextTop;
 }
+
+//
+// Constants.
+//
+
+/** How long after the last move a place is told, and at the latest while the moves go on. */
+const QUIET = 500;
+const AT_LATEST = 5000;
+
+/** A document opens at its start: a field's caret is at the end of its text otherwise, and the first
+ *  focus would scroll a long one to its end. */
+const START = { start: 0, end: 0 } as const;
 
 //
 // Props.
