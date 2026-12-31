@@ -18,7 +18,8 @@ import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
 import { PLAIN_BAR } from "./barShape.ts";
 import { NowPlayingLevels } from "./nowPlayingLevels.tsx";
-import { CALM, CALMER, LENGTH, PARTS, TODAY, type Lines } from "./nowPlayingLevels.fixture.ts";
+import { CALM, CALMER, PARTS, TODAY, type Lines } from "./nowPlayingLevels.fixture.ts";
+import { place, useRecordedLevels } from "./recordedLevels.ts";
 import { TopBar } from "./topBar.tsx";
 import { useAppMenus } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
@@ -39,7 +40,6 @@ import { useTyping } from "./useTyping.ts";
 //
 
 const NOW = Date.UTC(2026, 0, 14, 22, 40);
-const SILENT = [0, 0, 0, 0];
 
 interface Way {
   readonly label: string;
@@ -53,35 +53,8 @@ const WAYS: readonly Way[] = [
   { label: "C. Calmer still: a wider range and a slower glide", lines: CALMER, glide: { rise: 70, fall: 200 } },
 ];
 
-/** Where in the music it is, in milliseconds: one clock, so that all hear the same. */
-const place = () => performance.now() % LENGTH;
-
-/** The last line at `at`, and how long until the next. */
-function read(lines: Lines, at: number): { bands: readonly number[]; wait: number } {
-  const next = lines.findIndex(line => line[0] > at);
-  return {
-    bands: lines[(next < 0 ? lines.length : next) - 1]?.[1] ?? SILENT,
-    wait: (next < 0 ? LENGTH : (lines[next]?.[0] ?? LENGTH)) - at,
-  };
-}
-
-function useRecorded(lines: Lines, isPlaying: boolean): readonly number[] {
-  const [bands, setBands] = useState(() => read(lines, place()).bands);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const tell = () => {
-      const now = read(lines, place());
-      setBands(now.bands);
-      timer = setTimeout(tell, Math.max(4, now.wait));
-    };
-    tell();
-    return () => clearTimeout(timer);
-  }, [lines]);
-  return isPlaying ? bands : SILENT;
-}
-
 const fakesOf = (way: Way, isPlaying: boolean): readonly Fake[] => [
-  fake(useNowPlayingLevels, () => useRecorded(way.lines, isPlaying)),
+  fake(useNowPlayingLevels, () => useRecordedLevels(way.lines, isPlaying)),
   fake(useLevelsGlide, () => way.glide),
   fake(useNowPlaying, () => ({
     nowPlaying: {
