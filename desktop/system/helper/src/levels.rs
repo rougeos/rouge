@@ -35,6 +35,8 @@ const LOWEST: f32 = 40.0;
 const HIGHEST: f32 = 12_000.0;
 /// Added for each octave a band's middle is above 1 kHz, where music has less power.
 const TILT_DB: f32 = 3.0;
+/// From the reference down to a level of 0.
+const RANGE_DB: f32 = 30.0;
 /// The reference falls this much a second, and never below this.
 const REFERENCE_FALL_DB: f32 = 2.0;
 const LEAST_REFERENCE_DB: f32 = -40.0;
@@ -42,18 +44,6 @@ const LEAST_REFERENCE_DB: f32 = -40.0;
 const SILENCE_DB: f32 = -70.0;
 /// A level falls at most this much a second, so from full to nothing in 0.4 s.
 const FALL: f32 = 2.5;
-/// How lively the lines are (T2911).
-#[derive(Clone, Copy)]
-struct Tuning {
-    /// From the reference down to a level of 0: the wider, the less a bar moves for the same sound.
-    range_db: f32,
-    /// A line for this many readings, each band at the highest of them, so that no beat falls
-    /// between two lines.
-    readings_a_line: usize,
-    /// A band that rises this far over the last line is told at once, so that a beat is not late.
-    at_once: f32,
-}
-const TUNING: Tuning = Tuning { range_db: 36.0, readings_a_line: 2, at_once: 0.3 };
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LAST_PAUSE: Duration = Duration::from_secs(60);
 
@@ -127,7 +117,7 @@ impl Source {
 
     /// Writes the levels, where they differ from the last line.
     fn send(&mut self) {
-        let bands: Vec<f64> = self.meter.line.iter().map(|&v| (f64::from(v) * 100.0).round() / 100.0).collect();
+        let bands: Vec<f64> = self.meter.levels.iter().map(|&v| (f64::from(v) * 100.0).round() / 100.0).collect();
         let line = json!({ "source": self.name(), "state": "value", "value": { "bands": bands } });
         let text = line.to_string();
         if text != self.last {
@@ -216,7 +206,7 @@ impl Capture {
         let held = self.sources.len();
         for &n in counts {
             if !self.sources.iter().any(|s| s.meter.levels.len() == n) {
-                self.sources.push(Source { meter: Meter::new(n, TUNING), last: String::new() });
+                self.sources.push(Source { meter: Meter::new(n), last: String::new() });
             }
         }
         if self.sources.is_empty() {
@@ -315,9 +305,8 @@ impl Capture {
         let (power, seconds) = self.signal.read();
         self.read_at = Some(now);
         for s in &mut self.sources {
-            if s.meter.take(&power, seconds) {
-                s.send();
-            }
+            s.meter.take(&power, seconds);
+            s.send();
         }
     }
 
@@ -325,7 +314,7 @@ impl Capture {
         self.silent_at = None;
         self.signal = Signal::default();
         for s in &mut self.sources {
-            s.meter.rest();
+            s.meter.levels.fill(0.0);
             s.send();
         }
     }
@@ -445,32 +434,17 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 
 /// The levels of one band count, from each window's power.
 struct Meter {
-    tuning: Tuning,
     levels: Vec<f32>,
     /// The loudness in dB that reads as 1, the same for all bands.
     reference: f32,
-    /// What the last line said, the highest since, and the readings since.
-    line: Vec<f32>,
-    highest: Vec<f32>,
-    readings: usize,
 }
 
 impl Meter {
-    fn new(bands: usize, tuning: Tuning) -> Self {
-        let none = vec![0.0; bands];
-        Meter { tuning, levels: none.clone(), reference: LEAST_REFERENCE_DB, line: none.clone(), highest: none, readings: 0 }
+    fn new(bands: usize) -> Self {
+        Meter { levels: vec![0.0; bands], reference: LEAST_REFERENCE_DB }
     }
 
-    /// Everything at nothing, as after silence.
-    fn rest(&mut self) {
-        self.levels.fill(0.0);
-        self.line.fill(0.0);
-        self.highest.fill(0.0);
-        self.readings = 0;
-    }
-
-    /// Takes a window's power; true when there is a new line.
-    fn take(&mut self, power: &[f32], seconds: f32) -> bool {
+    fn take(&mut self, power: &[f32], seconds: f32) {
         // The bands' edges, each the same number of octaves apart.
         let n = self.levels.len();
         let edge = |i: usize| LOWEST * (HIGHEST / LOWEST).powf(i as f32 / n as f32);
@@ -486,27 +460,9 @@ impl Meter {
         let loudest = loudness.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         self.reference = (self.reference - REFERENCE_FALL_DB * seconds).max(loudest).max(LEAST_REFERENCE_DB);
         for (level, db) in self.levels.iter_mut().zip(loudness) {
-            let above = (db - self.reference) / self.tuning.range_db + 1.0;
-            let now = if db < SILENCE_DB { 0.0 } else { above.clamp(0.0, 1.0) };
+            let now = if db < SILENCE_DB { 0.0 } else { ((db - self.reference) / RANGE_DB + 1.0).clamp(0.0, 1.0) };
             // Up at once, down no faster than the fall.
             *level = now.max(*level - FALL * seconds);
         }
-        for (highest, &level) in self.highest.iter_mut().zip(&self.levels) {
-            *highest = highest.max(level);
-        }
-        self.readings += 1;
-        let has_jumped = self.highest.iter().zip(&self.line).any(|(h, l)| h - l >= self.tuning.at_once);
-        if self.readings < self.tuning.readings_a_line && !has_jumped {
-            return false;
-        }
-        self.line.copy_from_slice(&self.highest);
-        self.highest.fill(0.0);
-        self.readings = 0;
-        true
     }
 }
-
-/// The canvas's music (desktop/apps/shell-menubar/src/nowPlayingLevels.fixture.ts).
-#[cfg(test)]
-#[path = "levels_fixture.rs"]
-mod fixture;
