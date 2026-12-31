@@ -96,6 +96,21 @@
 //!   it (the lower of two as near), at which the screen is a whole number of
 //!   points each way (`nudge`). `steps` are the 25% steps from 1 to 3 nudged
 //!   for the screen; `set_scale` nudges when asked to.
+//! - **An exact size** (T2901). `scale` is in 120ths, and some logical sizes
+//!   are none: 1440x900 on a 2560x1600 panel is 16/9, which 213/120 misses
+//!   (1443x902). So the shrink way can be given the size itself (`set_scale`
+//!   with `logical`): the output's scale is then the true ratio (the nearest
+//!   double at which the screen comes out as that many points,
+//!   `exact_scale`), the picture is the size at the next whole number
+//!   (2880x1800) with all of it shown (`sized_plan`: nothing is rounded a
+//!   second time), and only a size of the screen's own shape that the plan
+//!   can draw is taken. The size asked stays (`WayCell`) until a scale or
+//!   another size is. In the exact way, which speaks 120ths, the screen is at
+//!   the nearest of them and says so (`way_note`); back in the shrink way it
+//!   is the size again. The same if the shrink picture fails, and on a mode
+//!   of another shape. What is drawn over the composed picture and is told
+//!   its scale in 120ths (the cursor's surface, the locked screen's) is told
+//!   the nearest one. The size is kept for the next start (screen_size.rs).
 //! - **Who can set it.** `scale` and `set_scale` are on the control socket,
 //!   which exists only with `--control`: made with mode 0600 in the user's
 //!   runtime folder, so any process of the same user (and root) can call
@@ -331,13 +346,53 @@ pub fn logical_refused(px: (i32, i32), scale: f64, max: i64) -> Option<String> {
     })
 }
 
+/// The scale of a screen of `px` pixels at which it is `size` points, for the shrink way: the true
+/// ratio, as the nearest double that does not make the screen a point larger when it is divided
+/// by it (the screen's size in points is rounded up: `Space::output_geometry`). Or why the screen
+/// cannot be of that size.
+pub fn exact_scale(px: (i32, i32), size: (i32, i32)) -> Result<f64, String> {
+    let ((pw, ph), (w, h)) = (px, size);
+    let asked = format!("{w}x{h} points on this {pw}x{ph} screen");
+    if w <= 0 || h <= 0 || pw <= 0 || ph <= 0 {
+        return Err(format!("{asked}: a size is two whole numbers above 0"));
+    }
+    if w > pw || h > ph {
+        return Err(format!("{asked}: larger than the screen, which the shrink way does not draw"));
+    }
+    if pw as i64 * h as i64 != ph as i64 * w as i64 {
+        return Err(format!("{asked}: not the screen's shape, the picture would be stretched"));
+    }
+    let mut scale = pw as f64 / w as f64;
+    if scale > MAX_120 as f64 / 120.0 {
+        return Err(format!("{asked}: a scale over {}", MAX_120 / 120));
+    }
+    while (pw as f64 / scale).ceil() > w as f64 || (ph as f64 / scale).ceil() > h as f64 {
+        scale = scale.next_up();
+    }
+    Ok(scale)
+}
+
+/// The shrink way's plan for a screen of `px` pixels that is `size` points (of its shape: `exact_scale`):
+/// composed at the next whole number, all of the picture shown. None past the bounds of `shrink_plan`.
+pub fn sized_plan(px: (i32, i32), size: (i32, i32), max_side: i64) -> Option<ShrinkPlan> {
+    exact_scale(px, size).ok()?;
+    let at = (px.0 as i64 + size.0 as i64 - 1) / size.0 as i64;
+    let (w, h) = (size.0 as i64 * at, size.1 as i64 * at);
+    let max = max_side.min(SHRINK_MAX_SIDE);
+    (w <= max && h <= max && w * h <= SHRINK_MAX_PIXELS)
+        .then_some(ShrinkPlan { at: at as i32, picture: (w as i32, h as i32), shown: (w as f64, h as f64), screen: px })
+}
+
 /// The way in force, kept on the output (its user data), and why it is
 /// not the one asked, when it is not (the shrink way refused at the start,
-/// or failed when drawing).
+/// or failed when drawing). And the exact size in points: the one asked, if
+/// one was, and whether the screen is at it (the module's notes).
 #[derive(Default)]
 pub struct WayCell {
     way: Cell<Way>,
     note: RefCell<Option<String>>,
+    asked: Cell<Option<(i32, i32)>>,
+    exact: Cell<Option<(i32, i32)>>,
 }
 
 impl WayCell {
@@ -353,6 +408,22 @@ impl WayCell {
         self.way.set(way);
         *self.note.borrow_mut() = note;
     }
+
+    /// The exact size the screen is at (the shrink way's, `sized_plan`).
+    pub fn exact(&self) -> Option<(i32, i32)> {
+        self.exact.get()
+    }
+}
+
+/// What a change of a screen is to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Target {
+    /// A scale, kept in 120ths: no exact size is asked any more.
+    Scale(f64),
+    /// An exact size in points.
+    Size((i32, i32)),
+    /// What was asked stays: the way, or the screen's pixels, change.
+    Kept,
 }
 
 /// The output's mode in pixels, if it has one of some size.
@@ -521,6 +592,20 @@ impl Comp {
         self.screens[screen].output.user_data().get::<WayCell>().and_then(|w| w.note())
     }
 
+    fn way_cell(&self, screen: ScreenId) -> Option<&WayCell> {
+        self.screens[screen].output.user_data().get::<WayCell>()
+    }
+
+    /// The exact size in points asked of the screen, whether or not it is at it now.
+    pub fn asked_size(&self, screen: ScreenId) -> Option<(i32, i32)> {
+        self.way_cell(screen).and_then(|w| w.asked.get())
+    }
+
+    /// The exact size the screen is at.
+    pub fn exact_size(&self, screen: ScreenId) -> Option<(i32, i32)> {
+        self.way_cell(screen).and_then(|w| w.exact())
+    }
+
     /// The scale the scene is composed at, and that clients and the painter
     /// are told: the output's in the exact way, its next whole number in the
     /// shrink way (the composed picture is then shrunk to the screen).
@@ -577,8 +662,25 @@ impl Comp {
     /// frame_failed's retry keeps its backoff).
     pub fn shrink_failed(&mut self, screen: ScreenId, why: String) {
         tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
+        let note = format!("the shrink way failed when drawing: {why}");
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
-            w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
+            w.set(Way::Exact, Some(note.clone()));
+            // An exact size is only the shrink way's: on to the nearest 120th, after this frame.
+            if w.exact.take().is_some() {
+                self.handle.insert_idle(move |state| {
+                    if state.screens.ids().any(|s| s == screen) && state.scale_way(screen) == Way::Exact {
+                        match state.change_screen(screen, Target::Kept, None, None) {
+                            Ok(_) => {
+                                let of_size = state.scale_way_note(screen).unwrap_or_default();
+                                if let Some(w) = state.way_cell(screen) {
+                                    w.set(Way::Exact, Some(format!("{note}; {of_size}")));
+                                }
+                            }
+                            Err(e) => tracing::warn!("after the shrink way failed: {e}"),
+                        }
+                    }
+                });
+            }
         }
         self.refresh_factors();
         self.tell_scales();
@@ -656,28 +758,86 @@ impl Comp {
     /// order of this module's documentation. `way`: the way to draw it in
     /// (None: as now).
     pub fn set_scale(&mut self, screen: ScreenId, scale: f64, way: Option<Way>) -> Result<f64, String> {
-        self.change_screen(screen, scale, way, None)
+        self.change_screen(screen, Target::Scale(scale), way, None)
+    }
+
+    /// The screen made `size` points, exactly (the module's notes): the shrink way's alone.
+    pub fn set_size(&mut self, screen: ScreenId, size: (i32, i32), way: Option<Way>) -> Result<f64, String> {
+        if way == Some(Way::Exact) {
+            return Err("an exact size is drawn the shrink way: the exact way has scales in 120ths only".into());
+        }
+        self.change_screen(screen, Target::Size(size), Some(Way::Shrink), None)
+    }
+
+    /// The way alone is asked: the scale, or the exact size asked, stays.
+    pub fn set_way_asked(&mut self, screen: ScreenId, way: Way) -> Result<f64, String> {
+        match self.asked_size(screen) {
+            Some(_) => self.change_screen(screen, Target::Kept, Some(way), None),
+            None => self.set_scale(screen, self.scale(screen), Some(way)),
+        }
+    }
+
+    /// The scale that `target` makes the screen's (of `px` pixels after the change) in `way`; the
+    /// size asked and the size it is at after it, and what to say where those differ.
+    #[allow(clippy::type_complexity)]
+    fn scale_of(&self, screen: ScreenId, target: Target, way: Way, px: Option<(i32, i32)>) -> Result<(f64, Option<(i32, i32)>, Option<(i32, i32)>, Option<String>), String> {
+        let in_120ths = |scale: f64| {
+            to_120(scale).map(|s| s as f64 / 120.0).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))
+        };
+        let max = (self.max_texture as i64).min(SHRINK_MAX_SIDE);
+        let sized = |size: (i32, i32)| {
+            let px = px.ok_or_else(|| "an exact size needs the output's size, and it has none".to_string())?;
+            let scale = exact_scale(px, size)?;
+            match sized_plan(px, size, max) {
+                Some(_) => Ok(scale),
+                None => Err(format!("{}x{} points would be composed into a picture over {max} pixels a side or {SHRINK_MAX_PIXELS} pixels", size.0, size.1)),
+            }
+        };
+        match target {
+            Target::Scale(scale) => Ok((in_120ths(scale)?, None, None, None)),
+            Target::Size(size) => Ok((sized(size)?, Some(size), Some(size), None)),
+            Target::Kept => {
+                let Some((w, h)) = self.asked_size(screen) else { return Ok((in_120ths(self.scale(screen))?, None, None, None)) };
+                let why = match sized((w, h)) {
+                    Ok(scale) if way == Way::Shrink => return Ok((scale, Some((w, h)), Some((w, h)), None)),
+                    Ok(_) => "needs the shrink way".to_string(),
+                    Err(e) => format!("cannot be drawn ({e})"),
+                };
+                let ratio = px.map_or_else(|| self.scale(screen), |px| px.0 as f64 / w as f64);
+                let scale = in_120ths(ratio.clamp(MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
+                let points = px.map(|(pw, ph)| format!(", {:.0}x{:.0} points", (pw as f64 / scale).ceil(), (ph as f64 / scale).ceil())).unwrap_or_default();
+                let note = format!("the exact size {w}x{h} {why}: at {}/120{points}, the nearest scale of 120ths", (scale * 120.0).round());
+                Ok((scale, Some((w, h)), None, Some(note)))
+            }
+        }
     }
 
     /// `set_scale`, or with `mode` a screen of another size in pixels as well (a headless one's,
     /// `set_headless`): either changes its size in points, and the same follows.
-    pub(crate) fn change_screen(&mut self, screen: ScreenId, scale: f64, way: Option<Way>, mode: Option<Mode>) -> Result<f64, String> {
-        let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
-        let new = s120 as f64 / 120.0;
+    pub(crate) fn change_screen(&mut self, screen: ScreenId, target: Target, way: Option<Way>, mode: Option<Mode>) -> Result<f64, String> {
         let old = self.scale(screen);
         let old_way = self.scale_way(screen);
-        let asked = way;
+        let asked_way = way;
         let way = way.unwrap_or(old_way);
-        if let Some(why) = self.shrink_refusal(screen, new, way).or_else(|| self.logical_refusal(screen, new)) {
+        let px = mode.map(|m| (m.size.w, m.size.h)).or_else(|| mode_px(&self.screens[screen].output));
+        let (new, asked, exact, note) = self.scale_of(screen, target, way, px)?;
+        if let Some(why) = self.shrink_refusal(screen, new, way).filter(|_| asked.is_none()).or_else(|| self.logical_refusal(screen, new)) {
             return Err(why);
         }
         if (new - old).abs() < f64::EPSILON && mode.is_none() {
             // The same scale: the way changes only when one is asked (the
             // way in force and why are kept otherwise).
-            if let Some(way) = asked
-                && (way != old_way || self.scale_way_note(screen).is_some())
-            {
+            let was_exact = self.exact_size(screen);
+            if let Some(w) = self.way_cell(screen) {
+                w.asked.set(asked);
+                w.exact.set(exact);
+            }
+            let is_way_asked = asked_way.is_some() && (way != old_way || self.scale_way_note(screen) != note);
+            if is_way_asked || was_exact != exact {
                 self.set_way(screen, way);
+                if let Some(w) = self.way_cell(screen) {
+                    w.set(way, note);
+                }
             }
             return Ok(new);
         }
@@ -685,7 +845,9 @@ impl Comp {
         self.end_under_way(screen, "the scale changed", now);
         let pointer = self.seat.get_pointer().unwrap();
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
-            w.set(way, None);
+            w.set(way, note);
+            w.asked.set(asked);
+            w.exact.set(exact);
         }
         // The pointer stays on the same device pixel.
         self.hold_waits();
@@ -1237,6 +1399,46 @@ mod tests {
         assert_eq!(shrink_plan((1920, 1080), 0.0, i64::MAX), None);
         assert_eq!(shrink_plan((1920, 1080), 2.0, i64::MAX), None);
         assert_eq!(shrink_plan((0, 1080), 1.5, i64::MAX), None);
+    }
+
+    /// T2901: an exact size, and the picture shrunk from it.
+    #[test]
+    fn exact_sizes() {
+        // Apple's default on a 13-inch panel: 16/9, which is no 120th (213/120 is 1443x902).
+        let s = exact_scale((2560, 1600), (1440, 900)).unwrap();
+        assert!((s - 16.0 / 9.0).abs() < 1e-12, "{s}");
+        assert_eq!(((2560.0 / s).ceil(), (1600.0 / s).ceil()), (1440.0, 900.0));
+        assert_eq!(((2560.0 / s).round(), (1600.0 / s).round()), (1440.0, 900.0));
+        let p = sized_plan((2560, 1600), (1440, 900), SHRINK_MAX_SIDE).unwrap();
+        assert_eq!((p.at, p.picture, p.shown, p.screen), (2, (2880, 1800), (2880.0, 1800.0), (2560, 1600)));
+        let p = sized_plan((2560, 1600), (1680, 1050), SHRINK_MAX_SIDE).unwrap();
+        assert_eq!((p.at, p.picture), (2, (3360, 2100)));
+        // 4/3, a 120th too: the screen's shape, so taken.
+        assert_eq!(sized_plan((2560, 1600), (1920, 1200), SHRINK_MAX_SIDE).unwrap().picture, (3840, 2400));
+        // The panel with a camera's housing is 20:13, so 16:10 is not its shape.
+        assert!(exact_scale((2560, 1664), (1440, 900)).is_err());
+        assert!(exact_scale((2560, 1664), (1470, 956)).is_err(), "1.7415 across and 1.7406 down");
+        assert_eq!(sized_plan((2560, 1664), (1440, 936), SHRINK_MAX_SIDE).unwrap().picture, (2880, 1872));
+        // Whole ratios, and what cannot be.
+        assert_eq!(exact_scale((2560, 1600), (1280, 800)), Ok(2.0));
+        assert_eq!(exact_scale((2560, 1600), (2560, 1600)), Ok(1.0));
+        for bad in [(2880, 1800), (0, 0), (-1440, -900), (160, 100), (1440, 901)] {
+            assert!(exact_scale((2560, 1600), bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(sized_plan((2560, 1600), (1440, 900), 2800), None);
+        // Every size of a screen's shape comes out as itself, however the division rounds.
+        for px in [(2560, 1600), (2560, 1664), (3024, 1964), (3456, 2234), (3840, 2160), (2688, 1512)] {
+            let (mut a, mut b) = px;
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            for k in 1..=a {
+                let size = (px.0 / a * k, px.1 / a * k);
+                if let Ok(s) = exact_scale(px, size) {
+                    assert_eq!(((px.0 as f64 / s).ceil() as i32, (px.1 as f64 / s).ceil() as i32), size, "{px:?}");
+                }
+            }
+        }
     }
 
     /// A4 of the outside review: a bound on the output's size in points.

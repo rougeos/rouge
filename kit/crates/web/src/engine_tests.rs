@@ -52,13 +52,15 @@ struct Noted {
     client: Mutex<Option<Arc<dyn SurfaceClient>>>,
     /// Run once, when a list is about to be put up.
     at_popup: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// How often it was told that its producer shows another document.
+    moves: AtomicU32,
 }
 
 struct NotedHold(Arc<Noted>, u32);
 
 impl Noted {
     fn new(app: &Engine) -> Arc<Noted> {
-        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default(), at_popup: Mutex::default() })
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default(), at_popup: Mutex::default(), moves: AtomicU32::new(0) })
     }
 
     fn note(&self, hold: u32, what: &str) {
@@ -90,6 +92,9 @@ impl SurfaceHost for Noted {
 }
 
 impl SurfaceHold for NotedHold {
+    fn moved_on(&self) {
+        self.0.moves.fetch_add(1, SeqCst);
+    }
     fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {
         self.0.note(self.1, "present");
     }
@@ -1322,6 +1327,37 @@ fn a_hidden_page_is_told_so_and_has_no_keyboard() {
     view.show(true);
     both.engine_reads();
     assert!(both.done == [ToEngine::Show { page, on: true }]);
+}
+
+/// What was on its way to a page stops when the page shows another document or is shown to nobody, and not when
+/// it only rewrites its address.
+#[test]
+fn a_surface_is_told_when_its_page_moves_on() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let moved = || surface.moves.swap(0, SeqCst);
+    moved();
+    view.go("a:");
+    assert_eq!(moved(), 1, "asked by the app");
+    view.back();
+    assert_eq!(moved(), 1, "back");
+    view.stop();
+    assert_eq!(moved(), 0);
+    let says = |both: &Both, address: &str, loading| {
+        let state = ToApp::State { page, life: Life::Live, address: Some(address.into()), title: String::new(), loading, can_back: false, can_forward: false, ended: None, shows_error: false };
+        both.engine.line.send(state, vec![]).unwrap();
+        both.app_reads().unwrap();
+    };
+    says(&both, "b:", true);
+    assert_eq!(moved(), 1, "another document");
+    says(&both, "b:", false);
+    says(&both, "b:#further", false);
+    assert_eq!(moved(), 0, "the same one");
+    view.show(false);
+    assert_eq!(moved(), 1, "hidden");
 }
 
 /// Where the system's momentum begins and ends are new values of the line: an engine is given them only when

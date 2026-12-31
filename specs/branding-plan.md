@@ -61,6 +61,8 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 
 ## Design rounds
 
+T2876 clarified the six December 30 review requests. The homepage and Cosmos threads contain the proposed text. Open Preview still shows the earlier designs until the owner approves the wording.
+
 Use `tools/task preview ID --branch branding/… --route /…`. Only the owner opens the window. Inspect the rendered work offscreen, including phone widths, before posting an iteration. Record feedback in the task. Workflow checks and landing follow owner approval.
 
 The T2073 comparison is historical. The last homepage and browser designs passed their reviews but the owner rejected both. For this round, judge the work against the rendered sources, the product decisions and the owner's feedback. Keep the concepts separate from production.

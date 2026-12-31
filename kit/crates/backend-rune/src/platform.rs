@@ -192,6 +192,25 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
             _ => {}
         }
     }
+    // What stops the glide that we make for a surface: a new touch of the fingers, a press, a key, a wheel's
+    // click.
+    let stops_glide = match ev {
+        // Any that moves: a wheel's click comes as lines or as points. The end of a stroke moves nothing.
+        WindowEvent::Wheel { delta, phase, .. } => {
+            *phase == rune::GesturePhase::Began
+                || match delta {
+                    rune::WheelDelta::Lines { dx, dy } | rune::WheelDelta::Points { dx, dy } => *dx != 0.0 || *dy != 0.0,
+                    _ => true,
+                }
+        }
+        WindowEvent::PointerButton { pressed, .. } => *pressed,
+        WindowEvent::Key(k) => k.pressed,
+        WindowEvent::Touch { .. } => true,
+        _ => false,
+    };
+    if stops_glide {
+        crate::surface_glide::stop();
+    }
     // Our scrolling drops the system's momentum: the renderer's own glide, started when the
     // fingers lift, is the only one.
     if os_momentum {

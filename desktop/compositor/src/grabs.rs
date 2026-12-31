@@ -179,7 +179,7 @@ impl Comp {
         let mut outputs = Vec::new();
         for s in self.screens.ids() {
             let (output, mut usable) = (self.output_rect(s), self.usable_rect(s));
-            // The dock's strip ends some points past what is seen of it:
+            // The dock's strip ends past what is seen of it, a point or more:
             // windows line up with its own edge, as with a window over them.
             if let Some((drawn, edge, amount)) = self.dock_drawn(s) {
                 usable = crate::align::without_strip(output, usable, edge, amount);

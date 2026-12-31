@@ -53,7 +53,7 @@ The line matters. **Apps that share a folder are, for privacy, one app:** what o
 - `~/apps/.groups/<group>/`, with `data/` (in history and backups) and `cache/` (in neither), as an app has. It is in the person's encrypted folder, one for each account.
 - `<group>` is made from the source, the confirmed maker and a short name that the package gives. An app cannot name another maker's group: the first two parts are not its to write. The same suite from two sources has two folders.
 - An app is in one group at most.
-- The package asks in its own metadata, in a section that Flatpak elsewhere passes over, as it does for the reasons it gives (`[X-Rouge-Permissions]`):
+- The package asks in its own metadata, in a section that Flatpak elsewhere passes over, as it does for the reasons it gives (`[X-Sandbox-Permissions]`):
 
 ```ini
 [X-Rouge-Group]

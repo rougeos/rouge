@@ -35,4 +35,4 @@ const Gestures: FC = () => (
   </Page>
 );
 
-render(<Gestures />, { title: "gestures", width: 900, height: 700 });
+render(<Gestures />);

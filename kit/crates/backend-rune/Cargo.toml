@@ -21,6 +21,7 @@ rune-gpu.workspace = true
 rune-image.workspace = true
 rune-media-av.workspace = true
 rune-media-surface.workspace = true
+rune-runtime.workspace = true
 rune-present.workspace = true
 rune-render-core.workspace = true
 rune-render-fx.workspace = true

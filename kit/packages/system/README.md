@@ -172,8 +172,11 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
 `name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
-device that comes or goes shows at once. A socket with nothing connected is not listed, unless it is
-the default; plugging it in shows it at once. Served only while watched.
+device that comes or goes shows at once. A socket with nothing connected is not in `outputs` or
+`inputs`, unless it is the default; it is in `disconnectedOutputs` or `disconnectedInputs`, to show
+gray (it cannot be chosen: the write is `unavailable`). Plugging it in moves it over at once, with its
+`id` and `number`. Both lists are left out where the system's helper does not name them: that is not
+"none". For a canvas or a test, `fakeSoundDevices` (`@rouge-kit/system/testing`). Served only while watched.
 
 **The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
 language; undefined where a device has no name. The base system gives a socket of the computer its

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T10:03Z
-blocked: Waiting for the owner to review the Wi-Fi address rows. Check real changes on the Air after T2764 and the Kit reader ship.
+updated: 2026-12-31T07:05Z
+blocked: If you need this computer’s IP address on the Wi-Fi network you joined, is it easy to find in Settings? Try leaving and rejoining the sample network.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2757-wifi-address: Apps/Settings/Wi-Fi addresses; Apps/Settings/Wi-Fi without an address; Apps/Settings/Wi-Fi disconnected
@@ -41,3 +41,4 @@ Someone who joins Wi-Fi on the Air needs to be able to find the computer’s add
 - 2026-12-30T09:20Z I compared the OS branch at 9b54e8f0bc, the reader in desktop 81 at 85be6e41e4 and the preview at 37818449df. They agree on the current Wi-Fi address list. An older service or an empty list gives no rows. The service can report a change once per second while connected.
   - OS plans the service for image 32 once the VM trial passes. The sample preview still needs review, and the Air still needs a live check after reconnecting and switching networks.
 - 2026-12-30T10:03Z OS confirmed the service in the image 32 candidate. The list can contain an IPv6 address while the network is still checking it or after it was deprecated. The current preview shows the values without claiming each one works. Keep addresses out of logs. The real Air check still needs the shipped service and reader.
+- 2026-12-31T07:05Z blocked: If you need this computer’s IP address on the Wi-Fi network you joined, is it easy to find in Settings? Try leaving and rejoining the sample network.

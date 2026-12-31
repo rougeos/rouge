@@ -2,10 +2,10 @@
 id: T2809
 title: Terminal: ask before several lines are pasted into a program that would run each at once
 status: in-progress
-owner: t2809-paste-lines
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T05:53Z
+updated: 2026-12-31T06:15Z
 parent: T2721
 ---
 
@@ -37,3 +37,11 @@ The proposal: nothing is sent until the person has said Paste to "These lines ma
 - 2026-12-31T05:53Z The first hosted runs (arm64 52910049775, x86_64 52910064175) were red, from my side, on 17b306fcae.
   - The engine's test file did not compile (an import inside two functions only), so none of the new engine tests had run; clippy was also not installed in that job.
   - Repaired. The engine tests (31) and core tests (51) now pass in a build machine here, and 7 of the engine's fail with the change taken out. Both processors are being run again.
+- 2026-12-31T06:04Z Green at b890570cb3 on hosted arm64 (52911692486) and x86_64 (52911703850): type check, handle 36 JS checks, core 51, engine 31, hostile 2, view 16, clippy on core and engine, node module compiles.
+  - With the change taken out in the same jobs, for their own reasons: 4 JS checks, 7 engine tests and 1 view test fail.
+  - Ready for the coordinator's reading. Not run: the whole kit workflow, and no real window. The question's look is for Terminal (T507).
+- 2026-12-31T06:09Z Repaired the race the coordinator's reading asked about (b3fc3e8216): a paste said to be dropped before its question came is not asked about.
+  - One new JavaScript test, red without the repair. Type check and the components' JavaScript tests (389 pass, 1 skipped) on hosted arm64, 52913215354. No Rust changed.
+- 2026-12-31T06:09Z assigned: kit-coordinator
+- 2026-12-31T06:09Z Read whole by the coordinator and accepted for the 85th build at b3fc3e8216.
+- 2026-12-31T06:15Z Joined into the 85th build.

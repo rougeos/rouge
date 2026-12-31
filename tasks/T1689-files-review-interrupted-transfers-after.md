@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T23:43Z
-blocked: Waiting for feedback on the first-row fade, confirmed error and Review panel in iteration 4. Live recovery, a late result and dismissal across restarts follow design approval.
+updated: 2026-12-31T07:05Z
+blocked: If Files loses the result of a move, does Review give you enough information to decide what to do next? A file called Survey.pdf is at the destination, but the name alone can’t prove it’s the file you moved.
 waiting: the owner
 parent: T881
 preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
@@ -161,3 +161,4 @@ Design this separately from T797. Show what is known and where to look without r
   - Review shows no match in South and a name match in Archive for the move. The copy shows an unreadable source and a match for Survey 2.pdf. The warning explains why the name alone can’t confirm the transfer.
   - Files types and the diff check passed. The preview changes are unstaged for coordinator review. Static samples only, with no input, real file operations, timed confirmation, persistent dismissal, restart or Linux checks.
 - 2026-12-30T23:43Z blocked: Waiting for feedback on the first-row fade, confirmed error and Review panel in iteration 4. Live recovery, a late result and dismissal across restarts follow design approval.
+- 2026-12-31T07:05Z blocked: If Files loses the result of a move, does Review give you enough information to decide what to do next? A file called Survey.pdf is at the destination, but the name alone can’t prove it’s the file you moved.

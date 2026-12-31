@@ -8,12 +8,14 @@ const keys = count => ["launcher", SEPARATOR, ...Array.from({ length: count }, (
 test("the two sizes are the settled ones", () => {
   assert.deepEqual(metricsFor("regular", keys(5), 1280), { tile: 48, gap: 12, inset: 12, radius: 23 });
   assert.deepEqual(metricsFor("small", keys(5), 1280), { tile: 40, gap: 10, inset: 10, radius: 19 });
-  assert.deepEqual([reservedHeight("regular"), reservedHeight("small")], [88, 76]);
+  assert.deepEqual([reservedHeight("regular"), reservedHeight("small")], [81, 69]);
 });
 
-test("the surface has room for a name over what it reserves, less the room over a window's edge", () => {
+test("what is reserved ends a point over the dock's drawn edge, and the surface has room for a name over that edge", () => {
   for (const size of ["regular", "small"]) {
-    assert.ok(surfaceHeight(size) >= reservedHeight(size) - EDGE + 34, size);
+    const drawn = EDGE + layoutDock(keys(2), metricsFor(size, keys(2), 1280)).height;
+    assert.equal(reservedHeight(size), drawn + 1, size);
+    assert.ok(surfaceHeight(size) >= drawn + 34, size);
   }
 });
 

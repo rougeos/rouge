@@ -9,6 +9,8 @@
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
 //! - `refuses`: the address is not loaded, and the engine's page about it is shown, as the real engine does it: the
 //!   address stays the last document's, and that page loads once more.
+//! - `wheel`: the title ends in what it was given of the wheel, up and down, as ` FINGERS MOMENTUM ENDS`: the
+//!   points of the fingers' strokes, those of the momentum after them, and how often a momentum ended.
 //! - `frees`: it has no use for a sideways stroke that it is asked about. Without the word it keeps each.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
@@ -64,7 +66,7 @@ mod stand_in {
     use std::sync::mpsc::sync_channel;
     use std::time::Duration;
 
-    use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
+    use kit_core::surface::{Cursor, Input, Layer, SurfaceSize, WheelPhase};
     use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Cause, Command, Editing, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
@@ -82,6 +84,10 @@ mod stand_in {
         title: String,
         size: SurfaceSize,
         steps: u32,
+        /// What a `wheel` page was given: by the fingers, by momentum, and how often a momentum ended.
+        fingers: f32,
+        momentum: f32,
+        ends: u32,
         /// Those it got, each with a space before it.
         answers: String,
         written: String,
@@ -305,6 +311,8 @@ mod stand_in {
                 format!(" [{}|{}]", p.written, p.composed)
             } else if p.has("keys") {
                 format!(" |{}", p.written)
+            } else if p.has("wheel") {
+                format!(" {:.1} {:.1} {}", p.fingers, p.momentum, p.ends)
             } else {
                 String::new()
             };
@@ -431,6 +439,13 @@ mod stand_in {
             if self.pages[&page].has("keys") {
                 self.note_key(page, input);
             }
+            if let (Input::Wheel { dy, phase, .. }, Some(p)) = (input, self.pages.get_mut(&page)) {
+                match phase {
+                    WheelPhase::Began | WheelPhase::Moved | WheelPhase::Ended => p.fingers += dy,
+                    WheelPhase::MomentumBegan | WheelPhase::Momentum => p.momentum += dy,
+                    WheelPhase::MomentumEnded => p.ends += 1,
+                }
+            }
             if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
                 return self.state(page, None, Life::Crashed, false);
             }
@@ -523,7 +538,7 @@ mod stand_in {
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
             let (history, at, is_hidden) = (Vec::new(), 0, false);
-            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, steps_of_keys: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
+            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, fingers: 0.0, momentum: 0.0, ends: 0, steps_of_keys: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {
