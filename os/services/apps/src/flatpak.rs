@@ -1076,8 +1076,8 @@ pub fn words_declared(metadata: &KeyFile) -> Result<Vec<String>, Error> {
 }
 
 /// What of the person's folders is asked about for an app's package, the
-/// list that its start asks and gives (patch 0023). None: all of them, or
-/// none, which `asks` tells apart. With `is_looked`, each that is not there for
+/// list that its start asks and gives (patch 0023). None: all of them. An
+/// empty list: nothing of them is asked. With `is_looked`, each that is not there for
 /// this person, looked at as a start looks, says so.
 pub fn folders_declared(metadata: &KeyFile, is_looked: bool) -> Result<Option<Vec<Folder>>, Error> {
     let mut missing = null_mut();
@@ -1095,7 +1095,7 @@ pub fn folders_declared(metadata: &KeyFile, is_looked: bool) -> Result<Option<Ve
             Some(Folder { name: name.into(), level, missing: missing.contains(word).then_some(true) })
         })
         .collect();
-    Ok(folders.filter(|all| !all.is_empty()))
+    Ok(folders)
 }
 
 /// What an app gets on this computer and what it asks for and does not get,

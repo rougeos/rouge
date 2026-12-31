@@ -5643,8 +5643,10 @@ fn the_folders_that_an_install_would_ask_about() {
     let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|n| format!("~/user/{n}")).join(";");
     let (asks, folders) = look("folders-nine", &nine);
     assert_eq!((asks, folders.unwrap().len()), (files(), 8));
-    // Only a disk: no folder to name.
-    assert_eq!(look("folders-disk", "/media"), (files(), None));
+    // Only what no yes gives: the start asks nothing of it.
+    assert_eq!(look("folders-disk", "/media"), (vec![], None));
+    assert_eq!(look("folders-disk-beside", "/media;xdg-download"), (files(), Some(vec![folder("xdg-download", Write)])));
+    assert_eq!(look("folders-host", "host"), (files(), None));
 }
 
 // An image that asks about nothing names no folder in Look.

@@ -136,8 +136,17 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
     });
     let gets = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));
     let own = KeyFile::read(metadata.as_bytes());
-    let declares = own.as_ref().ok().and_then(|m| words_declared(m).ok());
-    let folders = own.as_ref().ok().and_then(|m| folders_declared(m, is_looked).ok().flatten());
+    let mut declares = own.as_ref().ok().and_then(|m| words_declared(m).ok());
+    let mut folders = own.as_ref().ok().and_then(|m| folders_declared(m, is_looked).ok().flatten());
+    // An empty list: the start asks nothing of the person's folders, whatever
+    // else of theirs the app names (a disk, say), so `files` is no word of it.
+    // Where the list is not known, the word stays.
+    if folders.as_ref().is_some_and(Vec::is_empty) {
+        folders = None;
+        if let Some(words) = &mut declares {
+            words.retain(|word| word != "files");
+        }
+    }
     let said = serde_json::to_vec(&Answer { declares, folders, gets: gets.map_err(Into::into) }).map_err(|e| e.to_string())?;
     write_message(s, &said, TIME).map_err(|e| e.to_string())
 }

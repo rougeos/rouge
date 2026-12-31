@@ -272,6 +272,8 @@ type Given (
 # While the first start is still to come nobody has said yes: what belongs to a
 # word in `asks` of Look or Access (files: the person's folders, home and the
 # like) is then in here too, and is not refused for good. The person is asked.
+# A disk that an app names beside folders is refused for good: no answer to
+# `files` gives it.
 type Refused (
   # As the app asks for it.
   what: Permission,
