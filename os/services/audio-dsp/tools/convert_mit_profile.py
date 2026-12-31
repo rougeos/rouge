@@ -13,12 +13,16 @@ import configparser
 import hashlib
 import json
 import os
+import re
 import sys
 
 UPSTREAM_REPO = "https://github.com/AsahiLinux/speakersafetyd"
 UPSTREAM_TAG = "2.0.2"
 UPSTREAM_COMMIT = "8c519e9594b6635d8a5e134d36dcb8ab5ea4a00f"
 UPSTREAM_LICENSE_SHA256 = "b8ccaf94cb87451dfdbc96343ef0b47cdefe83f7b71bd3b9e6c3debd544e434f"
+MIN_CEILING_CDB = -9600
+MAX_CEILING_CDB = 0
+CDB_RE = re.compile(r"^(-?)(0|[1-9][0-9]*)(?:\.([0-9]{1,2}))?$")
 
 # Strict SHA-256 allowlist of pre-verified MIT 2.0.2 upstream data files.
 VERIFIED_MIT_2_0_2_FILES = {
@@ -35,15 +39,31 @@ VERIFIED_MIT_2_0_2_FILES = {
 }
 
 
-def sha256_file(path: str) -> str:
-    h = hashlib.sha256()
+def read_bytes_and_sha256(path: str) -> tuple[bytes, str]:
+    """Read a file ONCE into memory and compute its SHA-256 digest (zero double-open TOCTOU)."""
     with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+        data = fh.read()
+    return data, hashlib.sha256(data).hexdigest()
+
+
+def parse_cdb_strict(raw: object, field_name: str) -> int:
+    """Strictly validate a decimal dB string/number to integer centi-dB in [-9600, 0]."""
+    text = str(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else raw
+    if not isinstance(text, str):
+        raise ValueError(f"{field_name}: expected decimal dB string, got {type(raw).__name__}")
+    m = CDB_RE.match(text)
+    if not m:
+        raise ValueError(f"{field_name}: invalid decimal dB format {text!r}")
+    sign_str, whole_str, frac_str = m.groups()
+    whole = int(whole_str)
+    frac = int(frac_str.ljust(2, "0")) if frac_str is not None else 0
+    mag = whole * 100 + frac
+    cdb = -mag if sign_str == "-" else mag
+    if cdb < MIN_CEILING_CDB or cdb > MAX_CEILING_CDB:
+        raise ValueError(
+            f"{field_name}: {text!r} ({cdb} cdB) outside allowed range {MIN_CEILING_CDB}..={MAX_CEILING_CDB} cdB"
+        )
+    return cdb
 
 
 def convert_conf_to_thermal_sense(
@@ -51,7 +71,7 @@ def convert_conf_to_thermal_sense(
     *,
     max_rms_db: str = "-15.00",
     sense_hp_hz: int = 400,
-    min_sense_current_a: float = 0.05,
+    min_sense_current_a: float = 0.02,
     r_tolerance_margin_c: float = 8.0,
     r_min_ratio: float = 0.60,
     r_max_ratio: float = 2.50,
@@ -59,6 +79,7 @@ def convert_conf_to_thermal_sense(
     v_match_max_ratio: float = 1.50,
     max_sense_stall_periods: int = 4,
 ) -> tuple[dict, str, str]:
+    parse_cdb_strict(max_rms_db, "--max-rms-db")
     basename = os.path.basename(conf_path)
     if basename not in VERIFIED_MIT_2_0_2_FILES:
         raise ValueError(
@@ -66,16 +87,15 @@ def convert_conf_to_thermal_sense(
             f"({sorted(VERIFIED_MIT_2_0_2_FILES)})"
         )
     meta = VERIFIED_MIT_2_0_2_FILES[basename]
-    actual_sha = sha256_file(conf_path)
+    raw_bytes, actual_sha = read_bytes_and_sha256(conf_path)
     if actual_sha != meta["sha256"]:
         raise ValueError(
             f"SHA-256 mismatch for {basename!r}: got {actual_sha}, "
             f"expected verified MIT {UPSTREAM_TAG} digest {meta['sha256']}"
         )
 
-    cp = configparser.ConfigParser()
-    with open(conf_path, "r", encoding="utf-8") as fh:
-        cp.read_file(fh)
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read_string(raw_bytes.decode("utf-8"), source=basename)
 
     if "Globals" not in cp:
         raise ValueError(f"{basename!r}: missing [Globals] section")
@@ -138,13 +158,12 @@ def convert_conf_to_thermal_sense(
 
 
 def render_notice(license_path: str) -> str:
-    actual_lic_sha = sha256_file(license_path)
+    raw_bytes, actual_lic_sha = read_bytes_and_sha256(license_path)
     if actual_lic_sha != UPSTREAM_LICENSE_SHA256:
         raise ValueError(
             f"LICENSE SHA-256 mismatch: got {actual_lic_sha}, expected {UPSTREAM_LICENSE_SHA256}"
         )
-    with open(license_path, "r", encoding="utf-8") as fh:
-        license_text = fh.read().rstrip()
+    license_text = raw_bytes.decode("utf-8").rstrip()
 
     j313_meta = VERIFIED_MIT_2_0_2_FILES["j313.conf"]
     lines = [
@@ -215,13 +234,56 @@ def main() -> int:
         print("error: --conf is required", file=sys.stderr)
         return 2
 
-    thermal_sense, upstream_path, actual_sha = convert_conf_to_thermal_sense(
-        args.conf, max_rms_db=args.max_rms_db
-    )
+    try:
+        max_rms_cdb = parse_cdb_strict(args.max_rms_db, "--max-rms-db")
+        thermal_sense, upstream_path, actual_sha = convert_conf_to_thermal_sense(
+            args.conf, max_rms_db=args.max_rms_db
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
     if args.base_profile:
         with open(args.base_profile, "r", encoding="utf-8") as fh:
             out_obj = json.load(fh)
-        out_obj.setdefault("limiter", {})["thermal_sense"] = thermal_sense
+        limiter = out_obj.get("limiter")
+        if not isinstance(limiter, dict):
+            print(
+                "error: --base-profile is missing required 'limiter' object",
+                file=sys.stderr,
+            )
+            return 2
+        prot = limiter.get("protection")
+        if not isinstance(prot, dict) or "rms_ceiling_db" not in prot:
+            print(
+                "error: --base-profile requires 'limiter.protection' with 'rms_ceiling_db' "
+                "(Stage 2a floor) before adding 'limiter.thermal_sense'",
+                file=sys.stderr,
+            )
+            return 2
+        if "ceiling_db" not in limiter:
+            print(
+                "error: --base-profile is missing required 'limiter.ceiling_db'",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            ceiling_cdb = parse_cdb_strict(limiter["ceiling_db"], "limiter.ceiling_db")
+            prot_rms_cdb = parse_cdb_strict(
+                prot["rms_ceiling_db"], "limiter.protection.rms_ceiling_db"
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not (prot_rms_cdb <= max_rms_cdb <= ceiling_cdb):
+            print(
+                f"error: --max-rms-db {args.max_rms_db!r} ({max_rms_cdb} cdB) must lie within "
+                f"protection.rms_ceiling_db ({prot['rms_ceiling_db']!r}) ..= "
+                f"limiter.ceiling_db ({limiter['ceiling_db']!r})",
+                file=sys.stderr,
+            )
+            return 2
+        limiter["thermal_sense"] = thermal_sense
     else:
         out_obj = {
             "source": {

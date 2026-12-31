@@ -93,6 +93,10 @@ impl SndCtlCardInfo {
     pub(crate) fn id_str(&self) -> &str {
         cstr_slice(&self.id)
     }
+
+    pub(crate) fn driver_str(&self) -> &str {
+        cstr_slice(&self.driver)
+    }
 }
 
 #[repr(C)]

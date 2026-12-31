@@ -621,6 +621,21 @@ impl SpeakerLimiter {
         }
     }
 
+    /// Configure the Stage 2b verifier's playback-delay ring capacity (e.g. `hw_buffer_periods + 2`).
+    pub fn set_playback_delay_periods(&mut self, periods: usize) {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.set_playback_delay_periods(periods);
+        }
+    }
+
+    /// Record one period of digital zeros (e.g. hardware grant prefill) into the independent
+    /// Stage 2b verifier's bounded playback-delay ring.
+    pub fn record_playback_zero_block(&mut self) {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.record_playback_zero_block();
+        }
+    }
+
     /// Record final quantized `i32` playback samples written to hardware PCM into the
     /// independent Stage 2b verifier's bounded playback-delay ring.
     pub fn record_playback_block(&mut self, quantized_playback: &[i32]) {

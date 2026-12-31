@@ -34,15 +34,80 @@
 //!    under `/run/rouge-audio-dsp/electrical-fault.latch`).
 
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::Path;
+use std::sync::atomic::{compiler_fence, Ordering};
 
 use crate::limiter::{
     BiquadCoeffs, BiquadState, LimiterError, MAX_CHANNELS, MAX_SAMPLE_RATE_HZ, MIN_CEILING_CDB,
     MIN_SAMPLE_RATE_HZ, SUBNORMAL_FLOOR,
 };
 use crate::protection::{BoottimeTracker, ProtectionConfig};
+
+/// Privacy-hardened `i16` buffer for raw IV-sense samples.
+///
+/// Zeroes every sample using `core::ptr::write_volatile` followed by a `SeqCst`
+/// compiler fence on explicit clears AND automatically on `Drop`, ensuring LLVM
+/// cannot dead-store-eliminate zeroing and no `?` / early return can leave raw
+/// speaker-sense samples resident in heap memory.
+#[derive(Debug)]
+pub struct ZeroizeI16Buf {
+    buf: Vec<i16>,
+}
+
+impl ZeroizeI16Buf {
+    #[must_use]
+    pub fn new(len: usize) -> Self {
+        Self {
+            buf: vec![0i16; len],
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.buf.len()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.buf.is_empty()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn as_slice(&self) -> &[i16] {
+        &self.buf
+    }
+
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [i16] {
+        &mut self.buf
+    }
+
+    #[inline]
+    pub fn as_mut_ptr(&mut self) -> *mut i16 {
+        self.buf.as_mut_ptr()
+    }
+
+    /// Volatile-zero every sample in the buffer so the compiler cannot elide scrubbing.
+    #[inline]
+    pub fn zeroize_volatile(&mut self) {
+        for slot in &mut self.buf {
+            // SAFETY: `slot` is a valid, aligned `&mut i16` inside `self.buf`.
+            unsafe { core::ptr::write_volatile(slot, 0) };
+        }
+        compiler_fence(Ordering::SeqCst);
+    }
+}
+
+impl Drop for ZeroizeI16Buf {
+    fn drop(&mut self) {
+        self.zeroize_volatile();
+    }
+}
 
 /// Default runtime state directory for the persistent boot-scoped electrical fault latch.
 pub const DEFAULT_STATE_DIR: &str = "/run/rouge-audio-dsp";
@@ -85,34 +150,51 @@ pub const MAX_BELOW_NOISE_GATE_NS: u64 = 2_000_000_000;
 /// Maximum allowed sense-vs-playback period counter drift before Class A desync fault.
 pub const MAX_SENSE_DESYNC_PERIODS: u32 = 4;
 
-/// Fixed capacity of recent quantized playback block RMS values kept for delay-tolerant
-/// V-sense vs. playback prediction verification (covers 2048-frame / 8-period hw buffer + margin).
-const PLAYBACK_DELAY_RING: usize = 16;
+/// Maximum capacity of recent quantized playback block RMS values kept for delay-tolerant
+/// V-sense vs. playback prediction verification (`hw_buffer_periods + 2 = 10` periods =
+/// `53.3 ms` on `j313`, tightly matching the 8-period / 2048-frame hw buffer + 2-period margin).
+pub const MAX_PLAYBACK_DELAY_RING: usize = 10;
 /// Reference temperature in °C for `z_nominal_ohm` and `alpha_t_20c` (MIT 2.0.2 `j313.conf`).
 const T_REF_C: f64 = 20.0;
 /// Full-scale divisor for signed 16-bit PCM sense samples (`S16_LE`).
 const S16_FULL_SCALE: f64 = 32_768.0;
 /// Minimum normalized V/I power factor required to accept a live impedance measurement.
 const MIN_POWER_FACTOR: f64 = 0.50;
-/// Minimum valid gated sense blocks required before Stage 2b unlocks extra headroom.
+/// Minimum valid gated sense blocks per driven speaker before Stage 2b unlocks extra headroom.
 const MIN_VALID_SENSE_BLOCKS: u32 = 2;
 /// Minimum saturated ADC samples (`i16::MIN` or `i16::MAX`) in one block to flag rail clipping.
 const RAIL_SAT_MIN_SAMPLES: usize = 16;
 /// Consecutive blocks required to trip Class B rail/ADC saturation fault.
 const RAIL_SAT_FAULT_BLOCKS: u32 = 2;
-/// Negative electrical power threshold (Watts) for inverted polarity fault detection.
-const NEG_POWER_THRESH_W: f64 = 0.05;
+/// High-passed RMS voltage threshold (Volts) below which high-current sense is classified as a dead short (`R_hat = 0`).
+const DEAD_SHORT_MAX_V_HP_V: f64 = 1.0e-6;
+/// Minimum high-passed RMS voltage (Volts) to classify near-zero current as an open-circuit fault
+/// (active even at `-30 dBFS`, where nominal sine V_rms ~= 0.19-0.20 V).
+const V_OPEN_CIRCUIT_MIN_V: f64 = 0.15;
+/// Minimum high-passed RMS voltage (Volts) for adaptive inverted-polarity negative power check
+/// (catches inverted polarity at BOTH `-30 dBFS` and `-15 dBFS` while rejecting noise).
+const NEG_POWER_MIN_V_HP_V: f64 = 0.10;
+/// Minimum negative power magnitude floor (Watts) for level-adaptive inverted-polarity detection.
+const NEG_POWER_MIN_FLOOR_W: f64 = 0.002;
+/// Fraction of nominal `V_hp_rms^2 / z_nominal_ohm` used for level-adaptive negative power threshold.
+const NEG_POWER_RATIO: f64 = 0.25;
 /// Consecutive blocks required to trip Class B inverted polarity fault.
 const NEG_POWER_FAULT_BLOCKS: u32 = 3;
-/// Consecutive valid high-current blocks required to trip Class B shorted/open impedance fault.
+/// Consecutive fault blocks required to trip Class B shorted/open impedance fault.
 const IMPEDANCE_FAULT_BLOCKS: u32 = 4;
+/// Maximum elapsed window (ns) between impedance fault hits before resetting the counter
+/// so disconnected intermittent hits hours apart cannot accumulate into a false boot latch.
+const IMPEDANCE_FAULT_WINDOW_NS: u64 = 500_000_000;
 /// Minimum predicted or measured voltage RMS (Volts) for active 7th fault class check.
 const V_MATCH_MIN_ACTIVE_V: f64 = 0.15;
 /// Consecutive blocks required to trip Class B sense-voltage vs. playback prediction mismatch.
 const V_MATCH_FAULT_BLOCKS: u32 = 4;
-/// Hot-biased asymmetric EMA smoothing factors for `T_meas` (fast rise, slow decay).
+/// Hot-biased asymmetric EMA smoothing factors for governor `T_meas` (fast rise, slow decay).
 const T_MEAS_EMA_UP: f64 = 0.25;
 const T_MEAS_EMA_DOWN: f64 = 0.05;
+/// Fast upward tracking alpha for independent `SenseSafetyVerifier::t_ver_meas` so restart
+/// or sudden overheat catches a hot coil promptly without lagging behind.
+const T_VER_MEAS_EMA_UP: f64 = 0.50;
 
 /// Per-speaker thermal and IV-sense calibration parameters.
 ///
@@ -294,10 +376,10 @@ impl ThermalSenseConfig {
         let _ = BiquadCoeffs::butterworth_highpass(sample_rate_hz, self.sense_hp_hz)?;
 
         if !self.min_sense_current_a.is_finite()
-            || !(0.01..=0.50).contains(&self.min_sense_current_a)
+            || !(0.005..=0.50).contains(&self.min_sense_current_a)
         {
             return Err(LimiterError::InvalidConfig(format!(
-                "thermal_sense min_sense_current_a {} outside 0.01..=0.50",
+                "thermal_sense min_sense_current_a {} outside 0.005..=0.50",
                 self.min_sense_current_a
             )));
         }
@@ -364,6 +446,7 @@ impl ThermalSenseConfig {
         }
 
         let mut used_sense_ch = [false; MAX_SENSE_CHANNELS];
+        let mut used_playback_ch = [false; MAX_CHANNELS];
         for (idx, spk) in self.speakers.iter().enumerate() {
             spk.validate(idx, self.t_ambient_c, self.sense_channels, playback_channels)?;
             if used_sense_ch[spk.is_chan] || used_sense_ch[spk.vs_chan] {
@@ -371,8 +454,134 @@ impl ThermalSenseConfig {
                     "thermal_sense speaker[{idx}] reuses an already-assigned sense channel"
                 )));
             }
+            if used_playback_ch[spk.playback_chan] {
+                return Err(LimiterError::InvalidConfig(format!(
+                    "thermal_sense speaker[{idx}] reuses an already-assigned playback_chan {}",
+                    spk.playback_chan
+                )));
+            }
             used_sense_ch[spk.is_chan] = true;
             used_sense_ch[spk.vs_chan] = true;
+            used_playback_ch[spk.playback_chan] = true;
+        }
+        Ok(())
+    }
+
+    /// Standalone validation for `SenseSafetyVerifier::new` without requiring a `ProtectionConfig`.
+    pub(crate) fn validate_standalone(
+        &self,
+        sample_rate_hz: u32,
+        playback_channels: usize,
+        period_frames: usize,
+    ) -> Result<(), LimiterError> {
+        if !(MIN_SAMPLE_RATE_HZ..=MAX_SAMPLE_RATE_HZ).contains(&sample_rate_hz) {
+            return Err(LimiterError::InvalidConfig(format!(
+                "sample_rate_hz {sample_rate_hz} outside {MIN_SAMPLE_RATE_HZ}..={MAX_SAMPLE_RATE_HZ}"
+            )));
+        }
+        if playback_channels == 0 || playback_channels > MAX_CHANNELS {
+            return Err(LimiterError::InvalidConfig(format!(
+                "playback_channels {playback_channels} outside 1..={MAX_CHANNELS}"
+            )));
+        }
+        if period_frames == 0 {
+            return Err(LimiterError::InvalidConfig(
+                "period_frames must be non-zero".into(),
+            ));
+        }
+        if !(2..=MAX_SENSE_CHANNELS).contains(&self.sense_channels) {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense sense_channels {} outside 2..={MAX_SENSE_CHANNELS}",
+                self.sense_channels
+            )));
+        }
+        if !self.t_ambient_c.is_finite()
+            || !(MIN_T_AMBIENT_C..=MAX_T_AMBIENT_C).contains(&self.t_ambient_c)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense t_ambient_c {} outside {MIN_T_AMBIENT_C}..={MAX_T_AMBIENT_C}",
+                self.t_ambient_c
+            )));
+        }
+        if !(MIN_SENSE_HP_HZ..=MAX_SENSE_HP_HZ).contains(&self.sense_hp_hz) {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense sense_hp_hz {} outside {MIN_SENSE_HP_HZ}..={MAX_SENSE_HP_HZ}",
+                self.sense_hp_hz
+            )));
+        }
+        let _ = BiquadCoeffs::butterworth_highpass(sample_rate_hz, self.sense_hp_hz)?;
+        if !self.min_sense_current_a.is_finite()
+            || !(0.005..=0.50).contains(&self.min_sense_current_a)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense min_sense_current_a {} outside 0.005..=0.50",
+                self.min_sense_current_a
+            )));
+        }
+        if !self.r_min_ratio.is_finite()
+            || !(MIN_R_MIN_RATIO..=MAX_R_MIN_RATIO).contains(&self.r_min_ratio)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense r_min_ratio {} outside {MIN_R_MIN_RATIO}..={MAX_R_MIN_RATIO}",
+                self.r_min_ratio
+            )));
+        }
+        if !self.r_max_ratio.is_finite()
+            || !(MIN_R_MAX_RATIO..=MAX_R_MAX_RATIO).contains(&self.r_max_ratio)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense r_max_ratio {} outside {MIN_R_MAX_RATIO}..={MAX_R_MAX_RATIO}",
+                self.r_max_ratio
+            )));
+        }
+        if !self.expected_v_full_scale_v.is_finite()
+            || !(1.0..=40.0).contains(&self.expected_v_full_scale_v)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense expected_v_full_scale_v {} outside 1.0..=40.0",
+                self.expected_v_full_scale_v
+            )));
+        }
+        if !self.v_match_min_ratio.is_finite()
+            || !(MIN_V_MATCH_MIN_RATIO..=MAX_V_MATCH_MIN_RATIO).contains(&self.v_match_min_ratio)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense v_match_min_ratio {} outside {MIN_V_MATCH_MIN_RATIO}..={MAX_V_MATCH_MIN_RATIO}",
+                self.v_match_min_ratio
+            )));
+        }
+        if !self.v_match_max_ratio.is_finite()
+            || !(MIN_V_MATCH_MAX_RATIO..=MAX_V_MATCH_MAX_RATIO).contains(&self.v_match_max_ratio)
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense v_match_max_ratio {} outside {MIN_V_MATCH_MAX_RATIO}..={MAX_V_MATCH_MAX_RATIO}",
+                self.v_match_max_ratio
+            )));
+        }
+        if self.speakers.is_empty() || self.speakers.len() > MAX_SENSE_SPEAKERS {
+            return Err(LimiterError::InvalidConfig(format!(
+                "thermal_sense speakers count {} outside 1..={MAX_SENSE_SPEAKERS}",
+                self.speakers.len()
+            )));
+        }
+        let mut used_sense_ch = [false; MAX_SENSE_CHANNELS];
+        let mut used_playback_ch = [false; MAX_CHANNELS];
+        for (idx, spk) in self.speakers.iter().enumerate() {
+            spk.validate(idx, self.t_ambient_c, self.sense_channels, playback_channels)?;
+            if used_sense_ch[spk.is_chan] || used_sense_ch[spk.vs_chan] {
+                return Err(LimiterError::InvalidConfig(format!(
+                    "thermal_sense speaker[{idx}] reuses an already-assigned sense channel"
+                )));
+            }
+            if used_playback_ch[spk.playback_chan] {
+                return Err(LimiterError::InvalidConfig(format!(
+                    "thermal_sense speaker[{idx}] reuses an already-assigned playback_chan {}",
+                    spk.playback_chan
+                )));
+            }
+            used_sense_ch[spk.is_chan] = true;
+            used_sense_ch[spk.vs_chan] = true;
+            used_playback_ch[spk.playback_chan] = true;
         }
         Ok(())
     }
@@ -578,12 +787,14 @@ impl Default for TransientFaultTracker {
 
 /// Fixed-capacity ring of recent quantized playback block RMS values per channel.
 ///
-/// Zero heap allocations; used to align V-sense measurements across the bounded hardware
-/// DMA buffer latency for the 7th fault class (`VoltagePredictionMismatch`).
+/// Zero heap allocations; sized to `hw_buffer_periods + 2` (`10` periods = `53.3 ms` on
+/// `j313`, clamped to `2..=MAX_PLAYBACK_DELAY_RING`) to align V-sense measurements tightly
+/// across the bounded hardware DMA buffer latency for the 7th fault class.
 #[derive(Debug, Clone)]
 struct PlaybackRmsRing {
     channels: usize,
-    ring: [[f64; MAX_CHANNELS]; PLAYBACK_DELAY_RING],
+    capacity: usize,
+    ring: [[f64; MAX_CHANNELS]; MAX_PLAYBACK_DELAY_RING],
     pos: usize,
     filled: usize,
 }
@@ -592,16 +803,35 @@ impl PlaybackRmsRing {
     fn new(channels: usize) -> Self {
         Self {
             channels,
-            ring: [[0.0; MAX_CHANNELS]; PLAYBACK_DELAY_RING],
+            capacity: MAX_PLAYBACK_DELAY_RING,
+            ring: [[0.0; MAX_CHANNELS]; MAX_PLAYBACK_DELAY_RING],
             pos: 0,
             filled: 0,
         }
     }
 
+    fn set_capacity(&mut self, cap: usize) {
+        self.capacity = cap.clamp(2, MAX_PLAYBACK_DELAY_RING);
+        self.reset();
+    }
+
     fn reset(&mut self) {
-        self.ring = [[0.0; MAX_CHANNELS]; PLAYBACK_DELAY_RING];
+        self.ring = [[0.0; MAX_CHANNELS]; MAX_PLAYBACK_DELAY_RING];
         self.pos = 0;
         self.filled = 0;
+    }
+
+    /// Record one period of digital zeros (e.g. hardware grant prefill) so startup delay
+    /// in `PlaybackRmsRing` matches the exact DAC output pipeline.
+    fn push_zero_block(&mut self) {
+        if self.channels == 0 {
+            return;
+        }
+        self.ring[self.pos] = [0.0; MAX_CHANNELS];
+        self.pos = (self.pos + 1) % self.capacity;
+        if self.filled < self.capacity {
+            self.filled += 1;
+        }
     }
 
     /// Record per-channel normalized RMS (`[0.0, 1.0]`) computed directly from the final
@@ -626,8 +856,8 @@ impl PlaybackRmsRing {
         for ch in 0..self.channels {
             self.ring[self.pos][ch] = (sum_sq[ch] * inv_frames).sqrt();
         }
-        self.pos = (self.pos + 1) % PLAYBACK_DELAY_RING;
-        if self.filled < PLAYBACK_DELAY_RING {
+        self.pos = (self.pos + 1) % self.capacity;
+        if self.filled < self.capacity {
             self.filled += 1;
         }
     }
@@ -649,7 +879,7 @@ impl PlaybackRmsRing {
                 hi = v;
             }
         }
-        let full = self.filled == PLAYBACK_DELAY_RING;
+        let full = self.filled == self.capacity;
         if !full {
             // While DMA pipeline is still filling from silence, 0.0 is also a valid delayed sample.
             lo = 0.0;
@@ -738,9 +968,12 @@ impl TwoStageThermalState {
     }
 
     /// Decay strictly during genuine idle/silence/sleep intervals via `CLOCK_BOOTTIME`.
-    fn advance_idle(&mut self, now_boottime_ns: u64) {
+    /// Returns the validated elapsed monotonic nanoseconds (`0` on initial sample or
+    /// backward/anomalous clock jumps).
+    fn advance_idle(&mut self, now_boottime_ns: u64) -> u64 {
         let dt_ns = self.clock.advance_idle(now_boottime_ns);
         self.apply_cooling_ns(dt_ns);
+        dt_ns
     }
 
     /// Update coil and magnet temperatures for one sense block with measured non-negative
@@ -818,7 +1051,10 @@ impl SenseHpfBank {
 #[derive(Debug, Clone, Copy, Default)]
 struct SenseBlockMetrics {
     v_rms: f64,
+    v_hp_rms: f64,
+    i_hp_rms: f64,
     p_elec_w: f64,
+    p_hp_w: f64,
     saturated_samples: usize,
     r_hat_ohm: Option<f64>,
 }
@@ -867,25 +1103,36 @@ fn analyze_speaker_sense_block(
     let p_elec_w = sum_p * inv_n;
     let i_hp_mean_sq = sum_i_hp_sq * inv_n;
     let v_hp_mean_sq = sum_v_hp_sq * inv_n;
-    let p_hp_mean = sum_p_hp * inv_n;
+    let p_hp_w = sum_p_hp * inv_n;
 
-    if !v_rms.is_finite() || !p_elec_w.is_finite() || !i_hp_mean_sq.is_finite() {
+    if !v_rms.is_finite()
+        || !p_elec_w.is_finite()
+        || !i_hp_mean_sq.is_finite()
+        || !v_hp_mean_sq.is_finite()
+        || !p_hp_w.is_finite()
+    {
         return None;
     }
 
     let i_hp_rms = i_hp_mean_sq.sqrt();
     let v_hp_rms = v_hp_mean_sq.sqrt();
-    let r_hat_ohm = if i_hp_rms >= min_sense_current_a && v_hp_rms > 0.0 {
-        let pf = p_hp_mean / (v_hp_rms * i_hp_rms);
-        if pf.is_finite() && (MIN_POWER_FACTOR..=1.05).contains(&pf) {
-            let r = p_hp_mean / i_hp_mean_sq;
-            if r.is_finite() && r > 0.0 {
-                Some(r)
+    let r_hat_ohm = if i_hp_rms >= min_sense_current_a {
+        if v_hp_rms <= DEAD_SHORT_MAX_V_HP_V {
+            // Dead short across speaker terminals (V ~= 0, I > min_sense_current_a):
+            // report R_hat = 0.0 ohm so ImpedanceOutOfRange trips immediately!
+            Some(0.0)
+        } else {
+            let pf = p_hp_w / (v_hp_rms * i_hp_rms);
+            if pf.is_finite() && (MIN_POWER_FACTOR..=1.05).contains(&pf) {
+                let r = p_hp_w / i_hp_mean_sq;
+                if r.is_finite() && r >= 0.0 {
+                    Some(r)
+                } else {
+                    None
+                }
             } else {
                 None
             }
-        } else {
-            None
         }
     } else {
         None
@@ -893,10 +1140,29 @@ fn analyze_speaker_sense_block(
 
     Some(SenseBlockMetrics {
         v_rms,
+        v_hp_rms,
+        i_hp_rms,
         p_elec_w,
+        p_hp_w,
         saturated_samples: saturated,
         r_hat_ohm,
     })
+}
+
+/// Decay a measured coil temperature estimate toward `t_ambient_c` with time constant `tau_coil_s`.
+#[inline]
+fn decay_temp_toward_ambient(temp_c: &mut f64, t_ambient_c: f64, tau_coil_s: f64, dt_ns: u64) {
+    if dt_ns == 0 {
+        return;
+    }
+    let dt_sec = (dt_ns as f64) * 1.0e-9;
+    let decay = (-dt_sec / tau_coil_s).exp();
+    if decay.is_finite() && (0.0..=1.0).contains(&decay) {
+        let next = t_ambient_c + (*temp_c - t_ambient_c) * decay;
+        if next.is_finite() {
+            *temp_c = next;
+        }
+    }
 }
 
 /// Completely independent Stage 2b sense safety verifier.
@@ -905,6 +1171,13 @@ fn analyze_speaker_sense_block(
 /// its OWN above-resonance HPF, its OWN recent playback RMS ring, and its OWN fault
 /// counters. Reads ONLY raw `S16_LE` sense samples and final quantized `i32` playback
 /// samples — NEVER reading governor `T_eff`, `T_model`, `T_meas`, or gain!
+///
+/// Hot-start quantitative headroom: BOTH the independent two-stage thermal ODE and
+/// `t_ver_meas` initialize **HOT** at exact `t_target = t_limit - t_headroom`
+/// (`105.0 °C` for `j313`, leaving `15.0 °C` below hard `t_limit = 120.0 °C`), matching
+/// Stage 2a's `verifier_headroom` hot-start design so fresh process restarts never
+/// false-trip at Stage 2a floor yet immediately catch a genuinely hot coil (`> 120 °C`)
+/// or a bypassed/cold governor.
 #[derive(Debug, Clone)]
 pub struct SenseSafetyVerifier {
     num_speakers: usize,
@@ -925,6 +1198,7 @@ pub struct SenseSafetyVerifier {
     rail_sat_consec: [u32; MAX_SENSE_SPEAKERS],
     neg_power_consec: [u32; MAX_SENSE_SPEAKERS],
     impedance_bad_consec: [u32; MAX_SENSE_SPEAKERS],
+    impedance_last_bad_ns: [Option<u64>; MAX_SENSE_SPEAKERS],
     v_mismatch_consec: [u32; MAX_SENSE_SPEAKERS],
 }
 
@@ -935,13 +1209,15 @@ impl SenseSafetyVerifier {
         playback_channels: usize,
         period_frames: usize,
     ) -> Result<Self, LimiterError> {
+        cfg.validate_standalone(sample_rate_hz, playback_channels, period_frames)?;
         let mut spk_arr = [SpeakerThermalParams::zeroed(); MAX_SENSE_SPEAKERS];
+        let mut t_ver_meas = [cfg.t_ambient_c; MAX_SENSE_SPEAKERS];
         for (i, &s) in cfg.speakers.iter().enumerate() {
             spk_arr[i] = s;
+            // Initialize verifier measured temp HOT at `t_target = t_limit - t_headroom`
+            // (105.0 C on j313) so restart immediately catches a hot coil without lagging at 50 C.
+            t_ver_meas[i] = s.t_limit_c - s.t_headroom_c;
         }
-        // Verifier initializes HOT at `t_limit - t_headroom` (matching Stage 2a's exact
-        // verifier_headroom hot-start principle: never false-trips at Stage 2a floor on
-        // block 0, yet immediately catches hot-start bypass or physical overheating!).
         let thermal = TwoStageThermalState::new_hot(
             &cfg.speakers,
             cfg.t_ambient_c,
@@ -964,12 +1240,17 @@ impl SenseSafetyVerifier {
             thermal,
             hpf,
             playback_ring: PlaybackRmsRing::new(playback_channels),
-            t_ver_meas: [cfg.t_ambient_c; MAX_SENSE_SPEAKERS],
+            t_ver_meas,
             rail_sat_consec: [0; MAX_SENSE_SPEAKERS],
             neg_power_consec: [0; MAX_SENSE_SPEAKERS],
             impedance_bad_consec: [0; MAX_SENSE_SPEAKERS],
+            impedance_last_bad_ns: [None; MAX_SENSE_SPEAKERS],
             v_mismatch_consec: [0; MAX_SENSE_SPEAKERS],
         })
+    }
+
+    pub(crate) fn set_playback_delay_periods(&mut self, periods: usize) {
+        self.playback_ring.set_capacity(periods);
     }
 
     /// Reset transient audio/sense filters and per-grant fault streaks (NEVER resets
@@ -980,12 +1261,28 @@ impl SenseSafetyVerifier {
         self.rail_sat_consec = [0; MAX_SENSE_SPEAKERS];
         self.neg_power_consec = [0; MAX_SENSE_SPEAKERS];
         self.impedance_bad_consec = [0; MAX_SENSE_SPEAKERS];
+        self.impedance_last_bad_ns = [None; MAX_SENSE_SPEAKERS];
         self.v_mismatch_consec = [0; MAX_SENSE_SPEAKERS];
     }
 
-    /// Advance independent verifier thermal clock during idle silence / sleep.
+    /// Advance independent verifier thermal clock during idle silence / sleep, decaying
+    /// BOTH `thermal` ODE and `t_ver_meas` toward `t_ambient` using `tau_coil`.
     pub fn advance_clock(&mut self, now_boottime_ns: u64) {
-        self.thermal.advance_idle(now_boottime_ns);
+        let dt_ns = self.thermal.advance_idle(now_boottime_ns);
+        let t_amb = self.thermal.t_ambient_c;
+        for i in 0..self.num_speakers {
+            decay_temp_toward_ambient(
+                &mut self.t_ver_meas[i],
+                t_amb,
+                self.speakers[i].tau_coil_s,
+                dt_ns,
+            );
+        }
+    }
+
+    /// Record one period of digital zeros (e.g. hardware grant prefill) into verifier's ring.
+    pub fn record_playback_zero_block(&mut self) {
+        self.playback_ring.push_zero_block();
     }
 
     /// Record final quantized `i32` playback samples directly into verifier's own ring.
@@ -1035,18 +1332,16 @@ impl SenseSafetyVerifier {
                 self.rail_sat_consec[i] = 0;
             }
 
-            // 2. Inverted polarity / negative electrical power check.
-            let (pb_min, pb_max, pb_full) = self.playback_ring.window_min_max(spk.playback_chan);
-            let v_pred_min = pb_min * self.expected_v_full_scale_v;
-            let v_pred_max = pb_max * self.expected_v_full_scale_v;
-            let active_pb = v_pred_max >= V_MATCH_MIN_ACTIVE_V;
-
-            if active_pb && m.p_elec_w < -NEG_POWER_THRESH_W {
+            // 2. Level-adaptive inverted polarity / negative electrical power check
+            //    (active at BOTH -30 dBFS and -15 dBFS while rejecting tiny ADC noise).
+            let neg_thresh = (NEG_POWER_RATIO * m.v_hp_rms * m.v_hp_rms / spk.z_nominal_ohm)
+                .max(NEG_POWER_MIN_FLOOR_W);
+            if m.v_hp_rms >= NEG_POWER_MIN_V_HP_V && m.p_hp_w < -neg_thresh {
                 self.neg_power_consec[i] = self.neg_power_consec[i].saturating_add(1);
                 if self.neg_power_consec[i] >= NEG_POWER_FAULT_BLOCKS {
                     return Err(SenseElectricalFault::InvertedPolarity {
                         speaker: i,
-                        power_w: m.p_elec_w,
+                        power_w: m.p_hp_w,
                     });
                 }
             } else {
@@ -1054,6 +1349,9 @@ impl SenseSafetyVerifier {
             }
 
             // 3. 7th fault class: sense voltage vs. playback prediction mismatch check.
+            let (pb_min, pb_max, pb_full) = self.playback_ring.window_min_max(spk.playback_chan);
+            let v_pred_min = pb_min * self.expected_v_full_scale_v;
+            let v_pred_max = pb_max * self.expected_v_full_scale_v;
             let high_mismatch = m.v_rms >= V_MATCH_MIN_ACTIVE_V
                 && m.v_rms > v_pred_max * self.v_match_max_ratio + 0.05;
             let low_mismatch = pb_full
@@ -1073,31 +1371,57 @@ impl SenseSafetyVerifier {
                 self.v_mismatch_consec[i] = 0;
             }
 
-            // 4. Out-of-range coil impedance check (shorted coil / open circuit).
-            if let Some(r_hat) = m.r_hat_ohm {
-                let r_min = spk.z_nominal_ohm * self.r_min_ratio;
-                let r_max = spk.z_nominal_ohm * self.r_max_ratio;
-                if r_hat < r_min || r_hat > r_max {
-                    self.impedance_bad_consec[i] = self.impedance_bad_consec[i].saturating_add(1);
-                    if self.impedance_bad_consec[i] >= IMPEDANCE_FAULT_BLOCKS {
-                        return Err(SenseElectricalFault::ImpedanceOutOfRange {
-                            speaker: i,
-                            r_hat_ohm: r_hat,
-                            r_min_ohm: r_min,
-                            r_max_ohm: r_max,
-                        });
-                    }
+            // 4. Out-of-range coil impedance check (dead short, shorted coil, open circuit)
+            //    with bounded 500 ms fault window so intermittent hits hours apart never latch.
+            let r_min = spk.z_nominal_ohm * self.r_min_ratio;
+            let r_max = spk.z_nominal_ohm * self.r_max_ratio;
+            let open_circuit =
+                m.v_hp_rms >= V_OPEN_CIRCUIT_MIN_V && m.i_hp_rms < (m.v_hp_rms / r_max);
+            let dead_short_apparent = m.r_hat_ohm.is_none()
+                && m.i_hp_rms >= self.min_sense_current_a
+                && (m.v_hp_rms / m.i_hp_rms) < r_min;
+            let fault_r: Option<f64> = if open_circuit {
+                Some(if m.i_hp_rms > 1.0e-9 {
+                    (m.v_hp_rms / m.i_hp_rms).min(1.0e6)
                 } else {
-                    self.impedance_bad_consec[i] = 0;
-                    let t_raw = T_REF_C + (r_hat / spk.z_nominal_ohm - 1.0) / spk.alpha_t_20c;
-                    if t_raw.is_finite() {
-                        let alpha = if t_raw > self.t_ver_meas[i] {
-                            T_MEAS_EMA_UP
-                        } else {
-                            T_MEAS_EMA_DOWN
-                        };
-                        self.t_ver_meas[i] += alpha * (t_raw - self.t_ver_meas[i]);
+                    1.0e6
+                })
+            } else if dead_short_apparent {
+                Some(m.v_hp_rms / m.i_hp_rms)
+            } else {
+                m.r_hat_ohm.filter(|&r_hat| r_hat < r_min || r_hat > r_max)
+            };
+
+            if let Some(r_bad) = fault_r {
+                if let Some(prev_bad) = self.impedance_last_bad_ns[i] {
+                    if matches!(
+                        now_boottime_ns.checked_sub(prev_bad),
+                        Some(dt) if dt > IMPEDANCE_FAULT_WINDOW_NS
+                    ) {
+                        self.impedance_bad_consec[i] = 0;
                     }
+                }
+                self.impedance_last_bad_ns[i] = Some(now_boottime_ns);
+                self.impedance_bad_consec[i] = self.impedance_bad_consec[i].saturating_add(1);
+                if self.impedance_bad_consec[i] >= IMPEDANCE_FAULT_BLOCKS {
+                    return Err(SenseElectricalFault::ImpedanceOutOfRange {
+                        speaker: i,
+                        r_hat_ohm: r_bad,
+                        r_min_ohm: r_min,
+                        r_max_ohm: r_max,
+                    });
+                }
+            } else if let Some(r_hat) = m.r_hat_ohm {
+                self.impedance_bad_consec[i] = 0;
+                self.impedance_last_bad_ns[i] = None;
+                let t_raw = T_REF_C + (r_hat / spk.z_nominal_ohm - 1.0) / spk.alpha_t_20c;
+                if t_raw.is_finite() {
+                    let alpha = if t_raw > spk.t_limit_c || t_raw > self.t_ver_meas[i] {
+                        T_VER_MEAS_EMA_UP
+                    } else {
+                        T_MEAS_EMA_DOWN
+                    };
+                    self.t_ver_meas[i] += alpha * (t_raw - self.t_ver_meas[i]);
                 }
             }
 
@@ -1147,7 +1471,8 @@ impl SenseSafetyVerifier {
 /// Tracks per-speaker `T_model` (initialized HOT at `t_limit`), `T_meas` (with explicit
 /// hot-side `r_tolerance_margin_c`), enforces `T_eff = max(T_model, T_meas)` stereo-linked
 /// via `MAX` across all speaker coils, and computes Stage 2b continuous RMS target above
-/// Stage 2a's qualified `rms_ceiling_cdb` ONLY while fresh valid sense is arriving.
+/// Stage 2a's qualified `rms_ceiling_cdb` ONLY while EVERY recently driven speaker has
+/// fresh, verified IV-sense data arriving within `max_sense_stall_periods`.
 #[derive(Debug, Clone)]
 struct ThermalSenseGovernor {
     num_speakers: usize,
@@ -1160,14 +1485,19 @@ struct ThermalSenseGovernor {
     r_tolerance_margin_c: f64,
     r_min_ratio: f64,
     r_max_ratio: f64,
+    expected_v_full_scale_v: f64,
+    max_sense_stall_ns: u64,
     speakers: [SpeakerThermalParams; MAX_SENSE_SPEAKERS],
 
     thermal: TwoStageThermalState,
     hpf: SenseHpfBank,
     t_meas: [f64; MAX_SENSE_SPEAKERS],
     t_meas_valid: [bool; MAX_SENSE_SPEAKERS],
-    valid_gated_blocks: u32,
-    last_valid_gated_ns: Option<u64>,
+    valid_gated_blocks: [u32; MAX_SENSE_SPEAKERS],
+    last_valid_gated_ns: [Option<u64>; MAX_SENSE_SPEAKERS],
+    last_driven_ns: [Option<u64>; MAX_SENSE_SPEAKERS],
+    chan_driven_pending: [bool; MAX_CHANNELS],
+    last_sense_period_ns: Option<u64>,
     sense_capture_active: bool,
     t_eff_max_c: f64,
     t_meas_max_c: f64,
@@ -1206,6 +1536,8 @@ impl ThermalSenseGovernor {
             period_frames,
             false,
         );
+        let max_sense_stall_ns =
+            u64::from(cfg.max_sense_stall_periods).saturating_mul(thermal.block_dur_ns);
         let hpf = SenseHpfBank::new(sample_rate_hz, cfg.sense_hp_hz)?;
         Ok(Self {
             num_speakers: cfg.speakers.len(),
@@ -1218,13 +1550,18 @@ impl ThermalSenseGovernor {
             r_tolerance_margin_c: cfg.r_tolerance_margin_c,
             r_min_ratio: cfg.r_min_ratio,
             r_max_ratio: cfg.r_max_ratio,
+            expected_v_full_scale_v: cfg.expected_v_full_scale_v,
+            max_sense_stall_ns,
             speakers: spk_arr,
             thermal,
             hpf,
             t_meas: [cfg.t_ambient_c; MAX_SENSE_SPEAKERS],
             t_meas_valid: [false; MAX_SENSE_SPEAKERS],
-            valid_gated_blocks: 0,
-            last_valid_gated_ns: None,
+            valid_gated_blocks: [0; MAX_SENSE_SPEAKERS],
+            last_valid_gated_ns: [None; MAX_SENSE_SPEAKERS],
+            last_driven_ns: [None; MAX_SENSE_SPEAKERS],
+            chan_driven_pending: [false; MAX_CHANNELS],
+            last_sense_period_ns: None,
             sense_capture_active: false,
             t_eff_max_c: max_limit,
             t_meas_max_c: cfg.t_ambient_c,
@@ -1238,8 +1575,11 @@ impl ThermalSenseGovernor {
 
     fn reset_audio_path(&mut self) {
         self.hpf.reset();
-        self.valid_gated_blocks = 0;
-        self.last_valid_gated_ns = None;
+        self.valid_gated_blocks = [0; MAX_SENSE_SPEAKERS];
+        self.last_valid_gated_ns = [None; MAX_SENSE_SPEAKERS];
+        self.last_driven_ns = [None; MAX_SENSE_SPEAKERS];
+        self.chan_driven_pending = [false; MAX_CHANNELS];
+        self.last_sense_period_ns = None;
         self.sense_capture_active = false;
         self.stage2b_active = false;
         self.effective_rms_cdb = self.stage2a_rms_cdb;
@@ -1248,8 +1588,11 @@ impl ThermalSenseGovernor {
 
     fn note_sense_started(&mut self) {
         self.hpf.reset();
-        self.valid_gated_blocks = 0;
-        self.last_valid_gated_ns = None;
+        self.valid_gated_blocks = [0; MAX_SENSE_SPEAKERS];
+        self.last_valid_gated_ns = [None; MAX_SENSE_SPEAKERS];
+        self.last_driven_ns = [None; MAX_SENSE_SPEAKERS];
+        self.chan_driven_pending = [false; MAX_CHANNELS];
+        self.last_sense_period_ns = None;
         self.sense_capture_active = true;
         self.stage2b_active = false;
         self.effective_rms_cdb = self.stage2a_rms_cdb;
@@ -1258,35 +1601,138 @@ impl ThermalSenseGovernor {
 
     fn note_sense_stopped(&mut self) {
         self.sense_capture_active = false;
-        self.valid_gated_blocks = 0;
-        self.last_valid_gated_ns = None;
+        self.valid_gated_blocks = [0; MAX_SENSE_SPEAKERS];
+        self.last_valid_gated_ns = [None; MAX_SENSE_SPEAKERS];
+        self.last_driven_ns = [None; MAX_SENSE_SPEAKERS];
+        self.chan_driven_pending = [false; MAX_CHANNELS];
+        self.last_sense_period_ns = None;
         self.stage2b_active = false;
         self.effective_rms_cdb = self.stage2a_rms_cdb;
         self.emergency_pullback_cdb = 0;
     }
 
+    fn note_playback_activity(
+        &mut self,
+        quantized_playback: &[i32],
+        playback_channels: usize,
+        now_boottime_ns: Option<u64>,
+    ) {
+        if playback_channels == 0 || playback_channels > MAX_CHANNELS || quantized_playback.is_empty()
+        {
+            return;
+        }
+        let frames = quantized_playback.len() / playback_channels;
+        if frames == 0 {
+            return;
+        }
+        let inv_fs = 1.0 / f64::from(i32::MAX);
+        let mut sum_sq = [0.0_f64; MAX_CHANNELS];
+        for frame in quantized_playback.chunks_exact(playback_channels) {
+            for ch in 0..playback_channels {
+                let y = f64::from(frame[ch]) * inv_fs;
+                sum_sq[ch] += y * y;
+            }
+        }
+        let inv_frames = 1.0 / (frames as f64);
+        for i in 0..self.num_speakers {
+            let spk = &self.speakers[i];
+            if spk.playback_chan >= playback_channels {
+                continue;
+            }
+            let pb_rms = (sum_sq[spk.playback_chan] * inv_frames).sqrt();
+            let v_pred_rms = pb_rms * self.expected_v_full_scale_v;
+            // Mark speaker as actively driven whenever predicted RMS current reaches the sense gate.
+            if v_pred_rms >= spk.z_nominal_ohm * self.min_sense_current_a {
+                if let Some(ts) = now_boottime_ns {
+                    self.last_driven_ns[i] = Some(ts);
+                } else {
+                    self.chan_driven_pending[spk.playback_chan] = true;
+                }
+            }
+        }
+    }
+
+    fn is_speaker_sense_fresh(&self, i: usize, now_boottime_ns: u64) -> bool {
+        self.valid_gated_blocks[i] >= MIN_VALID_SENSE_BLOCKS
+            && matches!(
+                self.last_valid_gated_ns[i],
+                Some(prev) if matches!(
+                    now_boottime_ns.checked_sub(prev),
+                    Some(dt) if dt <= MAX_BELOW_NOISE_GATE_NS
+                )
+            )
+    }
+
+    fn is_speaker_recently_driven(&self, i: usize, now_boottime_ns: u64) -> bool {
+        match self.last_driven_ns[i] {
+            Some(prev) => match now_boottime_ns.checked_sub(prev) {
+                Some(dt) => dt <= MAX_BELOW_NOISE_GATE_NS,
+                // Backward clock jump: fail closed (treat speaker as driven).
+                None => true,
+            },
+            None => false,
+        }
+    }
+
+    fn sense_arrivals_fresh(&self, now_boottime_ns: u64) -> bool {
+        matches!(
+            self.last_sense_period_ns,
+            Some(prev) if matches!(
+                now_boottime_ns.checked_sub(prev),
+                Some(dt) if dt <= self.max_sense_stall_ns
+            )
+        )
+    }
+
+    /// Stage 2b unlocks extra headroom ONLY when sense periods are actively arriving AND
+    /// EVERY recently driven speaker has fresh valid gated sense AND at least one speaker
+    /// has valid fresh gated sense overall.
+    fn all_driven_speakers_fresh(&self, now_boottime_ns: u64) -> bool {
+        if !self.sense_arrivals_fresh(now_boottime_ns) {
+            return false;
+        }
+        let mut any_valid = false;
+        for i in 0..self.num_speakers {
+            let fresh = self.is_speaker_sense_fresh(i, now_boottime_ns);
+            if fresh {
+                any_valid = true;
+            }
+            if self.is_speaker_recently_driven(i, now_boottime_ns) && !fresh {
+                return false;
+            }
+        }
+        any_valid
+    }
+
     fn advance_clock(&mut self, now_boottime_ns: u64) {
-        self.thermal.advance_idle(now_boottime_ns);
-        // Check if noise-gate freshness expired.
+        let dt_ns = self.thermal.advance_idle(now_boottime_ns);
+        let t_amb = self.thermal.t_ambient_c;
+        for i in 0..self.num_speakers {
+            if self.t_meas_valid[i] {
+                decay_temp_toward_ambient(
+                    &mut self.t_meas[i],
+                    t_amb,
+                    self.speakers[i].tau_coil_s,
+                    dt_ns,
+                );
+            }
+        }
         self.check_freshness(now_boottime_ns);
     }
 
     fn check_freshness(&mut self, now_boottime_ns: u64) {
-        if !self.sense_capture_active {
-            self.stage2b_active = false;
-            self.effective_rms_cdb = self.stage2a_rms_cdb;
+        #[cfg(test)]
+        if self.forced_cold_for_test {
+            if !self.sense_capture_active {
+                self.stage2b_active = false;
+                self.effective_rms_cdb = self.stage2a_rms_cdb;
+            }
             return;
         }
-        let fresh = match self.last_valid_gated_ns {
-            Some(prev) => matches!(
-                now_boottime_ns.checked_sub(prev),
-                Some(dt) if dt <= MAX_BELOW_NOISE_GATE_NS
-            ),
-            None => false,
-        };
-        if !fresh || self.valid_gated_blocks < MIN_VALID_SENSE_BLOCKS {
+        if !self.sense_capture_active || !self.all_driven_speakers_fresh(now_boottime_ns) {
             self.stage2b_active = false;
             self.effective_rms_cdb = self.stage2a_rms_cdb;
+            self.emergency_pullback_cdb = 0;
         }
     }
 
@@ -1297,10 +1743,13 @@ impl ThermalSenseGovernor {
         latched_to_stage2a: bool,
     ) -> bool {
         let mut p_heat_w = [0.0_f64; MAX_SENSE_SPEAKERS];
-        let mut any_gated_valid = false;
 
         for i in 0..self.num_speakers {
             let spk = self.speakers[i];
+            if self.chan_driven_pending[spk.playback_chan] {
+                self.last_driven_ns[i] = Some(now_boottime_ns);
+                self.chan_driven_pending[spk.playback_chan] = false;
+            }
             let Some(m) = analyze_speaker_sense_block(
                 sense_samples,
                 self.sense_channels,
@@ -1318,7 +1767,8 @@ impl ThermalSenseGovernor {
                 let r_min = spk.z_nominal_ohm * self.r_min_ratio;
                 let r_max = spk.z_nominal_ohm * self.r_max_ratio;
                 if r_hat >= r_min && r_hat <= r_max {
-                    any_gated_valid = true;
+                    self.valid_gated_blocks[i] = self.valid_gated_blocks[i].saturating_add(1);
+                    self.last_valid_gated_ns[i] = Some(now_boottime_ns);
                     let t_raw = T_REF_C + (r_hat / spk.z_nominal_ohm - 1.0) / spk.alpha_t_20c;
                     let t_hot_biased = t_raw + self.r_tolerance_margin_c;
                     if t_hot_biased.is_finite() {
@@ -1341,11 +1791,7 @@ impl ThermalSenseGovernor {
         if !self.thermal.update_block(&p_heat_w, now_boottime_ns) {
             return false;
         }
-
-        if any_gated_valid {
-            self.valid_gated_blocks = self.valid_gated_blocks.saturating_add(1);
-            self.last_valid_gated_ns = Some(now_boottime_ns);
-        }
+        self.last_sense_period_ns = Some(now_boottime_ns);
 
         self.recompute_headroom(now_boottime_ns, latched_to_stage2a);
         true
@@ -1407,18 +1853,9 @@ impl ThermalSenseGovernor {
         self.t_eff_max_c = t_eff_max;
         self.t_meas_max_c = t_meas_max;
 
-        let fresh = match self.last_valid_gated_ns {
-            Some(prev) => matches!(
-                now_boottime_ns.checked_sub(prev),
-                Some(dt) if dt <= MAX_BELOW_NOISE_GATE_NS
-            ),
-            None => false,
-        };
-
         if latched_to_stage2a
             || !self.sense_capture_active
-            || !fresh
-            || self.valid_gated_blocks < MIN_VALID_SENSE_BLOCKS
+            || !self.all_driven_speakers_fresh(now_boottime_ns)
         {
             self.stage2b_active = false;
             self.effective_rms_cdb = self.stage2a_rms_cdb;
@@ -1464,6 +1901,7 @@ pub struct ThermalSenseCore {
     governor: ThermalSenseGovernor,
     verifier: SenseSafetyVerifier,
     transient_faults: TransientFaultTracker,
+    playback_channels: usize,
     stage2b_max_rms_cdb: i32,
     sense_channels: usize,
     max_sense_stall_periods: u32,
@@ -1501,10 +1939,27 @@ impl ThermalSenseCore {
             governor,
             verifier,
             transient_faults: TransientFaultTracker::new(),
+            playback_channels,
             stage2b_max_rms_cdb: cfg.max_rms_cdb,
             sense_channels: cfg.sense_channels,
             max_sense_stall_periods: cfg.max_sense_stall_periods,
         })
+    }
+
+    pub(crate) fn set_playback_delay_periods(&mut self, periods: usize) {
+        self.verifier.set_playback_delay_periods(periods);
+    }
+
+    /// Check wall-clock & per-speaker sense freshness BEFORE processing the next playback block
+    /// so stalled or stale sense immediately withdraws Stage 2b elevated RMS headroom!
+    pub(crate) fn check_freshness(&mut self, now_boottime_ns: u64) {
+        self.governor.check_freshness(now_boottime_ns);
+    }
+
+    /// Record which playback channels are actively driven in a verified quantized output block.
+    pub(crate) fn note_playback_activity(&mut self, quantized_playback: &[i32], now_boottime_ns: u64) {
+        self.governor
+            .note_playback_activity(quantized_playback, self.playback_channels, Some(now_boottime_ns));
     }
 
     #[must_use]
@@ -1576,10 +2031,18 @@ impl ThermalSenseCore {
         self.verifier.advance_clock(now_boottime_ns);
     }
 
+    /// Record one period of digital zeros (e.g. hardware grant prefill) into verifier's delay ring.
+    pub fn record_playback_zero_block(&mut self) {
+        self.verifier.record_playback_zero_block();
+    }
+
     /// Record final quantized `i32` playback samples into the independent verifier's
-    /// bounded delay ring (used for 7th fault class V-sense vs. playback prediction check).
+    /// bounded delay ring (used for 7th fault class V-sense vs. playback prediction check)
+    /// and update per-speaker driven state.
     pub fn record_playback_block(&mut self, quantized_playback: &[i32]) {
         self.verifier.record_playback_block(quantized_playback);
+        self.governor
+            .note_playback_activity(quantized_playback, self.playback_channels, None);
     }
 
     /// Record a Class A transient sense fault; immediately snaps Stage 2b back to Stage 2a
@@ -1645,7 +2108,7 @@ impl ThermalSenseCore {
     }
 }
 
-// --- Persistent boot-scoped electrical-fault latch file helpers (`O_NOFOLLOW | O_CLOEXEC`) ---
+// --- Persistent boot-scoped electrical-fault latch file helpers (`O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK`) ---
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const LATCH_O_NOFOLLOW: i32 = 0o400_000;
@@ -1659,9 +2122,24 @@ const LATCH_O_CLOEXEC: i32 = 0o2_000_000;
 #[cfg(target_os = "macos")]
 const LATCH_O_CLOEXEC: i32 = 0x0100_0000;
 
+#[cfg(target_os = "linux")]
+const LATCH_O_NONBLOCK: i32 = 0o4000;
+#[cfg(target_os = "macos")]
+const LATCH_O_NONBLOCK: i32 = 0x0004;
+
+#[cfg(all(
+    unix,
+    not(any(
+        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+        target_os = "macos"
+    ))
+))]
+compile_error!("LATCH_O_NOFOLLOW / LATCH_O_CLOEXEC / LATCH_O_NONBLOCK must be defined for this Unix target");
+
 /// Check whether `<state_dir>/electrical-fault.latch` exists.
 ///
-/// Refuses symlinked directories or symlinked latch paths fail-closed.
+/// Fails closed (returns `Err`) on any non-`NotFound` I/O error (e.g. `EACCES`, `ENOTDIR`),
+/// symlinked directories, or symlinked / non-regular latch paths.
 pub fn check_electrical_fault_latch_in(state_dir: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(state_dir) {
         Ok(m) => {
@@ -1692,8 +2170,9 @@ pub fn check_electrical_fault_latch_in(state_dir: &Path) -> Result<bool, String>
     }
 }
 
-/// Write and `fsync` `<state_dir>/electrical-fault.latch` using `O_NOFOLLOW | O_CLOEXEC`
+/// Write and `fsync` `<state_dir>/electrical-fault.latch` using `O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK`
 /// and mode `0600` (contains ONLY the concise fault code, NEVER raw sense samples).
+/// Verifies `file.metadata()` directly on the already-opened descriptor (never re-opening by path).
 pub fn write_electrical_fault_latch_in(state_dir: &Path, reason_code: &str) -> Result<(), String> {
     match fs::symlink_metadata(state_dir) {
         Ok(m) => {
@@ -1724,16 +2203,19 @@ pub fn write_electrical_fault_latch_in(state_dir: &Path, reason_code: &str) -> R
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
-        #[cfg(any(
-            all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
-            target_os = "macos"
-        ))]
-        opts.custom_flags(LATCH_O_NOFOLLOW | LATCH_O_CLOEXEC);
+        opts.custom_flags(LATCH_O_NOFOLLOW | LATCH_O_CLOEXEC | LATCH_O_NONBLOCK);
     }
 
     let mut file = opts
         .open(&latch_path)
         .map_err(|e| format!("open latch file {}: {e}", latch_path.display()))?;
+    // Verify regular file directly on the already-opened O_NOFOLLOW fd (no path re-open TOCTOU).
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("fstat latch file {}: {e}", latch_path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("latch {} is not a regular file", latch_path.display()));
+    }
     let sanitized: String = reason_code
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | ' '))
@@ -1747,23 +2229,13 @@ pub fn write_electrical_fault_latch_in(state_dir: &Path, reason_code: &str) -> R
     // Best-effort directory fsync so the directory entry persists cleanly.
     let mut dir_opts = OpenOptions::new();
     dir_opts.read(true);
-    #[cfg(any(
-        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
-        target_os = "macos"
-    ))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        dir_opts.custom_flags(LATCH_O_NOFOLLOW | LATCH_O_CLOEXEC);
+        dir_opts.custom_flags(LATCH_O_NOFOLLOW | LATCH_O_CLOEXEC | LATCH_O_NONBLOCK);
     }
     if let Ok(dir_file) = dir_opts.open(state_dir) {
         let _ = dir_file.sync_all();
-    }
-    // Verify regular file post-open.
-    let meta = File::open(&latch_path)
-        .and_then(|f| f.metadata())
-        .map_err(|e| format!("verify latch file {}: {e}", latch_path.display()))?;
-    if !meta.file_type().is_file() {
-        return Err(format!("latch {} is not a regular file", latch_path.display()));
     }
     Ok(())
 }
@@ -2064,7 +2536,7 @@ mod tests {
         let mut out = vec![0i32; PERIOD * 2];
         let mut sense = vec![0i16; PERIOD * 4];
 
-        // Brand-new process start (HOT at 120 C in governor, 105 C in verifier).
+        // Brand-new process start (HOT at 120 C in governor, 105 C in verifier ODE and t_ver_meas).
         {
             let ts = lim
                 .protection_ref_for_test()
@@ -2073,7 +2545,7 @@ mod tests {
                 .unwrap();
             assert!((ts.governor_model_temp_c(0) - 120.0).abs() < 1e-6);
             assert!((ts.verifier_model_temp_c(0) - 105.0).abs() < 1e-6);
-            assert!((ts.verifier_meas_temp_c(0) - 50.0).abs() < 1e-6);
+            assert!((ts.verifier_meas_temp_c(0) - 105.0).abs() < 1e-6);
         }
         let mut now_ns = 10_000_000_000_u64;
         lim.note_sense_capture_started();
@@ -2142,7 +2614,7 @@ mod tests {
             sim_cold.true_coil_temp_c(0)
         );
 
-        // 2. +10% unit R_cold + cone motion resistive back-EMF + voice-coil inductance lag:
+        // 2. +5% unit R_cold + cone motion resistive back-EMF + voice-coil inductance lag:
         //    proves T_meas + r_tolerance_margin_c biases strictly to the HOT side!
         let mut lim_hot_bias = stage2b_limiter(ts_cfg.clone());
         let mut sim_bias = PhysicalSpeakerSim::new(ts_cfg, 50.0, 1.05);
@@ -2421,6 +2893,506 @@ mod tests {
             assert!(check_electrical_fault_latch_in(&sym_dir).is_err());
             assert!(write_electrical_fault_latch_in(&sym_dir, "short").is_err());
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn r1_dead_short_zero_voltage_high_current_trips_impedance_fault() {
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.min_sense_current_a = 0.02;
+        let mut lim = stage2b_limiter(ts_cfg.clone());
+        let mut sim = PhysicalSpeakerSim::new(ts_cfg, 50.0, 1.0);
+        let sq = make_square_block();
+        let mut out = vec![0i32; PERIOD * 2];
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        // Warm up with nominal sense so playback ring is populated.
+        for _ in 0..16 {
+            now_ns += BLOCK_NS;
+            let block = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sim.synth_sense_block(block.samples(), &mut sense);
+            lim.process_sense_period(&sense, now_ns).unwrap();
+            sense.fill(0);
+        }
+
+        // Inject dead short: V == 0.0 V exactly, I = 0.50 A high-frequency alternating current!
+        // Note: use a 1 kHz tone and drive sense directly with raw_v = 0, raw_i = +/- 0.50 A
+        // on speaker 0 while playback ring is quiet enough not to trip V-mismatch first.
+        let quiet = vec![0i32; PERIOD * 2];
+        for _ in 0..20 {
+            now_ns += BLOCK_NS;
+            let block = lim.process_block_at(&quiet, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+        }
+        let mut caught = None;
+        for blk in 0..12_u64 {
+            now_ns += BLOCK_NS;
+            let block = lim.process_block_at(&quiet, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sense.fill(0);
+            for f in 0..PERIOD {
+                let t = (blk * PERIOD as u64 + f as u64) as f64 / f64::from(FS);
+                let i_a = 0.50 * (2.0 * PI * 1_000.0 * t).sin();
+                let qi = ((i_a / 3.75) * S16_FULL_SCALE).round() as i16;
+                sense[f * 4] = qi; // is_chan = 0
+                sense[f * 4 + 1] = 0; // vs_chan = 1 -> DEAD SHORT V == 0!
+            }
+            let res = lim.process_sense_period(&sense, now_ns);
+            sense.fill(0);
+            if let Err(fault) = res {
+                caught = Some(fault);
+                break;
+            }
+        }
+        assert!(
+            matches!(caught, Some(SenseElectricalFault::ImpedanceOutOfRange { speaker: 0, .. })),
+            "dead short (V == 0, I > min_sense_current_a) MUST trip ImpedanceOutOfRange, got {caught:?}"
+        );
+    }
+
+    #[test]
+    fn r1_true_open_circuit_zero_current_trips_at_both_minus_15_and_minus_30_dbfs() {
+        for (label, ceiling_cdb, stage2a_rms_cdb, sub_hp_cdb) in [
+            ("-15 dBFS", -1500, -1800, -2200),
+            ("-30 dBFS", -3000, -3300, -3700),
+        ] {
+            let mut ts_cfg = j313_thermal_sense_cfg();
+            ts_cfg.max_rms_cdb = ceiling_cdb;
+            ts_cfg.min_sense_current_a = 0.02;
+            let mut prot = j313_stage2a_prot();
+            prot.rms_ceiling_cdb = stage2a_rms_cdb;
+            prot.sub_hp_ceiling_cdb = sub_hp_cdb;
+            let mut lim = SpeakerLimiter::new(LimiterConfig {
+                sample_rate_hz: FS,
+                channels: 2,
+                period_frames: PERIOD,
+                ceiling_cdb,
+                dc_blocker_hz: 20,
+                idle_release_ms: 500,
+                dsp: None,
+                protection: Some(prot),
+                thermal_sense: Some(ts_cfg.clone()),
+            })
+            .expect("construct limiter");
+            let mut sim = PhysicalSpeakerSim::new(ts_cfg, 50.0, 1.0);
+            let mut out = vec![0i32; PERIOD * 2];
+            let mut sense = vec![0i16; PERIOD * 4];
+            let mut now_ns = 1_000_000_000_u64;
+            lim.advance_thermal_clock(now_ns);
+            now_ns += 600_000_000_000;
+            lim.advance_thermal_clock(now_ns);
+            lim.note_sense_capture_started();
+
+            // Warm up with nominal sense.
+            for blk in 0..12_u64 {
+                now_ns += BLOCK_NS;
+                let tone = make_tone_block(1_000.0, blk);
+                let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
+                lim.record_playback_block(block.samples());
+                sim.synth_sense_block(block.samples(), &mut sense);
+                lim.process_sense_period(&sense, now_ns).unwrap();
+                sense.fill(0);
+            }
+
+            // Inject TRUE OPEN CIRCUIT: I == 0.0 A (i_scale_fault = 0.0), V nominal!
+            sim.i_scale_fault = 0.0;
+            let mut caught = None;
+            for blk in 12..32_u64 {
+                now_ns += BLOCK_NS;
+                let tone = make_tone_block(1_000.0, blk);
+                let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
+                lim.record_playback_block(block.samples());
+                sim.synth_sense_block(block.samples(), &mut sense);
+                let res = lim.process_sense_period(&sense, now_ns);
+                sense.fill(0);
+                if let Err(fault) = res {
+                    caught = Some(fault);
+                    break;
+                }
+            }
+            assert!(
+                matches!(caught, Some(SenseElectricalFault::ImpedanceOutOfRange { .. })),
+                "true open circuit (I == 0) at {label} MUST trip ImpedanceOutOfRange, got {caught:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn r1_inverted_polarity_trips_at_minus_30_dbfs() {
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.max_rms_cdb = -3000;
+        ts_cfg.min_sense_current_a = 0.02;
+        let mut prot = j313_stage2a_prot();
+        prot.rms_ceiling_cdb = -3300;
+        prot.sub_hp_ceiling_cdb = -3700;
+        let mut lim = SpeakerLimiter::new(LimiterConfig {
+            sample_rate_hz: FS,
+            channels: 2,
+            period_frames: PERIOD,
+            ceiling_cdb: -3000,
+            dc_blocker_hz: 20,
+            idle_release_ms: 500,
+            dsp: None,
+            protection: Some(prot),
+            thermal_sense: Some(ts_cfg.clone()),
+        })
+        .expect("construct -30 dBFS limiter");
+        let mut sim = PhysicalSpeakerSim::new(ts_cfg, 50.0, 1.0);
+        let mut out = vec![0i32; PERIOD * 2];
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        sim.invert_current = true;
+        let mut caught = None;
+        for blk in 0..20_u64 {
+            now_ns += BLOCK_NS;
+            let tone = make_tone_block(1_000.0, blk);
+            let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sim.synth_sense_block(block.samples(), &mut sense);
+            let res = lim.process_sense_period(&sense, now_ns);
+            sense.fill(0);
+            if let Err(fault) = res {
+                caught = Some(fault);
+                break;
+            }
+        }
+        assert!(
+            matches!(caught, Some(SenseElectricalFault::InvertedPolarity { .. })),
+            "inverted polarity at -30 dBFS MUST trip InvertedPolarity, got {caught:?}"
+        );
+    }
+
+    #[test]
+    fn r1_per_speaker_sense_validity_refuses_unlock_when_one_driven_speaker_lacks_sense() {
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.min_sense_current_a = 0.02;
+        let mut lim = stage2b_limiter(ts_cfg.clone());
+        let mut out = vec![0i32; PERIOD * 2];
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        // Drive BOTH L and R channels with loud 1 kHz tone.
+        // Give L nominal in-phase V & I (valid gated sense).
+        // Give R nominal V with 90-degree quadrature I (so V matches playback and |I| > V/r_max,
+        // meaning no electrical fault, yet R's power factor = 0 < 0.50 -> R has NO valid gated sense!).
+        let inv_fs = 1.0 / f64::from(i32::MAX);
+        for blk in 0..15_u64 {
+            now_ns += BLOCK_NS;
+            let tone = make_tone_block(1_000.0, blk);
+            let block = lim.process_block_at(&tone, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sense.fill(0);
+            for (f, pb) in block.samples().as_chunks::<2>().0.iter().enumerate() {
+                let off = f * 4;
+                // Left: valid in-phase V and I.
+                let v_l = f64::from(pb[0]) * inv_fs * 8.92;
+                let i_l = v_l / 5.45;
+                sense[off] = ((i_l / 3.75) * S16_FULL_SCALE).round() as i16;
+                sense[off + 1] = ((v_l / 14.0) * S16_FULL_SCALE).round() as i16;
+
+                // Right: nominal V at 1 kHz, orthogonal 2.5 kHz I (pf ~= 0 < 0.50 -> un-gated!).
+                let v_r = f64::from(pb[1]) * inv_fs * 8.92;
+                let t = (blk * PERIOD as u64 + f as u64) as f64 / f64::from(FS);
+                let i_r = (0.125 * 8.92 / 5.45) * (2.0 * PI * 2_500.0 * t).sin();
+                sense[off + 2] = ((i_r / 3.75) * S16_FULL_SCALE).round() as i16;
+                sense[off + 3] = ((v_r / 14.0) * S16_FULL_SCALE).round() as i16;
+            }
+            lim.process_sense_period(&sense, now_ns).unwrap();
+            sense.fill(0);
+        }
+
+        let active = lim
+            .protection_ref_for_test()
+            .unwrap()
+            .thermal_sense_ref_for_test()
+            .unwrap()
+            .is_stage2b_active();
+        assert!(
+            !active,
+            "Stage 2b MUST refuse to unlock extra headroom when both L and R are driven but R lacks valid gated sense!"
+        );
+
+        // Now verify pure mono-left (ONLY L driven, R silent) with valid L sense DOES unlock Stage 2b!
+        let mut lim_mono = stage2b_limiter(ts_cfg);
+        let mut now_m = 1_000_000_000_u64;
+        lim_mono.advance_thermal_clock(now_m);
+        now_m += 600_000_000_000;
+        lim_mono.advance_thermal_clock(now_m);
+        lim_mono.note_sense_capture_started();
+        for blk in 0..10_u64 {
+            now_m += BLOCK_NS;
+            let mut mono_tone = make_tone_block(1_000.0, blk);
+            for f in 0..PERIOD {
+                mono_tone[2 * f + 1] = 0; // R silent (not driven)
+            }
+            let block = lim_mono.process_block_at(&mono_tone, &mut out, now_m).unwrap();
+            lim_mono.record_playback_block(block.samples());
+            sense.fill(0);
+            for (f, pb) in block.samples().as_chunks::<2>().0.iter().enumerate() {
+                let off = f * 4;
+                let v_l = f64::from(pb[0]) * inv_fs * 8.92;
+                let i_l = v_l / 5.45;
+                sense[off] = ((i_l / 3.75) * S16_FULL_SCALE).round() as i16;
+                sense[off + 1] = ((v_l / 14.0) * S16_FULL_SCALE).round() as i16;
+            }
+            lim_mono.process_sense_period(&sense, now_m).unwrap();
+            sense.fill(0);
+        }
+        assert!(
+            lim_mono
+                .protection_ref_for_test()
+                .unwrap()
+                .thermal_sense_ref_for_test()
+                .unwrap()
+                .is_stage2b_active(),
+            "pure mono-left (R silent) with fresh valid L sense should unlock Stage 2b"
+        );
+    }
+
+    #[test]
+    fn r1_headroom_withdraws_immediately_before_stale_block_when_sense_stops() {
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.min_sense_current_a = 0.02;
+        let mut lim = stage2b_limiter(ts_cfg.clone());
+        let mut sim = PhysicalSpeakerSim::new(ts_cfg, 50.0, 1.0);
+        let sq = make_square_block();
+        let mut out = vec![0i32; PERIOD * 2];
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        // Activate Stage 2b with healthy sense.
+        for _ in 0..10 {
+            now_ns += BLOCK_NS;
+            let block = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sim.synth_sense_block(block.samples(), &mut sense);
+            lim.process_sense_period(&sense, now_ns).unwrap();
+            sense.fill(0);
+        }
+        assert!(
+            lim.protection_ref_for_test()
+                .unwrap()
+                .thermal_sense_ref_for_test()
+                .unwrap()
+                .is_stage2b_active(),
+            "Stage 2b must be active before sense stops"
+        );
+
+        // Now STOP sense arrivals completely while audio continues past max_sense_stall_periods (4 periods = 21.33 ms)!
+        for _ in 0..5 {
+            now_ns += BLOCK_NS;
+            let _ = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+        }
+        let still_active = lim
+            .protection_ref_for_test()
+            .unwrap()
+            .thermal_sense_ref_for_test()
+            .unwrap()
+            .is_stage2b_active();
+        assert!(
+            !still_active,
+            "Stage 2b headroom MUST withdraw immediately in begin_block when sense arrivals stall!"
+        );
+    }
+
+    #[test]
+    fn r1_hot_coil_120c_with_minus_10_pct_r_cold_stays_conservative_via_power_model() {
+        // Hot-coil (~115-120 C) + -10% low-R_cold manufacturing corner:
+        // Even though R_hat under-reads temperature by ~27 C due to -10% R_cold,
+        // T_model is driven by directly measured electrical power P = V * I (independent of R_cold!)
+        // so T_model tracks within < 3 C of true coil temperature and T_eff = max(T_model, T_meas)
+        // stays strictly conservative (>= T_actual)!
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.min_sense_current_a = 0.02;
+        for s in &mut ts_cfg.speakers {
+            s.tr_coil_k_per_w = 180.0;
+            s.tr_magnet_k_per_w = 36.0;
+            s.tau_coil_s = 1.0;
+            s.tau_magnet_s = 12.0;
+        }
+        let mut lim = stage2b_limiter(ts_cfg.clone());
+        let mut sim = PhysicalSpeakerSim::new(ts_cfg, 50.0, 0.90);
+        // Pre-heat both physical simulator and cooled-to-ambient governor/verifier baseline,
+        // then run sustained square wave to drive coil toward ~105-118 C.
+        let sq = make_square_block();
+        let mut out = vec![0i32; PERIOD * 2];
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        // Force governor cold only for the first heating phase? No — use real governor & check
+        // direct ODE tracking by driving with SenseSafetyVerifier & Governor simultaneously!
+        // First cool verifier+governor to 50 C (already done by 600 s idle).
+        for _ in 0..900 {
+            now_ns += BLOCK_NS;
+            let block = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+            lim.record_playback_block(block.samples());
+            sim.synth_sense_block(block.samples(), &mut sense);
+            lim.process_sense_period(&sense, now_ns).unwrap();
+            sense.fill(0);
+        }
+        let ts = lim
+            .protection_ref_for_test()
+            .unwrap()
+            .thermal_sense_ref_for_test()
+            .unwrap();
+        let t_actual = sim.true_coil_temp_c(0);
+        let t_model = ts.governor_model_temp_c(0);
+        let t_eff = ts.governor_t_eff_c();
+        assert!(
+            t_actual > 95.0,
+            "expected heated coil > 95 C for hot-coil corner test, got {t_actual:.1} C"
+        );
+        assert!(
+            (t_model - t_actual).abs() < 3.0,
+            "T_model ({t_model:.2} C) must track true coil temp ({t_actual:.2} C) within < 3 C even at -10% R_cold"
+        );
+        assert!(
+            t_eff >= t_actual - 0.5,
+            "T_eff ({t_eff:.2} C) must stay strictly conservative vs true coil temp ({t_actual:.2} C) at -10% R_cold"
+        );
+
+        // Also test at exact 120 C hot coil with -10% R_cold in standalone SenseSafetyVerifier
+        // (verifier ODE + physical sim both heated from 50 C up to 120 C): verifier catches
+        // 120 C breach via P = V*I T_model even though R_hat under-reads!
+        let mut ts_cfg2 = j313_thermal_sense_cfg();
+        ts_cfg2.min_sense_current_a = 0.02;
+        for s in &mut ts_cfg2.speakers {
+            s.tr_coil_k_per_w = 200.0;
+            s.tr_magnet_k_per_w = 40.0;
+            s.tau_coil_s = 0.8;
+            s.tau_magnet_s = 8.0;
+        }
+        let mut ver = SenseSafetyVerifier::new(&ts_cfg2, FS, 2, PERIOD).unwrap();
+        let mut sim2 = PhysicalSpeakerSim::new(ts_cfg2, 50.0, 0.90);
+        let mut t2 = 1_000_000_000_u64;
+        ver.advance_clock(t2);
+        t2 += 600_000_000_000;
+        ver.advance_clock(t2);
+        // Synthesize -15 dBFS square playback directly so P ~= 0.52 W heats coil past 120 C!
+        let amp_15 = (crate::limiter::cdb_to_linear(-1500) * f64::from(i32::MAX)).round() as i32;
+        let mut pb_15 = vec![0i32; PERIOD * 2];
+        for f in 0..PERIOD {
+            let v = if (f / 4).is_multiple_of(2) { amp_15 } else { -amp_15 };
+            pb_15[2 * f] = v;
+            pb_15[2 * f + 1] = v;
+        }
+        let mut breached = false;
+        for _ in 0..1000 {
+            t2 += BLOCK_NS;
+            ver.record_playback_block(&pb_15);
+            sim2.synth_sense_block(&pb_15, &mut sense);
+            let res = ver.verify_sense_period(&sense, t2);
+            sense.fill(0);
+            if matches!(res, Err(SenseElectricalFault::ThermalLimitBreach { .. })) {
+                assert!(
+                    (ver.model_temp_c(0) - sim2.true_coil_temp_c(0)).abs() < 3.0,
+                    "verifier T_model ({:.2} C) vs true ({:.2} C) must stay within < 3 C at 120 C / -10% R_cold",
+                    ver.model_temp_c(0),
+                    sim2.true_coil_temp_c(0)
+                );
+                breached = true;
+                break;
+            }
+            res.expect("no spurious non-thermal fault during -10% R_cold heating");
+        }
+        assert!(
+            breached,
+            "SenseSafetyVerifier must catch 120 C overheat via P = V*I T_model even at -10% R_cold"
+        );
+    }
+
+    #[test]
+    fn r1_bounded_impedance_window_and_t_meas_idle_decay_and_verifier_validation() {
+        // 1. SenseSafetyVerifier::new validates config directly (Codex P1 L1).
+        let mut bad_cfg = j313_thermal_sense_cfg();
+        bad_cfg.speakers[1].playback_chan = 0; // duplicate playback_chan
+        assert!(SenseSafetyVerifier::new(&bad_cfg, FS, 2, PERIOD).is_err());
+        let good_cfg = j313_thermal_sense_cfg();
+        assert!(SenseSafetyVerifier::new(&good_cfg, 1_000, 2, PERIOD).is_err());
+        assert!(SenseSafetyVerifier::new(&good_cfg, FS, 0, PERIOD).is_err());
+        assert!(SenseSafetyVerifier::new(&good_cfg, FS, 2, 0).is_err());
+
+        // 2. Idle advance_clock decays BOTH t_ver_meas and governor t_meas toward t_ambient.
+        let mut ver = SenseSafetyVerifier::new(&good_cfg, FS, 2, PERIOD).unwrap();
+        assert!((ver.meas_temp_c(0) - 105.0).abs() < 1e-6);
+        ver.advance_clock(1_000_000_000);
+        ver.advance_clock(1_000_000_000 + 60_000_000_000); // 60 s idle (~25 * tau_coil)
+        assert!(
+            (ver.meas_temp_c(0) - 50.0).abs() < 0.01,
+            "t_ver_meas must decay toward t_ambient (50 C) during idle, got {:.2} C",
+            ver.meas_temp_c(0)
+        );
+
+        // 3. Disconnected intermittent impedance hits > 500 ms apart NEVER accumulate into boot latch!
+        let mut ts_cfg = j313_thermal_sense_cfg();
+        ts_cfg.min_sense_current_a = 0.02;
+        let mut ver2 = SenseSafetyVerifier::new(&ts_cfg, FS, 2, PERIOD).unwrap();
+        let mut sense = vec![0i16; PERIOD * 4];
+        let mut t = 1_000_000_000_u64;
+        // Inject 10 isolated dead-short blocks spaced 1.0 s apart (> 500 ms window): must NOT trip!
+        for hit in 0..10_u64 {
+            t += 1_000_000_000;
+            sense.fill(0);
+            for f in 0..PERIOD {
+                let tm = (hit * PERIOD as u64 + f as u64) as f64 / f64::from(FS);
+                let i_a = 0.50 * (2.0 * PI * 1_000.0 * tm).sin();
+                sense[f * 4] = ((i_a / 3.75) * S16_FULL_SCALE).round() as i16;
+                sense[f * 4 + 1] = 0;
+            }
+            ver2.verify_sense_period(&sense, t)
+                .expect("intermittent impedance hits > 500 ms apart must not accumulate into boot latch");
+        }
+
+        // 4. ZeroizeI16Buf volatile zeroing works cleanly.
+        let mut z = ZeroizeI16Buf::new(16);
+        z.as_mut_slice().fill(12345);
+        z.zeroize_volatile();
+        assert!(z.as_slice().iter().all(|&s| s == 0));
+
+        // 5. check_electrical_fault_latch_in fails closed on non-regular latch path & non-dir state_dir.
+        let mut dir = std::env::temp_dir();
+        dir.push(format!(
+            "rouge-stage2b-latch-io-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join(ELECTRICAL_FAULT_LATCH_FILE)).unwrap();
+        assert!(
+            check_electrical_fault_latch_in(&dir).is_err(),
+            "directory at latch path must fail closed"
+        );
+        let not_a_dir = dir.join("plainfile");
+        fs::write(&not_a_dir, b"x").unwrap();
+        assert!(
+            check_electrical_fault_latch_in(&not_a_dir).is_err(),
+            "non-directory state_dir must fail closed"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

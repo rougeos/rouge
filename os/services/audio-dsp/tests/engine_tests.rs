@@ -2649,3 +2649,583 @@ fn stage2b_privacy_invariant_drops_sense_capture_immediately_on_silence_release(
     assert!(!b.sense_running);
     let _ = std::fs::remove_dir_all(&state_dir);
 }
+
+#[test]
+fn r1_failed_latch_write_parks_muted_in_process_and_never_regrants() {
+    struct FailLatchBackend {
+        inner: Stage2bMockBackend,
+        park_waits: u32,
+        grants_after_latch_fail: u32,
+        latch_failed: bool,
+    }
+    impl SignalPathBackend for FailLatchBackend {
+        fn stop_requested(&self) -> bool {
+            self.inner.stop_requested()
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            self.inner.now_boottime_ns()
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            self.inner.is_loopback_active()
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            self.inner.wait_for_active_or_stop()
+        }
+        fn sleep_stoppable_ms(&mut self, _ms: u32) -> Result<WaitOutcome, String> {
+            self.park_waits += 1;
+            assert!(!self.inner.lease_held, "must stay revoked while parked");
+            assert!(!self.inner.sense_running, "must keep sense dropped while parked");
+            if self.park_waits >= 2 {
+                self.inner.stop = true;
+                Ok(WaitOutcome::StopRequested)
+            } else {
+                Ok(WaitOutcome::Wakeup)
+            }
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_loopback_capture()
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_loopback_capture()
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            self.inner.read_loopback_period(buf)
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            self.inner.read_sleep_count()
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            self.inner.verify_and_ensure_route()
+        }
+        fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
+            if self.latch_failed {
+                self.grants_after_latch_fail += 1;
+            }
+            self.inner.grant_or_renew_lease(lease_ms)
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.inner.revoke_lease()
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.prepare_hw_playback()
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.drop_hw_playback()
+        }
+        fn write_hw_period(
+            &mut self,
+            block: &ProcessedBlock<'_>,
+            block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_period(block, block_deadline_ns)
+        }
+        fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_zero_period(block_deadline_ns)
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            self.inner.hw_playback_status()
+        }
+        fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String> {
+            self.inner.set_rate_shift_ppm(ppm)
+        }
+        fn has_sense_pcm(&self) -> bool {
+            true
+        }
+        fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_sense_capture()
+        }
+        fn drop_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_sense_capture()
+        }
+        fn read_sense_period_nonblocking(
+            &mut self,
+            buf: &mut [i16],
+        ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+        {
+            self.inner.read_sense_period_nonblocking(buf)
+        }
+        fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+            self.latch_failed = true;
+            Err("ENOSPC: no space left on /run".into())
+        }
+    }
+
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let mut b = FailLatchBackend {
+        inner: Stage2bMockBackend::new(
+            std::env::temp_dir().join("rouge-r1-unused"),
+            Stage2bSenseMode::ShortedCoil,
+        ),
+        park_waits: 0,
+        grants_after_latch_fail: 0,
+        latch_failed: false,
+    };
+    for i in 0..80 {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+
+    let err = rouge_audio_dsp::engine::run_signal_path_service_status(&profile, &mut b)
+        .expect_err("Class B electrical fault with ENOSPC latch failure must still exit Err");
+    assert_eq!(
+        err.exit_code,
+        rouge_audio_dsp::engine::ELECTRICAL_FAULT_EXIT_CODE,
+        "Class B electrical fault must exit with dedicated status code 78 (RestartPreventExitStatus=78)"
+    );
+    assert!(b.latch_failed);
+    assert_eq!(b.grants_after_latch_fail, 0, "must NEVER re-grant after latch write failure");
+    assert!(
+        b.park_waits >= 2,
+        "when latch write fails (ENOSPC), service MUST park silently in-process until stop instead of exiting immediately (park_waits={})",
+        b.park_waits
+    );
+    assert!(
+        err.message.contains("holding terminal muted state in-process"),
+        "error should distinguish failed disk latch: {}",
+        err.message
+    );
+
+    // Also verify Class B electrical fault when disk latch write SUCCEEDS exits with status 78
+    // and clearly reports "latched to disk"!
+    let state_dir_ok = std::env::temp_dir().join(format!(
+        "rouge-r1-exit78-ok-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let mut b_ok = Stage2bMockBackend::new(state_dir_ok.clone(), Stage2bSenseMode::ShortedCoil);
+    for i in 0..80 {
+        b_ok.queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let err_ok = rouge_audio_dsp::engine::run_signal_path_service_status(&profile, &mut b_ok)
+        .expect_err("Class B electrical fault must exit Err with status 78");
+    assert_eq!(
+        err_ok.exit_code,
+        rouge_audio_dsp::engine::ELECTRICAL_FAULT_EXIT_CODE
+    );
+    assert!(
+        err_ok.message.contains("latched to disk"),
+        "expected 'latched to disk' in error: {}",
+        err_ok.message
+    );
+    let _ = std::fs::remove_dir_all(&state_dir_ok);
+}
+
+#[test]
+fn r1_4_period_pipewire_burst_delivery_has_zero_false_class_a_faults() {
+    // Wall-clock driven sense mock: sense hardware produces 1 period per 5_333_333 ns
+    // of real elapsed boottime while PipeWire delivers 4 playback periods in a burst
+    // [21 ms, 0.1 ms, 0.1 ms, 0.1 ms].
+    struct BurstSenseBackend {
+        inner: Stage2bMockBackend,
+        sense_started_ns: u64,
+        sense_emitted: u64,
+    }
+    impl SignalPathBackend for BurstSenseBackend {
+        fn stop_requested(&self) -> bool {
+            self.inner.stop_requested()
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            self.inner.now_boottime_ns()
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            self.inner.is_loopback_active()
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            self.inner.wait_for_active_or_stop()
+        }
+        fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
+            self.inner.sleep_stoppable_ms(ms)
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_loopback_capture()
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_loopback_capture()
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            self.inner.read_loopback_period(buf)
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            self.inner.read_sleep_count()
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            self.inner.verify_and_ensure_route()
+        }
+        fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
+            self.inner.grant_or_renew_lease(lease_ms)
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.inner.revoke_lease()
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.prepare_hw_playback()
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.drop_hw_playback()
+        }
+        fn write_hw_period(
+            &mut self,
+            block: &ProcessedBlock<'_>,
+            _block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            self.inner.last_written_block.copy_from_slice(block.samples());
+            Ok(())
+        }
+        fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_zero_period(block_deadline_ns)
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            self.inner.hw_playback_status()
+        }
+        fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String> {
+            self.inner.set_rate_shift_ppm(ppm)
+        }
+        fn has_sense_pcm(&self) -> bool {
+            true
+        }
+        fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_sense_capture()?;
+            self.sense_started_ns = self.inner.now_ns;
+            self.sense_emitted = 0;
+            Ok(())
+        }
+        fn drop_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_sense_capture()
+        }
+        fn read_sense_period_nonblocking(
+            &mut self,
+            buf: &mut [i16],
+        ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+        {
+            use rouge_audio_dsp::engine::SenseReadStatus;
+            // Realistic hardware DMA pipeline latency (~2 periods = 10.67 ms after START before first
+            // sense period completes in the capture ring).
+            let dma_latency_ns = PERIOD_NS_48K_256 * 2;
+            let elapsed = self
+                .inner
+                .now_ns
+                .saturating_sub(self.sense_started_ns)
+                .saturating_sub(dma_latency_ns);
+            let available_total = elapsed / PERIOD_NS_48K_256;
+            if self.sense_emitted >= available_total {
+                return Ok(SenseReadStatus::WouldBlock);
+            }
+            self.sense_emitted += 1;
+            let inv_fs = 1.0 / f64::from(i32::MAX);
+            for (f, pb) in self.inner.last_written_block.as_chunks::<2>().0.iter().enumerate() {
+                let off = f * 4;
+                for ch in 0..2 {
+                    let v = f64::from(pb[ch]) * inv_fs * 8.92;
+                    let i = v / 5.45;
+                    buf[off + ch * 2] = ((i / 3.75) * 32_768.0).round() as i16;
+                    buf[off + ch * 2 + 1] = ((v / 14.0) * 32_768.0).round() as i16;
+                }
+            }
+            Ok(SenseReadStatus::Ready)
+        }
+        fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let mut b = BurstSenseBackend {
+        inner: Stage2bMockBackend::new(
+            std::env::temp_dir().join("rouge-r1-burst"),
+            Stage2bSenseMode::Nominal,
+        ),
+        sense_started_ns: 0,
+        sense_emitted: 0,
+    };
+    // 4-period PipeWire burst delivery: [21.033 ms, 0.1 ms, 0.1 ms, 0.1 ms] = 21.333 ms per 4 periods.
+    let dts = [21_033_332_u64, 100_000_u64, 100_000_u64, 100_000_u64];
+    for i in 0..120_usize {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, i * 256), dts[i % 4]));
+    }
+    let stats = run_signal_path_service(&profile, &mut b)
+        .expect("4-period PipeWire burst delivery with healthy sense must succeed");
+    assert_eq!(
+        stats.sense_transient_faults, 0,
+        "4-period PipeWire burst delivery MUST have 0 false Class A sense faults, got {}",
+        stats.sense_transient_faults
+    );
+    assert!(
+        stats.sense_periods_processed >= 100,
+        "expected >= 100 sense periods processed, got {}",
+        stats.sense_periods_processed
+    );
+}
+
+#[test]
+fn r1_privacy_drops_sense_on_first_silent_block_not_after_500ms_tail() {
+    struct SilentObserveBackend {
+        inner: Stage2bMockBackend,
+        silent_writes_seen: u32,
+        sense_was_running_during_silent_write: bool,
+    }
+    impl SignalPathBackend for SilentObserveBackend {
+        fn stop_requested(&self) -> bool {
+            self.inner.stop_requested()
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            self.inner.now_boottime_ns()
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            self.inner.is_loopback_active()
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            self.inner.wait_for_active_or_stop()
+        }
+        fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
+            self.inner.sleep_stoppable_ms(ms)
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_loopback_capture()
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_loopback_capture()
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            self.inner.read_loopback_period(buf)
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            self.inner.read_sleep_count()
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            self.inner.verify_and_ensure_route()
+        }
+        fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
+            self.inner.grant_or_renew_lease(lease_ms)
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.inner.revoke_lease()
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.prepare_hw_playback()
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.drop_hw_playback()
+        }
+        fn write_hw_period(
+            &mut self,
+            block: &ProcessedBlock<'_>,
+            block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            if block.is_silent() {
+                self.silent_writes_seen += 1;
+                if self.inner.sense_running {
+                    self.sense_was_running_during_silent_write = true;
+                }
+            }
+            self.inner.write_hw_period(block, block_deadline_ns)
+        }
+        fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_zero_period(block_deadline_ns)
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            self.inner.hw_playback_status()
+        }
+        fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String> {
+            self.inner.set_rate_shift_ppm(ppm)
+        }
+        fn has_sense_pcm(&self) -> bool {
+            true
+        }
+        fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_sense_capture()
+        }
+        fn drop_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_sense_capture()
+        }
+        fn read_sense_period_nonblocking(
+            &mut self,
+            buf: &mut [i16],
+        ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+        {
+            self.inner.read_sense_period_nonblocking(buf)
+        }
+        fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let mut b = SilentObserveBackend {
+        inner: Stage2bMockBackend::new(
+            std::env::temp_dir().join("rouge-r1-priv"),
+            Stage2bSenseMode::Nominal,
+        ),
+        silent_writes_seen: 0,
+        sense_was_running_during_silent_write: false,
+    };
+    // 10 loud blocks, then 30 silent blocks (160 ms << 500 ms idle_release_ms), then 10 loud blocks!
+    for i in 0..10 {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    for _ in 0..30 {
+        b.inner.queue.push_back((silent_block(n), PERIOD_NS_48K_256));
+    }
+    for i in 0..10 {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, (40 + i) * 256), PERIOD_NS_48K_256));
+    }
+
+    let stats = run_signal_path_service(&profile, &mut b).expect("clean run");
+    assert_eq!(stats.silence_releases, 0, "30 silent blocks < 500 ms should not release lease");
+    assert!(b.silent_writes_seen > 0, "test must observe silent output blocks");
+    assert!(
+        !b.sense_was_running_during_silent_write,
+        "PRIVACY VIOLATION: sense capture MUST be dropped immediately when block.is_silent(), not kept open for 500 ms tail!"
+    );
+    assert_eq!(
+        b.inner.sense_starts, 2,
+        "sense capture must cleanly restart when non-silent audio resumes before silence release"
+    );
+}
+
+#[test]
+fn r1_sense_suspended_on_system_sleep_does_not_count_as_class_a_overrun() {
+    struct SleepSuspendSenseBackend {
+        inner: Stage2bMockBackend,
+        sleeps: u32,
+        suspend_at_steps: Vec<usize>,
+    }
+    impl SignalPathBackend for SleepSuspendSenseBackend {
+        fn stop_requested(&self) -> bool {
+            self.inner.stop_requested()
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            self.inner.now_boottime_ns()
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            self.inner.is_loopback_active()
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            self.inner.wait_for_active_or_stop()
+        }
+        fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
+            self.inner.sleep_stoppable_ms(ms)
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_loopback_capture()
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_loopback_capture()
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            self.inner.read_loopback_period(buf)
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            Ok(self.sleeps)
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            self.inner.verify_and_ensure_route()
+        }
+        fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
+            self.inner.grant_or_renew_lease(lease_ms)
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.inner.revoke_lease()
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.prepare_hw_playback()
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.inner.drop_hw_playback()
+        }
+        fn write_hw_period(
+            &mut self,
+            block: &ProcessedBlock<'_>,
+            block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_period(block, block_deadline_ns)
+        }
+        fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            self.inner.write_hw_zero_period(block_deadline_ns)
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            self.inner.hw_playback_status()
+        }
+        fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String> {
+            self.inner.set_rate_shift_ppm(ppm)
+        }
+        fn has_sense_pcm(&self) -> bool {
+            true
+        }
+        fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.prepare_and_start_sense_capture()
+        }
+        fn drop_sense_capture(&mut self) -> Result<(), String> {
+            self.inner.drop_sense_capture()
+        }
+        fn read_sense_period_nonblocking(
+            &mut self,
+            buf: &mut [i16],
+        ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+        {
+            use rouge_audio_dsp::engine::SenseReadError;
+            if self.inner.pending_sense_periods > 0
+                && self.suspend_at_steps.contains(&(self.inner.step + 1))
+            {
+                self.inner.pending_sense_periods -= 1;
+                self.inner.step += 1;
+                self.sleeps += 1;
+                return Err(SenseReadError::Suspended);
+            }
+            self.inner.read_sense_period_nonblocking(buf)
+        }
+        fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let mut b = SleepSuspendSenseBackend {
+        inner: Stage2bMockBackend::new(
+            std::env::temp_dir().join("rouge-r1-sleep"),
+            Stage2bSenseMode::Nominal,
+        ),
+        sleeps: 0,
+        suspend_at_steps: vec![3, 7, 11, 15],
+    };
+    for i in 0..30 {
+        b.inner
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+
+    let stats = run_signal_path_service(&profile, &mut b)
+        .expect("lid-close suspends on sense PCM must recover cleanly");
+    assert_eq!(stats.sleep_releases, 4);
+    assert_eq!(
+        stats.sense_transient_faults, 0,
+        "system sleep suspends MUST NOT count as Class A sense transient faults!"
+    );
+    assert!(!stats.sense_latched_to_stage2a);
+}

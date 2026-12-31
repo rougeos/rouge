@@ -41,14 +41,15 @@ use crate::alsa::{
     SNDRV_PCM_STREAM_PLAYBACK, SNDRV_PCM_SUBFORMAT_STD,
 };
 use crate::engine::{
-    ppm_to_rate_shift_raw, run_signal_path_service, HwPlaybackStatus, LeaseWriteError,
-    PcmReadError, PcmWriteError, SenseReadError, SenseReadStatus, SignalPathBackend, WaitOutcome,
-    MAX_RATE_SHIFT_PPM, RATE_SHIFT_BASE,
+    ppm_to_rate_shift_raw, run_signal_path_service_status, HwPlaybackStatus, LeaseWriteError,
+    PcmReadError, PcmWriteError, SenseReadError, SenseReadStatus, ServiceError, SignalPathBackend,
+    WaitOutcome, MAX_RATE_SHIFT_PPM, RATE_SHIFT_BASE,
 };
 use crate::limiter::ProcessedBlock;
 use crate::profiles::{known_model_bounds, SignalPathProfile};
 use crate::thermal_sense::{
-    check_electrical_fault_latch_in, write_electrical_fault_latch_in, DEFAULT_STATE_DIR,
+    check_electrical_fault_latch_in, write_electrical_fault_latch_in, ZeroizeI16Buf,
+    DEFAULT_STATE_DIR,
 };
 
 const MAX_ENUM_ITEMS: u32 = 256;
@@ -272,7 +273,21 @@ fn collect_gain_control_diffs(
     diffs
 }
 
-fn read_all_int_slots(fd: c_int, ctl: ScalarCtl) -> Result<Vec<i64>, String> {
+/// Stack capacity for reading multi-slot ALSA integer controls without heap allocation
+/// (true zero-allocation active audio loop including first-grant volume verification).
+const MAX_INT_SLOTS_STACK: usize = 16;
+
+fn read_all_int_slots(
+    fd: c_int,
+    ctl: ScalarCtl,
+) -> Result<([i64; MAX_INT_SLOTS_STACK], usize), String> {
+    if ctl.count > MAX_INT_SLOTS_STACK {
+        return Err(format!(
+            "control '{}' slot count {} exceeds stack cap {MAX_INT_SLOTS_STACK}",
+            ctl.id.name_str(),
+            ctl.count
+        ));
+    }
     let mut rd = SndCtlElemValue {
         id: ctl.id,
         ..SndCtlElemValue::default()
@@ -282,11 +297,11 @@ fn read_all_int_slots(fd: c_int, ctl: ScalarCtl) -> Result<Vec<i64>, String> {
     if rd.id.numid != ctl.id.numid {
         return Err(format!("read numid mismatch on '{}'", ctl.id.name_str()));
     }
-    let mut out = Vec::with_capacity(ctl.count);
-    for slot in 0..ctl.count {
-        out.push(rd.get_int_slot(ctl.elem_type, slot));
+    let mut out = [0i64; MAX_INT_SLOTS_STACK];
+    for (slot, dst) in out.iter_mut().take(ctl.count).enumerate() {
+        *dst = rd.get_int_slot(ctl.elem_type, slot);
     }
-    Ok(out)
+    Ok((out, ctl.count))
 }
 
 /// R7: Verify volume / amp-gain controls match exact compiled `(min, max)`, 4-word TLV,
@@ -332,11 +347,11 @@ fn inspect_gain_control(
             }
         }
     };
-    let values = match read_all_int_slots(fd, ctl) {
-        Ok(v) => v,
+    let (val_buf, val_len) = match read_all_int_slots(fd, ctl) {
+        Ok((v, n)) => (v, n),
         Err(e) => {
             diffs.push(format!("{role} '{}': {e}", id.name_str()));
-            Vec::new()
+            ([0i64; MAX_INT_SLOTS_STACK], 0)
         }
     };
     diffs.extend(collect_gain_control_diffs(
@@ -346,7 +361,7 @@ fn inspect_gain_control(
         expected_range,
         tlv_buf.as_ref().map(|b| (b.length, b.tlv.as_slice())),
         expected_tlv,
-        &values,
+        &val_buf[..val_len],
         expected_value,
     ));
     (Some(ctl), diffs)
@@ -717,6 +732,54 @@ fn configure_loopback_capture_sw_params(
     Ok(())
 }
 
+/// Dedicated 2-pass SW_PARAMS for IV-sense capture PCM (`pcmC<H>D2c`): sets
+/// `start_threshold = sw.boundary` (disabling implicit `READI_FRAMES` auto-start so ONLY
+/// an explicit `SNDRV_PCM_IOCTL_START` under an active speaker lease can ever start capture!)
+/// and verifies exact readback.
+fn configure_sense_capture_sw_params(
+    fd: c_int,
+    label: &str,
+    period_frames: usize,
+    buffer_frames: usize,
+) -> Result<(), String> {
+    let mut sw = SndPcmSwParams {
+        tstamp_mode: 0,
+        period_step: 1,
+        sleep_min: 0,
+        avail_min: period_frames as u64,
+        xfer_align: 1,
+        start_threshold: buffer_frames as u64,
+        stop_threshold: buffer_frames as u64,
+        silence_threshold: 0,
+        silence_size: 0,
+        ..SndPcmSwParams::default()
+    };
+    ioctl_retry_stoppable(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &mut sw)
+        .map_err(|e| format!("{label} SW_PARAMS (pass 1): {e}"))?;
+    if sw.boundary < buffer_frames as u64 {
+        return Err(format!(
+            "{label}: invalid kernel sw_params boundary {} < {buffer_frames}",
+            sw.boundary
+        ));
+    }
+    let boundary = sw.boundary;
+    sw.start_threshold = boundary;
+    sw.stop_threshold = buffer_frames as u64;
+    sw.avail_min = period_frames as u64;
+    ioctl_retry_stoppable(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &mut sw)
+        .map_err(|e| format!("{label} SW_PARAMS (pass 2): {e}"))?;
+    if sw.start_threshold != boundary
+        || sw.stop_threshold != buffer_frames as u64
+        || sw.avail_min != period_frames as u64
+    {
+        return Err(format!(
+            "{label}: sense sw_params verification failed (start={} stop={} avail_min={} boundary={boundary})",
+            sw.start_threshold, sw.stop_threshold, sw.avail_min
+        ));
+    }
+    Ok(())
+}
+
 fn drain_ctl_events_nonblock(fd: c_int, stop_flag: &AtomicBool) -> Result<(), String> {
     let mut ev = SndCtlEvent {
         event_type: 0,
@@ -831,7 +894,7 @@ pub struct LinuxSignalPathBackend {
     hw_pcm: File,
     sense_pcm: Option<File>,
     sense_channels: usize,
-    sense_partial_buf: Vec<i16>,
+    sense_partial_buf: ZeroizeI16Buf,
     sense_partial_frames: usize,
     state_dir: PathBuf,
     hw_locked: Vec<SndCtlElemId>,
@@ -842,6 +905,7 @@ pub struct LinuxSignalPathBackend {
     volume_floor: i64,
     volume_operating_gain: i64,
     checked_first_grant_volume: bool,
+    lease_held: bool,
 
     period_frames: usize,
     channels: usize,
@@ -961,6 +1025,13 @@ impl LinuxSignalPathBackend {
                 open_ctl_device(lb_card, &kg.loopback_card_id)
                     .map_err(|e| format!("loopback control: {e}")),
             ) {
+                if lb_ci.driver_str() != "Loopback" {
+                    diffs.push(format!(
+                        "loopback card {lb_card} ('{}') driver '{}' != expected 'Loopback'",
+                        kg.loopback_card_id,
+                        lb_ci.driver_str()
+                    ));
+                }
                 if let Some(m) = collect(
                     &mut diffs,
                     ctl_file
@@ -1132,8 +1203,10 @@ impl LinuxSignalPathBackend {
                     &mut diffs,
                     enum_ctl_elems(fd).map_err(|e| format!("hw ELEM_LIST: {e}")),
                 ) {
-                    // 2a. Select v2 interface FIRST so macaudio_spk_enter_lease() sets floor 0,
-                    // fixes amp gains at 10, and unlocks speaker volume range to 0..=201.
+                    // 2a. Lock and select v2 interface FIRST so macaudio_spk_enter_lease() sets
+                    // floor 0, fixes amp gains at 10, and unlocks speaker volume range to 0..=201.
+                    // Because `interface_control` is pushed onto `hw_locked` first, `hw_unlock_order`
+                    // unlocks `lease_ctl` FIRST and `interface_control` LAST on teardown.
                     let mut pre_seen = HashSet::new();
                     collect(
                         &mut diffs,
@@ -1146,6 +1219,7 @@ impl LinuxSignalPathBackend {
                         )
                         .and_then(|id| {
                             let ctl = resolve_enum_ctl(fd, id, &kg.interface_value)?;
+                            lock_ctl(fd, &mut hw_locked, id)?;
                             write_and_verify_enum(fd, ctl)
                         }),
                     );
@@ -1378,7 +1452,7 @@ impl LinuxSignalPathBackend {
                     {
                         collect(
                             &mut diffs,
-                            configure_loopback_capture_sw_params(
+                            configure_sense_capture_sw_params(
                                 sfd,
                                 &sense_pcm_path,
                                 lim.period_frames,
@@ -1423,10 +1497,9 @@ impl LinuxSignalPathBackend {
                         hw_pcm,
                         sense_pcm,
                         sense_channels,
-                        sense_partial_buf: vec![
-                            0i16;
-                            lim.period_frames.saturating_mul(sense_channels)
-                        ],
+                        sense_partial_buf: ZeroizeI16Buf::new(
+                            lim.period_frames.saturating_mul(sense_channels),
+                        ),
                         sense_partial_frames: 0,
                         state_dir: state_dir.to_path_buf(),
                         hw_locked,
@@ -1437,6 +1510,7 @@ impl LinuxSignalPathBackend {
                         volume_floor: bounds.volume_floor,
                         volume_operating_gain: bounds.volume_operating_gain,
                         checked_first_grant_volume: false,
+                        lease_held: false,
                         period_frames: lim.period_frames,
                         channels: lim.channels,
                         zero_buf: vec![0i32; lim.period_frames.saturating_mul(lim.channels)],
@@ -1496,8 +1570,8 @@ impl LinuxSignalPathBackend {
             let mut still_at_floor = false;
             let mut mismatch = None;
             for &ctl in &self.volume_ctls {
-                let vals = read_all_int_slots(self.hw_ctl.as_raw_fd(), ctl)?;
-                for (slot, &got) in vals.iter().enumerate() {
+                let (vals, len) = read_all_int_slots(self.hw_ctl.as_raw_fd(), ctl)?;
+                for (slot, &got) in vals[..len].iter().enumerate() {
                     if got != self.volume_operating_gain {
                         if got == self.volume_floor {
                             still_at_floor = true;
@@ -1531,7 +1605,8 @@ impl LinuxSignalPathBackend {
         }
         self.shutdown_done = true;
 
-        self.sense_partial_buf.fill(0);
+        self.lease_held = false;
+        self.sense_partial_buf.zeroize_volatile();
         self.sense_partial_frames = 0;
 
         let lease_res = teardown_handles(
@@ -1877,6 +1952,7 @@ impl SignalPathBackend for LinuxSignalPathBackend {
                     }
                     self.checked_first_grant_volume = true;
                 }
+                self.lease_held = true;
                 Ok(())
             }
             Err(e) => match e.raw_os_error() {
@@ -1892,6 +1968,8 @@ impl SignalPathBackend for LinuxSignalPathBackend {
     }
 
     fn revoke_lease(&mut self) -> Result<(), String> {
+        self.lease_held = false;
+        let _ = self.drop_sense_capture();
         write_zero_lease(self.hw_ctl.as_raw_fd(), self.lease_ctl)
     }
 
@@ -1961,8 +2039,11 @@ impl SignalPathBackend for LinuxSignalPathBackend {
     }
 
     fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
-        self.sense_partial_buf.fill(0);
+        self.sense_partial_buf.zeroize_volatile();
         self.sense_partial_frames = 0;
+        if !self.lease_held {
+            return Err("refusing sense capture start without active speaker protection lease".into());
+        }
         let Some(pcm) = self.sense_pcm.as_ref() else {
             return Ok(());
         };
@@ -1970,12 +2051,16 @@ impl SignalPathBackend for LinuxSignalPathBackend {
         let _ = ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_DROP);
         ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_PREPARE)
             .map_err(|e| format!("sense PREPARE: {e}"))?;
-        ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_START)
-            .map_err(|e| format!("sense START: {e}"))
+        if let Err(e) = ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_START) {
+            // Leave sense PCM strictly dropped if START fails after PREPARE.
+            let _ = ioctl_noarg_retry_teardown(fd, SNDRV_PCM_IOCTL_DROP);
+            return Err(format!("sense START: {e}"));
+        }
+        Ok(())
     }
 
     fn drop_sense_capture(&mut self) -> Result<(), String> {
-        self.sense_partial_buf.fill(0);
+        self.sense_partial_buf.zeroize_volatile();
         self.sense_partial_frames = 0;
         let Some(pcm) = self.sense_pcm.as_ref() else {
             return Ok(());
@@ -1988,12 +2073,22 @@ impl SignalPathBackend for LinuxSignalPathBackend {
         &mut self,
         buf: &mut [i16],
     ) -> Result<SenseReadStatus, SenseReadError> {
+        if !self.lease_held {
+            buf.fill(0);
+            self.sense_partial_buf.zeroize_volatile();
+            self.sense_partial_frames = 0;
+            return Err(SenseReadError::Io(
+                "refusing sense read without active speaker protection lease".into(),
+            ));
+        }
         let Some(pcm) = self.sense_pcm.as_ref() else {
             return Ok(SenseReadStatus::WouldBlock);
         };
         let expected_samples = self.period_frames.saturating_mul(self.sense_channels);
         if buf.len() != expected_samples || self.sense_partial_buf.len() != expected_samples {
             buf.fill(0);
+            self.sense_partial_buf.zeroize_volatile();
+            self.sense_partial_frames = 0;
             return Err(SenseReadError::Io(format!(
                 "sense buffer len {} != expected {expected_samples}",
                 buf.len()
@@ -2002,7 +2097,7 @@ impl SignalPathBackend for LinuxSignalPathBackend {
         let fd = pcm.as_raw_fd();
         loop {
             if STOP_REQUESTED.load(Ordering::SeqCst) {
-                self.sense_partial_buf.fill(0);
+                self.sense_partial_buf.zeroize_volatile();
                 self.sense_partial_frames = 0;
                 return Err(SenseReadError::Interrupted);
             }
@@ -2018,7 +2113,7 @@ impl SignalPathBackend for LinuxSignalPathBackend {
             match ioctl_once(fd, SNDRV_PCM_IOCTL_READI_FRAMES, &mut xfer) {
                 Ok(()) => {
                     let Ok(got) = usize::try_from(xfer.result) else {
-                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Err(SenseReadError::Io(format!(
                             "sense invalid read result {}",
@@ -2026,7 +2121,7 @@ impl SignalPathBackend for LinuxSignalPathBackend {
                         )));
                     };
                     if got == 0 || got > rem_frames {
-                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Err(SenseReadError::Io(format!(
                             "sense read frames {got} outside 1..={rem_frames}"
@@ -2034,9 +2129,9 @@ impl SignalPathBackend for LinuxSignalPathBackend {
                     }
                     self.sense_partial_frames = self.sense_partial_frames.saturating_add(got);
                     if self.sense_partial_frames == self.period_frames {
-                        buf.copy_from_slice(&self.sense_partial_buf);
-                        // Privacy invariant: zero staging buffer immediately after handoff.
-                        self.sense_partial_buf.fill(0);
+                        buf.copy_from_slice(self.sense_partial_buf.as_slice());
+                        // Privacy invariant: volatile-zero staging buffer immediately after handoff.
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Ok(SenseReadStatus::Ready);
                     }
@@ -2045,24 +2140,24 @@ impl SignalPathBackend for LinuxSignalPathBackend {
                     Some(EAGAIN) => return Ok(SenseReadStatus::WouldBlock),
                     Some(EINTR) => {
                         if STOP_REQUESTED.load(Ordering::SeqCst) {
-                            self.sense_partial_buf.fill(0);
+                            self.sense_partial_buf.zeroize_volatile();
                             self.sense_partial_frames = 0;
                             return Err(SenseReadError::Interrupted);
                         }
                         return Ok(SenseReadStatus::WouldBlock);
                     }
                     Some(EPIPE) => {
-                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Err(SenseReadError::Overrun);
                     }
                     Some(ESTRPIPE) => {
-                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Err(SenseReadError::Suspended);
                     }
                     _ => {
-                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_buf.zeroize_volatile();
                         self.sense_partial_frames = 0;
                         return Err(SenseReadError::Io(format!("sense READI_FRAMES: {e}")));
                     }
@@ -2081,18 +2176,35 @@ impl SignalPathBackend for LinuxSignalPathBackend {
 }
 
 /// Silent `--check` mode: executes the exact same `open_and_check` path as real service
-/// startup, prints EVERY difference without stopping at the first, NEVER grants a lease
-/// (`> 0`) or plays audio, and immediately runs `safe_shutdown()` on success so all controls
-/// are unlocked cleanly on exit.
+/// startup, verifies whether the persistent electrical-fault boot latch is active, prints
+/// EVERY difference without stopping at the first, NEVER grants a lease (`> 0`) or plays
+/// audio, and immediately runs `safe_shutdown()` on success so all controls unlock cleanly.
 pub fn run_alsa_signal_path_check_with_state_dir(
     profile: &SignalPathProfile,
     state_dir: &Path,
 ) -> Result<(), String> {
     install_signal_handlers()?;
+    let mut latch_diff: Option<String> = None;
+    match check_electrical_fault_latch_in(state_dir) {
+        Ok(true) => {
+            latch_diff = Some(format!(
+                "electrical fault latch is ACTIVE in {} (speakers muted until next boot)",
+                state_dir.display()
+            ));
+        }
+        Ok(false) => {}
+        Err(e) => {
+            latch_diff = Some(format!("electrical fault latch check failed: {e}"));
+        }
+    }
     match LinuxSignalPathBackend::open_and_check(profile, state_dir) {
         Ok(mut backend) => {
             if let Err(e) = backend.safe_shutdown() {
                 return Err(format!("check teardown failed: {e}"));
+            }
+            if let Some(msg) = latch_diff {
+                log!("rouge-audio-dsp: check diff 1/1: {msg}");
+                return Err("check failed with 1 difference(s)".into());
             }
             _ = std::io::Write::write_fmt(
                 &mut std::io::stdout(),
@@ -2100,7 +2212,10 @@ pub fn run_alsa_signal_path_check_with_state_dir(
             );
             Ok(())
         }
-        Err(diffs) => {
+        Err(mut diffs) => {
+            if let Some(msg) = latch_diff {
+                diffs.push(msg);
+            }
             let total = diffs.len();
             for (idx, msg) in diffs.iter().enumerate() {
                 log!("rouge-audio-dsp: check diff {}/{total}: {msg}", idx + 1);
@@ -2117,12 +2232,12 @@ pub fn run_alsa_signal_path_check(profile: &SignalPathProfile) -> Result<(), Str
 pub fn run_alsa_signal_path_lease_service_with_state_dir(
     profile: &SignalPathProfile,
     state_dir: &Path,
-) -> Result<(), String> {
-    install_signal_handlers()?;
+) -> Result<(), ServiceError> {
+    install_signal_handlers().map_err(ServiceError::general)?;
     let mut backend = match LinuxSignalPathBackend::open_with_state_dir(profile, state_dir) {
         Ok(b) => b,
         Err(_) if STOP_REQUESTED.load(Ordering::SeqCst) => return Ok(()),
-        Err(e) => return Err(e),
+        Err(e) => return Err(ServiceError::general(e)),
     };
     log!(
         "rouge-audio-dsp: active profile={} guard={} hw={} dev={} loopback={} rate={}Hz ch={} period={} buf={} ceiling_cdb={}",
@@ -2137,17 +2252,20 @@ pub fn run_alsa_signal_path_lease_service_with_state_dir(
         profile.limiter.hw_buffer_frames,
         profile.limiter.ceiling_cdb,
     );
-    let run_res = run_signal_path_service(profile, &mut backend);
+    let run_res = run_signal_path_service_status(profile, &mut backend);
     let shutdown_res = backend.safe_shutdown();
     match (run_res, shutdown_res) {
         (Ok(_stats), Ok(())) => Ok(()),
-        (Ok(_), Err(s)) => Err(format!("safe shutdown failed: {s}")),
+        (Ok(_), Err(s)) => Err(ServiceError::general(format!("safe shutdown failed: {s}"))),
         (Err(e), Ok(())) => Err(e),
-        (Err(e), Err(s)) => Err(format!("{e}; safe shutdown failed: {s}")),
+        (Err(e), Err(s)) => Err(ServiceError {
+            exit_code: e.exit_code,
+            message: format!("{}; safe shutdown failed: {s}", e.message),
+        }),
     }
 }
 
-pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result<(), String> {
+pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result<(), ServiceError> {
     run_alsa_signal_path_lease_service_with_state_dir(profile, Path::new(DEFAULT_STATE_DIR))
 }
 

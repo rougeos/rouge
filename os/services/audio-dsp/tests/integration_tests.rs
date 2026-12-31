@@ -321,6 +321,7 @@ fn test_cli_behavior_and_unit_hardening() {
         "User=rouge-audio-dsp",
         "Group=rouge-audio-dsp",
         "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
         "PrivateNetwork=yes",
         "PrivateIPC=yes",
         "DevicePolicy=closed",
@@ -331,20 +332,44 @@ fn test_cli_behavior_and_unit_hardening() {
         "RuntimeDirectory=rouge-audio-dsp",
         "RuntimeDirectoryMode=0700",
         "RuntimeDirectoryPreserve=yes",
+        "RestartPreventExitStatus=78",
     ] {
         assert!(unit.contains(required), "unit missing {required}");
     }
+    assert!(
+        !unit.contains("ReadOnlyPaths=/run"),
+        "unit must not carry redundant ReadOnlyPaths=/run that can conflict with RuntimeDirectory"
+    );
 
-    // Privacy invariant: when repo tree is present, verify udev isolates speaker IV-sense
-    // node `pcmC*D2c` strictly to `0660 root:rouge-audio-dsp` with `TAG-="uaccess"` so normal
-    // seat users and sandboxed apps receive EACCES.
+    // Privacy invariant: when repo tree is present, verify udev default-denies all
+    // macaudio pcmC* nodes first, isolates speaker IV-sense node `pcmC*D2c` strictly to
+    // `0660 root:rouge-audio-dsp` with `TAG-="uaccess"`, and scopes RougeSpkLoop to snd_aloop.
     let rules_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../files/variants/apple/udev/72-audio-rouge-apple.rules");
     if let Ok(rules) = fs::read_to_string(&rules_path) {
-        let d2c_rule = rules
+        let active_rules: Vec<&str> = rules
             .lines()
-            .find(|l| !l.trim_start().starts_with('#') && l.contains("KERNEL==\"pcmC*D2c\""))
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
+        let default_deny_pos = active_rules
+            .iter()
+            .position(|l| {
+                l.contains("DRIVERS==\"snd-soc-macaudio\"")
+                    && l.contains("KERNEL==\"pcmC*\"")
+                    && l.contains("MODE=\"0600\"")
+                    && l.contains("TAG-=\"uaccess\"")
+            })
+            .expect("missing default-deny pcmC* macaudio udev rule");
+        let d2c_pos = active_rules
+            .iter()
+            .position(|l| l.contains("KERNEL==\"pcmC*D2c\""))
             .expect("missing pcmC*D2c udev rule");
+        assert!(
+            default_deny_pos < d2c_pos,
+            "default-deny pcmC* rule must precede allowlist rules"
+        );
+        let d2c_rule = active_rules[d2c_pos];
         for required in [
             "DRIVERS==\"snd-soc-macaudio\"",
             "OWNER:=\"root\"",
@@ -355,6 +380,16 @@ fn test_cli_behavior_and_unit_hardening() {
             assert!(
                 d2c_rule.contains(required),
                 "pcmC*D2c udev rule missing privacy isolation clause {required}: {d2c_rule}"
+            );
+        }
+        for loop_rule in active_rules
+            .iter()
+            .filter(|l| l.contains("ATTRS{id}==\"RougeSpkLoop\""))
+        {
+            assert!(
+                loop_rule.contains("SUBSYSTEMS==\"platform\"")
+                    && loop_rule.contains("DRIVERS==\"snd_aloop\""),
+                "RougeSpkLoop rule must be scoped to platform snd_aloop: {loop_rule}"
             );
         }
     }

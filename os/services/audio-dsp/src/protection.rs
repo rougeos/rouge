@@ -413,6 +413,25 @@ impl LookaheadPeakStage {
             .all(|f| f[..ch_count].iter().all(|&s| s.abs() <= threshold_lin))
     }
 
+    /// Attenuate all frames currently queued in this lookahead delay line by `scale` in `(0, 1]`
+    /// (used on Stage 2b -> Stage 2a fallback so already-buffered lookahead2 frames exit at
+    /// Stage 2a's floor immediately).
+    fn scale_queued_audio(&mut self, ch_count: usize, scale: f64) {
+        if !scale.is_finite() || !(0.0..1.0).contains(&scale) {
+            return;
+        }
+        for frame in self.audio_ring.iter_mut().take(self.delay_frames) {
+            for s in frame.iter_mut().take(ch_count) {
+                let y = *s * scale;
+                *s = if y.abs() < SUBNORMAL_FLOOR { 0.0 } else { y };
+            }
+        }
+        for idx in 0..self.deque_len {
+            let slot = (self.deque_head + idx) % DEQUE_CAPACITY;
+            self.deque_val[slot] *= scale;
+        }
+    }
+
     /// Process one multi-channel frame through this lookahead delay + gain stage.
     ///
     /// Replaces `frame` in place with the delayed, smoothly brickwall-limited frame
@@ -787,10 +806,14 @@ pub(crate) struct OutputSafetyVerifier {
     max_allowed_sample_u32: u32,
     stage2a_rms_ceiling_cdb: i32,
     stage2a_rms_cap_sq: f64,
-    stage2a_hot_start_sq: f64,
+    stage2b_max_rms_cdb: Option<i32>,
     stage2b_active: bool,
     rms_ceiling_cdb: i32,
     rms_cap_sq: f64,
+    /// Smoothly decaying active thermal cap envelope: equals `rms_cap_sq` in steady state,
+    /// and decays smoothly at `thermal_tau_sec` from Stage 2b's cap down to Stage 2a's cap
+    /// on `Active -> Fallback` so accumulated `thermal_energy` is NEVER discarded.
+    active_rms_cap_sq: f64,
     thermal_tau_sec: f64,
     thermal_alpha_heat: f64,
     clock: BoottimeTracker,
@@ -817,6 +840,7 @@ pub(crate) struct OutputSafetyVerifier {
 impl OutputSafetyVerifier {
     pub(crate) fn new(
         prot: &ProtectionConfig,
+        stage2b_max_rms_cdb: Option<i32>,
         sample_rate_hz: u32,
         channels: usize,
         period_frames: usize,
@@ -869,6 +893,9 @@ impl OutputSafetyVerifier {
             ));
         }
 
+        let compiled_stage2b_max = stage2b_max_rms_cdb
+            .map(|c| c.clamp(prot.rms_ceiling_cdb, ceiling_cdb));
+
         Ok(Self {
             channels,
             period_frames,
@@ -876,10 +903,11 @@ impl OutputSafetyVerifier {
             max_allowed_sample_u32,
             stage2a_rms_ceiling_cdb: prot.rms_ceiling_cdb,
             stage2a_rms_cap_sq: rms_cap_sq,
-            stage2a_hot_start_sq: hot_start_sq,
+            stage2b_max_rms_cdb: compiled_stage2b_max,
             stage2b_active: false,
             rms_ceiling_cdb: prot.rms_ceiling_cdb,
             rms_cap_sq,
+            active_rms_cap_sq: rms_cap_sq,
             thermal_tau_sec,
             thermal_alpha_heat,
             clock: BoottimeTracker::new(),
@@ -909,33 +937,32 @@ impl OutputSafetyVerifier {
     }
 
     /// Update the digital RMS ceiling from Stage 2b's active/fallback state.
-    /// When Stage 2b is active with valid sense, enforces `stage2b.max_rms_cdb`;
-    /// immediately snaps back to Stage 2a's `stage2a_rms_ceiling_cdb` on fallback
-    /// (clamping verifier thermal energy at most down to Stage 2a's exact hot-start
-    /// level on the `Active -> Fallback` transition so resuming at Stage 2a floor
-    /// never false-trips while remaining hot-started).
+    ///
+    /// - When Stage 2b is active with valid sense, enforces at most the compiled
+    ///   `stage2b_max_rms_cdb.min(ceiling_cdb)` (never allowing callers to raise above
+    ///   compiled bounds or activate Stage 2b when unconfigured).
+    /// - On `Active -> Fallback`, snaps target `rms_cap_sq` immediately back to Stage 2a's
+    ///   `stage2a_rms_ceiling_cdb` while preserving 100% of accumulated `thermal_energy`
+    ///   intact (zero discarded thermal history!) and decaying `active_rms_cap_sq` smoothly
+    ///   at `thermal_tau_sec` down to Stage 2a's cap.
     pub(crate) fn apply_stage2b_cap(&mut self, active: bool, verifier_rms_cap_cdb: i32) {
         if active {
-            let cap_lin = cdb_to_linear(verifier_rms_cap_cdb).clamp(0.0, 1.0);
-            let cap_sq = cap_lin * cap_lin;
-            if cap_sq.is_finite() && cap_sq > 0.0 {
-                self.rms_ceiling_cdb = verifier_rms_cap_cdb;
-                self.rms_cap_sq = cap_sq;
-                self.stage2b_active = true;
-            }
-        } else {
-            let was_active = self.stage2b_active;
-            self.rms_ceiling_cdb = self.stage2a_rms_ceiling_cdb;
-            self.rms_cap_sq = self.stage2a_rms_cap_sq;
-            self.stage2b_active = false;
-            if was_active {
-                for e in &mut self.thermal_energy[..self.channels] {
-                    if *e > self.stage2a_hot_start_sq {
-                        *e = self.stage2a_hot_start_sq;
-                    }
+            if let Some(compiled_max) = self.stage2b_max_rms_cdb {
+                let eff_cdb = verifier_rms_cap_cdb.clamp(self.stage2a_rms_ceiling_cdb, compiled_max);
+                let cap_lin = cdb_to_linear(eff_cdb).clamp(0.0, 1.0);
+                let cap_sq = cap_lin * cap_lin;
+                if cap_sq.is_finite() && cap_sq > 0.0 {
+                    self.rms_ceiling_cdb = eff_cdb;
+                    self.rms_cap_sq = cap_sq;
+                    self.active_rms_cap_sq = self.active_rms_cap_sq.max(cap_sq);
+                    self.stage2b_active = true;
+                    return;
                 }
             }
         }
+        self.rms_ceiling_cdb = self.stage2a_rms_ceiling_cdb;
+        self.rms_cap_sq = self.stage2a_rms_cap_sq;
+        self.stage2b_active = false;
     }
 
     fn apply_thermal_idle_decay(&mut self, idle_ns: u64) {
@@ -948,6 +975,11 @@ impl OutputSafetyVerifier {
             for e in &mut self.thermal_energy[..self.channels] {
                 let next = *e * th_decay;
                 *e = if next < SUBNORMAL_FLOOR { 0.0 } else { next };
+            }
+            if self.active_rms_cap_sq > self.rms_cap_sq {
+                let next_cap =
+                    self.rms_cap_sq + (self.active_rms_cap_sq - self.rms_cap_sq) * th_decay;
+                self.active_rms_cap_sq = next_cap.max(self.rms_cap_sq);
             }
         }
     }
@@ -1018,20 +1050,20 @@ impl OutputSafetyVerifier {
         }
 
         let out_is_silent = peak_abs <= SILENCE_THRESHOLD_LSB;
+        let all_zero = peak_abs == 0;
 
         // Advance verifier's own independent monotonic boottime tracker.
         let (idle_ns, active_decay_ns) =
             self.clock
                 .advance_for_block(now_boottime_ns, self.block_dur_ns, out_is_silent);
         self.apply_thermal_idle_decay(idle_ns);
-        // Spectral/DC meters run at the emitted sample rate across this block's frames,
-        // so only apply excess silence gap beyond this block's own emitted duration.
-        let spectral_idle_ns = if out_is_silent {
-            idle_ns.saturating_sub(self.block_dur_ns)
-        } else {
-            idle_ns
-        };
-        self.apply_spectral_idle_decay(spectral_idle_ns);
+        // Spectral/DC meters run at the emitted sample rate across this block's frames;
+        // apply idle decay ONLY on genuine all-zero silence, NEVER on non-silent inter-burst
+        // `dt - block_dur_ns` delivery gaps (Codex P1 M1).
+        if all_zero {
+            let spectral_idle_ns = idle_ns.saturating_sub(self.block_dur_ns);
+            self.apply_spectral_idle_decay(spectral_idle_ns);
+        }
 
         // Thermal energy strictly decays via real CLOCK_BOOTTIME (`beta_th`).
         // Sub-HP LR4 energy and leaky DC mean are waveform spectral/DC meters over the
@@ -1049,6 +1081,11 @@ impl OutputSafetyVerifier {
         // 2 & 3. Independent per-channel thermal RMS, sub-HP band, and DC verification.
         let inv_full_scale = 1.0 / f64::from(i32::MAX);
         for (frame_idx, out_frame) in output.chunks_exact(self.channels).enumerate() {
+            if self.active_rms_cap_sq > self.rms_cap_sq {
+                let next_cap =
+                    beta_th * self.active_rms_cap_sq + self.thermal_alpha_heat * self.rms_cap_sq;
+                self.active_rms_cap_sq = next_cap.max(self.rms_cap_sq);
+            }
             for (ch, &sample) in out_frame.iter().enumerate() {
                 let y = f64::from(sample) * inv_full_scale;
 
@@ -1066,7 +1103,7 @@ impl OutputSafetyVerifier {
                 } else {
                     next_th
                 };
-                if self.thermal_energy[ch] > self.rms_cap_sq {
+                if self.thermal_energy[ch] > self.active_rms_cap_sq {
                     let measured = power_to_cdb(self.thermal_energy[ch]);
                     output.fill(0);
                     return Err(LimiterError::ThermalViolation {
@@ -1208,6 +1245,7 @@ impl ProtectionCore {
         )?;
         let verifier = OutputSafetyVerifier::new(
             prot,
+            thermal_sense_cfg.map(|ts| ts.max_rms_cdb.min(ceiling_cdb)),
             sample_rate_hz,
             channels,
             period_frames,
@@ -1244,15 +1282,37 @@ impl ProtectionCore {
     }
 
     fn apply_stage2b_decision(&mut self, dec: Stage2bRmsDecision) {
+        let was_active = self.verifier.stage2b_active;
+        let prev_ver_cap_cdb = self.verifier.rms_ceiling_cdb;
         let gov_target_cdb = dec
             .governor_rms_cap_cdb
             .saturating_sub(self.verifier_headroom_cdb)
             .max(MIN_CEILING_CDB);
         let gov_target_lin = cdb_to_linear(gov_target_cdb).clamp(0.0, 1.0);
-        self.thermal_gov
-            .set_rms_target_sq(gov_target_lin * gov_target_lin, dec.instantaneous_pullback);
+        let falling_back = was_active && !dec.stage2b_active;
+        self.thermal_gov.set_rms_target_sq(
+            gov_target_lin * gov_target_lin,
+            dec.instantaneous_pullback || falling_back,
+        );
+        if falling_back && prev_ver_cap_cdb > self.verifier.stage2a_rms_ceiling_cdb {
+            let scale = cdb_to_linear(self.verifier.stage2a_rms_ceiling_cdb - prev_ver_cap_cdb)
+                .clamp(0.0, 1.0);
+            self.lookahead2.scale_queued_audio(self.channels, scale);
+        }
         self.verifier
             .apply_stage2b_cap(dec.stage2b_active, dec.verifier_rms_cap_cdb);
+    }
+
+    pub(crate) fn set_playback_delay_periods(&mut self, periods: usize) {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.set_playback_delay_periods(periods);
+        }
+    }
+
+    pub(crate) fn record_playback_zero_block(&mut self) {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.record_playback_zero_block();
+        }
     }
 
     #[inline]
@@ -1416,8 +1476,15 @@ impl ProtectionCore {
         true
     }
 
-    /// Prepare block-level lookahead drift refresh and thermal governor cooling factor.
+    /// Prepare block-level lookahead drift refresh, Stage 2b wall-clock sense freshness
+    /// verification (immediately withdrawing Stage 2b elevated RMS headroom BEFORE processing
+    /// the block if sense has stalled or gone stale!), and thermal governor cooling factor.
     pub(crate) fn begin_block(&mut self, now_boottime_ns: u64, is_silent: bool) -> f64 {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.check_freshness(now_boottime_ns);
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+        }
         self.lookahead1.refresh_avg_sum();
         self.lookahead2.refresh_avg_sum();
         self.thermal_gov.begin_block(
@@ -1456,7 +1523,11 @@ impl ProtectionCore {
         output: &mut [i32],
         now_boottime_ns: u64,
     ) -> Result<u32, LimiterError> {
-        self.verifier.verify_block(output, now_boottime_ns)
+        let peak_abs = self.verifier.verify_block(output, now_boottime_ns)?;
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.note_playback_activity(output, now_boottime_ns);
+        }
+        Ok(peak_abs)
     }
 
     /// Expose governor thermal energy per channel for deterministic tests.
@@ -1727,7 +1798,7 @@ mod tests {
         let mut out = vec![0_i32; n];
 
         // 1. Injected peak violation (> -15.00 dBFS).
-        let mut v_peak = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v_peak = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let max_s = max_sample_for_cdb(-1500) as i32;
         out.fill(0);
         out[42] = max_s + 1;
@@ -1743,7 +1814,7 @@ mod tests {
         assert!(out.iter().all(|&s| s == 0), "output must be zeroed on CeilingViolation");
 
         // 2. Injected single-channel (mono right-only) thermal RMS violation (-16.00 dBFS > -18.00 dBFS).
-        let mut v_th = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v_th = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let amp_minus_16 = (cdb_to_linear(-1600) * f64::from(i32::MAX)) as i32;
         let mut now_ns = 1_000_000_000_u64;
         let mut caught_th = false;
@@ -1768,7 +1839,7 @@ mod tests {
 
         // 3. Injected sub-HP 40 Hz sine at -19.00 dBFS RMS (within peak & thermal caps,
         //    but ABOVE -22.00 dBFS sub-HP cap!).
-        let mut v_sub = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v_sub = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let amp_40hz = cdb_to_linear(-1900) * std::f64::consts::SQRT_2 * f64::from(i32::MAX);
         let mut now_sub = 1_000_000_000_u64;
         let mut caught_sub = false;
@@ -1795,7 +1866,7 @@ mod tests {
 
         // 4. Injected pure DC offset at -26.00 dBFS (below -22.00 dBFS sub-HP RMS,
         //    but above -28.00 dBFS DC accumulator cap!).
-        let mut v_dc = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v_dc = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let dc_val = (cdb_to_linear(-2600) * f64::from(i32::MAX)) as i32;
         let mut now_dc = 1_000_000_000_u64;
         let mut caught_dc = false;
@@ -2031,7 +2102,7 @@ mod tests {
         // sub-HP cap) warmed to steady state then delivered in burst timing [0.1 ms x 4, 21.0 ms]
         // must NOT falsely trip SubHpViolation due to beta_sub ~= 1.0 during 0.1 ms bursts.
         let prot = j313_stage2a_protection();
-        let mut v = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let n = 256 * 2;
         let mut out = vec![0_i32; n];
         let amp = cdb_to_linear(-2225) * std::f64::consts::SQRT_2 * f64::from(i32::MAX);
@@ -2107,7 +2178,7 @@ mod tests {
     #[test]
     fn verifier_rejects_mismatched_buffer_length_and_zeroes_output() {
         let prot = j313_stage2a_protection();
-        let mut v = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut v = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
         let mut short_out = vec![123_456_i32; 256]; // expected 512
         let err = v
             .verify_block(&mut short_out, 1_000_000_000)
@@ -2308,5 +2379,145 @@ mod tests {
         check_wave("single_plus_12db_peaking_1khz", Some(single_plus_12db_eq), &|idx| {
             (2.0 * PI * 1_000.0 * idx as f64 / 48_000.0).sin()
         });
+    }
+
+    #[test]
+    fn r1_stage2b_fallback_preserves_verifier_thermal_energy_without_false_violation() {
+        use crate::thermal_sense::{SpeakerThermalParams, ThermalSenseConfig};
+        let left = SpeakerThermalParams {
+            tr_coil_k_per_w: 29.00,
+            tr_magnet_k_per_w: 36.00,
+            tau_coil_s: 2.40,
+            tau_magnet_s: 80.00,
+            t_limit_c: 120.0,
+            t_headroom_c: 15.0,
+            z_nominal_ohm: 4.90,
+            alpha_t_20c: 0.0037,
+            is_scale_a: 3.75,
+            vs_scale_v: 14.0,
+            is_chan: 0,
+            vs_chan: 1,
+            playback_chan: 0,
+        };
+        let right = SpeakerThermalParams {
+            is_chan: 2,
+            vs_chan: 3,
+            playback_chan: 1,
+            ..left
+        };
+        let ts_cfg = ThermalSenseConfig {
+            sense_pcm_device: 2,
+            sense_channels: 4,
+            max_rms_cdb: -1500,
+            t_ambient_c: 50.0,
+            t_hysteresis_c: 5.0,
+            sense_hp_hz: 400,
+            min_sense_current_a: 0.02,
+            r_tolerance_margin_c: 8.0,
+            r_min_ratio: 0.60,
+            r_max_ratio: 2.50,
+            expected_v_full_scale_v: 8.92,
+            v_match_min_ratio: 0.65,
+            v_match_max_ratio: 1.50,
+            max_sense_stall_periods: 4,
+            speakers: vec![left, right],
+        };
+        let mut cfg = stage2a_limiter_cfg(None);
+        cfg.thermal_sense = Some(ts_cfg);
+        let n = cfg.block_samples();
+        let sq = square_block(n, 2, 4, false);
+        let mut out = vec![0i32; n];
+        let mut sense = vec![0i16; 256 * 4];
+        let mut lim = SpeakerLimiter::new(cfg).expect("construct Stage 2b limiter");
+
+        let mut now_ns = 1_000_000_000_u64;
+        lim.advance_thermal_clock(now_ns);
+        now_ns += 600_000_000_000;
+        lim.advance_thermal_clock(now_ns);
+        lim.note_sense_capture_started();
+
+        // Run loud Stage 2b square wave for ~4 s so verifier thermal_energy climbs well above
+        // Stage 2a's -18.00 dBFS cap!
+        let inv_fs = 1.0 / f64::from(i32::MAX);
+        for _ in 0..750 {
+            now_ns += BLOCK_NS;
+            let b = lim.process_block_at(&sq, &mut out, now_ns).unwrap();
+            lim.record_playback_block(b.samples());
+            for (f, pb) in b.samples().as_chunks::<2>().0.iter().enumerate() {
+                let off = f * 4;
+                for ch in 0..2 {
+                    let v = f64::from(pb[ch]) * inv_fs * 8.92;
+                    let i = v / 5.45;
+                    sense[off + ch * 2] = ((i / 3.75) * 32_768.0).round() as i16;
+                    sense[off + ch * 2 + 1] = ((v / 14.0) * 32_768.0).round() as i16;
+                }
+            }
+            lim.ingest_sense_period(&sense, now_ns).unwrap();
+            sense.fill(0);
+        }
+
+        let stage2a_cap_sq = cdb_to_linear(-1800).powi(2);
+        let energy_before = lim.protection_ref_for_test().unwrap().verifier_thermal_energy()[0];
+        assert!(
+            energy_before > stage2a_cap_sq,
+            "expected verifier thermal_energy ({energy_before:.6}) > Stage 2a cap ({stage2a_cap_sq:.6}) before fallback"
+        );
+
+        // Trigger Active -> Fallback!
+        lim.note_sense_capture_stopped();
+        let energy_after = lim.protection_ref_for_test().unwrap().verifier_thermal_energy()[0];
+        assert!(
+            (energy_after - energy_before).abs() < 1e-12,
+            "Active -> Fallback MUST NOT discard accumulated verifier thermal_energy ({energy_before:.6} -> {energy_after:.6})!"
+        );
+
+        // Continue loud audio at Stage 2a floor: must NEVER false-trip ThermalViolation!
+        for _ in 0..200 {
+            now_ns += BLOCK_NS;
+            lim.process_block_at(&sq, &mut out, now_ns)
+                .expect("Stage 2b -> Stage 2a fallback must not false-trip ThermalViolation");
+        }
+    }
+
+    #[test]
+    fn r1_verifier_compiled_stage2b_cap_and_no_spectral_burst_over_decay() {
+        let prot = j313_stage2a_protection();
+        // 1. OutputSafetyVerifier refuses to exceed compiled stage2b_max_rms_cdb (Neon P2 H3).
+        let mut v_no_2b = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
+        v_no_2b.apply_stage2b_cap(true, -1500);
+        assert_eq!(v_no_2b.rms_ceiling_cdb, -1800);
+        assert!(!v_no_2b.stage2b_active);
+
+        let mut v_2b = OutputSafetyVerifier::new(&prot, Some(-1600), 48_000, 2, 256, -1500).unwrap();
+        v_2b.apply_stage2b_cap(true, -1200);
+        assert_eq!(
+            v_2b.rms_ceiling_cdb, -1600,
+            "apply_stage2b_cap must clamp strictly to compiled stage2b_max_rms_cdb"
+        );
+
+        // 2. Non-silent inter-burst dt gaps MUST NOT over-decay DC/sub-HP spectral meters (Codex P1 M1)!
+        //    Feed a small DC signal that violates dc_ceiling (-28 dBFS) under continuous playback,
+        //    with large 200 ms non-silent inter-burst gaps between blocks: previously 200 ms gaps
+        //    decayed dc_mean by e^(-200/150) = 0.26 per block and hid the DC violation!
+        let mut v_dc = OutputSafetyVerifier::new(&prot, None, 48_000, 2, 256, -1500).unwrap();
+        let dc_amp = (cdb_to_linear(-2500) * f64::from(i32::MAX)).round() as i32; // -25 dBFS > -28 dBFS DC cap
+        let mut blk = vec![dc_amp; 256 * 2];
+        let mut now_ns = 1_000_000_000_u64;
+        let mut tripped_dc = false;
+        for _ in 0..80 {
+            blk.fill(dc_amp);
+            now_ns += 200_000_000; // 200 ms inter-burst timestamp jump on non-silent blocks!
+            if matches!(
+                v_dc.verify_block(&mut blk, now_ns),
+                Err(LimiterError::SubHpViolation { is_dc: true, .. })
+            ) {
+                tripped_dc = true;
+                break;
+            }
+        }
+        assert!(
+            tripped_dc,
+            "non-silent inter-burst timestamp gaps must NOT over-decay DC verifier meter!"
+        );
     }
 }

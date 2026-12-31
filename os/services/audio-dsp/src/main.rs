@@ -15,6 +15,26 @@ use rouge_audio_dsp::profiles::{load_profiles, match_profile, read_system_machin
 ))]
 use rouge_audio_dsp::thermal_sense::DEFAULT_STATE_DIR;
 
+/// Disable core dumps, ptrace attachment, and `/proc/pid/mem` inspection unconditionally
+/// on Linux (`PR_SET_DUMPABLE = 0`) so raw IV-sense samples can never leak to crash handlers
+/// or unprivileged tracers (speaker-as-microphone privacy hardening).
+#[cfg(target_os = "linux")]
+fn disable_dumpable() -> Result<(), String> {
+    use std::ffi::{c_int, c_ulong};
+    const PR_SET_DUMPABLE: c_int = 4;
+    extern "C" {
+        fn prctl(option: c_int, arg2: c_ulong, arg3: c_ulong, arg4: c_ulong, arg5: c_ulong) -> c_int;
+    }
+    // SAFETY: `prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)` takes five plain integer arguments.
+    if unsafe { prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) } < 0 {
+        return Err(format!(
+            "prctl(PR_SET_DUMPABLE, 0) failed: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Run,
@@ -58,6 +78,12 @@ fn parse_args() -> Result<(Mode, Option<PathBuf>, Option<PathBuf>), String> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Err(e) = disable_dumpable() {
+        log!("rouge-audio-dsp: {e}");
+        return ExitCode::FAILURE;
+    }
+
     let (mode, profiles_dir, state_dir) = match parse_args() {
         Ok(c) => c,
         Err(e) => {
@@ -123,25 +149,32 @@ fn main() -> ExitCode {
     ))]
     {
         let eff_state_dir = state_dir.unwrap_or_else(|| PathBuf::from(DEFAULT_STATE_DIR));
-        let res = match mode {
-            Mode::Check => rouge_audio_dsp::pcm_linux::run_alsa_signal_path_check_with_state_dir(
-                profile,
-                &eff_state_dir,
-            ),
-            Mode::Run => {
-                rouge_audio_dsp::pcm_linux::run_alsa_signal_path_lease_service_with_state_dir(
+        match mode {
+            Mode::Check => {
+                match rouge_audio_dsp::pcm_linux::run_alsa_signal_path_check_with_state_dir(
                     profile,
                     &eff_state_dir,
-                )
+                ) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        log!("rouge-audio-dsp: {e}");
+                        ExitCode::FAILURE
+                    }
+                }
+            }
+            Mode::Run => {
+                match rouge_audio_dsp::pcm_linux::run_alsa_signal_path_lease_service_with_state_dir(
+                    profile,
+                    &eff_state_dir,
+                ) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        log!("rouge-audio-dsp: {}", e.message);
+                        ExitCode::from(e.exit_code)
+                    }
+                }
             }
             Mode::CheckProfile | Mode::Help => unreachable!(),
-        };
-        match res {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                log!("rouge-audio-dsp: {e}");
-                ExitCode::FAILURE
-            }
         }
     }
     #[cfg(not(all(
