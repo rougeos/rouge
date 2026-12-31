@@ -489,9 +489,10 @@ def step(hc, renderer, target, work):
 
             d.key(115)
             d.key(CTRL, LOGO, Q)
-            say(hc.stage_is(d.ctl, "locked"), f"locked over setup: {hc.lock_state(d.ctl)}")
+            # Told at once, while the key is still fresh: the screen is shut from the shortcut on.
             got = told("volume")
             say(got == [], f"a key just before the lock gives setup's program nothing once locked: {got}")
+            say(hc.stage_is(d.ctl, "locked"), f"locked over setup: {hc.lock_state(d.ctl)}")
             got = told("volume", 115)
             say(got == [], f"the locked screen's program alone is told there, not setup's: {got}")
             d.do("unlock")
