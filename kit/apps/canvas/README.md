@@ -286,7 +286,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 **What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
 
 - **Scrolling:** ours, as on Linux: the glide and the elastic edges are computed from the raw finger deltas with a native Mac list's physics (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. A mouse-wheel line is AppKit's, 10 points at once.
-- **Text:** Inter and Fira Code from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
+- **Text:** Inter and Commit Mono from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
 - **Menus:** a menu the renderer would open by itself, such as a text field's context menu, is dismissed, as on Linux.
 - **Light and dark:** the canvas's own control (D). The system setting is only the initial value.
 
@@ -297,7 +297,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 - **Pointer and trackpad:**
   - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.
   - A mouse wheel line is 10 pt on macOS (AppKit's, at once) and 120 pt on Linux (eased).
-- **Font fallback:** glyphs that Inter and Fira Code lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
+- **Font fallback:** glyphs that Inter and Commit Mono lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
 - **Colour:** the window is colour-managed as sRGB on a wide-gamut display.
 - **Rasterisation:** light text on dark backgrounds comes out slightly brighter at its edges than in the Linux snapshots. Light entries match within one level on average.
 - **Accessibility:** the adapter is macOS's (AccessKit for macOS), not AT-SPI.
@@ -367,9 +367,9 @@ With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-
 
 ## Fonts
 
-Inter (the interface), its companions for Thai and Korean (D232) and Fira Code (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
+Inter (the interface), its companions for Thai and Korean (D232) and Commit Mono (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
 
-The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files (the last with each file's script before it, `Hang=…`). Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
+The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files (the last with each file's script before it, `Hang=…`). Monospace text is shaped with ligatures off by the renderer, so Commit Mono needs nothing more.
 
 ## Not done
 

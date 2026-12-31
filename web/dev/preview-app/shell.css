@@ -36,7 +36,7 @@
   --danger: light-dark(#c53a3a, #f85149);
 
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "Commit Mono", "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {

@@ -41,7 +41,7 @@ const FIXED: [Setting; 10] = [
     // font's file names it: an app in a sandbox has its runtime's aliases, not ours.
     fixed(INTERFACE, "font-name", Value::Text("Inter Variable 9.75")),
     fixed(INTERFACE, "document-font-name", Value::Text("Inter Variable 9.75")),
-    fixed(INTERFACE, "monospace-font-name", Value::Text("Fira Code 9")),
+    fixed(INTERFACE, "monospace-font-name", Value::Text("CommitMonoV143 9")),
     fixed(INTERFACE, "text-scaling-factor", Value::Fraction(1.0)),
     fixed(INTERFACE, "font-antialiasing", Value::Text("grayscale")),
     // Letters as the font has them, as our own apps draw them. By itself GTK 4 stretches them to

@@ -32,6 +32,7 @@ mod chooser_parent;
 mod busy;
 mod clip_box;
 mod closing;
+mod code_font;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
@@ -434,6 +435,13 @@ fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
 }
 
 /// Registers the font files of one role and returns the first family they declare.
+/// The fonts behind the code font, in order, for what it lacks (D492). They are named, not left to
+/// the system's search, and are the system's own: the image has both, and on macOS the launcher
+/// passes their files (packages/cli/node/fonts.mjs). The renderer's own default for monospace
+/// (`ui-monospace`) is left out of the list: it would load every monospace family of the system too.
+/// The list has them from the first code text on (code_font.rs).
+const MONO_BEHIND: &str = "Noto Sans Mono, DejaVu Sans Mono";
+
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
@@ -567,10 +575,14 @@ fn run_loop(w: WindowSpec) {
     let interface = register_fonts("interface", &w.fonts.interface);
     let code = register_fonts("code", &w.fonts.code);
     let (sans, mono) = AppSpec::<Host>::new("", (w.width, w.height), Host::default, view::view).families;
-    let _ = picture::FAMILIES.set((
-        interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
-        code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
-    ));
+    let sans = interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans);
+    // What stands behind the code font is named later, when a program first draws code
+    // (code_font.rs): the renderer reads every font that a list names.
+    let mono = code.map(|f| {
+        code_font::set(sans, leak(format!("{f}, {MONO_BEHIND}, monospace")));
+        leak(format!("{f}, monospace"))
+    }).unwrap_or(mono);
+    let _ = picture::FAMILIES.set((sans, mono));
     script_fonts::set(&w.fonts.scripts);
     // Square selection highlights and the size of emoji, set before the first frame.
     paint::text_look();
