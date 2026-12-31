@@ -122,7 +122,7 @@ const Samples: FC = () => (
   <>
     <Section>
       <SectionRow label={t`Location services`} isLabelOfControl
-        detail={t`The Rouge location service receives your IP address and nearby Wi-Fi identifiers. Only apps you allow get your approximate location.`}>
+        detail={t`Rouge’s servers estimate your location from your IP address and nearby Wi-Fi IDs.`}>
         <Switch label={t`Location services`} isChecked onChange={nothing} />
       </SectionRow>
       <SectionRow label={t`Share usage data`} isLabelOfControl detail={t`Help the Rouge team understand which features people use.`}>
