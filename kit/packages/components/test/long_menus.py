@@ -15,7 +15,7 @@ yet hear the moves and the release of such a press (T1550).
     python3 packages/components/test/long_menus.py   # after building test/app/longMenus.tsx"""
 import functools, io, json, os, sys, tempfile, time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -575,8 +575,11 @@ def held(r, path):
         # has then gone, and in the window the frames since the last movement say every offset.
         moved = sorted({y for t, y in frames if since is not None and t >= since})
         kept = not end or r.mark(end, img=first)[0]
-        check(f"long.{path}.held-{name}", first.tobytes() == second.tobytes() and kept and len(moved) <= 1,
-              f"with two fingers on the pad: arrow kept={kept}, offsets since the last movement {moved[:4]}")
+        # The row under the pointer may light after the first picture (15 levels of 255 at the most);
+        # a list that moves changes its letters, by 200 and more.
+        most = max(high for _, high in ImageChops.difference(first, second).getextrema())
+        check(f"long.{path}.held-{name}", most < 40 and kept and len(moved) <= 1,
+              f"with two fingers on the pad: the pictures differ by {most} of 255 at the most, arrow kept={kept}, offsets since the last movement {moved[:4]}")
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         if end:
             gone = wait_for(lambda: not r.mark(end)[0], 12, 0.1)
