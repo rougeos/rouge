@@ -246,7 +246,7 @@ def drag(a, menus):
     """The knob dragged slowly to the narrow end and back."""
     settle(a, f"bar-menus-{menus}")
     set_width(a, WIDEST)
-    track = find(a.tree(), "bar-width")["bounds"][2]
+    track = 200  # the slider's width (barTry.tsx)
     for name, way in (("narrower", -1), ("wider", 1)):
         x, y = centre(a, "bar-width-knob")
         pointer("move", int(x), int(y))
