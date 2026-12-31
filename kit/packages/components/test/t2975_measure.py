@@ -11,7 +11,8 @@ import long_menus as m  # noqa: E402
 import overlay_surfaces as o  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 
-surfaces = sys.argv[1] == "surface"
+surfaces = sys.argv[1] in ("surface", "wheel")
+wheel = sys.argv[1] == "wheel"
 trials, budget = int(sys.argv[2]), float(sys.argv[3])
 kept = os.environ.get("KIT_JOB_FILES") or o.OUT
 os.makedirs(kept, exist_ok=True)
@@ -50,20 +51,29 @@ try:
         if time.time() - start > budget:
             break
         r.open("long", "long-menu")
-        x, y = r.strip("bottom")
-        r.move(x, y - 2)
-        r.move(x, y)
-        if not wait_for(lambda: not r.mark("bottom")[0], 12, 0.1):
-            print(f"trial {n}: the end was not reached", flush=True)
-            r.shut("long-menu")
-            continue
-        x, y = r.strip("top")
-        r.move(x, y + 2)
-        r.move(x, y)
-        time.sleep(0.6)
-        mid = r.middle()
+        if wheel:
+            mid = r.middle()
+            r.move(mid[0], mid[1] - 3)
+            r.move(*mid)
+            time.sleep(0.6)
+        else:
+            x, y = r.strip("bottom")
+            r.move(x, y - 2)
+            r.move(x, y)
+            if not wait_for(lambda: not r.mark("bottom")[0], 12, 0.1):
+                print(f"trial {n}: the end was not reached", flush=True)
+                r.shut("long-menu")
+                continue
+            x, y = r.strip("top")
+            r.move(x, y + 2)
+            r.move(x, y)
+            time.sleep(0.6)
+            mid = r.middle()
         t0 = time.time()
-        r.move(*mid)
+        if wheel:
+            r.send({"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
+        else:
+            r.move(*mid)
         frames = []
         for k in range(1, 100):
             # One every 50 ms for 2.5 s, then one at 4 s.

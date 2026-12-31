@@ -439,7 +439,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
   // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
   const hiNow = useRef(hi);
-  const light = (v: string | null) => { console.error(`T2975 ${Date.now()} light ${v}`); hiNow.current = v; setHi(v); };
+  const light = (v: string | null) => { hiNow.current = v; setHi(v); };
   useEffect(() => onHighlight?.(hi ?? undefined), [hi]);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
@@ -551,7 +551,6 @@ export const MenuList: FC<MenuListProps> = props => {
     if (initialScroll === undefined && initial !== undefined) bringIn(initial);
   }, []);
   const onScroll = () => {
-    console.error(`T2975 ${Date.now()} scroll above=${native.value(`${lk}-rows.above`)} rest=${restingDir.current} hi=${hiNow.current}`);
     const dir = stripAt(pointer.current);
     const hasStopped = !dir && restingDir.current !== 0;
     scrollOn(dir);
@@ -597,7 +596,6 @@ export const MenuList: FC<MenuListProps> = props => {
   const hasMoved = useRef(false);
   const resting = useRef<string | null>(null);
   const onRowHover = (v: string, isOver: boolean) => {
-    console.error(`T2975 ${Date.now()} row ${v} over=${isOver} at=${pointer.current} strip=${stripAt(pointer.current)} moved=${hasMoved.current} rest=${restingDir.current}`);
     if (chosenNow.current) return;
     if (isOver && stripAt(pointer.current)) return;
     if (!hasMoved.current) {
@@ -607,7 +605,6 @@ export const MenuList: FC<MenuListProps> = props => {
     hoverRow(v, isOver);
   };
   const onMove = (at: { x: number; y: number }) => {
-    console.error(`T2975 ${Date.now()} move ${at.x},${at.y} rest=${restingDir.current} hi=${hiNow.current}`);
     if (chosenNow.current) return;
     // Rows scrolled under a pointer that has not moved leave the highlight where the keys put it.
     if (!hasMoved.current && pointer.current?.[0] === at.x && pointer.current[1] === at.y) return;

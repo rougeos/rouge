@@ -1385,8 +1385,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         let _ = host.drain_actions();
         notes
     });
-    let due = host.schedule_retry_wake(tx);
-    eprintln!("T2975 {} poll due-in={:?} frames-pending={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()), due.map(|d| ((d - tx.clock()) * 1e3).round()), host.has_pending_frames());
+    let _ = host.schedule_retry_wake(tx);
     let mut changed = held_in_fields(h, &popups.state.borrow()) != typed;
     let mut reheld = Vec::new();
     #[cfg(feature = "test-hooks")]
