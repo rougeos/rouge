@@ -1,0 +1,11 @@
+{
+  "name": "@rouge-kit/language-check",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "description": "The page of the check that changes its language while it runs (../language.py)",
+  "kit": {
+    "languages": ["de"]
+  }
+}

@@ -412,7 +412,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     edit, forceState, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
-  const { direction } = useLocale();
+  const { direction, language } = useLocale();
   const m = useMetrics();
   // How many items stand in a line, as the last frame drew them: for the keys alone.
   const columns = useRef(1);
@@ -553,7 +553,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       const offered = offers?.[i] ?? null;
       const old = cache.current.get(k);
       const told = old && isSameOffer(old.cell.offer, offered) ? old.cell.offer : offered;
-      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k), told];
+      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k), told, language];
       if (old?.sources.every((v, n) => v === sources[n])) {
         next.set(k, old);
         return old.cell;
@@ -567,7 +567,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, offers, drawnOf, shut]);
+  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, offers, drawnOf, shut, language]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.

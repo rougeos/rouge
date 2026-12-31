@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  computerDraft, computerPage, hasAnswers, installerSuggestions, languageDraft, listedKeyboard, saveComputerAnswers,
+  computerDraft, computerLanguage, computerPage, hasAnswers, installerSuggestions, languageDraft, listedKeyboard, saveComputerAnswers,
 } from "../src/computerAnswers.ts";
 
 const us = { layout: "us", variant: "" };
@@ -54,6 +54,19 @@ test("a draft beats a saved answer and a saved answer beats suggestions", () => 
   const unsupported = { layout: "other", variant: "" };
   assert.deepEqual(languageDraft(fresh, keyboards, { keyboard: unsupported }, {}), initial);
   assert.deepEqual(languageDraft({ ...full, keyboard: kept(unsupported) }, keyboards, initial, {}).keyboard, unsupported);
+});
+
+test("the screen can restore its language before the keyboard arrives without changing the answer", () => {
+  const suggestion = { language: "zh_CN.UTF-8" };
+  const reading = { language: full.language, keyboard: unknown };
+  assert.equal(computerLanguage({ language: unknown }, suggestion, {}), undefined);
+  assert.equal(computerLanguage(fresh, suggestion, {}), suggestion.language);
+  assert.equal(computerLanguage(reading, suggestion, {}), wanted.language);
+  const edits = { language: "pt_BR.UTF-8", keyboard: swiss };
+  assert.equal(computerLanguage(reading, suggestion, edits), edits.language);
+  assert.equal(languageDraft(reading, keyboards, suggestion, edits), undefined);
+  assert.deepEqual(languageDraft(full, keyboards, suggestion, edits), edits);
+  assert.deepEqual(reading.language, kept(wanted.language));
 });
 
 test("a list of layouts keeps every variant as one answer", () => {

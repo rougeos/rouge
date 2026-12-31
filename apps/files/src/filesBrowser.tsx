@@ -18,10 +18,11 @@ import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
-import { useFolder } from "./useFolder.ts";
+import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -48,6 +49,32 @@ function editProblem(problem: FileEditProblem): Text {
     case "notSaved": return t`Files made the change but couldn’t save your new selection.`;
     case "changed": return t`Files made the change, but a different item now has that name.`;
     case "unverified": return t`Files made the change but couldn’t verify the result. Check the folder.`;
+  }
+}
+
+function trashProblem(answer: TrashSelectionController["answer"]): Text | undefined {
+  switch (answer?.kind) {
+    case undefined: case "trashed": case "restored": return;
+    case "noTrash": return t`Files can’t access Trash for this account. Try signing out and back in.`;
+    case "exists": return t`Another item has the same name in the original folder. Rename that item, then choose Undo again.`;
+    case "otherParent": return t`Files couldn’t verify the original folder.`;
+    case "noRecord": return t`Files couldn’t verify where to put this item back.`;
+    case "restoreChanged": case "restoreUnverified":
+      return t`Files moved the item out of Trash but couldn’t verify it in the original folder. Check the folder.`;
+    case "trashChanged": case "trashUnverified":
+      return t`Files moved the item but couldn’t verify it in Trash. Check the original folder.`;
+    case "staleListing": case "missing": case "otherItem": return editProblem("stale");
+    case "invalidName": return editProblem("invalid");
+    case "otherVolume": case "intoItself": case "unsupported": return editProblem("unsupported");
+    case "failed":
+      if (answer.code === "ENOSPC" || answer.code === "EDQUOT") {
+        return editProblem("noSpace");
+      }
+      if (answer.code === "EACCES" || answer.code === "EPERM" || answer.code === "EROFS") {
+        return editProblem("denied");
+      }
+      return editProblem("failed");
+    case "unknown": return t`Files couldn’t confirm whether the item moved. Check the original folder.`;
   }
 }
 
@@ -129,6 +156,19 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
+  const cache = useContext(FolderCacheContext);
+  const writer = !volume && cache && !("volumeOpening" in cache) ? cache.trash : undefined;
+  const isTrashDisabled = !!editing || isSaving || !!problem || !!children || !!openingVolume;
+  const trash = useTrashSelection(state, snapshot, byName, writer, isTrashDisabled);
+  const trashFailure = trashProblem(trash.answer);
+  const isTrashBusy = trash.isPending || !!trashFailure;
+  const [hasListFocus, setListFocus] = useState(false);
+  const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
+    selection: state.selected,
+    canMove: trash.canMove,
+    canMoveItem: trash.canMoveItem,
+    onMove: trash.move,
+  } : undefined;
   // While a drive is opening Home is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
@@ -186,8 +226,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       setError(undefined);
     }
   };
-  const menuRename = edits.canCreate ? beginRename : undefined;
-  const renameSelection = edits.canRename ? () => beginRename(state.selected) : undefined;
+  const menuRename = edits.canCreate && !isTrashBusy ? beginRename : undefined;
+  const renameSelection = edits.canRename && !isTrashBusy ? () => beginRename(state.selected) : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -210,7 +250,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { proposed, both, proposedProblem, otherProblem, suffix: nextExtension } = review(draft);
   const bothExtensions = both?.slice(proposed.length - nextExtension.length);
   // Blur can submit the field in the same click as a navigation command.
-  const holdEdit = isSaving || !!problem || editing === "newFolder" || !!renaming && (isConfirming || draft !== initialName);
+  const holdEdit = isTrashBusy || isSaving || !!problem || editing === "newFolder" || !!renaming && (isConfirming || draft !== initialName);
 
   // Unmount the field while the modal owns focus. On Cancel, reopen the
   // draft with the new suffix selected or the caret where it was removed.
@@ -345,11 +385,13 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       minWidth: 480,
       focusTarget: column,
       content: (
-        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
+        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`} onFocusWithin={setListFocus}>
           <CommandScope name="table" isFocusScope className="grow">
             {view === "icons" ? (
               <FilesMenu
                 byName={byName}
+                trash={trashActions}
+                hasListFocus={hasListFocus}
                 testID={`${listingID}-context`}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
@@ -386,6 +428,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 isBusy={holdEdit}
                 emptyContent={emptyContent}
                 activePaneRef={column}
+                trash={trashActions}
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
                 onOpen={open}
@@ -400,6 +443,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             ) : (
               <FilesMenu
                 byName={byName}
+                trash={trashActions}
+                hasListFocus={hasListFocus}
                 dock={!volume && !editing && !holdEdit && snapshot && !snapshot.error ? {
                   parent: path, listing: snapshot,
                   action: (parent, key, listing) => browser.get()?.path === parent ? dockAction(parent, key, listing) : undefined,
@@ -459,7 +504,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             actions={{
               view,
               isSidebarVisible: !isSidebarCollapsed,
-              canCreate: edits.canCreate,
+              canCreate: edits.canCreate && !isTrashBusy,
               onToggleSidebar: () => onCollapseSidebar(!isSidebarCollapsed),
               onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit || !onNewWindow ? undefined : () => {
@@ -467,6 +512,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 if (current) onNewWindow(current.path);
               },
               onNewFolder: edits.beginCreate,
+              onUndo: !isTrashBusy && trash.canUndo ? trash.undo : undefined,
             }}
             testID={`${testID}-toolbar`}
             onStep={by => {
@@ -548,7 +594,17 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure ? undefined : children}
+        {trashFailure && !editing && !failure ? (
+          <CommandScope name="trash" isModal>
+            <Dialog
+              title={trash.answer?.kind === "noTrash" ? t`Trash Unavailable` : t`Trash`}
+              description={trashFailure}
+              testID={`${testID}-trash-problem`}
+              onConfirm={trash.clearAnswer}
+            />
+          </CommandScope>
+        ) : undefined}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure ? undefined : children}
       </WindowFrame>
     </CommandWindow>
   );

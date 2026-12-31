@@ -35,6 +35,19 @@ as `Lake`, entering `Shore` keeps the original extension. Entering
 `Map.pdf` share a folder, both extensions stay visible even if a search
 hides one of the files. Rename selects just `Map`.
 
+On Linux, select one item in a Home folder and choose **File → Move to
+Trash**. With the listing focused, press Delete or Command+Backspace
+(Command+Delete on a Mac keyboard). You can also right-click an item
+and choose **Move to Trash**. This moves the item under the pointer
+even if a different row is selected.
+
+Use **Edit → Undo** in the same window to put the most recent item back.
+If another file has taken its name, both items are kept. Rename the new
+file and try Undo again. Closing the window or switching to an external
+drive clears Undo. Browsing Trash and emptying it are still unavailable.
+An account without a private Trash gets an explanation. Files never
+deletes an item in place as a fallback.
+
 ## Offline build
 
 Use the same source commit as Kit’s native module. Prepare the repository

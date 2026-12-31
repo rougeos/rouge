@@ -594,7 +594,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor`, `privacy`, `isPersonalSetupDue` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
@@ -604,7 +604,9 @@ process, and one watch serves every window.
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
-page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`:
+say that something about their account changed, not their password or recovery key. `privacyChanged` is a
+line in the list of what happened and never an alert or a notice: its `isNew` is always false.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -627,6 +629,34 @@ If the reading goes away, discard the old row.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Privacy answers and the personal setup
+
+`own.privacy` is the person's own `isLocationOn`, `isUsageDataOn`, `areErrorReportsOn` and `place`, the city
+they chose by hand (`city`, `name`, `latitude`, `longitude`). Each answer is true, false, or `undefined`:
+never answered. **Whoever reads it treats `undefined` as off**; it stays apart so that a page can tell what
+was asked. There is never a `place` with location on. All of it is private: no log line, error or notice
+takes any of it. On a system from before these answers all four are `undefined`.
+
+`own.isPersonalSetupDue`: the system made this account and its person has not finished their personal
+setup. A word there that this package does not know is false. **A list that could not be read is `unknown`,
+which is not false**: neither end the setup nor skip it then.
+
+```ts
+await accountsService.change({ revision, privacy: { isLocationOn: false, place }, isPersonalSetupDue: false });
+```
+
+- In `privacy`, name the answers to change. None goes back to never answered.
+- `isLocationOn: true` takes the saved city away, so no `place` goes with it (the types refuse one).
+  `place: "none"` takes the city away alone.
+- A city while location is saved as on is refused as `locationOn`: give `isLocationOn: false` in the same
+  call. A city of a wrong form is `value`, field `privacy`, and is not sent.
+- `isPersonalSetupDue: false` ends the setup. Nothing makes it due again.
+- On a system from before them a call that names `privacy` or `isPersonalSetupDue` is `notYet`, and nothing
+  in it was done.
+- After `notKnown`, read `accounts.list` before saying what happened. A stale revision is `changed`.
+
+In a test, `startFakeAccounts(list, onCall, { isWithoutPrivacy: true })` is a system from before them.
 
 ### Checking the account before a file change
 
@@ -976,8 +1006,9 @@ The service answers the person's programs outside a sandbox, and Terminal. Termi
 - `developmentEnvironments.list` (`useSystemValue`): `{ kind: "read", environments }` or
   `{ kind: "refused", reason }`; `noService` and `unknown` are the source's own.
   `developmentEnvironmentsService.read()` reads it once, and can also say `noService` or `notRead`.
-- Each environment has its `id`, `name`, `folders`, `state` (`stopped`, `running`), `sessions`, `ended`
-  and `setup`.
+- Each environment has its `id`, `name`, `color`, `image`, `folders`, `state` (`stopped`, `running`),
+  `sessions`, `ended` and `setup`. `color` and `image` can be left out: see
+  [images, colors and apps](#images-colors-and-the-apps-that-can-be-linked).
 - `setup` is its image, which is downloaded at its first use and not before, about 400 MB: `waiting`,
   `fetching` with `received` and `total` in bytes (either can be left out, and `total` can grow),
   `ready`, or `failed` with `noNetwork`, `diskFull`, `notFound`, `broken` or `failed`. A service that
@@ -1016,12 +1047,46 @@ if (start.kind === "preparing") {
 
 ### Changes, for Settings
 
-`create(name, folders)` (`done` has the new `environment`), `rename`, `setFolders` (`done` has
+`create(name, folders, { image })` (`done` has the new `environment`), `rename`, `setColor`, `setFolders` (`done` has
 `isRestartNeeded`: it runs with the old folders until stopped and started), `stop`, `remove` (the folders
 stay) and `fetch`. Each ends as `done`, `refused` (certainly not done) or `notKnown` (read the list; never
-send it again by itself). The refusals are `name`, `folder`, `noEnvironment`, `notInDevMode`,
-`notAllowed`, `failed`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
+send it again by itself). The refusals are `name`, `image`, `color`, `folder`, `noEnvironment`,
+`notInDevMode`, `notAllowed`, `failed`, `unsupported`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
 environment's in `folder`, and none when no folder was given. The words for the person are the app's.
+
+### Images, colors and the apps that can be linked
+
+These came with image 37 (T2937, T2951). The person's own programs may call them; to Terminal they are
+refused, and it sees the color and the image in the list.
+
+```ts
+const images = await developmentEnvironmentsService.images({ signal });   // Settings, as a page opens
+const made = await developmentEnvironmentsService.create(name, folders, { image: chosen });
+await developmentEnvironmentsService.setColor(id, "teal");
+const apps = await environmentLinksService.linkableApps({ signal });
+```
+
+- `images` reads `{ kind: "read", images }`, in the order to show, exactly one with `isDefault`. Each has
+  `id` (for `create`), `name` (to show, with its version) and `image` (the full name). Without
+  `{ image }`, `create` takes the default. An id that the service does not have is refused `image`, and
+  nothing is made.
+- **An environment's image never changes.** Its `image` in the list is the full name. Show the `name` of
+  the image of `images` with the same `image`, and else the full name.
+- `color` is one of `ENVIRONMENT_COLORS` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`,
+  `pink`), words alone: the shades are the app's. It is **left out** by an older service and for a word
+  that is none of these: draw no color then, and guess none. Every environment that the lists and the
+  requests name has it, also those of a linked app. `setColor` touches no session, link or folder;
+  another word is refused `color`.
+- `linkableApps` reads `{ kind: "read", apps }`, the ids, sorted, of the installed apps whose package
+  asks to run commands. An app that was given the right by hand is not among them, though `link` takes it.
+  The service asks about each installed app, which takes a moment: call it when a page opens, never in a
+  loop or at each change of the list.
+- `images` and `linkableApps` can also say `refused` (with its `reason`), `noService`, `notRead`, and
+  `unsupported`: the service is from before the call. **`unsupported` is not an empty list.** `setColor`
+  says `refused` with `unsupported` then.
+- An older service passes over `create`'s `{ image }` and takes its own. Offer the choice only where
+  `images` was read.
+- After `notKnown` from `create` or `setColor`, read the list before you say what happened.
 
 ### In a test
 
@@ -1037,6 +1102,10 @@ fake.setSetup("0123456789ab", { kind: "fetching", received: 120_000_000, total: 
 fake.setSetup("0123456789ab", { kind: "failed", reason: "noNetwork" }); // newSession starts it again
 fake.setSetup("0123456789ab", { kind: "ready" });                       // newSession starts a session
 ```
+
+The stand-in gives each environment a `color` that no other has and the default `image`, where left out.
+`images` and `linkableApps` set what those calls say, `isOlder: true` is a service from before image 37,
+and a canvas entry has `fakeEnvironmentImages` and `fakeEnvironmentLinks.linkableApps`.
 
 `refusedFolders` names paths that are refused; `onCall` gives any call another end (`call.close()` is a
 lost reply). A canvas entry fakes the controller with `fakeDevelopmentEnvironments`.
@@ -1555,7 +1624,8 @@ press again) or `notKnown` (it may have been kept). Neither is saved again by it
 ### Changing an account
 
 `accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
-`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+`displayName`, `language`, `moreLanguages`, `formats`, `keyboard`, `privacy` or `isPersonalSetupDue`
+([above](#privacy-answers-and-the-personal-setup)). It takes no password.
 Omit a field to keep its value.
 
 ```ts
@@ -1793,6 +1863,10 @@ design, with every way it can end, is
 in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
 `notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
 
+- `create`'s answers may have `privacy`, as for [a change](#privacy-answers-and-the-personal-setup) but
+  with no `"none"`: give what was answered and leave the rest out. The account is made with them or not at
+  all. With location on there is no `place`. A system from before them refuses a `create` that has any, as
+  `request`; the stand-in does so with `isWithoutPrivacy`.
 - It belongs to the program and not to a page: a page that goes away ends nothing.
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.

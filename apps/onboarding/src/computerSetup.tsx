@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FC } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { batteryLevel, keyboard, network as cable, personArmsSpread, sun, wifi, wifiOff, wifiZero } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
+import { setLanguage, t } from "@rouge-kit/intl";
 import { GoldBackground, LockBar, type LockBarItem } from "@rouge-kit/lock-look";
 import { useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { layoutName, type computer, type Network } from "@rouge-kit/system";
-import { computerPage, languageDraft, listedKeyboard, type computerDraft, type ComputerAnswers, type ComputerPage, type InstallerSuggestions } from "./computerAnswers.ts";
+import {
+  computerLanguage, computerPage, languageDraft, listedKeyboard,
+  type computerDraft, type ComputerAnswers, type ComputerPage, type InstallerSuggestions,
+} from "./computerAnswers.ts";
 import { SetupLanguage } from "./setupLanguage.tsx";
 import { SetupNetwork } from "./setupNetwork.tsx";
 import { SetupPanel } from "./setupPanel.tsx";
@@ -55,6 +58,22 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
   const [isStrong, setStrong] = useState(suggestions.isStrong ?? false);
   const [isStill, setStill] = useState(suggestions.isStill ?? false);
   const { page, edits } = useSyncExternalStore(draft.subscribe, draft.read);
+  // Kit matches the full locale to a catalog. Only this program changes language.
+  // The canvas shares a process with other screens and supplies no settings.
+  const language = computerLanguage(reading, suggestions, edits);
+  const requestedLanguage = useRef<string>(undefined);
+  const showLanguage = useCallback((locale: string | undefined) => {
+    if (settings && isNew && locale && requestedLanguage.current !== locale) {
+      requestedLanguage.current = locale;
+      setLanguage(locale);
+    }
+  }, [settings, isNew]);
+  useLayoutEffect(() => showLanguage(language), [language, showLanguage]);
+  const change = (edit: Partial<ComputerAnswers>) => {
+    showLanguage(edit.language);
+    draft.keep({ page: "language", edits: { ...draft.read().edits, ...edit } });
+  };
+
   const value = languageDraft(reading, layouts, suggestions, edits);
   const canUse = value !== undefined && listedKeyboard(layouts, value.keyboard);
   const current = computerPage(reading, canUse ? value : undefined, page);
@@ -133,7 +152,7 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
         ) : current === "language" ? (
           <SetupLanguage value={value} layouts={layouts} isLarge={isLarge} isStrong={isStrong} isSaving={isSaving}
             failure={hasChanged && !failure ? "unknown" : failure}
-            onChange={edit => draft.keep({ page: "language", edits: { ...edits, ...edit } })}
+            onChange={change}
             onBack={() => setPage("welcome")} onSave={canUse ? confirm : undefined} />
         ) : (
           <SetupPanel page="welcome" icon={sun} title={t`Welcome to Rouge`}

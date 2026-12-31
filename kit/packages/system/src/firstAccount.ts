@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { connectTo, firstAccountOver, keyMarkIn, type FirstAccount } from "./firstAccountOperation.ts";
 
-export type { FirstAccount, FirstAccountAnswers, FirstAccountRefusal, NotMade, SignInStep } from "./firstAccountOperation.ts";
+export type { AccountPlace, FirstAccount, FirstAccountAnswers, FirstAccountPrivacy, FirstAccountRefusal, NotMade, SignInStep } from "./firstAccountOperation.ts";
 
 /** The setup's own folder (os/docs/setup.md), kept over a start again. Only its unit names one. */
 const folder = process.env.ROUGE_SETUP_PROGRESS;
