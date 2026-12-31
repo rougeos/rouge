@@ -647,8 +647,10 @@ def whole(desk, target):
             code = asks(film, ADDRESS)
             check(f"{renderer}: the same press again: canceled", code == str(CANCELED), code)
             # A browser that the token never reaches (an X11 one; one that runs already and drops it).
+            # (Out of the way, so that the app's window can be pressed in again.)
+            browser("close")
             boxes.append(hc.Sandbox(rt, f"browser-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=BROWSER, instance="2"))
-            _, far = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "33aa55", 400)
+            _, far = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "33aa55", 120)
             quiet()
             # (A point of the app's window that no other window is over.)
             def point():
@@ -658,6 +660,7 @@ def whole(desk, target):
                 inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
                 every = ((w["x"] + x, w["y"] + y) for x in range(5, w["width"], 10) for y in range(5, w["height"], 10))
                 return next(p for p in every if not any(inside(o, *p) for o in over))
+            assert hc.ask(ctl, {"cmd": "test_focus", "id": a}).get("ok") and hc.wait_for(lambda: focused() == [a], 3), (focused(), a)
             x, y = point()
             assert hc.ask(ctl, {"cmd": "test_click", "x": x, "y": y}).get("ok") and hc.wait_for(lambda: focused() == [a], 3), (focused(), a)
             code = asks(film, ADDRESS)

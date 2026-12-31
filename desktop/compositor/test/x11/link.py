@@ -114,8 +114,14 @@ def main():
         w = window(word)
         desk.ask(cmd="test_focus", id=w["id"])
         desk.wait(f"{word} in front", lambda: window(word)["focused"])
-        w = window(word)
-        desk.ask(cmd="test_click", x=w["x"] + w["width"] // 2, y=w["y"] + w["height"] // 2)
+        # At a point where no other window is over it: the windows are listed back to front.
+        ws = [w for w in desk.ask(cmd="windows")["windows"] if w["mapped"]]
+        at = next(n for n, w in enumerate(ws) if word in (w["title"] or ""))
+        w, over = ws[at], ws[at + 1:]
+        inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
+        points = ((w["x"] + dx, w["y"] + dy) for dx in range(5, w["width"], 10) for dy in range(5, w["height"], 10))
+        x, y = next(point for point in points if not any(inside(o, *point) for o in over))
+        desk.ask(cmd="test_click", x=x, y=y)
         time.sleep(0.2)
 
     def open_browser(path, word, token):
