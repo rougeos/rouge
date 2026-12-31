@@ -1,5 +1,6 @@
 //! The kernel's figures.
 
+use crate::disk::{Disk, GROWABLE_AGE};
 use crate::rule::{Reading, MIB};
 use std::fs;
 use std::io;
@@ -55,6 +56,28 @@ impl Sources {
     /// MemTotal; None when it cannot be read.
     pub fn total_memory(&self) -> Option<u64> {
         meminfo(&read(&self.proc.join("meminfo")).ok()?, "MemTotal")
+    }
+
+    /// Where a swap area is a file: the figures the room is judged by there
+    /// (disk.rs), with what `growable` says the swap service can still add.
+    /// None without a swap file, or where a figure cannot be read.
+    pub fn disk(&self, growable: &Path) -> Option<Disk> {
+        let swaps = read(&self.proc.join("swaps")).ok()?;
+        swaps.lines().skip(1).find(|l| l.split_whitespace().nth(1) == Some("file"))?;
+        let m = read(&self.proc.join("meminfo")).ok()?;
+        let get = |n: &str| meminfo(&m, n);
+        let zswap = |n: &str| read(&self.sys.join("module/zswap/parameters").join(n)).unwrap_or_default();
+        let percent: u64 = if zswap("enabled").trim() == "Y" { zswap("max_pool_percent").trim().parse().unwrap_or(0) } else { 0 };
+        let fresh = fs::metadata(growable).and_then(|f| f.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age <= GROWABLE_AGE));
+        Some(Disk {
+            available: get("MemAvailable")?,
+            anon: get("Active(anon)")?.saturating_add(get("Inactive(anon)")?),
+            swap_total: get("SwapTotal")?,
+            swap_free: get("SwapFree")?,
+            pool: get("Zswap").unwrap_or(0),
+            pool_most: get("MemTotal")? / 100 * percent,
+            growable: if fresh { read(growable).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) } else { 0 },
+        })
     }
 
     pub fn reading(&self) -> io::Result<Reading> {

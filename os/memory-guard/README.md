@@ -17,6 +17,8 @@ A pressure file that cannot be read makes the stall not known: room alone can th
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
 
+**Where swap is in files** (D571; no image yet), the guard that only watches judges by another rule, a proposal (`src/disk.rs`, spec 32 section 2.2.3): room alone, counted to `systemd-oomd`'s line, short under max(1 GiB, 3 s of the fill going on). Its tests replay recorded trials (`src/disk/`). Nothing is paused by it, and with pausing on the rule above stays.
+
 ## Pausing
 
 Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every person who can be asked (below) is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Nothing under `session.slice` (the desktop) or `rougeinstall.slice` (apps being downloaded and installed, T2605: a pause would stop it in the middle of a write; its memory is bounded by the slice itself, `os/files/memory/rougeinstall.slice`) is paused, listed or offered. Units that appear while paused are frozen the same way. 512 of a person's at most.
@@ -112,7 +114,7 @@ When it cannot tell, it refuses the caller and pauses nothing: a reading that fa
 
 ## Not here
 
-Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+Choosing a victim, ending anything by itself, settings, history, pausing by the disk's room, and D225's rule for a system app without a window (marked in `src/guard.rs`).
 
 ## Checking it
 
