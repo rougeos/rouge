@@ -11,6 +11,7 @@ SECONDS = (9, 0)
 
 FILES, SETTINGS = "org.example.Files", "org.example.Settings"
 ENDING = b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0'
+DOCK = "org.rouge.Shell.dock"
 OWNER = {"f1": FILES, "f2": FILES, "s": SETTINGS, "auto": None}
 # (A, S: keys that type and ask for nothing.)
 A, S = 30, 31
@@ -37,7 +38,7 @@ def step(hc, renderer, target, work):
     listener.listen(4)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with open(os.path.join(folder, "desk.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {os.path.join(rt, 'desk.sock')}\nfeed = yes\nrestores = yes\n")
+        f.write(f"command = {probe} --connect {os.path.join(rt, 'desk.sock')}\nfeed = yes\nrestores = yes\ndock = {DOCK}\n")
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: keyboard back: {what} (T2827)")
     now, apps, ids, n = {}, {}, {}, [0]
 
@@ -216,6 +217,23 @@ def step(hc, renderer, target, work):
         files()
         settings()
         say(focused() == "auto", f"and none takes it as it comes back: {focused()}")
+
+        # One that the person minimized does not get it: the one they were left with does.
+        apps.pop(None).close()
+        now["desk"](f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
+        press_bar("f1")
+        w = next(w for w in windows() if w["title"] == "title of f1")
+        ask("test_click", x=w["x"] + 36, y=w["y"] - 16)
+        assert hc.wait_for(lambda: focused() not in (None, "f1"), 3), f"f1 is not minimized: {focused()}"
+        left = focused()
+        end()
+        say(had() == [left], f"with f1 minimized, the window that the person was left with is written as having it: {had()}, {left}")
+        begin()
+        autostart()
+        files()
+        settings()
+        hc.wait_for(lambda: focused() == left, 3)
+        say(focused() == left, f"and it has it, not the one that was minimized: {focused()}, {left}")
     finally:
         for p in apps.values():
             p.close()
