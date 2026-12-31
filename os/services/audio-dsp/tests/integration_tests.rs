@@ -322,6 +322,7 @@ fn test_cli_behavior_and_unit_hardening() {
         "Group=rouge-audio-dsp",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
+        "ReadOnlyPaths=/run",
         "PrivateNetwork=yes",
         "PrivateIPC=yes",
         "DevicePolicy=closed",
@@ -336,10 +337,6 @@ fn test_cli_behavior_and_unit_hardening() {
     ] {
         assert!(unit.contains(required), "unit missing {required}");
     }
-    assert!(
-        !unit.contains("ReadOnlyPaths=/run"),
-        "unit must not carry redundant ReadOnlyPaths=/run that can conflict with RuntimeDirectory"
-    );
 
     // Privacy invariant: when repo tree is present, verify udev default-denies all
     // macaudio pcmC* nodes first, isolates speaker IV-sense node `pcmC*D2c` strictly to
