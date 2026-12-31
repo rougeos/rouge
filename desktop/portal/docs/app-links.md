@@ -25,9 +25,10 @@ The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `co
 4. **A place** among the 4 for browsers' requests.
 5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, more than 50 apps, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
 6. **A kept choice** is read from the store (`ReadLink`) after `Links`, at each press. It holds while the chosen app declares the kind with the same id and source, and is the system's copy (a choice with no install), or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
-7. **The question:** whether to open it, and with which app where several declare the kind. Nothing is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time; once that is known, the question says so to the card (`kept`), which then promises nothing, and a yes to such a question is not kept. The question after it says that it will be, and the store is tried again. Where it cannot be read or written otherwise, or does not answer, nothing opens.
-8. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
-9. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press: the card waits a little over a second for its own, and answers without it then, as the yes was already counted.
+7. **No question for the system's own app alone.** Where one app declares the kind, that copy comes with the system, and no kept choice holds, it is opened at once and nothing is kept. `Links` is asked once more before the answer, and has to name that copy alone; the screen has to be unlocked. Why no other app: [below](#who-is-opened-without-a-question).
+8. **The question:** whether to open it, and with which app where several declare the kind. Nothing else is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time; once that is known, the question says so to the card (`kept`), which then promises nothing, and a yes to such a question is not kept. The question after it says that it will be, and the store is tried again. Where it cannot be read or written otherwise, or does not answer, nothing opens.
+9. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
+10. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press: the card waits a little over a second for its own, and answers without it then, as the yes was already counted.
 
 A copy of the person's whose install is not recorded cannot be told from any other: it is named, and never chosen.
 
@@ -38,6 +39,14 @@ A kept choice is for one kind of link: an app with two kinds is asked about twic
 No question is shown when none of the apps can be opened.
 
 `last_choice` in the call, and `UpdateChoices`, are not looked at.
+
+## Who is opened without a question
+
+The owner, 2026-12-31: "in the case where only one app fits, and the scheme is verified by either the rouge repo or flatport, then no need to ask. If the app is not, then let's ask."
+
+Today only one thing says that for sure: the app is the copy that comes with the system. We build it, `Links` says so (`place: image`) from the image's own installation, which is read-only. No app and no web page can put an app there.
+
+Every other app is asked about, also one from Flatport or from a source of ours. Neither publishes that a kind of link was verified for an app, and the source that `Links` names is what the account's installation records: by itself it does not show that the source's configuration was still the image's, or that this very build came from it. That needs a fact from the base (task T2658).
 
 ## Bounds
 
@@ -77,7 +86,7 @@ The question is the dialog of Files; an ID is shown when names are the same.
 - `name` is the app's own, or none: the portal makes up no name, and the dialog says the id in its place.
 - `name` and `source` come as one line of characters that are all seen, 64 at most (a name that is the id is left whole, so that the dialog sees that the two are the same). They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters: however they are shortened, they push no button off the screen.
 - `kept`: whether a yes will be remembered. It is false for the one question after the store was found full; a yes to it is not kept. The question that found it full could not know.
-- Where one app declares the kind it is asked about too; where several do, none is chosen beforehand.
+- Where one app declares the kind it is asked about too, unless it is the system's own; where several do, none is chosen beforehand.
 
 **Input and the screen**
 
@@ -104,4 +113,4 @@ The desktop shows it on the surface of the system's other questions, so the comp
 
 ## Checks
 
-`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `cargo test` also has the card's own rules (`links::card`), and with the feature `any-caller` the calls on its socket. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing. The step `asked` goes the whole way with the real front end, a stand-in browser, two stand-in apps, a stand-in store and the check in the desktop's place; `shut` shows that the shipped build refuses a program that is in no login session. In the desktop, `test/webLinkFlow.test.mjs` has the rules of who may answer and when, `test/web_link_question.py` the dialog under our compositor, over a stand-in for the portal's socket, and `test/webLinkQuestions.test.mjs` of `@rouge-kit/system` the calls; the portal and the desktop read the same example (`test/link-question.json`).
+`cargo test` has the tests `promise_1` to `promise_8` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `cargo test` also has the card's own rules (`links::card`), and with the feature `any-caller` the calls on its socket. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing. The step `asked` goes the whole way with the real front end, a stand-in browser, two stand-in apps, a stand-in store and the check in the desktop's place; `shut` shows that the shipped build refuses a program that is in no login session. In the desktop, `test/webLinkFlow.test.mjs` has the rules of who may answer and when, `test/web_link_question.py` the dialog under our compositor, over a stand-in for the portal's socket, and `test/webLinkQuestions.test.mjs` of `@rouge-kit/system` the calls; the portal and the desktop read the same example (`test/link-question.json`).

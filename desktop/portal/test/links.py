@@ -132,8 +132,9 @@ class Apps:
         connection.close()
 
 
-def links_answer(scheme, kind="app", ids=(TALK,)):
-    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": "account", "installation": "1", "entries": [id]} for id in ids]
+def links_answer(scheme, kind="app", ids=(TALK,), place="account"):
+    install = {"installation": "1"} if place == "account" else {"installation_missing": "not-recorded"}
+    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": place, **install, "entries": [id]} for id in ids]
     return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
@@ -698,6 +699,21 @@ def asked(desk):
         ask("press-two")
         code, got = ends(), started(desk, MAIL)
         check("the kept choice opens with no question, with the browser's press", code == str(DONE) and got == (address, "press-two") and shell.question is None, (code, got and got[1]))
+
+        service.says["example"] = links_answer("example", place="image")
+        desk.answers.calls.clear()
+        ask("press-system")
+        code, got = ends(), started(desk, TALK)
+        check("the system's own app, alone, is started with no question, and nothing is kept",
+              code == str(DONE) and got == (address, "press-system") and shell.question is None and "SaveLink" not in desk.answers.calls, (code, got and got[1], desk.answers.calls))
+        service.says["example"] = links_answer("example")
+        ask("press-account")
+        question = shell.asked()
+        check("any other app, alone, is asked about", bool(question) and [app["id"] for app in question["apps"]] == [TALK] and nothing(), question)
+        if question:
+            shell.say("Close", number=question["number"])
+        check("and a no to it opens nothing", ends() == str(CANCELED) and nothing())
+        service.says["example"] = links_answer("example", ids=(TALK, MAIL))
 
         # A full store: a yes opens all the same, and the next question promises nothing and keeps nothing.
         desk.answers.kept.clear()
