@@ -884,8 +884,9 @@ fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
     };
     // The list and its masks are drawn together and then over the menu, or the masks would erase
     // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that
-    // rounds to whole is drawn without it.
-    let group = col().shrink().min_h(0.0).layer_opacity(0.999).child(list);
+    // rounds to whole is drawn without it. A screen reader is told nothing of it: the rows stay the
+    // menu's own (T535).
+    let group = col().role(role(Role::None)).shrink().min_h(0.0).layer_opacity(0.999).child(list);
     group.child(eraser(&above, Some(0.0), None)).child(eraser(&below, None, Some(0.0)))
 }
 
