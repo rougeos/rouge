@@ -4164,7 +4164,7 @@ def drag_picture(renderer, target, work):
             def escape_ends_a_drag():
                 """T1523: Escape cancels a drag of data, whoever has the
                 keyboard, and the key and the held button reach no app."""
-                ESC, CTRL, ALT, LOGO = 1, 29, 56, 125
+                ESC, CTRL, ALT = 1, 29, 56
                 at_a = (wa["x"] + 12, wa["y"] + 72)
 
                 def holds(w, p):
@@ -4199,7 +4199,8 @@ def drag_picture(renderer, target, work):
                     ask(ctl, {"cmd": "test_focus", "id": window["id"]})
                     cancelled, left, dropped = count(b, "drag-cancelled")[0], count(a, "drag-left")[0], count(a, "dragged")[1]
 
-                    for mod in (CTRL, ALT, LOGO):
+                    # (Command-Escape is the way back to the desktop: no app's key, during a drag either.)
+                    for mod in (CTRL, ALT):
                         n = count(typed, "keys")[0]
                         key(mod, "press")
                         key(ESC)
@@ -20436,11 +20437,9 @@ def key_release(renderer, target, work):
 
         key(30, "press")
         before = a("serial release")
-        key(29, "press")
-        key(125, "press")
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         click(pa)
-        key(125, "release")
-        key(29, "release")
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         key(30, "release")
         released = a("serial release")
         out = "taken out by the person" in open(log.name, errors="replace").read()
@@ -21513,11 +21512,9 @@ def activation(renderer, target, work):
         reset()
         refused("asked with the serial of a pointer enter", token(b, "enter"))
         reset()
-        key(CTRL, "press")
-        key(LOGO, "press")
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         click(desk)
-        key(LOGO, "release")
-        key(CTRL, "release")
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         refused("asked with a release after the way out", token(b, "release"))
         reset()
         t, u = strip_token(), token(strip)
@@ -33159,11 +33156,11 @@ def row_windows(renderer, target, work):
             pictures.append((name, on_way(), rows or on.settled()))
 
         def key(code):
-            for held in (CTRL, LOGO):
+            for held in (29, 125):
                 do("test_key", code=held, state="press")
             do("test_key", code=code)
             told.setdefault("key", []).append(on_way())
-            for held in (LOGO, CTRL):
+            for held in (125, 29):
                 do("test_key", code=held, state="release")
             assert wait_for(lambda: not do("desktops")["moving"], 3), "a row still moves"
 
@@ -36358,6 +36355,7 @@ def row_swipes(renderer, target, work):
             heard = {n: (p("pointer"), p("held"), p("pinched"), p("scrolled")) for n, p in ps.items()}
             for ways, fingers in (((*[(0, 3)] * 20,), 3), (((-2, -2), *[(-6, 0)] * 10), 3), ((*[-6] * 10,), 5)):
                 k.swipe(*ways, fingers=fingers)
+                assert wait_for(lambda: not k.do("way_back")["way_back"]["sliding"], 3), "the windows still move"
                 say(k.do("desktops")["moving"] == [] and sight() == two and k.picture() == rest[two], f"{fingers} fingers that begin {ways[0]} mm do not move the row")
             k.swipe(-FIRST, *[-6] * 9, lift=None)
             k.do("test_swipe", phase="end", cancelled=True)
@@ -36409,13 +36407,11 @@ def row_carries(renderer, target, work):
         k.go(one)
 
         def hold(title, at=(20, 20)):
-            """Pressed with the modifiers, and moved a little: the pointer's place in it stays."""
+            """Pressed, and moved a little: the pointer's place in it stays."""
             w = k.win(title)
-            for code in (k.CTRL, k.LOGO):
-                k.do("test_key", code=code, state="press")
+            k.do("test_take_out", on=True)
             k.button(w["x"] + at[0], w["y"] + at[1], "press")
-            for code in (k.LOGO, k.CTRL):
-                k.do("test_key", code=code, state="release")
+            k.do("test_take_out", on=False)
             return w
 
         def to(x, y):
@@ -36681,11 +36677,9 @@ def desktops_long(renderer, target, work):
                 if ws:
                     w, way = pick.choice(ws), pick.choice([-1, 1])
                     x, y = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
-                    for code in (k.CTRL, k.LOGO):
-                        k.do("test_key", code=code, state="press")
+                    k.do("test_take_out", on=True)
                     k.button(x, y, "press")
-                    for code in (k.LOGO, k.CTRL):
-                        k.do("test_key", code=code, state="release")
+                    k.do("test_take_out", on=False)
                     k.motion(x + pick.randrange(-60, 60), y + pick.randrange(-60, 60))
                     if pick.random() < 0.5:
                         k.key(k.LEFT if way < 0 else k.RIGHT)
