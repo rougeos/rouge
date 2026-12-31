@@ -63,7 +63,9 @@ CONTROLS = {"large": (16, 22), "regular": (14, 20)}
 CONTROLS_WIDTH = 52
 # The bar's height by toolbar size: the controls' height and the toolbar inset (8) above and below.
 BARS = {"large": 44, "regular": 40}
-PROBE_BOUND_MS = 300
+PROBE_BOUND_MS = 5000
+# A compositor that is busy at the start of a session answers after this long.
+LATE_S = 1.5
 # xdg_toplevel's requests, by their place in the protocol.
 SET_FULLSCREEN, UNSET_FULLSCREEN = 11, 12
 # The toolbar's controls, which keep their presses.
@@ -466,7 +468,7 @@ def run_titled(work):
 
 class Proxy:
     """A socket in front of the compositor's: with `hold_first`, the first connection is accepted
-    and never answered; every other is forwarded both ways, file descriptors included. Notes when
+    and never answered, and with `late_first` answered that many seconds late; every other is forwarded both ways, file descriptors included. Notes when
     each connection opens and closes, in the client's order (T348).
 
     The order is the list's, not the threads': a connection's close is read by its own thread and
@@ -476,8 +478,8 @@ class Proxy:
     already hung up is noted closed first: the kernel holds that hang-up from the client's close,
     which came before its connect, whichever thread has read it yet. A close is noted once."""
 
-    def __init__(self, path, target, hold_first):
-        self.path, self.target, self.hold_first = path, target, hold_first
+    def __init__(self, path, target, hold_first, late_first=0):
+        self.path, self.target, self.hold_first, self.late_first = path, target, hold_first, late_first
         self.events = []  # (time, n, "open" | "closed"), in the client's order
         self.lock = threading.Lock()
         self.sending = (threading.Lock(), threading.Lock())  # to the clients, to the compositor
@@ -529,6 +531,8 @@ class Proxy:
             if n == 1 and self.hold_first:
                 threading.Thread(target=self.hold, args=(c, n), daemon=True).start()
                 continue
+            if n == 1 and self.late_first:
+                time.sleep(self.late_first)
             up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             up.connect(self.target)
             self.ups[n] = up
@@ -604,13 +608,12 @@ def run_probe(work):
     tag = "shape.probe"
     a = None
     try:
-        for hold in (True, False):
-            mode = "silent" if hold else "answered"
+        for i, (mode, hold, late) in enumerate((("silent", True, 0), ("late", False, LATE_S), ("answered", False, 0))):
             proxy_name = f"{name}-{mode}"
-            proxy = Proxy(os.path.join(rt, proxy_name), os.path.join(rt, name), hold)
+            proxy = Proxy(os.path.join(rt, proxy_name), os.path.join(rt, name), hold, late)
             try:
                 t0 = time.monotonic()
-                a = open_app(20 + hold, rt, proxy_name)
+                a = open_app(20 + i, rt, proxy_name)
                 opened = time.monotonic() - t0
                 a.inspect.idle(3)
                 w = wait_for(lambda: the_window(ctl), 5)
@@ -627,12 +630,12 @@ def run_probe(work):
                         digits = [int(p) for p in lines[0].replace("ms", " ").split() if p.isdigit()]
                         waited = digits[-1] if digits else None
                     check(f"{tag}.silent.opens", w is not None and opened < 20, {"opened_s": round(opened, 2)})
-                    check(f"{tag}.silent.one-line", len(lines) == 1 and waited is not None and PROBE_BOUND_MS <= waited < 1000,
+                    check(f"{tag}.silent.one-line", len(lines) == 1 and waited is not None and PROBE_BOUND_MS <= waited < PROBE_BOUND_MS + 1000,
                           {"lines": lines, "waited_ms": waited})
                     check(f"{tag}.silent.unshaped", w is not None and w.get("decorated") and not ((w.get("shape") or {}).get("radius")),
                           {"decorated": w and w.get("decorated"), "shape": w and w.get("shape")})
                 else:
-                    check(f"{tag}.answered.shaped", w is not None and not w.get("decorated") and ((w.get("shape") or {}).get("radius")) == RADIUS,
+                    check(f"{tag}.{mode}.shaped", w is not None and not lines and not w.get("decorated") and ((w.get("shape") or {}).get("radius")) == RADIUS,
                           {"decorated": w and w.get("decorated"), "shape": w and w.get("shape"), "lines": lines})
                 check(f"{tag}.{mode}.closed-before-window", order, {"events": [(round(t - t0, 3), n, what) for t, n, what in events]})
             finally:
