@@ -646,9 +646,9 @@ const Status: FC<StatusProps> = props => {
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).
         <>
-          {count > 2 ? <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view> : null}
-          {count > 1 ? <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view> : null}
-          {count > 0 ? <view role="image" aria-label={strings.battery}><Icon icon={batteryLevel(82, false)} size={16} /></view> : null}
+          {count > 2 ? <view role="image" aria-label={strings.wifi} testID={`${testID}-wifi`}><Icon icon={wifi} size={16} /></view> : null}
+          {count > 1 ? <view role="image" aria-label={strings.volume} testID={`${testID}-volume`}><Icon icon={volume2} isFilled size={16} /></view> : null}
+          {count > 0 ? <view role="image" aria-label={strings.battery} testID={`${testID}-battery`}><Icon icon={batteryLevel(82, false)} size={16} /></view> : null}
         </>
       ) : (
         <>

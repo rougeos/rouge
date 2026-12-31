@@ -15,6 +15,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry liquidOverlay.tsx --css app.css --out dist/liquidOverlay.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry nowPlaying.tsx --css app.css --out dist/nowPlaying.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry barCenter.tsx --css app.css --out dist/barCenter.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry barRoom.tsx --css app.css --out dist/barRoom.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appGrid.tsx --css app.css --out dist/appGrid.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry launcher.tsx --css app.css --out dist/launcher.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.tsx --css app.css --out dist/notifications.mjs
@@ -34,6 +35,8 @@ failed=0
 timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?))
 # The middle of the black bar as one system (T194).
 timeout 300 python3 apps/prototypes/test/bar_center.py || failed=$((failed + $?))
+# The menu bar's room as its menus change: what plays goes to its place once (T606).
+timeout 600 python3 apps/prototypes/test/bar_room.py || failed=$((failed + $?))
 # No frame between an action and its settled picture (D70).
 timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?))
 exit "$failed"
