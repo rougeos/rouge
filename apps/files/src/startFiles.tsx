@@ -3,6 +3,7 @@ import { Component, type ContextType, type ReactNode } from "react";
 import type { serveFileRequests, serveShowRequests, ShowAnswer, ShownItem, ShowTurn } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
+import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import type { Disks } from "@rouge-kit/system/disks";
 import {
   crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
@@ -34,6 +35,7 @@ export async function startFiles(
   thumbnails?: ReturnType<typeof thumbnailStore>,
   serveDialogs?: typeof serveFileRequests,
   disks?: Disks,
+  keepFolder?: typeof keepInDock,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -292,6 +294,7 @@ export async function startFiles(
     // A verified request holds its listing until this browser subscribes,
     // even when another browser is looking at the same folder.
     const source = (browser: Browser) => ({
+      keepInDock: keepFolder,
       get opening() { return browser.pending?.opening; },
       edits: process.platform === "linux" ? {
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
