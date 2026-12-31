@@ -5,10 +5,11 @@
 #
 #     os/tools/hosted run --x86_64 BRANCH -- 'bash kit/tests/documents/run.sh'
 #
-# It builds the native module in a Fedora 44 container, installs a small app from a repository of its
-# own (the runtime is Flathub's), opens files in it with openFilesWith, and reads what the app could do
-# with each (check.mjs, app.sh). The same app's entry is first without the line, then has it: the check
-# writes that entry itself (session.sh).
+# It builds the native module in a Fedora 44 container, packages a small app with `kit-react package`,
+# installs it from a repository of its own (the runtime is Flathub's), opens files in it with
+# openFilesWith, and reads what the app could do with each (check.mjs, app.sh). The app is first
+# declared as any other, then as only showing files (kit.opensReadOnly). The installed entry is as
+# Flatpak writes it (session.sh).
 set -euo pipefail
 [ -n "${CI:-}" ] || { echo "$0: for a hosted runner, which is thrown away" >&2; exit 2; }
 repo=$(cd "$(dirname "$0")/../../.." && pwd)

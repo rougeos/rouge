@@ -278,8 +278,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         }
     }
     e.is_flatpak = !flatpak.is_empty();
-    // A line that is not text is no reason to miss the word: it only takes a right away.
-    e.read_only_app = (e.is_flatpak && opens_read_only(&String::from_utf8_lossy(bytes))).then(|| flatpak.to_string());
+    e.read_only_app = (e.is_flatpak && holds_to_reading(bytes)).then(|| flatpak.to_string());
     if is_removed {
         return Parsed::Removed;
     }
@@ -292,14 +291,47 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
 
 /// The line of an app that only shows files (D239).
 const READ_ONLY_WORD: &str = "X-Rouge-OpensReadOnly";
+/// The same, among an app's tags (`X-Flatpak-Tags`): Flatpak drops the keys that it does not know from
+/// each entry that it installs, ours among them, and writes the tags that the app's package names.
+const READ_ONLY_TAG: &str = "opens-read-only";
+/// The entry of an app that is read whole. An entry with every language's texts is some 30 KB.
+pub const MAX_WHOLE_BYTES: u64 = 256 * 1024;
 
 /// Whether an entry says that its app only shows files. The one reading of the word, for the opener
-/// and for the file dialogs' backend (desktop/portal, `dialogs/entry.rs`): the line
-/// `X-Rouge-OpensReadOnly=true` in the first `[Desktop Entry]` group, not in an action's, and no other
-/// spelling of its value.
+/// and for the file dialogs' backend (desktop/portal, `dialogs/entry.rs`), in the first
+/// `[Desktop Entry]` group, not in an action's: the line `X-Rouge-OpensReadOnly=true` with no other
+/// spelling of its value, or, in an entry that Flatpak installed (`X-Flatpak`), the tag
+/// `opens-read-only` as one whole item of `X-Flatpak-Tags`.
 pub fn opens_read_only(text: &str) -> bool {
     let own = text.lines().skip_while(|line| line.trim_end() != "[Desktop Entry]").skip(1).take_while(|line| !line.starts_with('['));
-    own.filter_map(|line| line.split_once('=')).any(|(key, value)| key.trim_end() == READ_ONLY_WORD && value.trim() == "true")
+    let (mut is_flatpak, mut is_tagged) = (false, false);
+    for (key, value) in own.filter_map(|line| line.split_once('=')) {
+        match (key.trim_end(), value.trim()) {
+            (READ_ONLY_WORD, "true") => return true,
+            ("X-Flatpak", id) => is_flatpak |= !id.is_empty(),
+            ("X-Flatpak-Tags", tags) => is_tagged |= has_item(tags, READ_ONLY_TAG),
+            _ => {}
+        }
+    }
+    is_flatpak && is_tagged
+}
+
+/// Whether a list of strings (`;` after each, `\;` for one that is part of an item) holds the item. A
+/// word without escapes is what is sought, so an item with one is another.
+fn has_item(list: &str, item: &str) -> bool {
+    let mut is_escaped = false;
+    let ends_an_item = |c: char| {
+        let ends = c == ';' && !is_escaped;
+        is_escaped = c == '\\' && !is_escaped;
+        ends
+    };
+    list.split(ends_an_item).any(|found| found == item)
+}
+
+/// Whether an app of Flatpak's with this entry is given files for reading alone. An entry that the
+/// file dialogs' backend cannot read whole, which then gives reading only, says so too.
+fn holds_to_reading(bytes: &[u8]) -> bool {
+    bytes.len() as u64 > MAX_WHOLE_BYTES || std::str::from_utf8(bytes).map_or(true, opens_read_only)
 }
 
 /// Whether a shell would run argument `at`, the file's name: a shell is named before it, and it is what
@@ -923,6 +955,10 @@ mod tests {
             "# a\n[Desktop Entry]\nName=a\nX-Rouge-OpensReadOnly = true \n[Desktop Action a]",
             "[Desktop Entry]\r\nX-Rouge-OpensReadOnly=true\r\n",
             "[Desktop Entry]\nX-Rouge-OpensReadOnly=false\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only;\n",
+            "[Desktop Entry]\nX-Flatpak-Tags = proprietary;opens-read-only;\nX-Flatpak=org.example.Viewer\n",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=a\\\\;opens-read-only;",
         ] {
             assert!(opens_read_only(yes), "{yes}");
         }
@@ -936,6 +972,15 @@ mod tests {
             "[Desktop Entry]\n#X-Rouge-OpensReadOnly=true",
             "[Desktop Entry]\nName=a\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
             "[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=opens-read-only-not;not-opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=a\\;opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=opens-read-only\\;a;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=a; opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Other-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\n[Desktop Action a]\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak-Tags=opens-read-only;\n[Desktop Action a]\nX-Flatpak=a",
         ] {
             assert!(!opens_read_only(no), "{no}");
         }
@@ -945,9 +990,25 @@ mod tests {
     fn only_a_flatpaks_word_holds_it_to_reading() {
         let held = |lines: &str| entry(&format!("[Desktop Entry]\nType=Application\nName=a\n{lines}\n")).read_only_app;
         assert_eq!(held("X-Flatpak=org.example.Viewer\nX-Rouge-OpensReadOnly=true").as_deref(), Some("org.example.Viewer"));
+        assert_eq!(held("X-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only;").as_deref(), Some("org.example.Viewer"));
         for none in ["X-Flatpak=org.example.Editor", "X-Rouge-OpensReadOnly=true", "X-Flatpak=\nX-Rouge-OpensReadOnly=true", "X-Flatpak=org.example.Viewer\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true"] {
             assert_eq!(held(none), None, "{none}");
         }
+    }
+
+    /// The file dialogs' backend says `Unreadable` of each of these, and gives reading only.
+    #[test]
+    fn a_flatpak_whose_entry_is_not_read_whole_is_held_to_reading() {
+        let held = |more: &[u8]| {
+            let text = [b"[Desktop Entry]\nType=Application\nName=a\nX-Flatpak=org.example.Editor\n".as_slice(), more].concat();
+            match parse_entry("org.example.Editor", Path::new("/a.desktop"), false, &text, &Locale::new("C")) {
+                Parsed::App(e) => e.read_only_app.is_some(),
+                _ => panic!("an app"),
+            }
+        };
+        assert!(!held(b"Comment=a\n"));
+        assert!(held(b"Comment=\xff\n"));
+        assert!(held(&vec![b'\n'; 300_000]));
     }
 
     #[test]

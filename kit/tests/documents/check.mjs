@@ -50,7 +50,10 @@ if (step === "prepare") {
   console.log(`== with the line, ${way}: it reads, and changes nothing`);
   const names = way === "several" ? [`new ${way}.png`, "second.png"] : [`new-${way}.png`, `more-${way}.png`];
   const paths = [...names.map(put), folder(`dir-${way}`)];
-  const said = await open(paths, way === "several" ? 1 : paths.length);
+  // In one start, or a start for each.
+  const said = [];
+  for (const some of way === "several" ? [paths] : paths.map((path) => [path])) said.push(...(await open(some, 1)));
+  said.sort();
   const expected = [...names.map((name) => `${name} read=kept write=no truncate=no replace=no remove=no`), `dir-${way} read=kept write=no make=no remove=no`].sort();
   assert.deepEqual(said, expected);
   paths.slice(0, 2).forEach((path) => is(path, "kept\n"));

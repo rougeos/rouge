@@ -1,5 +1,10 @@
 #!/bin/bash
-# The viewer: what it can do with each thing it is given, a line a thing, in its own data folder.
+# The viewer's program: what it can do with each thing it is given, a line a thing, in its own data
+# folder. It stands where the framework's start does (kit-run, in a stand-in of the framework's
+# extension), so that the package is kit-react's to the byte. Its words: the app's folder, `--files`
+# when something is opened, and what is opened.
+shift
+[ "${1:-}" != --files ] || shift
 report=${XDG_DATA_HOME:?}/report
 for given; do
   path=$given

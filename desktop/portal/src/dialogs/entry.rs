@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use kit_core::entries::opens_read_only;
+use kit_core::entries::{MAX_WHOLE_BYTES, opens_read_only};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::fs::OFlags;
 use rustix::io::Errno;
@@ -15,8 +15,6 @@ use rustix::process::{Pid, PidfdFlags};
 
 /// Flatpak writes it, with the app's id, into each entry that it installs.
 const FLATPAK: &str = "X-Flatpak";
-/// An entry with every language's texts is some 30 KB.
-const MAX: u64 = 256 * 1024;
 /// Flatpak answers with one word or two.
 const MAX_ANSWER: usize = 64;
 
@@ -134,7 +132,7 @@ fn answer(mut question: Command, until: Instant) -> Option<Vec<u8>> {
 }
 
 fn text(path: &Path) -> io::Result<String> {
-    rouge_portal::files::text(path, MAX)
+    rouge_portal::files::text(path, MAX_WHOLE_BYTES)
 }
 
 /// Whether the entry has the key with such a value.
@@ -176,6 +174,7 @@ mod tests {
         put(0, "both", b"[Desktop Entry]\n");
         put(1, "flatpak", b"[Desktop Entry]\nX-Flatpak=flatpak\n");
         put(1, "flatpak-viewer", b"[Desktop Entry]\nX-Flatpak=flatpak-viewer\nX-Rouge-OpensReadOnly=true\n");
+        put(1, "flatpak-tagged", b"[Desktop Entry]\nX-Flatpak=flatpak-tagged\nX-Flatpak-Tags=opens-read-only;\n");
         put(1, "empty", b"[Desktop Entry]\nX-Flatpak=\nX-Flatpak-Tags=proprietary\n");
         put(0, "bytes", b"[Desktop Entry]\n\xff");
         put(0, "huge", &vec![b'\n'; 300_000]);
@@ -187,6 +186,7 @@ mod tests {
             // A program of that name does not know this app, or is not there at all.
             ("flatpak", Entry::Unreadable),
             ("flatpak-viewer", Entry::Shows),
+            ("flatpak-tagged", Entry::Shows),
             ("empty", Entry::Free),
             ("bytes", Entry::Unreadable),
             ("huge", Entry::Unreadable),
