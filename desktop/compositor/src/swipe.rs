@@ -37,10 +37,6 @@ const ACROSS: f64 = 2.0;
 const GIVES: f64 = 0.1;
 const GIVES_HALF: f64 = 0.5;
 
-/// The input library's units a millimeter, for a movement without its acceleration: those of a mouse of
-/// 1000 dots an inch, whatever the touchpad.
-pub const UNITS: f64 = 1000.0 / 25.4;
-
 /// Where a swipe goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Toward {
