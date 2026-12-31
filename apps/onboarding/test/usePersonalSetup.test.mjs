@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { act, createElement } from "react";
 import { startFakeAccounts } from "@rouge-kit/system/testing";
-import { ids, render, send, usePersonalSetup, Window } from "./setupHost.mjs";
+import { current, ids, render, send, usePersonalSetup, Window } from "./setupHost.mjs";
 
 const row = {
   account: "self", revision: 7, name: "test", own: true, signed_in: true, administrator: false,
@@ -19,7 +19,7 @@ async function until(ready, what) {
   }
 }
 
-async function open(t, onCall) {
+async function open(t, { onCall, holdMissing } = {}) {
   const edits = [];
   const fake = await startFakeAccounts(list(row), (call, serve) => {
     edits.push(call.parameters);
@@ -32,12 +32,24 @@ async function open(t, onCall) {
     draw: areChoicesSaved => render(createElement(Read, { areChoicesSaved })),
     press: early => send({ t: "press", id: ids.get("finish"), early }),
     replace: async own => {
-      await fake.setList(own && list(own));
-      await fake.accounts.read();
+      await act(async () => fake.setList(own && list(own)));
+      if (own) {
+        await until(() => page.own?.id === own.account && page.own.revision === own.revision,
+          `rendered ${own.account} at revision ${own.revision}`);
+      }
     },
   };
+  if (holdMissing) {
+    // Delay only the watch notification. A press still reads the real, now missing file.
+    const source = fake.accounts.list;
+    page.accounts = { ...fake.accounts, list: {
+      ...source,
+      observe: (value, absent, unknown) => source.observe(value, absent, () => { page.reportMissing = unknown; }),
+    } };
+  }
   function Read({ areChoicesSaved }) {
     page.view = usePersonalSetup(page.accounts, fake.service, areChoicesSaved);
+    page.own = current(page.accounts.list).value?.own;
     return createElement(Window, { title: "Test", onClose() {} },
       createElement("view", { testID: "finish", onPress: page.view.finish }));
   }
@@ -55,7 +67,7 @@ async function open(t, onCall) {
 }
 
 test("only a fresh press after saving finishes setup, even if the reply is lost", async t => {
-  const page = await open(t, (_, serve) => void serve({ isLost: true }));
+  const page = await open(t, { onCall: (_, serve) => void serve({ isLost: true }) });
   assert.equal(page.view.finish, undefined);
   await act(async () => page.draw(true));
   await act(async () => { page.press("focus"); page.press("repeat"); });
@@ -69,32 +81,38 @@ test("only a fresh press after saving finishes setup, even if the reply is lost"
 });
 
 test("a missing account reading cannot end setup or authorize a write", async t => {
-  const page = await open(t);
+  const page = await open(t, { holdMissing: true });
   await act(async () => page.draw(true));
-  await act(async () => { await page.replace(undefined); page.press(); });
-  assert.equal(page.view.isDue, undefined);
+  await page.replace(undefined);
+  assert.equal(page.view.isDue, true);
+  await act(async () => page.press());
+  await until(() => !page.view.isFinishing && page.view.failure === "unknown", "missing file at preflight");
+  assert.deepEqual(page.edits, []);
+  await until(() => page.reportMissing, "missing account notification");
+  await act(async () => page.reportMissing());
+  await until(() => page.view.isDue === undefined, "missing account on screen");
   assert.equal(page.view.finish, undefined);
   for (const next of [{ account: "other", revision: 8 }, { revision: 7 }, { signed_in: false, revision: 9 }]) {
-    await act(async () => page.replace({ ...row, personal_setup: undefined, ...next }));
+    await page.replace({ ...row, personal_setup: undefined, ...next });
     assert.equal(page.view.isDue, undefined);
     assert.equal(page.view.finish, undefined);
   }
-  await act(async () => page.replace({ ...row, revision: 8 }));
+  await page.replace({ ...row, revision: 8 });
   await until(() => page.view.isDue === true, "setup still due at revision 8");
   assert.deepEqual(page.edits, []);
-  await act(async () => page.replace({ ...row, revision: 9, personal_setup: undefined }));
+  await page.replace({ ...row, revision: 9, personal_setup: undefined });
   await until(() => page.view.isDue === false, "setup finished at revision 9");
   assert.deepEqual(page.edits, []);
 });
 
 test("a refused change leaves setup open until another deliberate press", async t => {
-  const page = await open(t, call => call.fail("Refused", { reason: "not_allowed" }));
+  const page = await open(t, { onCall: call => call.fail("Refused", { reason: "not_allowed" }) });
   await act(async () => page.draw(true));
   await act(async () => page.press());
   await until(() => !page.view.isFinishing, "refusal");
   assert.equal(page.view.isDue, true);
   assert.equal(page.view.failure, "refused");
-  await act(async () => page.replace({ ...row, revision: 8 }));
+  await page.replace({ ...row, revision: 8 });
   assert.equal(page.edits.length, 1);
   await act(async () => page.press());
   await until(() => !page.view.isFinishing, "second refusal");
