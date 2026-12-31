@@ -607,6 +607,44 @@ fn stop_after_one(bin: &Bin, what: &Confirmed) -> Removal {
     })
 }
 
+/// The system moves a Trash that is in use to a new place: names, content, dates and permissions
+/// stay, and every number is new. A removal that was cut off before, asked again with what was
+/// confirmed then, ends there: nothing is removed, and nothing is said to be gone already.
+#[test]
+fn after_the_trash_was_copied_to_new_numbers_the_old_confirmation_ends_as_changed() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "copied");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        // One with no record: only the item's own identity speaks for it.
+        fs::write(bin.at("bare"), "bare").unwrap();
+        settle();
+        let bare = bin.confirm(b"bare");
+        assert!(matches!(stop_after_one(&bin, &f), Removal::Stopped { removed: 1, is_marked: true, .. }));
+        let before = (tree(&bin.files()), bin.record("f"));
+        for (part, folder) in [("files", bin.files()), ("info", bin.info())] {
+            // The old one is kept, so that none of its numbers can be given again.
+            let old = bin.outside.path(part.as_bytes());
+            fs::rename(&folder, &old).unwrap();
+            assert!(Command::new("cp").arg("-a").arg(&old).arg(&folder).status().unwrap().success());
+        }
+        assert_ne!(identity(&bin.files(), &bare.name), Some(bare.item.clone()));
+        for what in [&f, &bare] {
+            let removal = bin.remove(what);
+            assert!(matches!(removal, Removal::Changed), "{removal:?}");
+        }
+        assert_eq!((tree(&bin.files()), bin.record("f")), before);
+        assert!(bin.is_partial("f"));
+        // Asked about anew, both go.
+        settle();
+        for name in [b"f".as_slice(), b"bare"] {
+            let removal = bin.remove(&bin.confirm(name));
+            assert!(matches!(removal, Removal::Removed { .. }), "{removal:?}");
+        }
+        assert!(bin.is_empty());
+    }
+}
+
 #[test]
 fn a_mark_that_cannot_be_written_stops_nothing() {
     for volume in volumes() {
