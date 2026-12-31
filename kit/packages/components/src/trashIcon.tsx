@@ -63,7 +63,7 @@ export const TrashIcon: FC<TrashIconProps> = props => {
   return (
     <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} testID={testID}>
       {isStill ? drawn : (
-        <CrossFade contentKey={`${idea}-${state}`} duration={200} blurFade="none" resize="instant">
+        <CrossFade contentKey={`${idea}-${state}`} duration={200} blurFade="none" resize="instant" testID={testID && `${testID}-fade`}>
           <Box role="none" style={{ w: size, h: size }}>{drawn}</Box>
         </CrossFade>
       )}

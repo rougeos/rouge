@@ -73,7 +73,7 @@ export const DockTrashItem: FC<DockTrashItemProps> = props => {
       }}
     >
       {isTarget ? <Plate role="none" style={{ abs: [-PLATE, -PLATE], w: tile + 2 * PLATE, h: tile + 2 * PLATE, radius: radius - inset + PLATE }} /> : undefined}
-      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon idea={idea} size={drawn} isFull={isFull} isOpen={isTarget} /></Picture>
+      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon idea={idea} size={drawn} isFull={isFull} isOpen={isTarget} testID={`${testID}-icon`} /></Picture>
     </DockItem>
   );
 };

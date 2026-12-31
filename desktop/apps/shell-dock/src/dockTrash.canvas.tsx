@@ -15,6 +15,7 @@ import type { DockApp, DockWindow } from "./dockRow.ts";
 import { folderPlace } from "./openFolderItem.ts";
 import { useDockApps } from "./useDockApps.ts";
 import { useDockFolders, type DockFolder } from "./useDockFolders.ts";
+import { useDockKeys } from "./useDockKeys.ts";
 import { useDockTrash } from "./useDockTrash.ts";
 
 //
@@ -129,10 +130,15 @@ const Sheaf = tiwi(Column)`
   gap-1
 `;
 
+// Not drawn while the file is dragged: it would lie across the lid that lifts.
 const Name = tiwi.text`
   text-xs
   text-primary
   truncate
+
+  ${{
+    held: "opacity-0",
+  }}
 `;
 
 const Note = tiwi(Column)`
@@ -195,6 +201,8 @@ const TryIt: FC<TryItProps> = props => {
   const [held, setHeld] = useState<{ readonly name: string; readonly place: readonly [number, number] }>();
   const [isAsking, setIsAsking] = useState(false);
   const [note, setNote] = useState<string>();
+  // The compositor brings the keyboard to the dock with Control-F3; here a button stands for that key.
+  const [times, setTimes] = useState<number>();
 
   const apps = amount === "few" ? FEW : MANY;
   const minimized = amount === "few" ? [] : MINIMIZED;
@@ -234,6 +242,7 @@ const TryIt: FC<TryItProps> = props => {
     setHeld(undefined);
     setNote(undefined);
     setIsAsking(false);
+    setTimes(undefined);
   };
 
   return (
@@ -241,6 +250,7 @@ const TryIt: FC<TryItProps> = props => {
       fakes={[
         fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
         fake(useDockFolders, () => ({ folders: [downloads], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+        fake(useDockKeys, () => ({ times })),
         fake(useDockTrash, () => ({
           trash: { idea, isFull: count > 0, count, isTarget },
           onOpenTrash: () => setNote("Files would open here, showing what is in the Trash."),
@@ -254,7 +264,10 @@ const TryIt: FC<TryItProps> = props => {
         <Heading role="heading" style={{ abs: [WINDOW[0] + 16, WINDOW[1] + 14] }}>Documents (made up)</Heading>
         <Note role="none" style={{ abs: [500, 40], w: 300 }}>
           <Words role="status">{note ?? "Drag a file onto the Trash. Press the Trash to open it. Right-click it to empty it."}</Words>
-          <Button size="small" testID="start-over" onPress={startOver}>Start Over</Button>
+          <Row role="none" className="gap-controls">
+            <Button size="small" testID="keyboard" onPress={() => setTimes((times ?? 0) + 1)}>Use the Keyboard (Control-F3)</Button>
+            <Button size="small" testID="start-over" onPress={startOver}>Start Over</Button>
+          </Row>
         </Note>
         <Bottom role="none" style={{ abs: [0, HEIGHT - height], w: WIDTH, h: height }}>
           <DockBar size={size} isHiding={false} testID="dock" onHide={nothing} />
@@ -263,7 +276,7 @@ const TryIt: FC<TryItProps> = props => {
           <Held key={file.name} label={file.name} place={held?.name === file.name ? held.place : PLACES[FILES.indexOf(file)]!} constraints={[within("parent")]} testID={`file-${file.kind}`} style={{ w: FILE[0], h: FILE[1] }} onDrag={drag(file.name)}>
             <Sheaf role="none">
               <FileIcon kind={file.kind} size={64} />
-              <Name role="none">{file.name}</Name>
+              <Name role="none" $held={held?.name === file.name}>{file.name}</Name>
             </Sheaf>
           </Held>
         ))}
