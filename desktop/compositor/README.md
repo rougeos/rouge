@@ -37,6 +37,12 @@ shares no build with the renderer.
     letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
     Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
     told change. See `kit/docs/proposals/command-key.md`.
+  - **The menu bar over an app in full screen** (T1639, D488; `src/full_screen_bar.rs`; `full_screen_bar`,
+    `game_mode`). It comes 0.15 s after the pointer is at the screen's top, or at the menu's key, as far as
+    it is down crops the app, and goes 0.3 s after the pointer has left it, at a press in the app, or, after
+    the key, as its menu closes. The corners are over a full screen window too, but not while a game has game
+    mode. The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
+    [menu-bar-over-full-screen](../../kit/docs/proposals/menu-bar-over-full-screen.md).
   - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
     its red button does; with Command chosen the key is the app's. An account with no
     `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
