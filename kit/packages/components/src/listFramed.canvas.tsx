@@ -1,6 +1,6 @@
 // The framed list (list.tsx, `variant="framed"`; T2834): a box to choose one from, over made-up
-// apps, printers and accounts, in light and dark. Right to left: the entry has Hebrew words; the sides are
-// checked in the running app (test/framed_list.py).
+// apps, printers and accounts, in light and dark. The last entry has Hebrew words; no app mirrors its
+// layout by its language yet.
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { printer } from "@rouge-kit/icons";
@@ -151,7 +151,7 @@ export const FramedListHardCases = entry("List, framed: long names, one that can
   </Fakes>
 ), SETTINGS);
 
-export const FramedListRightToLeft = entry("List, framed: right to left", () => (
+export const FramedListRightToLeft = entry("List, framed: words read from the right", () => (
   <Fakes fakes={approvedIconFakes()}>
     <Both><HebrewSheet appearance="light" /><HebrewSheet appearance="dark" /></Both>
   </Fakes>

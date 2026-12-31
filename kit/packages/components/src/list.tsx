@@ -312,7 +312,9 @@ export type ListProps = PlainListProps | FramedListProps;
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
 //
-// A framed list's is a box as high as its rows (list-framed.ts), and its ring goes around it.
+// A framed list's is a box as high as its rows (list-framed.ts). Its ring classes are the Open With
+// dialog's, and no ring shows: the renderer clips an element's own ring by its `overflow-hidden`
+// (seen in a snapshot, T2834). The look is the dialog's until that is decided.
 const Rows = tiwi.view`
   flex
   flex-col
