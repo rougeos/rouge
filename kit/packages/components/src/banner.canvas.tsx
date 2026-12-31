@@ -16,6 +16,7 @@ import { List } from "./list.tsx";
 import { Row } from "./row.tsx";
 import { SegmentedControl, type SegmentOption } from "./segmentedControl.tsx";
 import { Switch } from "./switch.tsx";
+import { Table, type TableColumn } from "./table.tsx";
 import { Text } from "./text.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { WindowContent } from "./windowContent.tsx";
@@ -98,9 +99,35 @@ const COLOURS: SegmentOption<Colour>[] = [
   { value: "Icon and ground", label: "B: warm ground too" },
 ];
 
+interface Running {
+  readonly id: string;
+  readonly name: string;
+  readonly cpu: string;
+  readonly memory: string;
+}
+
+const NAMES = ["Files", "Notes", "Settings", "Preview", "App Store", "Terminal"];
+
+const RUNNING: readonly Running[] = Array.from({ length: 30 }, (_, i) => ({
+  id: `app-${i}`,
+  name: i === 29 ? "The last app of the table" : `${NAMES[i % NAMES.length]} ${i + 1}`,
+  cpu: `${((i * 7) % 30) / 10} %`,
+  memory: `${40 + ((i * 37) % 400)} MB`,
+}));
+
+const RUNNING_COLUMNS: readonly TableColumn<Running>[] = [
+  { id: "name", title: "App", value: app => app.name, flex: 1 },
+  { id: "cpu", title: "CPU", value: app => app.cpu, width: 80, isNumeric: true },
+  { id: "memory", title: "Memory", value: app => app.memory, width: 90, isNumeric: true },
+];
+
 //
 // Props.
 //
+
+interface MonitorProps {
+  readonly appearance: "light" | "dark";
+}
 
 interface SampleWindowProps {
   readonly content: Content;
@@ -211,6 +238,11 @@ const Pane = tiwi(Column)`
   corner-continuous
 `;
 
+const Shade = tiwi(Column)`
+  p-3
+  bg-window
+`;
+
 const Lines = tiwi(Column)`
   gap-1
   px-5
@@ -299,6 +331,24 @@ const Still: FC<StillProps> = props => {
   );
 };
 
+// A table as Task Manager's, at its end: the last row stands above the banner, the header stays.
+const Monitor: FC<MonitorProps> = props => {
+  const { appearance } = props;
+  const [isShown, setShown] = useState(true);
+
+  return (
+    <Shade role="none" appearance={appearance}>
+      <WindowFrame title="Task Manager" layout="unified" width={460} height={320} toolbar={<Toolbar label="Task Manager"><ToolbarTitle title="Task Manager" /></Toolbar>}>
+        <WindowContent isAlone testID={`monitor-${appearance}`}>
+          <Banner message={isShown ? "Photos could not be quit. It is still running." : undefined} actionLabel="Dismiss" testID={`monitor-${appearance}-banner`} onAction={() => setShown(false)}>
+            <Table label="Running apps" rows={RUNNING} rowKey={app => app.id} columns={RUNNING_COLUMNS} selected={["app-29"]} reveal="app-29" testID={`monitor-${appearance}-table`} />
+          </Banner>
+        </WindowContent>
+      </WindowFrame>
+    </Shade>
+  );
+};
+
 const Floating: FC = () => {
   const [content, setContent] = useState<Content>("Page");
   const [change, setChange] = useState<Change>("Not saved");
@@ -344,3 +394,10 @@ const Floating: FC = () => {
 };
 
 export const BannerFloating = entry("Banner: floating", () => <Floating />, { group: "Components/Banner", size: [880, 1080], center: true });
+
+export const BannerOverATable = entry("Banner: over a table", () => (
+  <Pair role="none">
+    <Monitor appearance="light" />
+    <Monitor appearance="dark" />
+  </Pair>
+), { group: "Components/Banner", size: [1000, 380], center: true });
