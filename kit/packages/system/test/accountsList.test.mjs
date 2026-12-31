@@ -87,7 +87,10 @@ function holdOpen(t, file) {
 const at = (revision) => listOfRows({ ...ANN, revision });
 
 test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () => {
-  assert.equal(readFileSync(COPY, "utf8"), readFileSync(OWN, "utf8"));
+  // Those of the privacy answers and the personal setup are not in the copy yet: ours are among those
+  // of what is ahead, and accountsPrivacy.test.mjs reads the base's.
+  const without = (url) => readFileSync(url, "utf8").split("\n").filter((line) => !/"privacy|personal_setup|privacy_changed/.test(line)).join("\n");
+  assert.equal(without(COPY), without(OWN));
 });
 
 test("the copy of the examples of what is ahead is the base's", { skip: !existsSync(OWN) }, (t) => {
@@ -114,7 +117,9 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   }
   // Ahead by itself: the switch of dev mode.
   if (types.Account.fields.dev_mode) assert.deepEqual(types.Account.fields.dev_mode.optional, { name: "bool" });
-  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name) && name !== "dev_mode"), [
+  // Those of privacy and the personal setup are held to the base in accountsPrivacy.test.mjs.
+  const apart = [...ahead, "dev_mode", "privacy", "personal_setup"];
+  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !apart.includes(name)), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
     "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
@@ -126,7 +131,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 11);
+  assert.equal(Object.keys(NEXT_LISTS).length, 12);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
@@ -158,6 +163,7 @@ test("a list as an app gets it", () => {
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
+    privacy: { isLocationOn: undefined, isUsageDataOn: undefined, areErrorReportsOn: undefined, place: undefined }, isPersonalSetupDue: false,
     isPasswordKnownToAdministrator: false, isRecoveryKeyKnownToAdministrator: false,
     needsSignIn: false, hasAdvancedProtection: undefined, hasDevMode: undefined, events: [], eventCounts: [], resetWaitsFor: undefined,
   });
