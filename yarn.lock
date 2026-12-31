@@ -875,6 +875,20 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@rouge-apps/onboarding@workspace:apps/onboarding":
+  version: 0.0.0-use.local
+  resolution: "@rouge-apps/onboarding@workspace:apps/onboarding"
+  dependencies:
+    "@rouge-kit/canvas": "workspace:*"
+    "@rouge-kit/components": "workspace:*"
+    "@rouge-kit/icons": "workspace:*"
+    "@rouge-kit/intl": "workspace:*"
+    "@rouge-kit/lock-look": "workspace:*"
+    "@rouge-kit/react": "workspace:*"
+    "@rouge-kit/style": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
 "@rouge-apps/preview@workspace:apps/preview":
   version: 0.0.0-use.local
   resolution: "@rouge-apps/preview@workspace:apps/preview"

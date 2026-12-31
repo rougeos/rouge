@@ -10,16 +10,20 @@ import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
+import { AccountPage } from "./accountPage.tsx";
 import { AreaTile } from "./areaTile.tsx";
 import { BluetoothPage } from "./bluetoothPage.tsx";
+import { DeveloperMode } from "./developerMode.tsx";
 import { GeneralPage } from "./generalPage.tsx";
 import { KeyboardPage } from "./keyboardPage.tsx";
 import { PasswordPage } from "./passwordPage.tsx";
 import { PermissionsPage } from "./permissionsPage.tsx";
 import { PowerPage } from "./powerPage.tsx";
 import { SoundPage } from "./soundPage.tsx";
+import { useAccount } from "./useAccount.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useChangePassword } from "./useChangePassword.ts";
+import { useDeveloperMode } from "./useDeveloperMode.ts";
 import { AREAS, useSettingsWindow, type WindowState } from "./useSettingsWindow.ts";
 import { useSleepTimes } from "./useSleepTimes.ts";
 import type { Output } from "./useSoundOutput.ts";
@@ -50,12 +54,13 @@ export interface SettingsProps {
   readonly output: Output;
   readonly sleep: ServiceAddress;
   readonly accounts: Accounts;
-  readonly accountsService: Pick<AccountsService, "setPassword">;
+  readonly accountsService: Pick<AccountsService, "setPassword" | "turnOnDevMode" | "turnOffDevMode">;
   readonly answersService: Pick<AnswersService, "save">;
   readonly network: Network;
   readonly bluetooth: Bluetooth;
   readonly keyboardSettings: typeof keyboard.settings;
   readonly reopeningSettings: typeof appReopening.settings;
+  readonly releaseStartupWatch?: () => void;
 }
 
 //
@@ -161,7 +166,8 @@ const Page = tiwi(Column)`
 //
 
 export const Settings: FC<SettingsProps> = props => {
-  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth, keyboardSettings, reopeningSettings } = props;
+  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth,
+    keyboardSettings, reopeningSettings, releaseStartupWatch } = props;
   const [query, setQuery] = useState("");
   const clearSearch = useCallback(() => setQuery(""), []);
   const { size, area, open, keep } = useSettingsWindow(saved, clearSearch);
@@ -169,6 +175,8 @@ export const Settings: FC<SettingsProps> = props => {
   const bar = barMetrics(useMetrics("large").height);
   const battery = useBatteryStatus();
   const times = useSleepTimes(sleep);
+  const account = useAccount(accounts, releaseStartupWatch);
+  const mode = useDeveloperMode(accounts, accountsService, area === "account");
   const change = useChangePassword(accounts, accountsService, area === "password");
   const hasNoBattery = battery.status === "noBattery";
   const areas = {
@@ -178,12 +186,16 @@ export const Settings: FC<SettingsProps> = props => {
     wifi: { name: t`Wi-Fi`, terms: [t`WiFi`, t`Wireless`, t`Network`, t`Internet`] },
     bluetooth: { name: t`Bluetooth`, terms: [t`Devices`, t`Paired Devices`] },
     keyboard: { name: t`Keyboard`, terms: [t`Layout`, t`Typing`, t`Input Methods`, t`Language`] },
+    account: { name: t`Account`, terms: [t`Account Type`, t`Developer Mode`] },
     password: { name: t`Password`, terms: [t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
     permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Microphone`, t`Confirm Identity`, t`Ask you to confirm it’s you`] },
   };
   const title = areas[area].name;
   const term = query.trim().toLocaleLowerCase();
   const results = AREAS.filter(id => {
+    if (id === "account" && account.isAdministrator === undefined && area !== "account") {
+      return false;
+    }
     const { name, terms } = areas[id];
     return [name, ...terms].some(label => String(label).toLocaleLowerCase().includes(term));
   });
@@ -225,6 +237,13 @@ export const Settings: FC<SettingsProps> = props => {
                     {area === "bluetooth" && <BluetoothPage bluetooth={bluetooth} />}
                     {area === "keyboard" && <KeyboardPage accounts={accounts} keyboardSettings={keyboardSettings} />}
                     {area === "permissions" && <PermissionsPage answersService={answersService} />}
+                    {area === "account" && (
+                      <AccountPage isAdministrator={account.isAdministrator} isChecking={account.isChecking} onRetry={account.onRetry}>
+                        <DeveloperMode isOn={mode.isOn} isConfirming={mode.isConfirming} isPending={mode.isPending}
+                          canChange={mode.canChange} password={mode.password} seconds={mode.seconds} result={mode.result}
+                          onChange={mode.onChange} onCancel={mode.onCancel} onSubmit={mode.onSubmit} onRefresh={mode.onRefresh} />
+                      </AccountPage>
+                    )}
                     {area === "password" && (
                       <PasswordPage status={change.status} isKnownToAdministrator={change.isKnownToAdministrator}
                         password={change.password} newPassword={change.newPassword} repeat={change.repeat}
