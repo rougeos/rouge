@@ -624,7 +624,8 @@ mod pictures {
     #[test]
     fn the_letters_beside_a_line_are_as_they_were() {
         for scale in SCALES {
-            let (with, without) = (paint(&["│Wg│", "╳Wg▒"], 13.0, scale, 1.0), paint(&[" Wg ", " Wg "], 13.0, scale, 1.0));
+            // Not a slant: it goes a little past its corners, to meet the next.
+            let (with, without) = (paint(&["│Wg│", "▌Wg▒"], 13.0, scale, 1.0), paint(&[" Wg ", " Wg "], 13.0, scale, 1.0));
             let (w, h) = with.cell;
             for y in 0..h {
                 for x in w..3 * w {
@@ -691,6 +692,8 @@ mod pictures {
             "shades" => "░▒▓",
             "braille" => "⣿⡷⢾⣇⣸⠿",
             "slants" => "╱╲╳╭╮╯╰",
+            // Rules, as a program's frames and tables have them: mostly flat lines, some upright.
+            "tables" => "───────┬───────│abcdefgh│",
             _ => "abcdefghijklmnopqrstuvwxyzABCDEFGH0123456789",
         };
         let letters: Vec<char> = cycle.chars().collect();
