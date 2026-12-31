@@ -371,6 +371,54 @@ def step(hc, renderer, target, work):
             d.click(400, 300)
             again = game.wait("confined", mark)
             say(again and d.down(0), f"back in the window and pressed there, it is confined again: {again}, {d.told()}")
+
+            # A visit to the menu by its key, from a locked pointer: the bar and the menu, and back (T1672).
+            game("free")
+            mark = game.mark()
+            game("lock keep")
+            d.click(400, 300)
+            assert game.wait("locked", mark), game.events[mark:]
+            had = d.focused()
+
+            def cursor():
+                return d.ask("test_motion", dx=0, dy=0)["cursor"]
+
+            def visit():
+                game("nocursor")
+                hidden = cursor() is None
+                mark = game.mark()
+                d.chord()
+                opened = d.bar(f"popup-of {BAR} 40 100 100 2222cc grab last")
+                down = d.down(HIGH)
+                gone = game.wait("unlocked", mark)
+                seen = cursor()
+                menu = d.looks(((60, HIGH + 20),), ((0x22, 0x22, 0xcc),))[0]
+                say(hidden and opened == "ok done 0" and down and d.told()["by_key"] and menu and gone and seen == "default",
+                    f"the menu's key over a locked pointer brings the bar with the menu, the lock goes and the arrow is seen: hidden before {hidden}, {opened}, {d.told()}, menu {menu}, {gone}, {seen}")
+
+            visit()
+            mark = game.mark()
+            d.key(ESC)
+            d.bar("popup-destroy")
+            away = d.down(0)
+            locked = game.wait("locked", mark)
+            say(away and d.focused() == had and locked,
+                f"Escape: the menu and the bar go, the keyboard is the window's, and it is locked again with no press: {away}, {d.focused()} {had}, {locked}")
+
+            d.click(400, 300)
+            assert game.is_held(), game.events[-4:]
+            visit()
+            mark = game.mark()
+            d.click(60, HIGH + 20)
+            d.bar("popup-destroy")
+            d.move(400, 300)
+            away = d.down(0)
+            time.sleep(0.3)
+            free = not game.since(mark, "locked")
+            d.click(400, 300)
+            after = game.wait("locked", mark)
+            say(away and d.focused() == had and free and after,
+                f"a press on the menu's row: not locked till a press in the window: {away}, free {free}, then {after}")
         finally:
             game.close()
 
