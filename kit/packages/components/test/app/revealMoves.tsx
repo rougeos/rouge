@@ -111,6 +111,7 @@ const App: FC = () => {
     if (node) rows.current.set(n, node); else rows.current.delete(n);
   };
 
+  // Each mount has testIDs of its own: a scroll area's place is kept by its key, which the testID is.
   return (
     <Layout>
       <Buttons>
@@ -130,21 +131,21 @@ const App: FC = () => {
         }} />
       </Buttons>
       {kind === "area" ? (
-        <Area key={mount} testID="area">
-          {items.map((item, n) => <Line key={item.id} testID={`area-r${n}`} ref={(node: HostNode | null) => set(n, node)} />)}
+        <Area key={mount} testID={`area${mount}`}>
+          {items.map((item, n) => <Line key={item.id} testID={`area${mount}-r${n}`} ref={(node: HostNode | null) => set(n, node)} />)}
         </Area>
       ) : null}
       {kind === "strip" ? (
-        <Strip key={mount} testID="strip" horizontal>
-          {items.map((item, n) => <Cell key={item.id} testID={`strip-r${n}`} ref={(node: HostNode | null) => set(n, node)} />)}
+        <Strip key={mount} testID={`strip${mount}`} horizontal>
+          {items.map((item, n) => <Cell key={item.id} testID={`strip${mount}-r${n}`} ref={(node: HostNode | null) => set(n, node)} />)}
         </Strip>
       ) : null}
-      {kind === "list" ? <Pane key={mount}><List label="Invoices" items={items} reveal={reveal} testID="list" /></Pane> : null}
-      {kind === "table" ? <Pane key={mount}><Table label="Invoices" rows={items} rowKey={row => row.id} columns={COLUMNS} reveal={reveal} testID="table" /></Pane> : null}
-      {kind === "grid" ? <Pane key={mount}><IconGrid label="Invoices" items={items} itemKey={item => item.id} title={item => item.title} icon={() => fileText} reveal={reveal} testID="grid" /></Pane> : null}
+      {kind === "list" ? <Pane key={mount}><List label="Invoices" items={items} reveal={reveal} testID={`list${mount}`} /></Pane> : null}
+      {kind === "table" ? <Pane key={mount}><Table label="Invoices" rows={items} rowKey={row => row.id} columns={COLUMNS} reveal={reveal} testID={`table${mount}`} /></Pane> : null}
+      {kind === "grid" ? <Pane key={mount}><IconGrid label="Invoices" items={items} itemKey={item => item.id} title={item => item.title} icon={() => fileText} reveal={reveal} testID={`grid${mount}`} /></Pane> : null}
       {kind === "thumbs" ? (
         <Pane key={mount}>
-          <PageThumbnails label="Pages" count={items.length} shapes={SHAPES} thumbnails={PICTURES} page={(target ?? 0) + 1} height={240} testID="thumbs" onChoose={page => setTarget(page - 1)} />
+          <PageThumbnails label="Pages" count={items.length} shapes={SHAPES} thumbnails={PICTURES} page={(target ?? 0) + 1} height={240} testID={`thumbs${mount}`} onChoose={page => setTarget(page - 1)} />
         </Pane>
       ) : null}
     </Layout>

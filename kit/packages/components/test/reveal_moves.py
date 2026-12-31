@@ -20,7 +20,7 @@ wheel, and a press, taking over while it moves). Those need the session's input:
 is KNOWN until the renderer has our patch (patches/rune/proposed/sideways-reveal-glides.patch).
 
 Exit status: the number of failures."""
-import os, sys, time
+import os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -34,14 +34,15 @@ from kitapp import App, centre, pointer  # noqa: E402
 NEAR = 0.6
 # The view's height (width, for the strip).
 VIEW = 240
-# Each part: the prefix of its rows' testIDs, the element that stands still around them, the axis.
+# Each part: its rows' testIDs, the element that stands still around them, the axis. The digits
+# after the part's name count the mounts.
 PARTS = {
-    "area": ("area-r", "area", 1),
-    "list": ("list-r", "list", 1),
-    "table": ("table-r", "table", 1),
-    "grid": ("grid-r", "grid", 1),
-    "thumbs": ("thumbs-thumbnail-", "thumbs-thumbnails", 1),
-    "strip": ("strip-r", "strip", 0),
+    "area": (r"area\d+-r(\d+)", r"area\d+", 1),
+    "list": (r"list\d+-r(\d+)", r"list\d+", 1),
+    "table": (r"table\d+-r(\d+)", r"table\d+", 1),
+    "grid": (r"grid\d+-r(\d+)", r"grid\d+", 1),
+    "thumbs": (r"thumbs\d+-thumbnail-(\d+)", r"thumbs\d+-thumbnails", 1),
+    "strip": (r"strip\d+-r(\d+)", r"strip\d+", 0),
 }
 # Long enough for a move asked for 1.2 s after its press to have ended.
 WAIT = 2.4
@@ -50,7 +51,7 @@ WAIT = 2.4
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "revealMoves.mjs"), size="640x420",
             painter="shipped" if sys.platform == "darwin" else "cpu",
-            env={"KIT_WATCH_DRAWN": "area,area-r*,list,list-r*,table,table-r*,grid,grid-r*,thumbs-thumbnails,thumbs-thumbnail-*,strip,strip-r*"})
+            env={"KIT_WATCH_DRAWN": "area*,list*,table*,grid*,thumbs*,strip*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -66,12 +67,15 @@ class Part:
     """One part, shown anew and at rest: how far a frame has it scrolled, from any row it drew."""
 
     def __init__(self, a, name):
-        self.name, (self.prefix, self.area, self.axis) = name, PARTS[name]
+        rows_id, area_id, self.axis = PARTS[name]
+        self.name, self.rows_id, self.area_id = name, re.compile(rows_id), re.compile(area_id)
         a.action(f"show-{name}")
         time.sleep(0.6)
         a.inspect.idle(5)
         # At the start: the first row, and how far the next line of rows is from it.
         rows, area = self.read(a)
+        if not rows or area is None:
+            raise RuntimeError(f"{name}: no rows: {sorted(ids(a.tree()))[:80]}")
         starts = sorted({rows[n] for n in rows})
         self.first = min(rows)
         self.across = sum(1 for n in rows if abs(rows[n] - starts[0]) < NEAR)
@@ -79,33 +83,45 @@ class Part:
         self.lead = rows[self.first] - area - (self.first // self.across) * self.pitch
 
     def number(self, id):
-        rest = id[len(self.prefix):] if id.startswith(self.prefix) else ""
-        if not rest.isdigit():
-            return None
-        return int(rest) - (1 if self.name == "thumbs" else 0)
+        found = self.rows_id.fullmatch(id)
+        return int(found[1]) - (1 if self.name == "thumbs" else 0) if found else None
 
     def read(self, a):
         """The rows in the tree now, number to place, and the area's place."""
-        rows, area, stack = {}, None, [a.tree()]
-        while stack:
-            n = stack.pop()
-            for c in n if isinstance(n, list) else [n]:
-                id, b = c.get("id") or "", c.get("bounds")
-                if b and id == self.area:
-                    area = b[self.axis]
-                if b and self.number(id) is not None:
-                    rows[self.number(id)] = b[self.axis]
-                stack.append(c.get("children") or [])
+        rows, area = {}, None
+        for n in nodes(a.tree()):
+            id, b = n.get("id") or "", n.get("bounds")
+            if b and self.area_id.fullmatch(id):
+                area = b[self.axis]
+            if b and self.number(id) is not None:
+                rows[self.number(id)] = b[self.axis]
         return rows, area
 
     def offset(self, frame):
         """How far a drawn frame has it scrolled; None for a frame with no row of it."""
-        area = frame.get(self.area)
+        area = next((v for id, v in frame.items() if self.area_id.fullmatch(id)), None)
         rows = sorted((self.number(id), v["rect"][self.axis]) for id, v in frame.items() if self.number(id) is not None)
         if not area or not rows:
             return None
         number, place = rows[len(rows) // 2]
         return round(self.lead + (number // self.across) * self.pitch - (place - area["rect"][self.axis]), 1)
+
+    def element(self, a):
+        """The testID of the element that stands still, as mounted now."""
+        return next(n["id"] for n in nodes(a.tree()) if self.area_id.fullmatch(n.get("id") or ""))
+
+
+def nodes(tree):
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        for c in n if isinstance(n, list) else [n]:
+            yield c
+            stack.append(c.get("children") or [])
+
+
+def ids(tree):
+    return [n["id"] for n in nodes(tree) if n.get("id")]
 
 
 def travel(a, part, act, wait=WAIT):
@@ -199,7 +215,7 @@ def keys(a):
     import rings
 
     part = Part(a, "list")
-    x, y = centre(a, "list-r1")
+    x, y = centre(a, next(id for id in ids(a.tree()) if part.number(id) == 1))
     pointer("move", int(x), int(y))
     pointer("click")
     time.sleep(1.3)
@@ -218,7 +234,7 @@ def takes_over(a, name):
     """A wheel, and a press, while the program's move to the far row is under way."""
     for how in ("wheel", "pointer"):
         part = Part(a, name)
-        x, y = centre(a, part.area)
+        x, y = centre(a, part.element(a))
         pointer("move", int(x), int(y))
         a.inspect.call("lists", record=True)
         a.action("later-far")
