@@ -86,10 +86,14 @@ def step(hc, renderer, target, work):
         x, y = point(i)
         do("test_click", x=x, y=y)
 
-    def to_front(i):
-        """Window `i` in front, with the keyboard, however the windows lie."""
-        do("test_focus", id=i)
-        assert hc.wait_for(lambda: focused() == [i], 3), (i, focused())
+    def move(i, dx, dy):
+        """The person drags window `i` out of the way, with the modifiers."""
+        x, y = point(i)
+        for code in (29, 125):
+            do("test_key", code=code, state="press")
+        do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
+        for code in (125, 29):
+            do("test_key", code=code, state="release")
 
     def ask(app=APP):
         r = service(f"parent-ask {app}")
@@ -149,6 +153,8 @@ def step(hc, renderer, target, work):
         r = ask()
         say(r == "none", f"an app with no window has none: {r}")
         f = new_window(film, "toplevel 200 120 55aa33")
+        # To a corner, where no window of the app covers all of it.
+        move(f, -290, -180)
         foreign = sandbox(APP, "org.example.Sandbox")
         o = new_window(foreign, "toplevel 250 180 33aaaa")
         r = ask()
@@ -169,8 +175,8 @@ def step(hc, renderer, target, work):
 
         # Not in front: the dock's icon brings it, and a press on its window does.
         for how in ("the dock's icon", "a press on its window"):
-            to_front(a)
-            to_front(f)
+            click(a)
+            click(f)
             files, d = dialog(ask())
             is_behind(f"the app is not in front ({how} next)", d, a, f)
             say(hc.wait_for(lambda: attention() == ["org.rouge.CompositorProbe"], 3), f"and the feed says that it asks: {attention()}")
@@ -181,12 +187,13 @@ def step(hc, renderer, target, work):
 
         # Two windows: the one with the keyboard, also while the other is over it; else the one last used.
         a2 = new_window(app, "extra 1 200 120 3355aa")
-        to_front(a)
-        to_front(f)
+        move(a2, 290, 180)
+        click(a)
+        click(f)
         files, d = dialog(ask())
         say(win(d)["dialog"]["parent"] == a, f"of two windows, the app not in front: the one last used, not the newest: {win(d)['dialog']['parent']}, not {a} of {a}, {a2}")
         closed(files, d)
-        to_front(a2)
+        click(a2)
         x, y = point(a)
         do("test_button", x=x, y=y, state="press")
         held = focused(), order()[-1]
@@ -196,7 +203,6 @@ def step(hc, renderer, target, work):
         say(held == ([a], a2) and win(d)["dialog"]["parent"] == a,
             f"the window with the keyboard, under the app's other one: {held}, parent {win(d)['dialog']['parent']}, not {a}")
         # A second request while its dialog has the keyboard: the same window.
-        click(d)
         files2, d2 = dialog(ask())
         say(win(d2)["dialog"]["parent"] == a and focused() == [d],
             f"asked while its dialog has the keyboard: over the same window, and the first keeps the keyboard: parent {win(d2)['dialog']['parent']}, keyboard {focused()}")
@@ -224,8 +230,7 @@ def step(hc, renderer, target, work):
         got = [ask() for _ in range(65)]
         say(len([g for g in got if len(g) == 32]) == 64 and got[-1] == "none", f"64 stand at most: {len([g for g in got if len(g) == 32])}, the 65th {got[-1][:8]}")
         service("parent-drop")
-        b = new_window(app, "extra 1 200 150 888888")
-        click(b)
+        new_window(app, "extra 1 200 150 888888")
         ask()
         app("extra-gone")
         hc.wait_for(lambda: counts() == 0, 3)
@@ -242,10 +247,10 @@ def step(hc, renderer, target, work):
         say((r[:6], had, counts()) == ("parent", 1, 0), f"gone with the service's connection: {r[:6]}, {had}, {counts()}")
 
         # Minimized: there is no window to go over, and going to the app does not bring the dialog.
-        to_front(a)
+        click(a)
         app("minimize")
         ok = hc.wait_for(lambda: win(a)["minimized"], 3)
-        to_front(f)
+        click(f)
         r = ask()
         files, d = dialog(r)
         say(ok and r == "none" and win(d)["dialog"]["parent"] is None and focused() == [f],

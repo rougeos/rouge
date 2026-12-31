@@ -245,7 +245,7 @@ enum About {
 enum Over {
     Asking,
     /// What it said, kept until the request ends: then the handle is withdrawn.
-    Known(Option<Parent>),
+    Known { _held: Option<Parent> },
 }
 
 /// A thread that looks at a disk, also when nobody waits for it any more.
@@ -482,7 +482,7 @@ impl Dialogs {
         let about = if is_asked { About::Nothing } else { About::Known(Entry::Free) };
         let old_files = self.files.owner.clone();
         // At once: the person is still where they asked from.
-        let over = if request.needs_parent() { Over::Asking } else { Over::Known(None) };
+        let over = if request.needs_parent() { Over::Asking } else { Over::Known { _held: None } };
         if matches!(over, Over::Asking) {
             let (bus, tell, app) = (self.connection.clone(), self.tell.clone(), request.app.clone());
             tokio::spawn(async move {
@@ -542,7 +542,7 @@ impl Dialogs {
         if let Some(parent) = &parent {
             open.request.set_parent(&parent.handle);
         }
-        open.over = Over::Known(parent);
+        open.over = Over::Known { _held: parent };
     }
 
     // ---- What Files and the bus answer.
@@ -819,7 +819,7 @@ impl Dialogs {
         }
         self.files.ending = None;
         if self.files.is_ready && !self.files.hangs(now) {
-            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_)) && matches!(open.over, Over::Known(_))));
+            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_)) && matches!(open.over, Over::Known { .. })));
             if waiting.is_empty() {
                 return Ok(());
             }
