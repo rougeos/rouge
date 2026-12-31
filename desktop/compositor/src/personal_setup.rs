@@ -312,7 +312,7 @@ impl Comp {
             }
             let on = pointer.current_focus().map(|f| f.0);
             self.note_input(serial, on.as_ref());
-            if let Some(panel) = on.filter(|on| is_of_setup(on)) {
+            if let Some(panel) = on.filter(is_of_setup) {
                 let panel = self.layer_root(&panel);
                 if panel.as_ref().is_some_and(|p| self.layer_takes_keyboard(p)) {
                     self.give_keyboard(panel, SERIAL_COUNTER.next_serial());

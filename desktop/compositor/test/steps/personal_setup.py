@@ -20,7 +20,9 @@ def step(hc, renderer, target, work):
     os.mkdir(rt, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
 
-    def say(ok, what):
+    def say(ok, *said):
+        """`say(ok, what)`, or `say(*desk.shows(..), what)`, whose colors are printed where it fails."""
+        what = said[-1] if ok else ": ".join([said[-1], *map(str, said[:-1])])
         hc.check(bool(ok), f"{renderer}: {what} (T2946)")
         return ok
 
@@ -78,7 +80,7 @@ def step(hc, renderer, target, work):
         def under(self):
             """An app's window below, with a log of what the pointer does to it."""
             app = hc.Probe(target, self.cenv)
-            app("toplevel 1000 700 aa5522")
+            app("toplevel 700 500 aa5522")
             app(f"log {os.path.join(self.rt, 'app.pointer')}")
             self.probes.append(app)
             return app
@@ -102,7 +104,8 @@ def step(hc, renderer, target, work):
         def colors(self, output=None):
             """At the top (where the bar is), at a corner of the window below, and in the middle."""
             w, h, rows = self.screen(output)
-            return hc.pixel(rows, w // 2, 10), hc.pixel(rows, 200, h // 2), hc.pixel(rows, w // 2, h // 2)
+            # (The pointer is drawn in the middle of the screen until it is moved.)
+            return hc.pixel(rows, w // 2, 10), hc.pixel(rows, 100, h // 2), hc.pixel(rows, w // 2 + 60, h // 2 + 40)
 
         def shows(self, want, output=None, timeout=5):
             hc.wait_for(lambda: all(hc.close(a, b) for a, b in zip(self.colors(output), want)), timeout)
@@ -180,8 +183,8 @@ def step(hc, renderer, target, work):
                 say(got() == was + len(chord) and d.windows() == before, f"{what} reaches the program and does nothing to the desktop: {got() - was} of {len(chord)} keys, {d.windows()}")
             say(app("keys") == keys_before, f"the window below got no key: {keys_before} then {app('keys')}")
             say(*d.shows((BLACK, BLACK, PANEL)), "and nothing opened over the cover")
-            d.do("test_click", x=200, y=360)
-            d.do("test_click", x=640, y=10)
+            d.do("test_click", x=120, y=380)
+            d.do("test_click", x=600, y=10)
             say(not [e for e in d.pointer_events() if e.get("k") == "button"] and app("kfocus") == "kfocus none",
                 f"a click beside the panel reaches no window: {d.pointer_events()}")
 
@@ -210,14 +213,14 @@ def step(hc, renderer, target, work):
 
             # The end, with a key and a button held on the panel (the press that confirmed the last choice).
             d.do("test_key", code=B, state="press")
-            d.do("test_button", x=640, y=360, state="press")
+            d.do("test_button", x=400, y=300, state="press")
             released = int(d.panel("keys").split()[5])
             d.said("done")
             say(hc.wait_for(lambda: d.at()["at"] != "up", 3), f"the field gone ends it: {d.at()}")
             ended = time.monotonic()
             say(*d.shows((BAR, UNDER, PANEL), timeout=1.5), "the desktop is there at once, under the program's surface")
             d.do("test_key", code=B, state="release")
-            d.do("test_button", x=200, y=360, state="release")
+            d.do("test_button", x=120, y=380, state="release")
             time.sleep(0.3)
             buttons = [e for e in d.pointer_events() if e.get("k") == "button"]
             held, keys = app("enter-keys"), app("keys").split()
@@ -226,7 +229,7 @@ def step(hc, renderer, target, work):
             say(int(d.panel("keys").split()[5]) == released + 1, f"and the program was told that it went up: {d.panel('keys')} after {released} releases")
             now = d.at()
             say(now["at"] == "leaving" and now["runs"], f"the program still fades out: {now}")
-            d.do("test_click", x=200, y=360)
+            d.do("test_click", x=120, y=380)
             say(hc.wait_for(lambda: [e for e in d.pointer_events() if e.get("k") == "button"], 2) and app("kfocus") == "kfocus main",
                 f"and the desktop has the input meanwhile: {app('kfocus')}")
             hc.wait_for(lambda: not d.at()["runs"], 4)

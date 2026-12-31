@@ -19,3 +19,20 @@ impl Comp {
         self.personal_setup_puts_away();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_and_escape_and_nothing_else_held() {
+        let held = |logo, ctrl, alt, shift| ModifiersState { logo, ctrl, alt, shift, ..Default::default() };
+        let escape = Some(keysyms::KEY_Escape);
+        assert!(is_key(escape, &held(true, false, false, false)));
+        for (logo, ctrl, alt, shift) in [(false, false, false, false), (true, true, false, false), (true, false, true, false), (true, false, false, true)] {
+            assert!(!is_key(escape, &held(logo, ctrl, alt, shift)), "{logo} {ctrl} {alt} {shift}");
+        }
+        assert!(!is_key(Some(keysyms::KEY_q), &held(true, false, false, false)));
+        assert!(!is_key(None, &held(true, false, false, false)));
+    }
+}

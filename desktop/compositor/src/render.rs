@@ -3515,7 +3515,7 @@ impl Comp {
         // (None while it is locked, which draws no material: the desktop's return draws, and comes
         // here again.)
         if !self.screens[screen].material_timer
-            && !self.lock.is_shut()
+            && !self.desktop_is_covered()
             && let Some(wait) = self.backend.material_wakes_in(screen)
         {
             self.screens[screen].material_timer = self

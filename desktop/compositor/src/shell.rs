@@ -925,7 +925,7 @@ impl Comp {
             return;
         }
         let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
-        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let shown = (!self.desktop_is_covered()).then(|| self.windows_shown(screen)).into_iter().flatten();
         let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
         if let Some(w) = self.ready_wait.as_mut() {
             w.windows.retain(|(s, _)| *s != screen);
