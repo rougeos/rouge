@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T03:26Z
+updated: 2026-12-31T03:52Z
 parent: T109
 preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
@@ -164,3 +164,7 @@ Menu bar over full screen: build it this way?
 - 2026-12-31T02:34Z Hosted arm64 run of the changed checks green: clippy both ways, the headless steps on both renderers, scanout check 47/47 (bar away: app's picture direct; bar down: composed; back within two frames). The key over a full screen app now opens the app's menu (the bar program, the feed's front window says full screen). Full desktop and kit runs started at 08888674ca.
 - 2026-12-31T03:26Z Phase 2 built, at kit/t1639-bar-build 25736da5ab. Desktop run 52887281104 (08888674ca) green on arm64 and x86_64, scanout and clippy included. Kit run 52889609211 (eb143747a8): every arm64 job green, x86_64 still running. 16 faults and 3 scanout faults each seen red (gh-52885472319), the feed's full screen word too (gh-52890543031). Pictures of the real bar over a film-like window taken, light and dark. Not built: the preview's Leave Full Screen button in the bar. Not landed.
 - 2026-12-31T03:26Z Read by the coordinator at 25736da5ab: the pictures are as approved, but the button that leaves full screen, which stood before the app's name in the approved preview, is missing. It is being added; then it goes into the 84th build
+- 2026-12-31T03:52Z Leave Full Screen button built and pushed: kit/t1639-bar-build 0eb170ad11, kit/joint-84 7dd57f7833 merged.
+  - Checked at 3f131dcd55: gh-52895327016 (arm64) and gh-52895330807 (x86_64) green: clippy, 812 unit tests, changed headless steps, scanout 47/47. Pictures redrawn with the button (gh-52895354899).
+  - Still running: gh-52895334861 (the button's compositor faults), gh-52896093020 and gh-52896098795 (menu bar and key checks plus their faults, arm64 and x86_64). Read those three.
+  - Earlier kit run 52889609211 x86_64: one red, conformance-frames first-frame.entries on Components/Pages/Pages: thumbnails and scrolling.

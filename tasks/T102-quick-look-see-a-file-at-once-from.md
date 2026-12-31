@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-31T02:53Z
+updated: 2026-12-31T03:51Z
 preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
 ---
 
@@ -502,3 +502,4 @@ Lean: 1
   - Node tests seen red first, then 364 pass (1 skipped).
   - Hosted: x86_64 gh-52887730137 with a compositor built in the job, pinch, zoom.jump and zoom.pixels judged and passing; arm64 gh-52887736984 passes.
 - 2026-12-31T02:53Z Two quick page keys, and a page key right after a thumbnail, count on from the page that was asked for (kit/t102-pages-land, d354e4cf23); the zoom checks that had no screen on x86_64 passed there too. Ready for the 84th build, with Files' part
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
