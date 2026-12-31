@@ -17,6 +17,10 @@ import { Button, Column, PlaybackBar, Row } from "../../src/index.ts";
 //
 
 const LENGTH = 96;
+/** A film of two hours at 1:05:32, in the narrow bars. */
+const FILM = { at: 3932, length: 7260 } as const;
+/** Widths with both times, with the time played alone (two), and with the line alone. */
+const NARROW: readonly number[] = [260, 210, 180, 140];
 /** How long after its button a "soon" change comes. */
 const SOON_MS = 1500;
 
@@ -139,4 +143,32 @@ const Glide: FC = () => {
   );
 };
 
-render(process.env.GLIDE_LENGTH ? <Glide /> : <App />);
+/** Bars in too little room, drawn when `show` is pressed, so that their first frame is recorded;
+ *  and a paused point in time, whose fill goes to a whole pixel once the line is measured. */
+const Narrow: FC = () => {
+  const [isShown, setShown] = useState(false);
+  const [asked, setAsked] = useState("");
+  const [paused] = useState(() => ({ seconds: 34.3, at: performance.now(), rate: 0 }));
+
+  return (
+    <Page>
+      <Button testID="show" onPress={() => setShown(true)}>Show</Button>
+      {isShown ? (
+        <Column className="gap-6 px-4">
+          {NARROW.map(w => (
+            <view key={w} style={{ w }}>
+              <PlaybackBar label="Position" itemKey={1} position={FILM.at} length={FILM.length} canSeek times="total" testID={`n${w}`}
+                onSeek={to => setAsked(`${w}:${Math.round(to)}`)} />
+            </view>
+          ))}
+          <view style={{ w: 301 }}>
+            <PlaybackBar label="Position" itemKey={1} position={paused} length={LENGTH} canSeek times="left" testID="paused" onSeek={() => {}} />
+          </view>
+        </Column>
+      ) : undefined}
+      <Out id="out-asked" v={asked} />
+    </Page>
+  );
+};
+
+render(process.env.GLIDE_LENGTH ? <Glide /> : process.env.NARROW ? <Narrow /> : <App />);

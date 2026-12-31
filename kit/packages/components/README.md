@@ -144,7 +144,8 @@ once, on release. Use it for playback; a value a person sets is a `Slider`, and 
 - Nothing is filled at 0, and from there the fill's round end is at the place; the line is full only
   at the end.
 - Give it a width, or `flex-1`. The line keeps 96 pt: in less room the times give up the space around
-  their words, then the one after the line goes, then the time played.
+  their words, then the one after the line goes, then the time played. The layout does it, so the
+  first frame is right. With `times` the bar is as tall as a time, also where both are left out.
 - At Play, give a new position at once, without waiting for the player: `seconds` where it stood,
   `at` now, `rate` 1. A player that is still loading is `rate` 0: the bar never guesses.
 - `isOnDarkGround` is for a ground that is dark in light and in dark.
