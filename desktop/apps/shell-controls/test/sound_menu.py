@@ -149,7 +149,7 @@ def menu_checks():
         send_input("swipe2 12 0 5 30 350\n")
         now = wait_for(lambda: float(node(r.a, ROW + "volume").get("value", "-1").rstrip("%")) < was - 5) and float(node(r.a, ROW + "volume")["value"].rstrip("%"))
         check("sound-menu.swipe", bool(now) and 100 * 40 / place[2] < was - now < 100 * 80 / (place[2] - 60) and r.has(MENU)
-              and bool(wait_for(lambda: writes(r.sound)[-1:] == [f"set-volume 29 {now / 100:.3f}"])),
+              and bool(wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 " + figure(now / 100)])),
               {"from": was, "to": now, "row": place[2], "writes": writes(r.sound)[-3:], "menu": r.has(MENU)})
 
         # The slider fills the row but its padding, the same at both ends.
