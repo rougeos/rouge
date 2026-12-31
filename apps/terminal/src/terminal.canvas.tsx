@@ -9,7 +9,7 @@ import { Shell } from "./shell.tsx";
 import { useShell, type ShellData } from "./useShell.ts";
 import type { WorkspaceSession } from "./layout.ts";
 import { Terminal } from "./terminal.tsx";
-import { useSessions } from "./useSessions.ts";
+import { useSessions, type Download } from "./useSessions.ts";
 
 //
 // Constants.
@@ -85,6 +85,18 @@ const SAMPLE: readonly Fake[] = [
   }),
 ];
 
+// A first account's one environment, with the download of its first shell at a standstill.
+const downloading = (download: Download): readonly Fake[] => [
+  fake(useSessions, function useSampleDownload() {
+    return {
+      environments: [{
+        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/Projects"], needsDownload: true,
+      }],
+      download, isBusy: false, refresh: () => {}, create: () => {}, acknowledge: () => {}, save: () => {},
+    };
+  }),
+];
+
 //
 // Props.
 //
@@ -154,3 +166,27 @@ export const TextSize = entry("Text size", () => (
     </Fakes>
   </Preview>
 ), { group: "Apps/Terminal", size: [848, 264], padding: 24, background: "sunken" });
+
+export const FirstDownload = entry("First download", () => (
+  <Preview>
+    <Fakes fakes={downloading({ environment: "development", state: "fetching", received: 96_000_000, total: 320_000_000 })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken", moving: ["terminal-download"] });
+
+export const UnknownSize = entry("Unknown size", () => (
+  <Preview>
+    <Fakes fakes={downloading({ environment: "development", state: "fetching", received: 48_000_000 })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken", moving: ["terminal-download"] });
+
+export const RetryDownload = entry("Retry download", () => (
+  <Preview>
+    <Fakes fakes={downloading({ environment: "development", state: "failed", reason: "network" })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });

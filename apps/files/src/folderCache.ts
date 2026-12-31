@@ -146,6 +146,11 @@ function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: 
   });
 }
 
+export type TrashProof =
+  | { readonly kind: "identified"; readonly parent: Uint8Array; readonly item: Uint8Array }
+  | { readonly kind: "failed"; readonly code: string }
+  | { readonly kind: "missing" | "invalidName" | "unsupported" };
+
 class Folder {
   readonly listeners = new Set<() => void>();
   accessReaders?: Set<(refreshed: Promise<void>) => void>;
@@ -1492,10 +1497,39 @@ export class FolderCache extends FolderListings {
     }
   }
 
+  // Several moves change their own listing. Before the first, note which
+  // item each name shows, so that a later move cannot take a replacement.
+  async identifyForTrash(
+    trash: HomeTrash, path: string, listing: FolderSnapshot, names: readonly string[],
+  ): Promise<readonly TrashProof[]> {
+    const folder = this.folders.get(path);
+    const stamp = folder?.stamp;
+    if (!folder || !stamp || folder.snapshot !== listing || folder.isStale) throw staleEntry();
+    const parent = await this.pinFolder(path ? "files/" + path : "files", trash.volume).catch(missingFolder);
+    if (!parent) throw staleEntry();
+    try {
+      const proof = await this.trashProof(trash.fs, path, parent, names.map(entryBytes));
+      if (!proof || await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
+        || folder.isStale || folder.snapshot !== listing) throw staleEntry();
+      const { directory, entries } = proof;
+      return names.map((_, index): TrashProof => {
+        const item = entries[index];
+        if (directory.kind === "failed") return directory;
+        if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
+        if (directory.kind !== "identified" || !directory.identity.length
+          || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+        return { kind: "identified", parent: directory.identity, item: item.identity };
+      });
+    } finally {
+      await parent.close().catch(() => {});
+    }
+  }
+
   // Pin the listed directory before asking Kit about this one item. A
   // changed listing must not transfer a selection to its replacement.
   async moveToTrash(
     trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
+    expected?: { readonly parent: Uint8Array; readonly item: Uint8Array },
   ): Promise<
     Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
     | { kind: "trashChanged" | "trashUnverified"; key: string }
@@ -1518,6 +1552,8 @@ export class FolderCache extends FolderListings {
       if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
       if (directory.kind !== "identified" || !directory.identity.length
         || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+      if (expected && (!Buffer.from(directory.identity).equals(expected.parent)
+        || !Buffer.from(item.identity).equals(expected.item))) return { kind: "otherItem" };
 
       if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
         || folder.isStale || folder.snapshot !== listing || folder.stamp !== stamp || isCurrent?.() === false) throw staleEntry();

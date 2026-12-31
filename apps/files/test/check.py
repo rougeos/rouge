@@ -324,6 +324,21 @@ def trash_unavailable(app, home):
         kept = {name: (home / name).read_bytes() for name in originals if (home / name).is_file()}
         check(f"files-home.trash-{route}-kept", kept == originals and not node(app, dialog), [kept, focused(app)])
 
+    # Several items: the command stays on, and nothing moves without a Trash.
+    listed = {path.name for path in home.iterdir()}
+    click(app, "files-table-Z.txt")
+    key("ctrl+a")
+    both = lambda: all("selected" in node(app, "files-table-" + name).get("states", []) for name in originals)
+    check("files-home.trash-several-selected", wait_for(both), focused(app))
+    key("Delete")
+    problem = wait_for(lambda: node(app, dialog))
+    check("files-home.trash-several", problem.get("label") == "Trash Unavailable", [problem.get("label"), focused(app)])
+    if problem:
+        key("Return")
+    check("files-home.trash-several-kept", {path.name for path in home.iterdir()} == listed
+          and not node(app, dialog) and both(), [sorted(listed), focused(app)])
+    click(app, "files-table-Z.txt")
+
 
 def trash_view(root):
     """T2885. Open Trash and Put Back over a generated volume with its own private Trash."""

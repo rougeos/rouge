@@ -476,6 +476,9 @@ pub struct Comp {
     /// being sent on one of them.
     pub control_conns: usize,
     pub control_picture_busy: bool,
+    /// The rectangle whose frames the check has counted (control.rs, `watch`).
+    #[cfg(feature = "test-hooks")]
+    pub watched: Option<crate::control::Watched>,
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
@@ -565,6 +568,8 @@ pub struct Comp {
     pub material_global: crate::material::MaterialGlobal,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
+    /// A menu that went and whose successor is waited for (replaced.rs).
+    pub replaced: crate::replaced::Replaced,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
     pub ways: crate::to_dock::Ways,
@@ -821,6 +826,8 @@ impl Comp {
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
+            #[cfg(feature = "test-hooks")]
+            watched: None,
             test_input: false,
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
@@ -859,6 +866,7 @@ impl Comp {
             taken: Default::default(),
             material_global,
             tint: Default::default(),
+            replaced: Default::default(),
             leaving,
             ways: Default::default(),
             window_pictures,
@@ -4553,6 +4561,10 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bo
     }
     if let Some(PopupKind::Xdg(xdg)) = state.popups.find_popup(surface) {
         if !xdg.is_initial_configure_sent() {
+            #[cfg(feature = "test-hooks")]
+            if state.configure_popup_late(&xdg) {
+                return;
+            }
             let _ = xdg.send_configure();
         }
         return;
@@ -4769,6 +4781,7 @@ impl XdgShellHandler for Comp {
 
     fn popup_destroyed(&mut self, surface: PopupSurface) {
         // First, while its parent is known and its surfaces are as shown.
+        self.menu_may_be_replaced(&surface);
         self.popup_leaves(&surface);
         self.popup_gone();
         self.finished_destroyed();

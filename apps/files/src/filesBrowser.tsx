@@ -56,7 +56,7 @@ function editProblem(problem: FileEditProblem): Text {
   }
 }
 
-function trashProblem(answer: TrashSelectionController["answer"]): Text | undefined {
+function trashReason(answer: TrashSelectionController["answer"]): Text | undefined {
   switch (answer?.kind) {
     case undefined: case "trashed": case "restored": return;
     case "noTrash": return t`Files can’t access Trash for this account. Try signing out and back in.`;
@@ -79,7 +79,24 @@ function trashProblem(answer: TrashSelectionController["answer"]): Text | undefi
       }
       return editProblem("failed");
     case "unknown": return t`Files couldn’t confirm whether the item moved. Check the original folder.`;
+    case "leftFolder": return t`You left the folder before it finished.`;
   }
+}
+
+// Several items: say how far it got and where it stopped, then why.
+function trashProblem(answer: TrashSelectionController["answer"]): Text | undefined {
+  const reason = trashReason(answer);
+  const batch = answer?.batch;
+  if (!reason || !batch) {
+    return reason;
+  }
+  const { isRestore, done, total, name, isStillInTrash } = batch;
+  // A batch always has two items or more, so "items" needs no other form.
+  const summary = isRestore
+    ? done ? t`Put back ${done} of ${total} items.` : t`Nothing was put back.`
+    : done ? t`Moved ${done} of ${total} items to Trash.` : t`Nothing was moved to Trash.`;
+  const place = isStillInTrash ? t`“${name}” is still in Trash.` : t`Stopped at “${name}”.`;
+  return t`${summary} ${place} ${reason}`;
 }
 
 //
@@ -178,7 +195,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
     selection: state.selected,
     canMove: trash.canMove,
-    canMoveItem: trash.canMoveItem,
+    canMoveItems: trash.canMoveItems,
     onMove: trash.move,
   } : undefined;
   // While a drive is opening Home is still usable. A new edit, search or
