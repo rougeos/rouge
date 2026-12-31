@@ -16,6 +16,8 @@ banner and starts inside its list.
 - `banner-room.short`: a list shorter than its window stays where it is.
 - `banner-room.bare`: with no words, a list under a Banner is drawn as one with no Banner, pixel for
   pixel.
+- `banner-room.sideways`: around a table wider than its pane, the rows end clear and the bar along the
+  bottom runs above the banner.
 - `banner-room.split`: a sidebar beside what the banner floats over keeps no room.
 - `banner-room.editor`: the last line of a `DocumentEditor` is above the banner.
 - `banner-room.action`: the banner's action is reached by Tab, runs with Space, and is
@@ -378,13 +380,20 @@ def main():
             u.key("End", 0.8)
             row = u.last()
             check("banner-room.sideways", u.is_clear(row), u.told(row))
-            # A look at where the bar along the bottom runs: scrolled, so that it shows.
-            u.a.inspect.call("scroll", id="table-list", y=0)
-            u.settle()
+            # The bar along the bottom shows at once on a swipe across. Left of the banner, the only
+            # long run of one colour under the header is its knob: above the banner's top.
             window = window_rect(u.a.p.pid)
-            pointer("move", int(window["x"] + 120), int(window["y"] + 120))
-            pointer("scroll", 120)
-            picture(u, "sideways")
+            pointer("move", int(window["x"] + 300), int(window["y"] + 150))
+            pointer("swipe2", 8, 0, 6, 16)
+            time.sleep(0.1)
+            rows, under = picture(u, "sideways"), u.banner()
+            paper = rows[len(rows) - 2][2]
+
+            def inked(y):
+                return sum(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 40 for x in range(20, 120))
+
+            knob = [y for y in range(80, len(rows) - 1) if inked(y) == 100]
+            check("banner-room.sideways.bar", bool(knob) and under[1] - 40 < knob[0] and knob[-1] < under[1], {"knob rows": knob, "banner": under, "picture": len(rows)})
         with_app("sideways", "sideways", sideways, rows=40)
     return len(failures)
 
