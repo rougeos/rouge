@@ -1111,9 +1111,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 
 
 /// Keeps where scrolling element `id` stands, for room that comes to lie over its end or goes
-/// (`Effect::EndRoom`).
+/// (`Effect::EndRoom`). Added to what the element already hears of its scrolling: a list's own
+/// report of its rows in view is one.
 fn follows_end(e: El, id: NodeId) -> El {
-    e.on_scroll_offset(move |pos| {
+    e.chain_scroll_offset(move |pos| {
         shared().end_places.insert(id, [pos.offset[0] as f32, pos.offset[1] as f32, pos.max[1] as f32]);
     })
 }
@@ -1168,7 +1169,7 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     let name = p.scroll_value.clone();
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
-    e.on_scroll_offset(move |pos| {
+    e.chain_scroll_offset(move |pos| {
         let mut sh = shared();
         let was = sh.scrolls.insert(id, pos.offset);
         // A menu's list says nothing until it moves. A press is held while the app has an event to

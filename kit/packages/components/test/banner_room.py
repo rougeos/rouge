@@ -18,7 +18,7 @@ banner and starts inside its list.
   pixel.
 - `banner-room.split`: a sidebar beside what the banner floats over keeps no room.
 - `banner-room.editor`: the last line of a `DocumentEditor` is above the banner.
-- `banner-room.action`: the banner's action is reached by Tab, runs with Return and Space, and is
+- `banner-room.action`: the banner's action is reached by Tab, runs with Space, and is
   told to assistive technology as a button.
 
     python3 banner_room.py [kind ...]
@@ -139,7 +139,7 @@ def arrows(u):
     # From four lines above the end: each press brings its row into view, the last one too.
     u.focus()
     seen = []
-    for _ in range(12):
+    for _ in range(40):
         u.key("Down", 0.5)
         now = u.chosen()
         if not now:
@@ -163,16 +163,17 @@ def pages(u):
     def seen():
         return [i for i in range(u.rows) if u.is_clear(u.row(i))]
 
-    before, gaps = seen(), []
+    before, gaps, steps = seen(), [], []
     for _ in range(40):
         u.key("Page_Down", 0.6)
         now = seen()
+        steps.append((now[:1], now[-1:]))
         if now and before and now[0] > before[-1] + 1:
             gaps.append((before[-1], now[0]))
         if now == before:
             break
         before = now
-    check(f"banner-room.{u.kind}.pages", u.is_clear(u.last()) and not gaps, {"passed over": gaps, **u.told(u.last())})
+    check(f"banner-room.{u.kind}.pages", u.is_clear(u.last()) and not gaps, {"passed over": gaps, "steps": steps[-4:], **u.told(u.last())})
 
 
 def press_row(u):
@@ -259,9 +260,11 @@ def short(kind):
 
 
 def picture(u, name):
+    """The window's pixels, row by row."""
     path = os.path.join(PICTURES, f"banner-room-{name}.png")
     u.a.inspect.snapshot(path)
-    return png.read(path)[2]
+    _, channels, rows = png.read(path)
+    return [[bytes(row[x:x + 3]) for x in range(0, len(row), channels)] for row in rows]
 
 
 def bare(kind):
@@ -303,7 +306,7 @@ def editor(u):
     # The lines are two blocks at the start of each, well clear of the banner beside them.
     paper = rows[int(frame[1] + frame[3]) - 3][int(frame[0]) + 4]
     inked = [y for y in range(int(frame[1]), int(frame[1] + frame[3]) - 1)
-             if any(sum(abs(p - q) for p, q in zip(rows[y][x][:3], paper[:3])) > 200 for x in range(int(frame[0]) + 24, int(frame[0]) + 48))]
+             if any(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 200 for x in range(int(frame[0]) + 24, int(frame[0]) + 48))]
     check("banner-room.editor", bool(inked) and under[0] > frame[0] + 60 and inked[-1] < under[1], {"last inked line": inked[-1:], "banner": under, "editor": frame})
 
 
@@ -316,14 +319,10 @@ def action(u):
         if focused(u.a) == ["banner-action"]:
             break
     check("banner-room.action.tab", focused(u.a) == ["banner-action"], reached)
-    u.key("Return", 1.2)
-    check("banner-room.action.return", out(u.a, "presses") == "1" and u.banner() is None, [out(u.a, "presses"), u.banner(), focused(u.a)])
-    print(f"banner-room: after the action took the banner away, the focus is on {focused(u.a)}", flush=True)
-    u.press("toggle")
-    u.a.action("banner-action", "focus")
-    u.settle()
+    # Return is the window's default button's (usePressable.ts), so Space runs this one.
     u.key("space", 1.2)
-    check("banner-room.action.space", out(u.a, "presses") == "2" and u.banner() is None, [out(u.a, "presses"), u.banner()])
+    check("banner-room.action.space", out(u.a, "presses") == "1" and u.banner() is None, [out(u.a, "presses"), u.banner()])
+    print(f"banner-room: after the action took the banner away, the focus is on {focused(u.a)}", flush=True)
     u.press("toggle")
     client = Client(u.a.p.pid)
     time.sleep(1.0)
@@ -333,7 +332,7 @@ def action(u):
     if button:
         client.call(button["path"], "org.a11y.atspi.Action.DoAction", "0")
         u.settle(1.2)
-        check("banner-room.action.assistive", out(u.a, "presses") == "3" and u.banner() is None, [out(u.a, "presses"), u.banner()])
+        check("banner-room.action.assistive", out(u.a, "presses") == "2" and u.banner() is None, [out(u.a, "presses"), u.banner()])
 
 
 def main():
@@ -377,12 +376,12 @@ def main():
             u.key("End", 0.8)
             row = u.last()
             check("banner-room.sideways", u.is_clear(row), u.told(row))
+            # A look at where the bar along the bottom runs: scrolled, so that it shows.
             u.a.inspect.call("scroll", id="table-list", y=0)
             u.settle()
-            frame = u.a.tree()
-            wheel = window_rect(u.a.p.pid)
-            pointer("move", int(wheel["x"] + 120), int(wheel["y"] + 120))
-            subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "scroll", "0"], check=False, timeout=10)
+            window = window_rect(u.a.p.pid)
+            pointer("move", int(window["x"] + 120), int(window["y"] + 120))
+            pointer("scroll", 120)
             picture(u, "sideways")
         with_app("sideways", "sideways", sideways, rows=40)
     return len(failures)

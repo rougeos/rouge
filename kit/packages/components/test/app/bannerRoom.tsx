@@ -124,9 +124,9 @@ const Content: FC<{ readonly revealed: string | undefined }> = props => {
       );
     case "sideways":
       return (
-        <BannerScroll isSideways testID="sideways">
+        <Paragraphs isSideways testID="sideways">
           <Wide role="none">{table}</Wide>
-        </BannerScroll>
+        </Paragraphs>
       );
     case "split":
       return (
