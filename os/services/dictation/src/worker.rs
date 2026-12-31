@@ -84,6 +84,20 @@ pub enum WorkerOutcome {
     ClientDisconnected,
 }
 
+#[cfg(target_os = "linux")]
+fn create_cloexec_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
+    let mut fds = [-1 as libc::c_int; 2];
+    // SAFETY: Linux pipe2 atomically creates a pipe with O_CLOEXEC set.
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: newly created pipe descriptors owned by us.
+    let read_fd = unsafe { OwnedFd::from_raw_fd(fds[0]) };
+    let write_fd = unsafe { OwnedFd::from_raw_fd(fds[1]) };
+    Ok((read_fd, write_fd))
+}
+
+#[cfg(not(target_os = "linux"))]
 fn create_cloexec_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
     let mut fds = [-1 as libc::c_int; 2];
     // SAFETY: POSIX pipe fills two ints.
@@ -125,12 +139,16 @@ unsafe fn prepare_worker_fds(a: RawFd, b: RawFd, c: RawFd) -> io::Result<()> {
     {
         // CLOSE_RANGE_CLOEXEC ensures no unrelated FD leaks across exec while
         // preserving std::process::Command's internal O_CLOEXEC error pipe.
-        let _ = libc::syscall(
+        // Fail closed if the kernel rejects close_range.
+        if libc::syscall(
             libc::SYS_close_range,
             3usize,
             u32::MAX as usize,
             CLOSE_RANGE_CLOEXEC,
-        );
+        ) != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
     }
     for fd in [a, b, c] {
         if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
@@ -669,6 +687,12 @@ where
         tokenizer.eos_token_id,
     ) {
         Ok(ids) => ids,
+        Err(msg) if msg == "decode_limit" => {
+            return WorkerOutcome::Error {
+                error: "Failed".into(),
+                code: "decode_limit".into(),
+            }
+        }
         Err(_) => {
             return WorkerOutcome::Error {
                 error: "Failed".into(),
@@ -702,6 +726,9 @@ fn run_hardware_encoder_streaming(
     mel_frames: usize,
     enc_proj_size: usize,
 ) -> Result<(Vec<f32>, usize), (&'static str, &'static str)> {
+    if manifest.encoder_subgraphs.is_empty() {
+        return Err(("ModelInvalid", "no_encoder_subgraphs"));
+    }
     let expected_mel_elems = mel_frames
         .checked_mul(N_MELS)
         .ok_or(("ModelInvalid", "mel_shape_overflow"))?;
@@ -990,12 +1017,14 @@ mod tests {
 
         for v in 0..vocab {
             for d in 0..hidden {
-                let val = if v == 10 && d == 0 {
-                    2.0f32
-                } else if v == 3 && d == 1 {
-                    1.0f32
-                } else {
-                    0.05f32
+                // Prompt ends with token 6 (<|en|>): [0.2, 0, 0, 0] -> selects token 10 ("▁hello").
+                // Feeding token 10 ([1.0, 1.0, 0, 0]) -> selects token 3 (EOS) cleanly.
+                let val = match (v, d) {
+                    (6, 0) => 0.2f32,
+                    (10, 0) => 1.0f32,
+                    (10, 1) => 1.0f32,
+                    (3, 1) => 3.0f32,
+                    _ => 0.0f32,
                 };
                 out.extend_from_slice(&f32_to_f16(val).to_le_bytes());
             }
@@ -1008,7 +1037,7 @@ mod tests {
         }
         let mat_elems = 2 * hidden * enc_dim + 9 * hidden * hidden;
         for _ in 0..mat_elems {
-            out.extend_from_slice(&f32_to_f16(0.01).to_le_bytes());
+            out.extend_from_slice(&f32_to_f16(0.0).to_le_bytes());
         }
         out
     }

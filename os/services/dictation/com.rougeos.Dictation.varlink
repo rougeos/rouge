@@ -4,7 +4,10 @@
 # rouge-peer before any payload is processed).
 interface com.rougeos.Dictation
 
-# Return accelerator availability and the IDs of verified installed models.
+# Return accelerator availability and the IDs of installed models whose Ed25519
+# manifest signature verifies and whose referenced payload files are present
+# with matching sizes (full SHA-256 verification runs on Transcribe to avoid
+# hashing multi-hundred-MB weights during status polls).
 method GetStatus() -> (
   available: bool,
   accelerator: string,
@@ -13,9 +16,12 @@ method GetStatus() -> (
 
 # Transcribe 16 kHz mono signed 16-bit little-endian PCM audio passed as
 # exactly one SCM_RIGHTS file descriptor (regular file or FIFO, 320..=960000
-# samples, i.e. 20 ms to 60 seconds / 640..=1,920,000 bytes). Audio whose mel
-# frame count exceeds the selected model's compiled frame capacity is rejected
-# with InvalidParameter("audio_too_long").
+# samples, i.e. 20 ms to 60 seconds / 640..=1,920,000 bytes). FIFO callers
+# should close their write end after writing exactly sample_count * 2 bytes.
+# Audio is framed with a 10 ms hop (160 samples) centered STFT matching
+# Cohere's feature extractor; recordings whose mel frame count exceeds the
+# selected model's compiled frame capacity are rejected with
+# InvalidParameter("audio_too_long").
 method Transcribe(
   model_id: string,
   language: string,

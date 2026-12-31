@@ -496,13 +496,22 @@ impl DecoderModel {
 
         let mut generated = Vec::new();
         let mut pos = prompt_ids.len();
+        let mut saw_eos = false;
         for step in 0..max_new_tokens {
             generated.push(next_tok);
-            if next_tok == eos_token_id || step + 1 == max_new_tokens {
+            if next_tok == eos_token_id {
+                saw_eos = true;
+                break;
+            }
+            if step + 1 == max_new_tokens {
                 break;
             }
             next_tok = forward_one_token(next_tok, pos, true)?;
             pos += 1;
+        }
+
+        if !saw_eos {
+            return Err("decode_limit".into());
         }
 
         Ok(generated)

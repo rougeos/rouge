@@ -31,7 +31,7 @@ pub enum Request {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestError {
     BadRequest,
-    MethodNotFound,
+    MethodNotFound(String),
     InvalidParameter(&'static str),
 }
 
@@ -39,6 +39,7 @@ pub enum RequestError {
 pub enum FrameError {
     TooLong,
     TooManyFds,
+    Truncated,
     Timeout,
     Closed,
     ControlTruncated,
@@ -68,8 +69,18 @@ pub fn is_valid_language(lang: &str) -> bool {
 pub fn parse_request(raw: &[u8]) -> Result<Request, RequestError> {
     let text = std::str::from_utf8(raw).map_err(|_| RequestError::BadRequest)?;
     let root = json::parse(text).map_err(|_| RequestError::BadRequest)?;
-    root.require_known_fields(&["method", "parameters"], "request")
-        .map_err(|_| RequestError::BadRequest)?;
+    root.require_known_fields(
+        &["method", "parameters", "more", "oneway", "upgrade"],
+        "request",
+    )
+    .map_err(|_| RequestError::BadRequest)?;
+    for flag in ["more", "oneway", "upgrade"] {
+        if let Some(val) = root.get_opt(flag).map_err(|_| RequestError::BadRequest)? {
+            if val.as_bool().map_err(|_| RequestError::BadRequest)? {
+                return Err(RequestError::BadRequest);
+            }
+        }
+    }
     let method = root.get_str("method").map_err(|_| RequestError::BadRequest)?;
     let params = match root.get_opt("parameters").map_err(|_| RequestError::BadRequest)? {
         Some(v) => {
@@ -130,8 +141,15 @@ pub fn parse_request(raw: &[u8]) -> Result<Request, RequestError> {
                 sample_count,
             })
         }
-        _ => Err(RequestError::MethodNotFound),
+        _ => Err(RequestError::MethodNotFound(method.to_string())),
     }
+}
+
+pub fn method_not_found_reply(method: &str) -> String {
+    format!(
+        "{{\"error\":\"org.varlink.service.MethodNotFound\",\"parameters\":{{\"method\":{}}}}}",
+        json::encode_string(method)
+    )
 }
 
 pub fn error_reply(name: &str, code: Option<&str>) -> String {
@@ -192,7 +210,7 @@ pub fn validate_audio_fd(fd: BorrowedFd<'_>, expected_bytes: usize) -> Result<()
         return Err("audio_fd_mode");
     }
     let accmode = fl & libc::O_ACCMODE;
-    if accmode == libc::O_WRONLY {
+    if accmode != libc::O_RDONLY && accmode != libc::O_RDWR {
         return Err("audio_fd_mode");
     }
     #[cfg(target_os = "linux")]
@@ -347,16 +365,25 @@ pub fn read_exact_audio_fd(
 
     // One non-blocking 1-byte probe: reject immediately-buffered trailing data
     // without stalling if the writer keeps its end open waiting for the reply.
+    // Only EOF (0) and EAGAIN/EWOULDBLOCK indicate no extra buffered byte; any
+    // other read error fails closed as `audio_read`.
     let mut extra = [0u8; 1];
     loop {
         let n = unsafe { libc::read(fd.as_raw_fd(), extra.as_mut_ptr().cast(), 1) };
         if n > 0 {
             return Err("audio_oversized");
         }
-        if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+        if n == 0 {
+            break;
+        }
+        let kind = io::Error::last_os_error().kind();
+        if kind == io::ErrorKind::Interrupted {
             continue;
         }
-        break;
+        if kind == io::ErrorKind::WouldBlock {
+            break;
+        }
+        return Err("audio_read");
     }
 
     Ok(buf)
@@ -493,7 +520,10 @@ pub fn read_varlink_with_fds(
         }
 
         if n == 0 {
-            return Err(FrameError::Closed);
+            if msg.is_empty() {
+                return Err(FrameError::Closed);
+            }
+            return Err(FrameError::Truncated);
         }
         let got = n as usize;
         if let Some(nul) = data_buf[..got].iter().position(|&b| b == 0) {

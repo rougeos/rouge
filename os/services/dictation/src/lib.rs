@@ -143,7 +143,12 @@ impl DictationService {
 
         let (raw, mut fds) = match read_varlink_with_fds(&stream, MESSAGE_MAX, READ_TIMEOUT) {
             Ok(v) => v,
-            Err(FrameError::TooLong | FrameError::TooManyFds | FrameError::ControlTruncated) => {
+            Err(
+                FrameError::TooLong
+                | FrameError::TooManyFds
+                | FrameError::Truncated
+                | FrameError::ControlTruncated,
+            ) => {
                 let reply = error_reply("BadRequest", None);
                 let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
                 return;
@@ -170,8 +175,8 @@ impl DictationService {
                 let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
                 return;
             }
-            Err(RequestError::MethodNotFound) => {
-                let reply = error_reply("org.varlink.service.MethodNotFound", None);
+            Err(RequestError::MethodNotFound(method)) => {
+                let reply = ipc::method_not_found_reply(&method);
                 let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
                 return;
             }

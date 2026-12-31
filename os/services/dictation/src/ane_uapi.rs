@@ -16,10 +16,47 @@ pub const DRM_ANE_TILE_COUNT: usize = 0x20;
 pub const DRM_ANE_FIFO_NID: u32 = 0x40;
 pub const DRM_ANE_CMD_GRAN: usize = 0x10;
 
+pub const DRM_CMD_VERSION: u32 = 0x00;
 pub const DRM_ANE_CMD_GET_CAPS: u32 = DRM_COMMAND_BASE;
 pub const DRM_ANE_CMD_BO_INIT: u32 = DRM_COMMAND_BASE + 0x01;
 pub const DRM_ANE_CMD_BO_FREE: u32 = DRM_COMMAND_BASE + 0x02;
 pub const DRM_ANE_CMD_SUBMIT: u32 = DRM_COMMAND_BASE + 0x03;
+
+/// Standard driver-independent Linux `<drm/drm.h>` `struct drm_version` used to
+/// verify the bound kernel driver name (`"ane"`) before issuing driver-private
+/// `0x40+` ioctls.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct DrmVersion {
+    pub version_major: libc::c_int,
+    pub version_minor: libc::c_int,
+    pub version_patchlevel: libc::c_int,
+    pub name_len: usize,
+    pub name: *mut u8,
+    pub date_len: usize,
+    pub date: *mut u8,
+    pub desc_len: usize,
+    pub desc: *mut u8,
+}
+
+impl Default for DrmVersion {
+    fn default() -> Self {
+        Self {
+            version_major: 0,
+            version_minor: 0,
+            version_patchlevel: 0,
+            name_len: 0,
+            name: std::ptr::null_mut(),
+            date_len: 0,
+            date: std::ptr::null_mut(),
+            desc_len: 0,
+            desc: std::ptr::null_mut(),
+        }
+    }
+}
+
+pub const DRM_IOCTL_VERSION: u64 =
+    drm_iowr(DRM_CMD_VERSION, std::mem::size_of::<DrmVersion>());
 
 /// Strict aggregate buffer-object allocation budget per `.anec` submission
 /// (256 MiB, keeping worker peak memory comfortably below `MemoryMax=2G`).
@@ -214,7 +251,8 @@ pub mod linux_client {
     fn open_accel_file(path: &str) -> Result<File, AneError> {
         if path == DEFAULT_ACCEL_DEVICE {
             if let Ok(target) = std::fs::read_link(path) {
-                if let Some(name) = target.to_str() {
+                if let Some(raw) = target.to_str() {
+                    let name = raw.strip_prefix("/dev/accel/").unwrap_or(raw);
                     if is_valid_accel_node_name(name) {
                         let resolved = format!("/dev/accel/{name}");
                         return open_chr_nofollow(&resolved);
@@ -227,6 +265,32 @@ pub mod linux_client {
             return Err(AneError::Unavailable("no_accelerator"));
         }
         open_chr_nofollow(path)
+    }
+
+    fn verify_ane_drm_driver(file: &File) -> Result<(), AneError> {
+        let mut name_buf = [0u8; 32];
+        let mut ver = DrmVersion {
+            name_len: name_buf.len(),
+            name: name_buf.as_mut_ptr(),
+            ..DrmVersion::default()
+        };
+        // SAFETY: driver-independent DRM_IOCTL_VERSION writes at most `name_len`
+        // bytes into `name_buf` on an open DRM/accel char device FD.
+        let rc = unsafe {
+            libc::ioctl(
+                file.as_raw_fd(),
+                DRM_IOCTL_VERSION as _,
+                &mut ver as *mut DrmVersion,
+            )
+        };
+        if rc != 0 {
+            return Err(AneError::Unavailable("driver_version_failed"));
+        }
+        let nlen = ver.name_len.min(name_buf.len());
+        if ver.name_len != 3 || &name_buf[..nlen] != b"ane" {
+            return Err(AneError::Unavailable("driver_mismatch"));
+        }
+        Ok(())
     }
 
     pub struct AneDevice {
@@ -278,6 +342,7 @@ pub mod linux_client {
     impl AneDevice {
         pub fn open(path: &str) -> Result<Self, AneError> {
             let file = open_accel_file(path)?;
+            verify_ane_drm_driver(&file)?;
             let mut caps = DrmAneGetCaps {
                 size: std::mem::size_of::<DrmAneGetCaps>() as u32,
                 ..DrmAneGetCaps::default()
@@ -513,6 +578,11 @@ mod tests {
 
     #[test]
     fn uapi_struct_sizes_and_ioctl_numbers() {
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(size_of::<DrmVersion>(), 64);
+            assert_eq!(DRM_IOCTL_VERSION, 0xc040_6400);
+        }
         assert_eq!(size_of::<DrmAneGetCaps>(), 48);
         assert_eq!(size_of::<DrmAneBoInit>(), 24);
         assert_eq!(size_of::<DrmAneBoFree>(), 8);

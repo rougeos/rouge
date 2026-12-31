@@ -11,11 +11,15 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   `/etc/group`, defined by `os/elements/rouge/dictation-rights.bst`).
 - **Varlink interface** (`com.rougeos.Dictation.varlink`, `MIT OR Apache-2.0`):
   - `GetStatus()` returns accelerator availability and the IDs of installed
-    bundles whose Ed25519 manifests verify.
+    bundles whose Ed25519 manifests verify and whose referenced payload files
+    are present with matching sizes (full SHA-256 verification runs on
+    `Transcribe` to avoid hashing multi-hundred-MB weights on status polls).
   - `Transcribe(model_id, language, sample_rate, sample_count)` takes exactly
     one `SCM_RIGHTS` audio descriptor (`S_ISREG` or `S_ISFIFO`, 16 kHz mono
     PCM16 little-endian, 320..=960,000 samples / 20 ms to 60 seconds /
-    640..=1,920,000 bytes).
+    640..=1,920,000 bytes). FIFO callers should close their write end after
+    writing `sample_count * 2` bytes. Log-mel framing uses a 10 ms hop
+    (`160`-sample) centered STFT matching Cohere's feature extractor.
 - **Signed AOT bundles only**: models under `/var/lib/rouge/models/dictation/<model_id>/`
   are opened via `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`. Every
   manifest must verify against a pinned Ed25519 public key in
