@@ -1,11 +1,12 @@
 // Switch, checkbox, radio group and segmented control in every state.
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { alignLeft, alignCenter, alignRight, list, layoutGrid } from "@rouge-kit/icons";
 import { Switch } from "./switch.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
+import { OnAccent } from "./selection-look.ts";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { Text } from "./text.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
@@ -30,6 +31,11 @@ const CHECKS: Record<string, { isChecked?: boolean; isMixed?: boolean }> = { Off
 
 interface SettingsListProps {
   readonly isPressed?: boolean;
+}
+
+interface PlacesProps {
+  /** The controls shown in each place; the name is that place's part of their test ids. */
+  readonly children: (place: string) => ReactNode;
 }
 
 //
@@ -107,6 +113,50 @@ const Labeled = tiwi.view`
   gap-2
 `;
 
+const PlaceColumn = tiwi.view`
+  flex
+  flex-col
+  gap-4
+  mt-4
+`;
+
+const Place = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-4
+  w-[520px]
+  px-3
+  py-2
+  rounded-lg
+  corner-continuous
+  text-primary
+`;
+
+const Panel = tiwi(Place)`
+  bg-surface-3
+`;
+
+const Backdrop = tiwi.view`
+  w-[520px]
+  rounded-lg
+  corner-continuous
+  bg-linear-to-br
+  from-[#3b82f6]
+  via-[#a855f7]
+  to-[#f59e0b]
+`;
+
+const Sidebar = tiwi(Place)`
+  bg-material
+  backdrop-material
+`;
+
+const Selected = tiwi(Place)`
+  bg-accent
+  text-accent-ink
+`;
+
 //
 // Component.
 //
@@ -130,6 +180,23 @@ const SettingsList: FC<SettingsListProps> = props => {
   );
 };
 
+
+// The window, a panel, a sidebar's material and a row selected in the accent.
+const Places: FC<PlacesProps> = props => {
+  const { children } = props;
+  return (
+    <PlaceColumn>
+      <Place>{children("window")}</Place>
+      <Panel>{children("panel")}</Panel>
+      <Backdrop>
+        <Sidebar>{children("sidebar")}</Sidebar>
+      </Backdrop>
+      <OnAccent.Provider value>
+        <Selected>{children("selected")}</Selected>
+      </OnAccent.Provider>
+    </PlaceColumn>
+  );
+};
 
 //
 // Entries.
@@ -155,7 +222,21 @@ export const Checkboxes = entry("Checkbox", () => (
       (row, s) => <Checkbox isChecked={row.isChecked} isMixed={row.isMixed} forceState={s.forceState} isDisabled={s.isDisabled}>Remember</Checkbox>,
       { columnWidth: 110 },
     )}
-    <Note520>Ours (the reference has no checkbox): a 14 px box, radius 4 continuous, surface-1 with a line-2 edge; on and mixed in the accent with a white mark (stroke 3 on the grid, about 1.75 px at 12 px); pressed: fill-3 off, accent-active on. The label is part of the target.</Note520>
+    <Places>
+      {place => (
+        <>
+          <Checkbox label="Off" testID={`${place}-off`} />
+          <Checkbox label="Off, pressed" forceState={["press"]} testID={`${place}-off-pressed`} />
+          <Checkbox label="On" isInitiallyChecked testID={`${place}-on`} />
+          <Checkbox label="On, pressed" isInitiallyChecked forceState={["press"]} />
+          <Checkbox label="Mixed" isMixed />
+          <Checkbox label="Off, disabled" isDisabled />
+          <Checkbox label="On, disabled" isInitiallyChecked isDisabled />
+          <Checkbox label="On, focused" isInitiallyChecked forceState={["focus"]} />
+        </>
+      )}
+    </Places>
+    <Note520>Ours (the reference has no checkbox): a box of the control scale's size, radius 4 continuous. Off is flat: surface-1 with a line-2 edge. On and mixed are the accent lit from above, with no shadow (T1870), and a mark in the accent's ink; on a row selected in the accent they have a 1 pt inner edge. Pressed: fill-3 off, accent-active on. The label is part of the target.</Note520>
   </Preview>
 ), { group: "Components/Checkbox", size: "content" });
 
@@ -178,7 +259,19 @@ export const Radios = entry("Radio group", () => (
       <RadioGroup label="Forced" defaultValue="b" forceOptionState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", isDisabled: true }]} />
       <RadioGroup label="Disabled" defaultValue="x" isDisabled options={[{ value: "x", label: "On" }, { value: "y", label: "Off" }]} />
     </RadioRow>
-    <Note520>Ours: 14 px circles in 26 px rows; on, the accent with a 6 px white dot. Arrow keys move the selection; Tab enters at the selected option.</Note520>
+    <Places>
+      {place => (
+        <>
+          <RadioGroup label="Off" testID={`${place}-radio`} options={[{ value: "off", label: "Off" }]} />
+          <RadioGroup label="On" defaultValue="on" testID={`${place}-radio`} options={[{ value: "on", label: "On" }]} />
+          <RadioGroup label="Off, pressed" testID={`${place}-radio`} forceOptionState={{ held: ["press"] }} options={[{ value: "held", label: "Off, pressed" }]} />
+          <RadioGroup label="On, pressed" defaultValue="a" forceOptionState={{ a: ["press"] }} options={[{ value: "a", label: "Pressed" }]} />
+          <RadioGroup label="On, disabled" defaultValue="a" isDisabled options={[{ value: "a", label: "Disabled" }]} />
+          <RadioGroup label="On, focused" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "Focused" }]} />
+        </>
+      )}
+    </Places>
+    <Note520>Ours: circles of the checkbox's size. Off is flat; on is the accent lit from above, as a checked box, with a dot in the accent's ink. Arrow keys move the selection; Tab enters at the selected option.</Note520>
   </Preview>
 ), { group: "Components/Radio group", size: "content" });
 
