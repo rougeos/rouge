@@ -573,6 +573,20 @@ NORMAL_START = ('BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/P
 LOGIN_LINE = "rouge login: root (automatic login)\r\n"
 
 
+class LoginLine(unittest.TestCase):
+    """The automatic login is known also where the kernel speaks in the middle
+    of its line, twice in run 53006127401."""
+
+    def test_split_or_whole(self):
+        import vmtest
+        k = "[   11.937774] BTRFS info (device dm-1): enabling free space tree\r\n"
+        for line in (LOGIN_LINE, f"rouge logi{k}n: root (automat{k}ic login)\r\n", f"rouge login: ro{k}{k}ot (a{k}utomatic login)\r\n",
+                     f"rouge login: r{k}oot (automatic logi{k}n)\r\n"):
+            self.assertRegex(line, vmtest.LOGIN)
+        for line in ("rouge login: ", f"rouge logi{k}n: ", f"rouge login: {k}", f"root {k}", "login: dev"):
+            self.assertNotRegex(line, vmtest.LOGIN)
+
+
 class TamperWaits(unittest.TestCase):
     """A tamper test ends on the evidence of refusal (integrity.py,
     await_login), and a login is never missed for it."""

@@ -257,6 +257,13 @@ class Hangs(Fresh):
         m.stopped(False, "n: root (automatic login)", 21)
         self.assertEqual(P.FAULTS, [])
 
+    def test_a_prompt_split_twice_is_timed_too(self):
+        m = self.machine()
+        self.say(m, 3, FIRMWARE, KERNEL)
+        self.say(m, 15, "rouge-c1f4 logi[   11.937774] BTRFS info (device dm-1): enabling free space tree\n",
+                 "n: root (automat[   11.937777] BTRFS info (device dm-1): use zstd compression, level 1\n", "ic login)\n")
+        self.assertEqual([op for op, _ in self.times()], [P.START, P.OUR_START])
+
     def test_a_login_that_was_not_timed(self):
         m = self.machine()
         m.stopped(True, LOGIN, 30)
