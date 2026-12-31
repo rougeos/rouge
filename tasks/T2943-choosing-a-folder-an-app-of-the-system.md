@@ -5,7 +5,7 @@ status: in-progress
 owner: t2943-choose-folder
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:59Z
+updated: 2026-12-31T12:28Z
 parent: T2726
 ---
 
@@ -33,3 +33,5 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T11:59Z Apps also needs to know before the first press whether a folder can be chosen, so that a button can be off from the start. Added to the work.
 - 2026-12-31T11:59Z started
 - 2026-12-31T11:59Z Sent the coordinator the call's names (chooseFolder, folderChooser, fakes). Now reading the portal front end 1.22.1 and the framework's bus code.
+- 2026-12-31T12:13Z Call, chooser source and fakes written and pushed to kit/t2943-choose-folder (8a52a51f23). Front end 1.22.1 read: the file chooser is exported only where a service is set up, so asking its version says whether there is one. Trial build running on a hosted runner.
+- 2026-12-31T12:28Z Handoff: code and tests pushed to kit/t2943-choose-folder (8a52a51f23), not yet compiled or run green; hosted trial gh-52962060975 is running. Note in build/handoff-kit/T2943.md.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T11:47Z
+updated: 2026-12-31T12:27Z
 preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
@@ -635,3 +635,4 @@ Lean: 1
   - "Content should also scroll fade at the bottom. Content should also support back gestures, using the overlay mode."
 - 2026-12-31T11:31Z Round 16: why pages opened at the bottom: the entry "tabs over a long page" asks its windows to start scrolled, and that was given to every page opened after, too. Repaired; a check in a real window was red before. Also done: the library sidebar has coloured tiles, initials and gaps between groups (a sidebar without them keeps its pixels), the page fades at its bottom, File History is one line (German too), Agents says Usage, the Your Agents row is gone, and the material choice for the tabs is out. Next: the back gesture.
 - 2026-12-31T11:47Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-31T12:27Z Stopping for a fresh session at e98f2653bb. All six points are on the branch; one open fault: after the wallpaper row is swiped back to its start, one more swipe does not go back a page. Note in build/handoff-kit/T372.md.
