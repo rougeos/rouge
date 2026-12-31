@@ -337,28 +337,27 @@ export const AgentsOne = entry("Settings: Agents, one agent", () => (
 ), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
 
 // The tabs over a long page, two ways to draw what is behind them (owner, 2026-12-31).
-const TabsOver: FC = () => {
-  const [back, setBack] = useState<"blur" | "material">("blur");
-  return (
-    <Page>
-      <SegmentedControl label="Behind the tabs" options={[{ value: "blur", label: "A. Blur" }, { value: "material", label: "B. Material" }]} value={back} testID="settings-tabs-back" onChange={setBack} />
-      <Apart>
-        <Labelled><Caption>Scrolled: colored rows under the tabs</Caption>
-          <Settings key={`${back}-apps`} structure="rooms" tabsBack={back} initialPlace={{ area: "apps" }} initialScroll={90} width={W} height={320} testID="settings-tabs-apps" />
-        </Labelled>
-        <Labelled><Caption>Scrolled: a graph under the tabs</Caption>
-          <Settings key={`${back}-battery`} structure="rooms" tabsBack={back} initialPlace={{ area: "battery" }} initialScroll={300} width={W} height={H} testID="settings-tabs-battery" />
-        </Labelled>
-      </Apart>
-      <Apart>
-        <Labelled><Caption>At the top: nothing behind them</Caption>
-          <Settings key={`${back}-top`} structure="rooms" tabsBack={back} initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-tabs-top" />
-        </Labelled>
-      </Apart>
-      <Note $width="apart">{`Scroll any of them. A is drawn in five steps, since the renderer has no blur that changes across an element. ${FAKE}`}</Note>
-    </Page>
-  );
-};
+const TabsOver: FC = () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Scrolled: colored rows under the tabs</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "apps" }} initialScroll={90} width={W} height={320} testID="settings-tabs-apps" />
+      </Labelled>
+      <Labelled><Caption>Scrolled: a graph under the tabs</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={300} width={W} height={H} testID="settings-tabs-battery" />
+      </Labelled>
+    </Apart>
+    <Apart>
+      <Labelled><Caption>At the top: nothing behind them</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-tabs-top" />
+      </Labelled>
+      <Labelled><Caption>At the end: nothing fades at the bottom</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={4000} width={W} height={H} testID="settings-tabs-end" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Scroll any of them. The blur is drawn in five steps, since the renderer has no blur that changes across an element. ${FAKE}`}</Note>
+  </Page>
+);
 export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <TabsOver />, { group: GROUP, size: [1904, 1700], padding: 24, background: "sunken" });
 
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);

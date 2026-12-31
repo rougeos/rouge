@@ -365,7 +365,7 @@ export const THINGS: readonly Thing[] = [
         { id: "backup.often", title: "Back Up", control: select("Every Hour", ["Every Hour", "Every Day", "Every Week", "Manually"]), also: ["automatic backup", "how often", "frequency", "schedule", "manual backup"] },
         { id: "backup.leaveOut", title: "Leave Out", control: link("2 folders"), also: ["exclude"] },
       ] },
-      { title: "On This Computer", footnote: "File history keeps a copy every 15 minutes for 14 days, on this computer's own disk: it is not a backup.", items: [
+      { title: "On This Computer", footnote: "Copies every 15 minutes for 14 days, on the system drive: not a backup.", items: [
         { id: "backup.history", title: "Keep File History", control: on(), also: ["snapshots", "undo changes"] },
       ] },
     ],
@@ -437,10 +437,7 @@ export const THINGS: readonly Thing[] = [
   {
     id: "agents", title: "Agents", icon: bot, hue: "green", summary: "2 accounts", essentials: 2, also: ["ai", "assistant", "agent manager"],
     groups: [
-      { items: [
-        { id: "agents.open", title: "Your Agents and Their Work", control: button("Open Agents…"), also: ["agent manager"] },
-      ] },
-      { title: "This Month", footnote: "At a limit, agents stop and ask you.", items: [
+      { title: "Usage", footnote: "At a limit, agents stop and ask you.", items: [
         { id: "agents.spendMonth", title: "Spent This Month", control: custom, also: ["agent cost", "tokens", "money", "usage", "spending"] },
         { id: "agents.monthLimit", title: "Limit for All Agents", control: select("$60 a Month", ["$20 a Month", "$60 a Month", "$200 a Month", "No Limit"]), also: ["spending limit", "budget", "agent limits"] },
         { id: "agents.tell", title: "Tell Me", control: select("At 80% of a Limit", ["At Half of a Limit", "At 80% of a Limit", "Only at a Limit"]), also: ["spending alert", "warn me", "notify cost"] },

@@ -35,7 +35,7 @@ How it came to this:
 
 ### Account
 
-"We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others (the standard sidebar draws a line icon; it cannot draw the person's picture yet).
+"We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others (with their initials where an area has its tile).
 
 - **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available". **Sync** is shown as "Coming Soon", with nothing to press (owner, 2026-12-28).
 - **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. A section at the end of You, with no tab of its own (owner, 2026-12-30: "Let's have internet accounts be at the end of You."). D92, spec 17, D149, D150, Q148, Q208, Q209.
@@ -113,7 +113,7 @@ Two tabs: Accounts and Access (§3, "Agents' spending"). Nothing of this area is
 
 - **Accounts**: the way into the Agents app; which account a new agent uses and what happens as one nears its limit; then the accounts, with adding one in their section (owner, 2026-12-29: "Add an agent should be closer to the actual accounts."), each with the program, the address and what is used of it. A figure the provider does not give is said to be not known (D512; what happens at the limit is open, T746). One that is signed out has the way back in.
 - **Access**: your files (D23), the internet, sending code out; then what no choice changes: asked each time before something that cannot be undone or that goes to someone else, and never the passwords, terminals and these settings (D437); the one key that stops them all (D437; which key is a proposal); then each app, asked for once (D437).
-- **This month** (a proposal; owner, 2026-12-31): on the Accounts tab, what was spent over all, the one monthly limit for all agents, and when to be told. At a limit agents stop and ask. Money counts only what is paid by use.
+- **Usage** (a proposal; owner, 2026-12-31): on the Accounts tab, what was spent over all, the one monthly limit for all agents, and when to be told. At a limit agents stop and ask. Money counts only what is paid by use.
 - **An agent's own page**, a step in from its row (the only list of agents): what it spent this month and its own monthly limit, or, on a plan, how much of the plan is used, when it starts again and where to stop; how it is paid; signing out.
 
 ### Privacy
@@ -398,7 +398,7 @@ The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back
 
 ### Tabs over a long page
 
-The owner, 2026-12-31: "Let's try maybe a progressive blur with the tabs fixed?" The tabs are fixed over the top of the page, which scrolls under them; nothing is drawn behind them until something is under them. The entry "Settings: tabs over a long page" draws two ways: **A**, a blur that grows toward the top (in five steps, since the renderer has one radius for a blur and no mask), and **B**, the window's material with a hairline. A blur that truly grows needs the renderer to take a radius that changes across an element.
+The owner, 2026-12-31: "Let's go for progressive blur." The tabs are fixed over the top of the page, which scrolls under them; nothing is drawn behind them until something is under them, and then a blur that grows toward the top (in five steps, since the renderer has one radius for a blur and no mask). A blur that truly grows needs the renderer to take a radius that changes across an element. At the bottom the page fades where there is more to scroll, and not at its end. Every page opens at its top.
 
 ### The Screen page
 
@@ -443,17 +443,16 @@ What the canvas entry "Settings: area icons (compare)" proposes:
 
 The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 areas. An outside drawing model drew them from a prompt that named nothing of this project (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, language, accounts, printer, agents, power); each SVG was read as untrusted text (only `svg` and `path` elements, no scripts, no references, no images). 13 are used (Wi-Fi is the shared set's own drawing since T676, with the weaker signals for the list of networks); they live in `glyphs.ts` for the round and would move into the icon set if A is chosen. Where neither a filled twin nor a drawn glyph exists (VPN, Dock), the line glyph is used on the tile; those want drawing too.
 
-The sidebar is now the library's standard one, which draws a line icon and no tile, no picture, no second line and no space between groups without titles. The tiles stay on the pages.
+The sidebar is the library's, with each area's icon on its colored tile and a gap between the groups (added to the library for this; owner, 2026-12-31: "I still want the color icons like before, and the separations."). It has no second line.
 
 ## 6. The open choices
 
 For the owner, with the lean:
 
 1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
-2. **Behind the tabs**: the blur (lean) or the material (§3).
-3. **The area icons**: A (lean), B or C.
-4. **Where the photos come from**, and whether they ship in the image: with the owner.
-5. **Where the notices go**: (a) a row of Maintenance's System tab, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
+2. **The area icons**: A (lean), B or C.
+3. **Where the photos come from**, and whether they ship in the image: with the owner.
+4. **Where the notices go**: (a) a row of Maintenance's System tab, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
 Settled by the owner's answer of 2026-12-26: grouped rows on panels ("We should standardize that setting title + rows + extra text control"), controls at the regular size, titles in line with the rows' text, the person's account first. By the answer of 2026-12-27: rounder panels, long lists last, internet accounts with the person's own account and other users apart, starting over in one place. By the answer of 2026-12-28: tabs; no figures of one width but where numbers stand under each other; no line beside a pressed row.
 

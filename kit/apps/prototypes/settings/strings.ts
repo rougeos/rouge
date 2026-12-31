@@ -129,7 +129,6 @@ export const strings = {
   agentLimit: "Monthly Limit",
   agentStopAt: "Stop At",
   agentPlanStops: ["The Plan’s End", "80% of the Plan", "Half of the Plan"],
-  agentMonthTitle: "This Month",
   agentUsageTitle: "Usage",
   percent: (pct: number) => `${pct}%`,
   signedIn: "Signed In",

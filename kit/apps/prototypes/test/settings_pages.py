@@ -20,7 +20,7 @@ from driving import click  # noqa: E402
 FOLDER = os.path.join(KIT, "apps", "prototypes", "settings")
 OUT = os.environ.get("KIT_JOB_FILES", "/tmp")
 # The content panel's top edge in the window.
-PANE = 45
+PANE = 44
 AREAS = ["battery", "network", "look", "storage", "privacy", "battery", "you", "access", "agents", "screen"]
 
 

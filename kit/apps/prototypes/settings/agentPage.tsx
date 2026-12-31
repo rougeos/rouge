@@ -64,7 +64,7 @@ export const AgentPage: FC<AgentPageProps> = props => {
       <Section testID={`${testID}-card`}>
         <SectionRow label={name} detail={account.address} picture={<AreaTile icon={agentsGlyph} hue={AGENT_HUES[account.program] ?? "green"} size="large" />} testID={`${testID}-card-row`} />
       </Section>
-      <Section title={isPlan ? strings.agentUsageTitle : strings.agentMonthTitle} note={strings.agentStops} testID={`${testID}-month`}>
+      <Section title={strings.agentUsageTitle} note={strings.agentStops} testID={`${testID}-month`}>
         {account.used != null ? (
           <SectionRow label={strings.agentPlan} detail={strings.planAgain(account.used.again)} value={strings.percent(account.used.percent)} testID={`${testID}-used`} />
         ) : (
