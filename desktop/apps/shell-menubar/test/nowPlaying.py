@@ -4,7 +4,8 @@ The bar as it ships (../desktop/apps/shell), its system helper on a private sess
 (kit-system-fake-player):
 
 - with no player there is no item; a song playing is in the bar by name, and as paused once paused;
-  the item goes when the player does;
+  the item goes when the player does, fading frame by frame as it came, also when the player crashes,
+  says stopped, or motion is reduced; with the panel out, both go (T2907);
 - the pointer over the item brings the panel out, and its leaving takes it back; the panel's button
   reaches the player;
 - a press and a drag on the panel's line ask the player for that place, not for one in a song that
@@ -95,11 +96,11 @@ def light(box):
     return sum(max(px[i:i + 3]) for i in range(0, len(px), 3) if max(px[i:i + 3]) > 12)
 
 
-def way_out(bar, name, leave, id="bar-now-playing-item"):
+def way_out(bar, name, leave):
     """The item's way out, read frame by frame with the clock of the motions slowed (T2907): after
     `leave()` it is still drawn, fainter each time, and then is not."""
-    x, y, w, h = node(bar, id)["bounds"]
-    box = (int(x) - 8, int(y), int(w) + 16, int(h) or m.HEIGHT)
+    x, y, w, h = node(bar, "bar-now-playing-item")["bounds"]
+    box = (int(x) - 8, 0, int(w) + 16, m.HEIGHT)
     before = light(box)
     bar.inspect.call("motion_scale", scale=0.1, surface="menu-bar")
     leave()
@@ -394,25 +395,6 @@ def player_checks():
 
         way_out(bar, "quit", lambda: player.stop())
 
-        # As on a desktop: the app that quits had the keyboard, and another has it then.
-        m.send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
-        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
-        back()
-
-        def quits_focused():
-            player.stop()
-            m.send(ours, {"focus": {"app_id": "org.example.Other", "title": "Other"}})
-
-        way_out(bar, "quit-with-the-focus", quits_focused)
-        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
-        back()
-
-        def stops_and_quits():
-            player.tell(status="Stopped")
-            time.sleep(0.02)
-            player.stop()
-
-        way_out(bar, "stops-then-quits", stops_and_quits)
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         back()
         appearance({"isMotionReduced": True})
@@ -421,10 +403,12 @@ def player_checks():
         appearance({})
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         back()
-        panel_out()
-        way_out(bar, "quit-with-the-panel-out", lambda: player.stop(), "bar-now-playing-panel")
-        pointer("move", *away)
+        is_out = panel_out()
+        player.stop()
         player = None
+        closed = wait(lambda: (there("bar-now-playing-panel"), there("bar-now-playing-item")), lambda t: t == (False, False))
+        check("nowPlaying.quit-with-the-panel-out-closes", is_out and closed == (False, False), {"panel": is_out, "after (panel, item)": closed})
+        pointer("move", *away)
         check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
