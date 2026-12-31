@@ -828,9 +828,9 @@ fn two_removals_of_one_item_take_turns() {
         let bin = Bin::within(&volume, "turns");
         bin.make_folder("f");
         let f = bin.discard(b"f");
+        let second = RemoveControl::new();
         let removal = std::thread::scope(|scope| {
-            let second = RemoveControl::new();
-            let first = bin.run(&f, &RemoveControl::new(), |step| {
+            bin.run(&f, &RemoveControl::new(), |step| {
                 if step == At::Marked {
                     let waiting = scope.spawn(|| bin.run(&f, &second, |_| ()));
                     std::thread::sleep(Duration::from_millis(300));
@@ -840,8 +840,7 @@ fn two_removals_of_one_item_take_turns() {
                     assert!(matches!(answer, Removal::Stopped { removed: 0, is_marked: true, .. }), "{answer:?}");
                     assert_eq!(tree(&bin.at("f")).len(), 5);
                 }
-            });
-            first
+            })
         });
         expect_removed(removal, 6);
     }
