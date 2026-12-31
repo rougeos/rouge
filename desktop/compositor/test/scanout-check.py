@@ -46,7 +46,7 @@ def check(ok, what):
 class Run:
     """One compositor on the card, the app over its whole screen, and the card's reader."""
 
-    def __init__(self, card, target, name, env=(), probe=()):
+    def __init__(self, card, target, name, env=(), probe=(), corners=False):
         self.name, self.card, self.target = name, card, target
         self.rt = tempfile.mkdtemp()
         env = dict(os.environ, XDG_RUNTIME_DIR=self.rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1",
@@ -66,9 +66,10 @@ class Run:
         self.env = dict(env, WAYLAND_DISPLAY="wayland-s")
         self.ctl = self.rt + "/wayland-s.control"
         self.shell = hc.ShellProbe(listener, 30)
-        if "maximized" in probe:
-            # The desktop's rounded corners lie over a maximized window, and what has something over
-            # it is composed whether the question below is asked or not.
+        if not corners:
+            # The desktop's rounded corners lie over a maximized window, and over a full screen one
+            # (T1639), and what has something over it is composed whether the question below is
+            # asked or not. (With game mode on there are none over a full screen app: corners.rs.)
             hc.no_corners(self.ctl)
         self.app = self.start(*probe)
         self.stop = self.rt + "/stop"
@@ -290,6 +291,30 @@ def refused(run):
     check(run.cost() == 1, f"{run.name}: frame_cost counts it, once ({run.cost()})")
 
 
+def bar(run):
+    """The menu bar over the app (T1639): composed while it is down, and the app's own picture is the
+    screen's again within a frame or two of its going."""
+    size = hc.SIZE
+    run.shell("layer org.rouge.Shell.menu-bar top 0 28 cc2222 anchor=tlr exclusive=28 keyboard=none")
+    move = lambda x, y: hc.ask(run.ctl, {"cmd": "test_motion", "x": x, "y": y})
+    told = lambda: hc.ask(run.ctl, {"cmd": "full_screen_bar"})["full_screen_bar"]
+    move(400, 300)
+    shown_directly(run, "the app alone, the bar away")
+    move(400, 0)
+    check(hc.wait_for(lambda: told()["down"] == 28, 3, 0.01), f"{run.name}: the pointer at the top brings the bar ({told()})")
+    composed(run, "the bar down")
+    since = run.mark()
+    move(400, 300)
+    check(hc.wait_for(lambda: told()["down"] == 0, 3, 0.002), f"{run.name}: the bar goes ({told()})")
+    gone = run.mark()
+    time.sleep(1)
+    after = run.frames(gone)
+    late = next((i for i, f in enumerate(after) if f["direct"]), None)
+    check(late is not None and late <= 2 and all(f["direct"] for f in after[late:]),
+          f"{run.name}: the app's picture is the screen's again within two frames of the bar's going "
+          f"(after {late} composed, {sum(f['direct'] for f in after)} of {len(after)} direct)")
+
+
 def never(what):
     def phase(run):
         composed(run, what)
@@ -305,6 +330,9 @@ VARIANTS = [
     ("device not told", dict(SWITCH, ROUGE_SCANOUT_CHECK_UNTOLD="1"), (), never("no picture's device told to the library")),
     ("16 bits", SWITCH, ("rgb565",), never("pictures of 16 bits")),
     ("off", {}, (), never("the switch off")),
+    ("the bar", dict(SWITCH, ROUGE_COMPOSITOR_TEST_INPUT="1"), (), bar),
+    # With the desktop's rounded corners over the full screen app (no game mode), it is composed.
+    ("corners", SWITCH, (), never("the round corners over the full screen app")),
     # A window that is not fullscreen and covers the screen with a picture of the card's: the
     # app's way is not open to it. With the question left out, it is seen to take it. (Both with
     # the desktop's rounded corners off: `Run`.)
@@ -333,7 +361,7 @@ def main():
         run = None
         failed = counts["FAIL"]
         try:
-            run = Run(card, a.target, name, env, probe)
+            run = Run(card, a.target, name, env, probe, corners=name == "corners")
             phases(run)
             if name != "fault":
                 wrong = [f for f in run.frames((0, 0)) if f["direct"] and f["over"]]

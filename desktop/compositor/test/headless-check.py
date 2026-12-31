@@ -20211,16 +20211,16 @@ def desktop_corners(renderer, target, work):
             seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
             print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
             check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
-            # A full-screen window is whole.
+            # Over a full-screen window too (T1639): all four, the top two at the screen's top.
             setc(ctl, radius=R)
             pr("fullscreen on")
             pr(f"buffer {pw} {ph}")
             time.sleep(0.4)
             dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
             _, _, fs = pic(ctl)
-            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
-            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
-                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (pw // 2, 0), (1, top + 1))]
+            check(dc.get("drawn") is True and dc["area"]["y"] == 0 and all(close(g, (0, 0, 0)) for g in got[:4]) and all(close(g, WIN) for g in got[4:]),
+                  f"{name}: a full-screen window has the round corners over it, the app whole between them: drawn {dc.get('drawn')}, {dc.get('area')}, {got} (T431, T1639)")
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")
