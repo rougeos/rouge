@@ -146,9 +146,10 @@ def no_portal(work):
         app = App(desk)
         app.say(follow=True)
         available = app.hear("available")
+        began = time.monotonic()
         app.choose("cancel")
         answer = app.hear("answer")
-        check("portal.none", available is False and answer == {"kind": "unavailable"}, (available, answer))
+        check("portal.none", available is False and answer == {"kind": "unavailable"} and time.monotonic() - began < 3, (available, answer))
         app.end()
     finally:
         bus.kill()
@@ -157,7 +158,7 @@ def no_portal(work):
 def conf(work):
     path = os.path.join(work, "bus.conf")
     Path(path).write_text(f'<busconfig><type>session</type><listen>unix:path={work}/bus</listen><auth>EXTERNAL</auth>'
-                          '<policy context="default"><allow send_destination="*"/><allow own="*"/></policy></busconfig>')
+                          '<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>')
     return path
 
 
