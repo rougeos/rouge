@@ -187,7 +187,7 @@ class Desk:
 
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: pointer_hold: {what} (T1672)")
-    for part in (who_may, presses, more, framed, scaled, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
+    for part in (who_may, presses, more, framed, scaled, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, menu_visit, control_chosen):
         part(hc, say, renderer, target, work)
 
 
@@ -925,6 +925,81 @@ def desktops_pieces(hc, say, renderer, target, work):
         d.ask("test_motion", **d.at(a))
         d.move(0, 5000)
         say(bool(hc.wait_for(is_out, 3)), "the same motion, free, brings it")
+    finally:
+        d.close()
+
+
+def menu_visit(hc, say, renderer, target, work):
+    """The menu bar's key and back (menu_key.rs): the press counts again, and only then."""
+    d = Desk(hc, renderer, target, work, "hold-visit", pieces=f"menu = {MENU}\n", env={"ROUGE_COMPOSITOR_TEST_MENU_KEY_MS": "4000"})
+    try:
+        d.piece(f"layer {MENU} top 0 28 444444 anchor=tlr exclusive=28 keyboard=none")
+
+        def open_menu(twice=False):
+            d.chord(CTRL, ESC)
+            if twice:
+                d.chord(CTRL, ESC)
+            got = d.piece(f"popup-of {MENU} 4 100 100 cc2222 grab last")
+            assert got == "ok done 0", got
+
+        def close_menu():
+            d.chord(ESC)
+            d.piece("popup-destroy")
+
+        def visit(what, between=lambda b: None, twice=False, other=False):
+            a = d.client()
+            if other:
+                d.drag(a, 40, 60)
+                b = d.client()
+                d.drag(b, 440, 320)
+            else:
+                b = None
+            d.lock(a, what)
+            a("nocursor")
+            mark = a.mark()
+            open_menu(twice)
+            word = "unlocked" if what.startswith("lock") else "unconfined"
+            gone = a.wait(word, mark, 3) is not None
+            free = d.move(0)["cursor"]
+            between(b)
+            mark = a.mark()
+            close_menu()
+            again = a.wait("locked" if what.startswith("lock") else "confined", mark, 3) is not None
+            return a, b, gone, free, again, mark
+
+        def end():
+            while d.clients:
+                d.clients.pop().close()
+            hc.wait_for(lambda: not d.windows(), 5)
+
+        for what, twice in (("lock keep", False), ("confine keep", False), ("lock keep", True)):
+            a, _, gone, free, again, _ = visit(what, twice=twice)
+            d.ask("test_motion", **d.at(a))
+            cursor = hc.wait_for(lambda: d.move(0)["cursor"] is None, 3)
+            name = what.split()[0] + (", the key pressed twice" if twice else "")
+            say(gone and free == "default" and again and bool(cursor),
+                f"the menu's key and Escape ({name}): gone {gone}, seen meanwhile {free}, held again with no press {again}, the app's cursor back {bool(cursor)}")
+            end()
+
+        def press_bar(b):
+            d.ask("test_click", x=600, y=10)
+
+        def press_desktop(b):
+            d.ask("test_click", x=hc.SIZE[0] - 10, y=hc.SIZE[1] - 10)
+
+        def other_window(b):
+            d.front(b)
+
+        for name, between, other in (("a press on the bar", press_bar, False), ("a press on the desktop", press_desktop, False),
+                                     ("another window in front", other_window, True)):
+            a, b, gone, _, again, mark = visit("lock keep", between, other=other)
+            d.piece("popup-destroy")
+            d.front(a)
+            d.ask("test_motion", **d.at(a))
+            say(gone and not a.is_held() and not a.since(mark, "locked"), f"{name} meanwhile: not held till a press: gone {gone}, {a.since(mark)[-4:]}")
+            d.click(a)
+            assert a.wait("locked", mark, 3), a.events[mark:]
+            end()
     finally:
         d.close()
 
