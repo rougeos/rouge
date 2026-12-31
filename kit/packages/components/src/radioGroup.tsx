@@ -1,6 +1,8 @@
 // RadioGroup: not in the reference (inventory.md); ours, drawn in the same language as the
-// switch, with classic macOS behaviour. 14 px circles in 26 px rows. On: the accent with a 6 px
-// white dot. Arrow keys move the selection (selection follows focus, as in macOS radio groups),
+// switch, with classic macOS behaviour. Circles of the control scale's box size in rows of its
+// height. Off: flat, as an unchecked checkbox. On: the accent lit from above with no shadow, as a
+// checked checkbox (checkbox.tsx, T1870), and a dot in the accent's ink; on a row selected in the
+// accent, the same 1 pt inner edge. Arrow keys move the selection (selection follows focus, as in macOS radio groups),
 // Tab enters at the selected one. A proposal for the owner to judge in the canvas.
 // A label that does not fit its row wraps and the row grows: an option is never cut, since it
 // has to be read to be chosen. The circle stays on the label's first line.
@@ -12,6 +14,7 @@ import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, wrappingLabelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import { useOnAccent } from "./selection-look.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -95,15 +98,26 @@ const RadioCircle = tiwi.view`
   group-active:bg-fill-3
   dark:group-active:bg-fill-4
   checked:bg-accent
-  checked:border-accent
+  checked:bg-linear-to-b
+  checked:from-[rgb(255_255_255/0.08)]
+  checked:to-[rgb(0_0_0/0.06)]
+  checked:border-0
+  checked:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.1)]
   checked:group-active:bg-accent-active
-  checked:group-active:border-accent-active
 
   dark:checked:bg-accent
+  dark:checked:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3)]
   dark:checked:group-active:bg-accent-active
 
   focus-visible:ring-2
   ring-focus-ring
+
+  ${{
+    onAccent: `
+      checked:shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]
+      dark:checked:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(0_0_0/0.22)]
+    `,
+  }}
 `;
 
 // The dot scales with the circle: 3/7 of it, to the half point (6 in 14, as before).
@@ -146,6 +160,7 @@ export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
 function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const { option, isChecked, isDisabled, size, force, isSelectable, testID, onPick } = props;
   const forced = useForced(force);
+  const isOnAccent = useOnAccent();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
@@ -153,7 +168,7 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
   return (
     <OptionRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...host} forceState={undefined} aria-checked={isChecked}>
       <CircleLine style={{ h: m.height }} role="none">
-        <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
+        <RadioCircle $onAccent={isOnAccent} style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
           {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
         </RadioCircle>
       </CircleLine>
