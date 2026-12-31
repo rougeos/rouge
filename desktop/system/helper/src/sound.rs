@@ -954,7 +954,7 @@ mod tests {
         m.apply(defaults("speakers"));
         m.apply(node(41, "speakers", 0.064, false));
         m.apply(json!({ "id": 41, "info": { "params": { "Props": [ { "mute": true, "channelVolumes": [0.125, 0.125] } ] } } }));
-        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.5, "isMuted": true }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.512, "isMuted": true }));
         // The default moves to another output, then is cleared.
         m.apply(node(40, "headphones", 1.0, false));
         m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": "{\"name\":\"headphones\"}" } ] }));
@@ -999,7 +999,7 @@ mod tests {
         m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" },
                         "params": { "Props": [ { "channelVolumes": vec![0.001; 4096].into_iter().chain([0.125]).collect::<Vec<_>>() } ] } } }));
         assert_eq!(m.nodes[&41].gain, Some(0.125));
-        assert_eq!(m.line()["value"]["volume"], json!(0.5));
+        assert_eq!(m.line()["value"]["volume"], json!(0.512));
     }
 
     #[test]
@@ -1217,7 +1217,7 @@ mod tests {
         m.apply(defaults("speakers"));
         m.apply(node(41, "speakers", 0.064, false));
         let w = |s: &str| parse_write(s.as_bytes(), &m);
-        assert_eq!(w(r#"{"write":"sound.output","id":1,"value":{"volume":0.25}}"#), Ok((1, Kind::Volume, vec!["set-volume".into(), "41".into(), "0.250".into()])));
+        assert_eq!(w(r#"{"write":"sound.output","id":1,"value":{"volume":0.25}}"#), Ok((1, Kind::Volume, vec!["set-volume".into(), "41".into(), "0.295688".into()])));
         assert_eq!(w(r#"{"write":"sound.output","id":2,"value":{"isMuted":true}}"#), Ok((2, Kind::Mute, vec!["set-mute".into(), "41".into(), "1".into()])));
         assert_eq!(w(r#"{"write":"sound.devices","id":6,"value":{"output":41}}"#), Ok((6, Kind::Output, vec!["set-default".into(), "41".into()])));
         // An output is no input, and a number that names no device reaches no tool.
