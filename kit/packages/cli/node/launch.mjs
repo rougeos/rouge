@@ -53,6 +53,7 @@ import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { giveDevFolders } from "./dev-folders.mjs";
 import { bundleProblem } from "./interface-line.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
+import { refuseAgentWindow } from "./window-guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -269,6 +270,8 @@ const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
 export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, backendArgs = [], devOptions = {} }) {
+  // Every start goes by here: on a Mac an agent's opens no window (window-guard.mjs, T2924).
+  refuseAgentWindow(backendArgs);
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
