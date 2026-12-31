@@ -193,7 +193,7 @@ Build our own compositor on upstream Smithay at a pinned git revision.
 The desktop is two processes and the apps:
 
 - **The compositor** also draws the wallpaper, as a plain picture (T810). It starts the shell's program and starts it again when it ends.
-- **The shell's program**, `kit/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
+- **The shell's program**, `desktop/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
 - **Files** is an app of its own. Its process also holds the file dialogs, the copy windows and Quick Look.
 - **The lock screen** is not in the shell's program. It is a piece of the session's security.
 
@@ -496,7 +496,7 @@ What a theme can achieve in December 2026:
 4. **Look versus "fits in."** How far from Adwaita's geometry should the design go? The closer it stays, the better GNOME apps will blend in. Olo's square, bevelled BeOS shapes are at the far end.
 5. **Agent desktop boundary (Q7).** Do agent desktops run as the user, as a separate user, or in containers? Should apps and windows move between the user's desktop and an agent's, as in Olo?
 6. **Software rendering as an absolute.** Do agents ever need GPU-backed apps (WebGL-heavy sites, video), or is "software rendered" absolute for agent desktops?
-7. **Screen readers.** Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
+7. **Screen readers.** (Answered by the owner, 2026-12-29: yes, a reader of the system's own is in the first release, D478.) Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
 8. **Olo.** Do you want to contact Olo's author about collaboration or shared components, given how much the two projects overlap?
 9. **HDR and VRR.** Does the first version need HDR? It would push the compositor toward wlroots or toward funding HDR work in Smithay.
 
@@ -1553,7 +1553,7 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 
 - An input-method framework: only client libraries are present, not fcitx5 or the IBus daemon.
 - A JavaScript runtime: neither Node.js nor Bun.
-- Orca and any speech synthesizer.
+- Orca and any speech synthesizer (to be added as elements of ours, D478).
 - GTK 4, libadwaita and Qt on the host, and a fallback portal backend. Third-party apps bring their own toolkits in their Flatpak runtimes.
 
 One gap in what is present: the SDK's aarch64 Mesa has no virtio (Venus) Vulkan driver, so Rouge in an aarch64 VM would fall back to software Vulkan unless the base adds it.
@@ -1569,6 +1569,9 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
 - Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
+  - The first release has a screen reader: Orca with the voice eSpeak NG, as a part of the system (D478, the owner, 2026-12-29; T2423). Command+F5 turns it on, and Command+Option+S too.
+  - Without a voice in version 1, as a known gap: the question for a recovery key at start-up, the text sign-in for emergencies, and the installer's "cannot start" screen (D478, T2650).
+  - Only that service of ours gets keys and other apps' controls. The setup, sign-in and locked screens speak for themselves, with no reader running there, and it is stopped while the screen is locked.
 
 **Added by D106 and D111 to D114 (2026-12-11)**
 
@@ -1622,6 +1625,34 @@ pixman is its default on a software device, because this stage only copies buffe
 **The shell's processes (the coordinator's design, 2026-12-19; tasks T241 and T242).** The desktop's own pieces (background, menu bar, dock, overlays, notifications, the launcher) are apps built on our framework that draw layer-shell surfaces, each in a process separate from the compositor, so that a fault in one of them cannot take the compositor or the windows down. They are told apart from ordinary apps by how they connect, not by what they claim to be: the compositor starts each shell process itself, on a connection it creates and hands over as a descriptor, and offers layer-shell, and any later privileged protocol, on those connections only. No path exists that another process could open, and no process number, executable or name is checked. The compositor starts a shell process again when it dies, a few times a minute at most. This is a design of the desktop's coordinator, not a decision of the owner's; it follows the owner's principle that no single app can crash or take over the desktop (`specs/15-desktop-guarantees.md`).
 
 **Decided (2026-12-21, D207 and D210): notifications, and the menu bar's status items.** A notification's banner appears at the top end of the screen, under the status items. Notifications are kept in a column at the screen's end, on the menu bar's own black, opened from the clock: the rounded area of the desktop is cropped from its end edge to make room, and nothing in it moves. The column is 392 pt wide, and each notice has a box of its own in it, laid out as its banner is. A notice's close control and its actions show in its corners, only under the pointer or with the keyboard's focus in it, as buttons, never behind a menu; Escape, or a press anywhere on the desktop, closes the column, and that press reaches no app. The status items open their own menus, as on the classic Mac, and a Control Center at the top of that column, opened by the clock and with no icon of its own (refined 2026-12-26), gathers tiles for Bluetooth, brightness, night light, Do Not Disturb and accessibility, with larger controls for the network, the sound and the battery. The column, its notices and the banners appear and leave on the standard motion, with a blur. The design: `kit/design/notifications.md` (section 15) and `kit/design/status-items.md`; the records: [D207](../decisions/D207-notifications-top-end-and-a-column-on-black.md), [D210](../decisions/D210-status-items-classic-plus-a-control-center.md).
+
+**Decided (2026-12-27, D256): how long a notification stays.** One that nobody clears goes by itself after a week. An app takes its own back when they no longer matter. One that was cleared can be found for a little longer, unless its app has taken it back; where and how long is not designed yet (T2072). The record: [D256](../decisions/D256-notifications-stay-a-week.md).
+
+**Decided (2026-12-27, D257): Command or Control.** The key for shortcuts is Command, as on a Mac, or Control, as on Windows: one choice of the person's for the whole desktop. Who chooses Command on a PC's keyboard uses the Windows key for it. The choice is built for our own apps (T1796). The record: [D257](../decisions/D257-command-or-control-for-shortcuts.md).
+
+**Decided (2026-12-28, D263): typing Chinese and Korean.** fcitx5 does it, a program of others that runs beside our compositor, if everything it shows can be drawn in our look. Simplified and Traditional Chinese can both be typed. Control-Space switches between typing methods, as does the key made for it on a Korean keyboard, and the menu bar shows the current one while there is more than one. The Chinese word list is the one that comes with fcitx5. It is being built (T1922). The record: [D263](../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+
+**Decided (2026-12-28, D264): switching between apps and windows.** Command-Tab goes between the open apps, shown as a row of large icons with the name of the chosen one. Command with the key above Tab goes between the windows of the app in front. With Control as the key for shortcuts, Alt takes the place of Command, and both do the same. Nothing is built (T2208). The record: [D264](../decisions/D264-a-row-of-icons-switches-between-apps.md).
+
+**Decided (2026-12-28, D265): the desktop of somebody who is behind.** Its sound stops when somebody else comes to the front: music pauses, other sounds are silent. An administrator can sign that person out, with their own password. Nothing is built (T1939). The record: [D265](../decisions/D265-the-sound-of-a-desktop-behind-stops.md).
+
+**Decided (2026-12-28, D266): the menu at the bar's start, and how a session ends.** The mark at the far left opens the commands for the computer: About This Computer and Settings; Sleep, Restart and Shut Down; Lock Screen and Sign Out. Control-Escape opens it from anywhere. It asks only when something is unfinished, and before a session ends every window is closed as if by its close button, so that an app can ask about unsaved work. It is being built (T2200). The record: [D266](../decisions/D266-one-menu-holds-restart-and-the-windows-close-first.md).
+
+**Decided (2026-12-28, D267): a menu that turns something on or off starts with a switch.** The Wi-Fi menu begins with its name and a switch, and stays open when the switch is turned. Bluetooth's menu is made the same way. The record: [D267](../decisions/D267-a-menu-that-turns-something-off-starts-with-a-switch.md).
+
+**Decided (2026-12-28, D268): Bluetooth's menu.** It has a switch first and the paired devices below, where a press connects or disconnects. No row adds a device: pairing is only in Settings. Before the only keyboard stops working, the menu asks. The record: [D268](../decisions/D268-bluetooths-menu-connects-what-is-paired.md).
+
+**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md).
+
+**The dock by keyboard (T2613).** Control-F3 brings the keyboard to the dock; on a keyboard whose F3 sends its picture's key without Fn, Control with that key. Left and Right go along it, Home and End to its ends, a letter to the next item of that name; Return and Space open, Up and the menu key open the item's menu. Escape, the key again or a press elsewhere gives the keyboard back. No window is ever sent the key, and an app's declared menus cannot take it. It does nothing where the dock cannot be seen (over a fullscreen window), behind the lock and under a question for an administrator.
+
+**Decided (2026-12-28, D271): the desktop's corners.** The area under the menu bar has rounded corners, 18 points with continuous curvature, on by default. Full screen is to have them too; until that is built (T1639) a window that fills the screen is whole. The lock's cover and the sign-in screen are drawn whole. The record: [D271](../decisions/D271-the-desktops-corners-are-rounded.md).
+
+**Decided (2026-12-28, D272): the offer to open the apps again.** When the apps did not come back by themselves (D242), a notification like any other offers them, with Open and Not Now. The record: [D272](../decisions/D272-the-offer-to-open-apps-again-is-a-notification.md).
+
+**Decided (2026-12-28, D276): how apps' menus reach the desktop.** By DBusMenu, for our apps and others; no protocol of our own. No app reads or presses another's menu, and a menu changes while its window is open. Designed, not built (T741). The record: [D276](../decisions/D276-apps-menus-go-one-common-way.md).
+
+**Decided (2026-12-28, D277): Command in other makers' apps.** A new computer starts by its keyboard and the setup asks nothing. With Command chosen, the desktop hands other apps the Control form, unless the app's package says that it follows the choice. Our Terminal always copies and pastes with Control-C (with a selection) and Control-V. No list of exceptions for now. The record: [D277](../decisions/D277-command-works-in-other-makers-apps.md).
 
 **How the compositor learns its shell pieces (the coordinator's design, 2026-12-19; task T253).** The first run of the background on our image started it with an argument written into the unit by hand (T242). Three ways were weighed: arguments in the unit (it works today, but changing the desktop's pieces means editing a unit); a folder of small declarations that the compositor reads; and the compositor reading each app's own declaration (which would tie the compositor to the framework's package format and make it look for installed apps). The design is the folder: one small file a piece (a name, the command, an order), installed under the image's `/usr/share` by the element that installs the piece and made at build time from the app's own declaration, so that a piece is still defined in one place; the machine's administrator can add, replace or remove a piece in `/etc` without touching the unit; nothing under the user's control is read, because an installed app may be granted the user's folder, and a declaration there would turn that app into a program with the shell's rights at the next sign-in (a user replacing a piece of the desktop is a later feature, through a setting the system mediates); a folder or file that is not root's, or that others can write, is skipped; a file that cannot be read is logged and skipped; `--shell` stays for tests. Like the paragraph above, this is a design of the desktop's coordinator, not a decision of the owner's.
 

@@ -1,0 +1,97 @@
+Subject: Make an app's /tmp its own tmp folder
+
+With FLATPAK_APP_DATA_DIR (0001, 0005) an app has a tmp folder on disk,
+its /var/tmp and TMPDIR. Its /tmp was another place, shared by the app's
+instances in XDG_RUNTIME_DIR: small, in memory, and not kept. An app that
+writes there now writes in the same folder, which keeps
+what it holds until the system empties it (os/docs/apps.md).
+
+Instances and sub-sandboxes share it as they shared the other. An app that
+is given the host's /tmp has that, and one started with --sandbox has a
+/tmp in memory of its own, as before. Since the folder outlives the app, a
+file or a link at .X11-unix, over which Flatpak mounts at each start, is
+removed first. Without the variable nothing changes. Against Flatpak
+1.18.6, after 0005.
+
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 90d5328..b386e68 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -414,6 +414,43 @@ flatpak_run_add_video_decoder_args (FlatpakBwrap *bwrap)
+     }
+ }
+ 
++/* Bind the app's tmp folder over /tmp. The folder outlives the app, so
++ * what an earlier run left where a mount point goes is cleared first. */
++static gboolean
++add_app_dir_tmp_args (FlatpakBwrap *bwrap,
++                      GFile        *app_id_dir,
++                      GError      **error)
++{
++  glnx_autofd int app_id_dir_fd = -1;
++  glnx_autofd int fd = -1;
++  struct stat st;
++
++  app_id_dir_fd = glnx_chaseat (AT_FDCWD,
++                                flatpak_file_get_path_cached (app_id_dir),
++                                GLNX_CHASE_MUST_BE_DIRECTORY,
++                                error);
++  if (app_id_dir_fd < 0)
++    return FALSE;
++
++  fd = glnx_chaseat (app_id_dir_fd, "tmp",
++                     GLNX_CHASE_RESOLVE_BENEATH |
++                     GLNX_CHASE_RESOLVE_NO_SYMLINKS |
++                     GLNX_CHASE_MUST_BE_DIRECTORY,
++                     error);
++  if (fd < 0)
++    return FALSE;
++
++  /* Flatpak always mounts over /tmp/.X11-unix: a link there would be
++   * followed. A running copy has its mount on a directory, never here. */
++  if (fstatat (fd, ".X11-unix", &st, AT_SYMLINK_NOFOLLOW) == 0 &&
++      !S_ISDIR (st.st_mode) &&
++      unlinkat (fd, ".X11-unix", 0) != 0 && errno != ENOENT)
++    return glnx_throw_errno_prefix (error, "Unable to remove tmp/.X11-unix");
++
++  flatpak_bwrap_add_args_data_fd (bwrap, "--bind-fd", g_steal_fd (&fd), "/tmp");
++  return TRUE;
++}
++
+ /*
+  * @per_app_dir_lock_fd: If >= 0, make use of per-app directories in
+  *  the host's XDG_RUNTIME_DIR to share /tmp between instances.
+@@ -649,6 +686,15 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
+        * going to share /tmp with the host, so by transitivity they will
+        * also share it with each other, and with all other instances. */
+     }
++  else if (per_app_dir_lock_fd >= 0 && !sandboxed &&
++           app_id_dir != NULL && flatpak_get_data_dir_mounts () != NULL)
++    {
++      /* The app's /tmp is its tmp folder, on disk, which is also its
++       * /var/tmp and TMPDIR. Every instance of the app and its
++       * sub-sandboxes see the same one. */
++      if (!add_app_dir_tmp_args (bwrap, app_id_dir, error))
++        return FALSE;
++    }
+   else if (per_app_dir_lock_fd >= 0 && !sandboxed)
+     {
+       g_autofree char *shared_tmp = NULL;
+diff --git a/doc/flatpak.xml b/doc/flatpak.xml
+index 15fcb11..8e5063e 100644
+--- a/doc/flatpak.xml
++++ b/doc/flatpak.xml
+@@ -636,8 +636,11 @@
+                         <filename>reserved</filename> in the directory, not
+                         what else is kept beside them.
+                         <filename>tmp</filename> is its
+-                        <filename>/var/tmp</filename> and its
+-                        <envar>TMPDIR</envar>. On btrfs,
++                        <filename>/var/tmp</filename>, its
++                        <envar>TMPDIR</envar> and its
++                        <filename>/tmp</filename> too, unless it is given the
++                        host's or is started with <option>--sandbox</option>.
++                        On btrfs,
+                         <filename>cache</filename> and
+                         <filename>tmp</filename> are subvolumes, so that a
+                         snapshot leaves them out. <filename>reserved</filename>

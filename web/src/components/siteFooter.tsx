@@ -1,15 +1,15 @@
-import type { FC } from 'react'
-import { Link } from '@tanstack/react-router'
-import tiwi from 'tiwi'
-import { BRAND } from '../brand'
-import { useLocale } from '../i18n'
+import {Link} from "@tanstack/react-router";
+import type {FC} from "react";
+import tiwi from "tiwi";
+import {BRAND} from "../brand";
+import {useLocale} from "../i18n";
 
 //
 // Props.
 //
 
 interface SiteFooterProps {
-  readonly isCompact?: boolean
+  readonly isCompact?: boolean;
 }
 
 //
@@ -17,10 +17,10 @@ interface SiteFooterProps {
 //
 
 const Container = tiwi.footer`
-  border-t
   border-line-0
   bg-surface-2
-`
+  border-t
+`;
 
 const Inner = tiwi.div`
   mx-auto
@@ -35,32 +35,32 @@ const Inner = tiwi.div`
       py-8
     `,
   }}
-`
+`;
 
 const TopGrid = tiwi.div`
   grid
   gap-8
   sm:gap-10
   md:grid-cols-12
-`
+`;
 
 const BrandColumn = tiwi.div`
   space-y-3
   md:col-span-5
-`
+`;
 
 const BrandName = tiwi.p`
+  text-primary
   text-sm
   font-semibold
-  text-primary
-`
+`;
 
 const BrandSummary = tiwi.p`
+  text-secondary
   max-w-sm
   text-xs
   leading-relaxed
-  text-secondary
-`
+`;
 
 const ColumnsGrid = tiwi.div`
   grid
@@ -68,58 +68,60 @@ const ColumnsGrid = tiwi.div`
   gap-8
   sm:grid-cols-3
   md:col-span-7
-`
+`;
 
 const LinkColumn = tiwi.div`
   space-y-3
-`
+`;
 
 const ColumnHeading = tiwi.h2`
+  text-primary
   text-xs
   font-semibold
-  text-primary
-`
+`;
 
 const LinkList = tiwi.ul`
   space-y-1
   sm:space-y-2
-`
+`;
 
 const LinkItem = tiwi.li`
   text-xs
-`
+`;
 
 const InternalLink = tiwi(Link)`
+  text-secondary
+  hover:text-primary
+  focus-visible:ring-focus-ring
   inline-flex
   min-h-9
   items-center
   rounded-sm
-  text-secondary
   transition-colors
-  hover:text-primary
-  sm:min-h-0
 
-  focus-visible:outline-none
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+  sm:min-h-0
+`;
 
 const ExternalLink = tiwi.a`
+  text-secondary
+  hover:text-primary
+  focus-visible:ring-focus-ring
   inline-flex
   min-h-9
   items-center
   rounded-sm
-  text-secondary
   transition-colors
-  hover:text-primary
-  sm:min-h-0
 
-  focus-visible:outline-none
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+  sm:min-h-0
+`;
 
 const BottomBar = tiwi.div`
+  border-line-0
+  text-secondary
   mt-8
   flex
   flex-wrap
@@ -128,26 +130,25 @@ const BottomBar = tiwi.div`
   gap-x-6
   gap-y-2
   border-t
-  border-line-0
   pt-6
   text-xs
-  text-secondary
   sm:mt-10
-`
+`;
 
-const MetaNote = tiwi.span`
-  font-mono
+const LicenseLink = tiwi(InternalLink)`
   text-code-xs
   text-secondary-solid
-`
+  flex-wrap
+  gap-x-4
+`;
 
 //
 // Component.
 //
 
 export const SiteFooter: FC<SiteFooterProps> = props => {
-  const { isCompact } = props
-  const { t, localize } = useLocale()
+  const {isCompact} = props;
+  const {t, localize} = useLocale();
 
   return (
     <Container>
@@ -155,7 +156,7 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
         <TopGrid>
           <BrandColumn>
             <BrandName>{BRAND.name}</BrandName>
-            <BrandSummary>{t('brand.tagline')}</BrandSummary>
+            <BrandSummary>{t("brand.tagline")}</BrandSummary>
           </BrandColumn>
 
           <ColumnsGrid>
@@ -165,16 +166,18 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
                 <LinkList>
                   {column.links.map(link => (
                     <LinkItem key={link.href}>
-                      {link.isExternal || link.href.startsWith('/api/') ? (
+                      {link.isExternal || link.href.startsWith("/api/") ? (
                         <ExternalLink
                           href={link.href}
-                          target={link.isExternal ? '_blank' : undefined}
-                          rel={link.isExternal ? 'noreferrer' : undefined}
+                          target={link.isExternal ? "_blank" : undefined}
+                          rel={link.isExternal ? "noreferrer" : undefined}
                         >
                           {t(link.labelKey)}
                         </ExternalLink>
                       ) : (
-                        <InternalLink to={localize(link.href)}>{t(link.labelKey)}</InternalLink>
+                        <InternalLink to={localize(link.href)}>
+                          {t(link.labelKey)}
+                        </InternalLink>
                       )}
                     </LinkItem>
                   ))}
@@ -186,13 +189,16 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
 
         <BottomBar>
           <span>
-            {BRAND.name} &middot; {t('footer.statusNote')}
+            {BRAND.name} &middot; {t("footer.statusNote")}
           </span>
-          <MetaNote>
-            {BRAND.domain} &middot; {BRAND.license}
-          </MetaNote>
+          <LicenseLink to={localize("/rfds/D477")}>
+            <span>{t("footer.defaultLicense", {license: BRAND.license})}</span>
+            <span>
+              {t("footer.kitLicense", {license: BRAND.frameworkLicense})}
+            </span>
+          </LicenseLink>
         </BottomBar>
       </Inner>
     </Container>
-  )
-}
+  );
+};

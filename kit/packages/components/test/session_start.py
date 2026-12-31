@@ -14,10 +14,15 @@ the session's first windows are. On each renderer (pixman, gles):
   until READY=1, which the strip's zone now lets out before the strip draws);
 - then, once the person has pressed a key (before that a session's windows ask for nothing, T1523),
   another app opens a window by itself (T511): it stays under the first one, which keeps the
-  keyboard and covers it whole, and the strip names its app as asking for attention. The screen
+  keyboard and covers it whole, and the strip names its app as asking for attention: by the name
+  of its desktop entry on pixman, by its id on gles, where it has none (T2065). The screen
   is kept as a picture (`session-start/asking-<renderer>.png`, with the job's logs in the
   workflow, else in tests/results). Once the first window is closed, the other has the
   keyboard and its first frame on the screen, and the strip names nobody.
+
+And the desktop's program (../desktop/apps/shell) as the one piece, on pixman: READY=1 waits for the space of
+every surface that its declaration names (`reservingSurfaces`), each known to the compositor by the
+name in the piece's file (T780).
 
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
 did): placed against the whole screen it would reach behind the strip.
@@ -50,6 +55,11 @@ SIZE = (1280, 800)
 # The window's content, asked with --size: its frame is taller than what the strip leaves.
 WINDOW = (900, 760)
 UNASKED = {"id": "com.rougeos.test.Unasked"}
+# Its name, on the renderer where it has a desktop entry.
+UNASKED_NAME = {"pixman": "Never Asked"}
+# The system helper, which reads the entries: as menubar.py finds it.
+HELPER = next((h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
+                           os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system")) if h and os.access(h, os.X_OK)), None)
 KEY_A = 30  # as the input device numbers it
 # The pieces, as the image declares them (os/elements/kit/play.bst): name, app folder, order,
 # extra flags of `kit-react shell-piece`.
@@ -73,9 +83,15 @@ def usable(line):
     return tuple(int(v) for v in m.groups()) if m else None
 
 
-def pieces(work, strip):
+def pieces(work, strip, name, wanted=PIECES):
     """The pieces' folder, written by kit-react shell-piece, and the launcher they name. The strip
-    serves its tree at `strip`."""
+    serves its tree at `strip`, and has an image where the app that nobody asked for has that name."""
+    image = os.path.join(work, "image")
+    entries = os.path.join(image, "share", "applications")
+    os.makedirs(entries)
+    if name:
+        with open(os.path.join(entries, UNASKED["id"] + ".desktop"), "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=true\n")
     node = shutil.which("node") or "node"
     launcher = os.path.join(work, "bin", "kit-react")
     os.makedirs(os.path.dirname(launcher))
@@ -84,19 +100,32 @@ def pieces(work, strip):
         # A piece from a folder gets PATH=/usr/bin and little else (the compositor's README): the
         # launcher names node and the native module itself, as /usr/bin/kit-react does on the image.
         # KIT_SHELL_TRACE: the strip says when its first frame was presented (T390).
-        f.write("#!/bin/sh\nexport KIT_SHELL_TRACE=1\n" + (f"export KIT_ADDON={addon}\n" if addon else "")
+        f.write(f"#!/bin/sh\nexport KIT_SHELL_TRACE=1 KIT_SYSTEM_IMAGE={image}\n" + (f"export KIT_ADDON={addon}\n" if addon else "")
+                + (f"export KIT_SYSTEM_HELPER={HELPER}\n" if HELPER else "")
                 + f'case "$*" in *dev-strip*) export KIT_INSPECT={strip};; esac\nexec {node} {CLI} "$@"\n')
     os.chmod(launcher, 0o755)
     folder = os.path.join(work, "shell.d")
     os.mkdir(folder)
-    for name, app, order, extra in PIECES:
+    for name, app, order, extra in wanted:
         out = os.path.join(folder, name + ".shell")
-        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", os.path.join(KIT, "apps", app),
+        # The development strip is the framework's; the desktop's own programs are beside it.
+        at = os.path.join(KIT, *(("apps",) if app == "dev-strip" else ("..", "desktop", "apps")), app)
+        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", at,
                             "--launcher", launcher, "--order", str(order), "--out", out, *extra],
-                           cwd=os.path.join(KIT, "apps", app), capture_output=True, text=True)
+                           cwd=at, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"shell-piece {name}: {r.stderr.strip()}")
     return folder
+
+
+def path_with_systemctl(rt):
+    """PATH with a `systemctl` that says yes: with none, the compositor ends before READY=1."""
+    bindir = os.path.join(rt, "bin")
+    os.mkdir(bindir)
+    with open(os.path.join(bindir, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+    return bindir + ":" + os.environ.get("PATH", "")
 
 
 def run(renderer, work):
@@ -104,17 +133,12 @@ def run(renderer, work):
     rt = os.path.join(work, renderer)
     os.mkdir(rt, 0o700)
     strip = inspect_path(os.path.join(rt, "strip"))
-    folder = pieces(os.path.join(rt, "p"), strip)
-    bindir = os.path.join(rt, "bin")
-    os.mkdir(bindir)
-    with open(os.path.join(bindir, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
-    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+    folder = pieces(os.path.join(rt, "p"), strip, UNASKED_NAME.get(renderer))
     ns = os.path.join(rt, "notify")
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(ns)
     name = "kit-session"
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=path_with_systemctl(rt),
                XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info", ROUGE_COMPOSITOR_TEST_INPUT="1")
     for k in ("WAYLAND_DISPLAY", "SWAYSOCK"):
         env.pop(k, None)
@@ -192,7 +216,7 @@ def run(renderer, work):
             before = wait_for(lambda: named() is None, 10) and windows()
             other = subprocess.Popen(["node", CLI, "start", "--bundle", WINDOW_BUNDLE, "--size", "300x200"],
                                      cwd=app_folder(rt, "unasked", UNASKED), env=aenv, stdout=subprocess.DEVNULL, stderr=other_err)
-            says = f"Asking for attention: {UNASKED['id']}"
+            says = f"Asking for attention: {UNASKED_NAME.get(renderer, UNASKED['id'])}"
             told = wait_for(lambda: named() == says, 30)
             seen = list(windows().values())
             time.sleep(0.3)
@@ -202,7 +226,7 @@ def run(renderer, work):
             inside = lambda x, y: x["x"] >= y["x"] and x["y"] >= y["y"] and x["x"] + x["width"] <= y["x"] + y["width"] and x["y"] + x["height"] <= y["y"] + y["height"]  # noqa: E731
             check(tag + ".unasked", pressed and before and told and len(seen) == 2 and inside(*seen) and not drawn()
                   and [(x["id"] == w["id"], x["focused"], x["attention"]) for x in seen] == [(False, False, True), (True, True, False)],
-                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "drawn": drawn(), "pressed": pressed, "before": before})
+                  {"the strip": named(), "wanted": says, "system helper": bool(HELPER), "windows, the front one last": seen, "drawn": drawn(), "pressed": pressed, "before": before})
             app.terminate()
             app.wait(10)
             ended = wait_for(lambda: named() is None and drawn(), 10)
@@ -235,6 +259,35 @@ def run(renderer, work):
             shutil.copy(os.path.join(rt, "asking.png"), os.path.join(saved, f"asking-{renderer}.png"))
 
 
+def desktop(work):
+    rt = os.path.join(work, "desktop")
+    os.mkdir(rt, 0o700)
+    folder = pieces(os.path.join(rt, "p"), inspect_path(os.path.join(rt, "strip")), None, [("shell", "shell", 20, [])])
+    zones = next((l.split("=")[1].split() for l in open(os.path.join(folder, "shell.shell")) if l.startswith("zones = ")), [])
+    log_path = os.path.join(rt, "compositor.log")
+    # Nobody reads what is said of the session: the log says when READY=1 was sent, and why.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as note, open(log_path, "w") as log:
+        note.bind(os.path.join(rt, "notify"))
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=os.path.join(rt, "notify"), PATH=path_with_systemctl(rt), XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info")
+        env.pop("WAYLAND_DISPLAY", None)
+        comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}", "--scale", "1", "--renderer", "pixman", "--socket", "kit-desktop", "--shell-folders", folder],
+                                cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            text = lambda: open(log_path, errors="replace").read().splitlines()  # noqa: E731
+            sent = wait_for(lambda: [l for l in text() if "READY=1 sent" in l], 10)
+        finally:
+            comp.terminate()
+            try:
+                comp.wait(10)
+            except subprocess.TimeoutExpired:
+                comp.kill()
+    before = text()[:text().index(sent[0])] if sent else []
+    held = [z for z in zones if any(re.search(r"exclusive zone Some\(Exclusive\([1-9]\d*\)\).*`" + re.escape(z) + "`", l) for l in before)]
+    check("session-start.desktop", zones and held == zones and "every shell process is in" in sent[0],
+          {"zones": zones, "held before READY=1": held, "READY=1": sent and sent[0][sent[0].find("READY"):], "not waited for": [l[l.find("not waited"):] for l in text() if "not waited for" in l],
+           "the log's end": [] if sent else text()[-5:]})
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
@@ -248,6 +301,7 @@ def main():
     try:
         for renderer in ("pixman", "gles"):
             run(renderer, work)
+        desktop(work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return len(failures)

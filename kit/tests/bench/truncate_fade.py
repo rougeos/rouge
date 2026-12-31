@@ -57,15 +57,10 @@ def thread_cpu(pid):
     return out
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cut", choices=CUTS, default="fade")
-    ap.add_argument("--rounds", type=int, default=12)
-    ap.add_argument("--painter", default="cpu")
-    args = ap.parse_args()
-    app, names = CUTS[args.cut]
-    bundle = os.path.join(KIT, "packages", "components", "test", "app", "dist", f"{app}.mjs")
-    a = App(bundle=bundle, size="900x760", painter=args.painter)
+def compare(bundle, names, rounds, painter, env=None):
+    """The frames and the processor's time a frame of each list of `names` (its id, and its name in the
+    result), glided from its top to 3,000 pt and back `rounds` times, one list after the other."""
+    a = App(bundle=bundle, size="900x760", painter=painter, env=env)
     sides = list(names)
     try:
         a.wait_first_frame()
@@ -73,7 +68,7 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.5)
         tot = {k: {"frames": 0, "cpu": {}} for k in sides}
-        for r in range(args.rounds):
+        for r in range(rounds):
             for lid in sides[r % len(sides):] + sides[:r % len(sides)]:
                 f0, c0 = a.frame(), thread_cpu(a.p.pid)
                 for y in (3000, 0):
@@ -88,16 +83,29 @@ def main():
                 time.sleep(1.0)  # the scroll bar's hold and fade, outside the count
         out = {}
         for lid, t in tot.items():
-            n = max(t["frames"], 1)
+            n = t["frames"]
+            if n < 20 * rounds:
+                raise RuntimeError(f"{lid} did not glide: {n} frames in {rounds} rounds")
             busy = sorted(t["cpu"].items(), key=lambda kv: -kv[1])
             out[names[lid]] = {
                 "frames": t["frames"],
                 "cpu_ms_per_frame": round(sum(t["cpu"].values()) / n, 2),
                 "by_thread": {k: round(v / n, 2) for k, v in busy[:4] if v > 0},
             }
-        print(json.dumps({"rounds": args.rounds, "painter": args.painter, "load": os.getloadavg()[0], **out}, indent=1))
+        return {"rounds": rounds, "painter": painter, "load": os.getloadavg()[0], **out}
     finally:
         a.stop()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cut", choices=CUTS, default="fade")
+    ap.add_argument("--rounds", type=int, default=12)
+    ap.add_argument("--painter", default="cpu")
+    args = ap.parse_args()
+    app, names = CUTS[args.cut]
+    bundle = os.path.join(KIT, "packages", "components", "test", "app", "dist", f"{app}.mjs")
+    print(json.dumps(compare(bundle, names, args.rounds, args.painter), indent=1))
 
 
 if __name__ == "__main__":

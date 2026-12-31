@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""What a computer reads of an update before it takes it, asked of a registry
+(task T2108): the updater's own code (os/files/update/rouge-update,
+step_target) on the index NAME, for both architectures. Fails unless each
+resolves to an image of its own architecture whose version is VERSION and
+whose files and signing key are named.
+
+    os/tools/update-look NAME VERSION
+"""
+import importlib.machinery
+import importlib.util
+import os
+import sys
+
+path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "update", "rouge-update")
+loader = importlib.machinery.SourceFileLoader("updater", path)
+updater = importlib.util.module_from_spec(importlib.util.spec_from_loader("updater", loader))
+loader.exec_module(updater)
+
+
+def main(name, version):
+    for arch in ("amd64", "arm64"):
+        c = {"target": ("registry", name), "arch": arch}
+        updater.step_target(c)
+        new = c["new"]
+        if not (new["read"] and new["version"] == version and new["files"] and new.get("signer")
+                and new.get("architecture") == arch):
+            sys.exit(f"update-look: {name} for {arch} reads as {new}, not version {version} of {arch}")
+        print(f"{name} for {arch}: the updater reads {new['digest']}, version {new['version']}, "
+              f"{c['layers']} bytes of layers, files {new['files'][:12]}, signer {new['signer'][:12]}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__.rsplit("\n\n", 1)[1])
+    try:
+        main(*sys.argv[1:])
+    except updater.Stop as e:
+        sys.exit(f"update-look: {e}")

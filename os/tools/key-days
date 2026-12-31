@@ -10,8 +10,14 @@ The image carries Flathub's key as freedesktop-sdk pins it
 (/usr/share/rouge/flatpak/remotes). Once that key has ended, an account can
 install and update nothing from there, so a build says it in time: take the
 new key (a newer freedesktop-sdk, or Flathub's own file) before the day named.
+Each line says by when to act: DAYS before the key ends. An account that
+exists gets the new key at its first sign-in on the new image
+(rouge-flatpak-remotes, T2343), so the image has to reach computers before the
+day the key ends.
+
 Run in the image itself, which has gpg. A key counts when it can sign and is
-neither ended nor revoked; a file with several needs one that lasts.
+neither ended nor revoked; a file with several needs one that lasts, and one
+with an empty GPGKey= has had all of them withdrawn on purpose.
 """
 import base64
 import configparser
@@ -59,7 +65,11 @@ def check(folder, days=60, now=None):
     if not files:
         print(f"key-days: no source in {folder}")
     for path in files:
-        end, name = last_day(shown(key_of(path)), now), os.path.basename(path)
+        key, name = key_of(path), os.path.basename(path)
+        if not key:
+            print(f"key-days: {name}: all its keys are withdrawn")
+            continue
+        end = last_day(shown(key), now)
         if end is None:
             good = False
             print(f"key-days: {name}: no key that can still sign")
@@ -69,8 +79,10 @@ def check(folder, days=60, now=None):
             left, day = int((end - now) // DAY), time.strftime("%Y-%m-%d", time.gmtime(end))
             enough = left >= days
             good = good and enough
-            print(f"key-days: {name}: its key lasts until {day}, {left} days"
-                  + ("" if enough else f": fewer than {days}; take the new key (task T1172)"))
+            by = time.strftime("%Y-%m-%d", time.gmtime(end - days * DAY))
+            print(f"key-days: {name}: its key lasts until {day}, {left} days; "
+                  + (f"the new key has to be in the image before {by}, or builds fail" if enough
+                     else f"fewer than {days}: take the new key now") + " (task T1172)")
     return good
 
 
@@ -92,7 +104,12 @@ def self_test():
         print(f"{'ok' if got == want else 'NOT OK'}: {title}")
         if got != want:
             return False
-    return True
+    with tempfile.TemporaryDirectory() as folder:
+        with open(f"{folder}/x.flatpakrepo", "w", encoding="utf-8") as f:
+            f.write("[Flatpak Repo]\nUrl=https://x.example/\nGPGKey=\n")
+        withdrawn = check(folder)
+    print(f"{'ok' if withdrawn else 'NOT OK'}: a source whose keys are all withdrawn stops no build")
+    return withdrawn
 
 
 if __name__ == "__main__":

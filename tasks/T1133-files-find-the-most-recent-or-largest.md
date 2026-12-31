@@ -1,11 +1,11 @@
 ---
 id: T1133
 title: Files — Find the most recent or largest item in List
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T12:59Z
+updated: 2026-12-28T03:51Z
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
@@ -32,7 +32,7 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 
 - [x] Try a focused design with a recent download, similar names, a directory, a missing reading and an empty file. Keep the name easy to read at narrow widths and keep the ordering clear.
 - [x] Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
-- [ ] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
+- [x] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
 
 ## Log
 
@@ -74,3 +74,69 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
   - Design approved on kit/t1133-name at 3b096eba4. List by name, List by modified date and List by size at minimum width. Keep the 24 pt rows, the 82 pt Kind column, 680 pt minimum width and the T1671 leading alignment.
   - T1130 made 12,000 names available in 52 ms before details arrived. Keep exact name keys through the later sort. Check changing rows and selection in both orders.
 - 2026-12-27T12:59Z checked: Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
+- 2026-12-27T13:05Z started: Integrating the 24 pt approved List with the shared Table, current Files launcher, visible thumbnails and T1726. The registered preview stays separate.
+- 2026-12-27T13:10Z Connected the four columns to the current launcher. Name uses visible rows only. Date and Size wait for a complete pass before moving rows or changing the active heading.
+  - The toolbar distinguishes waiting, unavailable entries and an interrupted pass. A press on the desired heading retries an interrupted sort. The saved Name choice is unchanged by a detail sort.
+- 2026-12-27T13:11Z Files passed its first strict type check. The memory guard paused the next run before starting it. The generated examples now exercise the same sort and value formatting as the browser.
+- 2026-12-27T13:12Z The new replay caught a fresh watch after an unnamed change starting a second sort before the person retried. Keeping the interrupted state for the visit and rerunning the same case.
+- 2026-12-27T13:13Z All 10 headless table checks now pass. After an unnamed change, Name stays active until a new press on Size. The previously unavailable row then moves to second place, and Down reaches it from the edited row.
+  - The check now selects again after filtering, since entering a search clears the highlight. Reversing either detail sort preserves the selection and leaves the saved Name direction alone.
+- 2026-12-27T13:16Z A held refresh now shows an ellipsis while a failed lookup shows Unknown. The new replay passes both states. In that run the existing launcher check counted two requests for a visible picture instead of one. Investigating whether the listing changed.
+- 2026-12-27T13:17Z A traced replay reproduced the extra request. The Mac delivered setup renames 28 ms after the first request. The picture then had a different listing and row. A controlled change gave the same pair of distinct requests.
+  - The launcher check now requires one request per entry identity, only for the expected filename, and a final request matching the current listing.
+- 2026-12-27T13:18Z The generated folder replay now presses the actual Table headings with 980 and 680 pt window props. Both widths pass. While waiting, the spoken heading stays on Name. The indicated direction changes when the rows move. The byte-name example retains its full key and PDF type.
+  - These checks cover state and keyboard behavior. Pixel layout and the installed window still need independent verification.
+- 2026-12-27T13:18Z Ready for Apps review on the local integration branch kit/t1133-live-list. Strict Files types passed. Both draft catalogs retain 45 messages after extraction. Seven focused suites passed 125 checks with 20 platform skips on the Mac.
+  - Dates outside the current year include the year. A partial reading keeps missing values last and shows a toolbar status. Check the status and dates at minimum width in the running app.
+  - No preview branch, stored sort preference or shared Table changed. Linux checks, rendered layout and a fresh installed window remain open.
+- 2026-12-27T13:22Z Preparing an offscreen comparison of the integrated List at 980 and 680 pt in light and dark. Including pending and partial readings. The approved preview and review patch stay unchanged.
+- 2026-12-27T13:23Z The three integrated examples rendered in both themes at 1×. At minimum width the archive, all three map names, Markdown, the dash, 0 bytes and Unknown are readable. The long survey retains its extension in the current Table.
+  - The integration keeps the current launcher toolbar and gives partial results a status in place of the selection count.
+- 2026-12-27T13:26Z All three approved examples and six additional readings rendered in light and dark at 1× and 2×. Both 980 pt tables matched the approved table pixel for pixel. At 680 pt only the long survey filename differed. The middle cut keeps .pdf visible.
+  - The headers, 16 row positions, selection and sort indicators match the approved examples. Outside the table the current launcher toolbar and Favorites heading differ. A prior year date fits at 680 pt.
+  - This is an offscreen comparison with generated data. Both Linux architectures and the fresh installed window remain open.
+- 2026-12-27T14:05Z started: Checking whether the approved List and T1726 reader can be applied alongside the T2076 thumbnail cache on current main. Keeping this check isolated from the preview.
+- 2026-12-27T14:05Z The 15 List files and T2076 each apply on 516c714cb. After either patch, only the other patch’s import context in folderCache.ts fails.
+  - Both orders of the three-way merge gave byte-identical trees with no manual edits. The launcher retains both the shared thumbnail store and the three List methods.
+- 2026-12-27T14:07Z The combined 680 pt List check passed with generated files. The selected photo moved from last to first after an edit from 1 to 3 bytes.
+  - The first Home thumbnail request was canceled. Returning its result last kept the current picture through a sort reversal. The store and watch were controlled for this check.
+- 2026-12-27T14:08Z All 43 headless Mac checks passed on the combined sources with no skips. This includes 11 table checks at both widths, nine shared reading checks, 22 thumbnail checks and the delayed Home lookup.
+  - The compatible 15-file patch in build/t1133-joint/list-compatible.patch omits one unchanged import from its context. It reproduces the original List on main and the merged tree after 242d1c2ee, with no source edits.
+  - Ready for Apps review before the joint Linux checks and a clean installed window. A missing watch event can still leave a stale sort.
+- 2026-12-27T14:11Z Reviewed the integrated Size and Modified examples at 680 and 980 points. The PDF suffix stays visible. The selected map follows its key. I replayed all 43 combined cases on the Mac.
+  - Signed 8976cc914 on kit/t1133-live-list matches all 15 reviewed files. Asked Kit to check both Linux architectures in a joint run with T2076. A missed watch event can leave a sort stale.
+- 2026-12-27T14:11Z blocked: Waiting for Kit to include 8976cc914 in a joint run. Verify both Linux architectures and check the window from a clean install on main.
+- 2026-12-27T14:14Z Kit confirmed 8976cc914 will follow the thumbnail cache in build 42. The Linux results are still pending.
+- 2026-12-27T15:46Z unblocked
+- 2026-12-27T15:46Z Kit reported a failure in files-lifetime.first-rows on both Linux architectures in the first build 42 candidate. Date and Size displayed ellipses for one or two frames even on fast reads, cold and warm. Kit is holding 8976cc914 out of the next run. Keep the first-row check intact and cover a stalled read.
+- 2026-12-27T15:47Z T2118 covers first-frame details on ordinary reads and a stalled read. Check against the shared cache and keep the layout unchanged. T2115 remains separate.
+- 2026-12-27T15:51Z blocked: T2118 is correcting the first visible dates and sizes. Recheck cold, retained and racing opens on both Linux targets, then the window on the installed image.
+- 2026-12-27T16:01Z The replacement List candidate 2f0bb6f4e kept the first 20 labels stable on 22 of 22 headless launches with T2076. A held read returned at about 18 ms, then filled the details on release. Awaiting native Linux frames and a clean install.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:48Z List landed in 8b628d1f8 with 598a08a8c and 1478879f1. On both Linux targets the 680 and 980 pt test cases passed and all 22 visible labels matched the final frame on initial open, reopen and a concurrent change.
+  - The installed image still uses an older desktop. Include a tall window, live edit, keyboard selection and both sort directions when desktop 43 reaches an image.
+- 2026-12-27T18:48Z blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
+- 2026-12-27T19:50Z Kit reported two intermittent firstRows failures under load. The assertion required real metadata reads to finish in 16 ms even though List may open without details when they take longer.
+  - T2180 will check the deadline with a controlled clock. The installed image check stays open.
+- 2026-12-27T20:24Z Kit 44 landed the icon correction in 7ee4e17a5 and the controlled deadline test in 263f8fea7. The test passed ten times on each Linux architecture after the original x86_64 failure. Use a clean image for the visible check.
+- 2026-12-27T22:05Z The installed fourteenth image has desktop 42. OS expects 45 in the fifteenth. Check List there when that image is available.
+- 2026-12-27T22:06Z OS proposed one pack on desktop 45. Keep the List checks separate from the T2227 thumbnail timing and share the isolation and cleanup where possible.
+- 2026-12-27T22:12Z T2229 prepares the installed operator sequence with generated names, dates and sizes. Use the approved List, check selection through a live edit and report what the installed session can demonstrate.
+- 2026-12-27T22:18Z Reviewed and sent OS the operator card. The offline fixture passed ten cases and retained the same file identity across Size and Modified changes.
+  - OS will decide whether the ordinary window and cache writes are acceptable in the disposable account. A tall launch after Close checks placement. Restoring a live folder needs a separate desktop session test.
+- 2026-12-27T22:18Z blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
+- 2026-12-27T22:26Z OS accepted the ordinary writes in the disposable account. At the first visit after desktop 45 is installed, OS will review the fixture and open Files from the strip. The visit is pending.
+- 2026-12-28T02:12Z Asked OS to select Map 11.txt with Down before sorting, then grow it from the control shell while it remains selected. No second click on the selection. The image is still building.
+- 2026-12-28T03:32Z OS published 2026-12-28.7514 with desktop 45. The Files recipe pins 95865a3af, including the List icon alignment and deadline updates. OS is taking the installed List check. Both widths, keyboard selection after sorting and a live edit still need a result.
+- 2026-12-28T03:51Z unblocked
+- 2026-12-28T03:51Z Reviewed the installed List pictures from desktop 45 at 95865a3af against T2229. The Name heading aligns with the icons, all four headings fit at 680 and 980 pt, and Modified and Size use the expected order and direction.
+  - The edited file stays selected through reordering and resizing. OS verified arrow-key navigation and cleanup. I checked dates and sizes through row 37 in the tall window.
+  - The optional tall relaunch was skipped. T1490 covers placement and session restore. Both Linux targets passed the earlier two-width checks.
+- 2026-12-28T03:51Z checked: After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
+- 2026-12-28T03:51Z done
+
+## Result
+
+List now sorts by Modified and Size in both directions and keeps the same file selected when its date or size changes.
+
+The approved layout passed the Linux checks on both architectures and the installed desktop 45 check at regular and minimum widths. The tall window also showed the rows beyond the initial batch with their dates and sizes.

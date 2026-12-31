@@ -1,0 +1,118 @@
+#!/bin/bash
+# Makes one folder for tests/real-decoder that runs on another computer of the same kind of
+# processor, with nothing to install: the driver, FFmpeg with every library that it needs, and the
+# films. Usage, where FFmpeg with libx264 and libx265 is installed:
+#   tests/pack LIBRARY FOLDER DECODER [FORMAT...]
+# In the environment:
+#   FILMS=FOLDER     also the public conformance films that tests/conformance/fetch put there, all but
+#                    those that tests/conformance/FORMAT.tsv says are refused
+#   OWN='NAME...'    of our own films only these, and `plain`; without it, all
+#   OTHER=LIBRARY    another build of the driver, to hold beside this one, and
+#   BESIDE='FILM...' the films to do it with, by their file's name
+# DECODER: the name of the decoder's kernel driver, as /sys has it. FORMAT: hevc, h264; without one,
+# all that the library was built with (tests/formats).
+#
+# The folder holds a distribution's FFmpeg, which is under the GPL, with its licenses beside it. It
+# is for a test between our own machines, and is not passed on or published. FFmpeg must come from
+# packages of Debian or Ubuntu, which say what license each file is under.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+library=$1 out=$2 decoder=$3
+shift 3
+formats=("$@")
+[ $# -gt 0 ] || formats=(hevc $(ls tests/formats | grep -vx hevc))
+rm -rf "$out"
+mkdir -p "$out"/{bin,lib,driver,films}
+cp "$library" "$out/driver/translator_drv_video.so"
+if [ -n "${OTHER:-}" ]; then
+    mkdir "$out/driver-other"
+    cp "$OTHER" "$out/driver-other/translator_drv_video.so"
+    printf '%s\n' $BESIDE >"$out/films/beside"
+fi
+echo "$decoder" >"$out/decoder"
+for it in ffmpeg awk; do cp "$(readlink -f "$(command -v $it)")" "$out/bin/$it"; done
+ldd "$out"/bin/* "$library" | grep -o '/[^ ]*\.so[^ ]*' | grep -v ':$' | sort -u |
+    while read -r it; do cp -L "$it" "$out/lib/$(basename "$it")"; done
+
+mkdir "$out/licenses"
+{ command -v ffmpeg awk; ldd "$out"/bin/* | grep -o '/[^ ]*\.so[^ ]*'; } | sort -u | while read -r it; do
+    # A library may be known by its path from before /usr was merged.
+    dpkg -S "$(readlink -f "$it")" 2>/dev/null || dpkg -S "$it" 2>/dev/null || dpkg -S "*/$(basename "$it")"
+done | cut -d: -f1 | sort -u | while read -r package; do
+    cp -L "/usr/share/doc/$package/copyright" "$out/licenses/$package"
+done
+cp -rL /usr/share/common-licenses "$out/licenses/common"
+
+film() { # NAME SIZE PIXELS PICTURES WHAT ENCODER ARGUMENTS...
+    # Moving shapes under noise: something for every kind of block.
+    local name=$1 size=$2 pixels=$3 pictures=$4 what=$5
+    shift 5
+    [ -z "${OWN:-}" ] || [[ " plain $OWN " = *" $name "* ]] || return 0
+    ffmpeg -v error -y -f lavfi -i "testsrc2=size=$size:rate=25,noise=alls=9:allf=t:all_seed=7" \
+        -frames:v "$pictures" -pix_fmt "$pixels" -c:v "$@" "$out/films/$name.$suffix"
+    local layout=nv12
+    [ "$pixels" != yuv420p10le ] || layout=p010le
+    echo "$name.$suffix $layout $what" >>"$out/films/list"
+}
+# The plainest one of all goes first: tests/real-decoder tries the others only after it.
+hevc_films() {
+    x265() { film "${@:1:5}" libx265 -preset fast -x265-params "log-level=none:pools=4:$6"; }
+    lopsided >"$out/films/lists.txt"
+    local tools="slices=4:weightp=1:weightb=1:rect=1:amp=1:tskip=1:cu-lossless=1:cbqpoffs=2:crqpoffs=-3:\
+deblock=2,-1:ref=5:bframes=6:open-gop=1:scaling-list=default"
+    x265 simple 416x240 yuv420p 50 "HEVC, 8 bits, small, few tools" "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0"
+    x265 plain 1280x720 yuv420p 50 "HEVC, 8 bits, usual settings" keyint=30
+    x265 pairs 416x240 yuv420p 50 "HEVC, 8 bits, two slices a picture" slices=2
+    x265 many 1280x720 yuv420p 50 "HEVC, 8 bits, twelve slices a picture" slices=12:ctu=32
+    x265 tools 1918x1078 yuv420p 50 "HEVC, 8 bits, many tools, an odd size" "$tools"
+    x265 lists 1280x720 yuv420p 25 "HEVC, 8 bits, scaling lists of its own" "scaling-list=$out/films/lists.txt"
+    # The same pictures as `pairs`, in slice headers with bytes added against start codes.
+    if [ -s "$out/films/pairs.$suffix" ]; then
+        tests/widen-entries "$out/films/pairs.$suffix" "$out/films/added.$suffix"
+        echo "added.$suffix nv12 HEVC, 8 bits, slice headers with added bytes" >>"$out/films/list"
+    fi
+    x265 deep 1280x720 yuv420p10le 50 "HEVC, 10 bits, usual settings" keyint=30
+    x265 deeptools 1918x1078 yuv420p10le 50 "HEVC, 10 bits, many tools, an odd size" "$tools"
+    x265 large 3840x2160 yuv420p10le 25 "HEVC, 10 bits, large" ""
+    rm "$out/films/lists.txt"
+}
+h264_films() {
+    x264() { film "${@:1:5}" libx264 -preset medium -profile:v "$6" -x264-params "log-level=error:$7"; }
+    local tools="8x8dct=1:cqm=jvt:constrained-intra=1:chroma-qp-offset=-3:deblock=2,-1:bframes=5:\
+b-pyramid=normal:direct=spatial:open-gop=1:slices=4:weightp=2"
+    x264 simple 416x240 yuv420p 50 "H.264, small, few tools" baseline keyint=30:ref=1
+    x264 plain 1280x720 yuv420p 50 "H.264, usual settings" high keyint=30
+    x264 main 1280x720 yuv420p 50 "H.264, Main" main keyint=30:ref=3:bframes=3
+    x264 slices 1280x720 yuv420p 50 "H.264, four slices a picture" high slices=4:ref=4:bframes=3:weightp=2
+    x264 tools 1918x1078 yuv420p 50 "H.264, many tools, an odd size" high "$tools"
+    x264 many 416x240 yuv420p 50 "H.264, many earlier pictures" high \
+        ref=16:bframes=8:b-adapt=2:b-pyramid=normal:direct=temporal:keyint=300
+    x264 lists 416x240 yuv420p 50 "H.264, scaling lists of its own" high \
+        "8x8dct=1:cqm4=$(seq -s, 16 31):cqm8=$(seq -s, 16 79)"
+    x264 plaincodes 640x360 yuv420p 50 "H.264, High without its arithmetic coder" high "cabac=0:8x8dct=1"
+    x264 grey 640x360 gray 50 "H.264, without colour" high keyint=30
+    x264 deep 1280x720 yuv420p10le 50 "H.264, 10 bits, usual settings" high10 keyint=30
+    x264 large 3840x2160 yuv420p 25 "H.264, large" high ""
+}
+for format in "${formats[@]}"; do
+    . "tests/formats/$format"
+    "${format}_films"
+done
+# Those last: what is known to work goes first.
+for format in "${formats[@]}"; do
+    [ -n "${FILMS:-}" ] || break
+    . "tests/formats/$format"
+    while IFS=$'\t' read -r _ file _ _ profile depth size tools expected reason; do
+        name=${file%.zip}
+        [ "$expected" != refused ] && [ -s "$FILMS/$name.film" ] || continue
+        cp "$FILMS/$name.film" "$out/films/$name.$suffix"
+        layout=nv12
+        case $depth in *"10 bit") layout=p010le ;; esac
+        echo "$name.$suffix $layout public film: $profile, $depth, $size, $tools" >>"$out/films/list"
+        # What FFmpeg gets wrong is judged by the film's own checksum.
+        judge=$(sed -n 's/.*checksum published with it, \([0-9a-f]\{32\}\).*/\1/p' <<<"$reason")
+        [ -z "$judge" ] || echo "$name.$suffix $judge" >>"$out/films/published"
+    done < <(grep -v '^#' "tests/conformance/$format.tsv")
+done
+cp tests/real-decoder "$out/run"
+du -sh "$out"

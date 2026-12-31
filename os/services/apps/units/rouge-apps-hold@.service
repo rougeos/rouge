@@ -8,6 +8,8 @@ Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
 CollectMode=inactive-or-failed
 
 [Service]
+# Beside the desktop, not among the apps, as rouge-apps.service (spec 32).
+Slice=session.slice
 ExecStart=/usr/bin/systemd-inhibit --what=idle --mode=block --who=rouge-apps "--why=Apps are being updated" /usr/bin/cat
 StandardInput=socket
 # What is sent on the connection goes nowhere.

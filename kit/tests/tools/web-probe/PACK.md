@@ -10,7 +10,7 @@ terminal), and run:
 No root, about three minutes. It opens no window on your screen: it starts a compositor of its own
 with a screen that is not there, on the machine's graphics card, and a test page from the pack.
 Send back `web-view-reading.txt`, the one file it writes. The file names no card and no driver by
-purpose; read it before you send it.
+purpose (the number behind `modifier` tells whose the card is); read it before you send it.
 
 Each line of frames ends with their size. At 2560x1600 a doubled page is 2528x1512; 1264x756 means the engine
 painted one pixel a point (seen with frames from the processor), and the figures are for a quarter of the pixels.

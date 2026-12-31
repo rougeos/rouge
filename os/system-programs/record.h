@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 // What the rule (rule.bpf.c) hands to the program that writes the journal.
 #ifndef RECORD_H
 #define RECORD_H

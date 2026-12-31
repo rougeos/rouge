@@ -17,6 +17,8 @@ specs:
 # D114: Accounts build on systemd-homed behind our own front end, if it passes a stress test
 
 > **Superseded on 2026-12-14 by [D134](D134-own-account-service.md):** homed failed the stress test this decision was conditional on, and the owner chose to replace it with our own account service.
+>
+> The front end itself was kept buildable for two weeks after that and was removed from the source on 2026-12-28 (T1503). The last commit that holds it is `8aeb1c7123e5`.
 
 User accounts and the unlocking of each user's encrypted folder are built on systemd-homed, with our own front end making every call to it. This holds on condition that it passes a stress test on our own image; if it fails, we write our own account service. Two stated exceptions to the three-folder rule ([D25](D025-three-folders.md)) come with it.
 

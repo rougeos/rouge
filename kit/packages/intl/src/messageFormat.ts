@@ -432,6 +432,12 @@ export function writeMessage(m: Message): string {
   ].join("\n");
 }
 
+/** The text of a message that is text alone: undefined for one with a value, a tag or a choice. */
+export function plainText(message: string): string | undefined {
+  const m = parseMessage(message);
+  return m.kind === "pattern" && m.pattern.every((p) => p.kind === "text") ? m.pattern.map((p) => p.value).join("") : undefined;
+}
+
 //
 // Format.
 //

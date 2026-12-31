@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote_from_bytes
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, refused, timed, until  # noqa: E402
+from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, has_ended, refused, timed, until  # noqa: E402
 from disk import Disk  # noqa: E402
 
 CHOOSER, REQUEST = "org.freedesktop.impl.portal.FileChooser", "org.freedesktop.impl.portal.Request"
@@ -191,6 +191,8 @@ class Desk:
             (self.folder / name).write_text(name)
         self.bus.read_all()
         self.front = None if front_end else self.front_end()
+        # On a busy machine the program may answer before its thread watches the settings' folder.
+        self.until(self.watches)
         until(lambda: False, 0.3)
         self.at_rest = self.held()
 
@@ -229,6 +231,14 @@ class Desk:
     def ended(self, asked, within=5.0):
         self.until(lambda: asked.result is not None, within)
         return asked.response
+
+    def watches(self):
+        """Whether the program watches the folder of its settings."""
+        for file in Path(f"/proc/{self.bus.pid()}/fd").iterdir():
+            with contextlib.suppress(FileNotFoundError):  # closed meanwhile
+                if os.readlink(file) == "anon_inode:inotify":
+                    return True
+        return False
 
     def held(self):
         """How many descriptors and threads the program has."""
@@ -288,7 +298,7 @@ def gives(desk):
         (desk.folder / "two.txt").chmod(0o400)
         asked, dialog = desk.show(options={"multiple": GLib.Variant("b", True)})
         dialog.choose(desk.folder, "one.txt", "two.txt")
-        check("one of two the person cannot write: both to read only", desk.ended(asked) == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write: the answer lets the other be written", desk.ended(asked) == DONE and asked.result[1]["writable"] is True, asked.result)
         asked, dialog = desk.show("SaveFile")
         dialog.choose(desk.folder, "two.txt")
         check("a save over it: an error", desk.ended(asked) == ENDED, asked.result)
@@ -443,7 +453,7 @@ def folders(desk):
     if os.geteuid() != 0:  # root writes it all the same
         (home / "Music").chmod(0o500)
         asked, _ = ask(home, "Photos", "Music", **several)
-        check("one of two the person cannot write in: both to read only", asked.response == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write in: the answer lets the other be written", asked.response == DONE and asked.result[1]["writable"] is True, asked.result)
         (home / "Music").chmod(0o300)
         asked, _ = ask(home, "Music")
         check("one the person cannot read: an error", asked.result == (ENDED, {}), asked.result)
@@ -543,16 +553,20 @@ def refuses(desk):
         quick.append(Asked(desk, app="org.example.Quick"))
     desk.wait(0.5)
     check("then one a second, up to eight open", [one.response for one in quick[6:]] == [None] * 4 + [ENDED], [one.response for one in quick])
-    others = [Asked(desk) for _ in range(9)]
-    desk.wait(0.5)
-    check("sixteen in all", [one.response for one in others] == [None] * 7 + [ENDED] * 2, [one.response for one in others])
+    others = [desk.show()[0] for _ in range(6)]
+    more = [Asked(desk, app="org.example.Other") for _ in range(2)]
+    desk.until(lambda: more[1].result)
+    check("an app that has one open: one more while fewer than sixteen are, of all apps", [one.response for one in more] == [None, ENDED], [one.response for one in more])
+    first, dialog = desk.show(app="org.example.First")
+    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", first.result)
     crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
-    desk.until(lambda: all(one.result for one in crowd))
+    desk.until(lambda: sum(one.is_open for one in desk.files.dialogs) == 64 and sum(one.result is None for one in crowd) == 47)
     said = desk.log().count("too many dialogs at the same time")
-    check("a hundred more, each under an id of its own: refused, and the log has a line or two", {one.response for one in crowd} == {ENDED} and 0 < said < 3, said)
+    left = [one.response for one in crowd].count(None)
+    check("a hundred more, each under an id of its own: sixty-four in all, and the log has a line or two", left == 47 and 0 < said < 3, (left, said))
     for dialog in desk.files.dialogs:
         dialog.end("canceled")
-    everyone = [other, *quick, *others]
+    everyone = [other, *quick, *others, *more, first, *crowd]
     desk.until(lambda: all(one.result for one in everyone))
     check("all of them end", all(one.result for one in everyone))
 
@@ -1036,20 +1050,13 @@ def stalls(desk):
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
     start = time.monotonic()
-
-    def runs():
-        try:
-            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-        except (FileNotFoundError, ProcessLookupError):  # gone, be it while it is looked at
-            return False
-
     try:
-        desk.until(lambda: not runs(), 20)
+        desk.until(lambda: has_ended(pid), 20)
         seconds = time.monotonic() - start
     finally:
         os.kill(daemon, signal.SIGCONT)
     # The next thing it has to say is the question to Files, which is at most 5 s later.
-    check("the bus stands still with a request open: the program ends", not runs() and 9 < seconds < 17, f"{seconds:.1f} s")
+    check("the bus stands still with a request open: the program ends", has_ended(pid) and 9 < seconds < 17, f"{seconds:.1f} s")
     check("and says why", "takes nothing any more" in desk.log(), desk.log()[-300:])
     check("the app does not wait on", desk.until(lambda: asked.result), asked.result)
     dialog.end("canceled")
@@ -1094,9 +1101,12 @@ def disks(desk):
         return asked, time.monotonic()
 
     def is_served(what):
-        asked, dialog = desk.show()
-        dialog.choose(desk.folder, "one.txt")
-        check(f"{what}: a file of another disk is given at once", desk.ended(asked) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
+        """What a request of another app has, for a document on the computer. One that never comes to
+        Files is said here too: a look on the thread that serves everybody would hold it up."""
+        before, asked = desk.count(), Asked(desk)
+        if desk.until(lambda: desk.count() > before, AT_ONCE):
+            desk.files.dialogs[-1].choose(desk.folder, "one.txt")
+        check(f"{what}: a file of another disk is given at once", desk.ended(asked, AT_ONCE) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
         seconds = timed(desk.bus.read_all)
         check(f"{what}: the settings portal answers as before", seconds < 0.25, f"{seconds * 1000:.1f} ms")
 
@@ -1114,9 +1124,9 @@ def disks(desk):
         asked, start = choose(1, 1000, several)
         check("a thousand files on a slow disk: all of them", desk.ended(asked, 35) == DONE and len(asked.result[1]["uris"]) == 1000 and time.monotonic() - start > 6, f"{time.monotonic() - start:.1f} s")
         long, start = choose(1, 600, several)
-        short, _ = choose(1)
         desk.wait(1)
         is_served("a slow disk")
+        short, _ = choose(1)
         check("a second choice on the slow disk waits its turn, and is given", desk.ended(short, 20) == DONE and long.response == DONE, (short.result, long.response, f"{time.monotonic() - start:.1f} s"))
         long, _ = choose(1, 600, several)
         short, start = choose(1)
@@ -1127,8 +1137,8 @@ def disks(desk):
         places[0].die()
         first, start = choose(0)
         desk.wait(2)
-        second, again = choose(0)
         is_served("one dead disk")
+        second, again = choose(0)
         check("a dead disk: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
         check("and with it for the one that waited its turn", desk.ended(second, AT_ONCE) == ENDED, second.result)
         third, again = choose(0)

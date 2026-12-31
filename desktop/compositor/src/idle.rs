@@ -96,10 +96,26 @@ impl<K: Clone + PartialEq> Rule<K> {
         }
     }
 
+    /// Another time, counted from now, and told to it anew though it was told.
+    fn again(&mut self, key: &K, timeout: Option<Duration>, now: Duration) {
+        for a in self.asked.iter_mut().filter(|a| a.key == *key) {
+            (a.timeout, a.since, a.idle) = (timeout, now, false);
+        }
+    }
+
     /// It is told now, whatever its time and whatever keeps the screen on;
     /// whether it was told before.
     fn told(&mut self, key: &K) -> bool {
         self.asked.iter_mut().find(|a| a.key == *key).is_some_and(|a| std::mem::replace(&mut a.idle, true))
+    }
+
+    /// Somebody may be there again, who has touched nothing yet: its time counts from now. Whether it
+    /// was told that nobody is.
+    fn back(&mut self, key: &K, now: Duration) -> bool {
+        self.asked.iter_mut().find(|a| a.key == *key).is_some_and(|a| {
+            a.since = now;
+            std::mem::take(&mut a.idle)
+        })
     }
 
     /// The person did something: who is told that someone is back.
@@ -157,6 +173,17 @@ enum Who {
     Notice(ExtIdleNotificationV1),
     /// The login service (away.rs).
     System,
+    /// Ourselves: what the screen does then (unused.rs).
+    Screen(Due),
+}
+
+/// What is due at the screen (unused.rs). The locked screen's dark counts input alone: nothing of an
+/// app is on a locked screen to keep it on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Due {
+    Dim,
+    Lock,
+    Dark,
 }
 
 pub struct Idle {
@@ -180,7 +207,7 @@ impl Idle {
     /// For the check: the timer's wake-ups, the requests there are, whether
     /// something keeps the screen on.
     pub fn report(&self) -> (u64, usize, bool) {
-        (self.wakes, self.rule.asked.len(), self.rule.awake)
+        (self.wakes, self.rule.asked.iter().filter(|a| !matches!(a.key, Who::Screen(_))).count(), self.rule.awake)
     }
 
     pub fn is_kept_on(&self) -> bool {
@@ -233,7 +260,13 @@ impl Dispatch2<ExtIdleNotificationV1, Comp> for NoticeData {
 impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
-    pub fn person_input(&mut self) {
+    pub fn person_input(&mut self, is_key: bool) {
+        // (What a device still says as another session takes it is that keys were let go.)
+        if self.is_behind() {
+            return;
+        }
+        self.sleep_draws();
+        self.unused_input(is_key);
         let now = self.start.elapsed();
         self.away.input(now);
         for who in self.idle.rule.input(now) {
@@ -247,7 +280,25 @@ impl Comp {
             Who::Notice(n) if is_idle => n.idled(),
             Who::Notice(n) => n.resumed(),
             Who::System => self.away_say(is_idle),
+            // After the timer's own turn: what follows may ask for other times, which moves it.
+            Who::Screen(due) if is_idle => {
+                self.handle.insert_idle(move |state| state.unused_due(due, true));
+            }
+            Who::Screen(due) => self.unused_due(due, false),
         }
+    }
+
+    /// The screen's own times, none of them asked for yet (unused.rs).
+    pub fn idle_ask_ours(&mut self) {
+        let now = self.start.elapsed();
+        for due in [Due::Dim, Due::Lock, Due::Dark] {
+            self.idle.rule.ask(Who::Screen(due), None, due == Due::Dark, now);
+        }
+    }
+
+    pub fn idle_again(&mut self, due: Due, timeout: Option<Duration>) {
+        self.idle.rule.again(&Who::Screen(due), timeout, self.start.elapsed());
+        self.idle_timer();
     }
 
     /// The login service is told too, after `timeout` (None: only after a wake
@@ -272,9 +323,35 @@ impl Comp {
         self.idle_timer();
     }
 
+    /// The machine woke by its clock: nobody is there, as before the sleep, and nobody was in between.
+    pub fn idle_system_stays(&mut self) {
+        self.idle.rule.told(&Who::System);
+        self.idle_say(Who::System, true);
+        self.idle_timer();
+    }
+
+    /// Another session is in front (unseen.rs): the login service is told that nobody is there, at once.
+    pub fn idle_behind(&mut self) {
+        if !self.idle.rule.told(&Who::System) {
+            self.idle_say(Who::System, true);
+        }
+        self.idle_timer();
+    }
+
+    /// We are in front again.
+    pub fn idle_in_front(&mut self) {
+        if self.idle.rule.back(&Who::System, self.start.elapsed()) {
+            self.idle_say(Who::System, false);
+        }
+        self.idle_timer();
+    }
+
     /// Something on the screen keeps it on, or nothing does (awake.rs).
     pub fn idle_kept_on(&mut self, on: bool) {
         if self.idle.rule.keep_awake(on, self.start.elapsed()) {
+            if on {
+                self.unused_kept_on();
+            }
             self.idle_timer();
         }
     }
@@ -396,6 +473,23 @@ mod tests {
         l.input();
         l.to(200_000);
         assert_eq!(l.told[1..], [(100_000, "light", "resumed"), (130_500, "light", "idled")]);
+    }
+
+    /// Another session comes to the front, and later ours again.
+    #[test]
+    fn behind_nobody_is_there_and_back_in_front_its_time_begins() {
+        let mut l = Loop::new();
+        l.ask("system", 60_000, false);
+        l.keep_awake(true);
+        l.to(10_000);
+        assert!(!l.rule.told(&"system"), "at once, whatever keeps the screen on");
+        l.keep_awake(false);
+        l.to(500_000);
+        assert_eq!((l.told.len(), l.timer), (0, None), "nothing more to say, and nothing to wake for");
+        assert!(l.rule.back(&"system", l.now) && !l.rule.back(&"system", l.now));
+        l.set();
+        l.to(600_000);
+        assert_eq!(l.told, [(560_000, "system", "idled")]);
     }
 
     /// Asked for after a long absence, or at a wake: its time counts from

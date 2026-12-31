@@ -62,7 +62,7 @@ proposal for stage 3 is to correct only when exactly one language's rule gives a
 | `data/SHA256SUMS` | their hashes, checked by the workflow's unit job | |
 | `tests/data/*.tatoeba.tsv.gz` | 16,000 held-out Tatoeba sentences a language, for the floors; CC BY 2.0 FR (`tests/data/NOTICE`); never shipped | 307,233 and 375,163 bytes |
 
-The lists and the sample are not under the repository's MIT licence: each is under its own
+The lists and the sample are not under the licence of kit/ (MIT OR Apache-2.0): each is under its own
 Creative Commons Attribution licence, with its notice beside it, by the owner's decision
 ([D221](../../../decisions/D221-attribution-licensed-data-with-notices.md)). The product is to
 show the notices.

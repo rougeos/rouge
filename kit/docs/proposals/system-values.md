@@ -36,7 +36,7 @@ below, an app's own Rust, is described and costed, not built.
 
 The menu bar and Settings need values no TSX code can read today. Kit has no D-Bus or PipeWire
 binding **(R)**. The bar reads its battery from the kernel's files in TypeScript today
-(`apps/shell-menubar/src/useBattery.ts`), and Caps Lock comes on the compositor's feed **(R)**.
+(`packages/system/src/useBattery.ts`), and Caps Lock comes on the compositor's feed **(R)**.
 
 | Value | Who needs it | Where it lives | Read | Told of a change | Set |
 |---|---|---|---|---|---|

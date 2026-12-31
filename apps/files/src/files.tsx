@@ -1,17 +1,14 @@
-import { useMemo, type FC } from "react";
-import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableSort } from "@rouge-kit/components";
-import { download, fileText, house, monitor } from "@rouge-kit/icons";
-import { plural, t } from "@rouge-kit/intl";
-import { tiwi } from "@rouge-kit/style";
-import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
-import { FilesTable } from "./filesTable.tsx";
-import { FilesToolbar } from "./filesToolbar.tsx";
-import { folderRows } from "./folderRows.ts";
-import { useFolder } from "./useFolder.ts";
-import { useNavigation, type VisitHandler } from "./useNavigation.ts";
-import { useWindowState } from "./useWindowState.ts";
-import { visibleSelection } from "./windowState.ts";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
+import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
+import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
+import { t } from "@rouge-kit/intl";
+import type { Disks } from "@rouge-kit/system/disks";
+import { DiskProblemDialog } from "./diskProblemDialog.tsx";
+import { FilesBrowser } from "./filesBrowser.tsx";
+import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
+import { FolderCacheContext, useFolder } from "./useFolder.ts";
+import type { VisitHandler } from "./useNavigation.ts";
+import { useSidebar } from "./useSidebar.ts";
 
 //
 // Constants.
@@ -24,13 +21,22 @@ const FAVORITES = new Map([
 ]);
 const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 
+function ejectLabel(drive: ExternalDisk) {
+  return drive.number === undefined ? t`Eject “${drive.name}”` : t`Eject Disk ${drive.number}`;
+}
+
 //
 // Props.
 //
 
 export interface FilesProps {
   readonly isAppWindow?: boolean;
+  readonly initialColumn?: "modified" | "size";
+  readonly size?: readonly [number, number];
+  readonly disks?: Disks;
+  readonly initialVolume?: VolumeLocation;
   readonly testID: string;
+  readonly onNewWindow?: (location?: VolumeLocation) => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
 }
@@ -39,119 +45,117 @@ export interface FilesProps {
 // Style.
 //
 
-const Body = tiwi(Row)`
-  w-full
-  h-full
-  min-h-0
-`;
-
-const SidePane = tiwi(Column)`
-  w-[200px]
-  shrink-0
-  h-full
-`;
+// Each browser inherits the active root and draws the same window frame.
 
 //
 // Component.
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, testID, onVisit, onSearch } = props;
-  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
-  const view = useWindowState();
-  const { state, update } = view;
-  const { path, direction } = state;
-  const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
-    useNavigation(view, onVisit, onSearch);
-  const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
-  const { snapshot: home } = useFolder("", FAVORITE_NAMES);
-  const { snapshot, preload, byteTitle } = useFolder(path);
-  const name = path.split("/").at(-1) ?? "";
-  const title = byteTitle || name || t`Home`;
+  const { isAppWindow, initialColumn, size, disks, initialVolume, testID, onNewWindow, onVisit, onSearch } = props;
+  const sidebar = useSidebar();
+  const sidebarFocus = useRef(false);
+  const home = useContext(FolderCacheContext);
+  const { snapshot } = useFolder("", FAVORITE_NAMES);
+  const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
+  const locations = external?.disks;
+  const active = external?.active;
 
-  const sections = useMemo<SidebarSection[]>(() => {
-    const folders = new Set(home?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
-    return [{
+  // A desktop reveal always names something in Home. Let its original
+  // browser handle it, even if a disk request is still pending.
+  const lastVisit = useRef(onVisit);
+  useLayoutEffect(() => {
+    if (onVisit && onVisit !== lastVisit.current) external?.leave();
+    lastVisit.current = onVisit;
+  }, [onVisit]);
+
+  const { sections, targets, actions } = useMemo(() => {
+    const folders = new Set(snapshot?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
+    const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house },
-        ...Array.from(FAVORITES).filter(([key]) => folders.has(key)).map(([key, icon]) => ({ id: key, label: key, icon })),
+        { id: "/", label: t`Home`, icon: house, actions: [] },
+        ...Array.from(FAVORITES).filter(([key]) => folders.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
       ],
     }];
-  }, [home]);
+    const targets = new Map<string, ExternalDisk>();
+    const actions: SidebarAction[] = [];
+    if (locations?.some(drive => drive.volumes.length)) {
+      sections.push({
+        id: "external", title: t`External Disks`,
+        items: locations.flatMap(drive => {
+          const isClosing = drive.status === "ejecting";
+          return drive.volumes.map(part => {
+            const id = `disk-${part.id}`;
+            targets.set(id, drive);
+            return {
+              id, label: part.name, icon: part.isReadOnly ? lock : hardDrive,
+              // Only drives of the same name need telling apart.
+              badge: drive.number === undefined ? undefined : t.string`Disk ${drive.number}`,
+              isOpenable: isClosing || !part.isDisabled && !part.isOpening,
+              actions: part.isOpening ? [] : ["eject"],
+              busyAction: isClosing ? "eject" : undefined,
+            };
+          });
+        }),
+      });
+      actions.push({
+        id: "eject", icon: eject,
+        label: item => {
+          const drive = targets.get(item.id);
+          return drive ? ejectLabel(drive) : t`Eject Disk`;
+        },
+      });
+    }
+    return { sections, targets, actions };
+  }, [snapshot, locations]);
 
-  const { rows, byName } = useMemo(() => folderRows(snapshot, direction, search), [snapshot, direction, search]);
-  const shown = visibleSelection(state, byName);
-
-  const selectedCount = shown.length;
-  const count = rows.length;
-  const subtitle = snapshot === undefined ? t`Opening…`
-    : snapshot.error ? t`Unavailable`
-    : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
-    : t`${plural(count, { one: "# item", other: "# items" })}`;
+  const selected = active && `disk-${active.volume}`;
+  const drive = selected ? targets.get(selected) : undefined;
+  const volume = drive?.volumes.find(part => part.id === active?.volume);
+  const root = active?.folders ?? home;
+  const opening = root && "volumeOpening" in root ? root.volumeOpening : undefined;
+  const problem = external?.problem;
+  const troubled = problem && locations?.find(disk => disk.id === problem.id || disk.volumes.some(part => part.id === problem.id));
 
   return (
-    <CommandWindow registry={registry}>
-      <WindowFrame
-        title={title}
+    <FolderCacheContext value={root}>
+      <FilesBrowser
+        key={active ? `volume-${active.volume}-${opening}` : "home"}
         isAppWindow={isAppWindow}
-        width={980}
-        height={600}
-        toolbar={
-          <FilesToolbar
-            title={title}
-            subtitle={subtitle}
-            search={search}
-            canGoBack={canGoBack}
-            canGoForward={canGoForward}
-            hasParent={hasParent}
-            testID={`${testID}-toolbar`}
-            onStep={step}
-            onParent={parent}
-            onSearch={setSearch}
-          />
-        }
-        layout="unified"
+        initialColumn={initialColumn}
+        size={size}
+        sections={sections}
+        actions={actions}
+        sidebarWidth={sidebar.width}
+        sidebarFocus={sidebarFocus}
+        isSidebarCollapsed={sidebar.isCollapsed}
+        openingVolume={external?.opening}
+        volume={volume}
+        initialPath={active?.initial?.path}
+        ejectLabel={drive && drive.status !== "ejecting" ? ejectLabel(drive) : undefined}
         testID={testID}
+        onNewWindow={onNewWindow && (path => onNewWindow(active?.initial ? { ...active.initial, path } : undefined))}
+        onVisit={active ? undefined : onVisit}
+        onSearch={onSearch}
+        onResizeSidebar={sidebar.resize}
+        onCollapseSidebar={sidebar.setCollapsed}
+        onOpenVolume={external?.open}
+        onLeaveVolume={external?.leave}
+        onEject={id => {
+          const target = targets.get(id);
+          if (target && target.status !== "ejecting") external?.eject(target.id);
+        }}
       >
-        <Body role="none">
-          <SidePane role="none">
-            <CommandScope name="sidebar" isFocusScope className="grow">
-              <Sidebar
-                label={t`Places`}
-                sections={sections}
-                selected={path || "/"}
-                testID={`${testID}-sidebar`}
-                onSelect={id => go(id === "/" ? "" : id)}
-              />
-            </CommandScope>
-          </SidePane>
-          <WindowContent testID={`${testID}-content`}>
-            <CommandScope name="table" isFocusScope className="grow">
-              <FilesTable
-                path={path}
-                contentKey={contentKey}
-                title={title}
-                snapshot={snapshot}
-                rows={rows}
-                byName={byName}
-                selected={shown}
-                sort={sort}
-                emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
-                  : search ? t`No matches` : t`This folder is empty`}
-                testID={`${testID}-table`}
-                onSelect={keys => {
-                  select(keys);
-                  if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
-                    preload(path ? `${path}/${keys[0]}` : keys[0]);
-                  }
-                }}
-                onSort={next => update({ direction: next.direction })}
-                onOpen={key => openFolder(key, snapshot)}
-              />
-            </CommandScope>
-          </WindowContent>
-        </Body>
-      </WindowFrame>
-    </CommandWindow>
+        {external && problem && troubled ? (
+          <DiskProblemDialog
+            disk={troubled}
+            kind={problem.kind}
+            testID={`${testID}-disk-problem`}
+            onTryAgain={external.retryProblem}
+            onCancel={external.dismissProblem}
+          />
+        ) : undefined}
+      </FilesBrowser>
+    </FolderCacheContext>
   );
 };

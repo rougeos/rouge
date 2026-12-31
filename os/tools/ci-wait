@@ -10,9 +10,18 @@ calls of its own, and any number may wait.
     os/tools/ci-wait status RUN_ID
         The run's state, a minute old at most, and, once it has ended, one
         line per job: its result and minutes.
-    os/tools/ci-wait wait RUN_ID [--max-minutes N]
+    os/tools/ci-wait wait RUN_ID [--rerun] [--max-minutes N]
         Waits until the run has ended (or N minutes, default 300, have
-        passed); then prints as status does.
+        passed); then prints as status does. It takes the attempt that is
+        newest when it starts: only an answer asked for since then ends it.
+        With --rerun it first starts the ended run's failed jobs again
+        itself (`gh run rerun RUN_ID --failed`), a minute later looks
+        whether the attempt's number has risen, asks once more if not, and
+        then says that it was never queued (exit 3); else it waits for the
+        new attempt. Right after a `gh run rerun` GitHub may still answer
+        with the earlier attempt's result, so start a rerun this way.
+    os/tools/ci-wait self-test
+        Checks the waits against recorded answers; GitHub is not asked.
     os/tools/ci-wait latest [BRANCH] [WORKFLOW]
         The newest run of WORKFLOW (default base.yml) on BRANCH (default
         the current branch): its id, state and commit. It may miss a push
@@ -33,6 +42,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 import github_runs  # noqa: E402
 
 PASSED, FAILED, RUNNING, UNKNOWN = 0, 1, 2, 3
+SETTLE = 60  # seconds after `gh run rerun` before the attempt's number is looked at
 
 
 def minutes(a, b):
@@ -64,14 +74,142 @@ def report(runs, found):
     return PASSED if run["conclusion"] in ("success", "skipped") else FAILED
 
 
-def main():
-    a, runs = sys.argv[1:], github_runs.Runs()
+def gh_rerun(run_id):
+    """Starts the run's failed jobs again. Returns what gh said when it failed, else ""."""
+    try:
+        p = subprocess.run(["gh", "run", "rerun", str(run_id), "--failed", "-R", github_runs.REPO],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "gh gave no answer in 60 s"
+    return "" if p.returncode == 0 else (p.stderr.strip().splitlines() or ["gh failed"])[-1][:200]
+
+
+def fresh(runs, run_id, after, limit):
+    """The run as the first answer asked for since AFTER has it, whatever its state."""
+    return runs.wait(run_id, limit, ended=lambda run: True, after=after)
+
+
+def rerun(runs, run_id, limit, start_again):
+    """Starts an ended run's failed jobs again and checks that they were queued. Returns (the time
+    of the answer that showed the new attempt, None), or (None, the exit status)."""
+    run = fresh(runs, run_id, runs.time.time(), limit)
+    if run is None:
+        print(f"not known: GitHub gave no answer about run {run_id}; no rerun was started")
+        return None, UNKNOWN
+    if run["status"] != "completed":
+        print(f"run {run_id} has not ended (attempt {run['run_attempt']}): no rerun was started")
+        return None, RUNNING
+    before = run["run_attempt"] or 1
+    for _ in range(2):
+        said = start_again(run_id)
+        print(f"asked for a rerun of run {run_id}, attempt {before}" + (f"; gh said: {said}" if said else ""), flush=True)
+        after = runs.time.time() + SETTLE
+        run = fresh(runs, run_id, after, limit)
+        if run is None:
+            print(f"not known: GitHub gave no answer about run {run_id}: whether the rerun was queued is not known")
+            return None, UNKNOWN
+        if (run["run_attempt"] or 1) > before:
+            print(f"attempt {run['run_attempt']} is queued; waiting for it", flush=True)
+            return after, None
+    print(f"the rerun of run {run_id} was never queued: asked twice, and it is still at attempt {before}")
+    return None, UNKNOWN
+
+
+def self_test():
+    """The waits over recorded answers: what GitHub says at which second of a stand-in clock."""
+    import contextlib, io, tempfile
+
+    class Clock:
+        now = 1_800_000_000.0
+
+        def time(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    def said(attempt, status, conclusion=None):
+        return {"id": 7, "name": "base", "path": ".github/workflows/base.yml", "head_branch": "base/x",
+                "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt,
+                "created_at": "2026-01-01T00:00:00Z", "run_started_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:10:00Z", "html_url": "-"}
+
+    class Recorded(github_runs.Runs):
+        def __init__(self, file, answers):
+            """ANSWERS: [(from which second on, the run or None for a failed call)]."""
+            self.clock, self.answers, self.asked = Clock(), answers, []
+            super().__init__(file=file, time=self.clock, say=lambda line: None)
+            self.start = self.clock.now
+
+        def call(self, state, path):
+            if "/jobs" in path:
+                return {"total_count": 0, "jobs": []}
+            since = self.clock.now - self.start
+            self.asked.append(since)
+            run = [r for at, r in self.answers if at <= since][-1]
+            if run is None:
+                raise github_runs.Failed("HTTP 502")
+            return {"workflow_runs": [run]}
+
+    faults = []
+
+    def case(name, answers, args, status, text, reruns=0, cached=None):
+        with tempfile.TemporaryDirectory() as d:
+            runs = Recorded(os.path.join(d, "runs.json"), answers)
+            if cached:  # an answer from before the wait, still young enough to be read
+                runs.answers, later = [(0, cached)], runs.answers
+                runs.recent()
+                runs.answers, runs.clock.now = later, runs.clock.now + 1
+                runs.asked.clear()
+            started, out = [], io.StringIO()
+            with contextlib.redirect_stdout(out):
+                got = main(args, runs, lambda i: started.append(i) or "")
+            out = out.getvalue()
+            often = any(b - a < 60 for a, b in zip(runs.asked, runs.asked[1:]))
+            if got != status or text not in out or len(started) != reruns or often:
+                faults.append(f"{name}: exit {got} (wanted {status}), {len(started)} reruns (wanted {reruns}), "
+                              f"calls at {runs.asked}, said:\n{out}")
+            else:
+                print(f"ok: {name}")
+
+    failed, passed = said(1, "completed", "failure"), said(2, "completed", "success")
+    going = said(2, "in_progress")
+    case("an ended run", [(0, failed)], ["wait", "7"], FAILED, "attempt 1): failure")
+    case("an older answer does not end a wait", [(0, going), (200, passed)], ["wait", "7"], PASSED,
+         "attempt 2): success", cached=failed)
+    case("a rerun that was queued", [(0, failed), (50, going), (400, passed)], ["wait", "7", "--rerun"],
+         PASSED, "attempt 2): success", reruns=1)
+    case("a rerun queued at the second asking", [(0, failed), (100, going), (400, passed)],
+         ["wait", "7", "--rerun"], PASSED, "attempt 2): success", reruns=2)
+    case("a rerun never queued", [(0, failed)], ["wait", "7", "--rerun"], UNKNOWN, "was never queued", reruns=2)
+    case("a run still going is not started again", [(0, going)], ["wait", "7", "--rerun"], RUNNING,
+         "no rerun was started")
+    case("calls that fail are not an end", [(0, None)], ["wait", "7", "--max-minutes", "10"], UNKNOWN, "not known")
+    case("calls that fail after a rerun", [(0, failed), (30, None)], ["wait", "7", "--rerun", "--max-minutes", "10"],
+         UNKNOWN, "whether the rerun was queued is not known", reruns=1)
+    case("a call that fails in between", [(0, going), (10, None), (200, passed)], ["wait", "7"], PASSED, "success")
+    case("a wait past its limit", [(0, going)], ["wait", "7", "--max-minutes", "5"], RUNNING,
+         "stopped waiting after 5 minutes")
+    for f in faults:
+        print(f"FAIL {f}", file=sys.stderr)
+    return 1 if faults else 0
+
+
+def main(a, runs=None, start_again=gh_rerun):
+    if a == ["self-test"]:
+        return self_test()
+    runs = runs or github_runs.Runs()
     try:
         if len(a) >= 2 and a[0] == "status" and a[1].isdigit():
             return report(runs, runs.run(a[1]))
         if len(a) >= 2 and a[0] == "wait" and a[1].isdigit():
             limit = int(a[a.index("--max-minutes") + 1]) if "--max-minutes" in a else 300
-            run = runs.wait(a[1], limit * 60)
+            after = runs.time.time()
+            if "--rerun" in a:
+                after, status = rerun(runs, a[1], limit * 60, start_again)
+                if after is None:
+                    return status
+            run = runs.wait(a[1], limit * 60, after=after)
             if run is None:
                 print(f"stopped waiting after {limit} minutes")
             return report(runs, (run, 0, "") if run else runs.run(a[1]))
@@ -87,4 +225,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

@@ -14,6 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isWritten } from "./component-structure.mjs";
 
 const root = join(new URL(".", import.meta.url).pathname, "../../../..");
 const SKIPPED = ["kit/apps/prototypes", "kit/apps/demo", "kit/apps/web-demo", "kit/apps/canvas/examples/catalog.ts"].map((p) => join(root, p));
@@ -22,24 +23,32 @@ function files(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
-    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p)) continue;
+    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p) || isWritten(p)) continue;
     if (statSync(p).isDirectory()) files(p, out);
     else if (/\.tsx?$/.test(n) && !/\.canvas\.tsx$/.test(n)) out.push(p);
   }
   return out;
 }
 
-const SOURCES = ["kit/packages/components/src", "kit/packages/canvas/src", "kit/apps", "apps"].flatMap((d) => files(join(root, d)));
+const SOURCES = ["kit/packages/components/src", "kit/packages/canvas/src", "kit/apps", "desktop/apps", "tools/tasks", "tools/website-shots", "apps"].flatMap((d) => files(join(root, d)));
 
 /** The names the theme gives a text: its text colors, then its colors. */
 const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8").matchAll(/^\s*--(?:text-)?color-([a-z0-9-]+):/gm)].map((m) => m[1]));
 
 /** Colors with no name, on purpose: [file, color, why]. */
 const UNNAMED = [
+  ["components/src/appIconVeil.tsx", "white", "on the black veil over an app's icon"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
-  ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
-  ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/appMenus.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/barItem.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/barItem.tsx", "white/58", "the same, secondary: not connected"],
+  ["shell-menubar/src/sessionCover.tsx", "white/90", "on the black cover, white in light and dark"],
+  ["shell-menubar/src/recordingSign.tsx", "white/90", "on the sign's orange or gray, on the bar's black"],
+  ["shell-menubar/src/sessionWaitingItem.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/appStatusRest.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/topBar.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/statusItem.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/statusItem.tsx", "white/58", "the same, secondary: not connected"],
   ["shell-menubar/src/overlayContent.tsx", "white", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "white/90", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "black", "a detail cut out of a white shape, on the black pill"],
@@ -50,6 +59,10 @@ const UNNAMED = [
   ["shell-menubar/src/nowPlayingSource.tsx", "white/50", "on the black panel"],
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
+  ["lock/src/somebodyElse.tsx", "white", "on the gold, white in light and dark"],
+  ["lock/src/signInPeople.tsx", "white/70", "on the gold, white in light and dark"],
+  ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
+  ["app-store/src/discover.tsx", "white", "on the featured app's picture, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "black", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
@@ -57,11 +70,13 @@ const UNNAMED = [
   ["shell-painter/src/spinnerPhase.tsx", "[#828282]", "the pointer's drawing"],
   ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
+  ["components/src/table.tsx", "accent-ink/70", "a row that is not there now, selected: the accent's ink follows the accent, and no name is paler (T772)"],
 ];
 
 /** Views that hand the accent to the icon in them: [file, template]. Their words have a color of
  *  their own. */
 const ACCENT_MARKS = [
+  ["components/src/iconGrid.tsx", "IconBox"],
   ["components/src/list.tsx", "IconCell"],
   ["components/src/spinner.tsx", "Box"],
   ["components/src/table.tsx", "CellIcon"],

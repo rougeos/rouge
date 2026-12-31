@@ -5,9 +5,9 @@
 //! A surface element (kind `surface`, prop `source`) is placed, clipped, rounded, faded,
 //! transformed and covered by the tree like any other element. Its pictures and its input do
 //! not go through the tree: a producer asks the backend for the [`SurfaceHost`] of a source
-//! name, presents frames to it, and gets the element's size and input back through the
-//! [`SurfaceClient`] it attaches. Both sides run on the drawing thread unless noted, so input
-//! reaches the producer without a round trip through the interface.
+//! name, attaches a [`SurfaceClient`], which gets the element's size and input, and presents
+//! frames through the [`SurfaceHold`] it is given for it. Both sides run on the drawing thread
+//! unless noted, so input reaches the producer without a round trip through the interface.
 //!
 //! Nothing here names a renderer or a producer (specs/13-app-framework.md, section 2).
 //! `docs/web-view.md` describes the web view built on it.
@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 /// The size the element is drawn at: its layout size in points, and the display's scale. A
 /// producer renders `width * scale` by `height * scale` pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SurfaceSize {
     pub width: f32,
     pub height: f32,
@@ -49,8 +49,74 @@ pub struct DmabufPlane {
     pub stride: u32,
 }
 
+/// How a YCbCr picture's numbers make colours. RGB pictures have nothing of the kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YuvColor {
+    pub matrix: Matrix,
+    /// Luma and chroma take all of their numbers (0 to 255 in 8 bits), not the television's part (16 to 235).
+    pub is_full_range: bool,
+    /// Kept for later (high dynamic range): a backend draws every picture as sRGB for now.
+    pub transfer: Transfer,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Matrix {
+    Bt601,
+    #[default]
+    Bt709,
+    Bt2020,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Transfer {
+    #[default]
+    Sdr,
+    Pq,
+    Hlg,
+}
+
+/// How a picture is turned to be seen as it was meant: mirrored left to right first, if it is, then turned
+/// clockwise by quarters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Turn {
+    /// 0 to 3.
+    pub quarters: u8,
+    pub is_mirrored: bool,
+}
+
+/// The shape of one pixel: as wide to as high.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PixelShape {
+    pub wide: u32,
+    pub high: u32,
+}
+
+impl Default for PixelShape {
+    fn default() -> Self {
+        PixelShape { wide: 1, high: 1 }
+    }
+}
+
+/// How a frame's pixels make the picture that is seen. The default: RGB, as they lie.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Form {
+    pub turn: Turn,
+    pub pixel: PixelShape,
+    pub color: YuvColor,
+}
+
+impl Form {
+    /// The size that a picture of `width` by `height` pixels is seen at: its pixels' shape first, then the turn.
+    pub fn seen(&self, width: u32, height: u32) -> (u32, u32) {
+        let PixelShape { wide, high } = self.pixel;
+        let width = (u64::from(width) * u64::from(wide.max(1)) + u64::from(high.max(1)) / 2) / u64::from(high.max(1));
+        let width = width.clamp(1, u64::from(u32::MAX)) as u32;
+        if self.turn.quarters % 2 == 1 { (height, width) } else { (width, height) }
+    }
+}
+
 /// Where a frame's pixels are. The handle is lent for the duration of
-/// [`SurfaceHost::present`] only: a producer's buffers come from a pool it reuses as soon as
+/// [`SurfaceHold::present`] only: a producer's buffers come from a pool it reuses as soon as
 /// the call returns, so the backend copies or holds what it needs before returning (each
 /// backend documents which). Colour is sRGB-encoded BGRA, 8 bits a channel.
 #[derive(Clone, Copy, Debug)]
@@ -62,6 +128,9 @@ pub enum FrameHandle<'a> {
     Dmabuf { fourcc: u32, modifier: u64, planes: &'a [DmabufPlane] },
     /// Any platform: pixels in memory, `stride` bytes a row (a software-rendered producer).
     Bgra { data: &'a [u8], stride: u32 },
+    /// Any platform: 8-bit YCbCr 4:2:0 in memory, a plane of luma and one of chroma, Cb and Cr in turn. The
+    /// frame's width and height are even.
+    Nv12 { luma: &'a [u8], luma_stride: u32, chroma: &'a [u8], chroma_stride: u32 },
 }
 
 /// One frame for a surface.
@@ -72,11 +141,13 @@ pub struct Frame<'a> {
     pub width: u32,
     pub height: u32,
     pub alpha: Alpha,
+    pub form: Form,
 }
 
 /// Which picture of a surface a frame is for. A page's own popups (a `select`'s list, a date
-/// picker) arrive as a second picture, drawn above the first at [`SurfaceHost::popup`]'s place.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// picker) arrive as a second picture, drawn above the first at [`SurfaceHold::popup`]'s place.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Layer {
     Main,
     Popup,
@@ -119,7 +190,8 @@ pub enum Cursor {
 }
 
 /// Mouse buttons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Button {
     Primary,
     Secondary,
@@ -129,7 +201,7 @@ pub enum Button {
 }
 
 /// Modifier keys held during an input event.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mods {
     pub shift: bool,
     pub ctrl: bool,
@@ -139,7 +211,8 @@ pub struct Mods {
 }
 
 /// Where a wheel or trackpad scroll is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum WheelPhase {
     Began,
     Moved,
@@ -149,7 +222,8 @@ pub enum WheelPhase {
 }
 
 /// A key, by what it does rather than by where it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Key {
     /// A key that types: its text with the modifiers the layout applied (`"a"`, `"A"`, `"é"`).
     Text(String),
@@ -174,7 +248,11 @@ pub enum Key {
 
 /// Input over or into a surface, in the element's own points (top-left origin), before any
 /// scrolling of the framework's: a wheel's deltas go to the producer as they came.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// A web engine in a program of its own is sent these in these words (kit-web, `line`), so a name
+/// here is not changed: a test there holds them.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Input {
     PointerMove { x: f32, y: f32, mods: Mods },
     PointerLeave,
@@ -189,29 +267,135 @@ pub enum Input {
     Key { key: Key, down: bool, repeat: bool, mods: Mods, native: u32, text: Option<String> },
     /// Text from the platform's input method, committed.
     Commit { text: String },
-    /// The input method's composition in progress (empty to clear it); `cursor` in characters.
-    Compose { text: String, cursor: usize },
+    /// The input method's composition in progress (empty to clear it); `cursor` in characters. `parts`: how the
+    /// method splits it, if it says.
+    Compose {
+        text: String,
+        cursor: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<Part>,
+    },
     /// The surface gained or lost the keyboard.
     Focus { on: bool },
 }
 
+/// A part of a composition, from one character to before another. The chosen one is what the input method's list
+/// is about.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub from: usize,
+    pub to: usize,
+    pub is_chosen: bool,
+}
+
+/// Where a producer's text goes now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Caret {
+    /// Where the input method's list goes, in the surface's points: left, top, width, height. A place outside
+    /// the surface is moved to its nearest edge.
+    pub place: [f32; 4],
+    /// A password's: no input method gets to read it.
+    pub is_secret: bool,
+}
+
+/// Comes with a frame whose pixels the producer lends for longer than the call, and is dropped when
+/// nothing reads them any more: after a newer frame took its place and the graphics card is done
+/// with it, or at once for a frame that is copied or cannot be shown. Then the producer may draw into
+/// them again. Any thread drops it, also from within [`SurfaceHold::present`] and its other calls, so its
+/// `drop` waits for nothing that their caller holds, and calls nothing of the hold.
+pub type Lent = Box<dyn Send>;
+
+/// What draws the app's windows, for a producer that goes about its pictures otherwise where the
+/// computer draws them in software.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Painter {
+    /// No backend says: tests, a program without windows.
+    Unsaid,
+    /// A backend will, once a window has been drawn.
+    NotYet,
+    Card,
+    Software,
+}
+
+static PAINTER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn painter() -> Painter {
+    match PAINTER.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Painter::NotYet,
+        2 => Painter::Card,
+        3 => Painter::Software,
+        _ => Painter::Unsaid,
+    }
+}
+
+/// The backend's word. `NotYet` takes back nothing that is known.
+pub fn set_painter(painter: Painter) {
+    use std::sync::atomic::Ordering::Relaxed;
+    match painter {
+        Painter::Unsaid => {}
+        Painter::NotYet => _ = PAINTER.compare_exchange(0, 1, Relaxed, Relaxed),
+        Painter::Card => PAINTER.store(2, Relaxed),
+        Painter::Software => PAINTER.store(3, Relaxed),
+    }
+}
+
 /// What a backend gives a producer for one surface. Methods may be called from any thread.
 pub trait SurfaceHost: Send + Sync {
-    /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]).
-    fn present(&self, layer: Layer, frame: Frame<'_>);
-    /// Where the popup picture goes, in the surface's points, or `None` to hide it.
+    /// Gives the surface to a producer: its client gets each new size, and the input. The size that the
+    /// element has already is [`SurfaceHost::size`]. Whoever had the surface before has it no more, and its
+    /// popup, cursor and caret are gone. Its last picture stays until there is a newer one.
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold>;
+    /// The element's current size, once it has been laid out.
+    fn size(&self) -> Option<SurfaceSize>;
+    /// Takes the surface from this client, also when its hold is stopped or nobody has it any more: the last
+    /// picture stays, and the client is told nothing more. Does nothing when the surface has another by now.
+    fn leave(&self, client: &dyn SurfaceClient);
+}
+
+/// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
+/// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
+/// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
+pub trait SurfaceHold: Send + Sync {
+    /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]). Without `lent`
+    /// so are the pixels, as far as the producer says; a backend that reads them later may then
+    /// read what the producer has drawn since.
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>);
+    /// Where the popup picture goes, in the surface's points, or `None` to hide it. What lies outside the
+    /// surface is not drawn.
     fn popup(&self, rect: Option<[f32; 4]>);
     /// The pointer shape over the surface.
     fn cursor(&self, cursor: Cursor);
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
-    /// Where the input method's candidate window goes, in the surface's points.
-    fn caret(&self, rect: Option<[f32; 4]>);
-    /// Attaches the producer that receives size and input, replacing any other.
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>);
-    /// The element's current size, once it has been laid out.
-    fn size(&self) -> Option<SurfaceSize>;
+    /// That the producer takes text now, or no more. While it does and the surface has the keyboard, it is sent
+    /// what an input method makes.
+    fn caret(&self, caret: Option<Caret>);
+    /// `tell` is called, on any thread, each time a dmabuf of this hold cannot be shown: the graphics card
+    /// does not take its format, or it was made on another card. A producer that can, goes on with pictures in
+    /// memory. It waits for nothing and calls nothing of the hold.
+    fn when_refused(&self, _tell: Box<dyn Fn() + Send + Sync>) {}
+    /// Takes the last picture away, whoever's it was.
+    fn clear(&self);
+    /// Puts plain text on the clipboard, for the producer's answer to [`SurfaceClient::edit`]. `then` is told
+    /// whether the clipboard took it, or is dropped without being called.
+    fn copy(&self, _text: String, _then: Box<dyn FnOnce(bool) + Send>) {}
+    /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
+    /// of each size and input, until it leaves ([`SurfaceHost::leave`]) or the surface is given to another.
+    fn stop(&self);
+    /// As [`SurfaceHold::stop`], and the client is told nothing more either.
+    fn end(&self);
+}
+
+/// What the person asks of the text of a producer that takes edits ([`SurfaceClient::takes_edits`]), by its key or
+/// from a menu. Paste is not one: its text comes by [`SurfaceClient::paste`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Copy,
+    Cut,
+    SelectAll,
+    Undo,
+    Redo,
 }
 
 /// What a producer gives a surface. Called on the drawing thread; must not block.
@@ -220,6 +404,40 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// Whether the producer is to be asked which sideways strokes it has no use for ([`Self::is_free_stroke`]).
+    fn takes_free_strokes(&self) -> bool {
+        false
+    }
+    /// The first movement of a sideways stroke of the fingers over the element. The producer is given it, as by
+    /// [`Self::input`], and says whether it has no use for the stroke, which is then for what is around the
+    /// element. Unlike the rest it may wait for that, a moment; with no answer by then the stroke is the producer's.
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        self.input(movement);
+        false
+    }
+    /// Whether a key pressed on the element is for the producer. If not, it does in the app what a key
+    /// does that no element uses: Tab moves on.
+    fn takes_keys(&self) -> bool {
+        true
+    }
+    /// Whether the producer has text that the person copies and pastes (a web page). Its Copy, Cut and Paste keys are
+    /// then not sent to it as keys: the app does them, through [`SurfaceClient::edit`] and
+    /// [`SurfaceClient::paste`].
+    fn takes_edits(&self) -> bool {
+        false
+    }
+    /// The person pressed the key of this, or chose it from a menu. For no other reason: a producer's text gets to
+    /// the clipboard only as the answer to a call here ([`SurfaceHold::copy`]).
+    fn edit(&self, _edit: Edit) {}
+    /// The person pressed Paste, or chose it, and this is what the clipboard holds.
+    fn paste(&self, _text: &str) {}
+    /// Whether the producer's pictures are of a size of their own, a film's for one, and it takes nothing
+    /// back. Then each is shown whole, as large as the element has room for, in its proportions and in the
+    /// middle, and the element takes no pointer, keys or focus: they are for what is around it. Asked
+    /// once, as the producer is given the surface.
+    fn is_picture_only(&self) -> bool {
+        false
+    }
 }
 
 /// Runs a task on the drawing thread. Producers whose platform ties them to that thread (a

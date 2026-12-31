@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:34Z
-blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.
+updated: 2026-12-27T16:08Z
+blocked: a real computer with a person beside it: whether its firmware asks for a code, and the notice given for real
 parent: T246
 ---
 
@@ -20,10 +20,10 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
 
 ## Done when
 
-- [ ] Test keys in two levels: an offline certificate in db, releases signed by a certificate it issued, and an image that says its generation
-- [ ] The updater copies the boot loader when its signer differs, reads it back, and hands the notice to the firmware only under the rule of spec 21 section 5; each missing condition leaves the list alone
-- [ ] It refuses to stage a release whose signer the firmware's list refuses
-- [ ] In a virtual machine with Secure Boot: after the notice an old image does not start, going back one version and the fall back after a failed update still work, and a power cut at each step leaves a computer that starts
+- [x] Test keys in two levels: an offline certificate in db, releases signed by a certificate it issued, and an image that says its generation
+- [x] The updater copies the boot loader when its signer differs, reads it back, and hands the notice to the firmware only under the rule of spec 21 section 5; each missing condition leaves the list alone
+- [x] It refuses to stage a release whose signer the firmware's list refuses
+- [x] In a virtual machine with Secure Boot: after the notice an old image does not start, going back one version and the fall back after a failed update still work, and a power cut at each step leaves a computer that starts
 - [ ] On a real computer, with a person beside it: the same, and whether its firmware asks for a code
 
 ## Log
@@ -53,3 +53,11 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
   - In the eleventh joint branch. What the spec says of when a notice waits is complete now.
 - 2026-12-27T10:18Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z checked: Test keys in two levels: an offline certificate in db, releases signed by a certificate it issued, and an image that says its generation
+- 2026-12-27T14:12Z checked: The updater copies the boot loader when its signer differs, reads it back, and hands the notice to the firmware only under the rule of spec 21 section 5; each missing condition leaves the list alone
+- 2026-12-27T14:12Z checked: It refuses to stage a release whose signer the firmware's list refuses
+- 2026-12-27T14:12Z checked: In a virtual machine with Secure Boot: after the notice an old image does not start, going back one version and the fall back after a failed update still work, and a power cut at each step leaves a computer that starts
+- 2026-12-27T14:12Z unblocked
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba): K1 to K5 hold it in every full run. Left: a real computer with a person beside it.
+- 2026-12-27T14:12Z blocked: a real computer with a person beside it: whether its firmware asks for a code, and the notice given for real
+- 2026-12-27T16:08Z Before the first withdrawal notice: the lab's key folder needs KEK.crt and the offline certificates, or an image carrying a notice does not seal there.

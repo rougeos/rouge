@@ -1,12 +1,11 @@
 ---
 id: T1410
 title: Files — Show where a move needs attention in the transfer window
-status: in-progress
+status: done
 owner: Files transfers design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:08Z
-blocked: Waiting for the T797 design round before checking native windows or integrating the change.
+updated: 2026-12-28T02:43Z
 parent: T797
 ---
 
@@ -37,3 +36,8 @@ Try the two uncertain outcomes in a separate design sample beside the existing s
   - The local progress bar remains separate. These renders do not verify native windows or live transfers.
 - 2026-12-24T11:08Z checked: Read the off-screen samples with the existing design. Only register the additional entry in T797 after review. Window checks and landing wait for design approval.
 - 2026-12-24T11:08Z blocked: Waiting for the T797 design round before checking native windows or integrating the change.
+- 2026-12-28T02:43Z done
+
+## Result
+
+The reviewed sample shows both uncertain move results with their requested destination. T797 retains the design decision and live checks.

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "For tools and checks: a client of an app's inspect interface (docs/backend.md), and PNG pictures read, written and compared (crop, magnify, overlays, pixel diff, ink bounds, colour samples, contrast)",
   "exports": {
     ".": "./node/client.mjs",

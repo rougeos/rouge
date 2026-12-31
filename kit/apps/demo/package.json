@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "The proof's demo app: basics, a SQLite task list, 10,000 rows, text, motion and a measurement screen",
   "kit": {
     "id": "com.rougeos.Demo",
@@ -17,12 +17,12 @@
     "touchpad-probe": "kit-react dev --entry src/touchpadProbe.tsx --css src/app.css"
   },
   "dependencies": {
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/cli": "workspace:*"
   }
 }

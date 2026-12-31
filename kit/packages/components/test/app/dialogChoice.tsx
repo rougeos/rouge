@@ -22,6 +22,7 @@ interface Kind {
   readonly isDestructive?: boolean;
   readonly isAlternateDisabled?: boolean;
   readonly isConfirmDisabled?: boolean;
+  readonly hasNoCancel?: boolean;
 }
 
 //
@@ -37,9 +38,13 @@ const KINDS: Readonly<Record<string, Kind>> = {
   text: { ...SHORT, body: "text" },
   wraps: { alternate: "Immer mit dieser App öffnen", confirm: "Einmal öffnen", cancel: "Abbrechen", body: "none" },
   cut: { alternate: "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen", confirm: "Einmal öffnen", body: "none" },
+  stacks: { alternate: "Immer mit dieser App öffnen", confirm: "Mit dieser Anwendung einmal öffnen", cancel: "Öffnen doch lieber abbrechen", body: "none" },
   destructive: { ...SHORT, body: "none", isDestructive: true },
   noAlternate: { ...SHORT, body: "none", isAlternateDisabled: true },
   noConfirm: { ...SHORT, body: "none", isConfirmDisabled: true },
+  oneButton: { ...SHORT, body: "none", hasNoCancel: true },
+  oneButtonDisabled: { ...SHORT, body: "none", hasNoCancel: true, isConfirmDisabled: true },
+  oneButtonDestructive: { ...SHORT, body: "none", hasNoCancel: true, isDestructive: true },
 };
 
 //
@@ -83,7 +88,7 @@ const One: FC<OneProps> = props => {
       isConfirmDisabled={isConfirmDisabled}
       alternate={hasAlternate ? { label: alternate, isDisabled: isAlternateDisabled, onPress: () => onPress("alternate") } : undefined}
       onConfirm={() => onPress("confirm")}
-      onCancel={() => onPress("cancel")}
+      onCancel={kind.hasNoCancel ? undefined : () => onPress("cancel")}
       testID="dialog"
     >
       {body === "choices" ? <RadioGroup label="App" options={[{ value: "a", label: "Text Editor" }, { value: "b", label: "Files" }]} defaultValue="a" testID="app" /> : undefined}

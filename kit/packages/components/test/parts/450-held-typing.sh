@@ -5,6 +5,6 @@
 part held-typing 6
 build() {
   (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry backToBack.tsx --css app.css --out dist/backToBack.mjs)
-  (cd "$kit/apps/tasks" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
+  (cd "$kit/../tools/tasks" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 }
 run() { timeout 300 python3 packages/components/test/held_typing.py; }

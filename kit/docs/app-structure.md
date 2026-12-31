@@ -205,6 +205,94 @@ What the example shows: the controller is the only file that names the database;
 holds the selection; the fake has the controller's own type, so TypeScript checks that it takes
 the same arguments and returns a whole `NoteListController`.
 
+## A window with pages
+
+A window whose content leads to other pages (an area, then a network's details) has its header from
+the library and its place from the app. `WindowHeader` goes in `WindowFrame`'s `header`, and
+`NavigationButtons` is Back and Forward. The app keeps which page is shown, in a controller, and
+says once what Back and Forward do: the buttons, the keys, the menu and a mouse's back and forward
+buttons then all do the same. Kept in the app's database, one row a window, the place brings a
+window back on the page it showed (D501).
+
+The controller, `usePagePlace.ts`. It is the app's, not the library's: what a page is, and what a
+place holds, differ from app to app. Its table is
+`page_places (window TEXT PRIMARY KEY, stack TEXT NOT NULL, at INTEGER NOT NULL)`:
+
+```ts
+// Where the person is in a window with pages, and the way they came.
+import { useMemo } from "react";
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller } from "@rouge-kit/react";
+
+/** The page shown, after the pages that hold it. */
+export type PagePath = readonly string[];
+
+export interface PagePlaceController {
+  readonly path: PagePath;
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  readonly show: (path: PagePath) => void;
+  readonly back: () => void;
+  readonly forward: () => void;
+}
+
+/** The places a window keeps; older ones are dropped. */
+const KEPT = 50;
+
+export const usePagePlace = controller(function usePagePlace(windowId: string, start: readonly PagePath[]): PagePlaceController {
+  const [row] = useLiveQuery<{ stack: string; at: number }>(
+    "SELECT stack, at FROM page_places WHERE window = ?", [windowId], ["page_places"]);
+  const kept = row?.stack;
+  const stack = useMemo<readonly PagePath[]>(() => (kept === undefined ? start : JSON.parse(kept)), [kept]);
+  const at = row?.at ?? stack.length - 1;
+  const path = stack[at] ?? [];
+
+  const write = (places: readonly PagePath[], to: number) => getDb().run(
+    "INSERT OR REPLACE INTO page_places (window, stack, at) VALUES (?, ?, ?)", [windowId, JSON.stringify(places), to], ["page_places"]);
+  const show = (to: PagePath) => {
+    if (to.join("/") === path.join("/")) {
+      return;
+    }
+    const places = [...stack.slice(0, at + 1), to].slice(-KEPT);
+    write(places, places.length - 1);
+  };
+  const canGoBack = at > 0;
+  const canGoForward = at < stack.length - 1;
+  const back = () => {
+    if (canGoBack) {
+      write(stack, at - 1);
+    }
+  };
+  const forward = () => {
+    if (canGoForward) {
+      write(stack, at + 1);
+    }
+  };
+
+  return { path, canGoBack, canGoForward, show, back, forward };
+});
+```
+
+In the window, under its `CommandWindow` (the keymap has `Back` and `Forward` of
+`STANDARD_COMMANDS`, with `STANDARD_SHORTCUTS` and `STANDARD_ALTERNATES`):
+
+```tsx
+const place = usePagePlace("main", [["network"]]);
+useCommandHandler(Back, place.back, { isEnabled: place.canGoBack });
+useCommandHandler(Forward, place.forward, { isEnabled: place.canGoForward });
+
+<WindowFrame title={t`Settings`} isAppWindow layout="unified" header={
+  <WindowHeader title={page.title} startButtons={<NavigationButtons />}
+    search={<SearchField variant="light" value={query} onChange={setQuery} />}>
+    <IconButton icon={ellipsis} label={t`More`} />
+  </WindowHeader>
+}>
+```
+
+What is searched for, and whether Back leaves the results first, is the window's own. A new page's
+content is there at once, from its top, with no entrance: give the scrolling element the page's
+`key`. It fades at the content's ends with `scroll-fade`.
+
 ## How fakes are supplied
 
 In two sentences: a controller looks for a fake for itself in the nearest `<Fakes>` above it and
@@ -236,7 +324,7 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
   an argument from the app's root (the Tasks app's `onAnswer` and `onCreate`, made in `main.tsx`
   from `tools/task`). The canvas gives writers that refuse, so an entry that fakes nothing still
   cannot write.
-- **Tests use the same mechanism.** `apps/tasks/test/controllers.test.mjs` draws the Tasks window
+- **Tests use the same mechanism.** `tools/tasks/test/controllers.test.mjs` draws the Tasks window
   over the fixture with its real controllers, records what each returned, and draws it again
   over an empty database with fakes that return the recorded values: the two trees must be equal.
   A component that read the database around its controller draws something else the second time
@@ -300,7 +388,7 @@ effect, so that a component that goes away takes its handler with it:
 
 - **Several handlers may be registered.** All are called; the process ends when all have
   settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
-  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  whatever the app is doing then, but a write of its database (below). A handler that throws or rejects is named in one line of the
   app's log and does not stop the others. A handler that is still running at the bound is not
   told: the process ends. The framework's log says so in one line. (With the app on the drawing
   thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
@@ -311,6 +399,13 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **A write of the app's database is waited for.** A transaction or a single write of
+  `@rouge-kit/live-query` that is under way, or waits for another's lock, as the process is told to
+  end is committed first, however it ends: **4 s** from the event at most, the app's window gone
+  meanwhile (but with the app on the drawing thread, where the write holds the window too). It holds the app's thread, so `onClosing` runs after it, with its 200 ms from then.
+  One that takes longer is cut off, whole, with one line in the log. Not waited for: files being
+  copied, a database the app opened by other means, a Rust app's own writes, and a write the app
+  has only planned (a timer): that one is `onClosing`'s.
 - **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
   of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
   gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
@@ -398,6 +493,48 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## After a crash
+
+An app whose run crashed with windows open can offer them at the next start that a person asks for.
+It learns of its own runs only, and of nothing but window `id`s.
+
+```ts
+import { crashedRun, forgetCrash, onLaunch } from "@rouge-kit/react";
+
+onLaunch(launch => {
+  if (launch.kind !== "activate" || !launch.isByPress) return;
+  const crashed = crashedRun();
+  if (!crashed) return;
+  // Offer those of crashed.windows that the app's data still has and that are not open, once.
+  forgetCrash(crashed.run);
+});
+```
+
+- **`crashedRun()`** is `{ run, windows }`, or `undefined`. It stays, through later runs, until
+  `forgetCrash(run)`. A later crash of a run with a window open takes its place. It is gone with the
+  session.
+- **Only a fault in the program is a crash:** SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP or
+  SIGSYS, as the app's unit saw it, of a run that had not begun to close. A kill (Force Quit, the
+  memory guard), the memory limit, an exit with any status, a quit and a sign-out are not. A crash of
+  the desktop ends an app with a status, so it is not one either.
+- **`windows`** are the `id`s that were open. One the person pressed to close is not among them, even
+  if the app had not dealt with that yet; a window without an `id` is never listed. More than 64, or an
+  `id` over 128 bytes: no record.
+- **`undefined` is no word that nothing crashed.** A run without its own unit (a start from a
+  terminal, a sandbox, macOS) is never recorded, `currentRun()` is `undefined` there, and a record
+  that could not be written whole is none. A crash between a press on a close button and the write of
+  the list still names that window.
+- **`isByPress`** of an `activate` says that the start came with an activation token, which is what a
+  person's press gives. A start the system makes by itself (at sign-in, after a crash) has none. An
+  app cannot tell whether the desktop will honour the token, and another program of the person's can
+  make one up: use it to decide whether to ask, never to allow anything.
+- **Any program of the person's that is not sandboxed** can end the app with one of these signals, or
+  write the file. An offer to open the app's own windows is all that may rest on it.
+
+The list is written by the framework as windows open and close, to the person's runtime folder, readable
+by them alone, and the unit keeps it as it stops (`kit-react did-not-start`). Checked by
+`packages/react/test/runs.test.mjs` and, in real user units, `test/crashed-run.units.mjs`.
+
 ## The app's database
 
 `await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
@@ -413,6 +550,109 @@ write throws "database or disk is full", which the app shows as it shows any wri
   then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
+
+## A database that a newer version made
+
+After a rollback an app can find a database that a newer version of it wrote. With the highest
+`user_version` the app knows, such a file is not opened, and is left as it was:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7 });
+if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest: 7 }
+```
+
+- `openState(name, { newestVersion })` answers the same way. A newer database is never emptied, also
+  where this version's SQLite cannot read its list of tables and would call it damaged.
+- The version is read before anything is set, what stands in a log left behind included: the file, its
+  log and their folder stay byte for byte. A missing file opens as new. A locked or damaged one is told
+  as ever, and never as newer.
+- A journal left by a write that was cut off (a database not in WAL) is rolled back by any reading.
+- Under Bun, which has no switch for it, a log left behind is written into the file at the close.
+- A database opened with `isShared` may gain the `-shm` file that any reader of it makes.
+- The answer holds for what was read. Where two versions of an app can run at once, check again inside
+  the write transaction that migrates.
+
+## The database kept before a change of shape
+
+`open` with `newestVersion` also keeps the database as it was, beside it, before the app gets one to
+migrate (D282). So the app migrates after `open` and does nothing else for it:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7, shapeVersion: 6 });
+if (db.reason === "noRoom") return showNoRoom(db); // not opened, nothing changed
+if (db.reason === "newer") return showNewer(db); // db.kept: { path, version }, where there is one
+```
+
+- **`shapeVersion`** is the highest version whose migration changed the shape. Without it, it is
+  `newestVersion`: every migration keeps. Name it when the last ones changed data alone. A migration
+  that changes no shape then makes no copy, and the earlier copy stays.
+- **One copy**, `<path>.before-change`, which the next change of shape replaces. It is whole, the log
+  included, and gets that name only once it is on the disk. It shares its blocks where the file system
+  can (btrfs); elsewhere it takes as much room as the database.
+- **No room** for it: the answer is `noRoom`, and the database is not opened, so it is not migrated.
+- **Migrate in one transaction.** A start that finds a half-migrated database below `shapeVersion`
+  keeps that, over the copy from before.
+- **`kept`** is named to a newer database's answer only if this version can read it. What was written
+  since the change is not in it. Say so before going on with it.
+- `openState` keeps none.
+
+## The app's small state
+
+`await LiveDb.openState("windows.sqlite")` opens the database of what has to be saved even when the
+disk is full: windows, open folders, panel sizes (T2063, D554). It answers, and does not throw for
+either of these:
+
+```ts
+const state = await LiveDb.openState("windows.sqlite");
+if (state.db !== undefined) createTables(state.db); // every table with CREATE TABLE IF NOT EXISTS
+// Without one, state.reason is "noFolder", "noRoom" or "inUse": keep the state in memory.
+```
+
+- **What goes there** is what may be lost with the machine: the folder is in no history and no backup,
+  and has no checksums. Settings, drafts and the record of work stay in `data/`.
+- **The room** is about 1 MB: 512 KB for rows, and a log of 512 KB that stays when the database
+  closes. The database grows no further, free disk or not: a write past the room fails as on a full
+  disk and the rows stay as they were. A change that makes no row longer still works then.
+- **One question** for every database of the framework's: `isDiskFull(error)`.
+- **`isNew`** is true while it holds no table: the first start, or one that was damaged and has been
+  emptied, or was gone. Two connections that open a new one at once may both be told so: make the tables in either,
+  with `CREATE TABLE IF NOT EXISTS`, and take `isNew` for what to say or fill in, never for who makes
+  them. On a slow disk a second connection may also be told `inUse` while the first makes the file: it
+  asks again, as below. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
+  until then the app keeps its state in memory and says nothing was remembered.
+- **No file of it is removed**, by any of the framework's calls, so that two programs never end up with
+  two files under one name. A damaged one is emptied in place, one program or connection at a time (a
+  file `<name>.lock` beside it, made only then, holds them apart). While someone else has it open the
+  answer is `inUse`. Where the disk is too full to empty it, `noRoom`. Under Bun a damaged one is not
+  emptied: the call rejects.
+- **The log stays in its room however many of the app's connections write** (a second window, a
+  worker). Before a write, a log that is half used is started over, which takes a moment and no more
+  than 100 ms. So a write is not told "full" while there is room for it. To ask how long the log is,
+  `openState` holds a second connection: two more files open for each of your own.
+- **Keep each write small, and leave no statement or transaction open.** One transaction may change up
+  to 250 KB. An open read keeps the log from being started over: each write then stands for 100 ms and
+  is still made, until the room is used and writes fail as on a full disk. Live queries read and let go.
+  Write through `run` and `transaction`, not `raw`, which does none of this.
+- **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for
+  the other's to end, one second at the most, where every other database says "locked" at once. What
+  holds the lock is the other connection's write transaction, a few milliseconds as a rule. With two
+  threads writing without a pause on a full disk, one has waited up to a second for its turn.
+- **Another process** that has the file is answered "inUse" at once, within 100 ms: an app's last start
+  that is still ending too. Nothing waits for it, so that a start never stands still. An app that was
+  quit and opened again asks again, for as long as `LiveDb.open` would have waited:
+
+  ```ts
+  import { setTimeout as sleep } from "node:timers/promises";
+  let state = await LiveDb.openState("windows.sqlite");
+  for (let i = 0; state.reason === "inUse" && i < 20; i++) state = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
+  ```
+
+  Do not hold up with it what the start has to answer. State kept in memory meanwhile never replaces
+  what the database turns out to hold.
+- **A save that fails** ("locked" or full) is an ordinary one: keep the value in memory, write it with
+  the next change, and say it once in the log, without what was in it.
+- **A power cut** may lose the last writes, never the file.
+- A Mac has no such folder: the database is in `data/`, with no promise about room.
 
 ## Work under way
 
@@ -459,6 +699,10 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   - A sandboxed app has no line yet; its quit is asked about all the same.
 - **`summary` can be read by any program** of any account on the computer. It says what and how many,
   never the name of a file, a folder, a disk or a person.
+- **In an app that runs without a window, Quit is no end** (T2754): the Quit command closes every
+  window that the person could close, each as at its own close, so `onQuitRequest` is not called and
+  the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
+  program's window.
 - **The last window's close, in an app that runs without a window,** is no quit: `onClose` is called.
   The window stays on screen until the app has answered, at most half a second, so an app that must
   keep the work visible renders another `<Window>` in the commit that takes the closed one away:
@@ -564,6 +808,25 @@ in a thread of its own ([threads.md](threads.md)); a slow frame does.
 
 A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
+## The first click in a window behind
+
+The click that brings a window forward acts as any other (D213), with three exceptions that the framework
+makes by itself:
+
+- on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
+- on a control marked `isDestructive` it does nothing;
+- in a web view it does nothing at all: what a press does in a page is not the app's to say.
+
+So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
+`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+menu at once, on these too.
+
+How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the
+compositor's order does (the press is sent before the window gets the keyboard), also when the app was too busy
+to read the two apart. Another Linux desktop may give the keyboard before the click, and X11 has no such order:
+there such a press can count as an ordinary one, and act. A press's event says whether it was that click
+(`isActivating`), for an element of the app's own that must treat it otherwise.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
@@ -607,9 +870,60 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
-  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` goes the size that
-  the desktop kept for the window ("A window that is opened again is where it was").
+- Which size a window opens at, the first that is given: `--size`, `size` (below), `initialSize`,
+  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` and the
+  window's `size` goes the size that the desktop kept for the window ("A window that is opened again is where
+  it was").
+
+### A window that changes size while it is open
+
+Take `initialSize` for a window that only opens at a size the person chose before. Take `size` for one that
+changes form while it is open, such as a save dialog that opens out to browse (T2309).
+
+```tsx
+// `kept` is the size of the Browse form, from `onResizeEnd`.
+<Window parent={parent} isModal={isModal} isRestorable={false}
+  size={isSimple ? { width: 440, height: isReplacing ? 288 : problem ? 197 : 175 } : kept ?? { width: 980, height: 600 }}
+  minSize={isSimple ? { width: 440, height: 120 } : { width: 680, height: 360 }}
+  onResizeEnd={isSimple ? undefined : keep} onClose={cancel}>
+```
+
+- **The value counts.** A new object with the same width and height is no change. When the value changes,
+  the open window takes it: the same window, with the same content, parent and focus.
+- **It is never told as `onResizeEnd`.** The person may resize the window all the same, and keeps their size
+  until the app gives another value. What to keep, and for which form, is the app's: in the example the
+  desktop keeps nothing, since the window is not restored.
+- **The minimum changes in the same render**, where one form is smaller than another's.
+- **It is held to the screen's room and the smallest size.** While the window is maximized, tiled or full
+  screen nothing happens; the last value counts once it floats again.
+- **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
+  window with a `parent`, and leaves the top left of any other where it is.
+- **To animate a change of size**, add `shouldAnimateResize`. The window follows the standard resize
+  spring, turning from its current size and speed when the app changes the size again. The first size,
+  sizes under Reduce Motion and changes without this prop take effect at once. If the person takes
+  hold of an edge, the motion stops and their resize wins, within the window's new minimum.
+
+#### A height that the content decides
+
+Give numbers where the app knows the height. Give `height: "content"` where a text decides it, such as a
+translated line that wraps, and put a `<WindowFit>` (the components') around what the window shows:
+
+```tsx
+<Window size={isSimple ? { width: 440, height: "content" } : kept ?? { width: 980, height: 600 }}>
+  <WindowFrame title={title} isAppWindow onClose={cancel}>
+    {isSimple ? <WindowFit>{options}{save}</WindowFit> : <Browser />}
+  </WindowFrame>
+</Window>
+```
+
+- **The window is as high as the `<WindowFit>`, with what is around the window's content** (its bar), and
+  takes that again whenever it changes.
+- **Nothing in a `<WindowFit>` fills.** A part that grows into the room it is given has no height of its
+  own; a list there has one the app gives.
+- **For a moment the new content shows in the window as it was** (two frames on Linux, one on macOS),
+  since the height is known only once the content is laid out: a line that comes is cut off meanwhile. With
+  numbers there is no such moment on Linux; macOS shows one frame of it for any new size.
+- With no `<WindowFit>` in the window it keeps its size, and in development the log says so.
 
 ### A window that opens at the size it kept
 
@@ -827,7 +1141,7 @@ What changes for an app that declares it:
   windowless start opens none and asks for none.
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
-- **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
+- **`onClosing`** gets `"quit"` (its own `quit()`, with or without a window) and
   `"ended"` (a signal: the session's end, a stop of its unit), never `"closed"`.
 - **A start with no window:** `kit-react start --windowless` starts it with none (at sign-in, or by
   the session's bus, which is the next step). `isWindowlessStart()` says so, so that the first
@@ -1022,9 +1336,9 @@ A launch is one of five things, and the app gets each as it comes with `onLaunch
 
 ```ts
 type Launch =
-  | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "activate"; readonly isByPress: boolean }     // show the app
   | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
-  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[]; readonly isInNewWindow?: boolean }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```

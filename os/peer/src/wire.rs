@@ -19,6 +19,8 @@ pub enum ReadError {
     Timeout,
     /// The caller closed the connection before the end of a message.
     Closed,
+    /// [`crate::read_secret`] alone: no locked memory to read into.
+    NoMemory(io::ErrorKind),
     Io(io::ErrorKind),
 }
 
@@ -115,7 +117,7 @@ pub(crate) struct Deadline {
 }
 
 impl Deadline {
-    fn new(time: Duration) -> Deadline {
+    pub(crate) fn new(time: Duration) -> Deadline {
         Deadline::by_clock(time, Instant::now)
     }
 
@@ -126,7 +128,7 @@ impl Deadline {
 
     /// What is left, or None once it has passed (never zero: a zero
     /// timeout means "none" to the socket calls).
-    fn left(&self) -> Option<Duration> {
+    pub(crate) fn left(&self) -> Option<Duration> {
         match self.end {
             None => Some(Duration::from_secs(u32::MAX as u64)),
             Some(end) => Some(end.saturating_duration_since((self.now)())).filter(|d| !d.is_zero()),

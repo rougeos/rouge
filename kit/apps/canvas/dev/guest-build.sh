@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the GPU VM (piped in by `open`): builds what is stale in the guest's copy of kit/.
 #   guest-build.sh <kit dir> [renderer inputs stamp]
-# - the JavaScript workspace (the folder above kit/): `npm ci` when its package-lock.json changed
+# - the JavaScript workspace (the folder above kit/): `yarn install` when its yarn.lock changed
 #   since the last install;
 # - the native module: cargo decides what is stale (a no-op build takes about a second). The
 #   stamp, when given, is the hash of what decides whether the renderer is rebuilt (lib.sh,
@@ -18,10 +18,10 @@ export PATH=$HOME/.cargo/bin:$PATH
 # from before would be found first.
 rm -rf node_modules
 stamp=../node_modules/.lock-hash
-want=$(sha256sum ../package-lock.json | cut -c1-64)
+want=$(sha256sum ../yarn.lock | cut -c1-64)
 if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
-  echo "[guest] npm ci" >&2
-  (cd .. && npm ci --no-audit --no-fund --loglevel=error)
+  echo "[guest] yarn install" >&2
+  (cd .. && tools/yarn install --immutable)
   echo "$want" > "$stamp"
 fi
 

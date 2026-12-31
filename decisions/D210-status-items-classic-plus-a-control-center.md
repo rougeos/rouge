@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D266, D267, D268]
 refines: []
 specs:
   - specs/02-desktop-environment.md
@@ -77,6 +77,18 @@ The second, at 08:30Z, on the whole:
 - **It appears with the column, on the standard motion with a blur.** On 2026-12-23 the owner's remark that the panel's animations were not the standard ones was read as a word against the blur too, because the standard has none. That was a mistake: the remark was about the motion.
 
 Of "Still open" above, the icon and the layout are settled. The first set of items and tiles, and where the power commands go, stay open.
+
+## Refinement, 2026-12-28: the power commands have their menu
+
+Restart, Shut Down, Sleep, Lock Screen and Sign Out are in a menu at the bar's start, which Control-Escape opens too ([D266](D266-one-menu-holds-restart-and-the-windows-close-first.md)). The first set of items and tiles stays open.
+
+## Refinement, 2026-12-28: a menu with a switch
+
+The menu of an item that turns something on or off starts with its name and a switch, and stays open when the switch is turned ([D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md)). Wi-Fi is the first, Bluetooth is made the same way.
+
+## Refinement, 2026-12-28: Bluetooth's menu
+
+The Bluetooth menu connects and disconnects what is paired, and has no way to add a device: pairing is only in Settings ([D268](D268-bluetooths-menu-connects-what-is-paired.md)).
 
 ## Links
 

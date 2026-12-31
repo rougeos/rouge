@@ -25,6 +25,7 @@ struct Fake {
     cgroup: io::Result<Vec<u8>>,
     ids: HashMap<String, u64>,
     mounts: io::Result<Vec<u8>>,
+    info_file: Option<Vec<u8>>,
     calls: RefCell<Vec<String>>,
     max_asked: RefCell<Option<usize>>,
 }
@@ -36,7 +37,7 @@ fn e(code: i32) -> io::Error {
 impl Fake {
     fn new(infos: Vec<io::Result<Info>>, cgroup: &str) -> Fake {
         let ids = [(APP, 10u64), (OTHER, 11), ("/system.slice/foo.service", 12)].iter().map(|(p, i)| (p.to_string(), *i)).collect();
-        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), calls: RefCell::default(), max_asked: RefCell::default() }
+        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), info_file: None, calls: RefCell::default(), max_asked: RefCell::default() }
     }
 }
 
@@ -68,6 +69,9 @@ impl Kernel for Fake {
             Err(x) => Err(e(x.raw_os_error().unwrap_or(libc::EIO))),
         }
     }
+    fn read_info(&self, _: i32, _: usize) -> io::Result<Vec<u8>> {
+        self.info_file.clone().ok_or_else(|| e(libc::ENOENT))
+    }
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
         self.calls.borrow_mut().push(format!("id {path}"));
         self.ids.get(path).copied().ok_or_else(|| e(libc::ENOENT))
@@ -88,6 +92,48 @@ fn a_users_process_is_the_user() {
     let k = Fake::new(vec![info(4242, 1000, 10), info(4242, 1000, 10)], APP);
     let c = decide(&k, cred(1000), Ok(())).unwrap();
     assert_eq!((c.uid(), c.class()), (1000, "user"));
+}
+
+// A process of which only the number is told (polkit's caller): both signs, as
+// for one that connected.
+#[test]
+fn a_process_by_its_number_has_both_signs_checked() {
+    let k = |mounts: &str| {
+        let mut k = Fake::new((0..6).map(|_| info(4242, 1000, 10)).collect(), APP);
+        k.mounts = Ok(mounts.into());
+        k
+    };
+    let c = crate::of_pidfd(&k("22 29 0:21 / /proc rw - proc proc rw\n"), Ok(()), Ok(())).unwrap();
+    assert_eq!((c.uid(), c.class()), (1000, "user"));
+    // A sandbox's mounts and no app's scope: refused, never "no sandbox".
+    let r = crate::of_pidfd(&k("22 29 0:21 / /.flatpak-info rw - tmpfs tmpfs rw\n"), Ok(()), Ok(())).unwrap_err();
+    assert_eq!(r.reason(), "in an app's sandbox and in no app's scope");
+    // Ended before it was looked at.
+    assert!(crate::of_pidfd(&Fake::new(vec![], APP), Ok(()), Ok(())).is_err());
+}
+
+// What polkit names for a sandboxed app is its bus proxy: in the app's scope,
+// with the app's file in its root and no mount. Taken for a process named by
+// number alone, and only where the file names the scope's app.
+#[test]
+fn an_apps_bus_proxy_is_the_app_when_named_by_number() {
+    const SCOPE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.example.Editor-7.scope";
+    let k = |file: Option<&str>| {
+        let mut k = Fake::new((0..8).map(|_| info(4242, 1000, 10)).collect(), SCOPE);
+        k.ids.insert(SCOPE.into(), 10);
+        k.info_file = file.map(Into::into);
+        k
+    };
+    let its = "[Application]\nname=org.example.Editor\nruntime=x\n\n[Instance]\n";
+    let c = crate::of_pidfd(&k(Some(its)), Ok(()), Ok(())).unwrap();
+    assert_eq!(c.class(), "sandbox");
+    // A socket's caller is judged as before.
+    assert!(crate::confirm(&k(Some(its)), Ok(()), &c).is_err());
+    for other in [None, Some(""), Some("name=org.example.Editor\n"), Some("[Application]\nname=org.example.Other\n"),
+                  Some("[Application]\nruntime=x\n[Instance]\nname=org.example.Editor\n")] {
+        let r = crate::of_pidfd(&k(other), Ok(()), Ok(())).unwrap_err();
+        assert_eq!(r.reason(), "in an app's scope and in no app's sandbox", "{other:?}");
+    }
 }
 
 // Row 1. A process number reused before it is named (T113, Astra 6.3): the
@@ -190,20 +236,24 @@ fn row4_a_message_over_the_bound_is_refused_without_reading_on() {
 // A caller sending a byte at a time: a time per read would never expire.
 #[test]
 fn row4_a_slow_message_times_out_as_a_whole() {
-    let (mut a, mut b) = UnixStream::pair().unwrap();
-    let w = std::thread::spawn(move || {
-        for _ in 0..40 {
-            if a.write_all(b"x").is_err() {
-                break;
+    let times_out = |read: &dyn Fn(&mut UnixStream) -> Option<ReadError>| {
+        let (mut a, mut b) = UnixStream::pair().unwrap();
+        let w = std::thread::spawn(move || {
+            for _ in 0..40 {
+                if a.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    });
-    let t = Instant::now();
-    assert_eq!(read_message(&mut b, 64 << 10, Duration::from_millis(300)), Err(ReadError::Timeout));
-    assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());
-    drop(b);
-    w.join().unwrap();
+        });
+        let t = Instant::now();
+        assert_eq!(read(&mut b), Some(ReadError::Timeout));
+        assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());
+        drop(b);
+        w.join().unwrap();
+    };
+    times_out(&|b| read_message(b, 64 << 10, Duration::from_millis(300)).err());
+    times_out(&|b| read_secret(b, 64 << 10, Duration::from_millis(300)).err());
 }
 
 #[test]
@@ -604,6 +654,43 @@ mod accept {
         let _ = std::fs::remove_file(&p);
     }
 
+    /// The macro takes nothing by a name that means something else where it is used.
+    mod with_names_of_its_own {
+        mod std {}
+        #[test]
+        fn a_line_is_written_all_the_same() {
+            crate::log!("a line of {}", "the tests");
+        }
+    }
+
+    // T1988: whoever reads the log can be gone. The line for a refused caller is
+    // written on the accepting thread, which serves the next one all the same.
+    // In a process of its own, whose log nobody reads.
+    #[test]
+    fn a_log_that_nobody_reads_does_not_end_the_loop() {
+        const CHILD: &str = "ROUGE_PEER_TEST_LOG";
+        if std::env::var_os(CHILD).is_none() {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            let ended = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture", "tests::accept::a_log_that_nobody_reads_does_not_end_the_loop"])
+                .env(CHILD, "1")
+                .stderr(writer)
+                .output()
+                .unwrap();
+            assert!(ended.status.success(), "{}", String::from_utf8_lossy(&ended.stdout));
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, _, _) = run(vec![None, Some(1000)], Slots::new(4, 32), b"no".to_vec(), move |_, _| tx.lock().unwrap().send(()).unwrap());
+        let _refused = UnixStream::connect(&p).unwrap();
+        let _next = UnixStream::connect(&p).unwrap();
+        let served = rx.recv_timeout(Duration::from_secs(5));
+        let _ = std::fs::remove_file(&p);
+        served.expect("the next caller was not served");
+    }
+
     // A refusal is sent without waiting: a refused caller that never reads
     // does not hold the loop.
     #[test]
@@ -960,5 +1047,849 @@ mod second_sign {
         let (a, _b) = UnixStream::pair().unwrap();
         let me = caller_of(unsafe { libc::geteuid() });
         assert_eq!(confirm(&sys::Real, sys::peer_pidfd(a.as_fd()), &me), Ok(()));
+    }
+}
+
+pub(crate) mod secret {
+    use super::*;
+    use std::cell::Cell;
+    use std::os::unix::fs::FileExt;
+
+    const SOON: Duration = Duration::from_millis(50);
+
+    /// A connection on which `parts` were sent; closed after them, or not.
+    fn sent(parts: &[&[u8]], closed: bool) -> (Option<UnixStream>, UnixStream) {
+        let (mut a, b) = UnixStream::pair().unwrap();
+        parts.iter().for_each(|p| a.write_all(p).unwrap());
+        (Some(a).filter(|_| !closed), b)
+    }
+
+    #[test]
+    fn it_is_read_as_any_other_message() {
+        for (parts, closed) in [
+            (&[&b"\0"[..]][..], false),
+            (&[b"abcd\0"], false),
+            (&[b"ab", b"cd\0"], false),
+            (&[b"ab\0cd\0"], true),
+            (&[b"abcde\0"], false),
+            (&[b"abcdefgh"], false),
+            (&[b"abcd"], true),
+            (&[b"abc"], false),
+            (&[], true),
+        ] {
+            let of = |r: &dyn Fn(&mut UnixStream) -> Result<Vec<u8>, ReadError>| {
+                let (_open, mut b) = sent(parts, closed);
+                r(&mut b)
+            };
+            let plain = of(&|b| read_message(b, 4, SOON));
+            assert_eq!(of(&|b| read_secret(b, 4, SOON).map(|s| s.to_vec())), plain, "{parts:?}, closed: {closed}");
+        }
+        let (_open, mut b) = sent(&[b"ab\0"], false);
+        assert!(matches!(read_secret(&mut b, usize::MAX, SOON), Err(ReadError::NoMemory(_))));
+        assert_eq!(read_message(&mut b, 4, SOON).unwrap(), b"ab", "nothing was read");
+    }
+
+    /// Eight bytes that a secret here repeats, never held in one piece but where
+    /// they are sent.
+    fn eight(mask: u8) -> [u8; 8] {
+        std::array::from_fn(|i| (0xa1 + 11 * i as u8) ^ mask)
+    }
+
+    /// Whether 24 bytes or more of it are anywhere in this process's memory.
+    fn is_in_memory() -> bool {
+        const MASK: u8 = 0x5c;
+        let masked = eight(MASK);
+        let mem = std::fs::File::open("/proc/self/mem").unwrap();
+        // Which leaves nothing of what it finds.
+        let mut some = SecretMemory::new(1 << 16).unwrap();
+        for line in std::fs::read_to_string("/proc/self/maps").unwrap().lines().filter(|l| l.contains(" rw")) {
+            let (from, to) = line.split(' ').next().unwrap().split_once('-').unwrap();
+            let (from, to) = (u64::from_str_radix(from, 16).unwrap(), u64::from_str_radix(to, 16).unwrap());
+            for at in (from..to).step_by(some.len()) {
+                let size = some.len().min((to - at) as usize);
+                // A part of it may be gone by now, another test's: what is there still
+                // is looked at.
+                if mem.read_exact_at(&mut some[..size], at).is_err() {
+                    some.wipe();
+                    for (page, at) in some[..size].chunks_mut(4096).zip((at..).step_by(4096)) {
+                        let _ = mem.read_exact_at(page, at);
+                    }
+                }
+                // Nothing but one byte, as in a stack that was never used: a build
+                // that is not optimized took minutes for those of the other tests.
+                if some[1..size] == some[..size - 1] {
+                    continue;
+                }
+                let is_it = |w: &[u8]| (0..8).any(|turn| (0..8).all(|i| w[i] ^ MASK == masked[(i + turn) % 8]));
+                if (0..size - 8).step_by(8).any(|i| some[i..i + 8] == some[i + 8..i + 16] && is_it(&some[i..i + 8])) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    thread_local! {
+        /// Bytes that were not zero when their memory was given back.
+        static LEFT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn given_back(memory: &[u8]) {
+        LEFT.set(LEFT.get() + memory.iter().filter(|b| **b != 0).count());
+    }
+
+    #[test]
+    fn nothing_of_it_is_left() {
+        let send = |a: &mut UnixStream, times: usize| (0..times).for_each(|_| a.write_all(&eight(0)).unwrap());
+        // A message, with more after its end; one too long; one cut off; one
+        // that does not end in time.
+        for (first, end, then, closed) in [(100, "\0", 50, false), (200, "", 0, false), (100, "", 0, true), (100, "", 0, false)] {
+            let (mut a, mut b) = UnixStream::pair().unwrap();
+            send(&mut a, first);
+            a.write_all(end.as_bytes()).unwrap();
+            send(&mut a, then);
+            let _open = Some(a).filter(|_| !closed);
+            let r = read_secret(&mut b, 1000, SOON);
+            let what = r.as_ref().map(|s| s.len()).map_err(|e| format!("{e:?}"));
+            assert_eq!(r.is_ok(), is_in_memory(), "while it is held: {what:?}");
+            drop(r);
+            assert!(!is_in_memory(), "{what:?}");
+            assert_eq!(LEFT.get(), 0, "{what:?}");
+        }
+    }
+
+    #[test]
+    fn its_memory_is_locked_in_no_dump_and_empty_in_a_child() {
+        let memory = SecretMemory::new(5000).unwrap();
+        let at = memory.as_ptr() as usize;
+        // The mapping it lies in: the kernel joins two side by side into one, and
+        // another test may have its own beside this.
+        let holds = |line: &str| {
+            let (from, to) = line.split(' ').next()?.split_once('-')?;
+            Some((usize::from_str_radix(from, 16).ok()?..usize::from_str_radix(to, 16).ok()?).contains(&at))
+        };
+        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+        let flags = maps.lines().skip_while(|l| holds(l) != Some(true)).find(|l| l.starts_with("VmFlags:")).unwrap();
+        let flags: Vec<_> = flags.split_whitespace().collect();
+        for f in ["lo", "dd", "wf"] {
+            assert!(flags.contains(&f), "{f} in {flags:?}");
+        }
+    }
+
+    // In a child, since the limit is the whole process's. It makes system calls
+    // alone: another thread may hold any lock at the fork.
+    #[test]
+    fn memory_that_cannot_be_locked_is_an_error() {
+        let (_open, mut b) = sent(&[b"ab\0"], false);
+        // SAFETY: the child ends in _exit, and calls nothing that allocates.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // SAFETY: as above.
+            unsafe {
+                // Root is not held by the limit.
+                libc::setresuid(65534, 65534, 65534);
+                let mut l: libc::rlimit = std::mem::zeroed();
+                libc::getrlimit(libc::RLIMIT_MEMLOCK, &mut l);
+                let mut refused = 0;
+                // Some is allowed, but not so much; none is.
+                for most in [4096, 0] {
+                    l.rlim_cur = most;
+                    libc::setrlimit(libc::RLIMIT_MEMLOCK, &l);
+                    refused += i32::from(matches!(read_secret(&mut b, 100_000, SOON), Err(ReadError::NoMemory(_))));
+                }
+                libc::_exit(refused);
+            }
+        }
+        let mut status = 0;
+        // SAFETY: our own child.
+        assert_eq!(unsafe { libc::waitpid(pid, &mut status, 0) }, pid);
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 2, "{status:#x}");
+    }
+}
+
+/// Who is an administrator is asked of the computer as it is, each time.
+mod administrators {
+    use super::*;
+    use crate::administrator::{account_in, is_member, Questions, MOST};
+    use std::collections::BTreeMap;
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn it_is_the_right_of_the_moment_and_no_wherever_it_is_not_known() {
+        static QUESTIONS: Questions = Questions::new();
+        let accounts = Arc::new(Mutex::new(BTreeMap::from([(0, true), (850, true), (1000, true), (1001, false), (1002, true)])));
+        let is = |c: &Caller| {
+            let accounts = accounts.clone();
+            c.is_administrator_by(&QUESTIONS, LONG, move |uid| accounts.lock().unwrap().get(&uid).copied().ok_or("no such account".into()))
+        };
+        let set = |uid, to: Option<bool>| match to {
+            Some(on) => accounts.lock().unwrap().insert(uid, on),
+            None => accounts.lock().unwrap().remove(&uid),
+        };
+        let [ann, ben, cat] = [1000, 1001, 1002].map(caller_of);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [true, false, true]);
+        // Given, taken and gone since they connected.
+        set(1001, Some(true));
+        set(1000, Some(false));
+        set(1002, None);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [false, true, false]);
+        assert!(!is(&caller_of(1003)), "never had an account");
+        // Not a person's program, or in a sandbox: whatever the accounts say.
+        set(1000, Some(true));
+        let sandboxed = Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } };
+        assert!(!is(&caller_of(0)) && !is(&Caller { uid: 850, kind: Kind::System { unit: "x.service".into() } }));
+        assert!(!is(&Caller { uid: 1000, kind: Kind::System { unit: "x.service".into() } }) && !is(&Caller { uid: 1000, kind: sandboxed }));
+    }
+
+    /// Nobody answers for one person: their questions are no after the time, and
+    /// everybody else's are answered meanwhile.
+    #[test]
+    fn a_question_that_nobody_answers_ends_and_holds_nobody_else() {
+        static QUESTIONS: Questions = Questions::new();
+        let short = Duration::from_millis(200);
+        let (go, wait) = mpsc::channel::<()>();
+        let t = Instant::now();
+        let first = caller_of(1000).is_administrator_by(&QUESTIONS, short, move |_| {
+            let _ = wait.recv();
+            Ok(true)
+        });
+        assert!(!first && t.elapsed() >= short);
+        // Not a second thread for the same person while the first one waits.
+        let t = Instant::now();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, short, |_| panic!("asked beside the first")));
+        assert!(t.elapsed() >= short);
+        assert!(caller_of(1001).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+        // It ends at last, and its late answer is nobody's.
+        go.send(()).unwrap();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(false)));
+        assert!(caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+    }
+
+    /// Where nobody answers for many people, one more is no at once, and is asked
+    /// again once one of them has ended.
+    #[test]
+    fn there_are_only_so_many_questions_at_once() {
+        static QUESTIONS: Questions = Questions::new();
+        let (short, uids) = (Duration::from_millis(200), 1000..1000 + MOST as u32);
+        let go = Arc::new(Mutex::new(()));
+        let held = go.lock().unwrap();
+        std::thread::scope(|s| {
+            for uid in uids.clone() {
+                let go = go.clone();
+                s.spawn(move || {
+                    let is = caller_of(uid).is_administrator_by(&QUESTIONS, short, move |_| {
+                        drop(go.lock());
+                        Ok(true)
+                    });
+                    assert!(!is, "{uid}");
+                });
+            }
+        });
+        // Each caller has its answer, and each question is under way still.
+        let t = Instant::now();
+        assert!(!caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)), "asked beside so many");
+        assert!(t.elapsed() < LONG / 2);
+        drop(held);
+        let end = Instant::now() + LONG;
+        while !caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)) {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn an_account_with_no_name_or_another_users_is_no_answer() {
+        // SAFETY: all of it may be zero.
+        let mut p: libc::passwd = unsafe { std::mem::zeroed() };
+        (p.pw_uid, p.pw_gid) = (1000, 1001);
+        // SAFETY: the name is null, and then a text of the C library's kind.
+        let of = |p: &libc::passwd, uid| unsafe { account_in(p, uid) };
+        assert!(of(&p, 1000).is_err());
+        p.pw_name = c"ann".as_ptr().cast_mut();
+        assert_eq!(of(&p, 1000), Ok((c"ann".to_owned(), 1001)));
+        assert!(of(&p, 0).is_err());
+    }
+
+    /// The C library's own answers, for each account that the computer's own files
+    /// have. The sandbox that an image is built in has no root in them.
+    #[test]
+    fn a_member_is_told_from_the_computers_accounts() {
+        let lines = |file| std::fs::read_to_string(file).unwrap_or_default().lines().map(|l| l.split(':').map(String::from).collect()).collect::<Vec<Vec<String>>>();
+        let (people, groups) = (lines("/etc/passwd"), lines("/etc/group"));
+        for p in people.iter().filter(|p| p.len() == 7) {
+            let uid = p[2].parse().unwrap();
+            // Two of one user ID: the first is the one that is found.
+            if people.iter().find(|o| o.get(2) == p.get(2)) != Some(p) {
+                continue;
+            }
+            assert!(is_member(uid, c"rouge-no-such-group").unwrap_err().contains("group"), "{p:?}");
+            if let Some(own) = groups.iter().find(|g| g.get(2) == p.get(3)) {
+                let own = std::ffi::CString::new(own[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &own), Ok(true), "{p:?} {own:?}");
+            }
+            // One that names it, and one that does not and is not its own.
+            for g in groups.iter().filter(|g| g.len() == 4 && g.get(2) != p.get(3)) {
+                let named = groups.iter().any(|o| o.get(2) == g.get(2) && o.len() == 4 && o[3].split(',').any(|n| n == p[0]));
+                let group = std::ffi::CString::new(g[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &group), Ok(named), "{p:?} {g:?}");
+            }
+        }
+        assert!(is_member(3_999_999_999, c"root").is_err());
+        assert!(!caller_of(3_999_999_999).is_administrator());
+    }
+}
+
+mod at_the_screen {
+    use super::*;
+    use crate::screen::{Moment, Written};
+    use std::path::{Path, PathBuf};
+
+    /// A folder of its own for each test, as the login service writes in one.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let dir = std::env::temp_dir().join(format!("rouge-peer-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Folder(dir)
+        }
+        fn writes(&self, file: &str) {
+            std::fs::write(self.0.join(".#new"), "x").unwrap();
+            std::fs::rename(self.0.join(".#new"), self.0.join(file)).unwrap();
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_seats_and_the_sessions_own_file_are_seen_and_no_others() {
+        let (seats, sessions) = (Folder::new("seats"), Folder::new("sessions"));
+        let ours = Written::watch(&[(&seats.0, Some("seat0")), (&sessions.0, Some("4"))]).unwrap();
+        let any = Written::watch(&[(&seats.0, None)]).unwrap();
+        assert!(!ours.is_written() && !any.is_written());
+        // A name is not its beginning, and each folder has its own.
+        for (folder, file) in [(&sessions, "40"), (&sessions, "seat0"), (&seats, "seat1"), (&seats, "4")] {
+            folder.writes(file);
+            assert!(!ours.is_written(), "{file}");
+        }
+        assert!(any.is_written());
+        for (folder, file) in [(&seats, "seat0"), (&sessions, "4")] {
+            folder.writes(file);
+            // Among others too, and once.
+            folder.writes("other");
+            assert!(ours.is_written() && !ours.is_written(), "{file}");
+            std::fs::remove_file(folder.0.join(file)).unwrap();
+            assert!(ours.is_written(), "{file} is gone");
+        }
+        // Not known is yes, and from then on: the folder is there again, and is not
+        // watched. (Though the first event read is of a file of ours.)
+        assert!(!ours.is_lost());
+        sessions.writes("4");
+        std::fs::remove_dir_all(&sessions.0).unwrap();
+        std::fs::create_dir(&sessions.0).unwrap();
+        assert!(ours.is_written() && ours.is_lost() && ours.is_written() && ours.is_written());
+        assert!(Written::watch(&[(Path::new("/no-such-folder"), None)]).is_err());
+    }
+
+    #[test]
+    fn more_events_than_one_reading_holds_hide_none() {
+        let seats = Folder::new("many");
+        let ours = Written::watch(&[(&seats.0, Some("seat0"))]).unwrap();
+        for i in 0..400 {
+            seats.writes(&format!("a-session-with-a-name-{i}"));
+        }
+        seats.writes("seat0");
+        assert!(ours.is_written() && !ours.is_written());
+    }
+
+    #[test]
+    fn a_sleep_is_told_from_time_that_passes_between_two_readings() {
+        let s = Duration::from_secs;
+        // Awake for 100 s, asleep for 50 of the computer's 150.
+        let then = Moment::of(s(100), s(150), s(100));
+        for (before, since_start, after, slept) in [
+            (100, 150, 100, false),
+            (900, 950, 900, false),
+            // The reader was held up for 7 s, on either side.
+            (100, 157, 107, false),
+            (100, 150, 107, false),
+            (100, 151, 100, true),
+            (100, 158, 107, true),
+        ] {
+            assert_eq!(Moment::of(s(before), s(since_start), s(after)).has_slept_since(&then), slept, "{before} {since_start} {after}");
+        }
+        // One that was held up at the first reading takes nothing for a sleep.
+        assert!(!Moment::of(s(110), s(160), s(110)).has_slept_since(&Moment::of(s(93), s(150), s(100))));
+        let now = Moment::now();
+        assert!(!Moment::now().has_slept_since(&now) && Moment::now().since_start >= now.since_start);
+    }
+}
+
+mod who_may_call {
+    use super::*;
+    use crate::{may_call, person_at, Who, SETUP};
+
+    #[test]
+    fn who_a_caller_is() {
+        let of = |uid, kind| Who::of(&Caller { uid, kind });
+        let unit = || Kind::System { unit: "x.service".into() };
+        let sandbox = || Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } };
+        assert_eq!(of(0, Kind::Root), Who::Root);
+        assert_eq!(of(1000, Kind::User { sandbox: Sandbox::None }), Who::Program(1000));
+        assert_eq!(of(SETUP, unit()), Who::Program(SETUP), "the setup's screens");
+        assert_eq!(of(860, unit()), Who::Another, "another system service");
+        assert_eq!(of(1000, sandbox()), Who::Another, "a sandbox");
+        assert_eq!(of(SETUP, sandbox()), Who::Another, "a sandbox of the setup's");
+    }
+
+    #[test]
+    fn each_condition() {
+        let may = |uid, screen| may_call(Who::Program(uid), screen);
+        assert!(may_call(Who::Root, None), "root, whoever is at the screen");
+        assert!(may(1000, Some((1000, "user"))), "the person at the screen");
+        assert!(may(60000, Some((60000, "user-early"))), "the last person, in another class of a person's");
+        assert!(may(SETUP, Some((SETUP, "greeter"))), "the setup");
+        assert!(!may_call(Who::Another, Some((1000, "user"))), "a sandbox or a service");
+        assert!(!may(1000, None), "the screen is not known");
+        assert!(!may(1001, Some((1000, "user"))), "somebody behind");
+        assert!(!may(1000, Some((1000, "manager"))), "not a session at a screen");
+        assert!(!may(999, Some((999, "user"))), "below the people");
+        assert!(!may(60001, Some((60001, "user"))), "above the people");
+        assert!(!may(1000, Some((1000, "greeter"))), "a person at a sign-in screen");
+        assert!(!may(860, Some((860, "greeter"))), "the sign-in screen");
+        assert!(!may(SETUP, Some((SETUP, "user"))), "the setup's user in no sign-in class");
+    }
+
+    #[test]
+    fn whose_it_is() {
+        assert_eq!(Who::Program(1000).person(), Some(1000));
+        assert_eq!(Who::Program(SETUP).person(), None);
+        assert_eq!(Who::Root.person(), None);
+        assert_eq!(Who::Another.person(), None);
+        assert_eq!(person_at(1000, "user"), Some(1000));
+        assert_eq!(person_at(1000, "greeter"), None);
+        assert_eq!(person_at(SETUP, "user"), None);
+    }
+}
+
+mod has_left {
+    use crate::{has_left, has_left_within};
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn closed_and_not_only_done_sending() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        assert!(!has_left(&ours));
+        theirs.shutdown(Shutdown::Write).unwrap();
+        assert!(!has_left(&ours), "they still listen");
+        let from = Instant::now();
+        assert!(!has_left_within(&ours, Duration::from_millis(30)));
+        assert!(from.elapsed() >= Duration::from_millis(30), "it waits");
+        drop(theirs);
+        // A test beside this one may have forked, and its child holds that end until it execs.
+        assert!(has_left_within(&ours, Duration::from_secs(5)));
+        assert!(has_left(&ours));
+    }
+}
+
+mod published {
+    use crate::state::{publish, remove};
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn whole_with_its_rights_and_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("rouge-peer-publish-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, new) = (dir.join("state.json"), dir.join(".state.json.new"));
+        std::fs::write(&new, "half of one").unwrap();
+        for text in ["first", "2"] {
+            publish(&path, &new, text.as_bytes(), 0o644).unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{text}\n"));
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o644);
+            assert!(!new.exists());
+        }
+        remove(&path).unwrap();
+        remove(&path).unwrap();
+        assert!(!path.exists());
+        assert!(remove(&dir).is_err(), "what is not a file is an error");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+mod user_unit {
+    use crate::user_unit::judge;
+    use crate::{is_in_user_unit, Info, Kernel};
+    use std::cell::Cell;
+    use std::io;
+    use std::os::fd::{AsFd, FromRawFd, OwnedFd};
+
+    const UNIT: &str = "reader.service";
+    const PATH: &str = "/user.slice/user-1000.slice/user@1000.service/session.slice/reader.service";
+
+    /// One process; `then` is what the second look finds.
+    struct Fake {
+        line: String,
+        now: Option<Info>,
+        then: Option<Info>,
+        group: u64,
+        looks: Cell<u32>,
+    }
+
+    impl Kernel for Fake {
+        type Pidfd = ();
+        fn info(&self, _: &()) -> io::Result<Info> {
+            let n = self.looks.replace(self.looks.get() + 1);
+            if n == 0 { self.now } else { self.then }.ok_or_else(|| io::ErrorKind::NotFound.into())
+        }
+        fn read_cgroup(&self, pid: i32, _: usize) -> io::Result<Vec<u8>> {
+            assert_eq!(pid, 42);
+            Ok(self.line.clone().into_bytes())
+        }
+        fn read_mounts(&self, _: i32, _: usize) -> io::Result<Vec<u8>> {
+            unreachable!()
+        }
+        fn cgroup_id(&self, _: &str) -> io::Result<u64> {
+            Ok(self.group)
+        }
+    }
+
+    const SAME: Info = Info { pid: 42, euid: 1000, cgroup_id: 7 };
+
+    fn at(path: &str) -> Fake {
+        Fake { line: format!("0::{path}\n"), now: Some(SAME), then: Some(SAME), group: 7, looks: Cell::new(0) }
+    }
+
+    fn is(f: Fake) -> bool {
+        judge(&f, &(), 1000, UNIT, || true)
+    }
+
+    #[test]
+    fn the_service_itself() {
+        assert!(is(at(PATH)));
+    }
+
+    #[test]
+    fn no_other_place() {
+        let manager = "/user.slice/user-1000.slice/user@1000.service";
+        for (what, path) in [
+            ("another person's manager", PATH.replace("1000", "1001")),
+            ("another slice", format!("{manager}/app.slice/{UNIT}")),
+            ("a name that only ends the same", format!("{manager}/session.slice/my{UNIT}")),
+            ("a name that only begins the same", format!("{PATH}-2.service")),
+            ("a group below it", format!("{PATH}/child")),
+            ("an app's scope", format!("{manager}/app.slice/app-flatpak-org.example.Reader-1.scope")),
+            ("a system unit of the same name", format!("/system.slice/{UNIT}")),
+            ("a way up", format!("{manager}/session.slice/../session.slice/{UNIT}")),
+        ] {
+            assert!(!is(at(&path)), "{what}: {path}");
+        }
+    }
+
+    #[test]
+    fn only_a_services_one_name() {
+        for unit in ["reader.scope", "below/reader.service"] {
+            let f = at(&PATH.replace(UNIT, unit));
+            assert!(!judge(&f, &(), 1000, unit, || true), "{unit}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_judged() {
+        assert!(!is(Fake { now: None, ..at(PATH) }), "no such process");
+        assert!(!is(Fake { now: Some(Info { pid: 0, ..SAME }), then: Some(Info { pid: 0, ..SAME }), ..at(PATH) }) , "not in our numbers");
+        assert!(!is(Fake { now: Some(Info { euid: 1001, ..SAME }), then: Some(Info { euid: 1001, ..SAME }), ..at(PATH) }), "another user's process");
+        assert!(!is(Fake { group: 8, ..at(PATH) }), "not the group the process is in");
+        assert!(!is(Fake { then: None, ..at(PATH) }), "gone during the reading");
+        assert!(!is(Fake { then: Some(Info { pid: 43, ..SAME }), ..at(PATH) }), "another number after the reading");
+        assert!(!judge(&at(PATH), &(), 1000, UNIT, || false), "ended");
+    }
+
+    /// Needs a person's service manager: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_real_service() {
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new(args[0]).args(&args[1..]).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        // SAFETY: it only gives a number.
+        let me = unsafe { libc::geteuid() };
+        let unit = format!("rouge-peer-test-{}.service", std::process::id());
+        run(&["systemd-run", "--user", "--collect", "--slice=session.slice", &format!("--unit={unit}"), "sleep", "60"]);
+        let pid: i32 = run(&["systemctl", "--user", "show", "-P", "MainPID", &unit]).parse().unwrap();
+        // SAFETY: a new descriptor that we own, or an error.
+        let pidfd = unsafe {
+            let fd = libc::syscall(libc::SYS_pidfd_open, pid, 0);
+            assert!(fd >= 0);
+            OwnedFd::from_raw_fd(fd as i32)
+        };
+        let is = |uid, unit: &str| is_in_user_unit(pidfd.as_fd(), uid, unit);
+        let (yes, other_unit, other_user) = (is(me, &unit), is(me, "other.service"), is(me + 1, &unit));
+        run(&["systemctl", "--user", "stop", &unit]);
+        assert!(yes, "the service itself");
+        assert!(!other_unit && !other_user);
+        assert!(!is(me, &unit), "ended");
+    }
+}
+
+// Task T309: a socket with no peer recorded (not connected, or not a Unix
+// socket) has no user ID, though the kernel answers with "no user".
+#[test]
+fn a_socket_without_a_peer_has_no_user_id() {
+    use std::os::fd::AsFd;
+    let unconnected = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    assert_eq!(crate::peer_uid(unconnected.as_fd()), None);
+    let network = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    assert_eq!(crate::peer_uid(network.as_fd()), None);
+}
+
+// Task T309: the one call that reads the user ID alone.
+#[test]
+fn the_user_id_alone_is_the_one_that_connected() {
+    use std::os::fd::AsFd;
+    let (a, _b) = UnixStream::pair().unwrap();
+    // SAFETY: no arguments.
+    assert_eq!(crate::peer_uid(a.as_fd()).map(crate::UncheckedUid::number), Some(unsafe { libc::geteuid() }));
+    let no_socket = std::fs::File::open("/dev/null").unwrap();
+    assert_eq!(crate::peer_uid(no_socket.as_fd()), None);
+}
+
+#[test]
+fn the_type_of_the_mount_is_that_of_its_own_line() {
+    assert_eq!(crate::rule::mount_of(b"pos:\t0\nflags:\t012000000\nmnt_id:\t611\nino:\t2\n"), Some(&b"611"[..]));
+    let of = |id: &str| crate::rule::mount_type(BOXED_MOUNTS.as_bytes(), id.as_bytes());
+    assert_eq!((of("600"), of("61"), of("512")), (Some(&b"tmpfs"[..]), None, None));
+    assert_eq!(crate::rule::mount_type(HOST_MOUNTS.as_bytes(), b"28"), Some(&b"overlay"[..]));
+}
+
+/// The mark of an app's bus proxy, read from the root of a real process in
+/// namespaces of its own, as the person who runs the test.
+mod a_root_of_its_own {
+    use crate::{sys::Real, Kernel};
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    const MARK: &[u8] = b"[Application]\nname=org.example.Editor\n";
+
+    /// One thing that the process does to its root before it goes into it.
+    enum Step {
+        Mount(CString, CString, &'static std::ffi::CStr, libc::c_ulong, CString),
+        File(CString, &'static [u8]),
+        Link(CString, CString),
+        Fifo(CString),
+    }
+
+    fn c(p: impl AsRef<Path>) -> CString {
+        CString::new(p.as_ref().as_os_str().as_bytes()).unwrap()
+    }
+
+    /// Ends the process and takes the folder away.
+    struct Boxed(libc::pid_t, PathBuf);
+
+    impl Drop for Boxed {
+        fn drop(&mut self) {
+            // SAFETY: our own child, not yet waited for.
+            unsafe {
+                libc::kill(self.0, libc::SIGKILL);
+                libc::waitpid(self.0, std::ptr::null_mut(), 0);
+            }
+            let _ = std::fs::remove_dir_all(&self.1);
+        }
+    }
+
+    /// Writes one of the process's own files of `/proc`; only calls that a child
+    /// of a fork may make.
+    unsafe fn put(path: &std::ffi::CStr, text: &[u8]) -> bool {
+        let fd = libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CREAT, 0o644 as libc::c_uint);
+        let is_written = fd >= 0 && libc::write(fd, text.as_ptr().cast(), text.len()) == text.len() as isize;
+        libc::close(fd);
+        is_written
+    }
+
+    /// A process whose root is `DIR/root`, made by `steps`. None: this computer
+    /// makes no user namespace for us (a build's sandbox).
+    fn boxed(dir: PathBuf, steps: &[Step]) -> Option<Boxed> {
+        // SAFETY: two numbers.
+        let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+        let (uids, gids) = (format!("0 {uid} 1"), format!("0 {gid} 1"));
+        let root = c(dir.join("root"));
+        let mut pipe = [0; 2];
+        // SAFETY: room for two descriptors.
+        assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+        // SAFETY: the child makes system calls alone, on what was made before, and
+        // ends without returning.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // SAFETY: as above.
+            unsafe {
+                let say = |what: u8| libc::write(pipe[1], [what].as_ptr().cast(), 1);
+                let ours = libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) == 0
+                    && put(c"/proc/self/setgroups", b"deny")
+                    && put(c"/proc/self/uid_map", uids.as_bytes())
+                    && put(c"/proc/self/gid_map", gids.as_bytes())
+                    && libc::mount(c"none".as_ptr(), c"/".as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) == 0;
+                if !ours {
+                    say(b'n');
+                    libc::_exit(0);
+                }
+                for step in steps {
+                    let is_done = match step {
+                        Step::Mount(from, to, kind, flags, data) => libc::mount(from.as_ptr(), to.as_ptr(), kind.as_ptr(), *flags, data.as_ptr().cast()) == 0,
+                        Step::File(path, text) => put(path, text),
+                        Step::Link(to, path) => libc::symlink(to.as_ptr(), path.as_ptr()) == 0,
+                        Step::Fifo(path) => libc::mkfifo(path.as_ptr(), 0o644) == 0,
+                    };
+                    if !is_done {
+                        say(b'f');
+                        libc::_exit(1);
+                    }
+                }
+                if libc::chroot(root.as_ptr()) != 0 {
+                    say(b'f');
+                    libc::_exit(1);
+                }
+                say(b'y');
+                loop {
+                    libc::pause();
+                }
+            }
+        }
+        let mut said = [0u8];
+        // SAFETY: one byte of room; our own descriptors.
+        unsafe {
+            libc::close(pipe[1]);
+            libc::read(pipe[0], said.as_mut_ptr().cast(), 1);
+            libc::close(pipe[0]);
+        }
+        let it = Boxed(pid, dir);
+        match said[0] {
+            b'y' => Some(it),
+            b'n' => None,
+            _ => panic!("the process's root could not be made"),
+        }
+    }
+
+    /// Whether anything has been opened at `path` since this was made.
+    struct Opens(libc::c_int);
+
+    impl Opens {
+        fn of(path: &Path) -> Opens {
+            // SAFETY: a new descriptor, and a valid path.
+            unsafe {
+                let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+                assert!(fd >= 0 && libc::inotify_add_watch(fd, c(path).as_ptr(), libc::IN_OPEN) >= 0);
+                Opens(fd)
+            }
+        }
+        fn any(&self) -> bool {
+            let mut buf = [0u8; 256];
+            // SAFETY: room for the size given.
+            unsafe { libc::read(self.0, buf.as_mut_ptr().cast(), buf.len()) > 0 }
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rouge-peer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["root", "lower", "empty"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        dir
+    }
+
+    fn in_memory(dir: &Path) -> Step {
+        Step::Mount(c("t"), c(dir.join("root")), c"tmpfs", 0, c(""))
+    }
+
+    fn over(from: &Path, dir: &Path) -> Step {
+        Step::Mount(c(from), c(dir.join("root/.flatpak-info")), c"none", libc::MS_BIND, c(""))
+    }
+
+    fn mark(dir: &Path) -> Step {
+        Step::File(c(dir.join("root/.flatpak-info")), MARK)
+    }
+
+    fn read(it: &Boxed) -> std::io::Result<Vec<u8>> {
+        Real.read_info(it.0, 4096)
+    }
+
+    macro_rules! boxed_or_skip {
+        ($dir:expr, $steps:expr) => {
+            match boxed($dir.clone(), &$steps) {
+                Some(it) => it,
+                None => return crate::log!("not run: no user namespace here"),
+            }
+        };
+    }
+
+    #[test]
+    fn a_plain_file_of_a_root_in_memory_is_read() {
+        let dir = folder("plain");
+        let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir)]);
+        assert_eq!(read(&it).unwrap(), MARK);
+    }
+
+    #[test]
+    fn what_is_mounted_over_the_name_is_not_opened() {
+        for is_fifo in [true, false] {
+            let dir = folder(if is_fifo { "over-fifo" } else { "over-file" });
+            let other = dir.join("other");
+            if is_fifo {
+                // SAFETY: a valid path.
+                assert_eq!(unsafe { libc::mkfifo(c(&other).as_ptr(), 0o644) }, 0);
+            } else {
+                std::fs::write(&other, MARK).unwrap();
+            }
+            let opens = Opens::of(&other);
+            let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir), over(&other, &dir)]);
+            let said = read(&it);
+            assert!(!opens.any(), "it was opened");
+            assert_eq!(said.map_err(|e| e.raw_os_error()), Err(Some(libc::EXDEV)));
+        }
+    }
+
+    #[test]
+    fn a_link_and_a_fifo_are_refused_at_once() {
+        for is_link in [true, false] {
+            let dir = folder(if is_link { "link" } else { "fifo" });
+            let name = c(dir.join("root/.flatpak-info"));
+            let steps = if is_link {
+                vec![in_memory(&dir), Step::File(c(dir.join("root/other")), MARK), Step::Link(c("other"), name)]
+            } else {
+                vec![in_memory(&dir), Step::Fifo(name)]
+            };
+            let it = boxed_or_skip!(dir, steps);
+            let began = Instant::now();
+            assert!(read(&it).is_err());
+            assert!(began.elapsed() < Duration::from_secs(1));
+        }
+    }
+
+    /// An overlay stands for every filesystem that is not in memory.
+    #[test]
+    fn a_root_that_is_not_in_memory_is_not_read() {
+        let dir = folder("overlay");
+        std::fs::write(dir.join("lower/.flatpak-info"), MARK).unwrap();
+        let opens = Opens::of(&dir.join("lower/.flatpak-info"));
+        let layers = format!("lowerdir={}:{}", dir.join("lower").display(), dir.join("empty").display());
+        let it = boxed_or_skip!(dir, [Step::Mount(c("o"), c(dir.join("root")), c"overlay", 0, c(layers))]);
+        let said = read(&it);
+        assert!(!opens.any(), "it was opened");
+        assert!(said.is_err());
     }
 }

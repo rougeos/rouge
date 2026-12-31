@@ -30,12 +30,23 @@ clipboard.write(t.string`Copied from ${source}`);
   on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
   in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
   Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
-  first of those the person has (`LANGUAGE`, else the locale), so that their own files and names
-  keep their forms in an app that is not translated; else the app's language. The field menu's
-  words stay the app's.
+  first of those the person has, so that their own files and names keep their forms in an app that
+  is not translated; else the app's language. The field menu's words stay the app's.
+- Two settings, each for one thing. The words follow `LANGUAGE`, else the locale. The shapes follow
+  `PANGO_LANGUAGE`, the list of all the languages the person reads, which the base system sets and GTK
+  apps read too; where it is not set, they follow the words' setting. So an English desktop can draw
+  the characters of a file's name as Japanese writes them.
 
 The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
 build did not run, they draw the English as written.
+
+## Dates and times
+
+`formatDate(date, { weekday: "short", month: "short", day: "numeric" })` and `formatTime(date)` give
+text, in the session's time zone or the one passed. The words and their order are the app's
+language's; the region and the 12- or 24-hour clock are those of the person's formats (`LC_ALL`,
+`LC_TIME`, `LANG`), so English with German formats reads "Thu 15 Jan" and "16:40". English is written
+without commas, but for the one the language puts before a year: "Thu Jan 15", "Thu Jan 15, 2026". No table of names and no "AM" or "PM" is written in an app's own code.
 
 ## Translations
 
@@ -61,6 +72,28 @@ changes then. Measured on an Apple M5 under load, Node 26, 2026-12-27:
 | Reading a catalog of 600 messages (36 KB), once | 0.3 ms |
 
 The native side was not measured: `kit-intl` has no call from JavaScript yet.
+
+## Forms of address
+
+Each language speaks to the person in one way (T2519): **as macOS does in that language**, since our
+behaviour follows it. Read on a Mac with macOS 27 on 29 December 2026, from the system's own strings
+(sign-in window, Finder, Control Center, Notification Center and others): the form below in every
+string that had one, and none of the other. Only counts of the words were taken.
+
+| Language | Form | How often, and the other |
+| --- | --- | --- |
+| German (`de`) | du | 569 strings; "Sie" 0 |
+| Spanish (`es`) | tú | 163; "usted" 0 |
+| French (`fr`) | vous | 876; "tu" 0 |
+| Italian (`it`) | tu | 80; "Lei" 0 |
+| Portuguese (`pt-BR`) | você | 518; "tu" 0 |
+| Korean (`ko`) | the formal 하십시오 style | 358; 세요 0 |
+| Simplified Chinese (`zh-Hans`) | 你 | 498; 您 0 |
+
+Where a sentence can say it as well without either form, it does ("Erneut versuchen"). The check is
+`test/address.test.mjs`: it knows only the words that nothing else can be, so it does not see a verb
+alone that is in the wrong form. The drafts stay drafts until a person who speaks the language has
+read them.
 
 ## The part of MessageFormat 2 that is supported
 

@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "The apps installed beside this one: opening a file in the default app for its kind or in a chosen one, which apps open it, and starting one",
   "exports": {
     ".": "./src/index.ts"
@@ -12,7 +13,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/react": "*"
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/react": "workspace:*"
   }
 }

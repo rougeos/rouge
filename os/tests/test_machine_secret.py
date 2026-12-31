@@ -718,9 +718,11 @@ class Backends(unittest.TestCase):
 # placed, and a caller is placed only once it runs with no core dumps.
 CALLERS = {
     "os/files/machine-area/rouge-machine-area": "os/files/machine-area/rouge-machine-area.service",
+    # The account service, to give an administrator's key a slot of the area.
+    "os/accounts/src/area_key.rs": "os/accounts/own/rouge-accounts.service",
 }
 NAMES_ONLY = {
-    ".github/workflows/base.yml",              # lint: the program is in the image
+    "os/tools/lint-images",                    # lint: the program is in the image
     "os/elements/rouge/machine-area.bst",      # installs it
     "os/files/machine-area/machine-secret-tpm2",  # keepers: name their contract
     "os/files/machine-area/machine-secret-none",
@@ -766,6 +768,9 @@ class Callers(unittest.TestCase):
             service = lines[lines.index("[Service]") + 1:]
             service = service[:next((i for i, l in enumerate(service) if l.startswith("[")), len(service))]
             self.assertIn("LimitCORE=0", service, f"{unit}: no LimitCORE=0 in [Service]")
+            # A program that is no shell script: its unit's limit is what it has.
+            if script.endswith(".rs"):
+                continue
             with open(os.path.join(REPO, script)) as f:
                 text = f.read()
             lowered = text.find("\nulimit -c 0\n")

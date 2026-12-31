@@ -1,7 +1,7 @@
 # The desktop's one program (T809)
 
 **State: partly built** (T809, D236). The program runs with the menu bar as its first part
-(`apps/shell`); the other parts and steps are under "The order".
+(`desktop/apps/shell`); the other parts and steps are under "The order".
 
 The owner decided on 2026-12-23 that the
 desktop's parts run as one program
@@ -18,7 +18,7 @@ coordinator has ruled. What was measured since says where.
 
 ## In short
 
-- One program, `kit/apps/shell`, starts every part. Adding a part is one line there.
+- One program, `desktop/apps/shell`, starts every part. Adding a part is one line there.
 - A part stays in its own folder, with its own canvas entries. It exports one component, which
   holds its `ShellSurface`s.
 - An error while a part draws stops at that part: it is mounted again, and left out after a few
@@ -47,15 +47,15 @@ Errors in event handlers (a press, a key) are already caught and written to the 
 ## The program
 
 ```
-kit/apps/shell/
+desktop/apps/shell/
   package.json      id com.rougeos.Shell, hasWindow false, readsShellFeed, takesSystemKeys
   src/main.tsx      the list of parts
   test/             the program's checks
-kit/apps/shell-menubar/      the menu bar, as today, less its main.tsx and its declaration
+desktop/apps/shell-menubar/      the menu bar, as today, less its main.tsx and its declaration
 ```
 
 ```tsx
-// kit/apps/shell/src/main.tsx
+// desktop/apps/shell/src/main.tsx
 import { Part, render } from "@rouge-kit/react";
 
 render(
@@ -89,13 +89,13 @@ render(
   and not in a callback, whose work is lost.
 
 The menu bar already is such a part. Mounted again, it loses an open menu and nothing else: the
-focused app and Caps Lock are kept beside the tree (`apps/shell-feed`), and the sound, the battery and
+focused app and Caps Lock are kept beside the tree (`desktop/apps/shell-feed`), and the sound, the battery and
 the time are read again. After a restart of the program the compositor sends the feed's state again.
 
 ### What parts share
 
 The compositor hands its feed and the system keys to a process, so the program has one of each.
-Its reader is a package of its own, `@rouge-kit/shell-feed` (`apps/shell-feed`), since a second part
+Its reader is a package of its own, `@rouge-kit/shell-feed` (`desktop/apps/shell-feed`), since a second part
 reads the feed (the launcher, T972). The system helper (sound) is one process for all the parts, not one each.
 
 Every part can then read what the feed says and take the keys. They are all ours. Code that is not
@@ -120,6 +120,7 @@ ours never runs in this program, and neither does a web page.
 | It fails a fifth time within 60 s | that part is left out, and its space given back | one line in the log; back when the program starts again |
 | The app's thread ends all the same (its memory runs out) | every part goes for under a second | the program ends with status 1, and the compositor starts it again |
 | The renderer or the driver crashes | the same | the same |
+| A thread of the program stops answering | every part stands still, 10 to 20 s | the program ends itself, and the compositor starts it again (below) |
 | The program keeps dying | every part goes, its space kept, for longer each time | started again after 100 ms, then twice as long each time, 30 s at most; never given up |
 
 Ruled: a part that keeps failing stays down, with one line, and the others go on. The numbers for a
@@ -143,10 +144,57 @@ as it does while the whole program is away. `Part` does it: each `ShellSurface` 
 `Part` its props through a context, and while the part is away `Part` draws the ones that reserve
 space, empty, under the same names.
 
-**A part that never returns** (an endless loop) stops every part's logic with no error at all.
-Proposed as a later step: when the program's thread has not answered for 10 s, the program ends
-itself. The framework already notices a thread that does not answer (`busy.rs`); today it only
-draws the busy state.
+**A part that never returns** (an endless loop) stops every part's logic with no error at all. The
+program then ends itself (below).
+
+## A program that does not answer
+
+Built (T2211). The program ends itself when one of its threads stops answering, and the compositor
+starts it again as after a crash. It asks for this with `"endsWhenHung": true` in its `kit`
+declaration, and it is done only in a process that the compositor handed its connection, so that
+something starts it again. An app that hangs is the person's to end (T662).
+
+- **Who notices.** A thread of the program's own (`backend-rune/src/hung.rs`), from the program's
+  start on. It asks the drawing thread for a turn, and that turn asks the app's thread. It takes no
+  lock, so a lock that both of the others wait for does not stop it.
+- **When.** One question every 10 s. One that is not answered is counted every 2.5 s: the program
+  ends after 10 s, so 10 to 20 s after it began to hang. A question first asked before the first
+  frame has 60 s. A program that never has a frame, in a session that starts locked, keeps 60 s for
+  as long.
+- **What counts as time.** The counts only: no clock is read. A computer that slept, a process or a
+  debugger that stopped it, and a processor it did not get add one count, however long they were. A
+  process that is traced is never ended.
+- **How it ends.** With status 1 and one line, which the compositor keeps in its own line of the end:
+  which thread did not answer, for how long, and each thread's state and system call. No exit
+  handler, no core file (it would hold what was on the screen), and no text from the screen.
+- **Again and again.** The compositor waits longer each time a run was under a minute, 30 s at
+  most, and never gives up. A program that hangs some minutes after each start is started at once
+  each time, for as long as it does. Each time is one line in the log. The windows, and the space
+  of the bar, stay as they are all the while.
+- **What is lost.** What a crash loses: an open menu, what was typed in the launcher. An app's
+  notice that the desktop had not stored comes again from the portal's receiver, which is a service
+  of its own, and a write to the desktop's database that was cut short is undone (it is in WAL).
+- **The cost at rest.** One wake-up each 10 s of three threads. At rest the watching thread
+  lets the kernel move its own by up to a second, beside others.
+- **Not done.** No longer rest while nothing is drawn or heard: telling that needs more than one
+  counter. It asks in a locked session and with the screen dark as at other times: the program
+  knows of the lock only through the app's thread, which is the one watched.
+
+### What was measured
+
+On hosted machines of 4 processors, arm64 and x86_64, with an empty shader cache, under our
+compositor (2026-12-27). The longest one question stood:
+
+| | |
+| --- | --- |
+| At the start, idle | 1.0 to 2.3 s |
+| At the start, every processor busy | 5.7 to 10.9 s |
+| At the start, memory short (arm64) | 3.3 s |
+| After the first frame, idle | 10 ms |
+| After the first frame, every processor busy | 190 ms |
+
+Not measured: a real graphics card (the log says how long each first frame took), a computer that
+sleeps, a screen that is dark.
 
 ## What could take longer than a frame
 
@@ -189,9 +237,10 @@ window.
 
 ## Asked of the compositor
 
-**Later, with the dock: wait for every surface that reserves space.** `reserves = yes` lets the
-session start at the first such surface. With a bar and a dock in one process the dock's space
-could come after the first windows, and move them.
+**Wait for every surface that reserves space** (T780). `reserves = yes` alone lets the session start
+at the first such surface. With a bar and a dock in one process the dock's space could come after the
+first windows, and move them. So the piece's file names those surfaces (`zones`), and the start waits
+for the space of each.
 
 Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its first restart after
 100 ms and the space it holds meanwhile stay as they are.
@@ -213,7 +262,7 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 
 - **The menu bar's own** (`menubar.py`) keep every line. They start the program instead of the bar's
   bundle, and find the bar by its surface's name. The bar is checked as it ships, among the others.
-- **New, in `kit/apps/shell/test`:**
+- **New, in `desktop/apps/shell/test`:**
   - Under our compositor, with a maximized window and a floating one: the program killed is back
     with its bar, and neither window moved, nor was sent a new size. The time is printed. The bound
     of one second is held on the test PC, since a shared runner's time proves little.
@@ -229,7 +278,7 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 0. **The thread's end ends the process, and the compositor's limit goes.** A fault on `main` today,
    so it lands by itself (`kit/t809-exit`: written, its checks running).
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
-   the bar's checks moved, the new ones (`kit/apps/shell/test/program.py`). It has one surface, so
+   the bar's checks moved, the new ones (`desktop/apps/shell/test/program.py`). It has one surface, so
    it needs nothing of T808. The image changes its one file.
    Written. Killed on the workflow's arm64 runner, the bar was back on screen after 456 ms, 100 of
    them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
@@ -240,7 +289,8 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 3. **The memory** before and after on the test PC, by the base system's coordinator. Done
    (2026-12-24): 340 MB for the desktop against 422, with the same three apps open. It is below,
    under "The memory, measured".
-4. **The thread that does not answer** ends the program.
+4. **The thread that does not answer** ends the program. Done (T2211): "A program that does not
+   answer".
 5. **`reserves` for several surfaces**, with the dock.
 
 ## The memory, measured
@@ -274,8 +324,7 @@ the desktop at `96c357391`; the bar alone, at `829a6291c`; the bar and the launc
 
 ## To be ruled on
 
-- The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
-- Whether the thread that does not answer (step 4) belongs in this task.
+- The names: `desktop/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
 - The notifications' service: T203's to design. This page only says why it should be one.
 
 ## To change when it lands

@@ -2,7 +2,7 @@
 name = "rouge-gfx-client"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "A Wayland test client for the TEST image (T069): shared memory, OpenGL ES, Vulkan or wgpu, a known colour, its frame rate"
 publish = false
 
@@ -10,7 +10,7 @@ publish = false
 ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 khronos-egl = { version = "6", features = ["dynamic"] }
 libc = "0.2"
-pollster = "0.4"
+pollster = "1"
 raw-window-handle = "0.6"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"

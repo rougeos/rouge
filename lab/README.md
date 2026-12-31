@@ -34,7 +34,9 @@ One at a time, in slots agreed by message (task T678). The OS coordinator holds 
 - `lab/stock-platform.sh RUN_ID` installs the TEST app of a base run on the stock Freedesktop Platform from Flathub, in a throwaway account, checks it and Files' trial (task T1017, [os/docs/app-delivery.md](../os/docs/app-delivery.md)), and leaves nothing on the machine.
 - `lab/gpu-container.sh` checks the graphics card in a person's own container (task T1562, [spec 37](../specs/37-containers.md)): `nvidia-smi`, a CUDA kernel, drawing with EGL and Vulkan, video. It needs an image with Nvidia's driver and `rouge-gpu-cdi`, makes a throwaway account, wipes it, and leaves nothing on the machine.
 - `lab/person-times.sh` prints one line each for the sign-in, the sign-out, the restart, the shut-down and the start (task T1136), to set beside the test machines' (`os/tests/person_times.py`). It makes a throwaway account, wipes it, and restarts the machine once; it refuses when an update is staged or a USB disk is attached.
+- `lab/wifi-card.sh` checks the Wi-Fi helper under its own user (task T2201) with the machine's own card, in about two minutes: whether it finds the networks that it finds without our settings. It joins nothing, puts everything back and prints counts, never a name.
 - `lab/wake.sh` starts the machine from shutdown with a Wake-on-LAN magic packet (see "Starting the machine without a person").
+- `lab/find.sh [--write]` says whether the machine still answers at the address in `build/lab/host` (`same`, `other` or `none`): it looks from the KVM for the hardware address in `build/lab/mac`. `lab/update.sh` asks it before it cuts the power, so that a machine that only got another address is left running.
 - `lab/update.sh [IMAGE]` updates the installed system through bootc from the registry (default `ghcr.io/rougeos/rouge-dev:latest`; a build not yet on `main` by name, `ghcr.io/rougeos/rouge-lab:<commit>`), tries the new boot entry once, and gets the previous one back by itself if the new image does not come up; `lab/update.sh --status` reports the running image and the signer of the running UKI (spec 25).
 
 The scripts take their own directory's `build/lab/`; from a git worktree, link `build/lab` to the main checkout's.
@@ -56,11 +58,11 @@ Move to a release once one supports TPAP.
 
 ## Signing keys
 
-Lab machines trust one long-lived set of TEST keys ([D133](../decisions/D133-lab-test-keys.md)). They sign test images only, and no product machine may trust them.
+These are the keys of the development version of the system, not the bench's own: lab machines trust one long-lived set of TEST keys ([D133](../decisions/D133-lab-test-keys.md)). They sign test images only, and no product machine may trust them.
 
-- `lab/keys/` holds the public certificates: `db.crt` (enroll this one in a lab machine's firmware `db` list, next to the factory entries), `module.crt` and `module.der` (written into the kernel), the two "next" certificates that are trusted but never sign, and `guid`, the owner GUID for our firmware entries.
-- The private halves are the secrets `LAB_DB_KEY` and `LAB_MODULE_KEY` in the GitHub environment `lab-signing`, usable by jobs on `main` and `base/*`. A job writes them to `$RUNNER_TEMP` as `db.key` and `module.key` beside the certificates, calls `os/tools/seal-image`, and deletes them.
-- `lab/make-lab-keys` made them. Rerun it only to replace the keys, which means enrolling again on every lab machine.
+- [`os/files/image-policy/keys/`](../os/files/image-policy/keys/) holds the public certificates: `offline-1.crt` and `offline-2.crt` (the two roots; enroll both in a lab machine's firmware `db` list, next to the factory entries), `image-1.crt` and `image-2.crt` (the roots of images' signatures, never enrolled), `KEK.crt` (checks a withdrawal notice), `db.crt` (the generation that signs, issued by a root), `module.crt` and `module.der` (written into the kernel), `module-trust-next.der` (trusted, never signs), and `guid`, the owner GUID for our firmware entries.
+- The roots are locked files that only the owner holds ([os/docs/dev-keys.md](../os/docs/dev-keys.md); D440, T2294). The signing keys are the secrets `DEV_DB_KEY` and `DEV_MODULE_KEY` in the GitHub environment `lab-signing`, usable by jobs on `main` and `base/*`. A job writes them to `$RUNNER_TEMP` as `db.key` and `module.key` beside the certificates, calls `os/tools/seal-image`, and deletes them.
+- `os/tools/dev-keys` makes them. A new `db` key from the same roots needs no enrolling again; new roots do, on every lab machine.
 
 ## What was checked on 2026-12-14
 

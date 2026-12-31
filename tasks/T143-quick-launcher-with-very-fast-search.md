@@ -1,12 +1,11 @@
 ---
 id: T143
 title: Quick launcher with very fast search: apps first, then files, with arithmetic and unit conversion (D174)
-status: in-progress
-owner: launcher agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:01Z
-blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image
+updated: 2026-12-28T19:56Z
 ---
 
 ## Goal
@@ -52,7 +51,7 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 
 - [ ] A design agreed with the owner: the key, what is searched, ranking, the speed targets and how they are measured (Q168)
 - [ ] Apps: the launcher opens and finds an installed app as fast as the target says, measured
-- [ ] Arithmetic and unit conversion in the launcher
+- [x] Arithmetic and unit conversion in the launcher
 - [ ] Files, through the base system's index service (the OS task named in D174)
 
 ## Log
@@ -124,3 +123,16 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - This task keeps the rest: speed targets and how they are measured, ranking, the file index through the base system's service, and the build as a piece of the shell after brick 3 of specs/kit-plan.md.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image
 - 2026-12-23T11:01Z The owner, 2026-12-23 (T607): "Having an app's menu items show in the quick launch is a nice add (let's try it!)." It has a task of its own, which uses this launcher; the search should leave room for a third kind of result beside apps and files.
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: the launcher is on the image. Left: arithmetic and units among the results.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
+- 2026-12-28T15:44Z The item "arithmetic and unit conversion" has an agent of its own (t143-launcher-sums): the look and the keys are those of the launcher the owner chose (T219).
+- 2026-12-28T15:44Z Arithmetic and units (t143-launcher-sums): started on kit/t143-sums. Found: nothing JavaScript can call writes the clipboard (only a text field's own Copy/Cut, through the renderer). Asked kit-coordinator before building a way. The reader is being written meanwhile.
+- 2026-12-28T15:52Z Arithmetic and units: built on kit/t143-sums (9897c90f6): the reader (src/sums.ts) with Node tests, the row, native.copy, a behaviour check in the launcher's part, four canvas entries. On the Mac: types pass, 24 launcher tests, 18 faults put into the reader all caught; about 20 µs a letter typed. Hosted job gh-52330439675 running (native build, behaviour, faults, pictures).
+- 2026-12-28T16:22Z Found while checking: a shell surface's field (the launcher's) does not paste, a window's does. Not this branch's sums; it is T2429 (t2060-lists), and the sums' check leaves it out.
+- 2026-12-28T17:03Z Sums, job gh-52338280390: the launcher's sums checks and the shell part pass (launcher's one red line is T2396), pictures drawn, 4 of 5 faults caught. The fifth (answer put before the apps in the key list) moved Return without moving what is drawn selected; the check now presses Return and needs the app to start (01a362f93). Being run in gh-52343194792.
+- 2026-12-28T17:13Z Arithmetic and unit conversion: ready for the 65th at 01a362f93 on kit/t143-sums. gh-52343194792: all sums checks pass, the fifth fault is now caught. Launcher field paste stays T2429. Not on main yet.
+- 2026-12-28T17:13Z Kit coordinator: the sums are read, looked at in pictures and accepted for the 65th build (01a362f93).
+- 2026-12-28T19:56Z checked: Arithmetic and unit conversion in the launcher
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Sums and units in the launcher, after apps and files. Left: files, through the base's index.

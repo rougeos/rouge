@@ -73,6 +73,23 @@ config:
     [ -n "${skip}" ]
     mkdir nv
     tail -n +"${skip}" nvidia.run | zstd -d | tar --no-same-owner -xf - -C nv
+    # The installer takes this system for a card numbered from NVIDIA_FIRST up
+    # (rouge-install, task T1759). Nvidia's own list must part there. Its two
+    # numbers at the edge stand here whole, so that a list that lost some of its
+    # cards, or all, does not pass: the last card that needs an older driver
+    # (legacybranch), and the first of this one. For a new driver, look at the
+    # list and write its two; rouge-install's unit test holds NVIDIA_FIRST
+    # between them.
+    edge="1DF6 1E02"
+    tr '{' '\n' < nv/supported-gpus/supported-gpus.json > cards
+    numbers() { grep -o '"devid":"0x[0-9A-F]*"' | sed 's/.*0x//; s/"//' | LC_ALL=C sort; }
+    old=$(grep '"legacybranch"' cards | numbers | tail -n 1)
+    new=$(grep -v '"legacybranch"' cards | numbers | head -n 1)
+    echo "Nvidia's cards: older drivers' up to ${old}, this driver's from ${new}"
+    if [ "${old} ${new}" != "${edge}" ]; then
+      echo "not the two numbers written down here (${edge})" >&2
+      exit 1
+    fi
     fw="%{install-root}%{indep-libdir}/firmware/nvidia/%{nv-version}"
     install -d "${fw}"
     for f in gsp_ga10x.bin gsp_tu10x.bin ucodes_ga10x.bin ucodes_tu10x.bin; do

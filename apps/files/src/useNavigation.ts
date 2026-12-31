@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller, log, presentedIn } from "@rouge-kit/react";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
-import { folderIndex } from "./folderRows.ts";
+import { folderIndex, searchMatch } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { WindowStateController } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
@@ -55,6 +55,7 @@ export interface NavigationController {
   readonly openFolder: (key: string, shown: FolderSnapshot | undefined) => void;
   readonly step: (by: -1 | 1) => void;
   readonly parent: () => void;
+  readonly recordEdit: (old: FolderEntry | undefined, next: string) => void;
   readonly setSearch: (value: string) => void;
 }
 
@@ -236,6 +237,37 @@ export const useNavigation = controller(function useNavigation(
     parent: () => {
       const split = path.lastIndexOf("/");
       go(split < 0 ? "" : path.slice(0, split), [path.slice(split + 1)]);
+    },
+    recordEdit(old, next) {
+      if (!isCurrent()) return;
+      // The operation already saved the selection. A normal search
+      // change would erase it just as the new row becomes visible.
+      const reveal = (query: string) => query && !searchMatch(query)(next) ? "" : query;
+      waiting.current = undefined;
+      setSearch(reveal(search));
+      if (!old) return;
+
+      const before = path ? `${path}/${old.name}` : old.name;
+      const after = path ? `${path}/${next}` : next;
+      const follow = (visits: Visit[]) => visits.map(item => {
+        if (old.kind === "directory" && (item.path === before || item.path.startsWith(`${before}/`))) {
+          return { ...item, path: after + item.path.slice(before.length) };
+        }
+        if (item.path !== path) return item;
+        const index = item.selected.indexOf(old.name);
+        if (index < 0 || (browser && item.kinds?.[index] !== old.kind)) return item;
+        // A former sibling could have occupied the now available name.
+        // Retain the renamed entry's kind and only one highlight.
+        const sibling = item.selected.indexOf(next);
+        const keys = item.selected.with(index, next);
+        return {
+          ...item, search: reveal(item.search),
+          selected: sibling < 0 ? keys : keys.toSpliced(sibling, 1),
+          kinds: sibling < 0 ? item.kinds : item.kinds?.toSpliced(sibling, 1),
+        };
+      });
+      setBack(follow);
+      setForward(follow);
     },
     setSearch(value) {
       if (!isCurrent()) {

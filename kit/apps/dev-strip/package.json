@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "A development aid for the dev/TEST image only (T299): a strip at the bottom of the screen with one plain button per app of the play set, each opening another window of it. Not the dock, and not designed",
   "kit": {
     "id": "com.rougeos.DevStrip",
@@ -16,11 +16,12 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/components": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/cli": "workspace:*"
   }
 }

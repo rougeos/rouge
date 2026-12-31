@@ -2,11 +2,10 @@
 id: T625
 title: Default apps: the entry point, the chooser, and the portal's chooser backend
 status: in-progress
-owner: t625-default-apps
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T09:46Z
-blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
+updated: 2026-12-31T00:54Z
 ---
 
 ## Goal
@@ -308,3 +307,24 @@ Lean: 1
 - 2026-12-24T01:12Z blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
 - 2026-12-24T01:22Z On the lab PC (image 1.20261223.4324, desktop 829a6291): Files selects a web page's file, and Open does nothing. That version of Files does not have the opening of files in it yet. Tried again after the next pin.
 - 2026-12-24T09:46Z On the test PC (image 1.20261224.4875, the seventh desktop build): a file selected in Files does not open with Control-O. The controller for it (useOpenSelection) is in the app, on main too, but the window does not use it yet. Tried again once it does.
+- 2026-12-29T04:55Z unblocked
+- 2026-12-29T04:55Z assigned: t625-links
+- 2026-12-29T04:55Z Moved up: no sandboxed app can open a web link, seen with a real app on the test PC (T2055). The desktop's half is built now without the chooser's window: a web link goes to the default browser, only right after a press in that app (D255).
+  - It is switched on only together with the base's change to the front program, so that the rule holds from the first day.
+  - The chooser's look (T644) stays open for files.
+- 2026-12-29T04:55Z Decided by the lead coordinator on 2026-12-28 (sent as #18195): the way back from a sign-in is open to browsers alone.
+  - After a press, a browser may open an installed app's own kind of link. The first time for each app the computer asks: Open the app?
+  - Other sandboxed apps are refused such links until that is decided by itself. It is the piece after web links.
+- 2026-12-29T04:57Z started
+- 2026-12-29T04:57Z Web links through the portal (step 3, links alone): design is a chooser module in rouge-portal that asks the compositor, by a small protocol of ours, whether the app had a press; started on kit/t625-links
+- 2026-12-29T05:02Z Code written at bf65d7215d: AppChooser in rouge-portal, rouge_press_v1 in the compositor; first compile and unit tests run as hosted job gh-52453259862
+- 2026-12-29T05:06Z Portal compiles, unit tests and clippy pass (gh-52453259862); compositor build needs runner libraries, so a temporary job on the branch (desktop run 52453814320, both processors) does compositor build and steps, the portal suite, the whole way and the faults
+- 2026-12-29T05:27Z Web links: the first whole trial found an unused import that stops the compositor's build and a check that assumes a computer with no browser; both are repaired (32e81c590f) and the trial runs again on both processors (run 52456559427).
+- 2026-12-29T05:38Z Both outside readings have started, over the desktop's half and the base's half together.
+- 2026-12-29T05:43Z Both outside readings received, judged. One repair round on the desktop's half; the base's half stands.
+- 2026-12-29T05:47Z Web links: both outside readings received, judged; the repairs are on kit/t625-links (25f6c203e5), and the branch's trial runs on both processors (run 52459068454).
+- 2026-12-29T06:32Z Web links: the branch's own half is done on kit/t625-links (head b7d5b3fa48); the desktop run 52462369237 is green on both processors. Not on main: the portal does not name the interface until the base system's change to the front end.
+- 2026-12-29T06:36Z Our half is joined into kit/joint-70: a press on a web link in a sandboxed app opens the person's browser. Whole desktop run green on both processors (52462369237). The base's half, the portal's line and the front end's patch, comes with the image.
+- 2026-12-29T06:36Z assigned: kit-coordinator
+- 2026-12-31T00:54Z For step 2, what Files needs of the call (the apps coordinator, 2026-12-31): the opening and the saving of the default end as two separate outcomes, so that a file that opened is not told as failed because the choice could not be kept.
+  - The dialog is T2658's, and Files draws none of its own.

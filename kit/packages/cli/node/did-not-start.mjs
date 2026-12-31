@@ -12,11 +12,14 @@
 import { createRequire } from "node:module";
 import { writeSync } from "node:fs";
 import { addonPath } from "@rouge-kit/react/addon";
+import { recordCrash } from "@rouge-kit/react/runs-record";
 
 export const endedWell = (env) => env.SERVICE_RESULT === "success" && env.EXIT_CODE === "exited" && env.EXIT_STATUS === "0";
 
 export function didNotStart(id) {
   if (endedWell(process.env)) return;
+  // First, as what follows ends the process.
+  recordCrash(process.env, id);
   // Written at once, as the process ends at once (start-failure.mjs).
   const say = (line) => writeSync(2, `kit-react did-not-start: ${line}\n`);
   let host;

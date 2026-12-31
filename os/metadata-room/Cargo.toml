@@ -2,7 +2,7 @@
 name = "rouge-metadata-room"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Gives the metadata of a computer's btrfs partition its room, once"
 publish = false
 

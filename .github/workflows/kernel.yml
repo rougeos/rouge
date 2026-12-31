@@ -103,8 +103,9 @@ jobs:
         sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst -- --option kernel rouge | tail -3
         sudo chown -R "$(id -u)" own-cache-kernel
         du -sh own-cache-kernel | tee -a out/cache-${{ matrix.arch }}.txt
+        if [ -e own-cache-kernel.whole ]; then echo "SAVE_KERNEL=true" >> "$GITHUB_ENV"; fi
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE == 'true' && steps.kernel-cache.outputs.cache-hit != 'true'
+      if: env.OWN_CACHE == 'true' && steps.kernel-cache.outputs.cache-hit != 'true' && env.SAVE_KERNEL == 'true'
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}

@@ -82,6 +82,15 @@ pub struct ScreenState {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
+    /// A surface shown here has committed a new picture with damage since the last pass began.
+    pub is_damaged: bool,
+    /// The pass under way, or the last one, began with such a commit.
+    pub was_damaged: bool,
+    /// The last pass that drew nothing had one all the same: its damage came to nothing here,
+    /// and the next such commit waits as any other.
+    pub was_empty_for_damage: bool,
+    /// A pass is put off after one that drew nothing.
+    pub empty_timer: bool,
     /// When the last pass began: what clients are told of a frame's time
     /// where the hardware does not say.
     pub pass_began: Time<Monotonic>,
@@ -94,6 +103,8 @@ pub struct ScreenState {
     /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
     /// wide picture go (blur.rs, `Cache::wakes_in`).
     pub material_timer: bool,
+    /// A timer answers its frames while nothing is drawn for a sleep (render.rs).
+    pub asleep_timer: bool,
     /// The screen's time of its last refresh, in microseconds, where it gives
     /// one.
     pub last_refresh_us: Option<u64>,
@@ -106,7 +117,7 @@ pub struct ScreenState {
     /// The usable area last written to the log (T351: a session's start is
     /// read from these lines).
     pub usable_logged: Option<Rectangle<i32, Logical>>,
-    /// The desktop's rounded corners (corners.rs): off until set. The pictures are this
+    /// The desktop's rounded corners (corners.rs): on until set otherwise. The pictures are this
     /// screen's; the setting in it is the desktop's, so one set is owed to every screen.
     pub desktop_corners: crate::corners::DesktopCorners,
     /// The arrow drawn where the theme gives none, at this screen's whole scale (cursor.rs).
@@ -142,11 +153,16 @@ impl ScreenState {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
+            is_damaged: false,
+            was_damaged: false,
+            was_empty_for_damage: false,
+            empty_timer: false,
             pass_began: now,
             overdue_timer: None,
             pace: crate::pace::Pace::new(),
             pace_timer: false,
             material_timer: false,
+            asleep_timer: false,
             last_refresh_us: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
@@ -250,10 +266,7 @@ impl Comp {
             return self.main_screen();
         }
         if let Some(loc) = self.space.element_location(window) {
-            let at = Rectangle::new(loc, crate::shape::geometry(window).size);
-            let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
-            // (`rev`: of two that show as much, the first one.)
-            return self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST);
+            return self.screen_of(Rectangle::new(loc, crate::shape::geometry(window).size));
         }
         if let Some(parent) = crate::dialogs::parent_of(window) {
             return self.window_screen(&parent);
@@ -261,6 +274,13 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let of_app = self.windows().rev().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()) == client);
         of_app.map_or_else(|| self.main_screen(), |w| self.window_screen(w))
+    }
+
+    /// The screen that shows most of `at`.
+    pub fn screen_of(&self, at: Rectangle<i32, Logical>) -> ScreenId {
+        let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
+        // (`rev`: of two that show as much, the first one.)
+        self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST)
     }
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
@@ -276,6 +296,9 @@ impl Comp {
             && let Ok(r) = find_popup_root_surface(&popup)
         {
             root = r;
+        }
+        if let Some(output) = self.lock_program.output_of(&root) {
+            return self.screens.ids().find(|s| self.screens[*s].output == *output).unwrap_or_else(|| self.main_screen());
         }
         let is_of = |w: &&Window| w.toplevel().is_some_and(|t| *t.wl_surface() == root);
         if let Some(window) = self.windows().chain(self.unmapped.iter()).find(is_of) {
@@ -391,7 +414,7 @@ impl Comp {
         reach = reach.merge(around);
         let is_shadowed = crate::mode::mode_of(window) == crate::mode::Mode::Normal
             && (framed.is_some()
-                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).unwrap_or(0)) > 0);
+                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).or_else(|| self.own_frame_radius(window)).unwrap_or(0)) > 0);
         if is_shadowed || self.grips_show {
             let by = crate::frames::SHADOW_REACH_MAX as i32;
             reach = reach.merge(Rectangle::new(

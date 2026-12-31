@@ -2,17 +2,25 @@
 id: T504
 title: Video player — Open and play a local video
 status: in-progress
-owner: apps coordinator
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T18:12Z
-blocked: Waiting for Kit to demonstrate local document playback with synchronized sound and picture in T1749.
+updated: 2026-12-29T22:05Z
+blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
+waiting: the owner
 parent: T118
+preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
 ---
 
 ## Goal
 
 Start with a local file. Identify the required decoding, audio and video surface interfaces with Kit and OS. Confirm the intended design reference.
+
+## Thread
+
+- 2026-12-29T18:55Z agent, iteration 1: Open Local video to see the first player design. The controls sit below the picture so they never cover it.
+  - Try Play, Pause and dragging the timeline. At the end, try Replay. This preview uses a still picture and a simulated clock, with no sound. The second window shows a file the player can’t open.
+  - your turn: Do the controls feel right here, and is the explanation for an unsupported file clear?
 
 ## Done when
 
@@ -34,3 +42,24 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-26T18:09Z blocked: Waiting for Kit to demonstrate local document playback with synchronized sound and picture in T1749.
 - 2026-12-26T18:11Z Kit accepted T1749 for its plan after the current builds. It will first set out the decoder, license, format choices and how to play sound from the package.
 - 2026-12-26T18:12Z OS confirmed that the sound permission in T1740 gives an app the sound server. Use the server for playback. It does not grant access to sound device files. Kit is checking packaged sound under T1749.
+- 2026-12-27T13:30Z D442 applies to local playback. Verify which decoder the installed player actually uses for a known supported clip with default settings. Check pause, seeking and sound together with Kit T1749. OS T2071 tracks the runtime needs by hardware.
+- 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.
+- 2026-12-29T18:49Z unblocked: Desktop 74 landed at 6e252fc20d with the Linux video element, play, pause and seek (T2632). A package can request the sound server with playsSound (T2627).
+- 2026-12-29T18:49Z started: First review of one local file in Video. Show playback controls and an unsupported file with a simulated source. A real document launch, sound, decoder and installed checks follow design approval.
+- 2026-12-29T18:51Z Kit’s Video view can show its real controls in Canvas over a fake useVideo clock. Canvas finds the app’s entries in its src folder automatically.
+  - The native player is Linux-only. The preview will use a still and simulated timing without opening any file or requesting sound.
+- 2026-12-29T18:54Z Added Local video and Unsupported video in Apps/Video. The player uses Kit’s Video view, play button and slider, with elapsed and total time.
+  - Canvas starts paused at 0:34 of 1:36. The simulated clock supports seek, pause and replay, while an original landscape still stays in place.
+  - Reviewed the source against the app and component guidance. The coordinator will check the types and render both entries before posting the design.
+- 2026-12-29T18:55Z preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
+- 2026-12-29T18:55Z The Video preview passed type checking. Both entries rendered in light and dark. I reviewed the pictures and the controls in the accessibility tree. The picture is a still. The slider reports 0:34 of 1:36.
+  - Use playsSound for the package after design approval. The installed checks still need a real file, audio and video together, seeking, and a reading of the decoder in use.
+- 2026-12-29T18:55Z blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
+- 2026-12-29T19:00Z Saved iteration 1 at ac8138d178 on kit/t504-video for the task preview. The branch stays local during review.
+- 2026-12-29T19:29Z Desktop 75 includes T2636 at cbceefe867. The player interface is unchanged. After the review include a portrait recording, pixel proportions and silent playback with no audio device in the installed check. The still used in iteration 1 cannot verify these.
+- 2026-12-29T22:03Z OS settled decoder protocol version 2 in T2628. Kit is adapting the client under T2642 for desktop 78. The service has been tried on arm64 with a stand-in. A real Flatpak client, the player-only grant and x86_64 still need checking. OS is aiming for TEST image 31 or 32.
+  - The current preview would call a busy decoder an unreadable file. Once Kit exposes busy, explain that too many videos are open. Offer a manual retry that reopens the player. Keep unsupported formats and unreadable files separate. No automatic retry.
+  - Asked OS and Kit to agree on the app ID for the grant before the first package. Iteration 1 stays available for review.
+- 2026-12-29T22:05Z OS and Kit confirmed com.rougeos.Videos for the first player package. Kit plans to add kit.decodesVideo in T2642 for desktop 78. Earlier packagers reject this field.
+  - Set it to true alongside playsSound and the document types once supported. Check that it adds only xdg-run/rouge-media/decode:ro. The image must separately grant that socket to the player (T2628). Decoding needs no network access.
+  - Check H.264 and H.265 with AAC on both architectures in the installed Flatpak. Record which decoder handled the picture and verify sound stays in sync after a seek. Iteration 1 still awaits review.

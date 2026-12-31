@@ -85,6 +85,22 @@ class Hosted(unittest.TestCase):
             self.assertIn("public", said)
         self.assertEqual(self.dispatches(), [])
 
+    def test_an_archive_with_its_makers_name_is_refused(self):
+        def packed(name, form, breaks):
+            made = io.BytesIO()
+            with tarfile.open(fileobj=made, mode="w:gz", format=form) as t:
+                i = tarfile.TarInfo("a.sh"); i.uname = i.gname = name; i.size = 900
+                t.addfile(i, io.BytesIO(os.urandom(900)))
+            b = base64.encodebytes(made.getvalue()) if breaks else base64.b64encode(made.getvalue())
+            return f"base64 -d <<E | tar xz\n{b.decode()}\nE"
+        for form in (tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT):
+            for breaks in (False, True):
+                rid, said = self.start(packed("someone", form, breaks))
+                self.assertIsNone(rid)
+                self.assertIn("account name", said)
+                self.assertEqual(remote.refused("kit/t1-x", packed("root", form, breaks), {"task": "T1", "as": "a"}), ("T1", "a"))
+        self.assertEqual(self.dispatches(), [])
+
     def test_main_is_refused(self):
         self.assertIsNone(self.start("true", branch="main")[0])
         self.assertEqual(self.dispatches(), [])
@@ -95,6 +111,18 @@ class Hosted(unittest.TestCase):
         self.assertEqual(rid, "gh-7")
         self.assertIn("PUBLIC", said)
         self.assertIn("of kit run 5", said)
+
+    def test_a_mac_is_asked_for_by_name_and_offered_no_module(self):
+        given, looked = [], []
+        remote.gh = lambda *a, data=None: given.append(json.loads(data)["inputs"]["arch"]) or (0, json.dumps({"workflow_run_id": 7}), "")
+        remote.built_modules = lambda *a: looked.append(a) or "5"
+        self.addCleanup(setattr, sys, "argv", sys.argv)
+        for options, code, wanted in ((["--macos"], 0, ["macos"]), ([], 0, ["arm64"]), (["--x86_64", "--macos"], 2, []), (["--macos", "--x86_64"], 2, [])):
+            given.clear(); looked.clear()
+            sys.argv = ["remote", "start", "--hosted", *options, "kit/t1-x", "--", "true"]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(remote.main(), code)
+            self.assertEqual((given, len(looked)), (wanted, wanted.count("arm64")), options)
 
     def test_a_start_whose_answer_was_lost_is_not_given_again(self):
         self.answers, self.states = [(1, "", "connection reset")], ["HTTP 502"]
@@ -144,7 +172,7 @@ class Hosted(unittest.TestCase):
 
     def test_a_command_that_compiles_the_framework_is_seen(self):
         for command, rust in (("crates/node-host/build-addon.sh", True), ("cargo test --locked -p kit-core", True),
-                              ("cd system && cargo build --release", False), ("npm test", False)):
+                              ("cd ../desktop/system && cargo build --release", False), ("npm test", False)):
             self.assertEqual(bool(remote.RUST.search(remote.words(command))), rust, command)
 
 

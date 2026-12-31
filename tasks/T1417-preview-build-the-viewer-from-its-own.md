@@ -1,12 +1,11 @@
 ---
 id: T1417
 title: Preview — Build the viewer from its own app folder for an image trial
-status: in-progress
+status: done
 owner: Preview delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T10:03Z
-blocked: Check the two-window candidate with the installed read-only grant and the packaged app in T103 and T701. Preserve the launch and scale checks when bringing in T643.
+updated: 2026-12-28T02:44Z
 parent: T103
 ---
 
@@ -45,3 +44,8 @@ Keep this off the installed image and out of the default handlers. T685 still ow
 - 2026-12-27T09:51Z T2020 accepted two different images in one process and kept each readable after closing the other. Each window used its own display scale. The test used a controlled host, simulated decoder and generated paths.
 - 2026-12-27T09:51Z blocked: Check the two-window candidate with the installed read-only grant and the packaged app in T103 and T701. Preserve the launch and scale checks when bringing in T643.
 - 2026-12-27T10:03Z T2022 added the standard Close Window role and shortcut in a private copy of T2020. All four presses targeted the right window. The embedded viewer left the shortcut to the host. Verify native focus, the File menu and exit after the last close on the installed desktop.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The packaging study supplied the launch candidate and recorded the single-document limits. T103 retains the installed grant, window and scale checks with T701.

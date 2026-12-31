@@ -3,9 +3,6 @@
 # made known to the system through systemd's user database interface, and
 # its command-line client and PAM helper, in one Rust binary (os/accounts).
 # systemd-homed is in the image (freedesktop-sdk's systemd) but never starts.
-#
-# The earlier front end over systemd-homed (spec 23, D114) is
-# rouge/accounts-homed.bst, chosen with the project option accounts=homed.
 # License texts for: test/accounts-test-hook.bst
 kind: manual
 
@@ -37,10 +34,12 @@ config:
   - ROUGE_NEED_CRYPTSETUP=1 cargo test --release --frozen --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{bindir}/rouge-accounts"
-  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service own/rouge-accounts-ending@.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service own/rouge-accounts-ending@.service own/rouge-reauth-agent@.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"
+  - install -Dm644 own/rouge-lock.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-lock.conf"
+  - install -Dm644 own/rouge-question.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-question.conf"
   # The session's variables (spec 04 section 9.3): for a sign-in through
   # PAM, and for the user's systemd manager (before Flatpak's 60-flatpak).
   - install -Dm644 own/rouge-session-env.conf "%{install-root}%{indep-libdir}/rouge/session-env.conf"
@@ -65,9 +64,6 @@ config:
     done < own/rouge-session-env.conf > manager-env.conf
     [ "${names}" = " XDG_STATE_HOME XDG_CACHE_HOME" ]
     install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
-  # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
-  # images off /home and mount /home in memory (spec 26 section 2).
-  - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
@@ -89,15 +85,25 @@ config:
         esac
         install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
       done
-      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
+      # One that carries the Cargo licence field alone, as r-efi does, has
+      # that line kept in the place of a text, as services/disks/disks.bst
+      # does.
+      if [ "$texts" -eq 0 ]; then
+        said=""
+        while IFS= read -r l; do
+          case "$l" in 'license = "'*) [ -n "$said" ] || said="$l" ;; esac
+        done < "$d/Cargo.toml"
+        [ -n "$said" ] || { echo "no licence text nor licence field in the crate $c" >&2; exit 1; }
+        install -d "%{install-root}%{licensedir}/crates/$c"
+        printf '%s\n' "$said" > "%{install-root}%{licensedir}/crates/$c/LICENSE-FIELD"
+      fi
     done
 
 # homed's PAM module out of the common PAM stack (spec 24 section 12, spec 26
 # section 9). freedesktop-sdk's system-auth and password-auth (its
 # components/linux-pam.bst, left unchanged) call pam_systemd_home first for
 # every PAM login, which would reach homed directly. Run on the composed root
-# when an image is made (fdsdk's prepare-image.sh runs the initial scripts),
-# so only images with this service get it; accounts=homed keeps the module.
+# when an image is made (fdsdk's prepare-image.sh runs the initial scripts).
 # homed's units are not enabled either: rouge/presets.bst names none of them.
 public:
   initial-script:

@@ -1,12 +1,11 @@
 ---
 id: T527
 title: Apps: an id of ours cannot be taken by an app from another source (bus name and permission grants)
-status: in-progress
+status: done
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T05:14Z
-blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -23,10 +22,10 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 
 ## Done when
 
-- [ ] The reserved namespace and where the list lives, written into spec 03
-- [ ] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
-- [ ] The same app cannot take the ceiling's grants of the real one, shown by a test
-- [ ] The apps and desktop coordinators told what the store and the launcher may rely on
+- [x] The reserved namespace and where the list lives, written into spec 03
+- [x] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
+- [x] The same app cannot take the ceiling's grants of the real one, shown by a test
+- [x] The apps and desktop coordinators told what the store and the launcher may rely on
 
 ## Log
 
@@ -115,3 +114,35 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-24T03:34Z OS coordinator: run 51489536684 is green on its second attempt, every group. It does not land yet: one point of its review is open and stays with the coordinator.
   - Once it is settled: main merged in, one push, one full run, since the test changes of T1142 and this branch have not run together.
 - 2026-12-24T05:14Z blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
+- 2026-12-28T04:09Z The lead coordinator reviews the last open point itself. Once the sixteenth joint branch is on main, the branch is brought up to date and tested again.
+- 2026-12-28T04:12Z unblocked
+- 2026-12-28T04:12Z The lead coordinator has reviewed the last open point and decided it: the patch holds with one change, a stricter check of the files that an app brings along, with tests. In work; then the branch is brought up to date once the sixteenth joint branch is on main.
+- 2026-12-28T04:12Z Work goes on: the files that an app brings along are checked strictly, and a service file is written anew. In Flatpak's patch 0007, with its tests; not pushed until the split of the test files is on main.
+- 2026-12-28T04:46Z One change is being finished; the coordinator says when the branch goes on.
+- 2026-12-28T06:30Z The branch base/app-ids is ready and has main merged in; the coordinator has read it.
+  - In a virtual machine on aarch64, over the last test image: the Flatpak tests pass, and so do the session tests with the renamed test apps.
+  - Being tested now: three red checks, to see whether they come from this trial's own setup (no network, no PC speaker).
+- 2026-12-28T06:32Z The change is read whole by the coordinator and approved by the lead coordinator. It is pushed, and its full run starts.
+  - What it brings: an app under an id of ours is installed and started from the image's own installation only, nothing is installed for the whole machine, and no app owns a name that a program of the image owns.
+- 2026-12-28T06:35Z base/app-ids is pushed with main merged in (7b65ab8f8); its full run is 52240557752.
+  - One test was corrected before the push: G14 has two music players and took the first by name, and the test app's new name had changed the order.
+- 2026-12-28T06:41Z The full run on base/app-ids is 52240557752. What an app signed by our own key may do is T2312, a task of its own.
+- 2026-12-28T06:52Z Local tests on the ARM build machine: all of the Flatpak part and the session groups pass, apart from three rows. One was the test's own wording and is repaired in the pushed branch; one needs a PC speaker, which that machine has not; for the third the machine's missing network is the likely reason, and the full run decides.
+- 2026-12-28T07:51Z Full run 52240557752 of 7b65ab8f8: every x86_64 test job that has ended is green, and the tests of this task are among them (F1 to F3, F14, F17, F18, G3, G10, G14, G16, G24, DL1 to DL5, the check of each image).
+  - The three checks that were red on the Mac pass there: they came from that trial's setup.
+  - Still running: one job of the updates group, and the aarch64 image, which is built from scratch.
+- 2026-12-28T07:56Z In the seventeenth joint branch. The full run has no red row: 434 rows on x86_64, 429 passed and 5 only recorded; the aarch64 image is still building.
+- 2026-12-28T09:36Z blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
+- 2026-12-28T11:19Z Run 52240557752: everything on x86_64 is green; the aarch64 image ran out of its time (161 minutes left for the build, after 1 h 50 min for Node and the framework). Nothing it built failed.
+  - 218 elements were built, the kernel among them, and are in the branch's cache. Mesa and the network service were under way at the end, and our other services and the images were still to come.
+  - The sentence on how our apps are updated is on the branch. Whether the aarch64 job runs again is asked of the coordinator.
+- 2026-12-28T11:22Z x86_64 is green (run 52240557752). The aarch64 image and its lint are read in the full run of the seventeenth joint branch, which takes in 988dca24c; there is no second run of this branch.
+- 2026-12-28T13:56Z checked: The reserved namespace and where the list lives, written into spec 03
+- 2026-12-28T13:56Z checked: An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
+- 2026-12-28T13:56Z checked: The same app cannot take the ceiling's grants of the real one, shown by a test
+- 2026-12-28T13:56Z checked: The apps and desktop coordinators told what the store and the launcher may rely on
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch. An id of ours is refused to an app from any other source, at its install and at its start, and such an app gets none of the real one's permissions. Seen on the image (F17, F18).

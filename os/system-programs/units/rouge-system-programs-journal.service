@@ -22,6 +22,8 @@ CapabilityBoundingSet=CAP_BPF
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadOnlyPaths=/run
+# The account service's own folder (rouge-idle-guard.conf, tmpfiles.d, makes it).
+InaccessiblePaths=/run/rouge/accounts
 ProtectHome=yes
 PrivateTmp=disconnected
 PrivateDevices=yes

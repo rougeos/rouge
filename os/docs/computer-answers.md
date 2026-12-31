@@ -96,12 +96,14 @@ No service lists languages or layouts, so a program reads the image:
 
 **The image has every language the C library knows** (counted on the aarch64 development image, 2026-12-23): 500 entries, 326 of them UTF-8, in 211 languages, 233 MB in all. The other 174 use older character sets and take 24 MB. Beyond English, French adds almost nothing, German 0.4 MB, Spanish 2.6, Japanese 1.1, Korean 1.4 and Chinese 3.2. This is what programs need to sort, count and write dates in a language; whether our own apps are translated is another matter.
 
+**The regions of the first release's languages** ([D262](../../decisions/D262-the-languages-of-the-first-release.md)) are all there: German in Austria and Switzerland, French in Canada, Spanish in Latin America, Portuguese in Portugal and so on. freedesktop-sdk leaves out two by mistake, Spanish in Ecuador and English in the Seychelles; `rouge/locales-left-out.bst` adds them (T172). `os/tests/languages-guest.sh` asks for each region in every image.
+
 ## What to know
 
 - **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `kept.keyboard` in the list has it, layout and variant. A second layout that could not be written over a first one, on a full area, leaves the first one there; localed goes on naming the second until it ends for lack of work. How to tell is above, under "To know that a choice was kept".
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
-- **The network may see the default name first:** the network starts before the area is open.
+- **A network is told the computer's own name, or none.** NetworkManager starts once the name has been checked (`os/files/network/50-rouge-network.conf`, T897), and gives a network only a name that somebody chose. A name changed later is told at the next connection.
 - **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen at once: systemd takes the watch off and puts a new one on. It is in its file, and is applied and in the list once the service that wrote it has ended, about half a minute after the last call to it. Until then the outcome is "not known". Measured on systemd 259: 50 of 50 not seen during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
 - **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.

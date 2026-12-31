@@ -1,11 +1,11 @@
 ---
 id: T2046
 title: Sidebar — Distinguish identically named rows and their disclosure buttons by ear
-status: in-progress
+status: done
 owner: t2038-action-names
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:37Z
+updated: 2026-12-27T14:15Z
 parent: T2031
 ---
 
@@ -17,8 +17,8 @@ For a minimal example use two expanded SidebarItem rows with the same label, dis
 
 ## Done when
 
-- [ ] The rows and both Expand and Collapse names distinguish the two disks before and after reordering or removing one. Keep existing ordinary labels and counts working.
-- [ ] Tell Apps how to use this with the T2038 action label. Keep names bound to row identity in the template.
+- [x] The rows and both Expand and Collapse names distinguish the two disks before and after reordering or removing one. Keep existing ordinary labels and counts working.
+- [x] Tell Apps how to use this with the T2038 action label. Keep names bound to row identity in the template.
 
 ## Log
 
@@ -28,3 +28,10 @@ For a minimal example use two expanded SidebarItem rows with the same label, dis
 - 2026-12-27T12:15Z First runs: every record was sent again at each render with a new actions array (the plain test saw it, as on main's code), and the test pane widened jc. Both fixed at 72ec283a4; jobs gh-52106969062 (arm64), gh-52106977720 (x86_64).
 - 2026-12-27T12:36Z Read and joined into the forty-first version. Found on the way: an app that writes its actions anew at each render had every row of the sidebar sent again; that is gone.
 - 2026-12-27T12:37Z Done at 72ec283a4, same runs as T2038's last entry. Apps: the kit changes page has one example with badge, badgeLabel and the action's function.
+- 2026-12-27T14:15Z checked: The rows and both Expand and Collapse names distinguish the two disks before and after reordering or removing one. Keep existing ordinary labels and counts working.
+- 2026-12-27T14:15Z checked: Tell Apps how to use this with the T2038 action label. Keep names bound to row identity in the template.
+- 2026-12-27T14:15Z done
+
+## Result
+
+On main in the forty-first version (d1042e094): two rows with the same shown name are told apart by ear, their Expand and Collapse too, and the badge can be said in words. Apps has the way to use it.

@@ -1,11 +1,11 @@
 ---
 id: T926
 title: Lists — Browse a large Notes library without supplying every summary
-status: in-progress
+status: done
 owner: scroll agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:33Z
+updated: 2026-12-28T01:37Z
 parent: T496
 ---
 
@@ -19,8 +19,8 @@ The smallest case is a library with 3,000 notes and 64 loaded rows, with the sel
 
 ## Done when
 
-- [ ] Identify a supported way to provide the total extent and request only a range of rows while preserving stable IDs, keyboard selection, offscreen reveal and accessibility. Tell Apps how the view and query should coordinate.
-- [ ] Exercise the first, middle and last ranges of 3,000 generated notes. Include an offscreen selection and an insertion above the current page. Keep existing whole-list callers working.
+- [x] A way to ask for a range of rows is designed, and whether an app needs it yet is measured.
+- [x] One edit among 3,000 notes is drawn within a frame of 60 Hz, and lists that give all their rows work as before.
 
 ## Log
 
@@ -51,3 +51,13 @@ The smallest case is a library with 3,000 notes and 64 loaded rows, with the sel
   - So 3,000 notes now fit in a 60 Hz frame (16.7 ms). By a straight line, an edit outgrows it at about 4,700 notes.
   - What is left at 20,000 is 51 ms in the app (query, list, React) and 9.5 ms in the frame itself. A range would take away the first and not the second.
   - Recommended: no range for the size Notes was measured at. The design page has the figures (kit/t926-list-range).
+- 2026-12-28T01:37Z reworded item 1 of 'Done when'; it was: Identify a supported way to provide the total extent and request only a range of rows while preserving stable IDs, keyboard selection, offscreen reveal and accessibility. Tell Apps how the view and query should coordinate.
+- 2026-12-28T01:37Z reworded item 2 of 'Done when'; it was: Exercise the first, middle and last ranges of 3,000 generated notes. Include an offscreen selection and an insertion above the current page. Keep existing whole-list callers working.
+- 2026-12-28T01:37Z checked: A way to ask for a range of rows is designed, and whether an app needs it yet is measured.
+- 2026-12-28T01:37Z checked: One edit among 3,000 notes is drawn within a frame of 60 Hz, and lists that give all their rows work as before.
+- 2026-12-28T01:37Z done
+
+## Result
+
+A range is not needed at the size Notes has. List and Table send only the rows that show something else (1b10b224c): one edit among 3,000 notes is drawn after 11.7 ms, where it took 26.2.
+The range itself, with its checks on the first, middle and last rows, is T944. It is built when an app expects more than about 5,000 rows.

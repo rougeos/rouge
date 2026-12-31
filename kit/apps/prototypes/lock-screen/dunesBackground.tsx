@@ -8,7 +8,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { noise, shade, tint } from "./palette.ts";
-import type { BackgroundDensity } from "./bandsBackground.tsx";
+import type { BackgroundDensity } from "@rouge-kit/lock-look";
 
 //
 // Types.

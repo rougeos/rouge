@@ -178,7 +178,7 @@ export const LongNames: FC<LongNamesProps> = props => {
                 <Body role="none">
                   <SidePane role="none" style={{ w: size.sidebar + 40 }}>
                     <Fill role="none">
-                        <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} accessoryPlacement="title" look="accent" isInSidebar className="grow" testID="names-chat-list" />
+                        <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} look="accent" isInSidebar className="grow" testID="names-chat-list" />
                       </Fill>
                   </SidePane>
                   <WindowContent testID="names-chat-content">

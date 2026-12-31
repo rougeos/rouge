@@ -13,7 +13,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/answers/Cargo.toml
-  ref: f32a2c513639a58c5c6e225559cd2594484585e783c660f3a57e619dbc843f3e
+  ref: 803660620c2e76c7a66d6cd133c7bc2a4f6b7668218c1a072adc9dcfeb0df46d
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -22,6 +22,8 @@ depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 # The answers are in the machine area (rouge-machine-area.service).
 - rouge/machine-area.bst
+# The folder that says that something changed.
+- rouge/answers-rights.bst
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'

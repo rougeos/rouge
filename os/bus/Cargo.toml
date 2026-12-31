@@ -1,0 +1,26 @@
+[package]
+name = "rouge-bus"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "A connection to the session's bus that knows a message's size before it is kept (os/bus/README.md)"
+publish = false
+
+# Each feature is named, and nothing else is on. All of it is in the lock files of desktop/portal and
+# desktop/system, which take this crate in.
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["net", "rt", "time"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+# What another program sends reaches this: nothing in it may panic, wrap or read past an end.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+arithmetic_side_effects = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+print_stderr = "deny"
+unreachable = "deny"
+unwrap_used = "deny"

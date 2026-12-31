@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": [
+    "*.css"
+  ],
+  "license": "MIT OR Apache-2.0",
   "description": "Styling: styled components in Tiwi's form and Tailwind classes, compiled at build time into the core's style properties; the resolver, the build step and its Vite, esbuild and Bun plugins, the run-time merge, and the class checker for editors",
   "exports": {
     ".": "./src/index.ts",
@@ -20,10 +23,11 @@
     "kit-style-lsp": "./src/lsp.mjs"
   },
   "dependencies": {
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/react": "*"
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*"
   },
   "devDependencies": {
+    "react": "19.3.1",
     "react-test-renderer": "19.3.1"
   },
   "scripts": {

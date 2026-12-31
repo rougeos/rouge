@@ -7,7 +7,7 @@ installed for them (its runtime holds bash).
 
 What it does: made-up players on the user's session bus, one that is an app of the image and one
 inside APP's sandbox, and a request for the picture of each through the socket the image ships, as
-the user. Kit's own checks of the program are in kit/system/tests/artwork.py, over a stand-in
+the user. Kit's own checks of the program are in desktop/system/tests/artwork.py, over a stand-in
 decoder and control groups written by hand; this holds what needs the image: a real sandbox, the
 real decoder, and the unit's limits.
 
@@ -43,7 +43,7 @@ HELPER = "/usr/lib/rouge/kit/kit-system"
 UNITS = "/usr/lib/systemd/user"
 NAME = "rouge-now-playing-artwork"
 SOCKET = f"{RUNTIME}/rouge-now-playing/artwork"
-GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/app.slice"
+GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/session.slice"
 LOADER = "/usr/libexec/glycin-loaders/2+/glycin-image-rs"
 JPEG = "/usr/libexec/rouge/picture-decoders/jpeg"
 WORK = "/run/now-playing-test"
@@ -235,7 +235,7 @@ def fnv(data, d=0x6c62272e07bb014262b821756295c58d):
 
 
 def told(value, d):
-    """What the program counts of a value of the song (kit/system/artwork/src/song.rs): its kind and
+    """What the program counts of a value of the song (desktop/system/artwork/src/song.rs): its kind and
     its length, then the first 4096 bytes of a text, or the first 64 of a list; None is not there."""
     size = lambda n: n.to_bytes(8, "little")
     if value is None:
@@ -470,7 +470,8 @@ def installed():
 
 def players():
     """Who may name what."""
-    outside = Player("made-up", an_app("player"), HERE, f"{WORK}/player.py")
+    # Its name comes after the app's: the helper, which has seen neither start, shows the first by name.
+    outside = Player("test-made-up", an_app("player"), HERE, f"{WORK}/player.py")
     app = Player(APP, in_app(), THERE, f"{WORK}/player.py")
     # Files of the person's, in no app's folder, which both players name. The first is read by the
     # player outside itself, so that its refusal is not a file that is not there.
@@ -483,7 +484,7 @@ def players():
         SEEN["the players"] = [outside.unique, group, app.unique]
         one("no sandbox: a picture inside its message", outside.says("inside", INSIDE), "picture")
         one("no sandbox: a file it can read itself is not shown", outside.says("file", f"file://{mine}"), b"none\n")
-        cover = {"/tmp/cover.png": text64(COVER)}
+        cover = {"/tmp/cover.png": text64(SECRET)}
         one("no sandbox: nor one in /tmp", outside.says("tmp", "file:///tmp/cover.png", keep=cover), b"none\n")
         one("a sandboxed app: a picture inside its message", app.says("inside", INSIDE), "picture")
         own_files(app)
@@ -515,11 +516,32 @@ def players():
 
 def own_files(app):
     """A sandboxed app's picture as a file in each of its folders."""
-    for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
-                          ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
+    # Its /tmp is its folder for temporary files in its own folder (os/patches/flatpak/0019).
+    for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"),
+                          ("its TMPDIR", "$TMPDIR"), ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
         path = f"{folder}/cover.png"
         one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
+    others_files(app)
 
+
+def others_files(app):
+    """Pictures in the person's own /tmp and in another app's, which the app names."""
+    theirs, other = "/tmp/now-playing-theirs.png", f"{HOME}/apps/org.example.Other"
+    made = not os.path.exists(other)
+    with as_the_user():
+        os.makedirs(f"{other}/tmp", exist_ok=True)
+        for file in (theirs, f"{other}/tmp/now-playing-other.png"):
+            with open(file, "wb") as f:
+                f.write(SECRET)
+    try:
+        one("a sandboxed app: not the file of that name in the person's /tmp", app.says("their tmp", f"file://{theirs}"), b"none\n")
+        one("a sandboxed app: not a file in another app's /tmp, by the path in its own", app.says("other tmp", "file:///tmp/now-playing-other.png"), b"none\n")
+        one("a sandboxed app: not a file in another app's /tmp, by that app's path", app.says("other path", f"file://{other}/tmp/now-playing-other.png"), b"none\n")
+    finally:
+        os.unlink(theirs)
+        os.unlink(f"{other}/tmp/now-playing-other.png")
+        if made:
+            shutil.rmtree(other)
 
 def web(app):
     """No address of the web is followed, this machine's own included."""
@@ -544,7 +566,7 @@ def web(app):
 
 def through_the_helper(app):
     """What the menu bar does: the framework's helper, which finds the player and the socket itself."""
-    app.says("through the helper", "file:///tmp/cover.png", keep={"/tmp/cover.png": text64(COVER)})
+    app.says("through the helper", "file://$TMPDIR/cover.png", keep={"$TMPDIR/cover.png": text64(COVER)})
     p = subprocess.Popen([*AS_USER, HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     p.stdin.write('{"watch":["player.current","player.artwork"]}\n')
     p.stdin.flush()

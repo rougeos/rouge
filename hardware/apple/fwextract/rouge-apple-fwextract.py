@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IB
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """CLI entrypoint for Rouge Apple Silicon per-machine vendor firmware extractor."""
 
 from __future__ import annotations
@@ -23,6 +23,8 @@ elif os.path.isdir(_INSTALLED_LIB):
 
 from apfs import APFSError
 from fwextract import (
+    DEFAULT_ALS_CAL_SOURCE,
+    DEFAULT_ALS_MANIFEST_PATH,
     DEFAULT_DEV_ROOT,
     DEFAULT_DT_ROOT,
     DEFAULT_MANIFEST_PATH,
@@ -36,7 +38,9 @@ from fwextract import (
     EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     TerminationRequested,
+    VALID_SOURCES,
     run_extraction,
+    stage_als_calibration,
 )
 from img4 import DERError
 
@@ -79,6 +83,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Run full read-only extraction and validation without writing to --output-dir.",
     )
+    parser.add_argument(
+        "--stage-als-cal",
+        action="store_true",
+        help=(
+            "Stage per-machine ALS calibration from --als-cal-source into "
+            "--output-dir/apple/aop-als-cal.bin without touching other subsystems."
+        ),
+    )
+    parser.add_argument(
+        "--als-cal-source",
+        type=Path,
+        default=DEFAULT_ALS_CAL_SOURCE,
+        help=(
+            "Path to per-machine ALS calibration file staged by --stage-als-cal "
+            f"(default: {DEFAULT_ALS_CAL_SOURCE})."
+        ),
+    )
     sel_group = parser.add_mutually_exclusive_group()
     sel_group.add_argument(
         "--only",
@@ -109,10 +130,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--manifest",
         type=str,
-        default=str(DEFAULT_MANIFEST_PATH),
+        default=None,
         help=(
             f"Path outside --output-dir for the SHA-256 JSON manifest "
-            f"(default: {DEFAULT_MANIFEST_PATH}; pass '' to disable)."
+            f"(default: {DEFAULT_MANIFEST_PATH}, or {DEFAULT_ALS_MANIFEST_PATH} "
+            f"with --stage-als-cal; pass '' to disable)."
         ),
     )
     parser.add_argument(
@@ -143,6 +165,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"Device node root directory (default: {DEFAULT_DEV_ROOT}).",
     )
     parser.add_argument(
+        "--source",
+        choices=VALID_SOURCES,
+        default=None,
+        help=(
+            "Firmware source policy for Wi-Fi, Bluetooth, and camera tuning: "
+            "auto (macOS if present, else Recovery), macos, or recovery (default: auto)."
+        ),
+    )
+    parser.add_argument(
         "--isc-image",
         type=Path,
         default=None,
@@ -155,6 +186,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Explicit read-only path to macOS APFS container image or block device.",
     )
     parser.add_argument(
+        "--recovery-image",
+        type=Path,
+        default=None,
+        help="Explicit read-only path to Apple Recovery APFS container image or block device.",
+    )
+    parser.add_argument(
         "--no-verify-preboot",
         action="store_true",
         help="Disable /chosen/apfs-preboot-uuid binding check (offline testing only).",
@@ -165,6 +202,38 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Emit machine-readable JSON summary on stdout.",
     )
     args = parser.parse_args(argv)
+    if args.stage_als_cal:
+        conflicts: list[str] = []
+        if args.only is not None:
+            conflicts.append("--only")
+        if args.exclude is not None:
+            conflicts.append("--exclude")
+        if args.source is not None:
+            conflicts.append("--source")
+        if args.isc_image is not None:
+            conflicts.append("--isc-image")
+        if args.macos_image is not None:
+            conflicts.append("--macos-image")
+        if args.recovery_image is not None:
+            conflicts.append("--recovery-image")
+        if args.check:
+            conflicts.append("--check")
+        if conflicts:
+            parser.error(
+                f"--stage-als-cal cannot be combined with {', '.join(conflicts)}"
+            )
+    if args.source is None:
+        args.source = "auto"
+    if args.source == "macos" and args.recovery_image is not None:
+        parser.error("--source macos cannot be combined with --recovery-image")
+    if args.source == "recovery" and args.macos_image is not None:
+        parser.error("--source recovery cannot be combined with --macos-image")
+    if args.manifest is None:
+        args.manifest = (
+            str(DEFAULT_ALS_MANIFEST_PATH)
+            if args.stage_als_cal
+            else str(DEFAULT_MANIFEST_PATH)
+        )
     if args.only is not None:
         args.selected_subsystems = _parse_subsystem_list(parser, args.only, "--only")
         args.merge_output = True
@@ -189,13 +258,31 @@ def _format_human(data: dict) -> str:
         f"[{data['elapsed_ms']:.1f} ms]"
     )
     m = data["machine"]
+    src = data.get("selected_source") or data.get("source_policy", "auto")
     lines.append(
-        f"  machine: apple={m['is_apple']} wifi={m['wifi_board_type']} "
+        f"  machine: apple={m['is_apple']} source={src} wifi={m['wifi_board_type']} "
         f"sku={m['wifi_antenna_sku']} bt={m['bt_board_type']} "
         f"touchid={m['touchid_cal_fw']}"
     )
     for name, info in data["subsystems"].items():
         lines.append(f"  [{name}] {info['status']}: {info['detail']}")
+    if data["staged"]:
+        lines.append(f"  files ({len(data['staged'])}):")
+        for item in data["staged"]:
+            lines.append(
+                f"    {item['mode']} {item['size']:>8}  {item['sha256'][:12]}  {item['path']}"
+            )
+    return "\n".join(lines)
+
+
+def _format_als_human(data: dict) -> str:
+    lines: list[str] = []
+    mode = "dry-run" if data["dry_run"] else data["status"]
+    lines.append(
+        f"rouge-apple-fwextract --stage-als-cal ({mode}) -> {data['output_dir']} "
+        f"[{data['elapsed_ms']:.1f} ms]"
+    )
+    lines.append(f"  [als] {data['status']}: {data['detail']}")
     if data["staged"]:
         lines.append(f"  files ({len(data['staged'])}):")
         for item in data["staged"]:
@@ -219,21 +306,32 @@ def main(argv: list[str] | None = None) -> int:
     prev_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
-        report = run_extraction(
-            dt_root=args.dt_root,
-            sys_root=args.sys_root,
-            dev_root=args.dev_root,
-            output_dir=args.output_dir,
-            manifest_path=manifest_path,
-            sealed_firmware_dir=args.sealed_firmware_dir,
-            isc_path=args.isc_image,
-            macos_path=args.macos_image,
-            verify_preboot=not args.no_verify_preboot,
-            selected_subsystems=args.selected_subsystems,
-            merge_output=args.merge_output,
-            dry_run=args.dry_run,
-            check_only=args.check,
-        )
+        if args.stage_als_cal:
+            als_payload = stage_als_calibration(
+                source_path=args.als_cal_source,
+                output_dir=args.output_dir,
+                manifest_path=manifest_path,
+                sealed_firmware_dir=args.sealed_firmware_dir,
+                dry_run=args.dry_run,
+            )
+        else:
+            report = run_extraction(
+                dt_root=args.dt_root,
+                sys_root=args.sys_root,
+                dev_root=args.dev_root,
+                output_dir=args.output_dir,
+                manifest_path=manifest_path,
+                sealed_firmware_dir=args.sealed_firmware_dir,
+                isc_path=args.isc_image,
+                macos_path=args.macos_image,
+                recovery_path=args.recovery_image,
+                source=args.source,
+                verify_preboot=not args.no_verify_preboot,
+                selected_subsystems=args.selected_subsystems,
+                merge_output=args.merge_output,
+                dry_run=args.dry_run,
+                check_only=args.check,
+            )
     except TerminationRequested as exc:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         reason = " ".join(str(exc).splitlines()).strip()
@@ -245,6 +343,13 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ERROR
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
+
+    if args.stage_als_cal:
+        if args.json:
+            print(json.dumps(als_payload, indent=2, sort_keys=True))
+        else:
+            print(_format_als_human(als_payload))
+        return int(als_payload["exit_code"])
 
     payload = report.to_dict()
     exit_code = report.exit_code

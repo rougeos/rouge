@@ -14,6 +14,13 @@ Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
 CollectMode=inactive-or-failed
 
 [Service]
+# Beside the desktop, not among the apps, as rouge-apps.service (spec 32).
+# Between the desktop's services and the apps, with a limit on memory, never
+# paused (os/files/memory/rougeinstall.slice, T2605).
+Slice=rougeinstall.slice
+# When the whole computer's memory is used up, the kernel ends this before an
+# app (100 to 200): a cut here loses nothing.
+OOMScoreAdjust=500
 ExecStart=/usr/libexec/rouge-apps/rouge-apps --pull
 StandardInput=socket
 StandardOutput=journal

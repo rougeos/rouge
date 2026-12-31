@@ -70,8 +70,8 @@ def main():
         panel = (find(t, "dl-long") or {}).get("bounds")
         lines = [long_box and round(long_box[3], 2), short_box and round(short_box[3], 2)]
         check("dialogs.title-one-line", bool(long_box and short_box) and lines[0] == lines[1], lines)
-        # 16 pt on each side of the panel's content.
-        widths = [long_box and round(long_box[2], 2), panel and round(panel[2] - 32, 2)]
+        # 20 pt on each side of the panel's content.
+        widths = [long_box and round(long_box[2], 2), panel and round(panel[2] - 40, 2)]
         check("dialogs.title-within-panel", bool(long_box and panel) and widths[0] <= widths[1] + 0.01, widths)
         name = (find(t, "dl-long") or {}).get("label")
         check("dialogs.title-whole-in-name", name == LONG_TITLE, name)

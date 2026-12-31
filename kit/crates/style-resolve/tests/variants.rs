@@ -123,7 +123,9 @@ fn a_spring_beside_a_transition() {
     for c in ["transition spring-smooth", "spring-smooth transition", "transition-all spring-smooth", "spring-smooth dark:transition", "transition-none spring-smooth"] {
         assert_eq!(style(c), json!({"motion": smooth}), "{c}");
     }
-    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0}));
+    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-move-out")["motion"], json!({"d": 0.3, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-resize")["motion"], json!({"d": 0.3, "b": 0.0}));
     assert_eq!(style("spring-smooth transition-none")["motion"], json!({"d": 0.0, "b": 0.0}));
     assert_eq!(style("transition dark:spring-smooth")["dark"]["motion"], smooth);
     // A time or a curve beside a spring would do nothing: it is refused, by name.
@@ -171,4 +173,39 @@ fn the_standard_entrance_and_exit() {
     for wrong in ["enter-standard-95", "exit-standard-blur-8"] {
         assert_eq!(resolved(wrong).1.len(), 1, "{wrong}");
     }
+}
+
+/// Two variants that can both be on, each with a part of one value, are refused and both classes are
+/// named; the base and one variant are free, and the variant keeps the base's other parts.
+#[test]
+fn parts_of_one_value() {
+    for (classes, a, b) in [
+        ("transition sm:duration-500 dark:ease-in-out", "sm:duration-500", "dark:ease-in-out"),
+        ("absolute sm:left-2 md:top-2", "sm:left-2", "md:top-2"),
+        ("sm:border-l-2 dark:border-t-2", "sm:border-l-2", "dark:border-t-2"),
+    ] {
+        let (_, issues) = resolved(classes);
+        assert!(issues.iter().any(|i| i.starts_with(b) && i.contains(a) && i.contains("write both in one variant")), "{classes}: {issues:?}");
+    }
+    assert_eq!(style("border-2 dark:border-l-4")["dark"]["bws"], json!([2.0, 2.0, 2.0, 4.0]));
+    assert_eq!(style("rounded-lg dark:rounded-t-none")["dark"]["corners"], json!([0.0, 0.0, 10.0, 10.0]));
+
+    let r = Resolver::new(None);
+    let lost = r.lost_between(&["transition"], &["duration-300"], &["ease-in-out"]).expect("a time and a curve");
+    assert_eq!(lost.cls, "ease-in-out");
+    assert!(lost.message.contains("duration-300"), "{}", lost.message);
+    assert!(r.lost_between(&["transition", "duration-300"], &["ease-in-out"], &["bg-black"]).is_none());
+    assert!(r.lost_between(&["transition"], &["duration-200"], &["duration-300"]).is_none(), "the same part: the later one wins");
+    assert!(r.lost_between(&["absolute"], &["left-2"], &["top-2"]).is_some());
+    assert!(r.lost_between(&[], &["rounded-t-lg"], &["rounded-b-lg"]).is_some());
+}
+
+/// `flex-auto` grows from the content's size, `flex-1` and `flex-<n>` from nothing; `grow` says
+/// neither, so it keeps what `flex-auto` set (T1677).
+#[test]
+fn flex_auto_starts_from_the_content() {
+    assert_eq!(style("flex-auto"), json!({"grow": 1.0, "shrink": 1.0, "basisAuto": true}));
+    assert_eq!(style("flex-1"), json!({"grow": 1.0, "shrink": 1.0, "basisAuto": false}));
+    assert_eq!(style("flex-2")["basisAuto"], json!(false));
+    assert_eq!(style("flex-auto grow")["basisAuto"], json!(true));
 }

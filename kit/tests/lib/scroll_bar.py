@@ -7,6 +7,7 @@ takes, so a loaded machine makes a check looser, never wrong.
 Used by tests/conformance/run.py (`--only scroll-bar`)."""
 import math, os, re, signal, subprocess, time
 
+from driving import chord, typed, wait_for
 from kitapp import NODE, line_call, pointer, run_folder, window_rect
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -184,7 +185,8 @@ def track_alpha(alpha, k, s):
 
 
 def offset(c, list_id, calib):
-    """The list's scroll offset, from where its rows' labels are drawn."""
+    """The list's scroll offset, from where its rows' labels are drawn; an empty list's, from where
+    its empty text is, and a document editor's, from where its field is."""
     ns = nodes([c.node(list_id)], [])
     b = ns[0]["bounds"]
     for n in ns:
@@ -194,6 +196,9 @@ def offset(c, list_id, calib):
             if list_id == "bar-wide":
                 return i * 96 - (n["bounds"][0] - b[0]) + calib
             return i * ROW - (n["bounds"][1] - b[1]) + calib
+    for n in ns:
+        if str(n.get("id", "")).endswith(("-empty", "-editor")):
+            return calib - (n["bounds"][1] - b[1])
     return None
 
 
@@ -279,7 +284,7 @@ def holds_after_glide(c, check, not_judged, b, span, calib, strength, hold, want
     check("scroll-bar.holds-after-glide", ok, {**g, "want": want, "tries": len(tries)})
 
 
-def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
+def shrinks(c, check, not_judged, list_id, rows, end, inset, minlen, hold, fade):
     """`scroll-bar.shrinks-past-an-end.<list>.<end>`: two fingers pull the list past `end` and
     rest there 0.6 s, then lift and it springs back; pictures of the strip all along. AppKit's
     rule (kit/docs/scrolling.md): the knob is `floor(track × (viewport − stretch) / content)`
@@ -320,9 +325,16 @@ def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
                 and not min(rule(x[3]), rule(x[4])) - 2 <= x[2] <= max(rule(x[3]), rule(x[4])) + 2]
     loose = [x for x in seen if not pinned(x)]
     back = seen and abs(seen[-1][2] - rest_len) <= 1
-    check(f"scroll-bar.shrinks-past-an-end.{list_id}.{end}", len(shrunk) >= 3 and not loose and not off_rule and back,
-          {"rest_len": rest_len, "shrunk_frames": len(shrunk), "shortest": min((x[2] for x in seen), default=None),
-           "not_pinned": loose[:3], "off_the_rule": off_rule[:3], "frames": seen[:4] + seen[-2:]})
+    name = f"scroll-bar.shrinks-past-an-end.{list_id}.{end}"
+    said = {"rest_len": rest_len, "shrunk_frames": len(shrunk), "shortest": min((x[2] for x in seen), default=None),
+            "not_pinned": loose[:3], "off_the_rule": off_rule[:3], "frames": seen[:4] + seen[-2:]}
+    is_right = not loose and not off_rule and back
+    # A slow machine reads it less than three times while it is stretched: right each time is no proof then.
+    stretched = [x for x in seen if x[3] is not None and x[4] is not None and max(rule(x[3]), rule(x[4])) < rest_len - 4]
+    if is_right and 0 < len(shrunk) < 3 and all(x in shrunk for x in stretched):
+        not_judged(name, "the readings lie too far apart: too few while the list was stretched", said)
+    else:
+        check(name, len(shrunk) >= 3 and is_right, said)
     time.sleep(hold + fade + 0.3)
 
 
@@ -331,11 +343,11 @@ def insets(c, check, inset, hold, fade):
     track leaves at either end, at rest, dragged against an end and stretched past one. A list
     with 20 point continuous corners keeps its knob 14.5 points from each end (the corner's
     clearance, 20 - 5.5: kit/docs/scrolling.md, "Insets"); a list under a 44 point bar
-    (scroll-bar-inset-t-11) starts it on the bar's edge and, with no corner of its own, ends it on
-    its bottom edge (T176)."""
+    (scroll-bar-inset-t-11) starts it on the bar's edge and ends it 3.5 points from the end: its
+    frame has a 10 point corner, 1 point beside and below the list (T2336)."""
     c.open("Scroll bar: insets", ["bar-round", "bar-under"])
     time.sleep(0.5)
-    for list_id, ends in (("bar-round", (14.5, 14.5)), ("bar-under", (44, 0))):
+    for list_id, ends in (("bar-round", (14.5, 14.5)), ("bar-under", (44, 3.5))):
         b = c.node(list_id)["bounds"]
         H = b[3]
         lo, hi = ends[0], H - ends[1]
@@ -386,8 +398,10 @@ def insets(c, check, inset, hold, fade):
 def corners(c, check):
     """`scroll-bar.corner.<list>` (T176): a list whose bottom meets the rounded corners of a frame
     that clips it keeps its knob clear of them, so no pixel of the knob is cut by the curve: on
-    the materials entry (a 12 point window, `scroll-bar-inset-y-[6.5px]`) and a framed table
-    (10 point corners, `scroll-bar-inset-b-[4.5px]`, the 10,000-row entry). The knob is pictured
+    the materials entry (a 12 point window) and a framed table (10 point corners, the 10,000-row
+    entry), neither of which writes anything (T2336). By layout the tip is 6.5 points up from the
+    materials list's end and 3.5 from the table list's; both lists stand on a half point, and the
+    picture, at one pixel a point, reads 7.0 and 3.0. The knob is pictured
     in the middle of its track, away from any corner and below the materials entry's bar, and at
     the end. At the end its tip is the corner's clearance from the bottom (max(3, r - 5.5)), and
     its rounded tip is drawn as in the middle, pixel for pixel: the last rows of the knob, placed
@@ -418,8 +432,8 @@ def corners(c, check):
         pointer("scroll", step)
         time.sleep(0.25)
 
-    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 6.5, 400),
-                                         ("Table: 10,000 rows", "table-long-list", 4.5, 120000)):
+    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 7.0, 400),
+                                         ("Table: 10,000 rows", "table-long-list", 3.0, 120000)):
         c.open(title, [list_id])
         time.sleep(0.5)
         b = c.node(list_id)["bounds"]
@@ -435,10 +449,196 @@ def corners(c, check):
             n = round(mid["knob"]["len"] * mid["s"])
             diff = round(max(abs(u - v) for ru, rv in zip(tip(mid, n), tip(end, n)) for u, v in zip(ru, rv)), 3)
         away = mid and mid["from_bottom"] > clear + 20
-        check(f"scroll-bar.corner.{list_id}", bool(end and away and abs(end["from_bottom"] - clear) <= 1.0 and diff is not None and diff <= 0.15),
+        check(f"scroll-bar.corner.{list_id}", bool(end and away and abs(end["from_bottom"] - clear) <= 0.5 and diff is not None and diff <= 0.15),
               {"clearance": clear, "end_from_bottom": end and end["from_bottom"], "tip_differs_by": diff,
                "knob_middle": mid and mid["knob"], "knob_at_end": end and end["knob"]})
         time.sleep(1.5)
+
+
+def frames(c, check):
+    """`scroll-bar.corner.frame-<list>` (T2336): on the "Scroll bar: frames" entry, where each
+    bar's knob ends at the top and at the end of its list, with nothing written by the entry. A
+    16 point corner asks 10.5 points (16 - 5.5) of a list that meets it, 4 points further in 6.5,
+    none of one under a header; of two frames the larger counts, a box that paints nothing has no
+    corner, and a content inset counts only where something lies over it."""
+    want = {"flush": (10.5, 10.5), "header": (0, 10.5), "short": (10.5, 6.5), "nested": (10.5, 10.5),
+            "bare": (0, 0), "room": (0, 0), "over": (44, 0)}
+    c.open("Scroll bar: frames", [f"frame-{k}" for k in want])
+    time.sleep(0.5)
+    for name, ends in want.items():
+        list_id = f"frame-{name}"
+        b = c.node(list_id)["bounds"]
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        got = []
+        for y, step in ((0, -15), (10_000_000, 15)):
+            # To the end, then a step away and back again, which shows the bar there.
+            c.call("scroll", id=list_id, y=y)
+            time.sleep(0.2)
+            pointer("scroll", -step)
+            time.sleep(0.1)
+            pointer("scroll", step)
+            time.sleep(0.25)
+            a, s = c.strip(b, keep=os.environ.get("KIT_KEEP_INSETS") and f"{list_id}-{step}", darker_only=True)[2:]
+            kn = knob(a, s, floor=0.1)
+            got.append(kn and round(kn["top"] if y == 0 else b[3] - kn["top"] - kn["len"], 1))
+        # The picture's knob reads up to a point low at the top (the insets check's bias).
+        ok = all(g is not None and abs(g - w) <= 1.5 for g, w in zip(got, ends))
+        check(f"scroll-bar.corner.frame-{name}", ok, {"want_from_ends": ends, "got": got})
+        time.sleep(1.5)
+
+
+def fields(c, check, hold, fade):
+    """`scroll-bar.field.*` (T2738): on the "Scroll bar: fields" entry, a multi-line field that
+    scrolls by itself has the bar of a scroll area. A page filling a card of 16 point corners
+    ends its knob 10.5 points from each end, a bordered text area 3. With a character selected,
+    the knob is dragged and the track pressed: the text moves under it, and what is typed next
+    replaces the selection, so neither moved it nor took the focus. The bar of a list beside the
+    field still takes the focus from it. A selection dragged past the edge still
+    scrolls. A short text, a growing field that fits and a single-line field have no bar."""
+    c.open("Scroll bar: fields", ["box-page", "box-area", "field-short", "field-grow", "field-one", "bar-outside"])
+    time.sleep(0.5)
+    # A field's own bounds are its whole text's, so the box it shows through is read from around it.
+    boxes = {id: c.node(f"box-{id[6:]}")["bounds"] for id in ("field-page", "field-area")}
+
+    def shot(b, floor=0.1):
+        t0, t1, a, s = c.strip(b, darker_only=True)
+        kn = knob(a, s, floor=floor)
+        # (Only what has a knob's width and place: a text's ink and a selection reach the strip too.)
+        if not kn or not 4 <= kn["width"] <= 12 or kn["gap"] > 5:
+            return None
+        return {**kn, "from_bottom": round(len(a) / s - kn["top"] - kn["len"], 2)}
+
+    def wheel(b, *steps):
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        for step in steps:
+            pointer("scroll", step)
+            time.sleep(0.1)
+        time.sleep(0.2)
+        return shot(b)
+
+    for id, clear in (("field-page", 10.5), ("field-area", 3.0)):
+        b = boxes[id]
+        rest = shot(b)
+        top = wheel(b, 15, -20000)
+        end = wheel(b, 20000)
+        ok = rest is None and top and end and abs(top["top"] - clear) <= 1.0 and abs(end["from_bottom"] - clear) <= 1.0 and top["from_bottom"] > 50
+        check(f"scroll-bar.field.ends.{id}", bool(ok), {"clearance": clear, "at_rest": rest, "at_top": top, "at_end": end})
+        time.sleep(hold + fade + 0.3)
+
+        # The bar is laid over the text: left of its strip, the same pixels with it and without.
+        def text():
+            p = os.path.join(c.run, "field-text.png")
+            c.call("snapshot", path=p, rect=[b[0], b[1], b[2] - STRIP, b[3]])
+            return read_png(p)[2]
+
+        wheel(b, -15)  # (back from the end: a wheel past it moves nothing and shows no bar)
+        shown, with_bar = shot(b), text()
+        time.sleep(hold + fade + 0.3)
+        gone, without = shot(b), text()
+        check(f"scroll-bar.field.text-unmoved.{id}", bool(shown and gone is None and with_bar == without), {"knob": shown, "after": gone, "same": with_bar == without})
+
+    for id in ("field-short", "field-grow", "field-one"):
+        b = c.node(id)["bounds"]
+        kn = wheel(b, 30)
+        check(f"scroll-bar.field.none.{id}", kn is None, kn)
+
+    b = boxes["field-page"]
+    value = lambda: c.node("field-page")["value"]
+    wheel(b, -20000)
+    time.sleep(hold + fade + 0.3)
+    pointer("move", *c.screen(b, b[2] / 2, 20))
+    time.sleep(0.15)
+    pointer("click")
+    time.sleep(0.6)
+    typed("A")
+    wait_for(lambda: "A" in value())
+    line = next((row for row in value().split("\n") if "A" in row), "")
+    at = value().index("A") if "A" in value() else 0
+
+    def grab():
+        """The bar shown at the list's top, and its knob."""
+        return wheel(b, 15, -20000)
+
+    kn = grab()
+    if not kn:
+        check("scroll-bar.field.drag", False, "no knob")
+        check("scroll-bar.field.track-press", False, "no knob")
+    else:
+        x = b[2] - kn["gap"] - kn["width"] / 2
+        chord("shift", "Left")
+        gx, gy = c.screen(b, x, kn["top"] + kn["len"] / 2)
+        pointer("move", gx, gy)
+        time.sleep(0.15)
+        pointer("down")
+        for i in range(1, 11):
+            pointer("move", gx, gy + 10 * i)
+            time.sleep(0.03)
+        pointer("up")
+        time.sleep(0.2)
+        moved = shot(b)
+        typed("B")
+        wait_for(lambda: "B" in value())
+        got = value()[at:at + 2]
+        check("scroll-bar.field.drag", bool(moved and moved["top"] - kn["top"] > 80 and got[:1] == "B" and "A" not in value()),
+              {"knob": kn, "after_drag": moved, "typed_after": got, "line": line})
+
+        chord("shift", "Left")
+        kn = grab()
+        pointer("move", *c.screen(b, x, min(b[3] - 20, kn["top"] + kn["len"] + 60) if kn else b[3] - 20))
+        time.sleep(0.15)
+        pointer("click")
+        time.sleep(0.6)
+        moved = shot(b)
+        typed("C")
+        wait_for(lambda: "C" in value())
+        got = value()[at:at + 2]
+        check("scroll-bar.field.track-press", bool(kn and moved and moved["top"] > kn["top"] + 10 and got[:1] == "C" and "B" not in value()),
+              {"knob": kn, "after_press": moved, "typed_after": got})
+
+    # The bar of a scroll area beside the field does what it always did: the field loses the
+    # focus, and what is typed next does not reach it.
+    o = c.node("bar-outside")["bounds"]
+    out = {}
+    for how, key, lost in (("press", "D", "E"), ("drag", "F", "G")):
+        pointer("move", *c.screen(b, b[2] / 2, 20))
+        time.sleep(0.15)
+        pointer("click")
+        time.sleep(0.6)
+        typed(key)
+        wait_for(lambda: key in value())
+        kn = wheel(o, 15, -20000)
+        if kn:
+            gx, gy = c.screen(o, o[2] - kn["gap"] - kn["width"] / 2, kn["top"] + kn["len"] / 2)
+            if how == "press":
+                pointer("move", gx, gy + kn["len"] / 2 + 60)
+                time.sleep(0.15)
+                pointer("click")
+            else:
+                pointer("move", gx, gy)
+                time.sleep(0.15)
+                pointer("down")
+                pointer("move", gx, gy + 60)
+                pointer("up")
+            time.sleep(0.6)
+        typed(lost)
+        time.sleep(0.6)
+        out[how] = {"knob": kn, "typed_in_field": key in value(), "typed_after_reached_it": lost in value()}
+    check("scroll-bar.field.outside", all(x["knob"] and x["typed_in_field"] and not x["typed_after_reached_it"] for x in out.values()), out)
+
+    # A selection dragged past the bottom edge scrolls the text, as before.
+    kn = grab()
+    pointer("move", *c.screen(b, b[2] / 2, 20))
+    time.sleep(0.15)
+    pointer("down")
+    for y in (b[3] / 2, b[3] + 30, b[3] + 40, b[3] + 30, b[3] + 40):
+        pointer("move", *c.screen(b, b[2] / 2, y))
+        time.sleep(0.15)
+    moved = shot(b)
+    pointer("up")
+    check("scroll-bar.field.selection-scrolls", bool(kn and moved and moved["top"] > kn["top"] + 3), {"before": kn, "after": moved})
+    time.sleep(hold + fade + 0.3)
 
 
 def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",), off=("bounce-off",), long="bounce-long", name="bounce.always"):
@@ -475,6 +675,37 @@ def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",)
     ok = ref > 10 and all(abs(x["deepest"] - ref) <= 0.15 * ref and abs(x["rest"] or 0) < 0.5 and not x["bar"] for x in ons) \
         and all(x["deepest"] < 0.5 for x in offs)
     check(name, ok, out)
+
+
+def editor(c, check):
+    """`bounce.always.editor.*`: on the same entry, the editor of one line that bounces is still a
+    field: a press takes the caret, a drag of the pointer selects text and moves nothing, and what
+    is typed replaces the selection. The editor of 100 lines that bounces still has its bar."""
+    b = c.node("de-on")["bounds"]
+    value = lambda: c.node("de-on-editor")["value"]
+    top = c.node("de-on-editor")["bounds"][1]
+    pointer("move", *c.screen(b, b[2] - 8, 30))
+    time.sleep(0.15)
+    pointer("down")
+    moved = 0.0
+    for x in (b[2] / 2, 60, 2):
+        pointer("move", *c.screen(b, x, 30))
+        time.sleep(0.15)
+        moved = max(moved, abs(c.node("de-on-editor")["bounds"][1] - top))
+    pointer("up")
+    time.sleep(0.2)
+    typed("Z")
+    wait_for(lambda: "Z" in value())
+    check("bounce.always.editor.selects", value() == "Z" and moved < 0.5, {"value": value(), "moved": moved})
+
+    b = c.node("de-many")["bounds"]
+    pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+    time.sleep(0.15)
+    pointer("scroll", 15)
+    time.sleep(0.2)
+    t0, t1, a, s = c.strip(b, darker_only=True)
+    kn = knob(a, s, floor=0.1)
+    check("bounce.always.editor.long-bar", bool(kn and 4 <= kn["width"] <= 12), kn)
 
 
 def grid_offset(c, scroll_id):
@@ -714,7 +945,7 @@ def run(check, not_judged):
         time.sleep(hold + fade + 0.3)
         for list_id, rows in (("bar-long", 100), ("bar-short", 14)):
             for end in ("top", "bottom"):
-                shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade)
+                shrinks(c, check, not_judged, list_id, rows, end, inset, minlen, hold, fade)
 
         # The list without a bar, and the horizontal strip.
         bn = c.node("bar-none")["bounds"]
@@ -752,8 +983,13 @@ def run(check, not_judged):
         time.sleep(0.4)
         insets(c, check, inset, hold, fade)
         corners(c, check)
+        frames(c, check)
+        fields(c, check, hold, fade)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
+        bounces(c, check, hold, fade, "Bounce when it fits: empty", ("el-on", "et-on"), ("el-off", "et-off"), "el-long", "bounce.always.empty")
+        bounces(c, check, hold, fade, "Bounce when it fits: editor", ("de-on",), ("de-off",), "de-long", "bounce.always.editor")
+        editor(c, check)
         panning(c, check, hold, fade)
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)

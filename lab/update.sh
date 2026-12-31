@@ -33,7 +33,8 @@
 # The power is cut only when no SSH server answered at all (lab/ssh.sh
 # probe: no-ssh). A server that answers runs: with another host key, or
 # refusing the lab key even after it was typed in, the script reports which
-# and stops, and never cuts the power (task T235).
+# and stops, and never cuts the power (task T235). Nor does it when the
+# machine answers at another address than build/lab/host (lab/find.sh).
 #
 # The lab's SSH key: before the restart the script adds the lab's public key
 # to the ESP (lab/ssh.sh install-key), from where the dev image takes it at
@@ -231,7 +232,7 @@ staged=$(ssh "bootc status --json" | python3 -c 'import json,sys; s=json.load(sy
 st=$(sed -n 's/^--- rouge-update exit status: //p' "$said_file" | tail -1)
 said=$(sed -n '/^--- rouge-update said:$/,/^--- rouge-update exit status: /p' "$said_file" | sed '1d;$d')
 rm -f "$said_file"
-if [ -n "$st" ] && { [ "$st" != 0 ] || { [ -z "$staged" ] && ! printf '%s\n' "$said" | grep -q 'already runs'; }; }; then
+if [ -n "$st" ] && { [ "$st" != 0 ] || { [ -z "$staged" ] && [[ "$said" != *'already runs'* ]]; }; }; then
   log "== rouge-update $( [ "$st" != 0 ] && echo "failed (exit status $st)" || echo "staged nothing") for $ref; it said:"
   printf '%s\n' "$said" | sed 's/^/   /' | tee -a "$out"
   log "nothing else was done: no restart"
@@ -304,8 +305,12 @@ elif [ "$rc" = 0 ]; then
   now=$(ssh "bootc status --json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["booted"]["composefs"]["verity"])')
   [ "$now" = "$staged" ] && ok=yes
 else
-  log "no SSH server answered in 300 s ($reached): power cut and restore through the plug"
+  log "no SSH server answered in 300 s ($reached): a power cut through the plug, unless it is only at another address"
   if [ -n "${LAB_POWER_CYCLE:-}" ]; then "$LAB_POWER_CYCLE"; else
+    if [ "$("$root/lab/find.sh" 2>/dev/null)" = other ]; then
+      log "== the machine answers at another address: its power is left alone. Set it with lab/find.sh --write, then look with $0 --status."
+      exit 1
+    fi
     "$root/lab/kvm.sh" shot update-hang >/dev/null 2>&1 || true
     "$root/lab/plug.sh" cycle 15
   fi

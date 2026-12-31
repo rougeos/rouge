@@ -3,14 +3,14 @@ name = "agentcom"
 version = "0.1.0"
 edition = "2024"
 description = "Local message passing between coding agents, across harnesses"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 libc = "0.2"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

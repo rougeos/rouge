@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Which system starts by itself and how long the start-up list stays (D463).
+# Socket: /run/rouge-start-choice/socket, one call a connection.
+#
+# The list is there at every start where there is a second system.
+interface com.rougeos.StartChoice
+
+type Kind (ours, windows)
+
+# Ours has the id "ours": always the newest version of our system. A Windows has
+# "auto-windows", or "auto-windows-" and 8 hex digits for one on another disk.
+# The words on screen are the screen's (D95).
+# disk: the name of the disk it is on, for people (its model; printable, 64
+# characters at most; "" where unknown). It tells two Windows apart: an id is
+# never shown, and where two are still the same the caller numbers them.
+type System (id: string, kind: Kind, name: string, disk: string, other_disk: bool)
+
+# systems: ours first, then each Windows that the start-up list showed at this
+# start and whose disk is there now. A disk that is taken out goes at once, and
+# comes back when it is plugged in again. With one entry there is nothing to choose: Settings leaves the part out.
+# default: the id that starts when nobody presses a key.
+# seconds: how long the list stays; 0 is until somebody chooses (only the list's
+# own keys can leave that).
+# default_is_gone: a Windows is the choice but is not in systems; default then
+# says "ours". The choice is kept: with its disk there, it starts again.
+#
+# Anyone may ask.
+method Get() -> (systems: []System, default: string, seconds: int, default_is_gone: bool, may_set: bool)
+
+# The same now, then again when it changes (must be called with more: true).
+method Watch() -> (systems: []System, default: string, seconds: int, default_is_gone: bool, may_set: bool)
+
+# An id of systems. "ours" is always taken, also with no Windows there, and
+# clears a saved choice of a Windows that is gone. An administrator may, outside a sandbox, asked anew at each
+# call. From the next start on; an update on trial still starts before a Windows
+# at a restart; after switching off, the person's choice starts.
+method SetDefault(id: string) -> ()
+
+# 1 to 60. The same caller.
+method SetSeconds(seconds: int) -> ()
+
+error NotAllowed ()
+# Not one message of this interface's, or one over 4096 bytes.
+error BadRequest ()
+# Seconds out of range, or a parameter missing or extra, or `more` wrong.
+error InvalidParameter ()
+# An id that is not in the list; for SetSeconds, no Windows is there.
+error NotListed ()
+# That Windows' disk was taken out during the call.
+error DiskGone ()
+error TooManyWatchers ()
+# The computer did not take it: read again, what it says holds.
+error Failed ()

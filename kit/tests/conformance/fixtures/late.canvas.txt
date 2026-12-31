@@ -1,0 +1,22 @@
+// A fixture for the conformance check: copied to a temporary folder as late.canvas.tsx. It draws
+// its text to a measured size, and is slow to answer once it is told the size: the picture
+// `kit-canvas snapshot` takes is to hold the text all the same (T2448).
+import { useRef } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { useViewSize, type HostNode } from "@rouge-kit/react";
+
+function Late() {
+  const room = useRef<HostNode>(null);
+  const width = useViewSize(room)?.width;
+  if (width !== undefined) {
+    const end = Date.now() + 600;
+    while (Date.now() < end) {}
+  }
+  return (
+    <view ref={room} className="w-60 h-20">
+      {width !== undefined ? <text testID="late-text" className="text-sm text-primary">Laid out</text> : null}
+    </view>
+  );
+}
+
+export const Laid = entry("Laid out late", () => <Late />, { group: "Late", size: "popup" });

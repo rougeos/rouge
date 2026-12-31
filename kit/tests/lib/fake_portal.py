@@ -1,16 +1,27 @@
 """A stand-in for the desktop's Settings portal on the test session's bus (T330): it owns
 org.freedesktop.portal.Desktop and answers org.freedesktop.portal.Settings for the system's
-appearance (org.freedesktop.appearance color-scheme: 0 no preference, 1 dark, 2 light).
+appearance (org.freedesktop.appearance color-scheme: 0 no preference, 1 dark, 2 light; and
+reduced-motion, 1 on, and accent-color, where the state gives them) and our desktop's key for
+shortcuts (com.rougeos.desktop.keyboard shortcut-key).
 
     python3 tests/lib/fake_portal.py STATE
 
-STATE is a JSON file, read again every 50 ms:
+STATE is a JSON file, read again every 50 ms (a question is answered as it comes):
 
     {"scheme": 2, "delay": 0}
 
 - `scheme`: the color-scheme answered; a new value is sent as SettingChanged, as a desktop does
   when its appearance is switched. `null` at the start: no Settings interface at all, as a portal
   with no backend (the image's case): every call fails with "No such interface".
+- `shortcut`: the shortcut-key answered, a string; a new value is sent as SettingChanged. Without
+  it the key is NotFound.
+- `shortcutDelay`: seconds before the first answer about that key (a portal that is late); read at
+  the start only. Nothing else is answered meanwhile.
+- `tells`: at the start, sends SettingChanged for the value once the name is owned, as our desktop's
+  portal does when the front end comes back (T2124); read at the start only.
+- `motion`: the reduced-motion answered, sent as SettingChanged when it changes; absent at the
+  start, the key is NotFound.
+- `accent`: the accent-color answered, "#rrggbb"; as `motion` for a change and without it.
 - `delay`: seconds before the first answer to each client (an answer that comes after its first
   frame); read at the start only.
 
@@ -47,6 +58,8 @@ glib.g_variant_get_string.argtypes = [P, P]
 glib.g_variant_get_uint32.restype = ctypes.c_uint32
 glib.g_variant_get_uint32.argtypes = [P]
 glib.g_main_context_iteration.argtypes = [P, ctypes.c_int]
+Tick = ctypes.CFUNCTYPE(ctypes.c_int, P)
+glib.g_timeout_add.argtypes = [ctypes.c_uint, Tick, P]
 
 PATH = b"/org/freedesktop/portal/desktop"
 IFACE = b"org.freedesktop.portal.Settings"
@@ -71,6 +84,13 @@ def variant(text):
     return v
 
 
+def written(key, value):
+    """The value of a key of org.freedesktop.appearance, as GVariant writes it."""
+    if key != "accent-color":
+        return "uint32 %d" % value
+    return "(%r, %r, %r)" % tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
 def read_state(path):
     try:
         with open(path) as f:
@@ -83,6 +103,7 @@ def main():
     state_path = sys.argv[1]
     state = read_state(state_path) or {}
     scheme = state.get("scheme")
+    motion = state.get("motion")
     conn = gio.g_bus_get_sync(2, None, None)  # G_BUS_TYPE_SESSION
     if not conn:
         sys.exit("fake-portal: no session bus")
@@ -92,18 +113,31 @@ def main():
             answered.add(sender)
             time.sleep(float(state.get("delay") or 0))
         if method == b"ReadAll":
-            gio.g_dbus_method_invocation_return_value(invocation, variant("({'org.freedesktop.appearance': {'color-scheme': <uint32 %d>}},)" % current[0]))
+            keys = ", ".join("'%s': <%s>" % (k, written(k, v)) for k, v in current.items())
+            gio.g_dbus_method_invocation_return_value(invocation, variant("({'org.freedesktop.appearance': {%s}},)" % keys))
             return
         ns = glib.g_variant_get_string(glib.g_variant_get_child_value(params, 0), None)
         key = glib.g_variant_get_string(glib.g_variant_get_child_value(params, 1), None)
-        if (ns, key) != (b"org.freedesktop.appearance", b"color-scheme"):
+        if (ns, key) == (b"com.rougeos.desktop.keyboard", b"shortcut-key") and shortcut[0] is not None:
+            if late:
+                time.sleep(late.pop())
+            text = "(<'%s'>,)" if method == b"ReadOne" else "(<<'%s'>>,)"
+            gio.g_dbus_method_invocation_return_value(invocation, variant(text % shortcut[0]))
+            return
+        if ns != b"org.freedesktop.appearance" or key.decode() not in current:
             gio.g_dbus_method_invocation_return_dbus_error(invocation, b"org.freedesktop.portal.Error.NotFound", b"Requested setting not found")
             return
         # ReadOne answers the value; the older Read wraps it once more.
-        text = "(<uint32 %d>,)" if method == b"ReadOne" else "(<<uint32 %d>>,)"
-        gio.g_dbus_method_invocation_return_value(invocation, variant(text % current[0]))
+        text = "(<%s>,)" if method == b"ReadOne" else "(<<%s>>,)"
+        gio.g_dbus_method_invocation_return_value(invocation, variant(text % written(key.decode(), current[key.decode()])))
 
-    current = [scheme]
+    shortcut = [state.get("shortcut")]
+    late = [float(state["shortcutDelay"])] if state.get("shortcutDelay") else []
+    current = {"color-scheme": scheme}
+    if motion is not None:
+        current["reduced-motion"] = motion
+    if state.get("accent"):
+        current["accent-color"] = state["accent"]
     answered = set()
     keep = []
     if scheme is not None:
@@ -120,18 +154,32 @@ def main():
     # 1: the primary owner. Anything else: another portal has the name.
     if not reply or glib.g_variant_get_uint32(glib.g_variant_get_child_value(reply, 0)) != 1:
         sys.exit("fake-portal: could not own the name")
+    def tell(key):
+        gio.g_dbus_connection_emit_signal(conn, None, PATH, IFACE, b"SettingChanged",
+                                          variant("('org.freedesktop.appearance', '%s', <%s>)" % (key, written(key, current[key]))), None)
+        gio.g_dbus_connection_flush_sync(conn, None, None)
+
+    if state.get("tells"):
+        tell("color-scheme")
+    # Ends a wait for a question every 50 ms, for the state.
+    tick = Tick(lambda _data: 1)
+    glib.g_timeout_add(50, tick, None)
     print("fake-portal: ready", flush=True)
     while True:
-        while glib.g_main_context_iteration(None, 0):
-            pass
+        glib.g_main_context_iteration(None, 1)
         now = read_state(state_path)
-        if now is not None and scheme is not None and now.get("scheme") is not None and now["scheme"] != current[0]:
-            current[0] = now["scheme"]
+        if now is not None and shortcut[0] is not None and now.get("shortcut") not in (None, shortcut[0]):
+            shortcut[0] = now["shortcut"]
             gio.g_dbus_connection_emit_signal(conn, None, PATH, IFACE, b"SettingChanged",
-                                              variant("('org.freedesktop.appearance', 'color-scheme', <uint32 %d>)" % current[0]), None)
+                                              variant("('com.rougeos.desktop.keyboard', 'shortcut-key', <'%s'>)" % shortcut[0]), None)
             gio.g_dbus_connection_flush_sync(conn, None, None)
-            print("fake-portal: color-scheme %d" % current[0], flush=True)
-        time.sleep(0.05)
+            print("fake-portal: shortcut-key %s" % shortcut[0], flush=True)
+        for field, key in (("scheme", "color-scheme"), ("motion", "reduced-motion"), ("accent", "accent-color")):
+            if now is None or scheme is None or key not in current or now.get(field) is None or now[field] == current[key]:
+                continue
+            current[key] = now[field]
+            tell(key)
+            print("fake-portal: %s %s" % (key, current[key]), flush=True)
 
 
 if __name__ == "__main__":

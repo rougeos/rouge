@@ -1,0 +1,277 @@
+{
+  "language": "fr",
+  "messages": {
+    "wNd8clC7": {
+      "source": "Space",
+      "context": "key",
+      "where": [
+        "src/notation.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Espace"
+    },
+    "Xy-FkB-v": {
+      "source": "Ctrl",
+      "context": "key",
+      "where": [
+        "src/notation.ts:47"
+      ],
+      "state": "draft",
+      "translation": "Ctrl"
+    },
+    "3zBIzSq4": {
+      "source": "Alt",
+      "context": "key",
+      "where": [
+        "src/notation.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Alt"
+    },
+    "Xwbkyuvx": {
+      "source": "Shift",
+      "context": "key",
+      "where": [
+        "src/notation.ts:49"
+      ],
+      "state": "draft",
+      "translation": "Maj"
+    },
+    "8ULFl2th": {
+      "source": "Super",
+      "context": "key",
+      "where": [
+        "src/notation.ts:50"
+      ],
+      "state": "draft",
+      "translation": "Super"
+    },
+    "pwMS8Sq0": {
+      "source": "Esc",
+      "context": "key",
+      "where": [
+        "src/notation.ts:51"
+      ],
+      "state": "draft",
+      "translation": "Échap"
+    },
+    "goySpqD_": {
+      "source": "Enter",
+      "context": "key",
+      "where": [
+        "src/notation.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Entrée"
+    },
+    "swAI4fVi": {
+      "source": "Backspace",
+      "context": "key",
+      "where": [
+        "src/notation.ts:53"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Retour arrière"
+    },
+    "Yj_zvG9i": {
+      "source": "Delete",
+      "context": "key",
+      "where": [
+        "src/notation.ts:54"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Suppr"
+    },
+    "rXbuFSnU": {
+      "source": "Tab",
+      "context": "key",
+      "where": [
+        "src/notation.ts:55"
+      ],
+      "state": "draft",
+      "translation": "Tab"
+    },
+    "-V_LIQvd": {
+      "source": "Home",
+      "context": "key",
+      "where": [
+        "src/notation.ts:56"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Origine"
+    },
+    "K9ceFJZn": {
+      "source": "End",
+      "context": "key",
+      "where": [
+        "src/notation.ts:57"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Fin"
+    },
+    "QhN3Q9i3": {
+      "source": "Page Up",
+      "context": "key",
+      "where": [
+        "src/notation.ts:58"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Page préc."
+    },
+    "C4m4bpyQ": {
+      "source": "Page Down",
+      "context": "key",
+      "where": [
+        "src/notation.ts:59"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Page suiv."
+    },
+    "LKFqBMvF": {
+      "source": "Insert",
+      "context": "key",
+      "where": [
+        "src/notation.ts:60"
+      ],
+      "state": "draft",
+      "unsure": "What keyboards of this language print is not certain.",
+      "translation": "Inser"
+    },
+    "9uI_rEIB": {
+      "source": "Undo",
+      "where": [
+        "src/standard.ts:12"
+      ],
+      "state": "draft",
+      "translation": "Annuler"
+    },
+    "H3oH0gRV": {
+      "source": "Redo",
+      "where": [
+        "src/standard.ts:13"
+      ],
+      "state": "draft",
+      "translation": "Rétablir"
+    },
+    "cCd8BsPa": {
+      "source": "Cut",
+      "where": [
+        "src/standard.ts:14"
+      ],
+      "state": "draft",
+      "translation": "Couper"
+    },
+    "he3ygxgv": {
+      "source": "Copy",
+      "where": [
+        "src/standard.ts:15"
+      ],
+      "state": "draft",
+      "translation": "Copier"
+    },
+    "HzVv6gKQ": {
+      "source": "Paste",
+      "where": [
+        "src/standard.ts:16"
+      ],
+      "state": "draft",
+      "translation": "Coller"
+    },
+    "mCB6JebT": {
+      "source": "Select All",
+      "where": [
+        "src/standard.ts:17"
+      ],
+      "state": "draft",
+      "translation": "Tout sélectionner"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/standard.ts:20"
+      ],
+      "state": "draft",
+      "translation": "Retour"
+    },
+    "rxWGWXIN": {
+      "source": "Forward",
+      "where": [
+        "src/standard.ts:22"
+      ],
+      "state": "draft",
+      "translation": "Avancer"
+    },
+    "uVbUP83i": {
+      "source": "Settings…",
+      "where": [
+        "src/standard.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Réglages…"
+    },
+    "vLyv1RLm": {
+      "source": "Hide",
+      "where": [
+        "src/standard.ts:24"
+      ],
+      "state": "draft",
+      "translation": "Masquer"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/standard.ts:25"
+      ],
+      "state": "draft",
+      "translation": "Quitter"
+    },
+    "aRI3Om7M": {
+      "source": "Close Window",
+      "where": [
+        "src/standard.ts:26"
+      ],
+      "state": "draft",
+      "translation": "Fermer la fenêtre"
+    },
+    "3TSz9SDS": {
+      "source": "Minimize",
+      "where": [
+        "src/standard.ts:27"
+      ],
+      "state": "draft",
+      "translation": "Réduire"
+    },
+    "ACjxWW89": {
+      "source": "Zoom",
+      "where": [
+        "src/standard.ts:28"
+      ],
+      "state": "draft",
+      "translation": "Agrandir"
+    },
+    "fVQqads3": {
+      "source": "Quick Look",
+      "where": [
+        "src/standard.ts:31"
+      ],
+      "state": "draft",
+      "unsure": "A name of a feature, taken from no desktop in particular.",
+      "translation": "Aperçu rapide"
+    },
+    "GDVE5ZWp": {
+      "source": "Close Quick Look",
+      "where": [
+        "src/standard.ts:33"
+      ],
+      "state": "draft",
+      "unsure": "A name of a feature, taken from no desktop in particular.",
+      "translation": "Fermer l’aperçu rapide"
+    }
+  }
+}

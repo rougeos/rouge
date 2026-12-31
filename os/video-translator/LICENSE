@@ -1,0 +1,11 @@
+The video translator in this folder (os/video-translator) is licensed under
+either of
+
+- the MIT license (LICENSE-MIT in this folder), or
+- the Apache License, Version 2.0 (LICENSE-APACHE in this folder),
+
+at your option. Players load it into their own processes (D444, D477).
+
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Code of others that is named here keeps its own license and notice (NOTICE).

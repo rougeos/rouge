@@ -1,0 +1,36 @@
+{
+  "name": "@rouge-kit/tasks",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The task board (specs/14-task-board.md): watches a folder of task files and shows them grouped by status, with the selected task's details",
+  "kit": {
+    "id": "com.rougeos.Tasks",
+    "name": "Tasks",
+    "hasWindow": true,
+    "size": [
+      1100,
+      720
+    ],
+    "titleBar": "hidden"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*"
+  }
+}

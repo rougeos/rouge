@@ -229,7 +229,7 @@ pub fn at_signin(home: &str, uid: u32, gid: u32) -> Option<String> {
             Ok(Outcome::Made) => notes.push(format!("config/{name} made")),
             Ok(Outcome::Repaired) => notes.push(format!("config/{name} repaired (a snapshot's placeholder was there)")),
             Ok(Outcome::Left(s)) | Err(s) => {
-                eprintln!("{s}");
+                rouge_peer::log!("{s}");
                 notes.push(s);
             }
         }
@@ -319,7 +319,7 @@ mod tests {
         std::os::unix::fs::chown(format!("{home}/config"), Some(0), Some(0)).unwrap();
         std::fs::set_permissions(format!("{home}/config"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let r = make_subvolume(&home, "flatpak", UID, GID);
-        eprintln!("refused: {r:?}");
+        rouge_peer::log!("refused: {r:?}");
         assert!(matches!(&r, Err(s) if s.contains("Permission denied")), "{r:?}");
         assert!(!Path::new(&format!("{home}/config/flatpak")).exists());
         // The service's own threads are untouched: still root's file identity.
@@ -349,7 +349,7 @@ mod tests {
         std::fs::create_dir(&restored).unwrap();
         sh(&["btrfs", "-q", "subvolume", "snapshot", &format!("{home}/config"), &format!("{restored}/config")]);
         let ph = std::fs::symlink_metadata(format!("{restored}/config/flatpak")).unwrap();
-        eprintln!("placeholder: inode {}, uid {}, mode {:o}, dir {}", ph.ino(), ph.uid(), ph.mode(), ph.is_dir());
+        rouge_peer::log!("placeholder: inode {}, uid {}, mode {:o}, dir {}", ph.ino(), ph.uid(), ph.mode(), ph.is_dir());
         assert_eq!(std::fs::read_dir(format!("{restored}/config/flatpak")).unwrap().count(), 0);
         assert_eq!(make_subvolume(&restored, "flatpak", UID, GID), Ok(Outcome::Repaired));
         is_users_subvolume(&format!("{restored}/config/flatpak"));

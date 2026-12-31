@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import promises, { mkdir, mkdtemp, open, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -11,6 +11,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { drawOwnSvg, installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -34,7 +37,7 @@ await build({
       export { FILES_KEYMAP, FILES_MENUS, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { Fakes, fake, realOf, useDisplayScale, native } from "@rouge-kit/react";
-      export { Table } from "@rouge-kit/components";`,
+      export { drawnIcons, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -49,7 +52,7 @@ await build({
 });
 const {
   Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, FILES_MENUS, Open,
-  CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
+  CommandRegistry, CommandWindow, drawnIcons, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
   FolderCache, Fakes, fake, realOf, useDisplayScale, useVisiblePictures,
 } = await import(pathToFileURL(bundle).href);
 
@@ -71,7 +74,8 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   const show = async (selection, entries = rows) => {
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
-        rows: entries, selected: selection, path: "", title: "Home", emptyText: "Empty", testID: "files",
+        rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
       }))));
@@ -87,6 +91,12 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   await show(["Work"]);
   assert.equal(shortcut("o"), true);
   const grid = tree.root.findByProps({ role: "grid" });
+  await act(() => grid.props.onFocusWithin(true));
+  const [work, notes] = tree.root.findByType("tlist").props.items;
+  assert.equal(work.c0, "Work");
+  assert.ok(work.d0 && work.a0);
+  assert.notEqual(work.d0, work.a0);
+  assert.ok(!notes.a0);
   await act(() => grid.props.onKeyDown({ key: "ArrowDown" }));
   assert.deepEqual(selected.at(-1), ["notes"]);
   assert.deepEqual(opened, ["Work", "Work"]);
@@ -122,7 +132,8 @@ test("the Name column requests a middle cut and keeps the full text and selectio
   await act(() => {
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
-        rows, selected: [names[2]], path: "", title: "Maps", emptyText: "Empty", testID: "files",
+        rows, byName: new Map(rows.map(row => [row.name, row])), selected: [names[2]],
+        path: "", title: "Maps", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
       })));
@@ -132,9 +143,50 @@ test("the Name column requests a middle cut and keeps the full text and selectio
   const { items } = tree.root.findByType("tlist").props;
   assert.deepEqual(items.map(item => item.c0), [...names, prefix + "\\xFF.pdf"]);
   assert.deepEqual(items.filter(item => item.isSelected).map(item => item.key), [names[2]]);
+  assert.deepEqual(items.map(item => item.c3), ["PDF", "PDF", "File", "PDF"]);
   const grid = tree.root.findByProps({ role: "grid" });
   await act(() => grid.props.onKeyDown({ key: "ArrowDown" }));
   assert.deepEqual(selected, [[escaped.name]]);
+});
+
+test("the Name icon follows the stored suffix when two labels need disambiguation", async t => {
+  const cases = [
+    ["PDF", "pdf"], ["TXT", "text"], ["md", "text"],
+    ["ZIP", "archive"], ["gz", "archive"], ["tar", "archive"],
+    ["pDf", "pdf"], ["ZiP", "archive"], ["unknown", "file"],
+    ["GIF", "image"], ["WebP", "image"], ["jPeG", "image"], ["png", "image"],
+    ["folder.pdf", "folder", "directory"], ["link.zip", "file", "symlink"],
+  ];
+  const rows = cases.flatMap(([extension, , kind = "file"]) => byteNames([
+    { name: Buffer.concat([Buffer.of(255), Buffer.from("." + extension)]) },
+    { name: Buffer.from("\\xFF." + extension) },
+  ]).map(entry => ({ ...entry, kind })));
+  const registry = new CommandRegistry({ keymap: FILES_KEYMAP, platform: "other" });
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let tree;
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  await act(() => {
+    tree = create(createElement(CommandWindow, { registry, isActive: false },
+      createElement(FilesTable, {
+        rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
+        sort: { column: "name", direction: "ascending" },
+        onOpen: () => {}, onSelect: () => {}, onSort: () => {},
+      })));
+  });
+  const { items } = tree.root.findByType("tlist").props;
+  assert.notEqual(items[0].c0, items[1].c0);
+  assert.deepEqual(items.map(item => [item.key, item.c0]), rows.map(row => [row.name, row.label]));
+  assert.deepEqual(items.filter(item => item.isSelected).map(item => item.key), [rows[0].name]);
+  const { icon } = tree.root.findByType(Table).props.columns[0];
+  const expected = cases.flatMap(([, kind]) => [drawnIcons[kind], drawnIcons[kind]]);
+  rows.forEach((row, index) => {
+    assert.equal(icon(row), expected[index], row.label);
+    assert.ok(items[index].d0);
+  });
 });
 
 test("Control-W closes once on desktops where Control is the shortcut modifier", () => {
@@ -158,6 +210,15 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     await writeFile(Buffer.concat([raw, Buffer.of(47, 255)]), "bytes");
     await writeFile(Buffer.concat([raw, Buffer.from("/\\xFF")]), "literal");
   }
+  // Keep the parent watch quiet for the whole visit. Otherwise delayed
+  // setup events can invalidate a selection or the mount read we hold below.
+  // New.txt and the replacement still go through real directory reads.
+  t.mock.method(fs, "watch", () => ({ close() {}, on() {} }));
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
   const attempt = t.mock.method(FolderCache.prototype, "readThumbnail", async () => undefined);
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
@@ -169,6 +230,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   let send;
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = {
+    drawOwnSvg,
     isCommandLogo() { return true; },
     connect(listener) { send = event => listener(JSON.stringify(event)); },
     apply(batch) {
@@ -214,8 +276,19 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const key = windows.create();
   const other = windows.create("Study");
   await startFiles(home, db, undefined, identify, serveShowRequests);
-  send({ t: "launch", kind: "restore", windows: ["unknown", last, other], ask: 1 });
+  send({ t: "launch", kind: "restore", windows: ["unknown", last, last], ask: 1 });
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
+  // Read the action numbers from the rendered row. A context menu can precede its press.
+  const rowAction = (key, open = false) => {
+    const id = row(key)[1];
+    const op = ops.findLast(op => op[1] === id && (op[0] === "c" || (op[0] === "u" && op[2].template)));
+    const template = (op[0] === "c" ? op[3] : op[2]).template;
+    const handlers = node => node.props.role === "row" ? node.on : node.children?.map(handlers).find(Boolean);
+    const on = handlers(template);
+    const action = open ? on.actions[0] : on.press;
+    assert.ok(Number.isInteger(action));
+    send({ t: "row", id, key, action });
+  };
   const until = async ready => {
     for (let i = 0; !ready() && i < 200; i++) await delay(10);
     assert.ok(ready());
@@ -223,7 +296,12 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await until(() => row("Readme.txt"));
   // Kit resolves the Open answer to a root by its first frame's ID.
   const browser = ops.find(op => op[0] === "c" && op[2] === "window");
+  const title = root => {
+    const op = ops.findLast(([kind, id, props]) => id === root && (kind === "c" || (kind === "u" && props.window)));
+    return (op[0] === "c" ? op[3] : op[2]).window.title;
+  };
   assert.equal(browser[3].window.id, last);
+  assert.equal(title(browser[1]), "Home");
   assert.notEqual(key, last);
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
@@ -234,28 +312,107 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const id = row("Readme.txt")[1];
   assert.equal(attempt.mock.callCount(), 0);
   send({ t: "range", id, first: 0, last: 3 });
-  await until(() => attempt.mock.callCount());
-  assert.equal(attempt.mock.callCount(), 1);
-  const [{ this: cache, arguments: [path, entry] }] = attempt.mock.calls;
-  assert.equal(path, "");
-  assert.equal(entry.name, "Card.png");
-  assert.ok(cache.get(path).entries.includes(entry));
+  // Each distinct entry gets exactly one attempt.
+  await until(() => {
+    const last = attempt.mock.calls.at(-1);
+    return last && last.this.get("")?.entries.includes(last.arguments[1]);
+  });
+  const requested = new Set();
+  for (const { arguments: [path, entry] } of attempt.mock.calls) {
+    assert.equal(path, "");
+    assert.equal(entry.name, "Card.png");
+    assert.ok(!requested.has(entry));
+    requested.add(entry);
+  }
+  const cache = attempt.mock.calls.at(-1).this;
   const active = () => db.get("SELECT window_key FROM last_active_window").window_key;
   assert.equal(active(), null);
   send({ t: "windowfocus", root: browser[1], on: true, ms: 1 });
   assert.equal(active(), key);
   send({ t: "windowfocus", root: browser[1], on: false, ms: 2 });
   assert.equal(active(), key);
-  send({ t: "row", id, key: "Readme.txt", action: 0 });
+  rowAction("Readme.txt");
   await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
-  // Table's named Open follows the press and selects before opening.
-  send({ t: "row", id, key: "Study", action: 1 });
+  // Table's named Open selects before opening.
+  rowAction("Study", true);
   assert.equal(windows.get(key).path, "Study");
   await until(() => row("Marker.txt"));
+  assert.equal(title(browser[1]), "Study");
   const back = ops.find(op => op[0] === "c" && op[3].id === "files-toolbar-back");
   send({ t: "press", id: back[1] });
   assert.equal(windows.get(key).path, "");
   assert.deepEqual(windows.get(key).selected, ["Study"]);
+
+  await t.test("the Files sidebar saves a released width and keeps it across a narrow window and collapse", async t => {
+    await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
+    const visit = windows.get(key);
+    const idOf = name => ops.findLast(op => op[0] === "c" && op[3].id === name)[1];
+    const split = idOf("files-split"), divider = idOf("files-split-divider-sidebar");
+    const pane = idOf("files-split-sidebar"), button = idOf("files-toolbar-sidebar");
+    const table = idOf("files-table");
+    const mark = ops.find(op => op[0] === "u" && op[1] === divider && op[2].handle_of)[2].handle_of;
+    const range = () => ops.findLast(op => op[0] === "u" && op[1] === divider && op[2].range)?.[2].range;
+    send({ t: "size", id: split, w: 980, h: 600 });
+    await until(() => range()?.max === 320);
+    assert.deepEqual(range(), { v: 200, min: 160, max: 320 });
+
+    // Selection proofs can commit in parallel. Count only the sidebar's actual writes.
+    db.raw.exec(`CREATE TEMP TABLE saved_sidebar (id TEXT, width INTEGER, hidden INTEGER);
+      CREATE TEMP TRIGGER track_sidebar AFTER UPDATE OF sidebar_width, sidebar_hidden ON open_windows
+      BEGIN INSERT INTO saved_sidebar VALUES (new.window_key, new.sidebar_width, new.sidebar_hidden); END`);
+    t.after(() => db.raw.exec("DROP TRIGGER track_sidebar; DROP TABLE saved_sidebar"));
+    const saved = () => db.raw.all("SELECT width, hidden FROM saved_sidebar WHERE id = ? ORDER BY rowid", [key])
+      .map(({ width, hidden }) => [width, hidden]);
+    let room = 980;
+
+    // Kit reports placement in points, including an up marked canceled for Escape.
+    const drag = async (phase, placed, width = placed, canceled = false) => {
+      const start = ops.length;
+      send({ t: "drag", id: mark, phase, placed: [placed, 0], room: [room, 0], canceled });
+      await until(() => ops.slice(start).some(op => op[0] === "u" && op[1] === pane && op[2].style?.w === width));
+    };
+    await drag("down", 200);
+    await drag("move", 280);
+    assert.deepEqual(saved(), []);
+    await drag("up", 280);
+    assert.deepEqual(saved(), [[280, 0]]);
+
+    // Only 200 fits at minimum size. Neither an arrow at
+    // the limit nor a canceled 20 pt drag should save a smaller preference.
+    room = 680;
+    send({ t: "focus", id: divider, on: true });
+    send({ t: "size", id: split, w: room, h: 360 });
+    await until(() => range()?.max === 200);
+    assert.deepEqual(range(), { v: 200, min: 160, max: 200 });
+    send({ t: "adjust", id: divider, step: 1 });
+    await drag("down", 200);
+    await drag("move", 180);
+    await drag("up", 200, 280, true);
+    assert.deepEqual(saved(), [[280, 0]]);
+    const start = ops.length;
+    send({ t: "keydown", id: divider, key: "Enter" });
+    const panel = idOf("files-split-content-panel");
+    const content = ops.findLast(op => op[0] === "a" && op[2] === panel)[1];
+    const focus = () => ops.slice(start).find(op => op[0] === "ff" && op[1] === content);
+    await until(focus);
+    send({ t: "focusedfirst", ask: focus()[2], found: true });
+    assert.deepEqual(saved(), [[280, 0], [280, 1]]);
+    const reopening = ops.length;
+    send({ t: "press", id: button });
+    await until(() => idOf("files-split-divider-sidebar") !== divider);
+    assert.ok(ops.slice(reopening).some(op => op[0] === "u" && op[1] === button && op[2].checked));
+    assert.ok(!ops.slice(reopening).some(op => op[0] === "f" || op[0] === "ff"));
+    assert.deepEqual(saved().at(-1), [280, 0]);
+    room = 980;
+    send({ t: "size", id: split, w: room, h: 600 });
+    const restored = idOf("files-split-divider-sidebar");
+    await until(() => ops.some(op => op[0] === "u" && op[1] === restored && op[2].range?.v === 280));
+    send({ t: "adjust", id: restored, step: -1 });
+    await until(() => saved().length === 4);
+    assert.deepEqual(saved().at(-1), [279, 0]);
+    assert.deepEqual(windows.get(key), visit);
+    assert.equal(idOf("files-table"), table);
+  });
 
   await t.test("Show waits for its own revealed row and restores the filtered visit on Back", async t => {
     // The real Kit handler, browser and table. Only identity, transport
@@ -288,7 +445,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     const input = ops.find(op => op[0] === "c" && op[3].id?.startsWith("files-toolbar-search") && op[2] === "input");
     send({ t: "input", id: input[1], v: "Study", seq: 1 });
     await until(() => latest().length === 1 && latest()[0].key === "Study" && !latest()[0].isSelected);
-    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    rowAction("Study");
     await until(() => windows.get(key).selected.length);
     const original = windows.get(key);
     ask(2, "Gone");
@@ -355,6 +512,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
       (await frameFor(16, Buffer.of(255), Buffer.of(254), "\0ff"))();
       await answer(16, "shown");
       assert.equal(windows.get(key).path, "\0fe");
+      assert.equal(title(browser[1]), "\\xFE");
       assert.deepEqual(windows.get(key).selected, ["\0ff"]);
       assert.deepEqual(identify.mock.calls.at(-1).arguments[1], [Buffer.of(255)]);
     }
@@ -456,6 +614,56 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     send({ t: "launch", kind: "open", paths: [home], ask: 3 });
     await until(() => replies.length === 3);
     assert.ok(replies[2].root && replies[2].root !== root);
+  });
+
+  await t.test("Columns names the window after the selected folder and List after its parent", async () => {
+    const root = replies[2].root;
+    const view = name => {
+      const button = ops.findLast(op => op[0] === "c" && op[3].id === "files-toolbar-view-" + name);
+      send({ t: "press", id: button[1] });
+    };
+    assert.equal(title(root), "Home");
+    rowAction("Study");
+    await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
+    view("columns");
+    await until(() => title(root) === "Study");
+    view("list");
+    await until(() => title(root) === "Home");
+  });
+
+  await t.test("a late restore and Command-N give each browser its own selection and close target", async () => {
+    const homeRoot = replies[2].root;
+    const created = () => ops.filter(op => op[0] === "c" && op[2] === "window");
+    const first = created().at(-1)[3].window.id;
+    const count = created().length;
+    send({ t: "launch", kind: "restore", windows: [first, other, "unknown", other], ask: 4 });
+    await until(() => replies.length === 4);
+    assert.equal(created().length, count + 1);
+    const study = created().at(-1);
+    assert.equal(study[3].window.id, other);
+    assert.deepEqual(replies[3], { op: "launched", ask: 4, root: study[1] });
+    send({ t: "windowfocus", root: study[1], on: true, ms: 4 });
+    assert.equal(active(), other);
+    rowAction("Marker.txt");
+    await until(() => windows.get(other).selected.includes("Marker.txt"));
+    send({ t: "key", root: study[1], key: "n", cmd: true, ctrl: false });
+    await until(() => created().length === count + 2);
+    const fresh = created().at(-1);
+    const id = fresh[3].window.id;
+    assert.notEqual(id, first);
+    assert.notEqual(id, other);
+    assert.equal(windows.get(id).path, "Study");
+    assert.deepEqual(windows.get(id).selected, []);
+    send({ t: "windowfocus", root: fresh[1], on: true, ms: 5 });
+    send({ t: "key", root: fresh[1], key: "w", cmd: true, ctrl: false });
+    assert.deepEqual(actions.at(-1), { op: "closeWindow", root: fresh[1] });
+    send({ t: "windowclosed", root: fresh[1] });
+    assert.equal(windows.get(id), undefined);
+    assert.deepEqual(windows.get(other).selected, ["Marker.txt"]);
+    send({ t: "windowfocus", root: homeRoot, on: true, ms: 6 });
+    assert.equal(windows.get(active()).path, "");
+    assert.equal(title(homeRoot), "Home");
+    assert.equal(title(study[1]), "Study");
   });
   send({ t: "closing", reason: "quit" });
   assert.ok(stopped);
@@ -607,7 +815,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   await cache.preload("");
   await act(() => { tree = create(show()); });
   assert.equal(list().estimate, 24);
-  const icon = row(name).g0;
+  const icon = row(name).d0;
   assert.ok(icon);
   assert.equal(row(name).p0, null);
   assert.equal(files.length, 0);
@@ -619,7 +827,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   assert.deepEqual(calls[0].size, { width: 16, height: 16 });
   assert.equal(calls[0].fit, "contain");
   assert.equal(calls[0].isBackground, true);
-  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).d0, icon);
   assert.equal(row(name).p0, null);
   const first = { release: t.mock.fn() };
   calls[0].finish({ kind: "picture", image: first });
@@ -664,7 +872,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   calls[4].finish({ kind: "damaged" });
   await until(() => files.every(file => file.fd === -1));
   assert.equal(row(name).p0, null);
-  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).d0.width, 2 * icon.width);
   assert.equal(calls.length, 5);
 
   await act(() => browser.update({ path: "" }));
@@ -687,3 +895,158 @@ test("the List loads only visible pictures and retires a size, replacement and v
   await until(() => retired.release.mock.callCount() === 1);
   assert.ok(files.every(file => file.fd === -1));
 });
+
+for (const width of [980, 680]) {
+  test(`List at ${width} pt keeps names and selection while a sort waits, changes, stops and retries`,
+    t => checkListOrder(t, width));
+}
+
+async function checkListOrder(t, width) {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.mock.method(native, "publishCommands", () => {});
+  const home = await mkdtemp(join(dir, "order-"));
+  await mkdir(join(home, "Notes"));
+  const selected = "Map 11.pdf";
+  const missing = "Unmeasured.zip";
+  for (const [key, size, time] of [
+    ["Empty.md", 0, 1], ["Map 2.pdf", 5, 2], ["Map 10.pdf", 5, 2], [selected, 4, 3], [missing, 8, 4],
+  ]) {
+    await writeFile(join(home, key), "x".repeat(size));
+    await utimes(join(home, key), time, time);
+  }
+  await utimes(join(home, "Notes"), 0, 0);
+  let change, tree;
+  t.mock.method(fs, "watch", (_, options, receive) => {
+    change = receive;
+    return { close() {}, on() {} };
+  });
+  const gate = Promise.withResolvers();
+  const refresh = Promise.withResolvers();
+  let isRefreshing = false, waiting = false;
+  const lstat = promises.lstat;
+  let blocked = false, unreadable = true;
+  t.mock.method(promises, "lstat", async (path, options) => {
+    if (isRefreshing && Buffer.isBuffer(path) && path.toString().endsWith("/Empty.md")) {
+      waiting = true;
+      await refresh.promise;
+    }
+    if (Buffer.isBuffer(path) && path.toString().endsWith("/" + missing)) {
+      blocked = true;
+      await gate.promise;
+      if (unreadable) throw new Error("No reading");
+    }
+    return lstat(path, options);
+  });
+  syncBuiltinESMExports();
+  const cache = new FolderCache(home);
+  const reads = t.mock.method(cache, "observeDetails");
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  browser.update({ selected: [selected] });
+  t.after(async () => {
+    gate.resolve();
+    refresh.resolve();
+    await act(() => tree?.unmount());
+    browser.finish("closed");
+    cache.close();
+    db.raw.close();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  const table = () => tree.root.findByType(Table).props;
+  const toolbar = () => tree.root.findByType(FilesToolbar).props;
+  const list = () => tree.root.find(node => node.type === "tlist" && node.props.testID === "files-table-list").props;
+  const row = key => list().items.find(item => item.key === key);
+  const names = () => list().items.map(item => item.key);
+  const until = async ready => {
+    for (let n = 0; !ready() && n < 250; n++) await act(async () => { await delay(5); });
+    assert.ok(ready(), String(toolbar().subtitle));
+  };
+  const heading = column => tree.root.findByProps({ testID: "files-table-h-" + column }).props;
+  const click = column => act(() => heading(column).onPress());
+  await cache.preload("");
+  await act(() => {
+    tree = create(createElement(FolderCacheContext.Provider, { value: cache },
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { width, testID: "files" }))));
+  });
+  const initial = ["Notes", "Empty.md", "Map 2.pdf", "Map 10.pdf", selected, missing];
+  assert.deepEqual(names(), initial);
+  assert.deepEqual(table().columns.map(c => [c.id, c.width, !!c.isSortable]),
+    [["name", undefined, true], ["modified", 123, true], ["size", 79, true], ["kind", 82, false]]);
+  assert.equal(reads.mock.callCount(), 0);
+  await act(() => list().onRange(0, 2));
+  await until(() => row("Empty.md").c2 === "0 bytes");
+  assert.equal(reads.mock.callCount(), 2);
+  assert.equal(row("Notes").c2, "—");
+  assert.equal(row(selected).c1, "");
+  assert.equal(row(selected).c3, "PDF");
+  await click("size");
+  await until(() => blocked);
+  assert.deepEqual(names(), initial);
+  assert.equal(table().sort.column, "name");
+  assert.equal(heading("size")["aria-sort"], "none");
+  assert.equal(heading("name")["aria-sort"], "ascending");
+  assert.equal(String(toolbar().subtitle), "Sorting by size…");
+  gate.resolve();
+  await until(() => table().sort.column === "size");
+  assert.deepEqual(names(), ["Map 2.pdf", "Map 10.pdf", selected, "Empty.md", "Notes", missing]);
+  assert.equal(heading("size")["aria-sort"], "descending");
+  assert.equal(heading("name")["aria-sort"], "none");
+  assert.equal(row(missing).c2, "Unknown");
+  assert.equal(String(toolbar().subtitle), "Some details unavailable");
+  assert.equal(row(selected).isSelected, true);
+  assert.equal(table().reveal, selected);
+  const count = reads.mock.callCount();
+  await click("size");
+  assert.deepEqual(names(), ["Empty.md", selected, "Map 2.pdf", "Map 10.pdf", "Notes", missing]);
+  await click("modified");
+  assert.deepEqual(names(), [selected, "Map 2.pdf", "Map 10.pdf", "Empty.md", "Notes", missing]);
+  assert.equal(row(selected).isSelected, true);
+  await act(() => toolbar().onSearch("map"));
+  assert.deepEqual(names(), [selected, "Map 2.pdf", "Map 10.pdf"]);
+  assert.doesNotMatch(String(toolbar().subtitle), /unavailable/);
+  await click("modified");
+  assert.equal(heading("modified")["aria-sort"], "ascending");
+  assert.deepEqual(names(), ["Map 2.pdf", "Map 10.pdf", selected]);
+  await act(() => toolbar().onSearch(""));
+  // Search clears the selection. Select again before sorting and editing.
+  assert.deepEqual(table().selected, []);
+  await act(() => table().onSelectionChange([selected]));
+  await click("size");
+  assert.equal(reads.mock.callCount(), count);
+  assert.equal(browser.get().direction, "ascending");
+  await writeFile(join(home, selected), "now largest");
+  await act(() => change("change", selected));
+  assert.equal(table().sort.column, "name");
+  await until(() => table().sort.column === "size");
+  assert.equal(names()[0], selected);
+  assert.equal(row(selected).isSelected, true);
+  assert.equal(row(selected).c2, "11 bytes");
+  await act(() => change("change", null));
+  assert.equal(table().sort.column, "name");
+  assert.match(String(toolbar().subtitle), /Sort stopped/);
+  await until(() => !!cache.get(""));
+  unreadable = false;
+  await click("size");
+  await until(() => table().sort.column === "size");
+  assert.equal(row(missing).c2, "8 bytes");
+  assert.equal(names()[1], missing);
+  const grid = tree.root.findByProps({ role: "grid" });
+  await act(() => grid.props.onKeyDown({ key: "ArrowDown" }));
+  assert.deepEqual(table().selected, [missing]);
+  await click("name");
+  assert.deepEqual(names(), initial);
+  assert.equal(row(missing).isSelected, true);
+  await until(() => row("Empty.md").c2 === "0 bytes");
+  isRefreshing = true;
+  await writeFile(join(home, "Empty.md"), "new");
+  await act(() => change("change", "Empty.md"));
+  await until(() => waiting);
+  await until(() => row("Empty.md").c2 === "…");
+  refresh.resolve();
+  await until(() => row("Empty.md").c2 === "3 bytes");
+  await click("name");
+  assert.equal(table().sort.direction, "descending");
+  assert.equal(browser.get().direction, "descending");
+}

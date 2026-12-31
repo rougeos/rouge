@@ -21,9 +21,11 @@
 //! finger's scroll is divided by its client's factor (`Toolkit::points`,
 //! toolkit.rs) after the feel, and the same stroke moves every app's content
 //! as far (D222, T755). Not a wheel's: its clicks are the toolkits' own to
-//! scale. The protocol carries 256ths of a point; what a step leaves out is
-//! sent with the next (`Rest`), as a slow stroke divided by 12 would
-//! otherwise come out short.
+//! scale. The protocol carries 256ths of a point, and one toolkit counts in
+//! less fine steps (`Toolkit::steps`); what a step leaves out is sent with
+//! the next (`Rest`), as a slow stroke divided by 12 would otherwise come out
+//! short. The steps are of the app's own points, where its window is shown at
+//! another size (app_scale.rs).
 //! A client that reads a wheel's angle beside the distance is sent both
 //! (`Toolkit::wheel_units`).
 //!
@@ -143,6 +145,8 @@ pub struct Scroll {
     /// A wheel's clicks, in 120ths of a click.
     pub v120: [Option<f64>; 2],
     pub time: InputTime,
+    /// The touchpad of a finger's scroll (edge_swipe.rs).
+    pub pad: Option<crate::edge_swipe::Pad>,
 }
 
 /// How a finger's travel becomes scroll distance: each movement of the
@@ -295,15 +299,33 @@ impl Comp {
                 (sent, Some(sent * units))
             }
             None if points == 1.0 => (v, None),
-            None => (self.scroll_rest.step(axis, v / points, 256.0), None),
+            None => (self.scroll_rest.step(axis, v / points, toolkit.steps() / crate::app_scale::of(&surface)), None),
         }
     }
 
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
-        if self.lock.is_shut() {
+        // Before all else: one that is the desktop's stays so up to its lift, whatever comes.
+        if self.edge_swipe(&s) {
             return;
+        }
+        if self.input_is_taken() {
+            return;
+        }
+        self.release_comes();
+        // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
+        let fingers = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
+        let is_lift = s.amount.iter().flatten().all(|v| *v == 0.0);
+        if self.unused.only_lights {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            return;
+        }
+        if self.unused.is_scroll_swallowed {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            if fingers {
+                return;
+            }
         }
         // A row of desktops on its way is there, and the scroll goes to what is under the pointer then.
         if s.amount.iter().flatten().any(|v| *v != 0.0) && self.rows_rest() {
@@ -380,8 +402,24 @@ impl Comp {
     pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
         // What was in progress ended with the lock, and its end, when it comes,
         // ends nothing.
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
+        }
+        // (Not as fingers rest or lift: the one that has just clicked does.)
+        if kind == Kind::Pinch {
+            self.release_comes();
+        }
+        // What began on a dark screen only lit it (unused.rs): all of it, up to its end.
+        match step {
+            Step::Begin { .. } => {
+                self.unused.swallowed_gesture = self.unused.only_lights.then(|| device.to_owned());
+                if self.unused.only_lights {
+                    return;
+                }
+            }
+            Step::Change { .. } if self.unused.swallowed_gesture.as_deref() == Some(device) => return,
+            Step::End { .. } if self.unused.swallowed_gesture.take_if(|d| d == device).is_some() => return,
+            _ => {}
         }
         // A client's menu keeps the pointer's focus where it was when it
         // opened (from the keyboard, another client's surface): a gesture
@@ -430,6 +468,7 @@ impl Comp {
     pub fn hold_device_removed(&mut self, device: &str) {
         self.glide_end();
         self.swipe_device_removed(device);
+        self.edge_swipe_device_removed(device);
         let sent = self.holds.removed(device);
         self.send_gesture(sent, InputTime::now());
     }

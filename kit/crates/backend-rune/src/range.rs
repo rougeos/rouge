@@ -13,8 +13,11 @@ use crate::view::Host;
 /// Adds a node's range value, its adjust keys, its pointer tracking and what it is the handle of,
 /// when it has them.
 pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
-    if let Some(r) = p.range {
+    if let Some(r) = &p.range {
         e = e.range_value(r.v, r.min, r.max);
+        if let Some(text) = &r.text {
+            e = e.a11y_value(text.clone());
+        }
         if let Some(s) = r.step {
             e = e.range_step(s);
         }
@@ -69,7 +72,8 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             if is_tracked {
                 // Let go: a menu held open chooses by it.
                 let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
-                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early });
+                let activating = phase != "move" && crate::signals::is_activating(tx) && !crate::shell::active();
+                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early, activating });
             }
             tx.live_only();
         });

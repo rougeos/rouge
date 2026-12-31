@@ -1,12 +1,11 @@
 ---
 id: T1421
 title: Files — Keep results in a transfer window until the person closes them
-status: in-progress
+status: done
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:50Z
-blocked: Waiting for the T797 design review. No interactive checks, native windows or integration yet.
+updated: 2026-12-28T02:44Z
 parent: T797
 ---
 
@@ -33,3 +32,8 @@ Closing a result should acknowledge only the completed rows shown together. A po
 - 2026-12-24T11:48Z blocked: Awaiting Apps review of the design and offscreen drawings before any change to the T797 preview.
 - 2026-12-24T11:50Z The signed three-file preview at 2f1df707e matches the reviewed patch. The progress control is still a separate local dependency. Posted iteration 6 on T797 with the same four entries.
 - 2026-12-24T11:50Z blocked: Waiting for the T797 design review. No interactive checks, native windows or integration yet.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The grouped and separate designs preserve completed results until explicit close. T797 retains the design decision and native window checks.

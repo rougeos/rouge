@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T11:37Z
+updated: 2026-12-27T23:22Z
 parent: T118
 ---
 
@@ -115,6 +115,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T11:14Z By 11:14:12 UTC the orphaned test had exited. I checked again at 11:14:36. There was no replacement orphan from the account tests or emulator. The swap-out count had stayed flat since 11:13:19 and memory pressure was normal at both ends.
 - 2026-12-27T11:37Z Even with one slot, from 11:33:10 to 11:35:43 UTC the host wrote 4.05 GiB to swap. OS identified local account tests using disk images and moved those tests to GitHub. I confirmed the shrink test and wrappers were absent at 11:36:28.
   - The swap counter held steady from 11:36:03 to 11:37:21. The later account unit tests used the shared slot. At the latter check, 22 task and 23 message listeners used about 659 MiB combined including compressed memory. There were no repeated listener names within either group.
+- 2026-12-27T23:22Z Memory pressure delayed the small T2242 and T2243 checks. OS confirmed a short account test and two worktree creations. Kit and Mac reported no active heavy work. The build machine returned to idle.
+  - From 23:21:00 to 23:22:32 UTC the host wrote no further pages to swap. The filesystem event service was using about 6 to 7 GiB of resident memory. I found no orphaned test or emulator to stop. Left system processes alone.
 
 ## Result
 

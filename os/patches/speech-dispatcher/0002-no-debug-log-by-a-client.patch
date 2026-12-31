@@ -1,0 +1,28 @@
+Subject: No client turns on a log of everything that is spoken
+
+Ours (task T2423); under GPL-2.0-or-later, as the file is (NOTICE).
+
+SET ... DEBUG is refused: that log holds all that is spoken.
+
+diff --git a/src/server/parse.c b/src/server/parse.c
+index 1f23eec..849d257 100644
+--- a/src/server/parse.c
++++ b/src/server/parse.c
+@@ -652,13 +652,10 @@ char *parse_set(const char *buf, const int bytes, const int fd,
+ 		SSIP_ON_OFF_PARAM(ssml_mode,
+ 				  OK_SSML_MODE_SET, ERR_COULDNT_SET_SSML_MODE,
+ 				  ALLOWED_INSIDE_BLOCK())
+-	else
+-		SSIP_ON_OFF_PARAM(debug,
+-				  g_strdup_printf("262-%s" NEWLINE OK_DEBUGGING,
+-						  SpeechdOptions.
+-						  debug_destination),
+-				  ERR_COULDNT_SET_DEBUGGING,;
+-	    )
++	else if (!strcmp(set_sub, "debug")) {
++		/* No client turns on a log of everything that is spoken. */
++		return g_strdup(ERR_COULDNT_SET_DEBUGGING);
++	}
+ 	else if (TEST_CMD(set_sub, "notification")) {
+ 		char *scope;
+ 		char *par_s;

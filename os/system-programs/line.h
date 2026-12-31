@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 // The journal's line for one record. A file's name is the person's: every
 // byte that is not part of printable UTF-8 text is replaced, so that no name
 // can add a line of its own, move the cursor, or make journalctl show the

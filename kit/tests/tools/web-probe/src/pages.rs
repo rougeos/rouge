@@ -87,9 +87,25 @@ for(let i=0;i<10000;i++){h+=`<div class="r"><span class="b" style="background:hs
 l.innerHTML=h;document.title='heavy';
 </script></body></html>"##;
 
+/// Things at known places, for a picture at any scale: a field, a list and a block, each of one colour on
+/// white. Every place times 1.25 or 1.75 is a whole pixel. The title says what the page saw.
+pub const SCALES: &str = r##"<!doctype html><html><head><style>
+html,body{margin:0;background:#fff}
+input,select,div{position:absolute;left:20px;box-sizing:border-box;margin:0;border:0;padding:0;font:16px sans-serif}
+input{top:20px;width:300px;height:32px;background:#0ff;outline:0}
+select{top:100px;width:200px;height:32px;background:#ff0;appearance:none;outline:0}
+div{left:40px;top:200px;width:120px;height:40px;background:#f0f}
+</style></head><body><input id="field"><select id="list"><option>One</option><option>Two</option><option>Three</option></select><div id="block"></div>
+<script>
+addEventListener('click',e=>{document.title='click:'+e.target.id+':'+e.clientX+','+e.clientY});
+const says=()=>'is:'+devicePixelRatio+':'+innerWidth+'x'+innerHeight;
+const letter=()=>{const c=document.createElement('canvas').getContext('2d');c.font='16px sans-serif';return c.measureText('m').width};
+document.title='ready';
+</script></body></html>"##;
+
 pub fn write(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    for (n, s) in [("chart", CHART), ("animate", ANIMATE), ("moving", MOVING), ("input", INPUT), ("small", SMALL), ("heavy", HEAVY)] {
+    for (n, s) in [("chart", CHART), ("animate", ANIMATE), ("moving", MOVING), ("input", INPUT), ("small", SMALL), ("heavy", HEAVY), ("scales", SCALES)] {
         std::fs::write(dir.join(format!("{n}.html")), s)?;
     }
     Ok(())

@@ -42,24 +42,34 @@
 //! The call blocks, as `std::fs` does: an app calls it away from its interface thread. The Node
 //! module runs it on Node's thread pool (crates/node-host, `rename_without_replacing`).
 
-use std::ffi::{CStr, CString, OsStr};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
+#[cfg(target_os = "linux")]
+use std::os::unix::ffi::OsStringExt;
 
+mod below;
 mod copy;
 mod folder;
+mod held;
 mod identity;
 mod links;
 mod moving;
 mod open;
 mod trash;
 
+pub use below::{OpenFolderError, open_folder_below};
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open_without_replacing, copy_without_replacing};
 pub use folder::{CreateFolderError, Unproven, create_folder};
 #[cfg(target_os = "linux")]
 pub use identity::identify_pinned;
+pub use held::{Held, Holds, Item, Still, Ticket, hold_entries, release_held};
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) use held::NTFS;
+#[cfg(target_os = "linux")]
+pub(crate) use held::mount_of;
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
@@ -78,7 +88,7 @@ pub enum Which {
     Destination,
 }
 
-/// Why an entry was not renamed. Nothing was changed in each case.
+/// Why an entry was not renamed. Nothing was changed in each case but `LeftAs`.
 #[derive(Debug)]
 pub enum RenameError {
     /// An item has the new name already: it and the entry are both as they were.
@@ -89,6 +99,11 @@ pub enum RenameError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// The file system does not take a name like this one (FAT, exFAT and NTFS); nothing was tried.
+    NameRefused(Which),
+    /// A change of case on FAT or exFAT, which takes two steps, stopped between them and could not
+    /// be taken back: the item has the name `spare` now.
+    LeftAs { spare: OsString, error: io::Error },
     /// The system refused for another reason (no permission, a read-only file system, a name too
     /// long for it, ...): its own error, which names no path.
     Other(io::Error),
@@ -102,6 +117,8 @@ impl fmt::Display for RenameError {
             RenameError::Unsupported => f.write_str("this file system cannot promise a rename that does not replace"),
             RenameError::InvalidName(Which::Source) => f.write_str("the present name is not a single entry's name"),
             RenameError::InvalidName(Which::Destination) => f.write_str("the new name is not a single entry's name"),
+            RenameError::NameRefused(_) => f.write_str("this file system does not take such a name"),
+            RenameError::LeftAs { error, .. } => write!(f, "the rename stopped half way: {error}"),
             RenameError::Other(e) => write!(f, "the rename failed: {e}"),
         }
     }
@@ -110,7 +127,7 @@ impl fmt::Display for RenameError {
 impl std::error::Error for RenameError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            RenameError::Other(e) => Some(e),
+            RenameError::Other(e) | RenameError::LeftAs { error: e, .. } => Some(e),
             _ => None,
         }
     }
@@ -119,11 +136,205 @@ impl std::error::Error for RenameError {
 /// Renames the entry `from` of `directory` to `to`, only if no entry is named `to`; one call of
 /// the system's, so that no item can appear under `to` between a check and the rename. Both names
 /// are single entries of `directory`, compared and passed as their bytes.
+///
+/// A new name that differs from the old one only in case is the item's own name to FAT and exFAT,
+/// which answer that it is taken, and a plain rename there says done and changes nothing. Such an
+/// item is renamed through a second name, `<from>.renaming`, in two calls, so that a disk pulled out
+/// between them leaves it under a name that shows.
 pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> Result<(), RenameError> {
     let from = entry_name(from).ok_or(RenameError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(RenameError::InvalidName(Which::Destination))?;
     let directory = directory.as_raw_fd();
-    sys::rename(directory, &from, directory, &to).map_err(classify)
+    if is_refused(directory, &to) {
+        return Err(RenameError::NameRefused(Which::Destination));
+    }
+    let renamed = sys::rename(directory, &from, directory, &to).map_err(classify);
+    #[cfg(target_os = "linux")]
+    if matches!(renamed, Err(RenameError::Exists)) && from != to && is_one_item_on_a_stick(directory, &from, &to) {
+        return through_spare(directory, &from, &to);
+    }
+    renamed
+}
+
+/// Whether the two names of `directory` lead to one item, on FAT or exFAT, which have no hard links:
+/// the names are then two ways to write one, by the file system's own rules.
+#[cfg(target_os = "linux")]
+fn is_one_item_on_a_stick(directory: libc::c_int, one: &CStr, other: &CStr) -> bool {
+    matches!(sys::file_system(directory), Ok(held::MSDOS | held::EXFAT))
+        && matches!((stat_at(directory, one), stat_at(directory, other)), (Ok(a), Ok(b)) if (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino))
+}
+
+/// Renames `from` to a second name and then to `to`, neither over another item. Where the second
+/// step fails, the first is taken back.
+#[cfg(target_os = "linux")]
+fn through_spare(directory: libc::c_int, from: &CStr, to: &CStr) -> Result<(), RenameError> {
+    for number in 1..=100 {
+        let spare = spare_name(from.to_bytes(), number);
+        match sys::rename(directory, from, directory, &spare).map_err(classify) {
+            Err(RenameError::Exists) => continue,
+            first => first?,
+        }
+        let Err(error) = sys::rename(directory, &spare, directory, to).map_err(classify) else {
+            return Ok(());
+        };
+        return match sys::rename(directory, &spare, directory, from) {
+            Ok(()) => Err(error),
+            Err(error) => Err(RenameError::LeftAs { spare: OsString::from_vec(spare.into_bytes()), error }),
+        };
+    }
+    Err(RenameError::Exists)
+}
+
+/// `<name>.renaming`, or with a number from the second on, the name cut where the whole would pass
+/// what FAT and exFAT take: 255 UTF-16 units.
+#[cfg(target_os = "linux")]
+fn spare_name(name: &[u8], number: u32) -> CString {
+    let ending = if number == 1 { ".renaming".into() } else { format!(".renaming{number}") };
+    let room = 255 - ending.len();
+    let kept = match std::str::from_utf8(name) {
+        Ok(text) => {
+            let mut units = 0;
+            let fits = |&(_, c): &(usize, char)| {
+                units += c.len_utf16();
+                units <= room
+            };
+            text.char_indices().take_while(fits).last().map_or(0, |(at, c)| at + c.len_utf8())
+        }
+        Err(_) => name.len().min(room),
+    };
+    CString::new([&name[..kept], ending.as_bytes()].concat()).expect("a name from a C string")
+}
+
+/// Whether the file system of `directory` must not be given `name` for a new item: a new file or
+/// folder, or a new name. FAT and exFAT refuse some characters with `EINVAL`, which a rename that
+/// does not replace also answers for other reasons, and they drop dots at a name's end (FAT refuses a
+/// space there), so that the item would get another name than the one asked for. Read in
+/// `fs/fat/namei_vfat.c` and `fs/exfat`.
+///
+/// NTFS takes all of them, and Windows then cannot open, rename or delete the item. The driver's
+/// option that refuses them (`windows_names`) is not set: it removes the old file of a save before it
+/// looks at the name. So the rule is made here, with the names of old devices (`aux`, `con.txt`,
+/// `com1`, `nul`, ...), which count there alone: FAT and exFAT took them on Linux 7.0 (the check of
+/// the sticks asks each time). Older kernels' FAT was not tried.
+pub(crate) fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let name = name.to_bytes();
+        let is_text = std::str::from_utf8(name).is_ok();
+        // NTFS has the longest list: what it takes, the others do.
+        if is_text && !windows_refuses(held::NTFS, name) {
+            return false;
+        }
+        let Ok(file_system @ (held::MSDOS | held::EXFAT | held::NTFS)) = sys::file_system(directory) else {
+            return false;
+        };
+        // A name that is not text is for the mount to take or not.
+        windows_refuses(file_system, name) || (!is_text && takes_text_only(directory))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (directory, name);
+        false
+    }
+}
+
+/// The rule of [`is_refused`] by the volume's type, for names that are text or not.
+#[cfg(target_os = "linux")]
+pub(crate) fn windows_refuses(file_system: u32, name: &[u8]) -> bool {
+    if !matches!(file_system, held::MSDOS | held::EXFAT | held::NTFS) {
+        return false;
+    }
+    // exFAT keeps a space at the end.
+    name.iter().any(|&b| b < 0x20 || br#"*?<>|":\"#.contains(&b))
+        || name.ends_with(b".")
+        || (file_system != held::EXFAT && name.ends_with(b" "))
+        || (file_system == held::NTFS && is_device(name))
+}
+
+/// Whether Windows reads `name` as one of its old devices: `CON`, `PRN`, `AUX`, `NUL`, `COM1` to
+/// `COM9` and `LPT1` to `LPT9`, in any case, also with an ending.
+#[cfg(target_os = "linux")]
+fn is_device(name: &[u8]) -> bool {
+    let stem = name.split(|&b| b == b'.').next().unwrap_or_default().trim_ascii_end().to_ascii_uppercase();
+    matches!(stem.as_slice(), b"CON" | b"PRN" | b"AUX" | b"NUL" | [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9'])
+}
+
+/// [`is_refused`] for an item that keeps a name it has: moved, put in the Trash or put back. One that
+/// has such a name on NTFS stays as usable as it was; FAT and exFAT have none.
+fn is_refused_as_kept(directory: libc::c_int, name: &CStr) -> bool {
+    #[cfg(target_os = "linux")]
+    if matches!(sys::file_system(directory), Ok(held::NTFS)) {
+        return false;
+    }
+    is_refused(directory, name)
+}
+
+/// What is kept free on NTFS beside the text that a save writes: a save also takes a new record in
+/// the volume's table of files, which grows in pieces when it is full, a larger index for the folder,
+/// and the rounding of each to whole clusters, of up to 2 MB.
+#[cfg(target_os = "linux")]
+const ROOM_TO_SPARE: u64 = 8 << 20;
+
+/// Whether a volume has the room for a save over files.
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Room {
+    Enough,
+    Short,
+    /// The volume did not say: not to be taken for enough.
+    Unknown,
+}
+
+/// Whether the volume of `folder` has the room to save over files of `replaced` bytes there. Asked for
+/// NTFS alone: with no room left at all, its driver can lose the old file of a rename that replaces
+/// (T2479). Any other answers `Enough`. It is no promise: another program can take the last room
+/// after the look. What is written is not known either: the files that are replaced stand in for it.
+#[cfg(target_os = "linux")]
+pub(crate) fn room_to_save_over(folder: libc::c_int, replaced: u64) -> Room {
+    match sys::file_system(folder) {
+        Ok(held::NTFS) => room_in(free_bytes(folder), replaced),
+        Ok(_) => Room::Enough,
+        Err(_) => Room::Unknown,
+    }
+}
+
+/// [`room_to_save_over`] on NTFS, given what the volume says is free.
+#[cfg(target_os = "linux")]
+pub(crate) fn room_in(free: Option<u64>, replaced: u64) -> Room {
+    match free {
+        None => Room::Unknown,
+        Some(free) if free >= replaced.saturating_add(ROOM_TO_SPARE) => Room::Enough,
+        Some(_) => Room::Short,
+    }
+}
+
+/// What a person's program can still write on the volume of `fd`.
+#[cfg(target_os = "linux")]
+fn free_bytes(fd: libc::c_int) -> Option<u64> {
+    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `fstatvfs` writes one `statvfs` to the pointer, or fails.
+    if unsafe { libc::fstatvfs(fd, stat.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: the call succeeded, so it is filled.
+    let stat = unsafe { stat.assume_init() };
+    // A volume of no size says nothing of itself.
+    (stat.f_blocks > 0).then(|| stat.f_bavail.saturating_mul(stat.f_frsize))
+}
+
+/// Whether the mount of `directory` reads names as UTF-8, and so takes none that is not text. Its
+/// options say it (`utf8`, or exFAT's `iocharset=utf8`); a look does not: FAT answers that no such
+/// item is there.
+#[cfg(target_os = "linux")]
+fn takes_text_only(directory: libc::c_int) -> bool {
+    let (Ok(mount), Ok(mounts)) = (held::mount_of(directory), std::fs::read("/proc/self/mountinfo")) else {
+        return false;
+    };
+    let mount = mount.to_string();
+    // A line begins with the mount's number and ends with the file system's options.
+    let line = String::from_utf8_lossy(&mounts);
+    let options = line.lines().find(|l| l.split(' ').next() == Some(&mount)).and_then(|l| l.rsplit(' ').next());
+    options.is_some_and(|o| o.split(',').any(|o| o == "utf8" || o == "iocharset=utf8"))
 }
 
 /// What a path from an open directory leads to, with a link at its end not followed.
@@ -252,6 +463,20 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_second_name_stays_within_what_a_stick_takes() {
+        let spare = |name: &str, number| super::spare_name(name.as_bytes(), number).into_string().unwrap();
+        assert_eq!(spare("a.txt", 1), "a.txt.renaming");
+        assert_eq!(spare("a.txt", 2), "a.txt.renaming2");
+        for (name, number) in [("x".repeat(255), 1), ("é".repeat(255), 12), ("\u{1F600}".repeat(127), 1)] {
+            let spare = spare(&name, number);
+            let units = spare.encode_utf16().count();
+            assert!((254..=255).contains(&units), "{units}");
+            assert!(spare.contains(".renaming"));
+        }
+    }
+
     /// A fresh folder under the system's temporary folder (`TMPDIR`), removed when dropped: never
     /// a person's files.
     pub(super) struct Scratch(PathBuf);
@@ -298,6 +523,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The volumes of FAT and exFAT that a runner mounts (tests/ci/fs-volumes.sh), none elsewhere.
+    pub(super) fn sticks() -> Vec<PathBuf> {
+        let list = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        std::env::split_paths(&list).filter(|p| !p.as_os_str().is_empty()).collect()
     }
 
     /// Folders to check in, one for each volume at hand that gives identities: the temporary folder,
@@ -545,6 +776,100 @@ mod tests {
         println!("{ROUNDS} rounds: the rename came first in {renamed}, the other writer in {kept}");
         // Otherwise the two never met and nothing was checked.
         assert!(renamed > 0 && kept > 0, "renamed {renamed}, kept {kept}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn windows_names_by_the_kind_of_volume() {
+        const EXT4: u32 = 0xEF53;
+        let refused = |file_system, name: &str| windows_refuses(file_system, name.as_bytes());
+        for name in ["what?.txt", "a*b", "a<b", "a>b", "a|b", "a\"b", "a:b", "a\\b", "a\tb", "end.", "end"] {
+            assert_eq!(refused(held::NTFS, name), name != "end", "{name}");
+            assert_eq!(refused(held::MSDOS, name), name != "end", "{name}");
+            assert_eq!(refused(held::EXFAT, name), name != "end", "{name}");
+            assert!(!refused(EXT4, name), "{name}");
+        }
+        assert!(refused(held::NTFS, "end ") && refused(held::MSDOS, "end ") && !refused(held::EXFAT, "end "));
+        for name in ["CON", "con", "Con.txt", "con .tar.gz", "PRN", "AUX", "nul.log", "COM1", "com9.txt", "LPT1", "lpt9"] {
+            assert!(refused(held::NTFS, name), "{name}");
+            assert!(!refused(held::MSDOS, name) && !refused(held::EXFAT, name) && !refused(EXT4, name), "{name}");
+        }
+        for name in ["COM0", "LPT0", "COM10", "console", "cons", "a.con", ".con", "nully.txt"] {
+            assert!(!refused(held::NTFS, name), "{name}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn room_is_more_than_what_is_replaced() {
+        assert_eq!(room_in(Some(ROOM_TO_SPARE + 10), 10), Room::Enough);
+        assert_eq!(room_in(Some(ROOM_TO_SPARE + 9), 10), Room::Short);
+        assert_eq!(room_in(Some(u64::MAX - 1), u64::MAX), Room::Short);
+        assert_eq!(room_in(None, 0), Room::Unknown);
+        // Not asked of another kind of volume.
+        let s = Scratch::new("room");
+        assert_eq!(room_to_save_over(s.dir().as_raw_fd(), u64::MAX), Room::Enough);
+    }
+
+    /// On a real NTFS volume that a runner mounts (tests/ci/fs-volumes.sh): small, so that it can be filled.
+    /// The kind of the volume, the rules that go by it and what it says of its room.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn on_ntfs() {
+        let Some(volume) = std::env::var_os("KIT_FS_NTFS") else { return };
+        let path = PathBuf::from(volume).join("kit");
+        _ = fs::remove_dir_all(&path);
+        fs::create_dir(&path).unwrap();
+        let folder = File::open(&path).unwrap();
+        let fd = folder.as_raw_fd();
+        assert_eq!(sys::file_system(fd).unwrap(), held::NTFS, "the type of an NTFS volume");
+
+        let name = OsStr::new;
+        for bad in ["what?.txt", "con.txt", "end."] {
+            let made = create_folder(folder.as_fd(), name(bad), 0o700);
+            assert!(matches!(made, Err(CreateFolderError::NameRefused)), "{bad}: {made:?}");
+        }
+        // Nothing is held here: a good name is the caller's to make.
+        assert!(matches!(create_folder(folder.as_fd(), name("good"), 0o700), Err(CreateFolderError::Unsupported)));
+        fs::write(path.join("a"), "a").unwrap();
+        let renamed = rename_without_replacing(folder.as_fd(), name("a"), name("a?"));
+        assert!(matches!(renamed, Err(RenameError::NameRefused(Which::Destination))), "{renamed:?}");
+        let moved = move_without_replacing(folder.as_fd(), name("a"), None, folder.as_fd(), name("nul"));
+        assert!(matches!(moved, Err(MoveError::NameRefused(Which::Destination))), "{moved:?}");
+
+        // One that has such a name already: moved, put in the Trash and back, renamed to a good one, deleted.
+        fs::write(path.join("old?.txt"), "old").unwrap();
+        let other = path.join("other");
+        fs::create_dir(&other).unwrap();
+        let other_folder = File::open(&other).unwrap();
+        move_without_replacing(folder.as_fd(), name("old?.txt"), None, other_folder.as_fd(), name("old?.txt")).unwrap();
+        for part in ["trash", "trash/files", "trash/info"] {
+            fs::create_dir(path.join(part)).unwrap();
+        }
+        fs::write(path.join("trash/files/old?.txt"), "an earlier one").unwrap();
+        let trash = File::open(path.join("trash")).unwrap();
+        let there = move_to_trash(other_folder.as_fd(), name("old?.txt"), None, trash.as_fd(), name("other/old?.txt"), "2026-01-01T00:00:00").unwrap();
+        assert_ne!(there, "old?.txt", "the name was taken");
+        put_back(trash.as_fd(), &there, None, other_folder.as_fd(), name("old?.txt")).unwrap();
+        rename_without_replacing(other_folder.as_fd(), name("old?.txt"), name("good.txt")).unwrap();
+        fs::write(path.join("end."), "x").unwrap();
+        fs::remove_file(path.join("end.")).unwrap();
+
+        // Room: enough on the empty volume, none once it is filled, and enough again.
+        assert_eq!(room_to_save_over(fd, 1), Room::Enough);
+        let fill = path.join("fill");
+        let mut file = File::create(&fill).unwrap();
+        let chunk = vec![1; 1 << 20];
+        while file.write_all(&chunk).is_ok() {}
+        _ = file.sync_all();
+        let full = room_to_save_over(fd, 1);
+        println!("on ntfs: full {full:?}, free {:?}", free_bytes(fd));
+        assert_eq!(full, Room::Short);
+        drop(file);
+        fs::remove_file(&fill).unwrap();
+        folder.sync_all().unwrap();
+        assert_eq!(room_to_save_over(fd, 1), Room::Enough);
+        fs::remove_dir_all(&path).unwrap();
     }
 
     #[test]

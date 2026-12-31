@@ -28,7 +28,7 @@ from verdicts import check, failures, not_judged  # noqa: E402
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
 BUNDLE = os.path.join(HERE, "app", "dist", "firstContent.mjs")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # How long the first render is kept back: the window would stand empty that long without the hold.
 BLOCK_MS = 1500
 # The window server takes the window and its first frame in one transaction; the app hears of the

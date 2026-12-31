@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs one format's fuzz target: fuzz/run hevc 60
+# The compiler's own flags guide it by coverage, so neither cargo-fuzz nor a nightly is needed.
+set -eu
+cd "$(dirname "$0")"
+target=$(rustc -vV | sed -n 's/^host: //p')
+export RUSTFLAGS="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares -Ccodegen-units=1"
+cargo build --release --target "$target" --bin "$1"
+out=${CARGO_TARGET_DIR:-target}
+mkdir -p "$out/found"
+exec "$out/$target/release/$1" -max_total_time="$2" -max_len=2048 -len_control=0 -rss_limit_mb=1024 -timeout=5 -artifact_prefix="$out/found/"

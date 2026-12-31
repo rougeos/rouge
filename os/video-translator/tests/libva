@@ -1,0 +1,21 @@
+#!/bin/bash
+# Holds our copies of libva's structures and numbers (src/border/va_abi.rs) against the headers of
+# the oldest and the newest libva that we meet: tests/libva
+#
+# 2.22.0 is what the oldest apps' runtimes were built with, or later. 2.24.1 is the base system's:
+# the commit that the pinned freedesktop-sdk names (os/elements/freedesktop-sdk.bst; its
+# elements/components/libva.bst). When the base moves, this moves with it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+headers=$(mktemp -d)
+trap 'rm -rf "$headers"' EXIT
+for it in 2.22.0=217da1c28336d6a7e9c0c4cb8f1c303968a675f1 2.24.1=710eb465c6277ee2cac3e6948767b01eebe7e77a; do
+    folder=$headers/${it%=*} commit=${it#*=}
+    git init -q "$folder"
+    git -C "$folder" fetch -q --depth 1 https://github.com/intel/libva.git "$commit"
+    git -C "$folder" checkout -q "$commit"
+    # libva's build fills this one in; nothing here reads it.
+    sed 's/@[A-Z_]*@/0/' "$folder/va/va_version.h.in" >"$folder/va/va_version.h"
+    echo "== libva ${it%=*}"
+    LIBVA_HEADERS=$folder cargo test --locked --test libva_layout -- --ignored --nocapture
+done

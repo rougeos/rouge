@@ -34,7 +34,7 @@ import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
 import { useCameLater } from "./useCameLater.ts";
 import { BarMenuContext } from "./bar-menu-context.ts";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.
@@ -182,6 +182,8 @@ export interface DesktopProps {
   readonly windowsScale?: number;
   /** The move of `isBarHidden` and `windowsScale`: a length in seconds and a cubic Bézier. */
   readonly barMotion?: { readonly d: number; readonly e: readonly [number, number, number, number] };
+  /** Files' commands, when the caller runs them too (the launcher and the list of shortcuts, T741). */
+  readonly filesCommands?: CommandRegistry;
   readonly testID?: string;
 }
 
@@ -702,13 +704,14 @@ export const DesktopBar: FC<DesktopBarProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, filesCommands: givenCommands, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
   // Each app's commands: its window registers their handlers, and the menu bar is drawn from them.
-  const filesCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
+  const ownCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
+  const filesCommands = givenCommands ?? ownCommands;
   const messagesCommands = useCommandRegistry(MESSAGES_KEYMAP, MESSAGES_MENUS);
   const commandsOf: Record<AppId, CommandRegistry> = { files: filesCommands, messages: messagesCommands };
   const focus = (app: AppId | null) => {

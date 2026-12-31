@@ -11,7 +11,9 @@
 //! only, through `is_shell`.
 //! A piece whose file asks for it (`feed = yes`) is also handed the
 //! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
-//! `--shell` command never is.
+//! `--shell` command never is. The piece that draws the locked screen
+//! (`lock = yes`) has a line of its own instead, `ROUGE_SHELL_LOCK`, and is
+//! offered fewer globals (lock_program.rs, globals.rs).
 //!
 //! A shell process that exits, is killed or cannot be started is started
 //! again, always: after `FIRST_WAIT`, then after twice as long at each end
@@ -22,7 +24,7 @@
 //! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
 //! step. On the compositor's clean exit, shell processes get SIGTERM, then
-//! SIGKILL after `GRACE`.
+//! SIGKILL after `GRACE`. One that writes its core is not killed (`dumping`).
 //!
 //! While a shell process is away, the exclusive zones of its layer surfaces
 //! are held (state.rs, `held_zones`), so that windows do not move out and
@@ -46,13 +48,15 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, backend::ClientId},
+    wayland_server::{Client, Resource, backend::ClientId},
 };
 
-use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
+    dumping,
+    screens::ScreenId,
     state::{ClientState, Comp},
 };
 
@@ -64,11 +68,20 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// A process that ran this long was well: its next end counts as a first.
 const STEADY: Duration = Duration::from_secs(60);
 const GRACE: Duration = Duration::from_millis(1500);
+/// How often one that was set aside is looked at (`set_aside`).
+const LOOK: Duration = Duration::from_millis(200);
 /// The exit status that asks not to be started again (as ours for "the
 /// seat cannot be taken").
 const EXIT_DO_NOT_RESTART: i32 = 69;
 /// The longest line of a shell process's standard error we keep.
 const MAX_LINE: usize = 4096;
+/// How much of it is read in a turn of the loop: one that writes without end holds nothing up.
+const PART: usize = 4096;
+/// The parts read when it has ended: what a pipe holds, though a child of it may go on writing.
+const LAST_PARTS: usize = 16;
+/// The lines of it that go to our log in a second; the others are counted there in one line. (A piece
+/// of ours whose menus say all they do writes some 230.)
+const LINES_A_SECOND: u32 = 1000;
 /// What a piece from a folder is given of the compositor's environment
 /// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
 /// variables. Nothing else: a variable planted in the session's
@@ -77,7 +90,7 @@ const MAX_LINE: usize = 4096;
 /// passed: on our image they are not at the defaults (the home is
 /// read-only), and they only name folders the process could write anyway.
 /// The list grows on request.
-const PASSED: [&str; 16] = [
+const PASSED: [&str; 17] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -92,6 +105,8 @@ const PASSED: [&str; 16] = [
     "XDG_STATE_HOME",
     "LANG",
     "LANGUAGE",
+    // All the languages the person reads, for the shapes of Han characters (os spec 26, section 6).
+    "PANGO_LANGUAGE",
     // The language our framework takes before the session's
     // (kit/packages/intl): matched against the app's own files, never a path.
     "KIT_LANG",
@@ -134,6 +149,11 @@ pub fn is_shell(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
 }
 
+/// Whether a client is the piece that draws the locked screen (lock_program.rs).
+pub fn draws_lock(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|d| d.draws_lock)
+}
+
 pub enum Launch {
     Sh(String),
     Argv(Vec<String>),
@@ -168,6 +188,9 @@ pub struct ShellProc {
     /// What came after the last newline, and the last whole line.
     partial: Vec<u8>,
     last_line: String,
+    /// The lines that came in the second that began then.
+    lines: u32,
+    lines_since: Option<Instant>,
     /// When it was started; none while it does not run.
     started: Option<Instant>,
     /// Its ends in a row, a start that failed included, with no run of
@@ -190,6 +213,10 @@ pub struct ShellProc {
     /// which needs `feed = yes`; a `--shell` command never is): apps.rs, T662.
     pub apps: bool,
     pub restores: bool,
+    /// It is told on its feed where the front window's menus are (`app_menus = yes` in
+    /// its piece file, which needs `feed = yes`; a `--shell` command never is):
+    /// app_menus.rs, T741.
+    pub app_menus: bool,
     /// It may ask on its feed for the screen to be locked (`may_lock = yes` in
     /// its piece file, which needs `feed = yes`; a `--shell` command never may):
     /// feed.rs, T1516.
@@ -199,16 +226,41 @@ pub struct ShellProc {
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// The namespaces of those that do, where its piece file names them
+    /// (`zones`): READY=1 waits for the zone of each (T780).
+    pub zones: Vec<String>,
     /// It makes a surface, so READY=1 waits for it (all but a piece whose
-    /// file says `shows = no`; T1505).
+    /// file says `shows = no`, T1505, or the locked screen's, which the cover
+    /// stands in for).
     pub shows: bool,
     /// The namespace of the layer surface of its that is the launcher's
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
     pub launcher: Option<String>,
+    /// The namespace of the one that shows the apps while one is chosen (switcher_row.rs).
+    pub switcher: Option<String>,
+    /// The namespace of the one that shows the words of a typing method (word_list.rs).
+    pub words: Option<String>,
+    /// The namespace of the one that shows the person's windows (dock.rs).
+    pub dock: Option<String>,
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
     pub area: Option<String>,
+    /// The namespace of the layer surface of its that shows the system's
+    /// questions (questions.rs).
+    pub questions: Option<String>,
+    /// The namespace of the one that shows notifications as they come (waiting_key.rs).
+    pub banners: Option<String>,
+    /// The namespace of the layer surface of its that asks about the paused apps (paused.rs).
+    pub memory: Option<String>,
+    /// The namespace of the layer surface of its that has the system menu
+    /// (`menu` in its piece file): menu_key.rs, T2200.
+    pub menu: Option<String>,
+    /// It may order an end's closing on its feed (`ends = yes`): closing.rs.
+    pub may_end: bool,
+    /// It draws the locked screen (`lock = yes` in its piece file, which one
+    /// piece has): lock_program.rs, T2218.
+    pub lock: bool,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -222,7 +274,12 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+    }
+
+    /// For how long it has run; none while it does not.
+    pub fn ran(&self) -> Option<Duration> {
+        self.started.map(|t| t.elapsed())
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -240,12 +297,14 @@ impl ShellProc {
             name,
             launch,
             reserves,
+            zones: Vec::new(),
             shows: true,
             feed,
             keys,
             awake,
             apps: false,
             restores: false,
+            app_menus: false,
             may_lock: false,
             child: None,
             client: None,
@@ -255,11 +314,22 @@ impl ShellProc {
             stderr: None,
             partial: Vec::new(),
             last_line: String::new(),
+            lines: 0,
+            lines_since: None,
             started: None,
             ends: 0,
             stopped: false,
             launcher: None,
+            switcher: None,
+            words: None,
+            dock: None,
             area: None,
+            questions: None,
+            banners: None,
+            memory: None,
+            menu: None,
+            may_end: false,
+            lock: false,
             drew: None,
         }
     }
@@ -291,12 +361,21 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.area.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.keys || p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.words.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some() || p.memory.is_some())?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
+    // The locked screen's line, the same way (lock_program.rs).
+    let lock = match state.shell[i].lock {
+        true => {
+            let (ours, theirs) = crate::feed::pair(true)?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
     };
     let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
+    let lock_fd = lock.as_ref().map(|(_, t)| t.as_raw_fd());
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
     state.shell[i].last_line.clear();
@@ -325,13 +404,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Some(f) => cmd.env(crate::feed::ENV, f.to_string()),
         None => cmd.env_remove(crate::feed::ENV),
     };
+    match lock_fd {
+        Some(f) => cmd.env(crate::lock_program::ENV, f.to_string()),
+        None => cmd.env_remove(crate::lock_program::ENV),
+    };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            for fd in std::iter::once(fd).chain(feed_fd) {
+            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd) {
                 let flags = libc::fcntl(fd, libc::F_GETFD);
                 if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
                     return Err(std::io::Error::last_os_error());
@@ -346,6 +429,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let mut child = cmd.spawn()?;
     drop(theirs);
     let feed_ours = feed.map(|(ours, _theirs)| ours);
+    let lock_ours = lock.map(|(ours, _theirs)| ours);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -368,7 +452,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
                     && let Some(mut c) = state.shell[i].child.take()
                 {
                     let end = c.wait();
-                    died(state, i, end);
+                    died(state, i, end.map(Some));
                 }
                 Ok(PostAction::Remove)
             })
@@ -382,7 +466,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);
@@ -407,6 +491,9 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
     if let Some(f) = feed_ours {
         state.feed_attach(i, generation, f);
+    }
+    if let Some(l) = lock_ours {
+        state.lock_program_attach(generation, l);
     }
     let p = &mut state.shell[i];
     p.child = Some(child);
@@ -442,7 +529,7 @@ fn stderr_reader(
             if state.shell[i].generation != generation {
                 return Ok(PostAction::Remove);
             }
-            if read_stderr(state, i) {
+            if read_stderr(state, i).is_none() {
                 state.shell[i].stderr = None;
                 state.shell[i].stderr_source = None;
                 return Ok(PostAction::Remove);
@@ -453,39 +540,56 @@ fn stderr_reader(
     Ok((Some(token), Some(ours)))
 }
 
-/// Read what the child wrote to its standard error, logging whole lines.
-/// True at its end (or an error).
-fn read_stderr(state: &mut Comp, i: usize) -> bool {
+/// Read a part of what the child wrote to its standard error, logging whole lines: how much there
+/// was. None at its end (or an error).
+fn read_stderr(state: &mut Comp, i: usize) -> Option<usize> {
+    let mut file = std::fs::File::from(state.shell[i].stderr.as_ref()?.try_clone().ok()?);
+    let mut buf = [0u8; PART];
+    let n = match file.read(&mut buf) {
+        Ok(0) => return None,
+        Ok(n) => n,
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => return Some(0),
+        Err(_) => return None,
+    };
+    state.shell[i].partial.extend_from_slice(&buf[..n]);
+    let mut came = std::mem::take(&mut state.shell[i].partial);
+    while let Some(nl) = came.iter().position(|b| *b == b'\n') {
+        let line: Vec<u8> = came.drain(..=nl).collect();
+        log_line(state, i, String::from_utf8_lossy(&line[..nl]).into_owned());
+    }
+    if came.len() > MAX_LINE {
+        log_line(state, i, format!("{} (cut)", String::from_utf8_lossy(&came[..MAX_LINE])));
+        came.clear();
+    }
+    state.shell[i].partial = came;
+    Some(n)
+}
+
+/// A whole line of its standard error, to our log: at most `LINES_A_SECOND`, then one that says how
+/// many were left out.
+fn log_line(state: &mut Comp, i: usize, line: String) {
     let p = &mut state.shell[i];
-    let Some(fd) = p.stderr.as_ref() else { return true };
-    let mut file = std::fs::File::from(match fd.try_clone() {
-        Ok(f) => f,
-        Err(_) => return true,
-    });
-    let mut buf = [0u8; 4096];
-    loop {
-        match file.read(&mut buf) {
-            Ok(0) => return true,
-            Ok(n) => {
-                p.partial.extend_from_slice(&buf[..n]);
-                while let Some(nl) = p.partial.iter().position(|b| *b == b'\n') {
-                    let line: Vec<u8> = p.partial.drain(..=nl).collect();
-                    let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
-                    tracing::info!("shell process `{}`: {line}", p.name);
-                    p.last_line = line;
-                }
-                if p.partial.len() > MAX_LINE {
-                    let line = format!("{} (cut)", String::from_utf8_lossy(&p.partial[..MAX_LINE]));
-                    tracing::info!("shell process `{}`: {line}", p.name);
-                    p.last_line = line;
-                    p.partial.clear();
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return true,
+    let ago = p.lines_since.map(|t| t.elapsed());
+    // A second with lines left out ends with the line that says so.
+    if ago.is_none_or(|a| a >= Duration::from_secs(1) && p.lines <= LINES_A_SECOND) {
+        (p.lines, p.lines_since) = (0, Some(Instant::now()));
+    }
+    p.lines = p.lines.saturating_add(1);
+    if p.lines <= LINES_A_SECOND {
+        tracing::info!("shell process `{}`: {line}", p.name);
+    } else if p.lines == LINES_A_SECOND + 1 {
+        let rest = Duration::from_secs(1).saturating_sub(ago.unwrap_or_default());
+        let told = state.handle.insert_source(Timer::from_duration(rest), move |_, _, state| {
+            let p = &mut state.shell[i];
+            tracing::warn!("shell process `{}` wrote {} lines in a second: {} are left out", p.name, p.lines, p.lines - LINES_A_SECOND);
+            p.lines_since = None;
+            TimeoutAction::Drop
+        });
+        if told.is_err() {
+            state.shell[i].lines_since = None;
         }
     }
+    state.shell[i].last_line = line;
 }
 
 /// Which end in a row this is, after `before` others: the first again when
@@ -501,12 +605,16 @@ fn wait_after(ends: u32) -> Duration {
     (FIRST_WAIT * (1 << ends.saturating_sub(1).min(16))).min(LONGEST_WAIT)
 }
 
-/// The child ended, or could not be started (`end` says why): start it
-/// again, unless it asked not to be.
-fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
+/// The child ended, or could not be started (`end` says why), or is not waited for (none,
+/// `set_aside`): start it again, unless it asked not to be.
+fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
     state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
-    read_stderr(state, i);
+    for _ in 0..LAST_PARTS {
+        if read_stderr(state, i).is_none_or(|n| n == 0) {
+            break;
+        }
+    }
     if !state.shell[i].partial.is_empty() {
         let p = &mut state.shell[i];
         p.last_line = String::from_utf8_lossy(&p.partial).into_owned();
@@ -521,14 +629,19 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
+    state.kept_died(i);
+    if state.shell[i].lock {
+        state.lock_program_gone();
+    }
     state.edge_died(i);
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
-        Ok(s) => s.to_string(),
+        Ok(Some(s)) => s.to_string(),
+        Ok(None) => "not waited for, as it writes its core".to_string(),
         Err(e) => format!("did not start: {e}"),
     };
-    if end.is_ok_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)) {
+    if end.is_ok_and(|s| s.is_some_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART))) {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         keys_given_back(state, i);
@@ -585,8 +698,13 @@ fn keys_given_back(state: &mut Comp, i: usize) {
 }
 
 /// End shell process `i`, which starts again as after any end. Killed: one
-/// that hangs may not act on a request to leave. Whether it was.
+/// that hangs may not act on a request to leave. Whether it was. One that writes its core is not
+/// killed (`set_aside`).
 pub fn end(state: &mut Comp, i: usize) -> bool {
+    if state.shell[i].child.as_ref().is_some_and(|c| dumping::is_dumping(c.id())) {
+        set_aside(state, i);
+        return true;
+    }
     match state.shell[i].child.as_mut().map(Child::kill) {
         Some(Ok(())) => true,
         Some(Err(e)) => {
@@ -594,6 +712,38 @@ pub fn end(state: &mut Comp, i: usize) -> bool {
             false
         }
         None => false,
+    }
+}
+
+/// Shell process `i` writes its core: it is left to finish that, and the next one starts beside it,
+/// which takes nothing from it, as each start has connections of its own. So its connection and what
+/// it feeds are ended here, as its end would have done.
+fn set_aside(state: &mut Comp, i: usize) {
+    let Some(mut child) = state.shell[i].child.take() else { return };
+    let (name, pid, bound) = (state.shell[i].name.clone(), child.id(), dumping::bound());
+    tracing::warn!("shell process `{name}` writes its core (pid {pid}): not killed for {} s", bound.as_secs());
+    // (After the child is taken: the space of its bar is then held, as for one that ended.)
+    if let Some(client) = state.shell[i].client.clone() {
+        state.cut_off(client);
+    }
+    dumping::end_fed(pid);
+    died(state, i, Ok(None));
+    let mut until = Some(Instant::now() + bound);
+    let look = state.handle.insert_source(Timer::from_duration(LOOK), move |_, _, _| {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return TimeoutAction::Drop;
+        }
+        if until.is_some_and(|at| Instant::now() >= at) {
+            until = None;
+            tracing::warn!("shell process `{name}` still writes its core (pid {pid}): killed");
+            if let Err(e) = child.kill() {
+                tracing::warn!("shell process `{name}` could not be ended: {e}");
+            }
+        }
+        TimeoutAction::ToDuration(LOOK)
+    });
+    if let Err(e) = look {
+        tracing::warn!("nothing waits for the shell process that writes its core (pid {pid}): {e}");
     }
 }
 
@@ -609,6 +759,7 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
 /// SIGKILL to those still there after `GRACE`.
 pub fn stop_all(state: &mut Comp) {
     state.feed_detach_all();
+    state.lock_program_gone();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;
@@ -626,7 +777,15 @@ pub fn stop_all(state: &mut Comp) {
     }
     let until = Instant::now() + GRACE;
     while !children.is_empty() {
-        children.retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
+        children.retain_mut(|c| {
+            let is_there = matches!(c.try_wait(), Ok(None));
+            // One that writes its core is left to it: we are leaving, and wait for nobody.
+            let is_left = is_there && dumping::is_dumping(c.id());
+            if is_left {
+                tracing::warn!("shell process {} writes its core: left to it", c.id());
+            }
+            is_there && !is_left
+        });
         if Instant::now() >= until {
             for c in children.iter_mut() {
                 tracing::warn!("shell process {} did not leave on SIGTERM: killed", c.id());
@@ -652,19 +811,35 @@ pub struct ReadyWait {
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
+    /// By shell process: the surfaces its file names (`ShellProc::zones`)
+    /// whose zone is not in yet.
+    zones: Vec<Vec<String>>,
+    /// Those with a window in the frame that a screen was handed last, by screen: they are in as it
+    /// is seen (T2522).
+    windows: Vec<(ScreenId, usize)>,
     timer: Option<RegistrationToken>,
+    /// The sign-in screen's first finished frame is still to come (T1631): a start that ends in the
+    /// early start's picture is none.
+    frame: bool,
 }
 
 /// Under systemd: send READY=1 once every shell process that shows something is in (its first
-/// layer surface's first state committed, or the painter's global bound),
-/// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
-/// first. Called before the shell's processes are started.
+/// layer surface's first state committed, its first window on the screen, or
+/// the painter's global bound), or is left stopped, or at `READY_BOUND` from
+/// `start`, whichever comes first. Called before the shell's processes are
+/// started.
+///
+/// The sign-in screen waits for its first finished frame too, with no bound of its own: without one
+/// the unit's limit ends us. Where no frame can come, since another session is in front or no screen
+/// is lit, it does not.
 pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
-    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
+    let zones = state.shell.iter().map(|p| p.zones.clone()).collect();
+    let frame = state.lock.is_greeter && matches!(&state.backend, Backend::Udev(u) if u.is_lit());
+    state.ready_wait = Some(ReadyWait { status, waiting, zones, windows: Vec::new(), timer: None, frame });
     if none {
-        return send_ready(state, "no shell process to wait for");
+        return ready_look(state, "no shell process to wait for");
     }
     let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
         if let Some(w) = state.ready_wait.as_mut() {
@@ -689,20 +864,66 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
         return;
     }
     w.waiting[i] = false;
-    let all = w.waiting.iter().all(|x| !x);
     tracing::info!("session: shell process `{}` is in: {how}", state.shell[i].name);
-    if all {
-        send_ready(state, "every shell process is in");
+    ready_look(state, "every shell process is in");
+}
+
+/// READY=1, if nothing holds it any more.
+fn ready_look(state: &mut Comp, why: &str) {
+    if state.ready_wait.as_ref().is_some_and(|w| !w.frame && !w.waiting.contains(&true)) {
+        send_ready(state, why);
     }
 }
 
-/// A layer surface of shell process `i` committed (and the layer map was
-/// arranged): its first picture is noted (launcher.rs). While READY=1 waits, it
-/// is written to the log with the usable area
+impl Comp {
+    /// The last frame made is on a screen. One that shows the early start's picture is not yet ours.
+    pub fn ready_shown(&mut self, how: &str) {
+        if self.early.is_none() {
+            self.ready_unseen(how);
+        }
+    }
+
+    /// No frame holds READY=1 any more.
+    pub fn ready_unseen(&mut self, why: &str) {
+        if let Some(w) = self.ready_wait.as_mut().filter(|w| w.frame) {
+            w.frame = false;
+            ready_look(self, why);
+        }
+    }
+
+    /// A frame is handed to `screen`: which shell processes have a window in it, as the setup's program
+    /// does, which makes no layer surface. (One that keeps space is waited for until it does.)
+    pub fn ready_queued(&mut self, screen: ScreenId) {
+        if self.ready_wait.is_none() {
+            return;
+        }
+        let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
+        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
+        if let Some(w) = self.ready_wait.as_mut() {
+            w.windows.retain(|(s, _)| *s != screen);
+            w.windows.extend(seen);
+        }
+    }
+
+    /// The frame handed over last to `screen` is on it.
+    pub fn ready_on_screen(&mut self, screen: ScreenId) {
+        let Some(w) = self.ready_wait.as_ref() else { return };
+        let seen: Vec<usize> = w.windows.iter().filter(|(s, _)| *s == screen).map(|(_, i)| *i).collect();
+        for i in seen {
+            ready_in(self, i, "its first window is on the screen");
+        }
+    }
+}
+
+/// A layer surface of shell process `i`, `namespace`, committed (and the layer
+/// map was arranged): its first picture is noted (launcher.rs). While READY=1
+/// waits, it is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
-/// that reserves space, once a surface of it holds a non-zero exclusive
-/// zone (the usable area has then changed for it).
-pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+/// that reserves space, once a surface of it, or each one that its file names,
+/// holds a non-zero exclusive zone (the usable area has then changed for it). A
+/// dock that hides has none.
+pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
         state.launcher_drew(i);
@@ -712,7 +933,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     }
     let u = state.usable_rect(state.main_screen());
     tracing::info!(
-        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}; `{namespace}`",
         state.shell[i].name,
         u.loc.x,
         u.loc.y,
@@ -720,10 +941,17 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
         u.size.h
     );
     if state.shell[i].reserves {
-        if let Some(ExclusiveZone::Exclusive(n)) = zone
-            && n > 0
-        {
-            ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n})"));
+        // (A dock that keeps no room is one that hides, hiding.rs: it is in with its first commit.)
+        let how = match zone {
+            Some(ExclusiveZone::Exclusive(n)) if n > 0 => format!("holds its exclusive zone ({n}, `{namespace}`)"),
+            Some(_) if first && state.shell[i].dock.as_deref() == Some(namespace) => format!("is a dock that hides (`{namespace}`)"),
+            _ => return,
+        };
+        if let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i)) {
+            left.retain(|name| name != namespace);
+            if left.is_empty() {
+                ready_in(state, i, &format!("a layer surface of it {how}, and none is missing"));
+            }
         }
     } else if first {
         ready_in(state, i, "its first layer surface is in");
@@ -731,18 +959,23 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
 }
 
 /// The bound: READY=1 now, with a warning naming each process still waited
-/// for (one that makes no layer surface and does not bind the painter's
-/// global holds every session start to the bound).
+/// for (one that shows nothing and does not bind the painter's global holds
+/// every session start to the bound).
 fn ready_bound(state: &mut Comp) {
-    let Some(w) = state.ready_wait.as_ref() else { return };
-    let late: Vec<String> = w
-        .waiting
+    let Some(w) = state.ready_wait.as_mut() else { return };
+    let given_up = vec![false; w.waiting.len()];
+    let waiting = std::mem::replace(&mut w.waiting, given_up);
+    let late: Vec<String> = waiting
         .iter()
         .enumerate()
         .filter(|(_, x)| **x)
         .map(|(i, _)| {
             let p = &state.shell[i];
-            let why = if p.reserves { "it reserves space, and no exclusive zone yet" } else { "no layer surface and no painter's global yet" };
+            let why = match (p.reserves, w.zones[i].as_slice()) {
+                (false, _) => "no layer surface, no window on the screen and no painter's global yet".to_string(),
+                (true, []) => "it reserves space, and no exclusive zone yet".to_string(),
+                (true, left) => format!("it reserves space, and no exclusive zone yet of `{}`", left.join("`, `")),
+            };
             format!("`{}` ({why})", p.name)
         })
         .collect();
@@ -751,7 +984,7 @@ fn ready_bound(state: &mut Comp) {
         READY_BOUND.as_millis(),
         late.join(", ")
     );
-    send_ready(state, "the bound");
+    ready_look(state, "the bound");
 }
 
 fn send_ready(state: &mut Comp, why: &str) {
@@ -775,6 +1008,7 @@ fn send_ready(state: &mut Comp, why: &str) {
             u.size.h
         );
     }
+    state.alive_start();
 }
 
 #[cfg(test)]

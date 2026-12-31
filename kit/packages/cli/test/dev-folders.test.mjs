@@ -41,7 +41,8 @@ function foldersOf(env) {
 test("a clean Home: the app has a data and a cache folder of its own, the person's alone", () => withHome((home, give) => {
   const env = give({});
   assert.deepEqual(foldersOf(env), { data: join(home, ".local/share", ID, "data"), cache: join(home, ".cache", ID, "cache") });
-  for (const folder of [env.XDG_DATA_HOME, env.XDG_CACHE_HOME]) assert.equal(statSync(folder).mode & 0o777, 0o700);
+  assert.equal(env.ROUGE_RESERVED_DIR, join(home, ".local/share", ID, "reserved"), "for LiveDb.openState");
+  for (const folder of [env.XDG_DATA_HOME, env.XDG_CACHE_HOME, env.ROUGE_RESERVED_DIR]) assert.equal(statSync(folder).mode & 0o777, 0o700);
   assert.deepEqual([env.HOST_XDG_DATA_HOME, env.HOST_XDG_CACHE_HOME], ["", ""], "the session has none, said");
   assert.equal(env.XDG_DATA_DIRS, `${join(home, ".local/share")}:/usr/local/share:/usr/share`);
   assert.equal(existsSync(join(home, "apps")), false, "the system's folder is not touched");

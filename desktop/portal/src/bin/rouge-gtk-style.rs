@@ -1,15 +1,20 @@
 //! `rouge-gtk-style on|off`: the text size of GTK apps (T761, D235; docs/gtk-style.md). The compositor
 //! shows these apps at three quarters of their size, so their text is raised by a third first. GTK takes
-//! that from one style file of the account for each of its versions.
+//! that from one style file of the account for each of its versions. GTK 4's also holds our colors for
+//! the apps built on libadwaita, while the person has asked for them (T482, D223).
 //!
-//! It is run at the session's start, before the session's apps, and ends. Nobody can call it.
+//! And it writes our font and colors for Qt's and KDE's apps (T2534): a `kdeglobals` of ours in the
+//! account's icons folder, which every sandbox sees, and nothing of the person's own.
+//!
+//! It is run at the session's start, before the session's apps, and again when the person changes how the
+//! system looks. It ends each time. Nobody can call it.
 //!
 //! - **What is not ours stays**: a person's own text in such a file, below our block, where it wins over
 //!   ours. A file that is a link, or whose block is damaged, is left as it is.
 //! - **A file is whole at every moment**: a new one is written beside it and renamed.
 //! - **The switch** is a file in the session's runtime folder. It names the versions whose style file is
 //!   in place, and the compositor scales their apps alone. It is written after the style files and taken
-//!   away before they change, so no app is scaled without the raised text.
+//!   away before our text leaves them, so no app is scaled without the raised text.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
 
 use std::fmt::Display;
@@ -19,18 +24,38 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rustix::fs::{AtFlags, Mode, OFlags, fchmod, mkdirat, open, openat, renameat, unlinkat};
+use rustix::fs::{AtFlags, Mode, OFlags, fchmod, mkdirat, open, openat, renameat, statat, unlinkat};
 use rustix::io::Errno;
+use rouge_portal::appearance::{ACCENT, Appearance, MAX as MAX_APPEARANCE};
 
 /// 13 points are 17.3 px, which three quarters make our 13 px. A window's own size goes to all that is in
 /// it, and what an app sets for a part of it is in parts of that.
 const RAISED: &str = "window, popover, tooltip { font-size: 13pt; }\n";
+/// Some apps hold their drop-down lists at a fixed height that has no room for 13 points: the words may use
+/// 3 px of the empty space above and below them. More would squeeze the lists of apps that leave little of
+/// it. (Without `button` the rule would also reach the rows of an opened list, which have their room.)
+const LISTS: &str = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n";
 /// Firefox takes the fonts of its tabs and address bar from a GTK 3 window of this name, and is not scaled.
 const FIREFOX: &str = "#MozillaGtkWidget { font-size: 9.75pt; }\n";
+/// Our colors, made from the design's tokens (kit/packages/components/test/gtk-colors.test.mjs), under the
+/// names that libadwaita gives its own. They hold for light and for dark, and give way to high contrast: an
+/// app that runs follows each of these by itself. GTK before 4.20 passes over them, and GTK's own look has
+/// no such names.
+const COLORS: &str = include_str!("../gtk-colors.css");
+/// The lines of it that a person's own accent takes out: libadwaita has that accent from the settings portal.
+const ACCENT_LINES: &str = "@define-color accent_";
 /// Each version's folder in the account's settings, with our rules for it.
-const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, FIREFOX]), ("gtk-4.0", &[RAISED])];
+const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, LISTS, FIREFOX]), (GTK_4, &[RAISED])];
+const GTK_4: &str = "gtk-4.0";
+
+/// What the person has set for how the system looks, the file that the settings portal reads (README.md).
+const APPEARANCE: &str = "appearance.json";
 
 const FILE: &str = "gtk.css";
+/// Our folder among the account's icons, and KDE's file in it.
+const LOOK: [&str; 2] = ["icons", "rouge-look"];
+const KDE: &str = "kdeglobals";
+const NEW_KDE: &str = ".kdeglobals.rouge";
 /// Beside it, until it is renamed.
 const NEW: &str = ".gtk.css.rouge";
 const SWITCH: &str = "rouge-gtk-style";
@@ -59,13 +84,96 @@ fn main() -> ExitCode {
         say("the session has no XDG_CONFIG_HOME or no XDG_RUNTIME_DIR");
         return ExitCode::FAILURE;
     };
-    match turn(is_on, &settings, &runtime) {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(reason) => {
-            say(reason);
-            ExitCode::FAILURE
+    let home = folder("HOME");
+    let desktop = home.as_ref().map(|home| home.join("config/desktop"));
+    let data = folder("XDG_DATA_HOME").or_else(|| home.as_ref().map(|home| home.join(".local/share")));
+    let read = || desktop.as_deref().map_or_else(|| Err("the session has no HOME".to_owned()), chosen);
+    let failures = settled(read, |chosen| {
+        let appearance = understood(chosen);
+        apply(is_on, appearance.as_ref(), data.as_deref(), &settings, &runtime)
+    });
+    let code = if failures.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    failures.into_iter().for_each(say);
+    code
+}
+
+/// Both kinds of apps, each done whether or not the other could be. What failed. On and off are GTK's text
+/// size alone: Qt's colors have no switch, and an app that found no file of ours would be hard to read.
+fn apply(is_on: bool, appearance: Option<&Appearance>, data: Option<&Path>, settings: &Path, runtime: &Path) -> Vec<String> {
+    let kde = match data {
+        Some(data) => look(appearance, data).map_err(|reason| format!("Qt's apps keep what they had: {reason}")),
+        None => Err("the session has no HOME".into()),
+    };
+    let colors = appearance.map(colors);
+    let gtk = turn(is_on, colors.as_deref(), settings, runtime).map(drop);
+    [kde, gtk].into_iter().filter_map(Result::err).collect()
+}
+
+/// Writes for what was read, and again while that has changed since: the unit's watch sees nothing while
+/// this program runs. Three times at most.
+fn settled<T: PartialEq, R>(mut read: impl FnMut() -> T, mut write: impl FnMut(&T) -> R) -> R {
+    let mut seen = read();
+    let mut done = write(&seen);
+    for _ in 1..3 {
+        let now = read();
+        if now == seen {
+            break;
         }
+        seen = now;
+        done = write(&seen);
     }
+    done
+}
+
+/// What the person's file holds now, or None when it is not there.
+fn chosen(desktop: &Path) -> Result<Option<String>, String> {
+    let folder = match open(desktop, FOLDER, Mode::empty()) {
+        Ok(folder) => folder,
+        Err(Errno::NOENT) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    if statat(&folder, APPEARANCE, AtFlags::SYMLINK_NOFOLLOW).is_err_and(|error| error == Errno::NOENT) {
+        return Ok(None);
+    }
+    let (text, _) = read(&folder, APPEARANCE)?;
+    if text.len() as u64 > MAX_APPEARANCE {
+        return Err(format!("it is over {MAX_APPEARANCE} bytes"));
+    }
+    Ok(Some(text))
+}
+
+/// The look to write: ours when there is no file, and None, which leaves what is there, for one that
+/// cannot be read or understood, as the portal does.
+fn understood(chosen: &Result<Option<String>, String>) -> Option<Appearance> {
+    let read = match chosen {
+        Ok(None) => return Some(Appearance::default()),
+        Ok(Some(text)) => Appearance::parse(text.as_bytes()).map(|(appearance, _)| appearance).map_err(str::to_owned),
+        Err(reason) => Err(reason.clone()),
+    };
+    read.map_err(|reason| say(format_args!("{APPEARANCE} is not taken, so other apps keep what they had: {reason}"))).ok()
+}
+
+/// Our `kdeglobals` for this look, or what is there for none.
+fn look(appearance: Option<&Appearance>, data: &Path) -> Result<(), String> {
+    let failed = |error: Errno| error.to_string();
+    // Flatpak gives a sandbox the icons only if their folder is there as the app starts, so it is made
+    // here, before the session's apps.
+    let mut folder = open(data, FOLDER, Mode::empty()).map_err(failed)?;
+    for (name, follows) in LOOK.into_iter().zip([true, false]) {
+        match mkdirat(&folder, name, Mode::RWXU | Mode::RGRP | Mode::XGRP | Mode::ROTH | Mode::XOTH) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(error) => return Err(failed(error)),
+        }
+        let flags = if follows { FOLDER } else { FOLDER | OFlags::NOFOLLOW };
+        folder = openat(&folder, name, flags, Mode::empty()).map_err(failed)?;
+    }
+    let Some(appearance) = appearance else { return Ok(()) };
+    let new = rouge_portal::appearance::kde_file(appearance);
+    // A link, or what cannot be read, is replaced: the folder is ours alone.
+    if read(&folder, KDE).is_ok_and(|(old, _)| old == new) {
+        return Ok(());
+    }
+    replace(folder.as_fd(), NEW_KDE, KDE, &new, Mode::RUSR | Mode::WUSR | Mode::RGRP | Mode::ROTH).map_err(|error| error.to_string())
 }
 
 /// A line for the journal. When it cannot be written there is nobody to tell.
@@ -73,19 +181,35 @@ fn say(line: impl Display) {
     let _ = io::stderr().write_all(format!("rouge-gtk-style: {line}\n").as_bytes());
 }
 
+/// Our colors as the person wants them, or none.
+fn colors(appearance: &Appearance) -> String {
+    if !appearance.is_coloring_other_apps {
+        return String::new();
+    }
+    if appearance.accent == ACCENT {
+        return COLORS.to_owned();
+    }
+    COLORS.split_inclusive('\n').filter(|line| !line.contains(ACCENT_LINES)).collect()
+}
+
 /// The versions whose file is as asked. A file that is left alone is said, and is no failure. An error is
 /// the switch's.
-fn turn(is_on: bool, settings: &Path, runtime: &Path) -> Result<Vec<&'static str>, String> {
-    // While it is there apps are scaled, so their text stays as it is too.
-    switch_off(runtime).map_err(|error| format!("nothing is changed: the switch cannot be taken away: {error}"))?;
+fn turn(is_on: bool, colors: Option<&str>, settings: &Path, runtime: &Path) -> Result<Vec<&'static str>, String> {
+    if !is_on {
+        // While it is there apps are scaled, so their text stays as it is too.
+        switch_off(runtime).map_err(|error| format!("nothing is changed: the switch cannot be taken away: {error}"))?;
+    }
     let mut placed = Vec::new();
     for (folder, rules) in VERSIONS {
-        match put(settings, folder, is_on.then(|| rules.concat()).as_deref()) {
+        // Colors that are not known are left as our part has them.
+        let keeps = folder == GTK_4 && colors.is_none();
+        let colors = if folder == GTK_4 { colors.unwrap_or_default() } else { "" };
+        match put(settings, folder, is_on.then(|| rules.concat() + colors).as_deref(), keeps) {
             Ok(()) => placed.push(folder),
             Err(reason) => say(format_args!("{folder}/{FILE} is left as it is, and its apps at their own size: {reason}")),
         }
     }
-    if is_on && !placed.is_empty() {
+    if is_on {
         switch_on(runtime, &placed).map_err(|error| format!("GTK apps have larger text and are not scaled: the switch cannot be written: {error}"))?;
     }
     Ok(placed)
@@ -98,7 +222,12 @@ fn switch_off(runtime: &Path) -> rustix::io::Result<()> {
     gone(unlinkat(&runtime, SWITCH, AtFlags::empty()))
 }
 
+/// It names these. One that was there says so until this one is in its place, for our text stays in the
+/// files.
 fn switch_on(runtime: &Path, placed: &[&str]) -> io::Result<()> {
+    if placed.is_empty() {
+        return Ok(switch_off(runtime)?);
+    }
     let runtime = open(runtime, FOLDER, Mode::empty())?;
     let text: String = placed.iter().flat_map(|folder| [folder, "\n"]).collect();
     replace(runtime.as_fd(), NEW_SWITCH, SWITCH, &text, Mode::RUSR | Mode::WUSR)
@@ -111,7 +240,7 @@ fn gone(done: rustix::io::Result<()>) -> rustix::io::Result<()> {
 
 /// This version's file has our block with these rules, or none of ours. An error says why nothing was
 /// changed.
-fn put(settings: &Path, name: &str, rules: Option<&str>) -> Result<(), String> {
+fn put(settings: &Path, name: &str, rules: Option<&str>, keeps: bool) -> Result<(), String> {
     let failed = |error: Errno| error.to_string();
     let settings = open(settings, FOLDER, Mode::empty()).map_err(failed)?;
     if rules.is_some() {
@@ -128,9 +257,9 @@ fn put(settings: &Path, name: &str, rules: Option<&str>) -> Result<(), String> {
         Err(Errno::NOTDIR | Errno::LOOP) => return Err("its folder is a link, or no folder".into()),
         Err(error) => return Err(failed(error)),
     };
-    let (old, mode) = read(&folder)?;
+    let (old, mode) = read(&folder, FILE)?;
     let new = with_rules(&old, rules)?;
-    if new == old {
+    if new == old || (keeps && rules.is_some() && old.contains(BEGIN)) {
         return Ok(());
     }
     let done = if new.is_empty() { gone(unlinkat(&folder, FILE, AtFlags::empty())).map_err(Into::into) } else { replace(folder.as_fd(), NEW, FILE, &new, mode) };
@@ -138,9 +267,9 @@ fn put(settings: &Path, name: &str, rules: Option<&str>) -> Result<(), String> {
 }
 
 /// The file's text, empty when there is none, and who may read it.
-fn read(folder: &OwnedFd) -> Result<(String, Mode), String> {
+fn read(folder: &OwnedFd, name: &str) -> Result<(String, Mode), String> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
-    let file = match openat(folder, FILE, flags, Mode::empty()) {
+    let file = match openat(folder, name, flags, Mode::empty()) {
         Ok(file) => File::from(file),
         Err(Errno::NOENT) => return Ok((String::new(), Mode::RUSR | Mode::WUSR)),
         Err(Errno::LOOP) => return Err("it is a link".into()),
@@ -206,7 +335,13 @@ mod tests {
         }
 
         fn turn(&self, is_on: bool) -> Result<Vec<&'static str>, String> {
-            turn(is_on, &self.0.join("settings"), &self.0.join("runtime"))
+            let colors = understood(&chosen(&self.0.join("desktop"))).as_ref().map(colors);
+            turn(is_on, colors.as_deref(), &self.0.join("settings"), &self.0.join("runtime"))
+        }
+
+        fn choose(&self, appearance: impl AsRef<[u8]>) {
+            fs::create_dir_all(self.0.join("desktop")).expect("a folder");
+            fs::write(self.0.join("desktop").join(APPEARANCE), appearance).expect("a file");
         }
 
         fn file(&self, version: &str) -> PathBuf {
@@ -247,7 +382,8 @@ mod tests {
         let account = Account::new("new");
         assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
         let (three, four) = (account.text("gtk-3.0").expect("a file"), account.text("gtk-4.0").expect("a file"));
-        assert!(three.contains(RAISED) && three.contains(FIREFOX) && four.contains(RAISED) && !four.contains(FIREFOX), "{three}{four}");
+        assert!([RAISED, LISTS, FIREFOX].iter().all(|rule| three.contains(rule)), "{three}");
+        assert!(four.contains(RAISED) && !four.contains(LISTS) && !four.contains(FIREFOX), "{four}");
         assert_eq!(account.switch().as_deref(), Some(BOTH));
         assert_eq!((account.names("settings/gtk-4.0"), account.names("runtime")), (vec![FILE.to_owned()], vec![SWITCH.to_owned()]), "and nothing beside them");
         assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
@@ -338,6 +474,130 @@ mod tests {
         fs::create_dir_all(account.0.join("runtime").join(SWITCH).join("full")).expect("a folder");
         assert!(account.turn(false).is_err());
         assert!(account.text("gtk-3.0").is_some() && account.text("gtk-4.0").is_some());
+    }
+
+    #[test]
+    fn our_colors_are_there_while_the_person_wants_them() {
+        let account = Account::new("colors");
+        let colored = |account: &Account| account.text("gtk-4.0").is_some_and(|text| text.contains(COLORS));
+        assert!(COLORS.contains("accent_bg_color"));
+        account.write("gtk-4.0", "mine {}");
+        for (appearance, is_there) in [
+            (r#"{"colorScheme":"dark"}"#, false),
+            (r#"{"colorScheme":"dark","isColoringOtherApps":true}"#, true),
+            (r#"{"isColoringOtherApps":"true"}"#, false),
+            (r#"{"isColoringOtherApps":true,"later":[1]}"#, true),
+            // Cut short, or empty: what was there stays.
+            (r#"{"isColoringOtherApps":true"#, true),
+            ("", true),
+            (r#"{"isColoringOtherApps":false}"#, false),
+        ] {
+            account.choose(appearance);
+            assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+            assert_eq!(colored(&account), is_there, "{appearance}");
+            assert!(account.text("gtk-4.0").is_some_and(|text| text.contains(RAISED) && text.ends_with("mine {}")), "{appearance}");
+            assert!(account.text("gtk-3.0").is_some_and(|text| !text.contains("@media")), "{appearance}: GTK 3 has no such colors");
+        }
+        // An accent of their own is libadwaita's to give, from the portal. The rest is still ours.
+        for (accent, is_ours) in [("#f0b100", true), ("#F0B100", true), ("#2b7fff", false), ("#d08700", false)] {
+            account.choose(format!(r#"{{"isColoringOtherApps":true,"accentColor":"{accent}"}}"#));
+            assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+            let text = account.text("gtk-4.0").expect("a file");
+            assert_eq!((text.matches("accent_").count(), text.matches("window_bg_color").count()), (if is_ours { 4 } else { 0 }, 2), "{accent}");
+        }
+        assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
+        assert_eq!(account.text("gtk-4.0").as_deref(), Some("mine {}"), "off takes them out too");
+    }
+
+    #[test]
+    fn a_run_that_changes_the_colors_leaves_the_switch() {
+        let account = Account::new("again");
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        // It cannot be written again: were it taken away first, it would be gone.
+        fs::create_dir_all(account.0.join("runtime").join(NEW_SWITCH).join("full")).expect("a folder");
+        account.choose(r#"{"isColoringOtherApps":true}"#);
+        assert!(account.turn(true).is_err());
+        assert!(account.text("gtk-4.0").is_some_and(|text| text.contains(COLORS)));
+        assert_eq!(account.switch().as_deref(), Some(BOTH));
+        fs::remove_dir_all(account.0.join("runtime").join(NEW_SWITCH)).expect("a folder");
+        // A file that has become no file of ours since is named no more.
+        account.write("gtk-3.0", b"a { } \xff");
+        assert_eq!(account.turn(true).as_deref(), Ok(&["gtk-4.0"][..]));
+        assert_eq!(account.switch().as_deref(), Some("gtk-4.0\n"));
+        account.write("gtk-4.0", b"a { } \xff");
+        assert_eq!(account.turn(true), Ok(Vec::new()));
+        assert_eq!(account.switch(), None);
+    }
+
+    #[test]
+    fn kde_s_file_is_written_at_each_change_and_the_person_s_is_not_touched() {
+        let account = Account::new("kde");
+        let own = account.0.join("settings").join(KDE);
+        fs::write(&own, "[Private]\nsecret=person-only-marker\n").expect("a file");
+        let data = account.0.join("data");
+        fs::create_dir(&data).expect("a folder");
+        let ours = data.join("icons/rouge-look").join(KDE);
+        let run = || look(understood(&chosen(&account.0.join("desktop"))).as_ref(), &data);
+        // A new account: no icons folder and no file of how the system looks.
+        assert_eq!(run(), Ok(()));
+        assert_eq!(fs::read_to_string(&ours).expect("a file"), rouge_portal::appearance::kde_file(&Appearance::default()));
+        let number = || fs::metadata(&ours).expect("a file").ino();
+        let first = number();
+        assert_eq!((run(), number()), (Ok(()), first), "a file that is right is not written again");
+        for (appearance, name) in [
+            (r#"{"colorScheme":"dark"}"#, "RougeDark-f0b100"),
+            (r##"{"colorScheme":"dark","accentColor":"#9141ac"}"##, "RougeDark-9141ac"),
+            (r##"{"colorScheme":"light","accentColor":"#2ec27e","contrast":"high"}"##, "RougeLight-2ec27e-high"),
+        ] {
+            account.choose(appearance);
+            assert_eq!(run(), Ok(()));
+            let text = fs::read_to_string(&ours).expect("a file");
+            assert!(text.contains(&format!("ColorScheme={name}\n")) && !text.contains("person-only"), "{appearance}: {text}");
+        }
+        let last = fs::read_to_string(&ours).expect("a file");
+        let too_long = format!(r#"{{"colorScheme":"dark","later":"{}"}}"#, "a".repeat(16 * 1024));
+        for appearance in ["half a", "", &too_long] {
+            account.choose(appearance);
+            assert_eq!(run(), Ok(()));
+            assert_eq!(fs::read_to_string(&ours).expect("a file"), last, "what was last understood stays");
+        }
+        fs::remove_file(account.0.join("desktop").join(APPEARANCE)).expect("a file");
+        assert_eq!(run(), Ok(()));
+        assert_eq!(fs::read_to_string(&ours).expect("a file"), rouge_portal::appearance::kde_file(&Appearance::default()), "not there is our own look");
+        account.choose("half a");
+        assert_eq!(account.names("data/icons/rouge-look"), [KDE]);
+        assert_eq!(fs::read_to_string(&own).expect("a file"), "[Private]\nsecret=person-only-marker\n");
+        // Off is for GTK's text alone: Qt's file is written all the same, and stays.
+        let failures = |is_on| apply(is_on, Some(&Appearance::default()), Some(&data), &account.0.join("settings"), &account.0.join("runtime"));
+        assert_eq!((failures(true), failures(false)), (Vec::new(), Vec::new()));
+        assert!(ours.is_file() && own.exists() && account.text("gtk-4.0").is_none());
+        fs::remove_file(&ours).expect("a file");
+        assert_eq!(failures(false), Vec::<String>::new());
+        assert!(ours.is_file());
+    }
+
+    #[test]
+    fn a_change_while_it_writes_is_written_too() {
+        // What the file holds, what it is changed to during each writing, and what is written.
+        for (changes, written) in [(&[][..], &["a"][..]), (&["b"], &["a", "b"]), (&["b", "c", "d"], &["a", "b", "c"])] {
+            let (file, mut changes, mut wrote) = (std::cell::Cell::new("a"), changes.iter(), Vec::new());
+            settled(|| file.get(), |&seen| {
+                wrote.push(seen);
+                changes.next().inspect(|&&next| file.set(next));
+            });
+            assert_eq!(wrote, written);
+        }
+    }
+
+    #[test]
+    fn a_link_in_our_folder_s_place_is_not_followed() {
+        let account = Account::new("kde-link");
+        let (data, elsewhere) = (account.0.join("data"), account.0.join("elsewhere"));
+        fs::create_dir_all(data.join("icons")).expect("a folder");
+        fs::create_dir(&elsewhere).expect("a folder");
+        symlink(&elsewhere, data.join("icons/rouge-look")).expect("a link");
+        assert!(look(Some(&Appearance::default()), &data).is_err());
+        assert!(account.names("elsewhere").is_empty());
     }
 
     #[test]

@@ -49,7 +49,7 @@ cargo clippy --locked --release --all-targets -- -D warnings
 ```
 
 And the replay into the compositor, from `desktop/compositor` after its own build
-(`cargo build --profile checked --bins --examples`):
+(`cargo build --profile checked --features test-hooks --bins --examples`):
 
 ```sh
 python3 -I test/headless-check.py --only touchpad_replay --target target/checked \
@@ -60,7 +60,7 @@ The check `touchpad_replay` makes the synthetic trace `replay-check` and reads i
 the trace twice into a headless compositor with test input on, while the compositor's probe
 client writes what it receives in the probe log. Then it compares the two logs line by line, and
 checks what they hold. The workflow `desktop` runs all of this in its job `touchpad (arm64)`,
-beside the compositor's four parts.
+beside the compositor's parts.
 
 ## The replay
 
@@ -97,4 +97,4 @@ The test requests answer only on the headless backend started with
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |
 | Probe at the protocol level on our desktop (the compositor's probe client, `log FILE`) | yes, used by the replay's check |
-| Probe app on our desktop as a kit app (`kit/apps/demo`, `npm run touchpad-probe`), and the framework's log | yes, checked by the kit part `probe-log` |
+| Probe app on our desktop as a kit app (`kit/apps/demo`, `yarn touchpad-probe` in that folder), and the framework's log | yes, checked by the kit part `probe-log` |

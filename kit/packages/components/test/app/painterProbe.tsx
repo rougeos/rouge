@@ -18,6 +18,7 @@ const SCRIPT = [
   'for f in /proc/$PPID/fd/*; do printf "parent fd %s %s\\n" "${f##*/}" "$(readlink "$f")"; done',
   'printf "env WAYLAND_SOCKET=%s\\n" "${WAYLAND_SOCKET-unset}"',
   'printf "env ROUGE_SHELL_FEED=%s\\n" "${ROUGE_SHELL_FEED-unset}"',
+  'printf "env ROUGE_SHELL_LOCK=%s\\n" "${ROUGE_SHELL_LOCK-unset}"',
 ].join("; ");
 
 function report(when: string, then?: () => void): void {

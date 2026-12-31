@@ -4,10 +4,7 @@
 // Ours (T804), drawn as the slider's track is: a 6 pt capsule in fill-3, filled with the accent
 // from its start. The bar is all it draws: the words beside it ("42 of 100 MB") are the app's.
 //   - A share greater than none shows at least a round end, 6 pt, so that a start is seen.
-//   - The fill goes evenly to a new share, over about the time between the last two shares it was
-//     given (0.2 to 2 s): updates once a second make one movement that does not stop. It is so one
-//     update behind and never shows more than was measured. Done comes in 0.2 s; a share that goes
-//     down is set at once. The renderer runs it; the app renders only when the share changes.
+//   - The fill goes evenly to a new share, by the rule it has with the spinner (useShareMotion.ts).
 //   - Total not known: segments of the accent cross a track tinted with the accent at one speed,
 //     the next coming in as the one before goes out, so that the track is never left empty and
 //     nothing jumps. With reduced motion, where the renderer holds a loop halfway, both are
@@ -17,21 +14,15 @@
 //   - Nothing to press or focus, and no hover.
 // Assistive technology is told it is a progress bar, with its name and the share in whole percents, so that a copy of a
 // million parts changes it a hundred times at most; it is read when asked for, never announced.
-import { useRef, type FC } from "react";
+import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
+import { useShareMotion } from "./useShareMotion.ts";
 
 //
 // Constants.
 //
-
-/** The shortest and the longest time, in seconds, the fill takes to a new share. */
-const QUICK = 0.2;
-const SLOW = 2;
-/** The fill takes this much longer than the last wait, so that an update a little late finds it
- *  still moving. */
-const SLACK = 1.1;
 
 /** The segment's width, as a share of the track. */
 const SEGMENT = 0.4;
@@ -97,23 +88,11 @@ const Sweep = tiwi.view`
 
 export const ProgressBar: FC<ProgressBarProps> = props => {
   const { label, value, testID } = props;
-  const share = value === undefined ? undefined : Math.min(1, Math.max(0, value));
-
-  // The share last given, when it came, and the seconds the fill takes to it; undefined sets it.
-  const last = useRef<{ share: number | undefined; at: number; seconds: number | undefined }>({ share, at: performance.now(), seconds: undefined });
-  if (share !== last.current.share) {
-    const before = last.current.share;
-    const at = performance.now();
-    const seconds = share === undefined || before === undefined || share < before ? undefined
-      : share === 1 ? QUICK
-      : Math.min(SLOW, Math.max(QUICK, ((at - last.current.at) / 1000) * SLACK));
-    last.current = { share, at, seconds };
-  }
-  const { seconds } = last.current;
+  const { share, percent, seconds } = useShareMotion(value);
 
   return (
     <Track $pending={share === undefined} role="progressbar" aria-label={label}
-      range={share === undefined ? undefined : { v: Math.floor(share * 100), min: 0, max: 100 }} testID={testID}>
+      range={percent === undefined ? undefined : { v: percent, min: 0, max: 100 }} testID={testID}>
       {share === undefined ? <>
         <Sweep key="first" style={FIRST} role="none" testID={testID && `${testID}-first`} />
         <Sweep key="second" style={SECOND} role="none" testID={testID && `${testID}-second`} />

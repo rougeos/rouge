@@ -1,26 +1,26 @@
-import type { FC } from 'react'
-import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
-import type { MessageKey } from '../i18n'
-import type { RfdStatus } from '../lib/rfds'
+import type {FC} from "react";
+import tiwi from "tiwi";
+import {useRfdsTranslations} from "../i18n/messages/rfds";
+import type {RfdsKey} from "../i18n/messages/rfds";
+import type {RfdStatus} from "../lib/rfds";
 
 //
 // Constants.
 //
 
-const STATUS_LABEL_KEYS: Record<RfdStatus, MessageKey> = {
-  decided: 'rfds.status.decided',
-  refined: 'rfds.status.refined',
-  superseded: 'rfds.status.superseded',
-  reversed: 'rfds.status.reversed',
-}
+const STATUS_LABEL_KEYS: Record<RfdStatus, RfdsKey> = {
+  decided: "rfds.status.decided",
+  refined: "rfds.status.refined",
+  superseded: "rfds.status.superseded",
+  reversed: "rfds.status.reversed",
+};
 
 //
 // Props.
 //
 
 interface RfdStatusBadgeProps {
-  readonly status: RfdStatus
+  readonly status: RfdStatus;
 }
 
 //
@@ -28,14 +28,14 @@ interface RfdStatusBadgeProps {
 //
 
 const Badge = tiwi.span`
+  border-line-0
+  bg-surface-2
   inline-flex
   shrink-0
   items-center
   gap-1.5
   rounded-full
   border
-  border-line-0
-  bg-surface-2
   px-2.5
   py-0.5
   text-xs
@@ -57,7 +57,7 @@ const Badge = tiwi.span`
       `,
     },
   }}
-`
+`;
 
 const Dot = tiwi.span`
   h-1.5
@@ -81,20 +81,20 @@ const Dot = tiwi.span`
       `,
     },
   }}
-`
+`;
 
 //
 // Component.
 //
 
 export const RfdStatusBadge: FC<RfdStatusBadgeProps> = props => {
-  const { status } = props
-  const t = useTranslations()
+  const {status} = props;
+  const t = useRfdsTranslations();
 
   return (
     <Badge $status={status}>
       <Dot $status={status} aria-hidden="true" />
       <span>{t(STATUS_LABEL_KEYS[status])}</span>
     </Badge>
-  )
-}
+  );
+};

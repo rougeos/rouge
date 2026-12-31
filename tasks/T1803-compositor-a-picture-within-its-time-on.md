@@ -5,7 +5,8 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T04:00Z
+updated: 2026-12-28T02:38Z
+blocked: Waits for a reading of the first cut on the laptop, which the Mac work takes.
 parent: T1753
 ---
 
@@ -63,3 +64,4 @@ First to find out:
 - 2026-12-27T03:21Z Cut 1's first trial job read on both architectures: red, mostly from faults in the new check itself (one bound set before any reading, an odd-screen case that never ran, a movement check over unblurred pixels, windows left over one another). Unit tests and clippy passed, and the existing blur steps passed with the switch off where they ran. Repaired, with five planted faults that each must fail their own line; running again.
 - 2026-12-27T03:45Z Cut 1: with the half size on from the start the existing blur steps all pass, no tolerance changed; four planted faults were each caught by their own line. The pack that reads it on the two machines and the recordings of both ways are being built.
 - 2026-12-27T04:00Z Cut 1: the new step passes as it stands and all five planted faults have been seen caught. A pack that reads it by turns with the way before, and recordings of both ways moving, are handed to the coordinator. It stays off by default until both machines are read and the two ways have been seen.
+- 2026-12-28T02:38Z blocked: Waits for a reading of the first cut on the laptop, which the Mac work takes.

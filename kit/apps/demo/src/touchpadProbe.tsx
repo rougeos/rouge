@@ -1,7 +1,7 @@
 // The touchpad probe (T510): what this app gets for a scroll, a glide, a pointer move, a button
 // and a pinch, shown as it comes. With `KIT_PROBE_RECORD=FILE` the framework also writes the probe
 // log (desktop/touchpad/docs/probe-log.md):
-//   KIT_PROBE_RECORD=/path/to/probe.jsonl npm run touchpad-probe
+//   KIT_PROBE_RECORD=/path/to/probe.jsonl yarn touchpad-probe
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";

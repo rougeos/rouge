@@ -1,60 +1,47 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement, StrictMode, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-mkdirSync(scratch, { recursive: true });
-const folder = mkdtempSync(join(scratch, "store-access-"));
-after(() => rmSync(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { appsService } from "@rouge-kit/system";
-      export { unreadableImage } from "@rouge-kit/system/testing";
-      export { prepareListings, prepareSearch } from "./src/listings.ts";
-      export { useAppAccess } from "./src/useAppAccess.ts";
-      export { useStoreIcons } from "./src/useStoreIcons.ts";
-      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
-      export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
-      export { useStoreUpdates } from "./src/useStoreUpdates.ts";
-      export { useStoreActions } from "./src/useStoreActions.ts";
-      export { useStoreInventory } from "./src/useStoreInventory.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
-const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs, useStoreUpdates } = await import(pathToFileURL(bundle).href);
+const { controllers } = await bundleControllers("access", `
+  export { appsService } from "@rouge-kit/system";
+  export { unreadableImage } from "@rouge-kit/system/testing";
+  export { prepareListings, prepareSearch } from "./src/listings.ts";
+  export { useAppAccess } from "./src/useAppAccess.ts";
+  export { useStoreIcons } from "./src/useStoreIcons.ts";
+  export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+  export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
+  export { useStoreUpdates } from "./src/useStoreUpdates.ts";
+  export { useStoreActions } from "./src/useStoreActions.ts";
+  export { useStoreInventory } from "./src/useStoreInventory.ts";
+`);
+const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage,
+  useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs, useStoreUpdates } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
 const offer = { source: "store", commit: "new" };
-const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account" };
+const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account", first_start: false };
 const selected = { id, offer, installed };
 const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
+
+function useActionsAndUpdates(store, source, call) {
+  return { ...useStoreActions(store, source, call), updates: useStoreUpdates(store, source, call) };
+}
 
 // Kit decodes every generated reply. This stand-in only schedules delivery,
 // including answers already on their way when a request is retired.
 async function session(t, useController = useAppAccess, readerCount = 0) {
   const calls = [];
-  const isOwner = useController === useStoreActions || useController === useStoreUpdates;
+  const isOwner = useController === useStoreActions || useController === useStoreUpdates || useController === useActionsAndUpdates;
   function call(method, parameters, { signal, onProgress }) {
     if (method === appsService.watch || method === appsService.install || method === appsService.update ||
         method === appsService.remove || method === appsService.cancel || method === appsService.updateAll) {
       if (method === appsService.watch || method === appsService.cancel) assert(isOwner);
-      else assert.equal(useController, method === appsService.updateAll ? useStoreUpdates : useStoreActions);
+      else if (useController !== useActionsAndUpdates) {
+        assert.equal(useController, method === appsService.updateAll ? useStoreUpdates : useStoreActions);
+      }
       if (method !== appsService.watch) assert.equal(onProgress, undefined);
       else assert.deepEqual(parameters, {});
     } else if (onProgress) assert.equal(method, appsService.refresh);
@@ -85,7 +72,7 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
   }
   function Probe({ selection, log = views }) {
     if (isOwner) {
-      const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
+      const store = useStoreInventory("manage", useController === useStoreUpdates ? undefined : selection, call, call);
       const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
@@ -98,6 +85,8 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
       return selection && readers.map((log, key) => createElement(Reader, {
         key, log, cancel: owner.cancel, updateAll: owner.updateAll, updateNow: owner.updateNow,
       }));
+    } else if (useController === useStoreInventory) {
+      views.push(useStoreInventory("manage", selection, call, call));
     } else views.push(useController(selection, call, call));
     return null;
   }
@@ -323,8 +312,8 @@ const selectedJob = { id, source: "store", kind: "install", job: "ours", by: "pe
 const completed = { ...selectedJob, step: "done", changed: true, restart: false };
 const snapshot = (...jobs) => ({ jobs, updates: "on", open_mark: "one" });
 
-async function installing(t, readerCount) {
-  const s = await session(t, useStoreActions, readerCount);
+async function installing(t, readerCount, useController = useStoreActions) {
+  const s = await session(t, useController, readerCount);
   await s.select(page);
   await s.calls[0].answer(available);
   await s.calls[2].answer(offered);
@@ -362,6 +351,37 @@ test("Install requires known absence, a matching offer, and no work on this app 
   assert.equal(s.current.store.page.offered.kind, "changed");
   assert.equal(s.current.install, undefined);
   assert.ok(!s.calls.some(c => c.method === "Install"));
+});
+
+test("a system app identified by Look cannot be installed separately", async t => {
+  const preview = await session(t, useStoreActions);
+  await preview.select(page);
+  await preview.calls[0].answer(available);
+  await preview.calls[2].answer({ ...offered, can: "Reserved" });
+  await preview.calls[1].progress(snapshot());
+  assert.equal(preview.current.reservation, "app");
+  assert.equal(preview.current.install, undefined);
+});
+
+test("a Reserved refusal at Install retires the previous action", async t => {
+  const direct = await installing(t);
+  const press = direct.current.install;
+  await act(press);
+  await direct.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps.Reserved", parameters: {} });
+  assert.equal(direct.current.reservation, "app");
+  assert.equal(direct.current.install, undefined);
+  await act(press);
+  assert.equal(direct.calls.filter(c => c.method === "Install").length, 1);
+});
+
+test("a Reserved job can refer to a required component of the offered build", async t => {
+  const queued = await installing(t);
+  await act(queued.current.install);
+  await queued.calls.at(-1).answer({ job: "ours" });
+  await queued.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "Reserved" }));
+  await queued.calls.at(-1).answer(available);
+  assert.equal(queued.current.reservation, "package");
+  assert.equal(queued.current.install, undefined);
 });
 
 test("Install belongs to one visit and one build, including a press during Refresh", async t => {
@@ -1088,7 +1108,7 @@ test("two readers and the action owner share setting changes without reopening W
   await s.select({ id });
   await s.calls[0].answer(currentList);
   const watch = s.calls[1];
-  const jobs = [{ ...completed, id: "other" }];
+  const jobs = [{ ...completed, id: "other", changed: false }];
   await watch.progress({ jobs, updates: "on" });
   const [first, second] = s.readers;
   const on = first.at(-1);
@@ -1503,14 +1523,16 @@ test("another window removes the app while List is pending, including a return t
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "List"]);
 });
 
-test("a completion on another page keeps this offer and adds no Look on return", async t => {
+test("a completion without changes on another page keeps this offer and adds no Look on return", async t => {
   for (const count of [1, 100]) {
     const other = { ...updatable, id: "other" };
     const s = await installedPage(t, { ...available, apps: [updatable, other] }, { id: other.id, offer });
     await s.calls[2].answer({ ...listing, id: other.id, can: "AlreadyInstalled" });
     await s.calls[3].answer({ ...other, access: empty });
     const previous = s.current.store.page;
-    const jobs = Array.from({ length: count }, (_, i) => ({ ...updated, id: i ? "app" + i : id, job: "j" + i }));
+    const jobs = Array.from({ length: count }, (_, i) => ({
+      ...updated, id: i ? "app" + i : id, job: "j" + i, changed: false, restart: false,
+    }));
     await s.calls[1].progress(snapshot(...jobs));
     await s.calls[1].progress(snapshot());
     assert.equal(s.current.store.page.offered, previous.offered);
@@ -1855,7 +1877,7 @@ test("a source or installation refusal withdraws Update until a local reread", a
 });
 
 test("a replaced branch, lost Update or failed job needs a fresh local reading and deliberate retry", async t => {
-  for (const outcome of ["Changed", "unknown", "failed", "unchanged"]) {
+  for (const outcome of ["Changed", "unknown", "Offline", "NoRoom", "unchanged"]) {
     const s = await installedPage(t, currentList);
     const old = s.current.update;
     await act(old);
@@ -1867,7 +1889,7 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
       assert.equal(s.current.update, undefined);
       await s.calls.at(-1).answer(snapshot());
     } else {
-      const result = outcome === "failed" ? { step: "failed", error: "Offline" } : { step: "done", changed: false, restart: false };
+      const result = outcome === "unchanged" ? { step: "done", changed: false, restart: false } : { step: "failed", error: outcome };
       await s.calls[1].progress(snapshot({ ...updating, ...result }));
       await write.answer({ job: updating.job });
     }
@@ -1875,7 +1897,9 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
     const replaced = { ...updatable, others: [{ ...beta, installation: "replacement" }] };
     await s.calls.at(-1).answer({ ...available, apps: [replaced] });
     await act(old);
-    if (outcome === "failed") assert.equal(s.current.job.error, "Offline");
+    if (outcome === "Offline" || outcome === "NoRoom") {
+      assert.equal(s.current.job.error, outcome);
+    }
     if (outcome === "unchanged") assert.equal(s.current.job.hasChanged, false);
     if (outcome === "unknown") assert.equal(s.current.request.reply.kind, "unknown");
     if (outcome === "Changed") assert.equal(s.current.request.reply.error, "com.rougeos.Apps.Changed");
@@ -1915,7 +1939,7 @@ test("partial coverage keeps account access, retires both older reports and leav
   const { List, Look } = unreadableImage;
   const [app] = List.apps;
   const offer = { source: app.source };
-  const account = { ...app, branch: "stable", access: empty };
+  const account = { ...app, branch: "stable", first_start: false, access: empty };
   await s.select({ id: app.id, offer });
   await s.calls[0].answer({ ...List, image_apps: "known", apps: [{ ...app, in_image: true }] });
   assert.equal(s.current.page.installed.isInImage, true);
@@ -2281,6 +2305,42 @@ test("a current Reload can replace a pending List and retry a failure", async t 
   await act(() => s.current.reload());
   await s.calls[2].answer(inventory);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "List", "List", "Look", "Access"]);
+});
+
+test("T508 simultaneous inventory readers leave room for Watch, Text and Art and drop closed pages", async t => {
+  const calls = [];
+  const views = new Map();
+  function call(method, parameters, { signal }) {
+    assert.equal(method, appsService.list);
+    const { promise, resolve } = Promise.withResolvers();
+    calls.push({ signal, answer: () => act(async () => resolve({ kind: "done", value: method.read(available) })) });
+    return promise;
+  }
+  function Page({ index }) {
+    const store = useStoreInventory("manage", undefined, call);
+    useLayoutEffect(() => { views.set(index, store); });
+    return null;
+  }
+  const pages = Array.from({ length: 10 }, (_, index) => createElement(Page, { key: index, index }));
+  let root;
+  await act(() => { root = create(pages); });
+  t.after(() => act(() => root.unmount()));
+  assert.equal(calls.length, 2);
+  // The third page leaves before its read starts. The fourth takes the first free slot.
+  await act(() => root.update(pages.filter((_, index) => index !== 2)));
+  await calls[1].answer();
+  assert.equal(calls.length, 3);
+  await calls[2].answer();
+  assert.equal(views.get(3).isCurrent(), true);
+  assert.ok(views.get(3).listOrder > views.get(1).listOrder);
+  await calls[0].answer();
+  assert.ok(views.get(0).listOrder < views.get(1).listOrder);
+  await act(() => root.update([]));
+  assert.equal(calls.length, 5);
+  assert.ok(calls[3].signal.aborted && calls[4].signal.aborted);
+  await calls[3].answer();
+  await calls[4].answer();
+  assert.equal(calls.length, 5);
 });
 
 test("a saved action cannot replace a live watch after the old source is disabled", async t => {
@@ -3207,6 +3267,93 @@ async function updates(t) {
   return s;
 }
 
+async function lostReceipts(t, first = "Install") {
+  const s = await installing(t, 0, useActionsAndUpdates);
+  const calls = method => s.calls.filter(c => c.method === method);
+  const { install, updates } = s.current;
+  const press = () => { install(); updates.updateAll(); };
+  await act(press);
+  const other = first === "Install" ? "UpdateAll" : "Install";
+  for (const method of [first, other]) {
+    await calls(method)[0].finish({ kind: "unknown", reason: "closed" });
+  }
+  assert.equal(calls("Watch").length, 2);
+  return { s, calls, press };
+}
+
+test("T508 lost Install and Update All receipts take turns beside the live Watch and survive Busy", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls, press } = await lostReceipts(t);
+  const busy = { kind: "failed", error: "com.rougeos.Apps.Busy", parameters: {} };
+  await calls("Watch")[1].finish(busy);
+  assert.equal(calls("Watch").length, 3);
+  await calls("Watch")[2].finish(busy);
+  await act(() => t.mock.timers.tick(60_000));
+  assert.equal(calls("Watch").length, 3);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.current.updates.updateAll, undefined);
+  await act(s.current.store.reload);
+  await calls("List").at(-1).finish(busy);
+  assert.deepEqual(s.current.store.failure, busy);
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(calls("Watch").length, 3);
+  await act(s.current.store.reload);
+  await calls("List").at(-1).answer(available);
+  assert.equal(calls("Watch").length, 4);
+  await calls("Watch")[3].answer(snapshot());
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(calls("Watch").length, 5);
+  await calls("Watch")[4].answer(snapshot());
+  await calls("List").at(-1).answer(available);
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(s.current.store.isStale, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(calls("Watch")[0].signal.aborted, false);
+  await act(press);
+  assert.equal(calls("Install").length, 1);
+  assert.equal(calls("UpdateAll").length, 1);
+});
+
+test("T508 an active group retires its queued receipt check without stopping an app's check", async t => {
+  const { s, calls } = await lostReceipts(t);
+  const [live, app] = calls("Watch");
+  await live.progress(snapshot(group));
+  assert.equal(app.signal.aborted, false);
+  await app.answer(snapshot(group));
+  assert.equal(calls("Watch").length, 2);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.updates.request.isPending, true);
+  await live.progress(snapshot(groupDone));
+  await calls("List").at(-1).answer(available);
+  await calls("Watch")[2].answer(snapshot(groupDone));
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(s.current.updates.job, undefined);
+  assert.equal(calls("UpdateAll").length, 1);
+});
+
+test("T508 aborting the first check frees one turn even when its answer arrives late", async t => {
+  const { s, calls } = await lostReceipts(t, "UpdateAll");
+  const [live, first] = calls("Watch");
+  await live.progress(snapshot(group));
+  assert.ok(first.signal.aborted);
+  const app = calls("Watch")[2];
+  await live.progress(snapshot());
+  await first.answer(snapshot());
+  assert.equal(calls("Watch").length, 3);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(s.current.request.isPending, true);
+  await app.answer(snapshot());
+  assert.equal(calls("Watch").length, 4);
+  assert.equal(s.current.request.isPending, false);
+  await calls("Watch")[3].answer(snapshot());
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(calls("Install").length, 1);
+  assert.equal(calls("UpdateAll").length, 1);
+});
+
 for (const target of ["Install", "UpdateAll"]) {
   for (const order of ["busy first", "end first", "active and end together"]) {
     test(`T1344 ${target} rechecks once after a lost receipt, ${order}`, async t => {
@@ -3459,6 +3606,230 @@ test("T1337 a failed sweep refreshes once without changing the automatic update 
 });
 
 const automaticGroup = { ...group, by: "itself" };
+
+const sharedEnd = { kind: "update", id_missing: "shared", by: "itself", job: "shared",
+  step: "done", changed: true, restart: false };
+const otherEnd = { ...completed, id: "org.example.Other", job: "other" };
+const closedApp = { ...updatable, version: "1", running: false, open: [] };
+const repaired = { ...closedApp, update: false };
+
+for (const [label, end] of [
+  ["a standalone shared update", sharedEnd],
+  ["another app's install", otherEnd],
+  ["another app's update", { ...otherEnd, kind: "update" }],
+]) {
+  const other = { ...repaired, id: otherEnd.id, installation: "other", others: [] };
+  const before = { ...available, apps: end.kind === "install" ? [closedApp] : [closedApp, other] };
+  const after = { ...available, apps: [repaired, other] };
+
+  test(`T2277 ${label} refreshes both installed readers without changing the app version`, async t => {
+    const s = await twoDetails(t, { id }, before);
+    const watch = s.calls[1];
+    const stale = s.current.update;
+    assert.equal(typeof stale, "function");
+    await act(() => { watch.deliver(snapshot(end)); stale(); });
+    await watch.progress(snapshot(end));
+    const reads = s.calls.filter(c => c.method === "List").slice(2);
+    assert.equal(reads.length, 2);
+    for (const read of reads) await read.answer(after);
+    await watch.progress({ ...snapshot(end), updates: "off" });
+    for (const view of [s.current, s.peer]) {
+      assert.equal(view.store.page.installed.commit, closedApp.commit);
+      assert.equal(view.store.page.installed.version.value, closedApp.version);
+      assert.equal(view.update, undefined);
+      assert.equal(view.needsRestart, false);
+      assert.equal(view.request, undefined);
+      assert.equal(view.job, undefined);
+    }
+    assert.deepEqual(s.calls.map(c => c.method),
+      ["List", "Watch", "List", "Access", "Access", "List", "List", "Access", "Access"]);
+  });
+
+  test(`T2277 Updates rechecks once after ${label} without adopting its job`, async t => {
+    const s = await session(t, useStoreUpdates);
+    const watch = s.calls[1];
+    await s.calls[0].answer(before);
+    await watch.progress(snapshot({ ...sharedEnd, changed: false, job: "unchanged" },
+      { ...otherEnd, changed: false, job: "unchanged-install" }));
+    assert.equal(s.calls.length, 2);
+    await watch.progress(snapshot(end));
+    assert.equal(s.calls.at(-1).method, "List");
+    await watch.progress(snapshot(end));
+    await s.calls.at(-1).answer(after);
+    await watch.progress({ ...snapshot(end), updates: "off" });
+    assert.equal(s.current.store.inventory.apps[0].hasUpdate.value, false);
+    assert.equal(s.current.job, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  });
+}
+
+test("T2277 a shared end during List leaves the uninstalled lookup alone until an installed page opens", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select({ id: "another", offer });
+  await s.calls[1].progress(snapshot(sharedEnd));
+  await s.calls[0].answer(openList("one", closedApp));
+  const look = s.calls.at(-1);
+  assert.equal(look.method, "Look");
+  await s.calls[1].progress(snapshot(sharedEnd, otherEnd));
+  assert.equal(s.calls.at(-1), look);
+  assert.equal(look.signal.aborted, false);
+  await s.select(page);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "List", "Access"]);
+});
+
+test("T2277 a shared end during the first List cannot leave an installed app offering a repair", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select(page);
+  await s.calls[1].progress(snapshot(sharedEnd));
+  await s.calls[0].answer(openList("one", closedApp));
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "Access"]);
+});
+
+test("T2277 a changed peer neither settles a pending update nor supplies its restart advice", async t => {
+  const s = await installedPage(t, currentList);
+  const watch = s.calls[1];
+  await act(s.current.update);
+  const receipt = s.calls.at(-1);
+  await watch.progress(snapshot(otherEnd));
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.calls.at(-1), receipt);
+  const done = { ...completed, kind: "update", changed: false };
+  await watch.progress(snapshot(done, otherEnd));
+  await receipt.answer({ job: done.job });
+  assert.equal(s.calls.at(-1).method, "List");
+  await watch.progress(openWatch("repaired", done, otherEnd));
+  await s.calls.at(-1).answer(openList("repaired", { ...updatable, update: false, restart: true }));
+  assert.equal(s.current.job.job, done.job);
+  assert.equal(s.current.job.hasChanged, false);
+  assert.equal(s.current.needsRestart, true);
+  await watch.progress(openWatch("quit", done, otherEnd));
+  assert.equal(s.current.needsRestart, undefined);
+  await s.calls.at(-1).answer(openList("quit", repaired));
+  assert.equal(s.current.needsRestart, false);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Update", "List", "Access", "List", "Access"]);
+});
+
+test("T2277 a shared repair leaves a missing group receipt's independent check alive", async t => {
+  const s = await session(t, useStoreUpdates);
+  await s.calls[0].answer(openList("one", closedApp));
+  await s.calls[1].progress(snapshot());
+  await act(s.current.updateAll);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const check = s.calls.at(-1);
+  await s.calls[1].progress(snapshot(sharedEnd));
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(check.signal.aborted, false);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.job, undefined);
+  await check.answer(snapshot(sharedEnd));
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "List"]);
+});
+
+test("T2166 a round can leave an open app waiting without changing a build or posting an app job", async t => {
+  const s = await installedPage(t, openList("one", { ...updatable, update: false }));
+  const watch = s.calls[1];
+  const end = snapshot({ ...groupDone, by: "itself", changed: false });
+  assert.equal(s.current.update, undefined);
+  await watch.progress(snapshot(automaticGroup));
+  const stale = s.current.remove;
+  await act(() => { watch.deliver(end); stale(); });
+  await watch.progress(end);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List"]);
+  assert.ok(s.calls[2].signal.aborted);
+  assert.equal(s.current.needsRestart, undefined);
+  await s.calls.at(-1).answer(currentList);
+  await watch.progress({ ...end, updates: "off" });
+  assert.equal(s.current.store.page.installed.commit, account.commit);
+  assert.equal(typeof s.current.update, "function");
+  assert.equal(s.current.needsRestart, false);
+  assert.equal(s.current.request, undefined);
+  assert.equal(s.current.job, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "Access"]);
+});
+
+test("T2166 a List started before the round ended cannot settle update availability", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select(page);
+  await s.calls[1].progress(snapshot());
+  await s.calls[1].progress(snapshot({ ...groupDone, by: "itself", changed: false }));
+  await s.calls[0].answer(currentList);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer(openList("one", { ...account, update_missing: "not-known" }));
+  assert.deepEqual(s.current.store.page.installed.hasUpdate, { kind: "missing", reason: "not-known" });
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "Access"]);
+});
+
+test("T2166 a round may finish between List and the first Watch, even if the check then fails", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select({ id });
+  await s.calls[0].answer(currentList);
+  const end = snapshot(groupDone);
+  await s.calls[1].progress(end);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List"]);
+  await s.calls.at(-1).finish(offline);
+  await s.calls[1].progress({ ...end, updates: "off" });
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(s.current.update, undefined);
+  assert.equal(s.calls.length, 4);
+});
+
+test("T2166 a retained round on the first Watch only rechecks installed pages", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select({ id: "another", offer });
+  await s.calls[0].answer(currentList);
+  const look = s.calls.at(-1);
+  assert.equal(look.method, "Look");
+  const end = snapshot(groupDone);
+  await s.calls[1].progress(end);
+  await s.calls[1].progress(end);
+  assert.equal(s.calls.at(-1), look);
+  assert.equal(look.signal.aborted, false);
+  const first = await s.select({ id });
+  await act(() => first.update?.());
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "List"]);
+  await s.calls.at(-1).answer(currentList);
+  await s.calls[1].progress(end);
+  assert.equal(typeof s.current.update, "function");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "List", "Access"]);
+});
+
+test("T2166 a group and an app ending together share a read and wait for the app receipt", async t => {
+  const s = await installedPage(t, currentList);
+  await act(s.current.update);
+  const send = s.calls.at(-1);
+  const end = snapshot(groupDone, { ...updated, job: updating.job, by: "person" });
+  await s.calls[1].progress(end);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.calls.at(-1), send);
+  await send.answer({ job: updating.job });
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(openList("one", closedBuild));
+  await s.calls[1].progress(end);
+  assert.equal(s.current.job.job, updating.job);
+  assert.equal(s.current.job.needsRestart, true);
+  assert.equal(s.current.needsRestart, false);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Update", "List", "Access"]);
+  await s.calls[1].progress(snapshot({ ...groupDone, job: "later" }, ...end.jobs));
+  assert.equal(s.calls.at(-1).method, "List");
+  assert.equal(s.current.job.job, updating.job);
+  assert.equal(s.current.request.isPending, false);
+  await s.unmount();
+  assert.ok(s.calls.at(-1).signal.aborted);
+  assert.ok(s.calls[1].signal.aborted);
+});
 
 test("a deferred app updates on its own after the earlier automatic group ended", async t => {
   const s = await updates(t);

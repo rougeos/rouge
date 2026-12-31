@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `com.rougeos.Sleep` (com.rougeos.Sleep.varlink): the idle times, read by
 //! anyone and set by an administrator. One call a connection; the threads are
-//! rouge-peer's and do nothing else.
+//! rouge-peer's and do nothing else. A second socket, with connections and
+//! watchers of its own, answers `com.rougeos.StartChoice` (choice.rs).
 
 use std::io::{Read, Write};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -13,8 +14,10 @@ use std::time::Duration;
 use rouge_peer::state::{self, SaveError};
 use rouge_peer::{Caller, Kind, ReadError, Slots, read_message, write_message};
 use serde::Deserialize;
+use serde_json::{Map, Value};
 use tokio::sync::Notify;
 
+use crate::choice::{self, Choice};
 use crate::rule::{self, Stored, Times};
 
 const MESSAGE_MAX: usize = 4096;
@@ -25,6 +28,8 @@ const PER_UID: usize = 4;
 const TOTAL: usize = 16;
 /// Of those, how many may be watchers, so that the rest can still ask and set.
 const WATCHERS: usize = 8;
+const SLEEP: &str = "com.rougeos.Sleep";
+const CHOICE: &str = "com.rougeos.StartChoice";
 
 pub struct Shared {
     folder: PathBuf,
@@ -33,7 +38,9 @@ pub struct Shared {
     set: Arc<Notify>,
     /// A pipe to each watcher: a byte says that the times have changed.
     watchers: Mutex<Vec<UnixStream>>,
+    choice_watchers: Mutex<Vec<UnixStream>>,
     saving: Mutex<()>,
+    choice: Choice,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,7 +52,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Call {
     method: String,
     #[serde(default)]
-    parameters: Parameters,
+    parameters: Map<String, Value>,
     #[serde(default)]
     more: bool,
 }
@@ -62,6 +69,7 @@ struct Parameters {
 pub enum Answer {
     Reply(String),
     Watch,
+    WatchChoice,
     /// A save that may or may not be on the disk: start again.
     Restart,
 }
@@ -78,12 +86,16 @@ fn times(t: Times, may_set: bool, more: bool) -> String {
 
 impl Shared {
     pub fn new(folder: &Path, defaults: &Path, set: Arc<Notify>) -> Shared {
-        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), saving: Mutex::new(()) }
+        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), choice_watchers: Mutex::new(Vec::new()), saving: Mutex::new(()), choice: Choice::new() }
     }
 
     /// Tells the watchers to read the times again.
     pub fn changed(&self) {
-        for mut watcher in lock(&self.watchers).iter() {
+        Shared::wake(&self.watchers);
+    }
+
+    fn wake(watchers: &Mutex<Vec<UnixStream>>) {
+        for mut watcher in lock(watchers).iter() {
             // A full pipe has its notice already.
             let _ = watcher.write(&[0]);
         }
@@ -100,7 +112,7 @@ impl Shared {
             // One that makes no sense is replaced.
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Stored::default(),
             Err(e) => {
-                eprintln!("rouge-idle-guard: not saved: {e}");
+                rouge_peer::log!("rouge-idle-guard: not saved: {e}");
                 return error("Failed");
             }
         };
@@ -112,28 +124,34 @@ impl Shared {
                 Answer::Reply(r#"{"parameters":{}}"#.into())
             }
             Err(SaveError::NotSaved(e)) => {
-                eprintln!("rouge-idle-guard: not saved: {e}");
+                rouge_peer::log!("rouge-idle-guard: not saved: {e}");
                 error("Failed")
             }
             Err(e @ SaveError::Unsure(_)) => {
-                eprintln!("rouge-idle-guard: {e}");
+                rouge_peer::log!("rouge-idle-guard: {e}");
                 Answer::Restart
             }
         }
     }
 
     /// The answer to one message; `may_set` says whether this caller may.
-    pub fn answer(&self, message: &[u8], may_set: bool) -> Answer {
+    pub fn answer(&self, message: &[u8], may_set: &dyn Fn() -> bool) -> Answer {
         let Ok(call) = serde_json::from_slice::<Call>(message) else {
             return error("BadRequest");
         };
-        let Parameters { battery, plugged } = call.parameters;
+        if let Some(method) = call.method.strip_prefix("com.rougeos.StartChoice.") {
+            let changed = || Shared::wake(&self.choice_watchers);
+            return self.choice.answer(method, &call.parameters, call.more, may_set, &changed);
+        }
+        let Ok(Parameters { battery, plugged }) = serde_json::from_value(Value::Object(call.parameters)) else {
+            return error("BadRequest");
+        };
         let bare = battery.is_none() && plugged.is_none();
         match call.method.as_str() {
-            "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set, false)),
+            "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set(), false)),
             "com.rougeos.Sleep.Watch" if bare && call.more => Answer::Watch,
             "com.rougeos.Sleep.SetTimes" => {
-                if !may_set {
+                if !may_set() {
                     return error("NotAllowed");
                 }
                 match Stored::called(battery, plugged) {
@@ -147,7 +165,23 @@ impl Shared {
     }
 
     /// The times now and at each change, until the caller goes.
-    fn watch(&self, stream: &mut UnixStream, may_set: bool) {
+    fn watch(&self, stream: &mut UnixStream, may_set: &dyn Fn() -> bool) {
+        let full = || error("TooManyWatchers");
+        self.follow(&self.watchers, stream, full, None, || self.read(), |t| (times(*t, may_set(), true), false));
+    }
+
+    /// What `now` reads, as `say` words it, at once and at each change: a
+    /// notice to `list`, or something to read on `also`. `say` also tells
+    /// whether its message ends the watch.
+    fn follow<T: PartialEq>(
+        &self,
+        list: &Mutex<Vec<UnixStream>>,
+        stream: &mut UnixStream,
+        full: impl Fn() -> Answer,
+        also: Option<OwnedFd>,
+        now: impl Fn() -> T,
+        say: impl Fn(&T) -> (String, bool),
+    ) {
         let Ok((mut notice, ours)) = UnixStream::pair() else {
             return;
         };
@@ -156,10 +190,10 @@ impl Shared {
         }
         let place = ours.as_raw_fd();
         {
-            let mut watchers = lock(&self.watchers);
+            let mut watchers = lock(list);
             if watchers.len() >= WATCHERS {
                 drop(watchers);
-                let Answer::Reply(r) = error("TooManyWatchers") else { return };
+                let Answer::Reply(r) = full() else { return };
                 let _ = write_message(stream, r.as_bytes(), WRITE_TIME);
                 return;
             }
@@ -167,32 +201,40 @@ impl Shared {
         }
         let mut sent = None;
         loop {
-            let now = self.read();
-            if sent != Some(now) {
-                if write_message(stream, times(now, may_set, true).as_bytes(), WRITE_TIME).is_err() {
+            let now = now();
+            if sent.as_ref() != Some(&now) {
+                let (message, last) = say(&now);
+                if write_message(stream, message.as_bytes(), WRITE_TIME).is_err() || last {
                     break;
                 }
                 sent = Some(now);
             }
-            if !told(stream.as_fd(), notice.as_fd()) {
+            if !told(stream.as_fd(), notice.as_fd(), also.as_ref().map(|f| f.as_fd())) {
                 break;
             }
             let mut bytes = [0u8; 16];
             while notice.read(&mut bytes).is_ok_and(|n| n > 0) {}
+            if let Some(also) = &also {
+                let mut events = [0u8; 4096];
+                // SAFETY: reads into our own buffer; the descriptor does not block.
+                while unsafe { libc::read(also.as_raw_fd(), events.as_mut_ptr().cast(), events.len()) } > 0 {}
+            }
         }
-        lock(&self.watchers).retain(|w| w.as_raw_fd() != place);
+        lock(list).retain(|w| w.as_raw_fd() != place);
     }
 }
 
 /// Waits for a notice. False when the caller has gone, or says more than its
 /// one call.
-fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>) -> bool {
-    let mut both = [caller, notice].map(|fd| libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 });
+fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>, also: Option<BorrowedFd<'_>>) -> bool {
+    // poll passes over a descriptor of -1.
+    let also = also.map_or(-1, |f| f.as_raw_fd());
+    let mut all = [caller.as_raw_fd(), notice.as_raw_fd(), also].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     loop {
-        // SAFETY: two pollfds of ours, no time limit.
-        let r = unsafe { libc::poll(both.as_mut_ptr(), 2, -1) };
+        // SAFETY: three pollfds of ours, no time limit.
+        let r = unsafe { libc::poll(all.as_mut_ptr(), 3, -1) };
         if r > 0 {
-            return both[0].revents == 0;
+            return all[0].revents == 0;
         }
         if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return false;
@@ -200,75 +242,66 @@ fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>) -> bool {
     }
 }
 
-/// Who may set the times: root, and an administrator (wheel) outside a
-/// sandbox. The one place that says so.
-fn may_set(root: bool, unsandboxed_user: bool, groups: &[u32], wheel: Option<u32>) -> bool {
-    root || (unsandboxed_user && wheel.is_some_and(|w| groups.contains(&w)))
+/// Who may set the times: root, and an administrator outside a sandbox. The one
+/// place that says so. Asked anew for each answer, a watcher's too.
+fn may_set(caller: &Caller) -> bool {
+    *caller.kind() == Kind::Root || caller.is_administrator()
 }
 
-/// The groups the caller's process had when it connected, as the kernel says:
-/// its own and the supplementary ones. None where it does not say.
-fn groups_of(socket: BorrowedFd<'_>) -> Vec<u32> {
-    let mut groups = vec![0u32; 1024];
-    let mut len = std::mem::size_of_val(&groups[..]) as libc::socklen_t;
-    // SAFETY: at most `len` bytes are written, into a buffer of that size.
-    let r = unsafe {
-        libc::getsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERGROUPS, groups.as_mut_ptr().cast(), &mut len)
-    };
-    if r != 0 {
-        return Vec::new();
-    }
-    groups.truncate(len as usize / std::mem::size_of::<u32>());
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: u32::MAX };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: getsockopt fills one ucred.
-    let r = unsafe { libc::getsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) };
-    if r == 0 {
-        groups.push(cred.gid);
-    }
-    groups
+fn refused(interface: &str, name: &str) -> Vec<u8> {
+    format!(r#"{{"error":"{interface}.{name}","parameters":{{}}}}"#).into_bytes()
 }
 
-fn wheel() -> Option<u32> {
-    let group = std::fs::read_to_string("/etc/group").ok()?;
-    group.lines().find_map(|l| l.strip_prefix("wheel:")?.split(':').nth(1)?.parse().ok())
-}
-
-fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller) {
+fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller, interface: &str) {
     let message = match read_message(&mut stream, MESSAGE_MAX, READ_TIME) {
         Ok(message) => message,
         Err(e) => {
-            if let (ReadError::TooLong, Answer::Reply(r)) = (e, error("BadRequest")) {
-                let _ = write_message(&mut stream, r.as_bytes(), WRITE_TIME);
+            if matches!(e, ReadError::TooLong) {
+                let _ = write_message(&mut stream, &refused(interface, "BadRequest"), WRITE_TIME);
             }
             return;
         }
     };
-    let may = may_set(*caller.kind() == Kind::Root, caller.is_user_unsandboxed(), &groups_of(stream.as_fd()), wheel());
-    match shared.answer(&message, may) {
+    let may = || may_set(&caller);
+    match shared.answer(&message, &may) {
         Answer::Reply(reply) => {
             let _ = write_message(&mut stream, reply.as_bytes(), WRITE_TIME);
         }
-        Answer::Watch => shared.watch(&mut stream, may),
+        Answer::Watch => shared.watch(&mut stream, &may),
+        Answer::WatchChoice => {
+            let full = || choice::error("TooManyWatchers");
+            // A watch that would not see a disk go is none.
+            let Some(devices) = shared.choice.disks.watch() else {
+                let _ = write_message(&mut stream, &refused(CHOICE, "Failed"), WRITE_TIME);
+                return;
+            };
+            let say = |s: &Option<choice::View>| (choice::message(s.as_ref(), may(), true), s.is_none());
+            shared.follow(&shared.choice_watchers, &mut stream, full, Some(devices), || shared.choice.view(), say);
+        }
         Answer::Restart => std::process::exit(1),
     }
 }
 
-/// On a thread of its own; the process ends where accepting does.
-pub fn serve(listener: UnixListener, shared: Arc<Shared>) -> std::io::Result<()> {
-    let refusal = br#"{"error":"com.rougeos.Sleep.NotAllowed","parameters":{}}"#.to_vec();
-    std::thread::Builder::new().name("accept".into()).spawn(move || {
-        let slots = Slots::new(PER_UID, TOTAL);
-        let e = rouge_peer::serve(&listener, &slots, refusal, move |stream, caller| handle(&shared, stream, caller));
-        eprintln!("rouge-idle-guard: accepting: {e}");
-        std::process::exit(1);
-    })?;
+/// Each socket on a thread of its own, with its own connections; the process
+/// ends where accepting does.
+pub fn serve(sleep: UnixListener, choice: UnixListener, shared: Arc<Shared>) -> std::io::Result<()> {
+    for (listener, interface) in [(sleep, SLEEP), (choice, CHOICE)] {
+        let shared = shared.clone();
+        std::thread::Builder::new().name("accept".into()).spawn(move || {
+            let slots = Slots::new(PER_UID, TOTAL);
+            let refusal = refused(interface, "NotAllowed");
+            let e = rouge_peer::serve(&listener, &slots, refusal, move |stream, caller| handle(&shared, stream, caller, interface));
+            rouge_peer::log!("rouge-idle-guard: accepting: {e}");
+            std::process::exit(1);
+        })?;
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
     #[test]
     fn the_calls() {
@@ -277,7 +310,7 @@ mod tests {
         std::fs::create_dir_all(folder.join("image")).unwrap();
         std::fs::write(folder.join("image/50.conf"), "battery=600\nplugged=1800\n").unwrap();
         let shared = Shared::new(&folder, &folder.join("image"), Arc::default());
-        let call = |m: &str, may| shared.answer(m.as_bytes(), may);
+        let call = |m: &str, may| shared.answer(m.as_bytes(), &|| may);
         let get = r#"{"method":"com.rougeos.Sleep.GetTimes"}"#;
         let reply = |s: &str| Answer::Reply(s.into());
         assert_eq!(call(get, false), reply(r#"{"parameters":{"battery":600,"plugged":1800,"may_set":false}}"#));
@@ -294,6 +327,10 @@ mod tests {
         }
         assert_eq!(call(r#"{"method":"com.rougeos.Sleep.Watch","more":true}"#, false), Answer::Watch);
         assert_eq!(call(r#"{"method":"com.rougeos.Sleep.GetTimes","x":1}"#, true), error("BadRequest"));
+        for bad in [r#"{"seconds":-1}"#, r#"{"seconds":3,"x":1}"#] {
+            let m = format!(r#"{{"method":"com.rougeos.StartChoice.SetSeconds","parameters":{bad}}}"#);
+            assert_eq!(call(&m, true), choice::error("InvalidParameter"), "{bad}");
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -302,15 +339,52 @@ mod tests {
         let (caller, service) = UnixStream::pair().unwrap();
         let (_notice, other) = UnixStream::pair().unwrap();
         drop(caller);
-        assert!(!told(service.as_fd(), other.as_fd()));
+        assert!(!told(service.as_fd(), other.as_fd(), None));
     }
 
     #[test]
-    fn who_may_set() {
-        assert!(may_set(true, false, &[], None));
-        assert!(may_set(false, true, &[1000, 998], Some(998)));
-        assert!(!may_set(false, true, &[1000], Some(998)));
-        assert!(!may_set(false, false, &[998], Some(998)), "a sandbox or a system unit");
-        assert!(!may_set(false, true, &[998], None));
+    fn a_watch_ends_with_its_error() {
+        let shared = Shared::new(Path::new("/nonexistent"), Path::new("/nonexistent"), Arc::default());
+        let (mut caller, mut service) = UnixStream::pair().unwrap();
+        std::thread::scope(|s| {
+            let watch = s.spawn(|| {
+                let full = || error("TooManyWatchers");
+                shared.follow(&shared.choice_watchers, &mut service, full, None, || (), |()| ("an error".into(), true));
+            });
+            assert_eq!(read_message(&mut caller, MESSAGE_MAX, READ_TIME).unwrap(), b"an error");
+            let end = std::time::Instant::now() + Duration::from_secs(5);
+            while !watch.is_finished() && std::time::Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let over = watch.is_finished();
+            drop(caller);
+            assert!(over, "the watch goes on");
+        });
+        assert!(lock(&shared.choice_watchers).is_empty());
+    }
+
+    /// Whether they may is asked for each message, also on a connection that began
+    /// while they could.
+    #[test]
+    fn a_watcher_hears_whether_they_may_at_that_moment() {
+        let folder = std::env::temp_dir().join(format!("rouge-idle-guard-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("image")).unwrap();
+        std::fs::write(folder.join("image/50.conf"), "battery=600\nplugged=1800\n").unwrap();
+        let shared = Shared::new(&folder, &folder.join("image"), Arc::default());
+        let right = AtomicBool::new(true);
+        let (mut caller, mut service) = UnixStream::pair().unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| shared.watch(&mut service, &|| right.load(SeqCst)));
+            let mut hears = || String::from_utf8(read_message(&mut caller, MESSAGE_MAX, READ_TIME).unwrap()).unwrap();
+            assert_eq!(hears(), times(Times { battery: Some(600), plugged: Some(1800) }, true, true));
+            for (plugged, may) in [(300, false), (400, true)] {
+                right.store(may, SeqCst);
+                assert_ne!(shared.set(Stored::called(None, Some(plugged)).unwrap()), error("Failed"));
+                assert_eq!(hears(), times(Times { battery: Some(600), plugged: Some(plugged) }, may, true));
+            }
+            drop(caller);
+        });
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

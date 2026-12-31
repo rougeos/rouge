@@ -34,7 +34,6 @@ const StageScroll = tiwi.scroll`
   grow
   min-h-0
   bg-surface-3
-  scroll-bar-inset-b-[10.5px]
 `;
 
 const StageContent = tiwi.view`

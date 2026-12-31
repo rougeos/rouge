@@ -1,0 +1,29 @@
+{
+  "name": "@rouge-kit/shell-questions",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The system's question about what an app may do (T1734), put to the person at the app's first start: a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/questions.tsx",
+    "./memory": "./src/memoryQuestion.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*"
+  }
+}

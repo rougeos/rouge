@@ -1,0 +1,63 @@
+import { useState, useSyncExternalStore, type FC } from "react";
+import { t } from "@rouge-kit/intl";
+import { Window } from "@rouge-kit/react";
+import { FileDialog } from "./fileDialog.tsx";
+import type { FileChooser } from "./fileRequests.ts";
+import type { FolderCache } from "./folderCache.ts";
+import { FileDialogContext } from "./useFileDialog.ts";
+
+//
+// Constants.
+//
+
+const FULL = { width: 980, height: 600 };
+const FULL_MINIMUM = { width: 680, height: 360 };
+const SIMPLE = { width: 440, height: 175 };
+
+//
+// Props.
+//
+
+interface FileDialogWindowProps {
+  readonly chooser: FileChooser;
+  readonly cache: FolderCache;
+}
+
+//
+// Component.
+//
+
+export const FileDialogWindow: FC<FileDialogWindowProps> = props => {
+  const { chooser, cache } = props;
+  const { app, dialog, kind, parent, isModal, presented, windowKey } = chooser;
+  const state = useSyncExternalStore(dialog.subscribe, dialog.get);
+  const [simpleSize, setSimpleSize] = useState(kind === "save" ? SIMPLE : undefined);
+  const [browseSize, setBrowseSize] = useState(FULL);
+  if (!state) {
+    return undefined;
+  }
+  const fallback = kind === "save" ? t`Save` : t`Open`;
+  const title = app.name
+    ? (kind === "save" ? t`Save from ${app.name}` : t`Open in ${app.name}`)
+    : chooser.title || fallback;
+
+  return (
+    <Window
+      id={`dialog:${windowKey}`}
+      title={title}
+      isRestorable={false}
+      parent={parent}
+      isModal={isModal}
+      isLoading={!state.snapshot}
+      size={simpleSize ?? browseSize}
+      minSize={simpleSize ?? FULL_MINIMUM}
+      onResizeEnd={kind === "save" && !simpleSize ? setBrowseSize : undefined}
+      onShown={presented}
+      onClose={dialog.cancel}
+    >
+      <FileDialogContext.Provider value={{ chooser, state, cache }}>
+        <FileDialog title={title} isAppWindow testID="file-dialog" onSimpleSizeChange={setSimpleSize} />
+      </FileDialogContext.Provider>
+    </Window>
+  );
+};

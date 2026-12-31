@@ -7,7 +7,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, re, subprocess, sys, time
+import json, math, os, re, statistics, subprocess, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -747,12 +747,11 @@ def header_checks(a):
     first_top = rows[0]["bounds"][1] - lt if rows else None
     end = knob_at(a, "messages-thread", "end")
     rows = rows_now()
-    # The last row ends 12 pt above the field (the thread's bottom content inset).
-    last_end = rows[-1]["bounds"][1] + rows[-1]["bounds"][3] - lt if rows else None
     check("messages.thread-bar-starts-with-first-row", top is not None and first_top is not None and abs(top[0] - first_top) <= 1,
           {"knob": top, "first_row_top": first_top, "header": hb[3]})
-    check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
-          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    # Nothing lies over the thread's bottom content inset (the field stands below it), so the
+    # inset moves the bar's end nowhere (T2336).
+    check("messages.thread-bar-ends-at-the-list", end is not None and abs(end[1] - lb[3]) <= 1.5, {"knob": end, "list": lb[3]})
     # The conversation list is the window's sidebar (List's isInSidebar, T691): its first row 3 pt
     # under its top, as in any List; its last row's bottom on the content card's bottom line, the
     # toolbar inset (8) above the list's own; and its bar 2 pt inside both, as the Sidebar's (T298).
@@ -1780,6 +1779,7 @@ def blur_keep():
             places = []  # both windows' bounds at each shot, from the tree
             moving = []  # shots whose frame was not shown (the window hid, or no answer)
             frames = []  # the frame each shot shows, and the last batch it holds (present)
+            stuck = []  # drags that moved no window
 
             def shot():
                 # The compositor's picture of a frame drawn after everything the window had done
@@ -1808,8 +1808,9 @@ def blur_keep():
                 t = a.tree()
                 places.append([find(t, f"mat-desk-{w}")["bounds"] for w in ("files", "messages")])
             # The back window (Files) moves under nothing; the front one (Messages) stays still
-            # over the wallpaper and over Files, then moves itself.
-            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 10)), ("messages", (90, 120))):
+            # over the wallpaper and over Files, then moves itself. The fourth drag leaves Messages'
+            # bar clear of Files, which is then in front: the fifth, and the long one, press it there.
+            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 60)), ("messages", (90, 120))):
                 tree = a.tree()
                 other = find(tree, f"mat-desk-{'messages' if id == 'files' else 'files'}")["bounds"]
                 # Off the other window wherever it overlaps, in case it is in front.
@@ -1828,6 +1829,9 @@ def blur_keep():
                 raw("up")
                 shot()
                 k += 1
+                # A press that lands on something else moves nothing, and the rest would say little.
+                if places[-1][("files", "messages").index(id)][:2] == find(tree, f"mat-desk-{id}")["bounds"][:2]:
+                    stuck.append(f"{id} by {by}")
             o.stop()
             # The cost, on one long drag of Messages (in front, dragged last; over the still Files,
             # menu bar and dock): the drags above draw one or two frames each where a frame takes
@@ -1855,13 +1859,13 @@ def blur_keep():
             a.inspect.idle(5)
             costs = sorted(f["encode"] for f in drawn[1:] if f.get("encode") is not None)
             encode = round(costs[len(costs) // 2], 1) if costs else None
-            return k, encode, o, places, moving, frames
+            return k, encode, o, places, moving, frames, stuck
         finally:
             a.stop()
 
     tmp = tempfile.mkdtemp(prefix="blur-keep-")
-    n0, off, o0, p0, m0, f0 = run("0", os.path.join(tmp, "off"))
-    n1, on, o1, p1, m1, f1 = run("1", os.path.join(tmp, "on"))
+    n0, off, o0, p0, m0, f0, s0 = run("0", os.path.join(tmp, "off"))
+    n1, on, o1, p1, m1, f1, s1 = run("1", os.path.join(tmp, "on"))
     names = sorted(os.listdir(os.path.join(tmp, "off")))
     differ = [f for f in names if not filecmp.cmp(os.path.join(tmp, "off", f), os.path.join(tmp, "on", f), shallow=False)]
     seen = {"shots": len(names), "differ": differ}
@@ -1899,10 +1903,14 @@ def blur_keep():
         not_judged("blur-keep.same-pixels", "no frame was shown for those shots", seen)
     else:
         check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
+    check("blur-keep.every-drag-moves", not s0 and not s1, {"moved nothing": [s0, s1]})
     seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
-    if busy or off is None or on is None:
-        not_judged("blur-keep.cheaper", "the machine is busy" if busy else "no frames recorded", seen)
+    if busy:
+        not_judged("blur-keep.cheaper", "the machine is busy", seen)
+    elif off is None or on is None:
+        # Not the machine's doing: the long drag drew nothing, so the check does not do what it says.
+        check("blur-keep.cheaper", False, {"no frames recorded": seen})
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 
@@ -2163,10 +2171,10 @@ def notification_checks(a):
     check("notify.arrives-without-focus", bool(node(a, "notify-banner-message")) and had and focused(a) == had
           and all(str(i).startswith("notify-field") for i in had), [had, focused(a)])
     msg, crit = node(a, "notify-banner-message"), node(a, "notify-banner-battery")
-    check("notify.banner.status", msg.get("role") == "status" and msg.get("label") == "Messages: Ana Lima"
+    check("notify.banner.status", msg.get("role") == "status" and str(msg.get("label")).startswith("Messages: Ana Lima. Are we still on")
           and "live-polite" in (msg.get("states") or []) and "focusable" not in (msg.get("states") or []),
           [msg.get("role"), msg.get("label"), msg.get("states")])
-    check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
+    check("notify.critical.alert", crit.get("role") == "alert" and str(crit.get("label")).startswith("System: Battery low. 5% left")
           and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
     # At rest: no close control and no action on either banner.
     rest = {i: present(i) for i in ("notify-banner-message-close", "notify-banner-message-actions", "notify-banner-message-action-read",
@@ -2302,9 +2310,19 @@ def standard(name):
     """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
     is a spring with no bounce (D229), which is what `edge_verdict` judges."""
     src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
-    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+)(?: travel)?; \}" % re.escape(name), src).groups()
     assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
     return float(seconds)
+
+
+def spent(share):
+    """How far along a spring with no bounce something is that has `share` of its way left: x = ωτ
+    where (1 + x)·e^(−x) = share."""
+    lo, hi = 0.0, 60.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if (1 + mid) * math.exp(-mid) > share else (lo, mid)
+    return (lo + hi) / 2
 
 
 def edge_verdict(widths, end, seconds):
@@ -2326,15 +2344,8 @@ def edge_verdict(widths, end, seconds):
     into = next((i for i in range(first + 1, len(widths)) if abs(widths[i][1] - end) < 1.0), None)
     step_in = abs(widths[into][1] - widths[into - 1][1]) if into else None
 
-    def spent(r):
-        # How far along the curve a distance from rest is: x = ωτ where (1 + x)·e^(−x) = r / dist.
-        y, lo, hi = r / dist, 0.0, 60.0
-        for _ in range(60):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if (1 + mid) * math.exp(-mid) > y else (lo, mid)
-        return (lo + hi) / 2
     # Each frame between start and rest: its window (the previous record, its own) and x.
-    rows = [(widths[i - 1][0], widths[i][0], spent(abs(widths[i][1] - end)), i) for i in range(first + 1, len(widths))
+    rows = [(widths[i - 1][0], widths[i][0], spent(abs(widths[i][1] - end) / dist), i) for i in range(first + 1, len(widths))
             if 1.0 <= abs(widths[i][1] - end) < dist - 1e-6]
     if len(rows) < 4:
         faults.append("fewer than four frames between start and rest")
@@ -2351,7 +2362,7 @@ def edge_verdict(widths, end, seconds):
                       "step into the last point (pt)": None if step_in is None else round(step_in, 2)}
     # The soonest the spring is as near rest as that step ends (a tenth of a point is rest).
     if step_in is not None and step_in > 2.0:
-        early = earliest + spent(max(0.1, abs(widths[into][1] - end))) * k - widths[into][0]
+        early = earliest + spent(max(0.1, abs(widths[into][1] - end)) / dist) * k - widths[into][0]
         if early > EDGE_SLACK:
             faults.append(f"steps {round(step_in, 2)} pt into the last point from rest, {round(early)} ms before the spring")
     if need > EDGE_SLACK:
@@ -2432,6 +2443,23 @@ def edge_verdict_checks():
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
+# How far from 40 ms the content's start behind the edge's may read, in ms of the motion's own time:
+# both are read in the same frames, so no frame's time or the machine's speed is in it.
+DELAY_SLACK = 5.0
+
+# The share of real time at which the column's coming and going, and what leaves as a notice
+# arrives, are recorded (inspect `motion_scale`). At real time a hosted runner drew 4 to 7 frames of
+# a fade of 0.25 s, under the 8 that `edge_verdict` needs, so five checks were never judged (T2600);
+# at this scale each motion, and the wait before one, takes 3.3 times as long and has 3.3 times as
+# many frames. A spring is judged over the time it takes on that clock (`standard(name) /
+# ON_BLACK_SCALE`), with the same slack in wall time. Such a recording ends after the motion's own
+# time, not at rest: the renderer asks for frames long after there is anything left to see.
+ON_BLACK_SCALE = 0.3
+# The column's going is slower still: a fade of 0.2 s cut to half still has its eight frames, and
+# so is judged.
+ON_BLACK_SCALE_CLOSING = 0.2
+
+
 def fade_verdict(frames, end, seconds, blur):
     """Whether something drawn at each frame as (time, opacity, scale, blur) comes (`end` 1) or goes
     (`end` 0) on the standard's Appear with a blur: its opacity on a spring of `seconds` (judged as
@@ -2463,14 +2491,29 @@ def on_black_checks(a):
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
 
-    def record(act, wait=1.0):
-        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node})."""
+    def record(act, slowed=None, scale=ON_BLACK_SCALE):
+        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node}). With
+        `slowed`, on the clock slowed to `scale`, for so many seconds of it: all that is judged of the
+        motion."""
         a.inspect.idle(5)
+        if slowed:
+            a.inspect.call("motion_scale", scale=scale)
         a.inspect.call("lists", record=True)
         act()
-        time.sleep(wait)
-        a.inspect.idle(5)
-        return [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+        # For the app to answer the press: from then on the motion is what is waited for.
+        if slowed:
+            time.sleep(slowed / scale + 0.4)
+        else:
+            time.sleep(0.15)
+            a.inspect.idle(5)
+        drawn = a.inspect.call("lists", record=False).get("drawn") or []
+        if slowed:
+            a.inspect.call("motion_scale", scale=None)
+            a.inspect.idle(5)
+        return [(f.get("at"), f.get("nodes") or {}) for f in drawn]
+
+    def on_clock(name, scale=ON_BLACK_SCALE):
+        return standard(name) / scale
 
     def fades(frames, id):
         """How `id` is drawn in each frame. One that leaves is taken away when the renderer's spring
@@ -2594,16 +2637,18 @@ def on_black_checks(a):
 
     # The motion, frame by frame, both ways: the edge travels on Move, and the content comes on
     # Appear with its blur, 40 ms behind the edge (the owner, 2026-12-23: "Let's move the delay to
-    # 40ms."), and goes with it at once. The frames put each of the two starts between two moments,
-    # and so the delay: 40 ms is among the delays they allow, and none at all is not. Where they
-    # allow both, on slow frames, they tell nothing. The column has just closed: its own motion is let
-    # finish first.
-    time.sleep(1.5)
+    # 40ms."), and goes with it at once. Each
+    # frame draws both at one moment of their own clock, so how far each is along its spring says
+    # how long each has been moving, and the difference is the delay: exact whatever the frames'
+    # times were. (Until T2600 it was read from when each start fell between two frames, which a
+    # hosted runner's frames left too wide to tell 40 ms from none.) The column has just closed: its
+    # own motion is let finish first.
+    a.inspect.idle(5)
     width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
-    opening = record(lambda: click(a, "ob-clock"), 1.2)
-    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, standard("motion-move"))
+    opening = record(lambda: click(a, "ob-clock"), 1.6 * standard("motion-move"))
+    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, on_clock("motion-move"))
     judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
-    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
+    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, on_clock("motion-appear"), 12)
     judge("onblack.content-comes-with-its-blur", content_in, content_seen)
     # The notices come with the column, as a whole, with no entrance of their own inside its own: one
     # that has none is recorded as faded and as blurred as the column that holds it.
@@ -2616,19 +2661,25 @@ def on_black_checks(a):
         not_judged("onblack.notices-come-with-the-column", "under three frames of the fade were drawn", seen)
     else:
         check("onblack.notices-come-with-the-column", apart <= 0.01 and softer <= 0.1, seen)
-    if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
-        not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
+    # In each frame that draws both on their way, how long the edge has been moving less how long
+    # the content has: the delay, by each frame's own clock.
+    delays = []
+    for _, n in opening:
+        area, content = n.get("ob-area") or {}, n.get("ob-reveal")
+        if not area.get("rect") or not content:
+            continue
+        left, unseen = abs(area["rect"][2] - (1440 - 392)) / 392, 1 - content["opacity"]
+        if 1 / 392 <= left < 0.999 and 0.01 <= unseen <= 0.99:
+            delays.append((spent(left) * standard("motion-move") - spent(unseen) * standard("motion-appear")) * 1000 / (2 * math.pi))
+    seen = {"the delay (ms), by the middle frame": round(statistics.median(delays), 1) if delays else None,
+            "of so many frames": len(delays), "least and most": [round(min(delays), 1), round(max(delays), 1)] if delays else None}
+    if len(delays) < 3:
+        not_judged("onblack.content-starts-40-ms-behind", "under three frames draw both on their way", seen)
     else:
-        (edge_from, edge_to), (content_from, content_to) = edge_seen["spring"]["between"], content_seen["spring"]["between"]
-        least, most = content_from - edge_to - EDGE_SLACK, content_to - edge_from + EDGE_SLACK
-        seen = {"the delay lies between (ms)": [round(least, 1), round(most, 1)]}
-        if least <= 0 and most >= 40:
-            not_judged("onblack.content-starts-40-ms-behind", "the frames allow a start with the edge too", seen)
-        else:
-            check("onblack.content-starts-40-ms-behind", least <= 40 <= most, seen)
-    closing = record(lambda: click(a, "ob-clock"), 1.2)
-    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, standard("motion-move-out")))
-    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, standard("motion-appear-out"), 12))
+        check("onblack.content-starts-40-ms-behind", abs(statistics.median(delays) - 40) <= DELAY_SLACK, seen)
+    closing = record(lambda: click(a, "ob-clock"), 1.6 * standard("motion-move-out"), ON_BLACK_SCALE_CLOSING)
+    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, on_clock("motion-move-out", ON_BLACK_SCALE_CLOSING)))
+    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, on_clock("motion-appear-out", ON_BLACK_SCALE_CLOSING), 12))
 
     # A banner comes and goes in its place, on Appear with its blur: it grows from its top end
     # corner by 4% of its 360 pt, and never travels in from the screen's edge.
@@ -2659,15 +2710,15 @@ def on_black_checks(a):
     do.settle()
     do.click("ob-clock")
     wait_for(lambda: node(a, "ob-panel-empty"))
-    time.sleep(0.8)
-    arriving = record(lambda: a.inspect.act("ob-post", "press"))
+    a.inspect.idle(5)
+    arriving = record(lambda: a.inspect.act("ob-post", "press"), 1.6 * standard("motion-appear"))
     empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
     between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
     if between("banner-ob") >= 3 and not between("ob-panel-empty"):
         # The banner posted with it was drawn coming in, so there were frames to show it leaving.
         check("onblack.empty-goes-with-its-blur", False, {"why": "gone at once", "frames of the banner's fade": between("banner-ob"), "its place": empty})
     else:
-        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, on_clock("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
     a.inspect.act("banner-ob-open", "press")
     do.key("Escape")
     wait_for(lambda: not node(a, "ob-panel"), tries=20)
@@ -2687,7 +2738,7 @@ def control_center_checks(a):
 
     def value(i):
         try:
-            return float(node(a, i).get("value"))
+            return float(str(node(a, i).get("value")).rstrip("%"))
         except (TypeError, ValueError):
             return None
     a.inspect.act("ob-clock", "focus")
@@ -2697,12 +2748,12 @@ def control_center_checks(a):
     was = states("ob-cc-focus")
     a.inspect.act("ob-cc-focus", "press")
     now = wait_for(lambda: "checked" in states("ob-cc-focus"))
-    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
+    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and node(a, "ob-cc-focus").get("label") == "Do Not Disturb",
           [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
     a.inspect.act("ob-cc-focus", "press")
     box = node(a, "ob-cc-wifi").get("bounds")
     a.inspect.act("ob-cc-wifi", "press")
-    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
+    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi" and "unchecked" in states("ob-cc-wifi"))
     a.inspect.act("ob-cc-wifi", "press")
     busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
     busy_box = node(a, "ob-cc-wifi").get("bounds")
@@ -2724,7 +2775,7 @@ def control_center_checks(a):
     wait_for(menu)
     do.key("Home")
     do.key("Return")
-    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth, Off")
+    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth" and "unchecked" in states("ob-cc-bluetooth"))
     check("cc.menu-choice-reaches-the-tile", bool(chosen) and not menu(), node(a, "ob-cc-bluetooth").get("label"))
     a.inspect.act("ob-cc-volume", "focus")
     do.settle()
@@ -2908,7 +2959,8 @@ def lock_checks(a):
     check("lock.field-secure", "wrong" not in v, v)
     do.key("Return")
     m = message("Incorrect password. Try again.")
-    check("lock.refusal-announced", m.get("role") == "status" and m.get("label") == "Incorrect password. Try again." and "live-polite" in (m.get("states") or []),
+    # (That it is said is the lock's own check: apps/lock, heard.tsx.)
+    check("lock.refusal-shown", m.get("label") == "Incorrect password. Try again.",
           [m.get("role"), m.get("label"), m.get("states")])
     # Escape with the field empty goes back: nobody chosen.
     do.key("Escape")

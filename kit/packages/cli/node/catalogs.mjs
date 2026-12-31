@@ -11,12 +11,14 @@
 // A slot is one line of text with `{$value}` and `{#tag}…{/tag}`; a translation that needs another
 // shape is a whole MessageFormat 2 message, a string that starts with ".input". There is no English
 // file: the code is the English. The build turns the files into what an app reads: for each
-// language, each id's translation in MessageFormat 2.
+// language, each id's translation in MessageFormat 2. The reasons of kit.permissions are messages
+// too, though they stand in package.json (declaration.mjs).
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { transformIntl } from "../../intl/src/transform.mjs";
-import { parseMessage, writeMessage, writePattern } from "../../intl/src/messageFormat.ts";
+import { parseMessage, plainText, writeMessage, writePattern } from "../../intl/src/messageFormat.ts";
 import { usesOf, usesOfPattern } from "../../intl/src/uses.ts";
+import { MAX_REASON, readDeclaration, reasonId, reasonProblem } from "./declaration.mjs";
 
 //
 // Constants.
@@ -61,7 +63,8 @@ function sourcesOf(dir, out = []) {
   return out;
 }
 
-/** Every message of the package's `src`, by id, in the order of the files and their lines. */
+/** Every message of the package: those of its `src` by id, in the order of the files and their
+ *  lines, then the reasons of its permissions. */
 export function codeMessages(dir) {
   const messages = new Map();
   for (const file of sourcesOf(join(dir, "src"))) {
@@ -79,6 +82,13 @@ export function codeMessages(dir) {
         known.where.push(`${at}:${m.line}`);
       }
     }
+  }
+  for (const [word, { reason }] of Object.entries(readDeclaration(dir).permissions ?? {})) {
+    const id = reasonId(word);
+    const at = `package.json: kit.permissions.${word}.reason`;
+    const message = writeMessage({ kind: "pattern", inputs: [], pattern: [{ kind: "text", value: reason }] });
+    const note = `Why the app asks for this (${word}), shown where the person is asked. One line, at most ${MAX_REASON} characters.`;
+    messages.set(id, { id, message, note, file: at, where: [at], isReason: true });
   }
   return messages;
 }
@@ -307,6 +317,8 @@ export function updatedEntries(messages, before, language) {
       where: m.where,
       state,
       ...(state === "stale" && previous !== undefined ? { previous } : {}),
+      // Why a draft is a guess, for the person who reads it: gone when the English changes.
+      ...(state !== "stale" && old?.unsure ? { unsure: old.unsure } : {}),
       translation,
     });
   }
@@ -351,6 +363,13 @@ export function checkLanguage(messages, dir, language) {
     // A translation of an older English may well not fit the new one: that is stale, not broken.
     if (read.problem && (read.problem.kind === "syntax" || !isStale)) {
       report(read.problem.kind, read.problem.text);
+      continue;
+    }
+    // A reason goes into the package as plain text, which the system holds to its own rules.
+    const plain = m.isReason && read.text !== undefined ? plainText(read.text) : undefined;
+    const unfit = m.isReason && read.text !== undefined ? (plain === undefined ? "a reason is text alone, with nothing in {}" : reasonProblem(plain)) : undefined;
+    if (unfit) {
+      report("reason", unfit);
       continue;
     }
     if (read.text !== undefined) texts.set(m.id, read.text);

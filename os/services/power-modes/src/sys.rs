@@ -232,17 +232,17 @@ impl Machine {
         let governed = read(&governor);
         // The governor `performance` refuses every other value.
         if let Err(e) = self.govern(policy, false, false) {
-            eprintln!("rouge-power-modes: governor: {e}");
+            log!("rouge-power-modes: governor: {e}");
         }
         self.lean = half_of_balance_performance(|v| write(&file, v), || read(&file));
         // The preference first: the old governor may not take another.
         if let Err(e) = write(&file, &before) {
-            eprintln!("rouge-power-modes: {}: {e}", file.display());
+            log!("rouge-power-modes: {}: {e}", file.display());
         }
         if let Ok(governed) = governed
             && let Err(e) = put(&governor, &governed, false)
         {
-            eprintln!("rouge-power-modes: {}: {e}", governor.display());
+            log!("rouge-power-modes: {}: {e}", governor.display());
         }
     }
 

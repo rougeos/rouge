@@ -340,7 +340,7 @@ pub fn refused(st: &Style) -> Vec<&'static str> {
         }
     };
     f(st.w.is_some() || st.h.is_some() || st.min_w.is_some() || st.max_w.is_some() || st.min_h.is_some() || st.max_h.is_some() || st.aspect.is_some(), "a size");
-    f(st.grow.is_some() || st.shrink.is_some() || st.self_.is_some() || st.dir.is_some() || st.items.is_some() || st.justify.is_some() || st.wrap.is_some() || st.gap.is_some(), "flex layout");
+    f(st.grow.is_some() || st.shrink.is_some() || st.basis_auto.is_some() || st.self_.is_some() || st.dir.is_some() || st.items.is_some() || st.justify.is_some() || st.wrap.is_some() || st.gap.is_some(), "flex layout");
     f(st.pt.is_some() || st.pr.is_some() || st.pb.is_some() || st.pl.is_some(), "padding");
     f(st.mt.is_some() || st.mr.is_some() || st.mb.is_some() || st.ml.is_some(), "margins");
     f(st.abs.is_some(), "a position");
@@ -350,10 +350,10 @@ pub fn refused(st: &Style) -> Vec<&'static str> {
     f(st.opacity.is_some() || st.blur.is_some() || st.bblur.is_some(), "opacity or blur");
     f(st.rot.is_some() || st.scale.is_some() || st.off.is_some(), "a transform");
     f(st.clip.is_some(), "clipping");
-    f(st.motion.is_some() || st.enter.is_some() || st.enter_delay.is_some() || st.exit.is_some() || st.child_exit.is_some() || st.blur_fade.is_some() || st.blur_trail.is_some() || st.loop_.is_some() || st.presence.is_some(), "motion");
+    f(st.motion.is_some() || st.enter.is_some() || st.enter_delay.is_some() || st.exit.is_some() || st.exit_delay.is_some() || st.child_exit.is_some() || st.blur_fade.is_some() || st.blur_trail.is_some() || st.loop_.is_some() || st.presence.is_some(), "motion");
     f(st.lh.is_some() || st.lhr.is_some(), "a line height (the paragraph's)");
     f(st.align.is_some(), "an alignment (the paragraph's)");
-    f(st.truncate.is_some() || st.truncate_fade.is_some() || st.lines.is_some() || st.wrap_text.is_some(), "truncation or wrapping (the paragraph's)");
+    f(st.truncate.is_some() || st.truncate_fade.is_some() || st.lines.is_some() || st.wrap_text.is_some() || st.wrap_style.is_some(), "truncation or wrapping (the paragraph's)");
     f(st.select.is_some(), "selection (the paragraph's)");
     f(st.cursor.is_some(), "a pointer shape (the paragraph's)");
     out

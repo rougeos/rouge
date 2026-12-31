@@ -1,5 +1,5 @@
 // The helper's processes, one per family, started at a family's first watch and ended after its
-// last (D228, kit/system/README.md). Nothing is loaded or started for an app that watches nothing:
+// last (D228, desktop/system/README.md). Nothing is loaded or started for an app that watches nothing:
 // Node's child-process module is taken at the first start.
 //
 // The lines: the helper's first is {"family":…,"protocol":1}; a helper of another number is
@@ -89,7 +89,7 @@ function answerAll(family: Family, hasRun: boolean): void {
 const families = new Map<string, Family>();
 
 /** Where the helper may be, in order: KIT_SYSTEM_HELPER; beside the framework's native module
- *  (KIT_ADDON), where the framework installs it; and kit/system's own build, found from this
+ *  (KIT_ADDON), where the framework installs it; and desktop/system's own build, found from this
  *  file's place in a checkout (packages/system/src), as the React package finds the native
  *  module's. Elsewhere (an installed package) that last one names no file, and is passed over. */
 export function helperCandidates(env: NodeJS.ProcessEnv): string[] {
@@ -99,7 +99,7 @@ export function helperCandidates(env: NodeJS.ProcessEnv): string[] {
   return [
     env.KIT_SYSTEM_HELPER,
     env.KIT_ADDON ? join(dirname(env.KIT_ADDON), "kit-system") : undefined,
-    join(here, "../../../system/target/release/kit-system"),
+    join(here, "..", "..", "..", "..", "desktop", "system", "target", "release", "kit-system"),
   ].filter((p): p is string => !!p);
 }
 
@@ -148,6 +148,8 @@ function onLine(family: Family, line: string): void {
   }
   const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
   if (source === undefined || "observe" in source) return;
+  // On its way as the last watch of it ended: the next would begin with what may be long over.
+  if (isOnDemand(source) && !family.watchers.has(source.name)) return;
   // Stamped here, once: a watch that comes later gets the same value, `at` included.
   const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value, performance.now()) }
     : o.state === "noService" ? NO_SERVICE : UNKNOWN;
@@ -176,7 +178,7 @@ export function readHelper(family: string, on: HelperReader): (chunk: string) =>
     if (state === "accepted") return on.onLine(line);
     let first: { protocol?: unknown; family?: unknown } = {};
     try {
-      first = JSON.parse(line);
+      first = JSON.parse(line) ?? {};
     } catch {}
     if (first.protocol === PROTOCOL && first.family === family) {
       state = "accepted";

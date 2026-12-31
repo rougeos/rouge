@@ -29,6 +29,9 @@ export interface PressableControlProps {
   readonly isDefault?: boolean;
   /** The window's cancel action: Escape runs it, unless a popup or the focused field uses Escape. */
   readonly isCancel?: boolean;
+  /** A press destroys something that does not come back (delete, force quit): the click that
+   *  brings its window forward does not run it (D213). Its look is its own. */
+  readonly isDestructive?: boolean;
   /** A popup this control opens is open: it looks pressed and reports expanded. */
   readonly isOpen?: boolean;
   /** The kind of popup this control opens. */
@@ -45,13 +48,14 @@ export interface PressableControlProps {
   readonly onTrack?: (e: TrackEvent) => void;
 }
 
-/** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
- *  toggle that is on, and its role. */
+/** What `usePressable` reads: a control's pressable props, its accessible name and description,
+ *  whether it is a toggle that is on, and its role. */
 export interface PressableInput extends PressableControlProps {
   /** A click shorter than a moment is still drawn pressed for one (PRESS_HOLD_S): for a control
    *  that shows its click no other way. Not a switch, say, or a segment. */
   readonly hasPressHold?: boolean;
   readonly label?: Text;
+  readonly description?: Text;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
 }
@@ -66,6 +70,9 @@ export interface PressableInjection {
   readonly popup?: "menu" | "listbox" | "dialog";
   /** The control's key, which the parent places its popup by. */
   readonly testID?: string;
+  /** The keys act on the control, though its surface never has the keyboard (the locked screen): it has
+   *  the ring, and a screen reader follows it. */
+  readonly hasKeys?: boolean;
   /** The parent can not be used now: the control takes no input. */
   readonly isDisabled?: boolean;
   /** Runs after the control's own. */
@@ -78,6 +85,7 @@ export interface PressableInjection {
 export interface PressableHost {
   readonly role: NonNullable<PressableInput["role"]>;
   readonly "aria-label": Text | undefined;
+  readonly "aria-description": Text | undefined;
   readonly "aria-pressed": boolean | undefined;
   readonly "aria-expanded": boolean | undefined;
   readonly "aria-haspopup": PressableControlProps["popup"];
@@ -85,11 +93,13 @@ export interface PressableHost {
   readonly focusable: boolean;
   readonly defaultAction: boolean | undefined;
   readonly cancelAction: boolean | undefined;
+  readonly isDestructive: boolean | undefined;
   readonly onPress: (() => void) | undefined;
   readonly onTrack: ((e: TrackEvent) => void) | undefined;
   readonly onFocus: (() => void) | undefined;
   readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
+  readonly readerFocus: boolean | undefined;
   readonly testID: string | undefined;
   readonly pressHold: number | undefined;
 }
@@ -130,7 +140,7 @@ export const FocusReturnContext = createContext<(() => void) | undefined>(undefi
  */
 export function usePressable(p: PressableInput): PressableHost {
   const given = useContext(PressableContext);
-  const forced = useForced(p.forceState);
+  const forced = useForced(p.forceState, given?.testID ?? p.testID);
   const isDisabled = !!p.isDisabled || !!given?.isDisabled;
   const isOpen = !!p.isOpen || !!given?.isOpen || forced.open;
   const popup = given?.popup ?? p.popup;
@@ -148,6 +158,7 @@ export function usePressable(p: PressableInput): PressableHost {
   return {
     role: p.role ?? "button",
     "aria-label": p.label,
+    "aria-description": p.description,
     "aria-pressed": p.isPressed,
     "aria-expanded": popup || isOpen ? isOpen : undefined,
     "aria-haspopup": popup,
@@ -155,11 +166,13 @@ export function usePressable(p: PressableInput): PressableHost {
     focusable: !isDisabled,
     defaultAction: p.isDefault,
     cancelAction: p.isCancel,
+    isDestructive: p.isDestructive,
     onPress: isDisabled ? undefined : onPress,
     onTrack: isDisabled ? undefined : onTrack,
     onFocus: returnFocus && (() => { hasFocus.current = true; }),
     onBlur: returnFocus && (() => { hasFocus.current = false; }),
-    forceState: forced.forceState,
+    forceState: forced.forceState ?? (given?.hasKeys ? ["focus"] : undefined),
+    readerFocus: given?.hasKeys,
     testID: given?.testID ?? p.testID,
     pressHold: p.hasPressHold ? PRESS_HOLD_S : undefined,
   };

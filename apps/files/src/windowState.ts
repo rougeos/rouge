@@ -4,7 +4,7 @@ import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
-import { writeFilesDb } from "./writeFilesDb.ts";
+import { requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
 
 export type FilesView = "icons" | "list" | "columns";
 
@@ -142,8 +142,8 @@ export class FilesWindows {
           INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
           PRAGMA user_version = 7;
         `);
-      } else if (version !== 7) {
-        throw new Error("Unsupported Files database version");
+      } else {
+        requireFilesVersion(version);
       }
     });
   }
@@ -154,7 +154,10 @@ export class FilesWindows {
 
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
-  open(key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable">) {
+  open(
+    key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable" | "transfers">,
+    onActivate?: () => void,
+  ) {
     const id = this.placement(key);
     if (id === undefined) throw new Error("Unknown Files window");
     const entry = this.db.entry(READ, [key], TABLES);
@@ -353,10 +356,13 @@ export class FilesWindows {
           if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
           submitting = true;
           try {
-            const apply = await prepared;
-            if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
-            const status = await apply(name);
-            return status === "confirmed" ? select(name) : status;
+            const write = async () => {
+              const apply = await prepared;
+              if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+              const status = await apply(name);
+              return status === "confirmed" ? select(name) : status;
+            };
+            return await (folders ? folders.transfers.runEdit(write) : write());
           } catch (error) {
             // A corrected name uses the original capture, never a new one.
             const code = (error as NodeJS.ErrnoException).code;
@@ -433,6 +439,7 @@ export class FilesWindows {
       // A restored row may be mounted and updated in the background.
       activate: () => {
         if (closed.aborted) return;
+        onActivate?.();
         writeFilesDb(this.db, () => this.db.run(`
           UPDATE last_active_window SET window_key = ?
           WHERE window_key IS NOT ? AND EXISTS (SELECT 1 FROM open_windows WHERE window_key = ?)
@@ -515,28 +522,31 @@ export class FilesWindows {
 
   // The desktop offers placements from front to back. A fresh row may
   // be using a closed window's place, so its own key need not be on the list.
-  restoreKey(placements: readonly string[]): string | undefined {
-    for (const id of placements) {
+  restoreKeys(placements: readonly string[]) {
+    return Array.from(new Set(placements)).flatMap(id => {
       const row = this.db.get<{ window_key: string }>(
         "SELECT window_key FROM open_windows WHERE COALESCE(placement_id, window_key) = ?", [id],
       );
-      if (row) return row.window_key;
-    }
+      return row ? [{ id, key: row.window_key }] : [];
+    });
   }
 
   // A restore may come later. Leave unrelated saved rows alone and
   // never take a placement already claimed by one of them.
-  nextPlacement(): string | undefined {
-    if (this.mounted) return undefined;
-    return this.db.get<{ placement_id: string }>(`
+  // A second window can finish loading first. Only the one that reserved
+  // the last closed place may still use it once a sibling has mounted.
+  nextPlacement(reserved?: string): string | undefined {
+    if (this.mounted && reserved === undefined) return undefined;
+    const id = this.db.get<{ placement_id: string }>(`
       SELECT placement_id FROM last_closed_window AS last
       WHERE NOT EXISTS (
         SELECT 1 FROM open_windows WHERE COALESCE(placement_id, window_key) = last.placement_id
       )
     `)?.placement_id;
+    return reserved === undefined || reserved === id ? id : undefined;
   }
 
-  create(path = "", key = randomUUID()): string {
+  create(path = "", key = randomUUID(), reservedPlacement?: string): string {
     validate(path, [], "ascending");
     // Check again under the write lock after any asynchronous folder read.
     writeFilesDb(this.db, () => this.db.run(`
@@ -544,7 +554,7 @@ export class FilesWindows {
       SELECT ?, ?, '[]', 'ascending', ?,
         COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
       FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
-    `, [key, storedPath(path), this.nextPlacement() ?? null], TABLES));
+    `, [key, storedPath(path), this.nextPlacement(reservedPlacement) ?? null], TABLES));
     return key;
   }
 

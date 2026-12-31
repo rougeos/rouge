@@ -3,7 +3,7 @@
 // Node's thread pool.
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
+import { directoryDescriptor, meantItem, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 
 /** One entry of an open directory. */
 export interface Entry {
@@ -29,8 +29,8 @@ export type MoveResult =
   /** This file system cannot promise a move that does not replace, as an SMB share cannot. */
   | { readonly kind: "unsupported" }
   /** The name in the source (`from`) or in the destination (`to`) is not one entry's name: refused
-   *  before any call. */
-  | { readonly kind: "invalidName"; readonly name: "from" | "to" }
+   *  before any call. With `reason`, the name is one that the disk does not take. */
+  | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
   /** The system refused for another reason: its code, such as `EACCES` or `EROFS`; `ENOENT` where
    *  the destination directory was itself removed. */
   | { readonly kind: "failed"; readonly code: string };
@@ -50,7 +50,7 @@ export async function moveWithoutReplacing(from: Entry, to: Entry, options: Item
   // as soon as it has the promise.
   const fromDirectory = directoryDescriptor(from.directory, "moveWithoutReplacing");
   const toDirectory = directoryDescriptor(to.directory, "moveWithoutReplacing");
-  const item = itemBytes(options, "moveWithoutReplacing");
+  const item = meantItem(options, "moveWithoutReplacing");
   const fromName = nameBytes(from.name, "moveWithoutReplacing");
   if (!fromName) {
     return { kind: "invalidName", name: "from" };
@@ -63,10 +63,10 @@ export async function moveWithoutReplacing(from: Entry, to: Entry, options: Item
   if (!host.moveWithoutReplacing) {
     throw new Error("moveWithoutReplacing: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, item, toDirectory, toName);
+  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, item.identity, toDirectory, toName, item.hold, item.index);
   switch (answer.kind) {
     case "invalidName":
-      return { kind: answer.kind, name: answer.name };
+      return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
     case "failed":
       return { kind: answer.kind, code: getSystemErrorName(-answer.errno) };
     default:

@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T07:09Z
-blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
+updated: 2026-12-27T21:40Z
+blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
 ---
 
 ## Goal
@@ -385,3 +385,4 @@ Lean: 1
   - Two small conflicts beside T629's row of desktops: the comment on the list of open windows, and the list of the compositor's checks. Both sides are kept.
   - The merged tree is not compiled or checked yet; that comes with the next work on the branch.
   - By reading: the pictures go through the same list of windows as the record, so windows on every desktop are pictured, those in sight first. No check covers a second desktop yet.
+- 2026-12-27T21:40Z blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.

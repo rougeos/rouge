@@ -217,6 +217,98 @@ test("menus: items resolved from the registry; a role stands in only where nothi
   assert.deepEqual(ran, ["copy", { tab: 2 }]);
 });
 
+test("menus: each item runs its own, also where two of one command come to the same value", () => {
+  const pairs = [["보고서", "사진"], ["Плани", "Фото"], ["a.txt", "a.txt"], ["Q1 / 2026", "Q1-2026"]];
+  for (const titles of pairs) {
+    const { r } = make();
+    const ran = [];
+    r.register(r.root, OpenTab, (i) => ran.push(i), on);
+    // The second is in a submenu: a value is looked for in the whole tree.
+    const tree = [item(OpenTab, { input: 1, title: titles[0] }), submenu("More", [item(OpenTab, { input: 2, title: titles[1] })])];
+    const [first, more] = r.resolveMenu(tree);
+    for (const it of [first, more.items[0]]) {
+      assert.equal(r.invokeMenuItem(tree, it.value), true);
+    }
+    assert.deepEqual(ran, [1, 2], titles.join(" and "));
+  }
+});
+
+test("menus: two submenus with one title have a value each, and items that run the same share theirs", () => {
+  const { r } = make();
+  const tree = [submenu("Go", [item(Back)]), submenu("Go", [item(Forward), item(Back)])];
+  const [one, two] = r.resolveMenu(tree);
+  assert.deepEqual([one.value, two.value], ["menu:go", "menu:go~2"]);
+  assert.deepEqual([one.items[0].value, two.items[1].value], ["go.back", "go.back"]);
+});
+
+test("menus: the bar's items are told apart over all its menus", () => {
+  const menus = [
+    { title: "Left", items: [item(OpenTab, { input: "left", title: "First" })] },
+    { title: "Right", items: [item(OpenTab, { input: "right", title: "First" })] },
+  ];
+  const r = new CommandRegistry({ keymap: KEYMAP, menus, platform: "mac", onError: () => {} });
+  const ran = [];
+  r.register(r.root, OpenTab, (i) => ran.push(i), on);
+  for (const menu of r.resolveMenuBar()) {
+    r.invokeMenuItem(menus.flatMap((m) => m.items), menu.items[0].value);
+  }
+  assert.deepEqual(ran, ["left", "right"]);
+});
+
+/** A window with a menu bar: two menus, a submenu, a separator, a role and two items of one command. */
+function withBar(ran) {
+  const menus = [
+    { title: "File", items: [item(NewFile), separator, submenu("Open", [item(OpenTab, { input: 1, title: "a.txt" }), item(OpenTab, { input: 2, title: "a.txt" })])] },
+    { title: "Edit", items: [role("copy")] },
+  ];
+  const r = new CommandRegistry({ keymap: KEYMAP, menus, platform: "mac", onError: () => {} });
+  r.register(r.root, OpenTab, (i) => ran.push(i), on);
+  return r;
+}
+
+/** Every menu, submenu, separator and item that a window publishes, each before what is in it. */
+const published = (r) => {
+  const flat = (its) => its.flatMap((it) => [it, ...flat(it.items ?? [])]);
+  return flat(JSON.parse(JSON.stringify(r.snapshot())).menus);
+};
+
+test("menu items by number: each thing in the bar has its own, in no other window, and it stays", () => {
+  const ran = [];
+  const [one, two] = [withBar(ran), withBar(ran)];
+  const numbers = (r) => published(r).map((it) => it.number);
+  const before = numbers(one);
+  assert.equal(before.length, 8);
+  assert.equal(new Set([0, ...before, ...numbers(two)]).size, 17, "none twice, and none is 0, which is the bar's own");
+  const reg = one.register(one.root, NewFile, () => ran.push("new"), { isEnabled: true, isChecked: true });
+  one.register(one.root, Copy, () => {}, { isEnabled: false });
+  assert.deepEqual(numbers(one), before);
+  reg.remove();
+  assert.deepEqual(numbers(one), before);
+});
+
+test("menu items by number: a press runs that item, by the rules of its key", () => {
+  const ran = [];
+  const [r, other] = [withBar(ran), withBar([])];
+  const all = published(r);
+  const at = (test) => all.filter(test).map((it) => it.number);
+  assert.deepEqual(at((it) => it.title === "a.txt").map((n) => r.runMenuItem(n)), [true, true]);
+  assert.deepEqual(ran.splice(0), [1, 2]);
+  // Not a menu, a submenu or a separator; not what cannot run now; not another window's, nor none's.
+  const [fresh] = at((it) => it.id === "file.new");
+  for (const n of [...at((it) => it.kind !== "command"), fresh, 0, -1, 1.5, all.at(-1).number + 1, published(other)[4].number]) {
+    assert.equal(r.runMenuItem(n), false, `${n}`);
+  }
+  const reg = r.register(r.root, NewFile, () => ran.push("new"), { isEnabled: false });
+  assert.equal(r.runMenuItem(fresh), false, "disabled");
+  reg.update(() => ran.push("new"), on);
+  assert.equal(r.runMenuItem(fresh), true);
+  // A dialog over the window takes the command out of reach, as it does its key.
+  const dialog = r.createScope(r.root, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  assert.equal(r.runMenuItem(fresh), false, "behind a dialog");
+  assert.deepEqual(ran, ["new"]);
+});
+
 test("subscribers hear every change, and the snapshot is what the inspect interface reports", () => {
   const { r } = make();
   let heard = 0;
@@ -443,6 +535,31 @@ test("Quit and Close Window: the platform's own action where the app has no hand
   assert.equal(r.stateOf(CloseWindow, r.root).isEnabled, false);
 });
 
+test("Command-Q in an app that runs without a window: its Quit, though the table names none (T2754)", () => {
+  const ran = [];
+  const quit = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const actions = { quit: () => ran.push("quit"), close: () => ran.push("close"), isQuitByClose: true };
+  const r = new CommandRegistry({ keymap: defineShortcuts([NewFile], { "file.new": "Mod+N" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  assert.equal(r.key(quit), false, "no window's actions yet");
+  r.setWindowActions({ ...actions, isQuitByClose: false });
+  assert.equal(r.key(quit), false, "an app that ends with its window keeps to its table");
+  r.setWindowActions(actions);
+  assert.equal(r.key(quit), true);
+  assert.equal(r.key({ ...quit, shift: true }), false);
+  assert.equal(r.key({ ...quit, key: "w" }), false, "no other key is given");
+  // An app that names Quit, with no key on purpose, has none.
+  const silent = new CommandRegistry({ keymap: defineShortcuts([Quit], { "app.quit": "none" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  silent.setWindowActions(actions);
+  assert.equal(silent.key(quit), false);
+  // And the app's own use of the key goes first.
+  const Queue = command("file.queue", { title: "Queue" });
+  const used = new CommandRegistry({ keymap: defineShortcuts([Queue], { "file.queue": "Mod+Q" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  used.setWindowActions(actions);
+  used.register(used.root, Queue, () => ran.push("queue"), on);
+  assert.equal(used.key(quit), true);
+  assert.deepEqual(ran, ["quit", "queue"]);
+});
+
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
 const fieldWith = (ran, ...can) => ({ can, edit: (edit) => ran.push(`field ${edit}`) });
 
@@ -538,3 +655,4 @@ test("a destructive item says so in the drawn menu and in the publication, and n
   assert.deepEqual(r.resolveMenu(tree).map((i) => i.isDestructive), [undefined, true]);
   assert.deepEqual(r.snapshot().menus[0].items.map((i) => i.isDestructive), [undefined, true]);
 });
+

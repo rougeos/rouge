@@ -18,7 +18,7 @@ It is not a service: it has no socket and no name on a bus, and it holds no priv
 ## The request
 
 ```
-picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
+picture-helper (--fit WxH | --fill WxH | --facts | --sizes) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
                [--background] [--in-flatpak]
 ```
 
@@ -28,7 +28,8 @@ picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--m
 | `--fit WxH` | The whole picture inside W by H pixels, its shape kept. A picture made of pixels is never enlarged. A PDF page and an SVG have no pixels of their own, so they are drawn as large as the box allows. Over 128 MiB of pixels, the answer is made smaller to stay within them. |
 | `--fill WxH` | Exactly W by H pixels: the picture covers the box and is cropped at its center. A smaller picture is enlarged. A box of more than 128 MiB of pixels is a `badRequest`. |
 | `--page N` | The page of a PDF, counted from 1 (the default), whatever number is printed on it. A picture has one page. |
-| `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of the three is given. |
+| `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of these and `--sizes` is given. |
+| `--sizes` | The sizes of all pages of a PDF: an answer of its own, below. |
 | `--kinds LIST` | Take these kinds only, for instance `jpeg,png,webp,avif,gif`. Another kind is `unsupported`, judged from the file's first bytes before any decoder is started: a cover that is a PDF never starts Poppler. Without it, every kind below is taken. |
 | `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. It says nothing about a PDF, whose pages are measured in points. |
 | `--max-seconds S` | A shorter time limit than the helper's own. |
@@ -58,6 +59,38 @@ One line of JSON, 1,024 bytes at most with its newline, then `width` × `height`
 **The facts come with the first picture**, so a viewer asks once and knows the original size and the number of pages.
 
 **An answer is whole or it is an error.** Nothing is written before the picture is finished, so an error never comes after half of the pixels.
+
+## The sizes of all pages
+
+For a viewer that lays out a whole PDF before it has drawn it (Quick Look gives a wide page among tall ones its own room). It is a request of its own:
+
+```
+picture-helper --sizes [--max-seconds S] [--background] [--kinds LIST]
+```
+
+The file is standard input, as ever. `--sizes` takes the place of a size, like `--facts`: with `--fit`, `--fill`, `--facts` or `--page` it is a `badRequest`. It is for a PDF: a picture is `unsupported`.
+
+The answer is one line of JSON, 1,024 bytes at most with its newline, then `sizes` × 8 bytes, then the end:
+
+```json
+{"protocol":1,"kind":"pdf","pages":3,"sizes":3,"unit":"points"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `pages` | How many pages the file has |
+| `sizes` | How many sizes follow: all of them, and at most 10,000. With more pages than that, these are the first 10,000; ask for one of the others with `--facts --page N` |
+| `unit` | Always `points` (72 to an inch) |
+
+**Each size is 8 bytes:** the width, then the height, each a 32-bit float, little-endian. It is what `original` says of that page: its crop box, upright, after the page's rotation. **The sizes are always in page order, from page 1.** A list is never shorter than `sizes` says: a reading stopped by `--max-seconds` answers the error `outOfTime`, with no sizes, never a part of the list that could pass for all of it. A page whose size cannot be told is **0 by 0**; asking for it gives its error.
+
+Three pages, A4 upright, A4 on its side and a square of 200, are the line above and these 24 bytes (as numbers: 595.32 841.92, 841.92 595.32, 200 200):
+
+```
+7b d4 14 44 e1 7a 52 44   e1 7a 52 44 7b d4 14 44   00 00 48 43 00 00 48 43
+```
+
+A caller checks it as it checks a picture: `protocol` 1; `pages` whole and at least 1; `sizes` whole, equal to the smaller of `pages` and 10,000; `unit` `points`; exactly `sizes` × 8 bytes, then the end; exit status 0; and each size either 0 by 0, or both numbers from 1 to 1,000,000,000 (the helper has checked this too). Errors are the same one line as for a picture.
 
 ## Errors
 
@@ -126,7 +159,8 @@ An animated GIF, WebP or PNG gives its first frame.
 | Limit | Value | Why |
 | --- | --- | --- |
 | Asked sides | 1 to 8,192, and 128 MiB of pixels in all | `DecodedImage`'s own limits |
-| The file | 512 MiB | A decoder has it in its memory |
+| The file | 512 MiB | A decoder that is given a stream has it all in its memory |
+| Sizes in one answer | 10,000 pages | 80,000 bytes. What Poppler says of that many pages, under 2 MiB, is all the decoder holds |
 | Original sides | 32,768, and 200 million pixels | The largest phone cameras give 200 million. Not measured at that size |
 | Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 384 MB, a 48-megapixel JPEG at full size through the library; 243 MB, a 24-megapixel AVIF; 123 MB, a PDF page that draws a 48-megapixel JPEG |
 | Time | 10 seconds, from the start to the last byte taken | The slowest seen on x86_64 was 0.60 s, a PNG of 48 megapixels. The rest is room for slow machines |
@@ -157,6 +191,12 @@ So a viewer shows the thumbnail until the picture comes.
 
 - **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still has a pixel for each one asked for, then reduces it. Through the picture library the same JPEG took 232 ms (an earlier version). It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
 - **Where the time goes:** most of it is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A progressive JPEG at an eighth** (T907: thumbnails of a large photo, the panel at scale 1). There the parts stored at full size come from the first value of each block alone, so the helper leaves their other passes out before libjpeg-turbo reads the file, and puts in their place a pass of a few bytes that says those values are zero: without it, libjpeg-turbo would smooth the picture and change it. The pixels are the same to the last bit. Only a file understood from start to end, with every value sent in full, is changed. At a quarter or more, every pass counts and nothing changes. In a build machine on aarch64 (2026-12-29, the middle of 15, the whole request at 520 × 325, a made-up picture of 24 megapixels), not yet measured on the test machine:
+
+  | | Usual | Progressive, before | Progressive, now |
+  | --- | --- | --- | --- |
+  | 4:2:0 | 126 ms | 338 ms | 73 ms |
+  | 4:4:4 | 144 ms | 416 ms | 64 ms |
 - **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 118 ms (114 to 124).
 
 ### Other requests
@@ -174,6 +214,20 @@ So a viewer shows the thumbnail until the picture comes.
 | PDF page of text, at 1040 × 650, its facts included | 24 ms |
 | PDF page that draws a 48-megapixel JPEG, its facts included | 335 ms |
 | 24-megapixel JPEG at full size | 255 ms |
+
+### A large PDF
+
+The last page of a scan of 57 pages (500 MB), at 1040 × 650, against the only page of one of 9 MB with the same picture. G11 on x86_64, in its virtual machine of 4 processors (2026-12-27), the file in the page cache; the memory is the most that the whole request held:
+
+| | Time | Memory |
+| --- | --- | --- |
+| The page of 9 MB, by a name | 0.12 s | 9 MiB |
+| **The page of 500 MB, by a name** | **0.13 s** | **9 MiB** |
+| The same as a stream | 0.89 s | 519 MiB |
+| The sizes of the 57 pages | 0.03 s | 4 MiB |
+| The sizes of 12,000 empty pages (10,000 given) | 0.07 s | not measured |
+
+On arm64 the same parts of G11, run outside the image in a build machine: 0.10 to 0.26 s and 9 to 10 MiB for the page of 500 MB; before this change 0.98 s and 520 MiB.
 
 ### A page of 40 thumbnails
 
@@ -223,7 +277,7 @@ From a Node process of 255 MB, on the same machine (measured before the program 
 
 A fresh one for each file, made with `bwrap`:
 
-- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible, and nothing else can be written to.
+- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The file comes as standard input. A PDF that is an ordinary file is also at `/document`, read only ("A PDF by a name"). Nothing else of the account is visible, and nothing else can be written to.
 - **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours, no way to learn how many processors there are.
 - **A system-call filter**, the memory and time limits above, and no way to gain rights.
 - **It ends with the helper**, and the helper ends with its caller, whatever ended them. Files that the caller has open beside its standard ones are closed before the sandbox is made.
@@ -231,6 +285,21 @@ A fresh one for each file, made with `bwrap`:
 So a program that has the network, like the artwork's, can hand over a hostile file: the decoder has no network.
 
 The file is standard input because a sealed memory file cannot be mounted into a sandbox: `bwrap` refuses it. As standard input both kinds work.
+
+### A PDF by a name
+
+Poppler reads a PDF given as a stream to its end before it draws anything, twice for a page. A file it can open by a name, it reads only where it needs to. So the time and memory of a page hardly depend on the file's size.
+
+An ordinary file that is a PDF is therefore mounted into the decoder's sandbox as `/document` (task T1942). This is as safe as the stream for these reasons, each held by a test:
+
+- **The name is fixed,** the same for every file. The file's own name and folder are never told.
+- **The helper mounts the file it already holds open** (`bwrap --ro-bind-fd`), read only, not a path. So a file that is exchanged for another meanwhile is never read.
+- **The sandbox stays without `/proc`,** where the mount's origin could be read.
+- **What does not change:** the decoder reads the same bytes, has nothing else of the account, and can write nowhere.
+
+**The stream is kept** for a memory file sealed against writing (it cannot be mounted), for a file that has no name any more, for a file system where the mount fails (the helper then starts the decoder once more, without it), and inside another Flatpak app, which has no mounts of its own. Those take the time and memory of before.
+
+A file that gets shorter while it is read ends the decoder or gives an error, never the helper.
 
 **What a decoder taken over by a hostile file could still do:**
 
@@ -274,7 +343,8 @@ Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so th
 - **What it does not ask for:** an end when the app leaves the bus (flag 16, `--watch-bus`). The signal that the portal then sends can come while the sandbox is being made, and one of 800 stayed behind for good (T1016). It is not needed: an app that dies closes the output, and the helper ends itself.
 - **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel's Landlock is missing or older than version 6 (Linux 6.12).
 - **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
-- **To cancel,** close your end of the output. The process you would end is not your child there. If it must be a signal, `SIGINT` is the one that reaches every program in the sandbox; `SIGTERM` leaves the rest running.
+- **To cancel,** close your end of the output. The process you would end is not your child there. The helper then ends, its decoder with it, and Poppler's command with `page` (T2647: seen in a sandboxed app, nothing left 2 s after the close, also while a page was being drawn). If it must be a signal, `SIGINT` is the one that reaches every program in the sandbox; `SIGTERM` leaves the rest running.
+- **Killing `flatpak-spawn` instead cancels nothing** if the output stays open: the helper, its decoder and Poppler's command go on until the helper's own time is up, 10 s after its start or less with `--max-seconds`, and then all end (tried once with `SIGKILL` on a page that takes longer: gone 10.3 s after Poppler was first seen). So close the output, whatever else you do.
 - **The cost** (x86_64 test machine, in a tiny runtime): 20 to 37 ms for the smallest picture (48 ms for the first of all), **102 to 120 ms for the 24-megapixel JPEG at 975 × 650, over the bar of 100**, and 426 ms for the AVIF. It is the portal's start that is added. The full platform may start slower: not measured.
 - **Tried with the program** (a tiny runtime, 2026-12-23): in the aarch64 VM of our image and on the x86_64 test machine JPEG, PNG, AVIF, WebP, JPEG XL and SVG decode. GIF, TIFF and BMP were not tried there. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. On the stock Platform (2026-12-25, arm64) the framework's call read a JPEG, a PNG and an AVIF, and probes reached nothing of the account, no bus and no network: the delivery test with `--stock-platform` holds this ([app-delivery.md](app-delivery.md), "On the stock Platform"), and is run by hand.
 
@@ -282,7 +352,7 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
 
 **Pictures are in the extension** (T1017): the helper, `jpeg`, `library`, `loader` and `processors.so`, the image's own files, at `/app/lib/kit/libexec/rouge/` as the app sees it. The test is part of DL1 ([app-delivery.md](app-delivery.md)).
 
-**PDF there is a second step.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper (1.9 MB with its decoders) and its `page`, Poppler's `pdfinfo` and `pdftoppm`, started and never linked, on the same terms as in the image, and `libpoppler`: 5.2 MB on aarch64. Every other library they need is in the platform (read from its definition at our pin, not tried). Until then a PDF is `unsupported` with `--in-flatpak`.
+**PDF pages too** (T2647). The stock platform has the picture library and libjpeg-turbo, and not Poppler. The extension carries, besides the helper and its decoders, `pdfinfo`, `pdftoppm` and `libpoppler` in `libexec/rouge/poppler/` ([app-delivery.md](app-delivery.md)). With `--in-flatpak`, `page` starts the two there, with their library path for them alone, and its Landlock rules allow those three paths beside what every decoder has. The file reaches them as a stream, never by a name, so a page of a large PDF costs more there than in the image.
 
 ## The checks
 
@@ -292,9 +362,12 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
   - in a decoder's place, 64 threads leave most of the memory limit free, and there are four processors, whatever the machine has;
   - a decoder that lies about its answer is not believed;
   - in a sandbox like Flatpak's, `--in-flatpak` gives pictures; without Landlock there, an error;
+  - a PDF's decoder finds an ordinary file as `/document`, cannot write to it and learns nothing of its name or folder; a sealed memory file, a file with no name left and one that cannot be mounted come as a stream; a file exchanged at its path is not read;
+  - `--sizes`: each page's size, the first 10,000 of 12,000, its errors, and a decoder of sizes that lies;
+  - a page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it that is canceled leaves no process; a file cut short while it is read gives a picture or an error;
   - a unit that forbids sandboxes gets an error and no pixels;
   - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
-- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
+- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line, and the passes left out of a progressive JPEG (the same pixels; a file cut short, out of order or with too many passes is left as it is).
 - **By hand**, on aarch64, with the program as it is now:
   - 1,000 files of every kind, damaged at random: each gave a picture or one line of error;
   - 2,040 requests for PDF pages with fractional crop boxes, turned all four ways: each gave its page at the right size;

@@ -17,6 +17,10 @@
 //! - **An app that makes its data device while it has the keyboard** is offered what is copied then.
 //! - **Two bounds:** `ANSWERS` for one press, and `OFFERS_MAX` for what the offers hold that an app has
 //!   not destroyed.
+//! - **One late copy** (T2208): an app pressed less than `LATE` before the key that switches apps may
+//!   copy once more, `LATE` from that key at most, though the keyboard has left it, and until the
+//!   person presses a key or a button in another app. Only that: it is offered nothing meanwhile. A
+//!   Command-C with a Command-Tab at its heels copies so, also in an app that is slow about it.
 //! - **What is dragged is not under this rule:** toolkits read it while it is still over them.
 //!
 //! The library hands an app's copy on by itself and says nothing of who asks. So what it is given is a
@@ -48,6 +52,9 @@ use crate::{
 /// How long after a press an app is given what is copied. Of the apps tried with next to no processor,
 /// most asked within it, and the last 8.2 s after the key; at rest all did within 0.9 s (T781).
 const PASTE_LIFE: Duration = Duration::from_secs(5);
+/// How long an app may still copy once the switcher has taken the keyboard from it, and how recent
+/// its press must have been: since its release, or with a key still held.
+const LATE: Duration = Duration::from_secs(1);
 /// The answers an app gets for one press, and for each second that one is held, at most. Of the apps
 /// tried each asked once for a paste, and 17 times a second while the keys were held (T781).
 const ANSWERS: u32 = 256;
@@ -76,7 +83,14 @@ struct Kept {
     bytes: usize,
 }
 
+/// A client that may still copy, though the keyboard has left it.
+struct Late {
+    from: ClientId,
+    until: Instant,
+}
+
 pub struct Clipboard {
+    late: Option<Late>,
     copy: Option<WlDataSource>,
     /// The client with the keyboard: the one that is offered what is copied.
     reader: Option<ClientId>,
@@ -89,7 +103,14 @@ pub struct Clipboard {
 
 impl Default for Clipboard {
     fn default() -> Self {
-        Self { copy: None, reader: None, is_refused: false, kept: Vec::new(), life: PASTE_LIFE }
+        Self { late: None, copy: None, reader: None, is_refused: false, kept: Vec::new(), life: PASTE_LIFE }
+    }
+}
+
+impl Clipboard {
+    /// Whether this client is to be offered a copy that another has made, once it has the keyboard.
+    pub fn is_news_to(&self, client: &ClientId) -> bool {
+        self.reader.as_ref() != Some(client) && self.copy.as_ref().and_then(|c| c.client()).is_some_and(|c| c.id() != *client)
     }
 }
 
@@ -104,6 +125,8 @@ enum Refusal {
     Replaced,
     /// The app that copied it does not read what it is asked.
     Unread,
+    /// The app that copied it is paused (paused.rs).
+    Paused,
     /// It had `ANSWERS` for its last press.
     TooMany,
 }
@@ -115,6 +138,7 @@ impl fmt::Display for Refusal {
             Refusal::Late(since) => write!(f, "its last press was {:.1} s ago", since.as_secs_f32()),
             Refusal::Replaced => f.write_str("that copy is no longer there"),
             Refusal::Unread => f.write_str("the app that copied it does not answer"),
+            Refusal::Paused => f.write_str("the app that copied it is paused"),
             Refusal::TooMany => write!(f, "it had {ANSWERS} answers for its last press"),
         }
     }
@@ -133,9 +157,13 @@ fn judge(is_there: bool, since_press: Option<Duration>, life: Duration) -> Resul
 impl Comp {
     /// A client copies, or empties what is copied. Only the one with the keyboard may, as the library has it.
     pub fn copies(&mut self, client: &Client, source: Option<WlDataSource>) {
-        if self.clipboard.reader != Some(client.id()) || self.clipboard.copy == source {
+        let now = Instant::now();
+        let is_late = self.clipboard.late.as_ref().is_some_and(|l| l.from == client.id() && now < l.until);
+        if (self.clipboard.reader != Some(client.id()) && !is_late) || self.clipboard.copy == source {
             return;
         }
+        // Whoever copies, what was copied late would be older.
+        self.clipboard.late = None;
         if let Some(old) = std::mem::replace(&mut self.clipboard.copy, source) {
             old.cancelled();
         }
@@ -167,9 +195,27 @@ impl Comp {
         set_data_device_focus(&self.dh, &self.seat, client);
     }
 
+    /// The switcher is about to take the keyboard: whoever has it may copy still, if it was just
+    /// pressed. If it was not, what was noted before stays.
+    pub fn copy_late_noted(&mut self) {
+        let now = Instant::now();
+        let just_pressed = |id: &ClientId| self.activation.presses.since_press(id, now).is_some_and(|since| since < LATE);
+        if let Some(from) = self.clipboard.reader.clone().filter(just_pressed) {
+            self.clipboard.late = Some(Late { from, until: now + LATE });
+        }
+    }
+
+    /// Nobody may copy but who has the keyboard.
+    pub fn copy_late_ends(&mut self) {
+        self.clipboard.late = None;
+    }
+
     /// The client is about to be sent a press: if it got an empty answer, it
     /// is offered the copy again before.
     pub fn copy_again(&mut self, pressed: &ClientId) {
+        if self.clipboard.late.as_ref().is_some_and(|l| l.from != *pressed) {
+            self.copy_late_ends();
+        }
         if self.clipboard.is_refused && self.clipboard.reader.as_ref() == Some(pressed) {
             self.copy_offered();
         }
@@ -245,6 +291,9 @@ impl Comp {
         let now = Instant::now();
         let given = self.may_read(offered, now).and_then(|()| {
             let source = offered.source.client().ok_or(Refusal::Replaced)?;
+            if self.client_paused(&source.id()) {
+                return Err(Refusal::Paused);
+            }
             if !clients::takes_another(self, &source) {
                 return Err(Refusal::Unread);
             }

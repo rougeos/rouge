@@ -2,13 +2,12 @@
 id: T1139
 title: Captures: a window that stays out of recordings, screenshots and kept pictures
 status: in-progress
-owner: t448-resize-corners
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T06:45Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T04:37Z
 parent: T426
+priority: high
 ---
 
 ## Goal
@@ -57,6 +56,14 @@ How do we go on?
 4. Explain more
 
 Lean: 1
+
+## Answer
+
+- 2026-12-30T02:54Z option 1: Our own word now, and ask both once it works here; And so by default we take screenshots of everything else. I think it's fine as long as we are very strict about deleting these images as soon as they're not needed anymore, and never letting any other app see them.
+
+## Thread
+
+- 2026-12-30T02:57Z agent: Thank you. Your two rules for the pictures are written down as part of the decision: each is deleted the moment it is not needed, and no other app ever sees one. The design counted on the sandbox for the second, which does not cover a program that you run outside of it, for instance from a terminal. So that is being closed before any picture is kept (T2695). The word for our own apps and password fields is being built now (T2694). When it works, I show you the text for the public discussion and for Firefox's makers before anything is sent.
 
 ## Done when
 
@@ -114,3 +121,11 @@ Lean: 1
 - 2026-12-27T03:19Z The two pages are on main: hidden-from-captures.md and restoring-apps.md say what the owner chose on 2026-12-27. The way for apps to say no is with the owner.
 - 2026-12-27T03:19Z checked: The owner has chosen, and T426's page and T065 say the same
 - 2026-12-27T06:45Z For the build plan: a window that closes is seen for a quarter of a second more as a picture of the compositor's own (T1116). Where a window is hidden from captures, that picture has to be hidden too.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T02:54Z answered: option 1 (Our own word now, and ask both once it works here); And so by default we take screenshots of everything else. I think it's fine as long as we are very strict about deleting these images as soon as they're not needed anymore, and never letting any other app see them.
+- 2026-12-30T02:55Z The owner, 2026-12-30: "Our own word now, and ask both once it works here; And so by default we take screenshots of everything else. I think it's fine as long as we are very strict about deleting these images as soon as they're not needed anymore, and never letting any other app see them."
+  - So: a word of our own for our own apps first. The makers of the public proposal and of Firefox are asked once it works here, and the owner sees that text before it is sent.
+  - Two rules for the kept pictures, each with a check: deleted the moment they are not needed, and seen by no other app, one outside a sandbox included. The second is stricter than the page, which counts on sandboxes alone.
+- 2026-12-30T04:37Z assigned: kit-coordinator
+- 2026-12-30T04:37Z The work goes on in two parts: T2694 (an app marks a window or a password field, and captures leave it out) and T2695 (the pictures kept over a restart).
+  - Both are built in part and handed to the next Kit session. This task follows them; no agent works on it by itself.

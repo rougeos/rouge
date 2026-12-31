@@ -185,9 +185,14 @@ pub fn folder(env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Op
 /// missing: this person's alone, and no link, which would have us write somewhere
 /// else.
 pub fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
-    let dir = state.join(OWN);
+    private(state, OWN, person)
+}
+
+/// The same, of any name.
+pub fn private(parent: &Path, name: &str, person: u32) -> Result<PathBuf, String> {
+    let dir = parent.join(name);
     let said = |e: io::Error| e.to_string();
-    DirBuilder::new().recursive(true).mode(0o700).create(state).map_err(said)?;
+    DirBuilder::new().recursive(true).mode(0o700).create(parent).map_err(said)?;
     match DirBuilder::new().mode(0o700).create(&dir) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(said(e)),
         _ => {}

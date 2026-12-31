@@ -37,7 +37,7 @@ desktop never uses.
 | An adapter for wgpu in a VM with no GPU | yes, seen | — | none. In the OS side's graphics test in T209's aarch64 VM (2026-12-18), a wgpu client found lavapipe on Vulkan (`llvmpipe`, type Cpu) and llvmpipe on OpenGL ES, at about 75 frames a second each; Mesa prints harmless `radv/amdgpu: failed to initialize device` lines while probing. The renderer asks for Vulkan only on Linux; with no hardware adapter it ranks software Vulkan above software OpenGL, and the software painter (`RUNE_CPU_FIRST=only`) needs no adapter at all. The renderer itself on the image is checked in the first run (section 5) | — |
 | wgpu on Nvidia's driver | the TEST image carries Nvidia's driver on x86_64 | — | T129: wgpu on OpenGL found no adapter there. Vulkan on Nvidia is the renderer's default path; it is brick 7 of the OS plan and only matters on the lab desktop | os (T129) |
 | fontconfig | yes (`platform.bst`) | 2.18.4 | none. Still needed: the interface and code fonts are our own files (`kit/fonts`, passed by `KIT_FONT_INTERFACE`, `KIT_FONT_CODE`), but text those fonts lack (emoji, CJK, Arabic, Hebrew) falls back to the system's fonts, which the renderer finds through fontconfig | — |
-| Fallback fonts | partly: DejaVu, Liberation, GNU FreeFont, TeX Gyre, Carlito, Caladea, Noto Color Emoji | — | Noto Sans and Noto CJK are not in the image, though freedesktop-sdk has them (`components/noto-fonts.bst`, `noto-cjk.bst`). Our build machines' pictures use them, so CJK, Arabic and Hebrew would look different (or be missing) on the image until they are added, as dependencies of kit's element or in the image | kit decides, os adds |
+| Fallback fonts | yes: Noto and Noto CJK, in every image (T172), beside DejaVu, Liberation, GNU FreeFont, TeX Gyre, Carlito, Caladea and Noto Color Emoji | — | none. Which font a script gets is in [os/docs/fonts.md](../../os/docs/fonts.md) | — |
 | A cursor theme | **no**: freedesktop-sdk has none | — | A client asks the compositor for a shape (cursor-shape protocol) or loads an Xcursor theme; with neither, no pointer is drawn over our windows. anvil draws its own default. The set is the owner's pick (`kit/design/cursors.md`, T093; recommended: Adwaita 51.0 as our own copy), then an element of ours | kit (the set), os (the element in the image) |
 | AT-SPI (accessibility) | yes (`platform.bst`'s at-spi2-core) | — | needs the user's session bus, which T208 brings | os (T208) |
 | A session bus, `XDG_RUNTIME_DIR`, a Wayland socket the user may open | not yet for a user's session | — | T208 (today the test compositor runs as root and its socket is opened to the user by hand) | os (T208) |
@@ -136,7 +136,7 @@ uses. Two ways:
    then needs no `node_modules`. The catch: esbuild itself and the style compiler run in Node with
    npm packages, so bundling *inside* the sandbox needs those packages there.
 2. **npm packages as sources.** freedesktop-sdk builds no Node programs, so there is no precedent
-   there. Each package of `package-lock.json` can be a `remote` or `tar` source pinned by its
+   there. Each package of the lock file (`yarn.lock` since D567) can be a `remote` or `tar` source pinned by its
    integrity hash (as flatpak-builder's npm generator does), with `npm ci --offline` in the build.
    140 entries in kit's lock today (16 of them not development-only), and native ones (esbuild's
    binary, the style compiler's) per architecture.
@@ -448,7 +448,7 @@ Base run 50457118931's TEST image (our compositor at `/usr/libexec/rouge-composi
 method, a payload of the native module (the workflow's `kit-bin-ARM64`), `kit/` with `npm ci`, and
 Node's binary in `/home/dev/user/t242`. The compositor was started by hand with a drop-in to its
 unit: `ExecStart=/usr/libexec/rouge-compositor --control --shell "<payload>/run.sh background"`,
-where `run.sh background` runs `kit-react start` in `apps/shell-background`. Then
+where `run.sh background` runs `kit-react start` in `desktop/apps/shell-background`. Then
 `rouge-session start dev`, and the canvas as a window (`systemd-run -M dev@ --user`, `--size 960x600`).
 
 - The compositor: ready in 295 ms, pixman (software EGL device), 1280x800 at 75 Hz; the shell

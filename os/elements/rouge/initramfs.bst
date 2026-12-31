@@ -49,3 +49,9 @@ config:
     echo "${contents}" | grep -Eq '(s?bin)/poweroff( -> .*systemctl)?$'
     echo "${contents}" | grep -Eq 'bin/systemctl$'
     if echo "${contents}" | grep -q '50-rouge-boot-failed.conf'; then exit 1; fi
+    # The units that run the hook have no terminal (T2452).
+    for u in emergency.service dracut-emergency.service; do
+      echo "${contents}" | grep -q "$u.d/50-rouge-no-terminal.conf"
+    done
+    # PID 1 writes no status line there, which it would wait for.
+    echo "${contents}" | grep -q 'systemd/system.conf.d/70-rouge-initrd-no-status.conf'

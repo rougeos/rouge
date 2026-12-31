@@ -2,7 +2,7 @@
 // reload, and the page below in a rounded, clipped panel. One of our popovers opens over the
 // page, a second web view sits beside it, and a button animates the side view's size and
 // opacity on a spring: web content is an element of our scene like any other.
-import { WebView, type WebViewHandle, type WebViewState } from "@rouge-kit/react";
+import { WebView, type WebViewHandle, type WebViewState } from "@rouge-kit/web";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
 import { Tool } from "./tool.tsx";

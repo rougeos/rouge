@@ -8,7 +8,7 @@
 import type { FC } from "react";
 import { SceneView } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { BackgroundDensity } from "./bandsBackground.tsx";
+import type { BackgroundDensity } from "@rouge-kit/lock-look";
 
 //
 // Constants.

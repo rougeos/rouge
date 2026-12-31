@@ -23,7 +23,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use kit_core::apps::UnderWay;
+use kit_core::apps::{UnderWay, is_writing};
 use kit_core::backend::CLOSING_BOUND;
 use kit_core::protocol::{ClosingReason, Event, Hold};
 use rune::{CloseResponse, QuitCleanup, Tx};
@@ -40,10 +40,14 @@ const CONNECT_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
 /// above too; under its unit the manager kills the app 5 s after it asked it to stop. A signal's
 /// ending (sign-out, restart, an update) does not wait for them.
 const LET_GO_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long from `closing` the process waits for a write of the app's databases that is under way
+/// or waits for another's lock ([`is_writing`]): the app's thread may be in it and hear nothing
+/// meanwhile, so [`CLOSING_BOUND`] counts from its end. Under its unit the manager kills the app 5 s
+/// after it asked it to stop.
+const WRITES_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
 /// The renderer's own wait for the quit-cleanup hook's token, a backstop behind ours: the
-/// longest ours may take ([`LET_GO_WITHIN`], past [`CONNECT_BOUND`] and [`CLOSING_BOUND`]), and a
-/// margin.
-pub(crate) const CLEANUP_WITHIN: std::time::Duration = LET_GO_WITHIN.saturating_add(std::time::Duration::from_millis(100));
+/// longest ours may take ([`WRITES_WITHIN`], which holds the other waits), and a margin.
+pub(crate) const CLEANUP_WITHIN: std::time::Duration = WRITES_WITHIN.saturating_add(std::time::Duration::from_millis(100));
 /// How long past the bound the process may still take to end before it is ended from the bound's
 /// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
 /// T432) and a few milliseconds on Linux.
@@ -197,11 +201,57 @@ pub(crate) fn tree_emptied() {
         if windows::is_any_open() {
             return;
         }
-        let t = Instant::now();
-        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
-        unsafe { libc::malloc_trim(0) };
-        *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
+        release();
     });
+}
+
+/// How long no frame has been drawn before the allocator is asked to give memory back (T2484).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const REST_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A frame was drawn, of a window or a surface. Once no other has been for REST_AFTER, the allocator
+/// gives back what it holds free, once, from a thread of its own, which then ends. What a start, a
+/// sign-in's screen or a long page took stays with the process otherwise: up to 38 MB of the locked
+/// screen's program with software drawing, for 4 ms at most, and the next frame is no later (T2484).
+pub(crate) fn frame_drawn() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        static FRAMES: AtomicU64 = AtomicU64::new(0);
+        static WAITS: AtomicBool = AtomicBool::new(false);
+        FRAMES.fetch_add(1, Ordering::SeqCst);
+        if WAITS.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let spawned = std::thread::Builder::new().name("kit-rest".into()).spawn(|| loop {
+            let mut seen = FRAMES.load(Ordering::SeqCst);
+            loop {
+                std::thread::sleep(REST_AFTER);
+                let now = FRAMES.load(Ordering::SeqCst);
+                if now == seen {
+                    break;
+                }
+                seen = now;
+            }
+            release();
+            WAITS.store(false, Ordering::SeqCst);
+            // A frame drawn since the count was read found this thread still here.
+            if FRAMES.load(Ordering::SeqCst) == seen || WAITS.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        });
+        if spawned.is_err() {
+            WAITS.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Gives the allocator's free pages back to the system, and notes how long that took.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn release() {
+    let t = Instant::now();
+    // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+    unsafe { libc::malloc_trim(0) };
+    *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
 }
 
 /// The app's end is asked for: nothing takes it back.
@@ -254,6 +304,11 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
         return;
     }
     crate::busy::closing();
+    // A write that holds the process: its windows go at once. (On the interface thread it holds
+    // the drawing thread too, and this is not reached until it is over.)
+    if is_writing() {
+        windows::hide_all();
+    }
     *PENDING.lock().unwrap() = Some((token, Instant::now()));
     // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
     // the bound, which ends the wait, and the app's lateness is said once. With the app on the
@@ -264,7 +319,8 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     // CONNECT_BOUND; its own bound starts then.
     let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
         let asked = Instant::now();
-        while !crate::connected() && !crate::busy::gone() && asked.elapsed() < CONNECT_BOUND {
+        let is_held_by_a_write = || is_writing() && asked.elapsed() < WRITES_WITHIN;
+        while !crate::connected() && !crate::busy::gone() && (asked.elapsed() < CONNECT_BOUND || is_held_by_a_write()) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         if !crate::connected() {
@@ -276,12 +332,22 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
                 drop(token);
             }
         } else {
-            let bound = Instant::now() + CLOSING_BOUND;
-            while !ANSWERED.load(Ordering::SeqCst) && Instant::now() < bound {
+            let mut bound = Instant::now() + CLOSING_BOUND;
+            loop {
+                if is_held_by_a_write() {
+                    bound = (Instant::now() + CLOSING_BOUND).min(asked + WRITES_WITHIN);
+                } else if ANSWERED.load(Ordering::SeqCst) || Instant::now() >= bound {
+                    break;
+                }
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
         }
-        if !ANSWERED.load(Ordering::SeqCst)
+        if is_writing() {
+            eprintln!(
+                "kit: a write of the app's database had not ended {} s after `closing`, so the process ends now, and it is lost",
+                WRITES_WITHIN.as_secs()
+            );
+        } else if !ANSWERED.load(Ordering::SeqCst)
             && let Some((_, sent)) = PENDING.lock().unwrap().as_ref()
         {
             crate::trace_window("closing-bound", &format!(r#""after_ms":{}"#, sent.elapsed().as_millis()));
@@ -330,8 +396,9 @@ pub(crate) fn ending_unseen() {
 /// The app has finished closing: the wait ends, and with it the process.
 pub(crate) fn done() {
     ANSWERED.store(true, Ordering::SeqCst);
-    // With requests of its own still out, the closing's thread ends the wait.
-    if is_held_by_requests() {
+    // With requests of its own still out, or a write of another of its threads, the closing's
+    // thread ends the wait.
+    if is_held_by_requests() || is_writing() {
         return;
     }
     if let Some((token, sent)) = PENDING.lock().unwrap().take() {

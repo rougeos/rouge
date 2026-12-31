@@ -1,0 +1,46 @@
+{
+  "language": "fr",
+  "messages": {
+    "cCd8BsPa": {
+      "source": "Cut",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Couper"
+    },
+    "he3ygxgv": {
+      "source": "Copy",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Copier"
+    },
+    "HzVv6gKQ": {
+      "source": "Paste",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Coller"
+    },
+    "FuKVab3i": {
+      "source": "Learn Spelling",
+      "where": [
+        "src/reconciler.ts:1858"
+      ],
+      "state": "draft",
+      "unsure": "The wording of adding a word to the spelling dictionary varies.",
+      "translation": "Mémoriser l’orthographe"
+    },
+    "KOyd3pHf": {
+      "source": "No Guesses Found",
+      "where": [
+        "src/reconciler.ts:1858"
+      ],
+      "state": "draft",
+      "translation": "Aucune suggestion"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import type { UUID } from "node:crypto";
 import type { FileFacts } from "@rouge-kit/fs";
 import { readPicture, readPixels, type PictureRequest } from "@rouge-kit/pictures";
 import { decodedImage, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
@@ -6,6 +7,7 @@ import type { FolderCache } from "./folderCache.ts";
 import { ThumbnailQueue } from "./thumbnailQueue.ts";
 
 interface ThumbnailKey {
+  readonly opening: "home" | UUID;
   readonly path: string;
   readonly name: string;
   readonly size: PictureRequest["size"];
@@ -63,27 +65,28 @@ async function saveIfIdle(store: ThumbnailStore, key: ThumbnailKey, pixels: Deco
 
 export function visiblePictures(
   cache: Pick<FolderCache, "readThumbnail">, size: PictureRequest["size"], notify: () => void,
-  read: typeof readPicture | ThumbnailStore = readPicture, decode = readPixels,
+  read?: typeof readPicture | ThumbnailStore, decode = readPixels,
 ) {
   return new ThumbnailQueue<DecodedImage>(async (path, entry, signal) => {
     // Published images may still be in use by Quick Look.
     let held: DecodedImage | undefined;
     let save: (() => Promise<void>) | undefined;
     try {
-      const result = await cache.readThumbnail(path, entry, signal, async (file, facts) => {
+      const result = await cache.readThumbnail(path, entry, signal, async (file, facts, opening, shared) => {
         const request: PictureRequest = {
           file, size, fit: "contain", formats: THUMBNAIL_KINDS, isBackground: true, signal,
         };
-        if (typeof read === "function") {
-          const response = await read(request);
+        const reader = read ?? shared ?? readPicture;
+        if (typeof reader === "function") {
+          const response = await reader(request);
           if (response.kind === "picture") {
             held = response.image;
           }
           return held;
         }
 
-        const store = read;
-        const key = { path, name: entry.name, size, facts };
+        const store = reader;
+        const key = { opening, path, name: entry.name, size, facts };
         try {
           const pixels = await lookup(store, key, signal);
           if (pixels && !signal.aborted && pixels.width <= size.width && pixels.height <= size.height) {

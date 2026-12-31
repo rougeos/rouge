@@ -1,0 +1,8 @@
+// Which session is in front is changed by root alone (task T1980): the account
+// service, which knows who signed in. Every one of the login service's ways to
+// switch asks this action, for one's own session too, and it asks no rule where
+// root is the caller. A person behind cannot bring their session forward.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.login1.chvt") return polkit.Result.NO;
+    return polkit.Result.NOT_HANDLED;
+});

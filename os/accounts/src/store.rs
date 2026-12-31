@@ -4,12 +4,16 @@
 //!   <area>/accounts/key               32 random bytes
 //!   <area>/accounts/users/<name>.json the record (authoritative)
 //!   <area>/accounts/intents/<name>.json a change in progress
+//!   <area>/accounts/administrators    the public half of their pair (pair.rs)
+//!   <area>/accounts/events/<name>.json what happened to the account's keys (events.rs)
 //!
 //! Every write is atomic: a temporary file in the same directory, fsync,
 //! rename over the target, fsync of the directory. A removal is an unlink and
 //! an fsync of the directory.
 
-use crate::record::Record;
+use crate::events::{Event, Events};
+use crate::pair;
+use crate::record::{Record, KIND_PASSWORD, KIND_RECOVERY};
 use crate::slow::timed;
 use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
@@ -191,8 +195,9 @@ fn read_json(path: &Path) -> Res<Option<Value>> {
 /// A change in progress for one user (spec 26 section 5).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
-    /// A password change: `old` is the slot being replaced, `new` the slot
-    /// being added; `verified` is the commit point. `before` is the list of
+    /// A new password or recovery key, `kind` (a key's, as in the record): `old`
+    /// is the slot being replaced, `new` the slot being added; `verified` is the
+    /// commit point. `before` is the list of
     /// active slots and `uuid` the image's LUKS UUID when the intent was
     /// written, so that recovery never touches a slot this change did not add
     /// or replace, nor another image of the same name.
@@ -201,9 +206,15 @@ pub enum Intent {
     /// it began, named by no record: the slot of a change that was cut); an
     /// ordinary password change sweeps nothing (spec 26 section 4; final
     /// review, L4). Missing in an intent written before it existed: empty.
-    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32> },
-    /// A record change: the new record.
-    Update { record: Record },
+    /// `entry` is what the person will read of it, written once it is certain.
+    /// Without a kind, as an earlier image writes it, it is a password's. Such an
+    /// image takes a recovery key's for one: it undoes one that is not committed
+    /// as we do, and drops the intent of one that is, touching no slot.
+    Passwd { kind: String, old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32>, entry: Option<Event> },
+    /// A record change: the new record. `sweep` lists the slots of the keys that it
+    /// has no more, and `entry` is as above. An earlier image leaves such a slot,
+    /// which no record names, and which nobody can open: its key was random.
+    Update { record: Record, sweep: Vec<u32>, entry: Option<Event> },
     /// An account being created, with its ID. `published` is set, durably,
     /// once its record is written and before the intent goes: an intent
     /// that comes back after that (its removal undone by a power cut) never
@@ -219,10 +230,10 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { old, new, verified, before, uuid, fp, sweep } => serde_json::json!({
-                "op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
-                "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep}),
-            Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
+            Intent::Passwd { kind, old, new, verified, before, uuid, fp, sweep, entry } => serde_json::json!({
+                "op": "passwd", "kind": kind, "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
+                "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep, "entry": entry}),
+            Intent::Update { record, sweep, entry } => serde_json::json!({"op": "update", "record": record.to_json(), "sweep": sweep, "entry": entry}),
             Intent::Create { uid, published } => serde_json::json!({"op": "create", "uid": uid, "published": published}),
             Intent::Wipe { uuid, vk_check } => serde_json::json!({"op": "wipe", "luksUuid": uuid, "vkCheck": vk_check}),
         }
@@ -239,8 +250,17 @@ impl Intent {
                 .collect()
         };
         let num = |k: &str| v.get(k).and_then(Value::as_u64).map(|n| n as u32).ok_or_else(|| format!("intent: no {k}"));
+        // Never a reason to leave a change half done.
+        let entry = || -> Option<Event> {
+            let e = v.get("entry").filter(|e| !e.is_null())?;
+            serde_json::from_value(e.clone()).map_err(|e| rouge_peer::log!("intent: its entry: {e}")).ok()
+        };
         match v.get("op").and_then(Value::as_str) {
             Some("passwd") => Ok(Intent::Passwd {
+                kind: match v.get("kind").map_or(Some(KIND_PASSWORD), Value::as_str) {
+                    Some(k @ (KIND_PASSWORD | KIND_RECOVERY)) => k.to_string(),
+                    k => return Err(format!("intent: bad kind {k:?}")),
+                },
                 old: num("old")?,
                 new: num("new")?,
                 verified: match v.get("phase").and_then(Value::as_str) {
@@ -260,8 +280,13 @@ impl Intent {
                 },
                 uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
                 fp: v.get("fp").and_then(Value::as_str).unwrap_or("").to_string(),
+                entry: entry(),
             }),
-            Some("update") => Ok(Intent::Update { record: Record::from_json(v.get("record").ok_or("intent: no record")?)? }),
+            Some("update") => Ok(Intent::Update {
+                record: Record::from_json(v.get("record").ok_or("intent: no record")?)?,
+                sweep: v.get("sweep").map_or(Ok(Vec::new()), slots)?,
+                entry: entry(),
+            }),
             Some("create") => Ok(Intent::Create {
                 uid: num("uid")?,
                 published: v.get("published").and_then(Value::as_bool).unwrap_or(false),
@@ -289,6 +314,9 @@ pub struct Note {
     pub signin: Option<u64>,
     pub unsaved: bool,
     pub lost: Option<bool>,
+    /// What is wrong with an administrator's key to the machine area
+    /// (area_key.rs): `does_not_open` or `no_room`.
+    pub area_key: Option<String>,
 }
 
 /// The account service's part of the machine area.
@@ -304,7 +332,7 @@ impl Area {
     /// between the `mkdir` and that `fsync` leaves the name for the next to
     /// make durable (crash re-check, finding 3).
     pub fn open(root: &Path) -> Res<Area> {
-        for d in [root.to_path_buf(), root.join("users"), root.join("intents")] {
+        for d in [root.to_path_buf(), root.join("users"), root.join("intents"), root.join("events")] {
             if !d.exists() {
                 #[cfg(test)]
                 {
@@ -327,6 +355,7 @@ impl Area {
     pub fn settle(&self) -> Res<()> {
         self.sync_intents()?;
         self.sync_users()?;
+        fsync_dir(&self.root.join("events"))?;
         fsync_dir(&self.root)
     }
 
@@ -365,6 +394,25 @@ impl Area {
         Ok(k)
     }
 
+    /// The administrators' pair, by its public half. A file that is not as we write
+    /// it names none, and so does one that the area's `key` did not sign.
+    pub fn read_pair(&self, key: &[u8]) -> Res<Option<String>> {
+        let bytes = match fs::read(self.root.join("administrators")) {
+            Ok(b) => b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("the administrators' pair: {e}")),
+        };
+        let public = serde_json::from_slice(&bytes).ok().and_then(|v| pair::from_file(&v, key));
+        if public.is_none() {
+            rouge_peer::log!("the administrators' pair: its file is not as this computer wrote it");
+        }
+        Ok(public)
+    }
+
+    pub fn write_pair(&self, public: &str, key: &[u8]) -> Res<()> {
+        write_atomic(&self.root.join("administrators"), pair::to_file(public, key)?.to_string().as_bytes(), 0o600)
+    }
+
     fn note_path(&self, name: &str) -> PathBuf {
         self.root.join("notes").join(format!("{name}.json"))
     }
@@ -373,19 +421,42 @@ impl Area {
     /// where there is none, or where it cannot be read: nothing depends on it
     /// but what the screen says.
     pub fn read_note(&self, name: &str) -> Note {
-        let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
-            eprintln!("{name}: the note: {e}");
-            Some(Value::Null)
-        });
-        match v {
+        self.try_read_note(name).unwrap_or_else(|e| {
+            rouge_peer::log!("{name}: the note: {e}");
+            Note::default()
+        })
+    }
+
+    /// The same, saying when the note could not be read. One that is read and is
+    /// no note is the empty note.
+    fn try_read_note(&self, name: &str) -> Res<Note> {
+        let v = match fs::read(self.note_path(name)) {
+            Ok(b) => Some(serde_json::from_slice(&b).unwrap_or(Value::Null)),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("read the note: {e}")),
+        };
+        Ok(match v {
             None => Note { lost: Some(false), ..Note::default() },
             Some(Value::Object(v)) => Note {
                 signin: v.get("signin").and_then(Value::as_u64),
                 unsaved: v.get("unsaved") == Some(&Value::Bool(true)),
                 lost: v.get("lost").map_or(Some(false), Value::as_bool),
+                area_key: v.get("areaKey").and_then(Value::as_str).filter(|s| ["does_not_open", "no_room"].contains(s)).map(String::from),
             },
             Some(_) => Note::default(),
+        })
+    }
+
+    /// The note with `change` made to it, written where that differs. A note
+    /// that cannot be read is left as it is.
+    pub fn change_note(&self, name: &str, change: impl FnOnce(&mut Note)) -> Res<()> {
+        let was = self.try_read_note(name)?;
+        let mut note = was.clone();
+        change(&mut note);
+        if note == was {
+            return Ok(());
         }
+        self.write_note(name, &note)
     }
 
     pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
@@ -396,7 +467,7 @@ impl Area {
         }
         // Also for one a killed service made and did not sync.
         fsync_dir(&self.root)?;
-        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost})).map_err(|e| e.to_string())?;
+        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost, "areaKey": note.area_key})).map_err(|e| e.to_string())?;
         write_atomic(&self.note_path(name), &data, 0o600)
     }
 
@@ -405,6 +476,48 @@ impl Area {
             return Ok(false);
         }
         remove_durable(&self.note_path(name))
+    }
+
+    fn events_path(&self, name: &str) -> PathBuf {
+        self.root.join("events").join(format!("{name}.json"))
+    }
+
+    /// What happened to the account's keys. A file that is not as we write it is
+    /// none, so that nobody is kept from their account by it.
+    pub fn events(&self, name: &str) -> Res<Events> {
+        let text = match fs::read(self.events_path(name)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Events::default()),
+            Err(e) => return Err(format!("{name}: the entries: {e}")),
+        };
+        Ok(Events::read(&text).unwrap_or_else(|| {
+            rouge_peer::log!("{name}: the entries: their file is not as this computer wrote it");
+            Events::default()
+        }))
+    }
+
+    /// `change` says whether it changed them, and so does this.
+    pub fn change_events(&self, name: &str, change: impl FnOnce(&mut Events) -> bool) -> Res<bool> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = self.events(name)?;
+        let is_changed = change(&mut all);
+        if is_changed {
+            write_atomic(&self.events_path(name), &serde_json::to_vec(&all).map_err(|e| e.to_string())?, 0o600)?;
+        }
+        Ok(is_changed)
+    }
+
+    /// Durable when this returns, also where a service that was killed wrote it.
+    pub fn add_event(&self, name: &str, event: &Event) -> Res<()> {
+        match self.change_events(name, |all| all.add(event))? {
+            true => Ok(()),
+            false => fsync_dir(&self.root.join("events")),
+        }
+    }
+
+    pub fn remove_events(&self, name: &str) -> Res<bool> {
+        remove_durable(&self.events_path(name))
     }
 
     pub fn read_record(&self, name: &str) -> Res<Option<Record>> {
@@ -438,8 +551,18 @@ impl Area {
             match self.read_record(&name) {
                 Ok(Some(r)) => out.push(r),
                 Ok(None) => {}
-                Err(e) => eprintln!("record {name:?}: {e}"),
+                Err(e) => rouge_peer::log!("record {name:?}: {e}"),
             }
+        }
+        Ok(out)
+    }
+
+    /// Every record, or an error where one of them cannot be read: the list and
+    /// whether it is whole from one reading.
+    pub fn all_records(&self) -> Res<Vec<Record>> {
+        let mut out = Vec::new();
+        for name in self.names("users")? {
+            out.extend(self.read_record(&name).map_err(|e| format!("a record cannot be read: {e}"))?);
         }
         Ok(out)
     }
@@ -459,6 +582,16 @@ impl Area {
     pub fn write_intent(&self, name: &str, i: &Intent) -> Res<()> {
         let data = serde_json::to_vec(&i.to_json()).map_err(|e| e.to_string())?;
         write_atomic(&self.intent_path(name), &data, 0o600)
+    }
+
+    /// The record of `name` as it will be once a change that was cut is finished
+    /// (`steps::recover`): None where the account is on its way out, or is none.
+    pub fn record_to_be(&self, name: &str) -> Res<Option<Record>> {
+        match self.read_intent(name)? {
+            Some(Intent::Wipe { .. }) => Ok(None),
+            Some(Intent::Update { record, .. }) => Ok(Some(record)),
+            _ => self.read_record(name),
+        }
     }
 
     /// The intent goes only once the records are durable: a record renamed
@@ -539,15 +672,72 @@ impl Area {
 
 /// `n` bytes from the kernel's random number generator.
 pub fn random(n: usize) -> Res<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(bytes) = fixed::bytes(n) {
+        return Ok(bytes);
+    }
     let mut buf = vec![0u8; n];
     let mut f = File::open("/dev/urandom").map_err(|e| format!("/dev/urandom: {e}"))?;
     f.read_exact(&mut buf).map_err(|e| format!("/dev/urandom: {e}"))?;
     Ok(buf)
 }
 
+/// The random bytes of a search over cuts: made of the state that a run starts
+/// from, so that two runs which do the same leave the same.
+#[cfg(test)]
+pub mod fixed {
+    use sha2::{Digest, Sha256};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static FROM: RefCell<Option<(String, u64)>> = const { RefCell::new(None) };
+    }
+
+    pub fn from(state: Option<String>) {
+        FROM.with(|f| *f.borrow_mut() = state.map(|s| (s, 0)));
+    }
+
+    pub fn is_on() -> bool {
+        FROM.with(|f| f.borrow().is_some())
+    }
+
+    pub fn bytes(n: usize) -> Option<Vec<u8>> {
+        FROM.with(|f| {
+            let mut f = f.borrow_mut();
+            let (state, given) = f.as_mut()?;
+            *given += 1;
+            Some((0u8..).flat_map(|i| Sha256::digest(format!("{given} {i} {state}"))).take(n).collect())
+        })
+    }
+}
+
+/// A new folder for a test, in one folder of this run that goes when the run
+/// ends. What a run that was stopped left is removed by the next: on a machine
+/// whose /tmp is in memory they had filled 8 GB of it.
 #[cfg(test)]
 pub fn temp_dir(tag: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("rouge-accounts-test-{tag}-{}-{}", std::process::id(), crate::util::now_ns()));
+    use std::sync::OnceLock;
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    const NAME: &str = "rouge-accounts-test-";
+    let root = ROOT.get_or_init(|| {
+        let all = std::env::temp_dir();
+        for entry in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let of = name.to_str().and_then(|n| n.strip_prefix(NAME)).and_then(|n| n.parse::<u32>().ok());
+            if of.is_some_and(|run| !PathBuf::from(format!("/proc/{run}")).exists()) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        extern "C" fn clear() {
+            if let Some(root) = ROOT.get() {
+                let _ = fs::remove_dir_all(root);
+            }
+        }
+        // SAFETY: a function that takes and returns nothing.
+        unsafe { libc::atexit(clear) };
+        all.join(format!("{NAME}{}", std::process::id()))
+    });
+    let p = root.join(format!("{tag}-{}", crate::util::now_ns()));
     fs::create_dir_all(&p).unwrap();
     p
 }
@@ -555,6 +745,7 @@ pub fn temp_dir(tag: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::What;
 
     #[test]
     fn atomic_write_replaces_and_leaves_no_temporary() {
@@ -578,15 +769,56 @@ mod tests {
         let legacy = Intent::from_json(&serde_json::json!({"op": "passwd", "old": 0, "new": 2, "phase": "verified",
                                                            "before": [0, 1, 3], "luksUuid": "u", "fp": "f"})).unwrap();
         assert!(matches!(legacy, Intent::Passwd { ref sweep, .. } if sweep == &vec![0, 1, 3]), "{legacy:?}");
-        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
+        assert!(matches!(legacy, Intent::Passwd { ref kind, .. } if kind == KIND_PASSWORD));
+        let key = Intent::Passwd { kind: KIND_RECOVERY.into(), old: 1, new: 2, verified: false, before: vec![0, 1], uuid: "u".into(), fp: String::new(), sweep: vec![], entry: None };
+        let mut other = key.to_json();
+        other["kind"] = serde_json::json!("another");
+        assert!(Intent::from_json(&other).is_err());
+        let entry = Some(Event::now(What::PasswordByAdministrator, Some(&crate::record::sample("ann"))).unwrap());
+        for i in [key, Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3], entry: entry.clone() },
+                  Intent::Update { record: crate::record::sample("u1"), sweep: vec![2], entry }, Intent::Create { uid: 1000, published: true },
                   Intent::Wipe { uuid: "u".into(), vk_check: "a".repeat(64) }] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));
         }
         assert_eq!(a.intents().unwrap(), vec!["u1".to_string()]);
+        // As an earlier version wrote it, and with an entry of a later one.
+        let mut update = Intent::Update { record: crate::record::sample("u1"), sweep: vec![], entry: None };
+        let mut v = update.to_json();
+        for k in ["sweep", "entry"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        assert_eq!(Intent::from_json(&v), Ok(update.clone()));
+        v["entry"] = serde_json::json!({"id": "x", "what": "another", "by": null, "time": 1});
+        assert_eq!(Intent::from_json(&v), Ok(update.clone()));
+        if let Intent::Update { sweep, .. } = &mut update {
+            sweep.push(32);
+        }
+        assert!(Intent::from_json(&update.to_json()).is_err());
         a.remove_intent("u1").unwrap();
         assert_eq!(a.read_intent("u1").unwrap(), None);
         assert_eq!(a.key().unwrap(), a.key().unwrap());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_entry_is_written_once_and_a_damaged_file_keeps_nobody_out() {
+        let d = temp_dir("events");
+        let a = Area::open(&d).unwrap();
+        assert!(a.events("u1").unwrap().is_empty());
+        let used = Event::now(What::RecoveryKeyUsed, None).unwrap();
+        for _ in 0..2 {
+            a.add_event("u1", &used).unwrap();
+            assert_eq!(a.events("u1").unwrap().told().1[0]["count"], 1);
+        }
+        std::fs::write(d.join("events/u1.json"), b"{\"events\": ").unwrap();
+        assert!(a.events("u1").unwrap().is_empty());
+        a.add_event("u1", &used).unwrap();
+        assert!(!a.events("u1").unwrap().is_empty() && a.events("u2").unwrap().is_empty());
+        assert!(a.remove_events("u1").unwrap() && !a.remove_events("u1").unwrap());
+        // What cannot be read is not none.
+        std::fs::create_dir(d.join("events/u1.json")).unwrap();
+        assert!(a.events("u1").is_err() && a.add_event("u1", &used).is_err());
         fs::remove_dir_all(&d).unwrap();
     }
 
@@ -622,12 +854,40 @@ mod tests {
     }
 
     #[test]
+    fn a_note_that_cannot_be_read_is_not_written_over() {
+        let dir = temp_dir("note-unread");
+        let a = Area::open(&dir).unwrap();
+        a.write_note("u1", &Note { signin: Some(3), ..Note::default() }).unwrap();
+        // A read that fails while a write would not: a link to itself.
+        let at = a.note_path("u1");
+        fs::remove_file(&at).unwrap();
+        std::os::unix::fs::symlink(&at, &at).unwrap();
+        assert!(a.change_note("u1", |n| n.unsaved = true).is_err());
+        assert!(fs::symlink_metadata(&at).unwrap().is_symlink(), "written over");
+        // One that is read and is no note is replaced.
+        fs::remove_file(&at).unwrap();
+        fs::write(&at, "{").unwrap();
+        a.change_note("u1", |n| n.unsaved = true).unwrap();
+        assert!(a.read_note("u1").unsaved);
+    }
+
+    #[test]
+    fn every_record_or_none() {
+        let dir = temp_dir("all-records");
+        let a = Area::open(&dir).unwrap();
+        a.write_record(&crate::record::sample("u1")).unwrap();
+        assert_eq!(a.all_records().unwrap().len(), 1);
+        fs::write(dir.join("users/u2.json"), "{").unwrap();
+        assert!(a.all_records().is_err());
+    }
+
+    #[test]
     fn the_note_is_read_as_written_and_empty_where_there_is_none() {
         let d = temp_dir("note");
         let a = Area::open(&d).unwrap();
         assert_eq!(a.read_note("u1"), Note { lost: Some(false), ..Note::default() });
         assert!(!a.remove_note("u1").unwrap());
-        let note = Note { signin: Some(3), unsaved: true, lost: Some(true) };
+        let note = Note { signin: Some(3), unsaved: true, lost: Some(true), area_key: Some("no_room".into()) };
         a.write_note("u1", &note).unwrap();
         assert_eq!(a.read_note("u1"), note);
         std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();

@@ -1,0 +1,69 @@
+# HEVC for tests/virtual-decoder, which reads this file. A format's file says:
+#
+#   suffix, parser, element     the films' ending, and GStreamer's two elements for them
+#   events                      the folder of the virtual decoder's traces
+#   once                        the event that comes once for each request
+#   skipped                     traces to leave off, as a pattern
+#   offered                     how vainfo names what must be offered, and refused what must not
+#   beyond                      a film that must be left to the processor
+#   open_NAME                   a field that may differ in the film NAME: what it means is open
+#   films()                     makes the films with `film NAME ENCODER ARGUMENTS...`
+suffix=h265
+parser=h265parse
+element=v4l2slh265dec
+events=visl_hevc_controls
+once=v4l2_ctrl_hevc_decode_params
+# A request need not have these two, and tracing one that is not there stops the program inside
+# the kernel (Linux 7.0).
+skipped='*ext_sps_*_rps'
+offered=VAProfileHEVCMain
+# The virtual decoder has no layout for 10 bits.
+refused=VAProfileHEVCMain10
+beyond=deep
+# Whether the bytes added against start codes count in it (README.md, "Shown by a real decoder").
+open_added=data_byte_offset
+
+x265() { # NAME SIZE PIXELS PARAMETERS
+    film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=none:pools=4:$4"
+}
+lopsided() { # The encoder's file of lists: each has its name, then its rows.
+    # Nor are two lists alike: the encoder points from one to the other then, and gets it wrong.
+    local size side kind part row column number=0
+    for size in 4 8 16 32; do
+        side=$((size > 8 ? 8 : size))
+        for kind in INTRA INTER; do
+            for part in LUMA CHROMAU CHROMAV; do
+                number=$((number + 1))
+                echo "${kind}${size}X${size}_$part ="
+                for ((row = 0; row < side; row++)); do
+                    for ((column = 0; column < side; column++)); do
+                        printf '%d,' $((16 + 5 * row + column + 2 * number))
+                    done
+                    echo
+                done
+                [ $size -lt 16 ] || printf '%s\n%d,\n' "${kind}${size}X${size}_${part}_DC =" $((17 + number))
+            done
+        done
+    done
+}
+films() {
+    x265 plain 640x360 yuv420p keyint=30
+    # What of the profile's tools the encoder has: slices, both kinds of weights, scaling lists,
+    # unequal blocks, blocks kept whole, offsets, a filter set by hand, long lists.
+    x265 tools 1918x1078 yuv420p "slices=4:weightp=1:weightb=1:scaling-list=default:rect=1:amp=1:\
+tskip=1:cu-lossless=1:constrained-intra=1:cbqpoffs=2:crqpoffs=-3:deblock=2,-1:ref=5:bframes=6:open-gop=1"
+    x265 simple 416x240 yuv420p "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0:signhide=0:\
+strong-intra-smoothing=0:temporal-mvp=0"
+    # Four rows of blocks in two slices: one entry point in each.
+    x265 pairs 416x240 yuv420p slices=2
+    # More slices than may be on their way at once (`REQUESTS` in src/queue.rs). The encoder has no
+    # more than 12.
+    x265 many 640x360 yuv420p slices=12:ctu=32
+    # Scaling lists of its own, no two rows or columns alike: the usual ones are symmetrical, and
+    # would hide rows given as columns.
+    lopsided >"$out/lists.txt"
+    x265 lists 640x360 yuv420p "scaling-list=$out/lists.txt"
+    # Slice headers with bytes added against start codes in them.
+    tests/widen-entries "$out/pairs.$suffix" "$out/added.$suffix"
+    x265 deep 640x360 yuv420p10le keyint=30
+}

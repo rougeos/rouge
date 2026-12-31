@@ -61,22 +61,43 @@ fn open(display: *mut c_void) -> Option<Told> {
     let backend = unsafe { Backend::from_foreign_display(display.cast()) };
     let conn = Connection::from_backend(backend);
     let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
-    let manager = globals.bind(&queue.handle(), 1..=1, ()).ok()?;
+    let manager = globals.bind(&queue.handle(), 1..=2, ()).ok()?;
     Some(Told { conn, _queue: queue, manager })
+}
+
+/// The popup `id` has done its work and is drawn a moment more (`finish`, T1592): its grab ends and
+/// no input reaches it, so the caller may destroy it later. `false` where the compositor cannot:
+/// then it goes at once, as any popup does.
+pub(crate) fn finish(host: &PopupHost, id: PopupId) -> bool {
+    on_surface(host, id, |manager, surface| {
+        let can = manager.version() >= 2;
+        if can {
+            manager.finish(surface);
+        }
+        can
+    })
+    .unwrap_or(false)
+}
+
+/// Runs `f` on the open popup `id`'s surface, where the compositor has our object.
+fn on_surface<R>(host: &PopupHost, id: PopupId, f: impl FnOnce(&RougePopupExitManagerV1, &WlSurface) -> R) -> Option<R> {
+    let (display, surface) = host.wayland_surface(id)?;
+    TOLD.with(|t| {
+        let mut t = t.borrow_mut();
+        let t = t.get_or_insert_with(|| open(display)).as_ref()?;
+        // SAFETY: the open popup's live `wl_surface`, used here only, on the windows' thread.
+        let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.cast()) }.ok()?;
+        let surface = WlSurface::from_id(&t.conn, id).ok()?;
+        let done = f(&t.manager, &surface);
+        let _ = t.conn.flush();
+        Some(done)
+    })
 }
 
 /// The open popup `id` leaves by the standard exit when it goes, or goes at once. What is told last
 /// holds. With reduced motion the compositor fades it in place, whatever it was told.
 pub(crate) fn tell(host: &PopupHost, id: PopupId, leaves: bool) {
-    let Some((display, surface)) = host.wayland_surface(id) else { return };
-    TOLD.with(|t| {
-        let mut t = t.borrow_mut();
-        let Some(t) = t.get_or_insert_with(|| open(display)) else { return };
-        // SAFETY: the open popup's live `wl_surface`, used here only, on the windows' thread.
-        let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.cast()) }) else { return };
-        let Ok(surface) = WlSurface::from_id(&t.conn, id) else { return };
-        t.manager.set_exit(&surface, if leaves { Exit::Standard } else { Exit::None });
-    });
+    on_surface(host, id, |manager, surface| manager.set_exit(surface, if leaves { Exit::Standard } else { Exit::None }));
 }
 
 /// A window is about to be destroyed (`windows::released`, which calls this): it may be the last.

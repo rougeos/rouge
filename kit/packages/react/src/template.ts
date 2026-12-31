@@ -6,13 +6,14 @@
 // text, an id, a label or a checked state becomes a binding; a styled component given a field as
 // a variant is evaluated once per value the field can take, and the styles that differ become a
 // choice by that field; `when(field, <El/>)` shows an element only for records where the field
-// is truthy. Handlers stay in JavaScript: a press, a held press or a named action reports the
-// record's key, and the handler runs with the same record object reading the real record's fields.
+// is truthy. Handlers stay in JavaScript: a press, a held press, a secondary press or a named action
+// reports the record's key, and the handler runs with the same record object reading the real
+// record's fields.
 //
 // What a template cannot express is an error at that first render, naming the element and why:
 // state or effects in a component of the row, a field inside a computed style, an event other than
-// a press or a held press, a component whose structure depends on a field. Such a row is written as an
-// ordinary React row instead (docs/lists.md, "escape hatch").
+// a press, a held press or a secondary press, a component whose structure depends on a field. Such a
+// row is written as an ordinary React row instead (docs/lists.md, "escape hatch").
 import * as React from "react";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type { AccessibleAction } from "./elements.ts";
@@ -106,8 +107,9 @@ export function plural(n: FieldRef | number, forms: { one: string; other: string
 const WHEN = Symbol.for("kit.template.when");
 const ESCAPE = Symbol.for("kit.template.escape");
 
-/** Shows `el` only for records where `cond` is truthy. Outside a template, an ordinary condition. */
-export function when(cond: unknown, el: ReactElement): ReactElement | null {
+/** Shows `el` only for records where `cond` is truthy; one inside another, where both are. Outside a
+ *  template, an ordinary condition. */
+export function when(cond: unknown, el: ReactElement | null): ReactElement | null {
   if (isRef(cond)) return { $$typeof: Symbol.for("react.transitional.element"), type: WHEN, key: null, props: { cond, el } } as any;
   return cond ? el : null;
 }
@@ -150,7 +152,7 @@ export interface TNodeWire {
   /** By prop. `actionsDisabled` holds one for each named action, `null` where it depends on nothing. */
   bind?: Record<string, Expr | (Expr | null)[]>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
-  on?: { press?: number; longPress?: number; actions?: number[] };
+  on?: { press?: number; longPress?: number; context?: number; actions?: number[] };
   children?: TNodeWire[];
 }
 
@@ -243,7 +245,9 @@ class Walker {
     if (t === WHEN) {
       const n = this.node(e.props.el);
       if (!n) return null;
-      return { ...n, bind: { ...n.bind, shown: metaOf(e.props.cond)!.expr } };
+      const cond = metaOf(e.props.cond)!.expr;
+      const own = n.bind?.shown as Expr | undefined;
+      return { ...n, bind: { ...n.bind, shown: own === undefined ? cond : { case: { not: cond }, cases: { false: own }, else: { lit: false } } } };
     }
     if (t === ESCAPE) throw new TemplateError("escape() marks a whole row, not part of one");
     if (typeof t === "string") return this.host(t, e.props);
@@ -295,12 +299,12 @@ class Walker {
     for (let [k, v] of Object.entries(props)) {
       if (k === "children") continue;
       if (typeof v === "function" && !isRef(v)) {
-        const event = k === "onPress" ? "press" : k === "onLongPress" ? "longPress" : undefined;
+        const event = k === "onPress" ? "press" : k === "onLongPress" ? "longPress" : k === "onContextMenu" ? "context" : undefined;
         if (event) {
           on[event] = numberOf(v);
           continue;
         }
-        throw new TemplateError(`<${type}> ${k}: only onPress and onLongPress are supported in a template row so far`);
+        throw new TemplateError(`<${type}> ${k}: only onPress, onLongPress and onContextMenu are supported in a template row so far`);
       }
       if (k === "accessibleActions" && Array.isArray(v)) {
         on.actions = v.map((a: AccessibleAction) => numberOf(a.onInvoke));
@@ -321,9 +325,9 @@ class Walker {
       const m = metaOf(v);
       if (m) {
         const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked"
-          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded" : k === "aria-disabled" ? "disabled"
+          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded" : k === "aria-disabled" ? "disabled" : k === "offer" ? "offer"
           : type === "icon" && (k === "glyph" || k === "filled") ? k : undefined;
-        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, disabled, an icon's glyph and filled, and variants)`);
+        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, disabled, offer, an icon's glyph and filled, and variants)`);
         bind[target] = m.expr;
         continue;
       }

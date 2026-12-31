@@ -9,14 +9,13 @@
 // assistive technology, it takes no press. `isFrozen` draws the same picture without motion
 // (reduced motion, the screen asleep, a snapshot).
 import type { FC } from "react";
+import type { BackgroundDensity } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { noise, shade, tint } from "./palette.ts";
 
 //
 // Types.
 //
-
-export type BackgroundDensity = "low" | "medium" | "high";
 
 /** A curve across the screen: the top of a circle. */
 interface Curve {

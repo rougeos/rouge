@@ -12,8 +12,9 @@ changes ("kit: the window is drawn on: ...").
 - `drawn-on.cpu`: the demo on the software painter (`painter="cpu"`): the window reads "cpu", so the
   reading follows the window and is not a constant.
 - `drawn-on.no-card`: the app as shipped, on a machine with no graphics card: drawn on the CPU, and no
-  graphics driver in the process, neither Vulkan's loader nor Mesa's software GPU (T420: they are
-  about 30 MB for the life of the app). UNJUDGED where a card is.
+  graphics driver in the process, Mesa's software GPU included (T420: they are about 30 MB for the
+  life of the app). Vulkan's loader, which opens them, is there from the start (T1887); what it takes
+  is printed. UNJUDGED where a card is.
 
 Linux, in the headless session (tests/lib/session.sh).
   python3 drawn_on.py"""
@@ -127,6 +128,20 @@ def drivers(pid):
     return sorted(n for n in map(os.path.basename, files) if re.match(r"libvulkan|libLLVM|libgallium|lib(E|)GL", n))
 
 
+def loader_kb(pid):
+    """What Vulkan's loader takes of a process's memory, in KB: all of it, and what no other shares."""
+    all_of_it, own, is_loader = 0, 0, False
+    for line in open(f"/proc/{pid}/smaps"):
+        words = line.split()
+        if re.match(r"[0-9a-f]+-[0-9a-f]+$", words[0]):
+            is_loader = "/libvulkan.so" in line
+        elif is_loader and words[0] == "Rss:":
+            all_of_it += int(words[1])
+        elif is_loader and words[0] in ("Private_Clean:", "Private_Dirty:"):
+            own += int(words[1])
+    return {"all": all_of_it, "own": own}
+
+
 def read(painter, n, bundle=None, name=None):
     name = name or painter
     # The protocol's last requests and events, for the window that is to be drawn on the GPU.
@@ -168,7 +183,7 @@ def read(painter, n, bundle=None, name=None):
             a.inspect.idle(5)
             seen.append((a.inspect.call("window").get("drawnOn") or {}).get("on"))
         print(f"REPORT drawn-on.{name}.after-each-change: {seen}", flush=True)
-        drawn = dict(a.inspect.call("window").get("drawnOn") or {}, drivers=drivers(a.p.pid))
+        drawn = dict(a.inspect.call("window").get("drawnOn") or {}, drivers=drivers(a.p.pid), loader=loader_kb(a.p.pid))
         lines = [line.strip() for line in open(a.err_path) if "kit: the window is drawn on:" in line]
         return drawn, lines
     finally:
@@ -197,7 +212,8 @@ def main():
             if bundle == "app.mjs" and glob.glob("/dev/dri/renderD*"):
                 print("UNJUDGED drawn-on.no-card: this machine has a graphics card", flush=True)
             elif bundle == "app.mjs":
-                check("drawn-on.no-card", drawn.get("on") == "cpu" and not drawn["drivers"], drawn)
+                loaded = [name for name in drawn["drivers"] if not name.startswith("libvulkan.so")]
+                check("drawn-on.no-card", drawn.get("on") == "cpu" and not loaded, drawn)
         except Exception as e:  # noqa: BLE001
             print(f"REPORT drawn-on.shipped.{bundle}: {e!r}", flush=True)
     sys.exit(len(failures))

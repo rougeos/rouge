@@ -338,16 +338,17 @@ Added since, each seen to fail with its fault as well:
 Beside them: a socket that appears after the program has asked, every answer to `signin` that the service knows, a
 password that is too long, and the stand-in's lines and refusals held to the service's own.
 
-**On the image**, with T1757's test:
+**On the image**, against the real service. `packages/system/trial/` has a program without a window, which runs this
+operation, and root's side of 1 to 4 (`guest.py`, whose head says how both come onto the image):
 
 1. From the first start to the signed-in person. The key that was shown opens the folder at a later sign-in.
-2. The program is killed while the key is shown, and after the start the computer is `new`. The computer is switched
-   off there: the same.
-3. The service is killed during `confirm`, and during `signin`. Each ends at the desktop, the sign-in screen or the
-   first page, never at a picture that stays.
-4. The program is made to crash with the key on the screen. The journal, the kept dumps and the setup's folder are
-   then searched for the password and the key.
-5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test).
+2. The program is killed while the key is shown, and after the start the computer is `new`, and the first page says
+   that the key shown before opens nothing. The computer is switched off there: the same.
+3. The service is killed during `confirm`, before and after the account's record is written, and during `signin`. Each
+   ends at the sign-in screen or the first page, never at a picture that stays. With an account there, the service ends
+   the setup itself as soon as it is back, about a second later: mostly before the program has asked `state` again.
+4. After each of these the journal, the kept dumps and the setup's folder are searched for the password and the keys.
+5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test, with a stand-in).
 
 The full 30 minutes are run nowhere: the service's own test has them shortened, and ours closes the connection.
 

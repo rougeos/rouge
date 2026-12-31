@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D265]
 refines: []
 specs:
   - specs/02-desktop-environment.md
@@ -17,7 +17,7 @@ specs:
 
 When one person's screen is locked, another person can pick their own name there and sign in to a desktop of their own. The first one's desktop stays open and locked behind it, with its apps. This is part of the first version of Rouge, and the first version may come later for it.
 
-**Status:** decided on 2026-12-26 by the owner, answering the third question of task T1276, against the recommendation. Not built.
+**Status:** decided on 2026-12-26 by the owner, answering the third question of task T1276, against the recommendation. Not offered yet; the account service's half of the change between two people is on `main` since 2026-12-28.
 
 ## Context
 
@@ -48,12 +48,10 @@ The owner chose the option and gave no reason beyond it. What the question had s
 
 ## Open
 
-- What a desktop behind may go on doing: music, a call, a download.
 - Whose apps are paused first when memory runs out.
 - How many people can be signed in at once.
-- Whether one person may sign another one out, and who.
 
-The page that settles them is T1939's.
+The page that settles them is T1939's ([several-people.md](../desktop/compositor/docs/proposals/several-people.md)). What a desktop behind may go on doing, and who may sign another person out, are answered since ([D265](D265-the-sound-of-a-desktop-behind-stops.md)).
 
 ## Links
 

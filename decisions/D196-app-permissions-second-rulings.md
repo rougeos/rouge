@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D414, D418]
+refined_by: [D414, D418, D443, D451]
 refines: [D190, D143]
 specs:
   - specs/03-app-model.md
@@ -61,4 +61,5 @@ The owner gave the rulings with few reasons, and none is added. The ones in the 
 
 - The first rulings: [D190](D190-app-permissions-first-rulings.md). The principle: [D184](D184-app-permissions-start-from-block-everything.md). The dialog: [D143](D143-one-permission-dialog-at-first-launch.md). X11: D118 in the tracker.
 - The detail: [specs/03-app-model.md](../specs/03-app-model.md), section 5.
-- Open: tracker Q179 (the full short list and the settings portal's contents, for review), Q180 (the keychain), Q141 and Q142 (the dialog and the sources of apps). Board task T277.
+- The full short list and the trash: answered by [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md) (it was Q179).
+- Open: tracker Q180 (the keychain), Q141 and Q142 (the dialog and the sources of apps). Board task T277.

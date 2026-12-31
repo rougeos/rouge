@@ -458,6 +458,48 @@ widgets do, and has no glide of its own. Falkon (widgets) is divided by 6; Angel
 desktop style) is sent the angle as above. Both move 100 for 100 (600 before), and a flick goes 1,042
 and 1,044 (our apps 1,042). Sent a twelfth, as Chromium is, Falkon's page moved 50 for 100.
 
+## wxWidgets (T1881)
+
+2026-12-27, in a hosted job on arm64, with Fedora's wxPython on GTK 3 and small windows of our own.
+
+**Why a slow scroll was lost.** For each movement wxWidgets hands its widgets a whole number, 120 for
+a wheel's click, and drops what is behind the point (read in `scroll_event` of
+[3.2.8](https://github.com/wxWidgets/wxWidgets/blob/v3.2.8/src/gtk/window.cpp)). GTK 3 makes 12 of
+these from each point it is sent. A slow finger's movement, divided as every GTK 3 app's is, came out
+as less than one.
+
+**So it gets quarter points**, which are three of them, and what is left goes with the next movement.
+One of them is a 12th of a point, which the protocol cannot carry exactly, and wxWidgets would drop it
+again.
+
+How far the content went on the screen for 100 points of a finger, in steps of 4, 1, 0.5, 0.25 and
+0.1 points a movement:
+
+| | Before | With the quarter points |
+| --- | --- | --- |
+| A widget that reads the wheel itself (in its own units) | 200, 200, 200, 0, 0 | 213 each time |
+| wxWidgets' editor, by three whole lines at a time (57 points) | 57, 114, 114, 0, 0 | 57, 114, 114, 114, 57 |
+| wxWidgets' scrolled window, by whole steps of 10 | 50, 60, 50, 50, 60 | the same |
+| wxWidgets' own list, by whole rows of 25 | 125, 150, 125, 125, 150 | the same |
+| Its text field, which GTK draws | 223 each time | the same |
+| A list that GTK draws, by whole rows | 92 each time | the same |
+| A plain GTK 3 window | 100 each time | the same |
+
+- **At three quarters of the size** (D235) the distance is divided once more on its way to the app. It
+  goes to the nearest number the protocol carries there, where it was cut before. The first two rows
+  read 214 each time, and 99 or 148.
+- **That helps every GTK app shown so**: the plain GTK 3 window went 100, 100, 98, 97 and 91, and now
+  goes 100 each time.
+- **Only what a scroll loses is mended**, and only widgets that read the wheel themselves lost any. A
+  slow finger moves a widget as far as a fast one now.
+- **wxWidgets' list and text field go further than the finger at every speed**: 125 to 150 points and
+  223 for its 100, before this change and with it. At three quarters of the size it is 147 (once 168)
+  and 223 or 224. That is how far these widgets go for a point, and no fault of the slow scroll. The
+  division goes by the window's height (above), and nothing seen from outside tells which widget is
+  under the finger.
+
+Not measured: a real touchpad; x86_64; wxWidgets on GTK 4 or Qt.
+
 ## Running it
 
 (What these toolkits' windows hold in their first frame is another trial, `first_frame.py` beside this

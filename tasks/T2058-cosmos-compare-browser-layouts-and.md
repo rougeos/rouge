@@ -2,10 +2,10 @@
 id: T2058
 title: Cosmos — Compare browser layouts and switch profiles in the sidebar
 status: in-progress
-owner: apps-cosmos-design
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:07Z
+updated: 2026-12-30T11:10Z
 blocked: Waiting for the owner to review the first Cosmos window in Open Preview.
 waiting: the owner
 parent: T503
@@ -56,3 +56,14 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2026-12-27T13:07Z I reviewed the four layouts and the examples of Studio, the saved and live pages, the palette and fourteen tabs. The updated palette now has a single Letters result. Its Favorite Home action goes to the saved address and leaves the detour in Back history.
   - Scoped types and both sets of light and dark drawings passed at c96a871e2. The sidebar estimates the end of a swipe after a 150 ms pause. The gesture, keyboard and a live engine still need separate checks.
 - 2026-12-27T13:07Z blocked: Waiting for the owner to review the first Cosmos window in Open Preview.
+- 2026-12-27T13:17Z Branding offered the cobalt Cosmos icon from T1663 as a candidate. The app icon remains open.
+  - After the window design is approved, coordinate 2× light and dark captures with Branding and Kit using the chosen layouts and sample pages. Those captures are separate from the runnable build in T1959.
+- 2026-12-27T15:39Z The T2112 packaging trial found that the sample folder needs a workspace manifest and corresponding lock entries before installation. Add them when moving the selected UI into the app. The current preview is unchanged.
+- 2026-12-27T17:31Z T2147 used a recording host with the draft WebView. The four layout choices kept the same page without duplicate navigation when the first address remained fixed. Keeping separate tabs alive still needs Kit.
+  - Kit T2061 now has the sidebar example. Its swipe should follow the fingers and finish or return like the page gesture under review in T973. The current preview still uses the experimental pause and remains unchanged.
+- 2026-12-27T22:02Z The T2216 manifest patch worked with both Cosmos samples. Recheck the dependencies when adding the live web view, persisted profiles and the launch entry. No change to either preview.
+- 2026-12-28T02:17Z Apply the first-click rule to both ways to remove a Favorite, the toolbar star and a custom palette result (T2281). Check that clicking a tab switches to it. Kit T2239 covers a click inside the page. No change to the active preview.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-29T03:42Z Branding shared Ardia as a reference. Its demo keeps the page visible and points to one tab to try. For a Cosmos walkthrough, start on A winter crossing and change the tab position or open the palette in that same window so the reader can see the article stay put.
+  - This is a suggestion for showing the existing preview. The layout and Favorite behavior remain open.
+- 2026-12-30T11:10Z In the installed Cosmos trial on both processors, losing the network showed the browser engine’s own error page. Review how Cosmos should explain that failure and let the person try again in the next design round. T503 and T2777 cover keeping the address available to correct. This does not hold image 33 or change the current preview.

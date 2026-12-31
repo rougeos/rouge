@@ -3,6 +3,7 @@
 // something was typed and whether two fields hold the same. Of the keys pressed in it the app hears
 // Return and Escape, and no other that says something of the text. The field's look, its focus ring and
 // its dots are a text input's.
+// Where it is drawn stays out of captures by itself (T1139), with nothing for an app to say.
 import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import type { Password } from "@rouge-kit/react";
@@ -19,11 +20,18 @@ export interface PasswordInputProps {
   /** From `usePassword`; one field for one password. */
   readonly password: Password;
   readonly placeholder?: Text;
-  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. */
-  readonly variant?: "base" | "light";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. `row`: bare, at the
+   *  end of a `SectionRow`, as a text input's. */
+  readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the password cannot be used: "These passwords are not the same." As a text input's `error`. */
+  readonly error?: Text;
+  /** The red look alone, as a text input's. */
   readonly isInvalid?: boolean;
+  /** The letters are drawn in the place of the dots, as a "Show Password" switch asks. Nothing else
+   *  changes: nothing is copied, told to assistive technology or spelled. */
+  readonly isRevealed?: boolean;
   readonly isDisabled?: boolean;
   /** The field takes the keyboard focus as it appears, as `TextInput`'s does. */
   readonly shouldAutoFocus?: boolean;
@@ -41,7 +49,7 @@ export interface PasswordInputProps {
 //
 
 export const PasswordInput: FC<PasswordInputProps> = props => {
-  const { label, password, placeholder, variant, size, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
+  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
 
   return (
     <TextInput
@@ -50,7 +58,9 @@ export const PasswordInput: FC<PasswordInputProps> = props => {
       placeholder={placeholder}
       variant={variant}
       size={size}
+      error={error}
       isInvalid={isInvalid}
+      isRevealed={isRevealed}
       isDisabled={isDisabled}
       spelling="off"
       shouldAutoFocus={shouldAutoFocus}

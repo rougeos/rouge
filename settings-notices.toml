@@ -3,11 +3,11 @@
 # prints the packages: kit/docs/notices.md. Checked by kit/tests/ci/notices.py.
 #
 # [[notice]] fields
-#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps)
+#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps, branding)
 #   text       files of this repository that hold the license or notice text
 #   elsewhere  where the text lies, when it is not in this repository
 #   files      what the notice is for, when it is files of this repository
-#   decision   the decision that allows a license outside the set of kit/system/tests/spdx.py
+#   decision   the decision that allows a license outside the set of desktop/system/tests/spdx.py
 #   undecided  true: no decision allows it yet; the check says so and does not fail
 #   image      what the image does not carry yet, and the task for it
 #   ships      false: not in anything we ship (kept here because its text is in the repository)
@@ -17,38 +17,94 @@
 
 [[notice]]
 name = "Rouge's own code"
-license = "MIT"
-used = "everything we ship"
+license = "GPL-3.0-only"
+used = "everything we ship but the app framework"
 keeper = "kit"
 text = [
     "LICENSE",
+    "apps/LICENSE",
+    "hardware/apple/biometrics/LICENSE",
+    "hardware/apple/fwextract/LICENSE",
+    "hardware/apple/hil/LICENSE",
+    "hardware/apple/sep/LICENSE",
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
+    "os/disk-views/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/cable-write/LICENSE",
+    "os/services/disks/LICENSE",
+    "os/services/bluetooth/LICENSE",
+    "os/services/environments/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
+    "os/services/media/LICENSE",
+    "os/services/network/LICENSE",
+    "os/services/online/LICENSE",
+    "os/services/permissions/LICENSE",
     "os/services/power/LICENSE",
     "os/services/power-modes/LICENSE",
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
-    "hardware/apple/biometrics/LICENSE",
-    "hardware/apple/fwextract/LICENSE",
-    "hardware/apple/hil/LICENSE",
-    "hardware/apple/sep/LICENSE",
+    "os/translate-32/LICENSE",
 ]
+decision = "D477"
+
+[[notice]]
+name = "The app framework"
+license = "MIT OR Apache-2.0"
+used = "the framework, on the image and in every app built on it"
+keeper = "kit"
+text = [
+    "kit/LICENSE",
+    "kit/LICENSE-MIT",
+    "kit/LICENSE-APACHE",
+]
+
+[[notice]]
+name = "The video translator, which players load into their own processes"
+license = "MIT OR Apache-2.0"
+used = "video decoding through VA-API"
+keeper = "os"
+text = [
+    "os/video-translator/LICENSE",
+    "os/video-translator/LICENSE-MIT",
+    "os/video-translator/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
+name = "What a program says to the video and AAC decoder"
+license = "MIT OR Apache-2.0"
+used = "the decoder's interface, which the framework's player speaks"
+keeper = "os"
+text = [
+    "os/services/media/protocol/LICENSE",
+    "os/services/media/protocol/LICENSE-MIT",
+    "os/services/media/protocol/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
+name = "FFmpeg, its H.264, H.265 and AAC decoders alone"
+license = "LGPL-2.1-or-later"
+used = "playing video and sound (the test image only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-media/ffmpeg on the image; the source is the commit of os/elements/services/media/ffmpeg.bst"
+decision = "D479"
 
 [[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
 license = "MIT OR GPL-2.0-only"
 used = "every image"
 keeper = "os"
-text = ["os/system-programs/NOTICE", "os/system-programs/COPYING"]
+text = ["os/system-programs/NOTICE", "os/system-programs/COPYING", "os/system-programs/LICENSE-MIT"]
 files = ["os/system-programs/rule.bpf.c"]
 decision = "D438"
 
@@ -128,6 +184,14 @@ text = ["kit/patches/rune/NOTICE"]
 elsewhere = "the crate's own files"
 
 [[notice]]
+name = "zypak, with nickle"
+license = "BSD-3-Clause"
+used = "the web engine's extension, on the development image: the helper that shuts its pages in"
+keeper = "os"
+text = ["os/patches/zypak/NOTICE", "os/patches/zypak/COPYING"]
+elsewhere = "the extension's share/licenses/zypak"
+
+[[notice]]
 name = "Chromium pointer pictures, in the renderer"
 license = "BSD-3-Clause"
 used = "inside the native module (the pointers of middle-click scrolling)"
@@ -169,6 +233,13 @@ license = "MIT"
 used = "inside the compositor and the native module"
 keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
+
+[[notice]]
+name = "wayland-backend, as changed"
+license = "MIT"
+used = "inside the compositor"
+keeper = "kit"
+text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
 
 [[notice]]
 name = "Code taken from Smithay's examples"
@@ -285,6 +356,14 @@ text = ["os/files/bootc/patches/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/bootc on the image"
 
 [[notice]]
+name = "WirePlumber, with our patch"
+license = "MIT"
+used = "sound"
+keeper = "os"
+text = ["os/files/sound/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/freedesktop-sdk/wireplumber on the image"
+
+[[notice]]
 name = "Flatpak, with our patches"
 license = "LGPL-2.1-or-later"
 used = "apps"
@@ -292,6 +371,86 @@ keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
+
+[[notice]]
+name = "libghostty-vt, with our changes"
+license = "MIT"
+used = "the engine of the Terminal"
+keeper = "os"
+text = ["os/patches/ghostty/NOTICE", "os/patches/ghostty/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/libghostty-vt on the image"
+image = "not in the image until the framework's module links it (T2721)"
+
+[[notice]]
+name = "Zig, with our change"
+license = "MIT"
+used = "the compiler that libghostty-vt is built with"
+keeper = "os"
+text = ["os/patches/zig/NOTICE", "os/patches/zig/COPYING"]
+ships = false
+
+[[notice]]
+name = "xdg-dbus-proxy, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what stands between a sandboxed app and the message buses"
+keeper = "os"
+text = ["os/patches/xdg-dbus-proxy/NOTICE", "os/patches/xdg-dbus-proxy/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-dbus-proxy on the image"
+decision = "D423"
+
+[[notice]]
+name = "xdg-desktop-portal, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what apps in a sandbox may ask of the desktop"
+keeper = "os"
+text = ["os/patches/xdg-desktop-portal/NOTICE", "os/patches/xdg-desktop-portal/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
+decision = "D423"
+
+[[notice]]
+name = "Orca, with our patches"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+text = ["os/patches/orca/NOTICE", "os/patches/orca/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-screen-reader/orca on the image"
+decision = "D423"
+
+[[notice]]
+name = "dasbus, under the screen reader"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
+decision = "D478"
+
+[[notice]]
+name = "systemd-boot, with our patch"
+license = "LGPL-2.1-or-later"
+used = "starting the computer"
+keeper = "os"
+text = ["os/patches/systemd/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
+decision = "D423"
+
+[[notice]]
+name = "speech-dispatcher, with our patch"
+license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
+used = "the test image: the screen reader's voice"
+keeper = "os"
+text = ["os/patches/speech-dispatcher/NOTICE", "os/patches/speech-dispatcher/COPYING", "os/patches/speech-dispatcher/COPYING.GPL-2"]
+elsewhere = "/usr/share/licenses/rouge-reader/speech-dispatcher on the image"
+decision = "D423"
+ships = false
+
+[[notice]]
+name = "Noto 3D, the emoji font, changed by us"
+license = "OFL-1.1"
+used = "emoji, in every program"
+keeper = "os"
+text = ["os/files/emoji-font/NOTICE.txt"]
+elsewhere = "/usr/share/licenses/rouge-emoji-font on the image"
+decision = "D253"
 
 [[notice]]
 name = "Node.js"
@@ -367,6 +526,45 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
+# The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
+# with the package that does.
+
+[[notice]]
+name = "libva's interface, in the video translator"
+license = "MIT"
+used = "nothing we ship yet: video in apps, on Macs"
+keeper = "os"
+text = ["os/video-translator/NOTICE"]
+files = ["os/video-translator/src/border/va_abi.rs"]
+ships = false
+
+[[notice]]
+name = "The kernel's video interface, in the video translator"
+license = "BSD-3-Clause"
+used = "nothing we ship yet: video in apps, on Macs"
+keeper = "os"
+text = ["os/video-translator/NOTICE"]
+files = ["os/video-translator/src/border/kernel_abi.rs"]
+ships = false
+
+[[notice]]
+name = "Yarn"
+license = "BSD-2-Clause"
+used = "installs the repository's JavaScript and TypeScript packages, the website's too; in nothing we ship"
+keeper = "kit"
+text = [".yarn/LICENSE.md"]
+files = [".yarn/releases/yarn-4.19.0.cjs", "web/.yarn/releases/yarn-4.19.0.cjs"]
+ships = false
+
+[[notice]]
+name = "Website and web preview tool"
+license = "GPL-3.0-only"
+used = "the public website and its local preview window"
+keeper = "branding"
+text = ["web/LICENSE"]
+decision = "D477"
+ships = false
+
 # Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
 # the framework's: the lines above and the root lock below.
 
@@ -381,7 +579,7 @@ decision = "D97"
 # cargo's own: the packages and features that the image builds.
 
 [[packages]]
-lock = "package-lock.json"
+lock = "yarn.lock"
 ships = true
 keeper = "kit"
 
@@ -389,10 +587,10 @@ keeper = "kit"
 lock = "kit/Cargo.lock"
 ships = true
 keeper = "kit"
-args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell"]
+args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces,web"]
 
 [[packages]]
-lock = "kit/system/Cargo.lock"
+lock = "desktop/system/Cargo.lock"
 ships = true
 keeper = "kit"
 args = ["-p", "kit-system", "-p", "kit-artwork"]
@@ -408,9 +606,26 @@ ships = true
 keeper = "kit"
 
 [[packages]]
+# The program that reads a store's list for Software, beside the app in its package.
+lock = "apps/app-store/catalog-reader/Cargo.lock"
+ships = true
+keeper = "apps"
+
+[[packages]]
 lock = "os/accounts/Cargo.lock"
 ships = true
 keeper = "os"
+
+[[packages]]
+lock = "os/disk-views/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+# Built into the portal and the shell's helper, whose locks hold what it needs; this one is its tests'.
+lock = "os/bus/Cargo.lock"
+ships = false
+keeper = "kit"
 
 [[packages]]
 lock = "os/layerkeep/Cargo.lock"
@@ -424,6 +639,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/metadata-room/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/person-net/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -448,12 +668,47 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/disks/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/environments/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/idle-guard/Cargo.lock"
 ships = true
 keeper = "os"
 
 [[packages]]
 lock = "os/services/leave/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/bluetooth/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/media/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/network/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/online/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/permissions/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -470,6 +725,23 @@ keeper = "os"
 [[packages]]
 lock = "os/services/secrets/Cargo.lock"
 ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/translate-32/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+# In no image and no package yet (T2078).
+lock = "os/video-translator/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+# Tests with changed bytes; never in anything we ship.
+lock = "os/video-translator/fuzz/Cargo.lock"
+ships = false
 keeper = "os"
 
 [[packages]]
@@ -497,7 +769,7 @@ keeper = "kit"
 
 [[packages]]
 # Draws the cursor theme; only our own drawings come out of it.
-lock = "kit/design/cursors/tools/package-lock.json"
+lock = "kit/design/cursors/tools/yarn.lock"
 ships = false
 keeper = "kit"
 
@@ -541,11 +813,16 @@ keeper = "kit"
 
 [[packages]]
 # The website, which is not part of the system.
-lock = "web/package-lock.json"
+lock = "web/yarn.lock"
 ships = false
-keeper = "kit"
+keeper = "branding"
 
 [[packages]]
-lock = "web/dev/preview-app/package-lock.json"
+lock = "web/dev/preview-app/yarn.lock"
 ships = false
-keeper = "kit"
+keeper = "branding"
+
+[[packages]]
+lock = "os/who/Cargo.lock"
+ships = true
+keeper = "os"

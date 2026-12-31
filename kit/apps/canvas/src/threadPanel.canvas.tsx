@@ -5,7 +5,7 @@ import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
-import { useThreadReply } from "../../tasks/src/useThreadReply.ts";
+import { useThreadReply } from "../../../../tools/tasks/src/useThreadReply.ts";
 import { ThreadPanel } from "./threadPanel.tsx";
 import { useFocusTask } from "./useFocusTask.ts";
 

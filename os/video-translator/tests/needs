@@ -1,0 +1,43 @@
+#!/bin/bash
+# Whether the built library can be loaded inside the app runtimes we serve:
+#
+#   tests/needs LIBRARY GLIBC
+#
+# It may link only what every runtime has, name one function, and need no symbol of a glibc newer
+# than GLIBC ("2.33"). Prints what it found; exit 1 with a line for each fault.
+set -euo pipefail
+
+[ $# -eq 2 ] || { echo "needs LIBRARY GLIBC"; exit 1; }
+library=$1 limit=$2 bad=0
+fault() { echo "needs: ${library##*/} $*"; bad=1; }
+
+# Taken whole first: a tool that fails must not leave an empty list that passes.
+dynamic=$(readelf --dynamic --wide "$library")
+wanted=$(nm -D --undefined-only "$library")
+offered=$(nm -D --defined-only "$library" | awk '{print $NF}')
+
+links=$(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<<"$dynamic")
+for it in $links; do
+    case $it in
+    # The last two are parts of libc since 2.34, and libraries of their own before.
+    libc.so.6 | libgcc_s.so.1 | ld-linux-x86-64.so.2 | ld-linux-aarch64.so.1 | libpthread.so.0 | libdl.so.2) ;;
+    *) fault "links $it" ;;
+    esac
+done
+[ "${offered%%@*}" = __vaDriverInit_1_0 ] || fault "names other functions than the one that libva calls:" $offered
+
+grep -q NODELETE <<<"$dynamic" || fault "may be unloaded, with a thread of its own at work"
+
+newest=$(grep -o 'GLIBC_[0-9.]*' <<<"$wanted" | sed 's/GLIBC_//' | sort -Vu | tail -1)
+if [ -z "$newest" ]; then
+    fault "names no glibc version"
+elif [ "$(printf '%s\n' "$newest" "$limit" | sort -V | tail -1)" != "$limit" ]; then
+    fault "needs a newer glibc than $limit:"
+    while read -r _ symbol; do
+        version=${symbol#*@GLIBC_}
+        [ "$version" != "$symbol" ] || continue
+        [ "$(printf '%s\n' "$version" "$limit" | sort -V | tail -1)" = "$limit" ] || echo "    $symbol"
+    done <<<"$wanted"
+fi
+[ $bad -eq 0 ] || exit 1
+echo "needs: ${library##*/} links" $links"; its newest glibc symbol is $newest (at most $limit)"

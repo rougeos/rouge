@@ -25,8 +25,9 @@
 //! every process of ours). See [`wake`] for why a stall that begins while it is parked is never
 //! missed.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::Thread;
 use std::time::Duration;
 
@@ -173,12 +174,17 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
 /// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
-/// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
+/// `commandkey`, `accent`, `motionreduced`, `displayscale`, `windowshown` and `windowfocus`, which nobody
+/// waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the app's answer to the last it has
 /// answered: what a held input waits for.
 static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
 static INPUT_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
+/// The same of the last size told to the app (`size`): what it draws to one is not there until it has
+/// answered, which inspect's `idle` waits for (T2448).
+static SIZE_SENT: AtomicU64 = AtomicU64::new(0);
+static SIZE_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -199,6 +205,9 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
             | Event::Closed
             | Event::Closing { .. }
             | Event::DisplayScale { .. }
+            | Event::CommandKey
+            | Event::Accent
+            | Event::MotionReduced { .. }
             | Event::WindowShown { .. }
             | Event::WindowFocus { .. }
     ) {
@@ -207,6 +216,9 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     let n = expect_answer();
     if input_made(e) {
         INPUT_SENT.store(n, Ordering::Release);
+    }
+    if matches!(e, Event::Size { .. }) {
+        SIZE_SENT.store(n, Ordering::Release);
     }
     true
 }
@@ -240,9 +252,11 @@ pub fn has_reached(count: u64) -> bool {
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
     #[cfg(target_os = "linux")]
+    crate::hung::answered();
+    #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
-    input_answered(ANSWERED.load(Ordering::Acquire));
+    answered_to(ANSWERED.load(Ordering::Acquire));
     let was_shown = {
         // One step for the watchdog, which decides under the same lock ([`too_late`]).
         let mut l = LOG.lock().unwrap();
@@ -296,23 +310,36 @@ pub fn connected() {
 // before it (T440): until then the renderer's tree is the one from before the app's answer, and
 // a press on a control that answer enables is refused (inspect.rs, `act`).
 
-/// Batches the app has submitted, and those the interface thread has applied.
+/// Batches the app has submitted: the number of the last.
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
-static APPLIED: AtomicU64 = AtomicU64::new(0);
+/// The numbers of those not applied yet. Each by its number, not a count of the applied: a batch is applied
+/// once every window it changed has taken it, so a later one for another window may be applied first, and
+/// must not stand in for it (T1998).
+static UNAPPLIED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
 /// The calls with passwords on their way to the fields (password.rs, `Asked`). Not counted as batches: one
 /// for the fields of another window takes a turn more, so a batch that the app sent later may be applied first.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
-/// A batch from the app was handed to the interface thread (on the app's own).
-pub fn batch_submitted() {
-    #[cfg(target_os = "linux")]
-    crate::ping::code_turned();
-    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+/// The set, taken from a poisoned lock too: a panic elsewhere must not take every later key with it.
+fn unapplied() -> MutexGuard<'static, BTreeSet<u64>> {
+    UNAPPLIED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The interface thread applied a batch.
-pub fn batch_applied() {
-    APPLIED.fetch_add(1, Ordering::AcqRel);
+/// A batch from the app was handed to the interface thread (on the app's own). Its number, for
+/// [`batch_applied`].
+pub fn batch_submitted() -> u64 {
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
+    // Numbered and noted in one step: whoever reads the number finds the batch.
+    let mut waiting = unapplied();
+    let batch = SUBMITTED.fetch_add(1, Ordering::AcqRel) + 1;
+    waiting.insert(batch);
+    batch
+}
+
+/// The interface thread applied the batch numbered `batch`: every window it changed has taken it.
+pub fn batch_applied(batch: u64) {
+    unapplied().remove(&batch);
     settle_held();
 }
 
@@ -329,9 +356,13 @@ pub fn call_ends() {
 }
 
 /// Of the first `batches` that the app submitted those not applied yet, and its calls.
-fn not_applied(batches: u64) -> u64 {
-    batches.saturating_sub(APPLIED.load(Ordering::Acquire)) + CALLS.load(Ordering::Acquire)
+pub(crate) fn not_applied(batches: u64) -> u64 {
+    unapplied().range(..=batches).count() as u64 + CALLS.load(Ordering::Acquire)
 }
+
+/// The unit tests that submit batches take turns: what is not applied is the process's.
+#[cfg(test)]
+pub(crate) static TEST_BATCHES: Mutex<()> = Mutex::new(());
 
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
 /// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
@@ -351,25 +382,37 @@ pub fn ask() {
 /// had sent by that answer that are not applied yet, and its calls (the input hold, and `act` and
 /// `idle`).
 pub fn input_outstanding() -> (u64, u64) {
+    outstanding_of(&INPUT_SENT, &INPUT_ANSWER)
+}
+
+/// As `input_outstanding`, of the last size told, and how many sizes have been (by the count of
+/// the last one): `idle` alone asks (T2448).
+pub fn size_outstanding() -> ((u64, u64), u64) {
+    (outstanding_of(&SIZE_SENT, &SIZE_ANSWER), SIZE_SENT.load(Ordering::Acquire))
+}
+
+fn outstanding_of(sent: &AtomicU64, answer: &Answer) -> (u64, u64) {
     if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         return (0, 0);
     }
     let answered = ANSWERED.load(Ordering::Acquire);
-    if answered < INPUT_SENT.load(Ordering::Acquire) {
+    if answered < sent.load(Ordering::Acquire) {
         return (1, 0);
     }
-    input_answered(answered);
-    (0, not_applied(INPUT_ANSWER.batches.load(Ordering::Acquire)))
+    answered_to(answered);
+    (0, not_applied(answer.batches.load(Ordering::Acquire)))
 }
 
-/// The app has answered every event up to `answered`: once that covers the last input, the
-/// batches it had sent by then are read. The batches answering an event come before the pong that
-/// says it was answered, on the same path; read later (the count of the input set just after a ping
-/// took it), the count only grows.
-fn input_answered(answered: u64) {
-    let input = INPUT_SENT.load(Ordering::Acquire);
-    if input <= answered {
-        INPUT_ANSWER.is_to(input, &SUBMITTED);
+/// The app has answered every event up to `answered`: once that covers the last input, or the last
+/// size, the batches it had sent by then are read. The batches answering an event come before the
+/// pong that says it was answered, on the same path; read later (the count of the input set just
+/// after a ping took it), the count only grows.
+fn answered_to(answered: u64) {
+    for (sent, answer) in [(&INPUT_SENT, &INPUT_ANSWER), (&SIZE_SENT, &SIZE_ANSWER)] {
+        let n = sent.load(Ordering::Acquire);
+        if n <= answered {
+            answer.is_to(n, &SUBMITTED);
+        }
     }
 }
 
@@ -404,10 +447,12 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::LongPress { .. }
         | Event::Action { .. }
         | Event::Context { .. }
+        | Event::Drop { .. }
         | Event::Row { .. }
         | Event::Key { .. }
         | Event::KeyDown { .. }
         | Event::Navigate { .. }
+        | Event::MenuItem { .. }
         | Event::Input { .. }
         | Event::Password { .. }
         | Event::Submit { .. }
@@ -572,6 +617,28 @@ pub fn gone() -> bool {
 /// The window has closed; the app's thread is expected to end with the process.
 pub fn closing() {
     CLOSING.store(true, Ordering::Release);
+}
+
+/// The window has closed and the process is ending.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_closing() -> bool {
+    CLOSING.load(Ordering::Acquire)
+}
+
+/// In the behaviour checks' build only (hung.rs, `hooks`): holds the log's lock for good, and says
+/// on `held` that it has it.
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn hold_the_log(held: std::sync::mpsc::Sender<()>) {
+    let _lock = LOG.lock().unwrap();
+    let _ = held.send(());
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn wait_for_the_log() {
+    drop(LOG.lock());
 }
 
 /// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
@@ -908,6 +975,16 @@ pub fn report() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_batch_does_not_stand_in_for_one_that_is_not_applied() {
+        let _alone = TEST_BATCHES.lock().unwrap_or_else(PoisonError::into_inner);
+        let [first, second] = [batch_submitted(), batch_submitted()];
+        batch_applied(second);
+        assert_eq!(not_applied(first), 1);
+        batch_applied(first);
+        assert_eq!(not_applied(second), 0);
+    }
 
     /// Two threads, as the app's and the interface's: one answers an input with a batch, and the other looks
     /// as soon as it is answered.

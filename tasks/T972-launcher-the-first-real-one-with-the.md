@@ -5,8 +5,8 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T21:15Z
-blocked: Waits for an image with the tenth build (T1335 of the OS side): one reading of the launcher's times on each machine is left.
+updated: 2026-12-29T23:51Z
+blocked: Left: one reading of the launcher's times on a real computer, with a current image, together with the other readings on the test PC.
 ---
 
 ## Goal
@@ -216,3 +216,4 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-24T21:15Z The page with the laptop's times alone is taken into the coordinator's fourteenth tree.
   - What each frame after a letter changes becomes a task of its own, for a new agent.
   - Left here: one run of the lab script on the laptop, once it has an image with this.
+- 2026-12-29T23:51Z blocked: Left: one reading of the launcher's times on a real computer, with a current image, together with the other readings on the test PC.

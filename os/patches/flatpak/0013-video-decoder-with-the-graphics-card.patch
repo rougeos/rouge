@@ -1,0 +1,78 @@
+Subject: Give an app that may use the graphics card the video decoder too
+
+A stateless video decoder is a pair of V4L2 files, /dev/videoN and
+/dev/mediaN, which none of Flatpak's device words covers short of "all".
+On Rouge an app that may use the graphics card may also use the decoder
+(decision D442). The system's device rules link the decoder's files, and
+no other, into /dev/rouge/video-decoder, a directory only root writes.
+
+With device "dri", each link there that resolves to a video or media
+character device directly in /dev is bound into the sandbox, under its own
+name. None is opened. What does not resolve, or is gone by the time bwrap
+binds it, is left out, and the app starts. --nodevice=dri, and a
+sub-sandbox without the graphics card, get none. Without the directory
+nothing changes. The person's right to the files is unchanged: the seat's.
+
+The directory is ours, so this is not for upstream as it is. Against
+Flatpak 1.18.6 with patches 0001 to 0012.
+
+---
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index e4efd05..9fccfa5 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -372,6 +372,45 @@ flatpak_run_evaluate_conditions (FlatpakContextConditions condition)
+     }
+ }
+ 
++/* The video decoder's files, as the system's device rules link them into one
++ * directory that only root writes (decision D442). An app that may use the
++ * graphics card gets them too. Only a link to a video or media character
++ * device directly in /dev counts, and none is opened. What does not resolve,
++ * now or when bwrap comes to bind it, is left out: it never stops a start. */
++static void
++flatpak_run_add_video_decoder_args (FlatpakBwrap *bwrap)
++{
++  const char *links = "/dev/rouge/video-decoder";
++  g_autoptr(GDir) dir = g_dir_open (links, 0, NULL);
++  const char *name;
++
++  if (dir == NULL)
++    return;
++
++  while ((name = g_dir_read_name (dir)) != NULL)
++    {
++      g_autofree char *link = g_build_filename (links, name, NULL);
++      g_autofree char *node = realpath (link, NULL);
++      const char *number = NULL;
++      struct stat st;
++
++      if (node == NULL)
++        continue;
++
++      if (g_str_has_prefix (node, "/dev/video"))
++        number = node + strlen ("/dev/video");
++      else if (g_str_has_prefix (node, "/dev/media"))
++        number = node + strlen ("/dev/media");
++
++      if (number == NULL || *number == '\0' ||
++          number[strspn (number, "0123456789")] != '\0' ||
++          stat (node, &st) != 0 || !S_ISCHR (st.st_mode))
++        continue;
++
++      flatpak_bwrap_add_args (bwrap, "--dev-bind-try", node, node, NULL);
++    }
++}
++
+ /*
+  * @per_app_dir_lock_fd: If >= 0, make use of per-app directories in
+  *  the host's XDG_RUNTIME_DIR to share /tmp between instances.
+@@ -551,6 +590,8 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
+               if (g_file_test (nvidia_dev, G_FILE_TEST_EXISTS))
+                 flatpak_bwrap_add_args (bwrap, "--dev-bind", nvidia_dev, nvidia_dev, NULL);
+             }
++
++          flatpak_run_add_video_decoder_args (bwrap);
+         }
+ 
+       if (devices & FLATPAK_CONTEXT_DEVICE_INPUT)

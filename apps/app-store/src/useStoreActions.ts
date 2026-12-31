@@ -4,7 +4,7 @@ import {
   appsService, appsServiceError, current, installationsOf, useSystemValue,
   type AppJob, type AppJobs, type callService, type OfferedApp, type ServiceResult, type SystemValue,
 } from "@rouge-kit/system";
-import { lastListStarted, type StoreInventoryController } from "./useStoreInventory.ts";
+import { lastListStarted, readQueue, type StoreInventoryController } from "./useStoreInventory.ts";
 import type { StoreJobsSource } from "./useStoreJobs.ts";
 
 type InstallSource = "verified" | "changed" | "unknown";
@@ -39,6 +39,7 @@ export interface StoreActionsController {
   readonly needsRestart: boolean | undefined;
   /** Compare today's source to the selection, separately from the job's result. */
   readonly installSource: InstallSource | undefined;
+  readonly reservation: "app" | "package" | undefined;
   readonly install: (() => void) | undefined;
   readonly update: (() => void) | undefined;
   readonly remove: (() => void) | undefined;
@@ -59,6 +60,14 @@ function finished(job: AppJob): boolean {
   return job.step === "done" || job.step === "failed" || job.step === "cancelled";
 }
 
+// An install or update can replace another app's extension. Watch names
+// only the requested app, or no app for a separate shared update.
+export function mayChangeSharedParts(job: AppJob): boolean {
+  return job.step === "done" && job.hasChanged && (job.appId.kind === "value"
+    ? job.kind === "install" || job.kind === "update"
+    : job.kind === "update" && job.appId.reason === "shared");
+}
+
 function busy(jobs: readonly AppJob[], id: string): boolean {
   return jobs.some(job => job.appId.kind === "value" && job.appId.value === id && !finished(job));
 }
@@ -71,6 +80,17 @@ export function storeRequests() {
   let scope = new AbortController();
   const renewed = new WeakMap<Request, string>();
   const checks = new Map<Request, { stop: AbortController; readers: Set<() => void> }>();
+  // One of Software's two Watches follows the account. Every lost receipt,
+  // including Update All, gets a turn on the other after its own write.
+  const enqueue = readQueue(1);
+  function freshWatch(call: typeof callService, signal: AbortSignal, answer: (result: ServiceResult<AppJobs>) => void) {
+    enqueue(signal, async () => {
+      const result = await call(appsService.watch, {}, { signal });
+      if (!signal.aborted) {
+        answer(result);
+      }
+    });
+  }
 
   function put(request: Request, settled?: string) {
     byId.set(request.build.id, request);
@@ -81,6 +101,7 @@ export function storeRequests() {
     get signal() { return scope.signal; },
     get: (id: string) => byId.get(id),
     put,
+    freshWatch,
     subscribe(notify: (settled?: string) => void) {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
@@ -126,8 +147,7 @@ export function storeRequests() {
         const readers = new Set<() => void>();
         check = { stop, readers };
         checks.set(request, check);
-        void call(appsService.watch, {}, { signal: stop.signal }).then(result => {
-          if (stop.signal.aborted) return;
+        freshWatch(call, stop.signal, result => {
           checks.delete(request);
           if (result.kind === "done" && !busy(result.value.jobs, request.build.id)) readers.forEach(read => read());
         });
@@ -177,6 +197,7 @@ export const useStoreActions = controller(function useStoreActions(
   // A completion may be the first we hear about work from another window.
   // Compare only the last Watch and collect affected apps until List starts.
   const ended = useRef<Set<string> | undefined>(undefined);
+  const beforeSharedChange = useRef(0);
   const interruptions = useRef(0);
   const reconcile = useCallback(() => {
     affected.current = new Set();
@@ -191,9 +212,14 @@ export const useStoreActions = controller(function useStoreActions(
     const pending = affected.current;
     const next = new Set<string>();
     for (const item of jobs) {
-      if (!finished(item) || item.appId.kind !== "value") continue;
+      if (!finished(item)) continue;
       next.add(item.job);
       if (ended.current?.has(item.job)) continue;
+      // A round can skip an open app without posting a job for it.
+      // Either change can land during List, even before our first Watch.
+      const round = item.kind === "updateAll" && item.appId.kind === "missing" && item.appId.reason === "many";
+      if (round || mayChangeSharedParts(item)) beforeSharedChange.current = lastListStarted();
+      if (item.appId.kind !== "value") continue;
       if (ended.current && item.appId.value === id && request?.isPending && request.reply.kind === "unknown") {
         requests.recheck(request, item.job);
       }
@@ -201,7 +227,8 @@ export const useStoreActions = controller(function useStoreActions(
       else if (pending.except === item.appId.value) pending.except = undefined;
     }
     ended.current = next;
-    const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    const missedChange = page?.installed && store.listOrder <= beforeSharedChange.current;
+    const needsCheck = id && (missedChange || (pending instanceof Set ? pending.has(id) : pending.except !== id));
     // A retired offer cannot authorize another press, but the job still
     // finishes. Include both windows even if a pre-completion List is pending.
     if (request?.kind === "install" && request.isPending && job?.step === "done" &&
@@ -222,7 +249,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.
@@ -336,8 +363,18 @@ export const useStoreActions = controller(function useStoreActions(
   }
 
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
-  const canStart = !request?.isPending && !isBusy && !stale;
-  const canInstall = canStart && inventory?.imageApps === "known" && page?.source?.isOn && !page.installed && offer?.can === "yes";
+  const canStart = store.canManage && !request?.isPending && !isBusy && !stale;
+  // The image owns this decision. A job refusal may refer to a required
+  // runtime or extension, so keep it with the specific build that failed.
+  const refused = request?.kind === "install" && !page?.installed && request.build.id === id;
+  const reservation: StoreActionsController["reservation"] =
+    offer?.can === "Reserved" || (refused && request.reply.kind === "failed" && appsServiceError(request.reply.error) === "Reserved")
+      ? "app"
+      : refused && job?.step === "failed" && job.error === "Reserved" &&
+        page?.selection.offer?.source === request.build.source && (!offer || offer.commit === request.build.commit)
+        ? "package" : undefined;
+  const canInstall = canStart && !reservation && inventory?.imageApps === "known" &&
+    page?.source?.isOn && !page.installed && offer?.can === "yes";
   const install = canInstall ? () => start(offer, { kind: "install" }) : undefined;
 
   // The account copy can be removed even if the system inventory is
@@ -361,7 +398,7 @@ export const useStoreActions = controller(function useStoreActions(
   const update = canUpdate ? () => start(copy, { kind: "update", installations }) : undefined;
 
   const commit = page?.selection.offer?.commit ?? offer?.commit;
-  const canCancel = request?.kind === "install" && request.isPending &&
+  const canCancel = store.canManage && request?.kind === "install" && request.isPending &&
     (!request.cancelReply || request.cancelReply.kind === "notSent") && job?.kind === "install" && job.by === "person" &&
     job.appId.kind === "value" && job.appId.value === request.build.id &&
     job.source === request.build.source && page?.source?.name === job.source &&
@@ -386,7 +423,7 @@ export const useStoreActions = controller(function useStoreActions(
     store.permitsSource?.(result.order, request.build.source, result.sourceMark) !== false
     ? result.sourceMark === request.reviewedMark ? "verified" : "changed"
     : "unknown");
-  const actions = { catalogs, request, job, installSource, needsRestart, install, update, remove, cancel };
+  const actions = { catalogs, request, job, installSource, needsRestart, reservation, install, update, remove, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };

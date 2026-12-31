@@ -13,12 +13,22 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
-                                                to G10) on a copy of the disk
+                                                to G10; G27; G44; G45) on a copy of the disk
+    os/tools/mac-vm test F14 [--memory MB]      the accounts test's part FP (F14 and the other
+                                                Flatpak rows), on a disk that was never started
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
+                  [--web RUN_ID] [--artifact NAME] [--apps RUN_ID]
                                                 DL1 to DL5, our packaged apps: the TEST image and
                                                 the app repository of one base run, in a machine
-                                                made for the test and removed after it
+                                                made for the test and removed after it. With --web,
+                                                DL6 to DL8 instead (the web engine), with the
+                                                web-repo-aarch64 of that run beside them.
+                                                --artifact takes another image of RUN_ID (a
+                                                variant's, image-pages16k-aarch64), and --apps the
+                                                app repository of another run, for an image whose
+                                                run has none
+    os/tools/mac-vm self-test                   the counting and the waiting, with no machine
 
 Each machine's files are in the gitignored build/mac-vm/ of the main checkout
 (MAC_VM_DIR): the disk (disk.qcow2), the firmware's variable store (efivars.fd),
@@ -36,13 +46,23 @@ keys made for this disk and deleted after, install with
 os/tools/make-disk-subvol) in an OrbStack machine (MAC_VM_ORB_MACHINE, default
 rouge-base), through the shared lock build/locks/heavy; a second make of the
 same disk waits for the first. The shared disk holds no private key and no
-machine's state. The 3 disks used last are kept: making another removes the
-rest (a machine's clone is not touched). Removing build/mac-vm-disks/ by hand
+machine's state. The 3 disks used last are kept, and up to 6 that were used in
+the last three hours, as several agents test at a time: making another removes
+the rest (a machine's clone is not touched). Removing build/mac-vm-disks/ by hand
 is safe when no make is running. `start` runs QEMU under HVF with no window (a virtio-gpu
 screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
 Unix sockets. --window shows the screen in a QEMU window instead (for a
 person at the Mac; agents never use it).
+The machines of this tool, started by hand or by a test, have 4096 MB
+together (TOGETHER_MB), counted over all folders. A start that would go over it
+is refused and names what holds the room. `test` and `test-delivery` take no
+slot of build/locks/heavy while their machine runs: they take a place in
+build/locks/vm-room/ (a locked file, free again also when the program is
+killed) and wait for room, the one that waits longest first. So that starts do
+not overtake it for ever, a `start` counts the memory of that longest waiting
+test as taken. A test whose machine has more than all the room runs alone.
+Making a disk is a build and takes a slot.
 
 The image is the TEST/dev image (task T216, os/docs/dev-image.md): `make`
 writes build/mac-vm/ssh/id_ed25519.pub (and the keys of --key FILE.pub) to
@@ -56,6 +76,7 @@ root is logged in automatically, and it says so.
 Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
 """
+import contextlib
 import fcntl
 import glob
 import hashlib
@@ -63,6 +84,7 @@ import inspect
 import json
 import mmap
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -104,13 +126,17 @@ STATE = os.path.join(D, "state.json")
 KEY = os.path.join(D, "ssh", "id_ed25519")
 KNOWN = os.path.join(D, "known_hosts")
 SSH_PORT = int(os.environ.get("MAC_VM_SSH_PORT", "2290"))
-# The sealed, never started disks that machines are cloned from, and how many
-# of them are kept.
+# The sealed, never started disks that machines are cloned from (5 GB each), how
+# many of them are kept, and how many of those used within KEPT_FOR seconds:
+# making one again takes 13 minutes.
 STORE = os.path.join(ROOT, "build", "mac-vm-disks")
 KEPT_DISKS = 3
+KEPT_IN_USE = 6
+KEPT_FOR = 3 * 3600
 # The files that decide what is in such a disk, besides linux_make itself.
 RECIPE_FILES = ("os/tools/load-image", "os/tools/test-keys", "os/tools/seal-image", "os/tools/make-disk-subvol",
                 "os/tools/initramfs-check", "os/tools/oci-labels", "os/files/update/rouge_version.py",
+                "os/files/update/rouge_signer.py",
                 "os/files/bootc/initramfs-required-aarch64", "os/files/variants/*/initramfs-required")
 # The ESP file of the machine's public keys, in the shared disk: comment lines
 # that a clone's keys are written over. One file-system cluster, so that its
@@ -262,10 +288,12 @@ def seal_disk(artifact, size, key, downloads):
 
 
 def remove_old_disks():
-    """Keeps the KEPT_DISKS sealed disks used last, and removes what cut off
-    makes left. Whatever is of a disk whose lock is held is left alone."""
+    """Keeps the KEPT_DISKS sealed disks used last, more of them while they are
+    in use (KEPT_IN_USE), and removes what cut off makes left. Whatever is of a disk whose lock is held is left alone."""
     disks = sorted(glob.glob(os.path.join(STORE, "*.qcow2")), key=os.path.getmtime, reverse=True)
-    old = [f for d in disks[KEPT_DISKS:] for f in (d, d.removesuffix(".qcow2") + ".json")]
+    since = time.time() - KEPT_FOR
+    kept = max(KEPT_DISKS, sum(os.path.getmtime(d) > since for d in disks[:KEPT_IN_USE]))
+    old = [f for d in disks[kept:] for f in (d, d.removesuffix(".qcow2") + ".json")]
     old += glob.glob(os.path.join(STORE, "*.part"))
     day_ago = time.time() - 86400
     old += [f for f in glob.glob(os.path.join(STORE, "*.downloads")) if os.path.getmtime(f) < day_ago]
@@ -394,6 +422,117 @@ def firmware():
     return qemu
 
 
+# The machines hold no slot of the shared lock, so they are counted here: the
+# Mac is shared, and two large ones side by side fill its memory.
+TOGETHER_MB = 4096
+# The tests whose machine asks for a memory of its own, whatever --memory says.
+TEST_MB = {"G27": 6144, "G45": 4096}
+# A place among the machines is a file here that its program holds locked:
+# hold-* of a test that runs, wait-* of one that waits.
+ROOM = os.path.join(ROOT, "build", "locks", "vm-room")
+SAY_EVERY = 300
+
+
+def other_machines():
+    """The machines of this tool that run, as `start` makes them: (folder, MB, time up)."""
+    ps = subprocess.run(["ps", "-axwwo", "etime=,command="], capture_output=True, text=True).stdout
+    found = []
+    for line in ps.splitlines():
+        up, _, command = line.strip().partition(" ")
+        if " -name rouge-mac-vm " in command:
+            where = re.search(r"unit=1,file=(\S+)/efivars\.fd", command)
+            memory = re.search(r" -m (\d+) ", command)
+            found.append((os.path.relpath(where[1], ROOT) if where else "?", int(memory[1]) if memory else 0, up))
+    return found
+
+
+@contextlib.contextmanager
+def gate(room):
+    """Held while the machines are counted and a place is taken."""
+    os.makedirs(room, exist_ok=True)
+    with open(os.path.join(room, "gate.lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def places(room, kind):
+    """The places of one kind, the oldest first; removes those of programs that
+    have ended. Called inside the gate."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(room, f"{kind}-*"))):
+        try:
+            f = open(path)
+        except FileNotFoundError:
+            continue
+        with f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                found.append(dict(json.load(f), path=path))
+            else:
+                os.unlink(path)
+    return found
+
+
+def new_place(room, kind, stamp, who, mb):
+    """A place, held until given back or the program ends. Called inside the gate."""
+    f = open(os.path.join(room, f"{kind}-{stamp:020d}-{os.getpid()}"), "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    json.dump({"who": who, "mb": mb}, f)
+    f.flush()
+    return f
+
+
+def give_back(place):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(place.name)
+    place.close()
+
+
+def holders(machines, tests):
+    return ([f"{where} ({mb} MB, up {up})" for where, mb, up in machines]
+            + [f"{t['who']} ({t['mb']} MB)" for t in tests])
+
+
+def take_room(who, mb, room=ROOM, machines=other_machines, clock=time.monotonic, sleep=time.sleep, say=log):
+    """A test's place among the machines: waits until it is the one that waits
+    longest and its memory fits, and says what it waits for."""
+    mb = min(mb, TOGETHER_MB)  # more than all of it: alone
+    stamp = time.time_ns()
+    with gate(room):
+        ticket = new_place(room, "wait", stamp, who, mb)
+    said = None
+    try:
+        while True:
+            with gate(room):
+                first = places(room, "wait")[0]
+                others, tests = machines(), places(room, "hold")
+                used = sum(m for _, m, _ in others) + sum(t["mb"] for t in tests)
+                if first["path"] == ticket.name and used + mb <= TOGETHER_MB:
+                    give_back(ticket)
+                    return new_place(room, "hold", stamp, who, mb)
+            if said is None or clock() - said >= SAY_EVERY:
+                what = holders(others, tests)
+                if first["path"] != ticket.name:
+                    what.append(f"before it in the line, {first['who']} ({first['mb']} MB)")
+                say(f"{who} waits for {mb} MB of the {TOGETHER_MB} MB of the virtual machines: " + "; ".join(what))
+                said = clock()
+            sleep(2)
+    finally:
+        give_back(ticket)
+
+
+def start_refusal(memory, machines, tests, waiting):
+    """Why `start` may not have `memory` MB now, or None."""
+    ahead = waiting[:1]
+    used = sum(m for _, m, _ in machines) + sum(t["mb"] for t in tests + ahead)
+    if not used or used + memory <= TOGETHER_MB:
+        return None
+    what = holders(machines, tests) + [f"{t['who']}, which waits for room ({t['mb']} MB)" for t in ahead]
+    return (f"the machines of this tool may have {TOGETHER_MB} MB together, and this one wants {memory} MB beside "
+            + "; ".join(what) + ". Wait until it is switched off, or take --memory 2048")
+
+
 def cmd_start(args):
     if running():
         die("already running (mac-vm status)")
@@ -403,48 +542,53 @@ def cmd_start(args):
     memory = args[args.index("--memory") + 1] if "--memory" in args else "4096"
     cpus = args[args.index("--cpus") + 1] if "--cpus" in args else "4"
     window = "--window" in args
-    with socket.socket() as s:
-        if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
-            die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
-    qemu = firmware()
-    os.makedirs(TPM, exist_ok=True)
-    for p in (QMP, SERIAL, os.path.join(TPM, "sock")):
-        if os.path.exists(p):
-            os.unlink(p)
-    # --terminate: swtpm exits when QEMU closes the connection. Its state
-    # (tpm/tpm2-00.permall) is written as each command completes.
-    subprocess.run(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={TPM}",
-                    "--ctrl", f"type=unixio,path={TPM}/sock", "--terminate", "--daemon",
-                    "--pid", f"file={TPM}/pid", "--log", f"file={TPM}/log"], check=True)
-    for _ in range(50):
-        if os.path.exists(f"{TPM}/sock"):
-            break
-        time.sleep(0.1)
-    with open(SERIAL_LOG, "ab") as f:
-        f.write(f"\n===== mac-vm start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n".encode())
-    mark = os.path.getsize(SERIAL_LOG)
-    cmd = [qemu, "-name", "rouge-mac-vm", "-accel", "hvf", "-machine", "virt", "-cpu", "host",
-           "-smp", cpus, "-m", memory,
-           "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}",
-           "-drive", f"if=pflash,format=raw,unit=1,file={VARS}",
-           "-drive", f"file={DISK},format=qcow2,if=virtio,discard=unmap",
-           "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", "-device", "virtio-net-pci,netdev=n0",
-           "-chardev", f"socket,id=chrtpm,path={TPM}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-           # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
-           # aborts under HVF (HV_BAD_ARGUMENT).
-           "-device", "tpm-tis-device,tpmdev=tpm0,ppi=off",
-           "-device", "virtio-gpu-pci,xres=1280,yres=800",
-           "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-           "-chardev", f"socket,id=ser0,path={SERIAL},server=on,wait=off,logfile={SERIAL_LOG},logappend=on",
-           "-serial", "chardev:ser0",
-           "-qmp", f"unix:{QMP},server=on,wait=off",
-           "-monitor", "none", "-pidfile", PIDFILE, "-daemonize"]
-    cmd += ["-display", "cocoa"] if window else ["-display", "none"]
-    t0 = time.time()
-    r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
-        stop_swtpm()
-        die("QEMU did not start")
+    # Counted and launched inside the gate: nothing else counts before QEMU shows.
+    with gate(ROOM):
+        refusal = start_refusal(int(memory), other_machines(), places(ROOM, "hold"), places(ROOM, "wait"))
+        if refusal:
+            die(refusal)
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
+                die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
+        qemu = firmware()
+        os.makedirs(TPM, exist_ok=True)
+        for p in (QMP, SERIAL, os.path.join(TPM, "sock")):
+            if os.path.exists(p):
+                os.unlink(p)
+        # --terminate: swtpm exits when QEMU closes the connection. Its state
+        # (tpm/tpm2-00.permall) is written as each command completes.
+        subprocess.run(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={TPM}",
+                        "--ctrl", f"type=unixio,path={TPM}/sock", "--terminate", "--daemon",
+                        "--pid", f"file={TPM}/pid", "--log", f"file={TPM}/log"], check=True)
+        for _ in range(50):
+            if os.path.exists(f"{TPM}/sock"):
+                break
+            time.sleep(0.1)
+        with open(SERIAL_LOG, "ab") as f:
+            f.write(f"\n===== mac-vm start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n".encode())
+        mark = os.path.getsize(SERIAL_LOG)
+        cmd = [qemu, "-name", "rouge-mac-vm", "-accel", "hvf", "-machine", "virt", "-cpu", "host",
+               "-smp", cpus, "-m", memory,
+               "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}",
+               "-drive", f"if=pflash,format=raw,unit=1,file={VARS}",
+               "-drive", f"file={DISK},format=qcow2,if=virtio,discard=unmap",
+               "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", "-device", "virtio-net-pci,netdev=n0",
+               "-chardev", f"socket,id=chrtpm,path={TPM}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+               # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
+               # aborts under HVF (HV_BAD_ARGUMENT).
+               "-device", "tpm-tis-device,tpmdev=tpm0,ppi=off",
+               "-device", "virtio-gpu-pci,xres=1280,yres=800",
+               "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+               "-chardev", f"socket,id=ser0,path={SERIAL},server=on,wait=off,logfile={SERIAL_LOG},logappend=on",
+               "-serial", "chardev:ser0",
+               "-qmp", f"unix:{QMP},server=on,wait=off",
+               "-monitor", "none", "-pidfile", PIDFILE, "-daemonize"]
+        cmd += ["-display", "cocoa"] if window else ["-display", "none"]
+        t0 = time.time()
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            stop_swtpm()
+            die("QEMU did not start")
     json.dump({"started": t0, "ssh_port": SSH_PORT, "memory_mb": int(memory), "cpus": int(cpus)}, open(STATE, "w"))
     log(f"started (pid {running()}, {memory} MB, {cpus} processors); waiting for the console login")
     if not wait_log(r"(automatic login)", mark, 300):
@@ -639,7 +783,16 @@ def cmd_status(args):
 # with a screen and need nothing else of the CI job (a second disk, the product
 # images, Secure Boot keys). Each records the ids after it.
 MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
-             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session"}
+             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
+             "G27": "G27: two people signed in at once, each with a desktop",
+             "G44": "G44: the sign-in screen's look over its plain cover",
+             "G45": "G45: from one person's locked screen to the other's, with two real desktops",
+             "G37": "G37: fcitx5 in the image types Korean and pinyin",
+             "NC1": "NC1 and NC5 to NC10: a cable under systemd-networkd with the image's files",
+             "NC2": "NC2: the same with a switch and an address server that are slow",
+             "NC4": "NC4, NC10b and NC11: odd and damaged answers, and networkd killed under load",
+             "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes",
+             "F14": "F14 and the other rows of the accounts test's part FP (F1 to F37 but F4), on a disk never started"}
 
 
 def cmd_test(args):
@@ -650,6 +803,8 @@ def cmd_test(args):
         die("test ID [--memory MB], ID one of: " + ", ".join(f"{k} ({v})" for k, v in MAC_TESTS.items()))
     if running():
         die("stop the VM first (the test boots its own copy)")
+    if args[0] == "F14":
+        sys.exit(0 if run_accounts(memory_of(args)) else 1)
     if not os.path.isdir(TPM):
         die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
     sys.exit(0 if run_test(args[0], memory_of(args)) else 1)
@@ -670,7 +825,11 @@ def run_test(tid, memory, **disks):
     import integrity
     import person_times
     import vmtest
+    claimed = TEST_MB.get(tid, memory)
     person_times.install(vmtest)  # as integrity.py's own start does
+    place = take_room(f"test {tid} of {os.path.relpath(D, ROOT)}", claimed)
+    if running():
+        die("the VM was started while the test waited; stop it first")
     out = os.path.join(D, f"test-{tid.lower()}" if tid != "G1" else "test-graphics")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
@@ -679,8 +838,8 @@ def run_test(tid, memory, **disks):
     # not the Mac's temporary folder.
     tempfile.tempdir = work
     firmware()
-    integrity.A = types.SimpleNamespace(out=out, work=work, disk=DISK, **disks)
-    integrity.CURRENT = tid
+    integrity.share("A", types.SimpleNamespace(out=out, work=work, disk=DISK, **disks))
+    integrity.share("CURRENT", tid)
 
     def overlay(name, base=None):
         p = os.path.join(work, f"{name}.qcow2")
@@ -700,17 +859,21 @@ def run_test(tid, memory, **disks):
         a = ["virtio-gpu-pci,xres=1280,yres=800" if x.startswith("virtio-vga") else x for x in extra_args]
         if "-vga" in a:
             del a[a.index("-vga"):a.index("-vga") + 2]
+        # Nor has that machine a keyboard of its own, which a test types on.
+        a += ["-device", "qemu-xhci", "-device", "usb-kbd"]
         kw.setdefault("memory", memory)
+        if kw["memory"] > claimed:
+            die(f"a machine of {tid} asks for {kw['memory']} MB, more than the {claimed} MB it took (TEST_MB)")
         return vmtest.VM(disk, os.path.join(out, f"serial-{vid}.log"), arch="aarch64", accel="hvf",
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
 
-    integrity.overlay, integrity.vm = overlay, vm
-    hold = hold_slot()
+    integrity.share("overlay", overlay)
+    integrity.share("vm", vm)
     t0 = time.time()
     try:
         integrity.TESTS[tid]()
     finally:
-        release_slot(hold)
+        give_back(place)
         shutil.rmtree(work, ignore_errors=True)
     for r in integrity.RESULTS:
         print(f"{r['id']}: {r['result']} {r.get('fps', '')}")
@@ -718,30 +881,77 @@ def run_test(tid, memory, **disks):
     return bool(integrity.RESULTS) and all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS)
 
 
-def hold_slot():
-    """One of the shared lock's slots (build/locks/heavy), held for as long as
-    the test's VM runs: the VM runs on the Mac, where there is no flock, so a
-    command in the OrbStack machine holds the slot. It reads this program's
-    pipe until that closes, so the slot is given back also when this program
-    is killed. A file removed on the Mac is no signal: the machine can go on
-    seeing it. Returns the process once the slot is held."""
-    heavy = os.path.join(ROOT, "build", "locks", "heavy")
-    if not os.path.exists(heavy):
-        die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    # Up to 2 hours: past that the lock stops the holder, and the test goes
-    # on without the slot.
-    proc = subprocess.Popen(["orb", "-m", ORB, "env", "HEAVY_LIMIT=7200", heavy, "sh", "-c", "echo slot-held; cat > /dev/null"],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    t = time.time()
-    if not any(line.strip() == "slot-held" for line in proc.stdout):
-        die(f"the lock's holder ended ({proc.wait()}) before it held a slot")
-    log(f"a slot of the shared lock held after {time.time() - t:.0f} s")
-    return proc
+# The accounts test's machine has the network cut off from the outside
+# (restrict=on). On a runner it still gets a default route from QEMU's address
+# server, which F14 tells "no network" from "a source is down" by; QEMU 11.2
+# here gives none, so one that leads nowhere is set in the network's profile.
+ROUTE = r"""nm-online -q -t 60
+if [ -n "$(ip -4 route show default)" ]; then echo "default route as it came: $(ip -4 route show default)"; else
+  dev=$(ip -4 -o addr show scope global | awk '{print $2; exit}')
+  con=$(nmcli -g GENERAL.CONNECTION device show "$dev")
+  nmcli connection modify "$con" ipv4.routes "0.0.0.0/0 10.0.2.2" && nmcli device reapply "$dev" >/dev/null && sleep 2
+  echo "no default route came; set: $(ip -4 route show default)"
+fi
+[ -n "$(ip -4 route show default)" ]"""
 
 
-def release_slot(proc):
-    proc.stdin.close()
-    proc.wait()
+def run_accounts(memory):
+    """accounts.py's part FP, as the accounts workflow's job short-1 runs it on
+    x86_64, here on aarch64 under HVF; results in MAC_VM_DIR/test-f14/. Its
+    machine differs in three ways: no Secure Boot (this firmware has none), a
+    graphics device named (virt has none of its own, unlike x86_64's) and the
+    default route above."""
+    if not os.path.exists(DISK):
+        die("no disk: run `mac-vm make RUN_ID` first")
+    if os.path.isdir(TPM):
+        die("this disk was started: the test wants one that never was; run `mac-vm make RUN_ID` again")
+    sys.path.insert(0, os.path.join(CHECKOUT, "os", "tests"))
+    sys.path.insert(0, HERE)
+    import tempfile
+    import accounts
+    import accounts_lib
+    place = take_room(f"test F14 of {os.path.relpath(D, ROOT)}", memory)
+    if running():
+        die("the VM was started while the test waited; stop it first")
+    out = os.path.join(D, "test-f14")
+    work = os.path.join(out, "work")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(work)
+    tempfile.tempdir = work
+    firmware()
+    blank = os.path.join(work, "vars-blank.fd")
+    with open(blank, "wb") as f:
+        f.truncate(64 << 20)
+    make_box, prepare = accounts_lib.Box.__init__, accounts_lib.Box.prepare
+
+    def box_with_screen(box, *args, **kw):
+        make_box(box, *args, **kw)
+        box.extra_args = ["-device", "virtio-gpu-pci"]
+
+    def prepare_with_route(box):
+        prepare(box)
+        log(box.run(ROUTE, timeout=120, check=True)[1].strip())
+
+    accounts_lib.Box.__init__, accounts_lib.Box.prepare = box_with_screen, prepare_with_route
+    argv, sys.argv = sys.argv, ["accounts.py", "--disk", DISK, "--out", out, "--work", work, "--parts", "FP",
+                                "--arch", "aarch64", "--accel", "hvf", "--code", CODE, "--vars-template", blank,
+                                "--memory", str(memory)]
+    t0 = time.time()
+    try:
+        accounts.main()
+        passed = True
+    except SystemExit as e:
+        passed = not e.code
+    finally:
+        sys.argv = argv
+        give_back(place)
+        shutil.rmtree(work, ignore_errors=True)
+    rows = accounts_lib.RESULTS
+    f14 = next((r["result"] for r in rows if r["id"] == "F14"), "not reached")
+    bad = [r["id"] for r in rows if r["result"] not in ("pass", "recorded", "unjudged")]
+    print(f"F14: {f14}; part FP's rows that did not pass: {', '.join(bad) or 'none'}; {time.time() - t0:.0f} s; "
+          f"results: {out}/results.md")
+    return passed
 
 
 def cmd_test_graphics(args):
@@ -754,17 +964,24 @@ def cmd_test_graphics(args):
 REPO = "rougeos/rouge"
 # On the app repository's disk, beside the repository (as in integrity.yml).
 GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
-                 # For --stock-platform alone: its checks, and the framework's call for pictures.
+                 # The checks of --stock-platform, and the framework's call for pictures, which every run uses.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
-DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tools/vmtest.py", "os/tools/mac-vm")
+# With --web, beside them.
+WEB_SCRIPT = "os/tests/web-delivery-guest.py"
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + (WEB_SCRIPT, "os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
+                                   "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
 def cmd_test_delivery(args):
     """integrity.py's DL1 to DL5 on arm64, which has no such job in CI: the
     image and the app repository of one base run."""
     if not args or not args[0].isdigit():
-        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]")
+        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform] [--web RUN_ID] "
+            "[--artifact NAME] [--apps RUN_ID]")
     run = args[0]
+    image_name = args[args.index("--artifact") + 1] if "--artifact" in args else "image-aarch64"
+    apps_run = args[args.index("--apps") + 1] if "--apps" in args else run
+    web = args[args.index("--web") + 1] if "--web" in args else None
     downloads = os.path.abspath(args[args.index("--downloads") + 1]) if "--downloads" in args else os.path.join(D, "downloads")
     os.makedirs(D, exist_ok=True)
     lock = open(os.path.join(D, "lock"), "w")
@@ -773,8 +990,17 @@ def cmd_test_delivery(args):
     except BlockingIOError:
         die("another test-delivery is running")
     commit = gh_json(f"runs/{run}")["head_sha"]
-    found = [artifact_of(run, commit, name) for name in ("image-aarch64", "app-repo-aarch64")]
-    said = commits(run, commit)
+    apps_commit = commit if apps_run == run else gh_json(f"runs/{apps_run}")["head_sha"]
+    found = [artifact_of(run, commit, image_name), artifact_of(apps_run, apps_commit, "app-repo-aarch64")]
+    said = commits(run, commit, apps_run)
+    if image_name != "image-aarch64":
+        said += f"\nthe image is the artifact {image_name}"
+    if apps_run != run:
+        said += f"\napp repository, of another run: commit {apps_commit} (run {apps_run})"
+    if web:
+        web_commit = gh_json(f"runs/{web}")["head_sha"]
+        found.append(artifact_of(web, web_commit, "web-repo-aarch64"))
+        said += f"\nweb engine's repository: commit {web_commit} (run {web})"
     log("\n" + said)
     app_disk, given = os.path.join(D, "apprepo.raw"), os.path.join(D, "image")
     made = (DISK, DISK + ".new", app_disk, CODE)
@@ -796,9 +1022,11 @@ def cmd_test_delivery(args):
         # when the downloads are to be kept.
         machine_disk(found[0], "32G", downloads)
         apps = fetch(found[1], downloads)
-        in_linux("linux-app-disk", apps, app_disk)
-        ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk, stock_platform="--stock-platform" in args)
-        with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:
+        webs = [fetch(found[2], downloads)] if web else []
+        in_linux("linux-app-disk", apps, app_disk, *webs)
+        tid = "DL6" if web else "DL1"
+        ok = run_test(tid, memory_of(args), app_repo_disk=app_disk, stock_platform="--stock-platform" in args)
+        with open(os.path.join(D, "test-" + tid.lower(), "commits.txt"), "w") as f:
             f.write(said + "\n")
         log("\n" + said)
     finally:
@@ -825,11 +1053,14 @@ def artifact_of(run, commit, name):
     return {"run": run, "commit": commit, "name": name, "id": a["id"], "digest": a["digest"]}
 
 
-def commits(run, commit):
+def commits(run, commit, apps_run):
     """Which commit the image and the tests are of, and where they differ."""
     def git(*cmd):
         return subprocess.run(["git", "-C", CHECKOUT, *cmd], capture_output=True, text=True)
-    lines = [f"image and app repository: commit {commit} (both of run {run})",
+    what = f"image and app repository: commit {commit} (both of run {run})"
+    if apps_run != run:
+        what = f"image: commit {commit} (run {run})"
+    lines = [what,
              f"tests: commit {git('rev-parse', 'HEAD').stdout.strip()} (this checkout)"]
     changed = git("diff", "--name-only", "HEAD", "--", *DELIVERY_SCRIPTS).stdout.split()
     if changed:
@@ -891,7 +1122,7 @@ def fetch(a, downloads):
     return d
 
 
-def linux_app_disk(dl, out):
+def linux_app_disk(dl, out, web=None):
     """Inside the OrbStack machine, as root: the app repository, the publishing
     script and the guest's side of the tests on a disk of their own, with room
     for what the tests write; the same as integrity.yml's for x86_64."""
@@ -902,7 +1133,12 @@ def linux_app_disk(dl, out):
         subprocess.run(["sh", "-c", f"zstd -q -d -c '{dl}/app-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
         for f in GUEST_SCRIPTS:
             shutil.copy(os.path.join(CHECKOUT, f), work + "/files/")
-        subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", "4G"], check=True)
+        size = "4G"
+        if web:
+            subprocess.run(["sh", "-c", f"zstd -q -d -c '{web}/web-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
+            shutil.copy(os.path.join(CHECKOUT, WEB_SCRIPT), work + "/files/")
+            size = "8G"
+        subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", size], check=True)
         # Not cp --sparse: over OrbStack's share it left 2 KB of the file and
         # answered 0.
         subprocess.run(["dd", "bs=4M", "conv=sparse", "status=none", f"if={work}/apprepo.raw", f"of={out}"], check=True)
@@ -910,11 +1146,110 @@ def linux_app_disk(dl, out):
         shutil.rmtree(work, ignore_errors=True)
 
 
+# --- self-test -------------------------------------------------------------------
+
+def self_test():
+    """The counting and the waiting, with made-up machines in a folder of its
+    own: no machine is started and none of the Mac's is read."""
+    import signal
+    import tempfile
+    bad = []
+
+    def expect(what, ok):
+        if not ok:
+            bad.append(what)
+            print(f"FAIL: {what}")
+
+    class Stop(Exception):
+        pass
+
+    def waits(room, who, mb, machines, rounds, step=2):
+        """(what was said, the place or None) after at most `rounds` looks."""
+        now, said = [0], []
+
+        def sleep(_):
+            now[0] += step
+            if now[0] >= rounds * step:
+                raise Stop
+        try:
+            return said, take_room(who, mb, room, lambda: machines, lambda: now[0], sleep, said.append)
+        except Stop:
+            return said, None
+
+    hand = [("build/mac-vm-kit", 2048, "05:00")]
+    with tempfile.TemporaryDirectory() as room:
+        said, a = waits(room, "test A", 2048, hand, 5)
+        expect("a test that fits beside a machine takes its place", a and not said)
+        said, b = waits(room, "test B", 2048, hand, 301)
+        expect("a test waits when a machine and a test fill the room", b is None)
+        expect("it says once what holds the room, and again after five minutes",
+               len(said) == 3 and "build/mac-vm-kit" in said[0] and "test A" in said[0])
+        expect("a test that gives up leaves no place in the line", not glob.glob(os.path.join(room, "wait-*")))
+        with gate(room):
+            tests = places(room, "hold")
+        refused = start_refusal(2048, hand, tests, [])
+        expect("start counts a test's memory and names it", refused and "test A" in refused)
+        expect("start fits beside a test", start_refusal(2048, [], tests, []) is None)
+        expect("start alone is not refused", start_refusal(8192, [], [], []) is None)
+        waiter = [{"who": "test W", "mb": 4096}]
+        refused = start_refusal(2048, [], [], waiter)
+        expect("start does not overtake a test that waits", refused and "test W" in refused)
+        expect("start that fits beside the waiting test too goes on",
+               start_refusal(2048, [], [], [{"who": "test W", "mb": 2048}]) is None)
+        give_back(a)
+        said, c = waits(room, "test C", 6144, [], 3)
+        expect("a test larger than all the room runs alone", c is not None)
+        give_back(c)
+
+        # An earlier waiter is next, though the later one would fit.
+        with gate(room):
+            first = new_place(room, "wait", 1, "test early", 4096)
+        said, late = waits(room, "test late", 2048, [], 3)
+        expect("whoever waits longest is next", late is None and "test early" in said[0])
+        give_back(first)
+
+        # A killed program's place, held or waited for, is free again.
+        for kind in ("hold", "wait"):
+            r, w = os.pipe()
+            pid = os.fork()
+            if not pid:
+                with gate(room):
+                    kept = new_place(room, kind, 1, "test killed", 4096)  # noqa: F841
+                os.write(w, b"x")
+                signal.pause()
+                os._exit(0)
+            os.close(w)
+            os.read(r, 1)
+            os.close(r)
+            said, d = waits(room, "test D", 4096, [], 3)
+            expect(f"a live program's {kind} place is counted", d is None)
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            said, d = waits(room, "test D", 4096, [], 3)
+            expect(f"a killed program's {kind} place is given back", d is not None)
+            if d:
+                give_back(d)
+
+    # What a test says it takes is what its machines have.
+    fixed = {}
+    for path in glob.glob(os.path.join(CHECKOUT, "os", "tests", "integrity*.py")):
+        with open(path) as f:
+            for tid, mb in re.findall(r'vm\(overlay\("(\w+)"\), "\w+", memory=(\d+)', f.read()):
+                fixed[tid] = int(mb)
+    ran = set(MAC_TESTS) | {"DL1"}
+    expect("TEST_MB is the memory that the tests' own machines ask for",
+           TEST_MB == {t: mb for t, mb in fixed.items() if t in ran})
+    print(f"mac-vm self-test: {len(bad)} failed")
+    return 1 if bad else 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "self-test":
+        sys.exit(self_test())
     if cmd == "linux-make":
         return linux_make(*args)
     if cmd == "linux-app-disk":

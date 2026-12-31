@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Hardened, read-only APFS container and file reader (Python stdlib only).
 
 All on-disk metadata and file data are treated as untrusted input:
@@ -13,6 +13,8 @@ All on-disk metadata and file data are treated as untrusted input:
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from collections import OrderedDict
 import contextlib
 from dataclasses import dataclass, field
 import os
@@ -20,6 +22,7 @@ import stat
 import hashlib
 import struct
 from typing import Callable, Iterator, Optional, Sequence
+import uuid
 import zlib
 
 
@@ -57,6 +60,7 @@ APFS_FS_UNENCRYPTED = 0x00000001
 APFS_INCOMPAT_CASE_INSENSITIVE = 0x00000001
 APFS_INCOMPAT_NORMALIZATION_INSENSITIVE = 0x00000008
 
+APFS_VOL_ROLE_NONE = 0x0000
 APFS_VOL_ROLE_SYSTEM = 0x0001
 APFS_VOL_ROLE_RECOVERY = 0x0004
 APFS_VOL_ROLE_PREBOOT = 0x0010
@@ -125,9 +129,22 @@ MAX_CHUNKS = 512
 DEFAULT_MAX_NODE_VISITS = 8192
 DEFAULT_MAX_BYTES_READ = 64 * 1024 * 1024
 DEFAULT_MAX_BYTES_INFLATED = 32 * 1024 * 1024
+DEFAULT_MAX_DECOMPRESSED_CHUNKS = MAX_CHUNKS
 DEFAULT_MAX_STAGED_FILES = 64
 DEFAULT_MAX_BLOCK_CACHE_BYTES = 4 * 1024 * 1024
 MAX_CANDIDATE_VOLUMES = 16
+
+# Random-access decmpfs method-8 disk image and GPT bounds.
+MAX_DECMPFS8_RSRC_BYTES = 0xFFFFFFFF
+MAX_DECMPFS8_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
+MAX_DECMPFS8_TABLE_BYTES = 1 * 1024 * 1024
+GPT_SECTOR_SIZE = 512
+GPT_HEADER_SIGNATURE = b"EFI PART"
+GPT_MIN_HEADER_SIZE = 92
+GPT_MAX_PART_ENTRIES = 1024
+GPT_MAX_PART_ARRAY_BYTES = 256 * 1024
+MAX_GPT_TRAILING_PAD_BYTES = 64 * 1024 * 1024
+APPLE_APFS_GPT_UUID = uuid.UUID("7c3457ef-0000-11aa-aa11-00306543ecac")
 
 
 class APFSError(ValueError):
@@ -157,11 +174,13 @@ class RunBudget:
     max_node_visits: int = DEFAULT_MAX_NODE_VISITS
     max_bytes_read: int = DEFAULT_MAX_BYTES_READ
     max_bytes_inflated: int = DEFAULT_MAX_BYTES_INFLATED
+    max_decompressed_chunks: int = DEFAULT_MAX_DECOMPRESSED_CHUNKS
     max_staged_files: int = DEFAULT_MAX_STAGED_FILES
     max_block_cache_bytes: int = DEFAULT_MAX_BLOCK_CACHE_BYTES
     node_visits: int = 0
     bytes_read: int = 0
     bytes_inflated: int = 0
+    decompressed_chunks: int = 0
     staged_files: int = 0
     parent: Optional["RunBudget"] = field(default=None, repr=False, compare=False)
 
@@ -171,6 +190,7 @@ class RunBudget:
         max_node_visits: Optional[int] = None,
         max_bytes_read: Optional[int] = None,
         max_bytes_inflated: Optional[int] = None,
+        max_decompressed_chunks: Optional[int] = None,
         max_staged_files: Optional[int] = None,
     ) -> "RunBudget":
         """Create a per-subsystem sub-budget capped independently and linked to self."""
@@ -178,6 +198,11 @@ class RunBudget:
             max_node_visits=self.max_node_visits if max_node_visits is None else min(max_node_visits, self.max_node_visits),
             max_bytes_read=self.max_bytes_read if max_bytes_read is None else min(max_bytes_read, self.max_bytes_read),
             max_bytes_inflated=self.max_bytes_inflated if max_bytes_inflated is None else min(max_bytes_inflated, self.max_bytes_inflated),
+            max_decompressed_chunks=(
+                self.max_decompressed_chunks
+                if max_decompressed_chunks is None
+                else min(max_decompressed_chunks, self.max_decompressed_chunks)
+            ),
             max_staged_files=self.max_staged_files if max_staged_files is None else min(max_staged_files, self.max_staged_files),
             max_block_cache_bytes=self.max_block_cache_bytes,
             parent=self,
@@ -242,6 +267,26 @@ class RunBudget:
     def charge_bytes_inflated(self, nbytes: int) -> None:
         self._check_bytes_inflated(nbytes)
         self._commit_bytes_inflated(nbytes)
+
+    def _check_decompressed_chunk(self, count: int) -> None:
+        if count < 0:
+            raise APFSRefusal("malformed", "negative decompressed chunk charge")
+        if self.decompressed_chunks + count > self.max_decompressed_chunks:
+            raise APFSRefusal(
+                "budget_exceeded",
+                f"decompressed chunk budget exceeded ({self.decompressed_chunks + count} > {self.max_decompressed_chunks})",
+            )
+        if self.parent is not None:
+            self.parent._check_decompressed_chunk(count)
+
+    def _commit_decompressed_chunk(self, count: int) -> None:
+        self.decompressed_chunks += count
+        if self.parent is not None:
+            self.parent._commit_decompressed_chunk(count)
+
+    def charge_decompressed_chunk(self, count: int = 1) -> None:
+        self._check_decompressed_chunk(count)
+        self._commit_decompressed_chunk(count)
 
     def _check_staged_file(self, count: int) -> None:
         if count < 0:
@@ -599,11 +644,369 @@ class Media:
     def close(self) -> None:
         pass
 
+    @contextlib.contextmanager
+    def use_budget(self, budget: RunBudget) -> Iterator[None]:
+        """Optionally bind underlying media reads/decompression to a RunBudget."""
+        yield
+
     def __enter__(self) -> "Media":
         return self
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
+
+
+class SliceMedia(Media):
+    """Read-only byte-range view over an inner Media.
+
+    Optionally zero-pads reads past the underlying media's end ONLY up to the
+    declared slice end (bounded by max_trailing_zeros), while refusing any read
+    past the slice end.
+    """
+
+    def __init__(
+        self,
+        inner: Media,
+        offset: int,
+        length: int,
+        *,
+        allow_trailing_zeros: bool = False,
+        max_trailing_zeros: int = 0,
+    ) -> None:
+        if offset < 0 or length <= 0:
+            raise APFSRefusal("malformed", "invalid slice offset or length")
+        if max_trailing_zeros < 0:
+            raise APFSRefusal("malformed", "negative trailing zero bound")
+        inner_size = inner.size()
+        if offset >= inner_size:
+            raise APFSRefusal("malformed", "slice starts past end of underlying media")
+        end = offset + length
+        if end > inner_size:
+            if not allow_trailing_zeros or (end - inner_size) > max_trailing_zeros:
+                raise APFSRefusal("malformed", "slice extends past end of underlying media")
+        self._inner = inner
+        self._offset = offset
+        self._length = length
+        self._inner_size = inner_size
+
+    def size(self) -> int:
+        return self._length
+
+    def read_at(self, offset: int, length: int) -> bytes:
+        if offset < 0 or length < 0 or offset + length > self._length:
+            raise APFSRefusal("io", "read outside slice bounds")
+        if length == 0:
+            return b""
+        abs_start = self._offset + offset
+        abs_end = abs_start + length
+        if abs_end <= self._inner_size:
+            return self._inner.read_at(abs_start, length)
+        if abs_start >= self._inner_size:
+            return b"\x00" * length
+        real_len = self._inner_size - abs_start
+        pad_len = length - real_len
+        return self._inner.read_at(abs_start, real_len) + (b"\x00" * pad_len)
+
+    @contextlib.contextmanager
+    def use_budget(self, budget: RunBudget) -> Iterator[None]:
+        with self._inner.use_budget(budget):
+            yield
+
+
+class Decmpfs8Media(Media):
+    """Random-access read-only Media over an APFS decmpfs method-8 LZVN file."""
+
+    def __init__(
+        self,
+        decmpfs_xattr: bytes | bytearray,
+        rsrc_media: Media,
+        *,
+        budget: Optional[RunBudget] = None,
+        max_uncompressed_bytes: int = MAX_DECMPFS8_UNCOMPRESSED_BYTES,
+        max_table_bytes: int = MAX_DECMPFS8_TABLE_BYTES,
+        max_cache_bytes: Optional[int] = None,
+    ) -> None:
+        if len(decmpfs_xattr) < 16:
+            raise APFSRefusal("malformed", "truncated com.apple.decmpfs xattr")
+        if len(decmpfs_xattr) > MAX_DECMPFS_XATTR:
+            raise APFSRefusal("too_large", "com.apple.decmpfs xattr exceeds limit")
+        magic, ctype, usize = struct.unpack_from("<IIQ", decmpfs_xattr, 0)
+        if magic != DECMPFS_MAGIC:
+            raise APFSRefusal("malformed", f"bad decmpfs magic 0x{magic:08x}")
+        if ctype != DECMPFS_TYPE_LZVN_RSRC:
+            raise APFSRefusal("unsupported", f"expected decmpfs method 8, got {ctype}")
+        if usize == 0:
+            raise APFSRefusal("malformed", "empty decmpfs method-8 image")
+        if usize > max_uncompressed_bytes:
+            raise APFSRefusal(
+                "too_large",
+                f"decmpfs method-8 uncompressed size {usize} exceeds limit {max_uncompressed_bytes}",
+            )
+
+        rsrc_size = rsrc_media.size()
+        if rsrc_size < 8:
+            raise APFSRefusal("malformed", "truncated decmpfs method-8 resource fork")
+        if rsrc_size > MAX_DECMPFS8_RSRC_BYTES:
+            raise APFSRefusal("too_large", "decmpfs method-8 resource fork exceeds 32-bit offset limit")
+
+        self.budget = budget if budget is not None else RunBudget()
+        self._rsrc_media = rsrc_media
+        self._usize = usize
+
+        first_off = struct.unpack_from("<I", rsrc_media.read_at(0, 4), 0)[0]
+        if first_off < 8 or (first_off & 3) != 0 or first_off > rsrc_size:
+            raise APFSRefusal("malformed", "invalid decmpfs method-8 chunk table offset")
+        if first_off > max_table_bytes:
+            raise APFSRefusal(
+                "too_large",
+                f"decmpfs method-8 chunk table size {first_off} exceeds limit {max_table_bytes}",
+            )
+
+        n_chunks = (first_off // 4) - 1
+        expected_chunks = (usize + DECMPFS_CHUNK_SIZE - 1) // DECMPFS_CHUNK_SIZE
+        if n_chunks != expected_chunks:
+            raise APFSRefusal(
+                "malformed",
+                f"decmpfs method-8 chunk count {n_chunks} disagrees with uncompressed size {usize}",
+            )
+
+        tail = rsrc_media.read_at(4, first_off - 4)
+        offsets = (first_off,) + struct.unpack_from(f"<{n_chunks}I", tail, 0)
+        for idx in range(n_chunks):
+            start = offsets[idx]
+            end = offsets[idx + 1]
+            if start < first_off or end <= start or end > rsrc_size:
+                raise APFSRefusal("malformed", "decmpfs method-8 chunk offsets non-monotonic or out of bounds")
+            if end - start > MAX_COMPRESSED_CHUNK_BYTES:
+                raise APFSRefusal("too_large", "decmpfs method-8 compressed chunk exceeds bound")
+
+        self._n_chunks = n_chunks
+        self._offsets = offsets
+        cap = DEFAULT_MAX_BLOCK_CACHE_BYTES if max_cache_bytes is None else max(0, max_cache_bytes)
+        self._cache_cap = min(cap, self.budget.max_block_cache_bytes, DEFAULT_MAX_BLOCK_CACHE_BYTES)
+        self._cache: OrderedDict[int, bytes] = OrderedDict()
+        self._cache_bytes = 0
+
+    def size(self) -> int:
+        return self._usize
+
+    @contextlib.contextmanager
+    def use_budget(self, budget: RunBudget) -> Iterator[None]:
+        prev = self.budget
+        self.budget = budget
+        try:
+            with self._rsrc_media.use_budget(budget):
+                yield
+        finally:
+            self.budget = prev
+
+    def _get_chunk(self, chunk_idx: int) -> bytes:
+        cached = self._cache.get(chunk_idx)
+        if cached is not None:
+            self._cache.move_to_end(chunk_idx)
+            return cached
+
+        if chunk_idx < self._n_chunks - 1:
+            expected_len = DECMPFS_CHUNK_SIZE
+        else:
+            expected_len = self._usize - chunk_idx * DECMPFS_CHUNK_SIZE
+        if expected_len <= 0 or expected_len > DECMPFS_CHUNK_SIZE:
+            raise APFSRefusal("malformed", "invalid decmpfs method-8 expected chunk length")
+
+        self.budget.charge_decompressed_chunk(1)
+        self.budget.charge_bytes_inflated(expected_len)
+
+        start = self._offsets[chunk_idx]
+        end = self._offsets[chunk_idx + 1]
+        raw = self._rsrc_media.read_at(start, end - start)
+        if not raw:
+            raise APFSRefusal("malformed", "empty decmpfs method-8 compressed chunk")
+        if raw[0] == 0x06:
+            dec = raw[1:]
+            if len(dec) > DECMPFS_CHUNK_SIZE or len(dec) > expected_len:
+                raise APFSRefusal("too_large", "raw decmpfs method-8 chunk exceeds chunk bound")
+            if len(dec) != expected_len:
+                raise APFSRefusal("malformed", "raw decmpfs method-8 chunk size mismatch")
+        else:
+            dec_ba = lzvn_decode(raw, expected_len)
+            if len(dec_ba) > DECMPFS_CHUNK_SIZE:
+                raise APFSRefusal("too_large", "LZVN decmpfs method-8 chunk exceeds 64 KiB")
+            if len(dec_ba) != expected_len:
+                raise APFSRefusal("malformed", "LZVN decmpfs method-8 chunk size mismatch")
+            dec = bytes(dec_ba)
+
+        if len(dec) <= self._cache_cap:
+            while self._cache and self._cache_bytes + len(dec) > self._cache_cap:
+                _, evicted = self._cache.popitem(last=False)
+                self._cache_bytes -= len(evicted)
+            self._cache[chunk_idx] = dec
+            self._cache_bytes += len(dec)
+        return dec
+
+    def read_at(self, offset: int, length: int) -> bytes:
+        if offset < 0 or length < 0 or offset + length > self._usize:
+            raise APFSRefusal("io", "read outside decmpfs method-8 media bounds")
+        if length > MAX_READ_BYTES:
+            raise APFSRefusal("too_large", f"decmpfs method-8 read length {length} exceeds bound")
+        if length == 0:
+            return b""
+        first_chunk = offset // DECMPFS_CHUNK_SIZE
+        last_chunk = (offset + length - 1) // DECMPFS_CHUNK_SIZE
+        if first_chunk == last_chunk:
+            chunk = self._get_chunk(first_chunk)
+            rel = offset - first_chunk * DECMPFS_CHUNK_SIZE
+            return chunk[rel : rel + length]
+        pieces: list[bytes] = []
+        pos = offset
+        end = offset + length
+        for cidx in range(first_chunk, last_chunk + 1):
+            chunk = self._get_chunk(cidx)
+            c_start = cidx * DECMPFS_CHUNK_SIZE
+            lo = pos - c_start
+            hi = min(len(chunk), end - c_start)
+            pieces.append(chunk[lo:hi])
+            pos += hi - lo
+        return b"".join(pieces)
+
+
+def parse_gpt_single_apfs_partition(
+    media: Media,
+    *,
+    max_trailing_zeros: int = MAX_GPT_TRAILING_PAD_BYTES,
+) -> tuple[int, int]:
+    """Parse a 512-byte-sector GPT header and return the sole Apple APFS (offset, length)."""
+    media_size = media.size()
+    if media_size < GPT_SECTOR_SIZE * 2:
+        raise APFSRefusal("malformed", "image too small for GPT header")
+
+    hdr = media.read_at(GPT_SECTOR_SIZE, GPT_SECTOR_SIZE)
+    if hdr[0:8] != GPT_HEADER_SIGNATURE:
+        raise APFSRefusal("malformed", "missing GPT header signature")
+
+    (
+        _revision,
+        header_size,
+        header_crc32,
+        reserved,
+        my_lba,
+        _alt_lba,
+        first_usable_lba,
+        last_usable_lba,
+    ) = struct.unpack_from("<IIIIQQQQ", hdr, 8)
+    (
+        part_entry_lba,
+        num_part_entries,
+        part_entry_size,
+        part_array_crc32,
+    ) = struct.unpack_from("<QIII", hdr, 72)
+
+    if header_size < GPT_MIN_HEADER_SIZE or header_size > GPT_SECTOR_SIZE:
+        raise APFSRefusal("malformed", f"invalid GPT header size {header_size}")
+    if reserved != 0 or my_lba != 1:
+        raise APFSRefusal("malformed", "invalid GPT header LBA or reserved field")
+    if first_usable_lba < 2 or last_usable_lba < first_usable_lba:
+        raise APFSRefusal("malformed", "invalid GPT usable LBA range")
+
+    hdr_check = bytearray(hdr[:header_size])
+    hdr_check[16:20] = b"\x00\x00\x00\x00"
+    if (zlib.crc32(hdr_check) & 0xFFFFFFFF) != header_crc32:
+        raise APFSRefusal("malformed", "GPT header CRC32 mismatch")
+
+    if part_entry_lba < 2:
+        raise APFSRefusal("malformed", f"invalid GPT partition entry LBA {part_entry_lba}")
+    if num_part_entries == 0 or num_part_entries > GPT_MAX_PART_ENTRIES:
+        raise APFSRefusal("malformed", f"GPT partition entry count {num_part_entries} out of range")
+    if (
+        part_entry_size < 128
+        or part_entry_size > 1024
+        or (part_entry_size & (part_entry_size - 1)) != 0
+    ):
+        raise APFSRefusal("malformed", f"invalid GPT partition entry size {part_entry_size}")
+
+    part_array_bytes = num_part_entries * part_entry_size
+    if part_array_bytes > GPT_MAX_PART_ARRAY_BYTES:
+        raise APFSRefusal("too_large", "GPT partition entry array exceeds bound")
+    part_array_off = part_entry_lba * GPT_SECTOR_SIZE
+    if part_array_off + part_array_bytes > media_size:
+        raise APFSRefusal("malformed", "GPT partition entry array extends past media")
+
+    part_array = media.read_at(part_array_off, part_array_bytes)
+    if (zlib.crc32(part_array) & 0xFFFFFFFF) != part_array_crc32:
+        raise APFSRefusal("malformed", "GPT partition array CRC32 mismatch")
+
+    apfs_parts: list[tuple[int, int]] = []
+    zero_guid = b"\x00" * 16
+    for idx in range(num_part_entries):
+        base = idx * part_entry_size
+        raw_type = part_array[base : base + 16]
+        if raw_type == zero_guid:
+            continue
+        if uuid.UUID(bytes_le=raw_type) != APPLE_APFS_GPT_UUID:
+            continue
+        first_lba, last_lba = struct.unpack_from("<QQ", part_array, base + 32)
+        if first_lba < first_usable_lba or last_lba < first_lba or last_lba > last_usable_lba:
+            raise APFSRefusal("malformed", "GPT APFS partition LBA range out of bounds")
+        part_off = first_lba * GPT_SECTOR_SIZE
+        part_len = (last_lba - first_lba + 1) * GPT_SECTOR_SIZE
+        if part_off < part_array_off + part_array_bytes:
+            raise APFSRefusal("malformed", "GPT APFS partition overlaps GPT partition array")
+        if part_off >= media_size or part_len < MIN_BLOCK_SIZE:
+            raise APFSRefusal("malformed", "GPT APFS partition offset or length invalid")
+        if part_off + part_len > media_size + max_trailing_zeros:
+            raise APFSRefusal("malformed", "GPT APFS partition extends beyond allowed trailing padding")
+        apfs_parts.append((part_off, part_len))
+
+    if not apfs_parts:
+        raise APFSRefusal("absent", "GPT image contains no Apple APFS partition")
+    if len(apfs_parts) > 1:
+        raise APFSRefusal("ambiguous", "GPT image contains multiple Apple APFS partitions")
+    return apfs_parts[0]
+
+
+class _ExtentStreamMedia(Media):
+    """Random-access read-only Media backed by validated APFS extents."""
+
+    def __init__(
+        self,
+        container: "APFSContainer",
+        extents: list[tuple[int, int, int]],
+        logical_size: int,
+    ) -> None:
+        self._container = container
+        self._extents = extents
+        self._starts = [e[0] for e in extents]
+        self._size = logical_size
+
+    def size(self) -> int:
+        return self._size
+
+    @contextlib.contextmanager
+    def use_budget(self, budget: RunBudget) -> Iterator[None]:
+        with self._container.use_budget(budget):
+            yield
+
+    def read_at(self, offset: int, length: int) -> bytes:
+        if offset < 0 or length < 0 or offset + length > self._size:
+            raise APFSRefusal("io", "read outside APFS extent stream bounds")
+        if length == 0:
+            return b""
+        out: list[bytes] = []
+        pos = offset
+        remaining = length
+        read_chunk = 1024 * 1024
+        while remaining > 0:
+            idx = bisect_right(self._starts, pos) - 1
+            if idx < 0:
+                raise APFSRefusal("malformed", "logical offset missing from extent map")
+            ext_start, ext_end, phys_start = self._extents[idx]
+            if pos >= ext_end:
+                raise APFSRefusal("malformed", "discontiguous extent map")
+            take = min(remaining, ext_end - pos, read_chunk)
+            phys_off = phys_start + (pos - ext_start)
+            out.append(self._container._read_raw(phys_off, take))
+            pos += take
+            remaining -= take
+        return b"".join(out)
 
 
 class BytesMedia(Media):
@@ -813,11 +1216,12 @@ class APFSContainer:
 
     @contextlib.contextmanager
     def use_budget(self, budget: RunBudget) -> Iterator[None]:
-        """Temporarily bind container operations to a per-subsystem RunBudget."""
+        """Temporarily bind container and underlying media operations to a RunBudget."""
         prev = self.budget
         self.budget = budget
         try:
-            yield
+            with self._media.use_budget(budget):
+                yield
         finally:
             self.budget = prev
 
@@ -1400,6 +1804,18 @@ class APFSContainer:
                 off += (xsize + 7) & ~7
         return private_id, mode, bsd_flags, internal_flags, dstream_size
 
+    def read_inode_mod_time(self, vol: VolumeInfo, ino: int) -> int:
+        """Return the APFS inode modification timestamp (nanoseconds since epoch)."""
+        records = list(self.iter_obj_records(vol, ino, APFS_TYPE_INODE))
+        if not records:
+            raise APFSRefusal("absent", f"inode {ino} absent")
+        if len(records) > 1:
+            raise APFSRefusal("malformed", f"duplicate inode {ino}")
+        k, val = records[0]
+        if len(k) != 8 or len(val) < INODE_XFIELDS_OFFSET:
+            raise APFSRefusal("malformed", f"short inode record {ino}")
+        return struct.unpack_from("<Q", val, 24)[0]
+
     def _iter_fext_extents(self, vol: VolumeInfo, stream_id: int) -> Iterator[tuple[int, int, int]]:
         """Yield (logical_addr, len_and_flags, phys_block) from a sealed volume's fext_tree."""
         if vol.fext_tree_oid == 0:
@@ -1551,6 +1967,132 @@ class APFSContainer:
         if covered < size:
             raise APFSRefusal("malformed", "file extents shorter than declared size")
         return out
+
+    def _collect_extent_map(
+        self,
+        vol: VolumeInfo,
+        stream_id: int,
+        size: int,
+        max_bytes: int,
+    ) -> list[tuple[int, int, int]]:
+        """Validate and return (logical_start, logical_end, phys_byte_start) extents."""
+        if size < 0 or size > max_bytes:
+            raise APFSRefusal("too_large", f"stream size {size} exceeds limit {max_bytes}")
+        if size == 0:
+            return []
+        extents: list[tuple[int, int, int]] = []
+        covered = 0
+        count = 0
+
+        def consume(logical: int, len_and_flags: int, phys_block: int, crypto_id: int) -> None:
+            nonlocal covered, count
+            count += 1
+            if count > MAX_EXTENTS:
+                raise APFSRefusal("too_large", "file exceeds maximum extent count")
+            ext_len = len_and_flags & ((1 << 56) - 1)
+            ext_flags = len_and_flags >> 56
+            if crypto_id != 0:
+                raise APFSRefusal("encrypted", "encrypted file extent")
+            if ext_flags != 0 or phys_block == 0:
+                raise APFSRefusal("unsupported", "unsupported sparse or flagged extent")
+            if logical != covered or ext_len == 0 or (ext_len % self.block_size) != 0:
+                raise APFSRefusal("malformed", "discontiguous or unaligned extent")
+            ext_blocks = ext_len // self.block_size
+            if phys_block + ext_blocks > self.total_blocks:
+                raise APFSRefusal("malformed", "extent points outside APFS container")
+            extents.append((logical, logical + ext_len, phys_block * self.block_size))
+            covered += ext_len
+
+        for k, v in self.iter_obj_records(vol, stream_id, APFS_TYPE_FILE_EXTENT):
+            if len(k) != 16 or len(v) < 24:
+                raise APFSRefusal("malformed", "short file extent record")
+            logical = struct.unpack_from("<Q", k, 8)[0]
+            len_and_flags, phys_block, crypto_id = struct.unpack_from("<QQQ", v, 0)
+            consume(logical, len_and_flags, phys_block, crypto_id)
+
+        if covered == 0 and vol.fext_tree_oid != 0:
+            for logical, len_and_flags, phys_block in self._iter_fext_extents(vol, stream_id):
+                consume(logical, len_and_flags, phys_block, 0)
+
+        if covered < size:
+            raise APFSRefusal("malformed", "file extents shorter than declared size")
+        return extents
+
+    def open_xattr_stream(
+        self,
+        vol: VolumeInfo,
+        ino: int,
+        name: str,
+        max_bytes: int,
+    ) -> Optional[Media]:
+        """Open a random-access read-only Media for an extended attribute."""
+        target_bytes = name.encode("utf-8")
+        for k, v in self.iter_obj_records(vol, ino, APFS_TYPE_XATTR):
+            if len(k) < 11:
+                raise APFSRefusal("malformed", "short xattr key")
+            name_len = struct.unpack_from("<H", k, 8)[0]
+            if name_len < 1 or 10 + name_len != len(k):
+                raise APFSRefusal("malformed", "bad xattr key name length")
+            raw_name = k[10 : 10 + name_len]
+            if raw_name.endswith(b"\x00"):
+                raw_name = raw_name[:-1]
+            if raw_name != target_bytes:
+                continue
+            if len(v) < 4:
+                raise APFSRefusal("malformed", "short xattr value")
+            flags, xdata_len = struct.unpack_from("<HH", v, 0)
+            if 4 + xdata_len > len(v):
+                raise APFSRefusal("malformed", "xattr data extends past record")
+            if flags & XATTR_DATA_EMBEDDED:
+                if xdata_len > max_bytes:
+                    raise APFSRefusal("too_large", f"embedded xattr {name!r} exceeds limit")
+                return BytesMedia(v[4 : 4 + xdata_len])
+            if flags & XATTR_DATA_STREAM:
+                if xdata_len < 48:
+                    raise APFSRefusal("malformed", "short xattr dstream descriptor")
+                xattr_oid = struct.unpack_from("<Q", v, 4)[0]
+                dstream_size = struct.unpack_from("<Q", v, 12)[0]
+                default_crypto = struct.unpack_from("<Q", v, 28)[0]
+                if default_crypto != 0:
+                    raise APFSRefusal("encrypted", f"encrypted xattr {name!r}")
+                extents = self._collect_extent_map(vol, xattr_oid, dstream_size, max_bytes)
+                return _ExtentStreamMedia(self, extents, dstream_size)
+            raise APFSRefusal("unsupported", f"unsupported xattr flags 0x{flags:x}")
+        return None
+
+    def open_decmpfs8_media(
+        self,
+        vol: VolumeInfo,
+        ino: int,
+        *,
+        max_uncompressed_bytes: int = MAX_DECMPFS8_UNCOMPRESSED_BYTES,
+        max_table_bytes: int = MAX_DECMPFS8_TABLE_BYTES,
+        max_cache_bytes: Optional[int] = None,
+    ) -> Decmpfs8Media:
+        """Open a decmpfs method-8 compressed regular file as a random-access Media."""
+        _private_id, mode, bsd_flags, internal_flags, _dstream_size = self._read_inode(vol, ino)
+        if (mode & S_IFMT) != S_IFREG:
+            raise APFSRefusal("malformed", f"inode {ino} is not a regular file")
+        if internal_flags & INODE_IS_SPARSE:
+            raise APFSRefusal("unsupported", f"sparse file inode {ino} not supported")
+        if not (bsd_flags & UF_COMPRESSED):
+            raise APFSRefusal("unsupported", f"inode {ino} is not decmpfs-compressed")
+        decmpfs = self.read_xattr(vol, ino, "com.apple.decmpfs", MAX_DECMPFS_XATTR)
+        if decmpfs is None:
+            raise APFSRefusal("malformed", f"UF_COMPRESSED inode {ino} missing com.apple.decmpfs")
+        rsrc_media = self.open_xattr_stream(
+            vol, ino, "com.apple.ResourceFork", MAX_DECMPFS8_RSRC_BYTES
+        )
+        if rsrc_media is None:
+            raise APFSRefusal("malformed", f"inode {ino} missing com.apple.ResourceFork")
+        return Decmpfs8Media(
+            decmpfs,
+            rsrc_media,
+            budget=self.budget,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            max_table_bytes=max_table_bytes,
+            max_cache_bytes=max_cache_bytes,
+        )
 
     def read_xattr(self, vol: VolumeInfo, ino: int, name: str, max_bytes: int) -> Optional[bytes | bytearray]:
         target_bytes = name.encode("utf-8")

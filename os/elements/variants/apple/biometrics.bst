@@ -1,14 +1,14 @@
 # Apple Silicon Touch ID Varlink service (com.rougeos.Biometrics, T477).
 #
 # Built strictly offline with --no-default-features (never --features mock,
-# never --all-features) against os/peer and vendored crates (libc, serde,
-# serde_json). During build, both the --no-default-features suite and the
-# --features mock integration suite (varlink_e2e, using a separate target
-# directory) run in debug and --release modes. Cargo's [profile.release]
-# strips the binary (strip = true), so BuildStream's debug-split step is
-# disabled (strip-binaries: ''); the install guard verifies the installed ELF
-# is stripped of .symtab/.debug_* and contains no mock flags or legacy D-Bus
-# interface strings.
+# never --all-features) against os/peer and vendored crates (futures-lite,
+# libc, serde, serde_json, tokio, zbus). During build, both the
+# --no-default-features suite and the --features mock integration suite
+# (varlink_e2e, using a separate target directory) run in debug and --release
+# modes. Cargo's [profile.release] strips the binary (strip = true), so
+# BuildStream's debug-split step is disabled (strip-binaries: ''); the install
+# guard verifies the installed ELF is stripped of .symtab/.debug_* and contains
+# no mock flags or legacy D-Bus interface strings.
 #
 # Socket-activated via rouge-apple-biometrics.socket (linked into
 # sockets.target.wants); no multi-user.target.wants symlink is installed.
@@ -20,10 +20,19 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 350a5d2469e70fcc27fbeaf0d6b9e42d7eb4fe3c
+  ref: 5fe5a2e2bc232a247cc309049d5c09f27fe06ded
 - kind: cargo-vendor
   manifest: hardware/apple/biometrics/Cargo.toml
-  ref: df071b88dab569c1884c6464ffd32fb4fc499d8cdd06a7468da3e0d43c6ab262
+  ref: 5c7963170a24b34fb079d194ee47852435e227911c0519b5bd1fade94ba27ff1
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/biometrics
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -58,25 +67,63 @@ config:
   # Enable socket activation; the service starts on its first connection.
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-apple-biometrics.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-apple-biometrics.socket"
-  # License texts: ours and every vendored crate's (os/docs/service.md).
+  # The licence of every crate in Cargo.lock: ours and each vendored one,
+  # matching services/power/power.bst (writes INDEX and copies every licence
+  # file without creating empty folders for crates that carry only the Cargo
+  # license field, such as r-efi).
   - install -Dm644 hardware/apple/biometrics/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
     set -eu
-    for d in .cargo-home/vendor/*/; do
-      c=$(basename "$d")
-      texts=0
-      for f in "$d"*; do
-        [ -f "$f" ] || continue
-        b=$(basename "$f")
-        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
-          license*|licence*|copying*) texts=$((texts + 1)) ;;
-          notice*) ;;
-          *) continue ;;
+    v=.cargo-home/vendor
+    out="%{install-root}%{licensedir}/crates"
+    want=0; name=""; ver=""
+    while IFS= read -r line; do
+      case "$line" in
+        '[[package]]') name=""; ver="" ;;
+        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+        'source = '*)
+          want=$((want + 1))
+          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+      esac
+    done < hardware/apple/biometrics/Cargo.lock
+    have=$(( $(ls "$v" | wc -l) ))
+    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+    mkdir -p "$out"
+    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+    n=0
+    for d in "$v"/*/; do
+      d=${d%/}; c=${d##*/}
+      lic=""; lf=""; files=""
+      while IFS= read -r l; do
+        case "$l" in
+          'license = "'*) [ -n "$lic" ] || { lic=${l#license = \"}; lic=${lic%\"}; } ;;
+          'license-file = "'*) [ -n "$lf" ] || { lf=${l#license-file = \"}; lf=${lf%\"}; } ;;
         esac
-        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done < "$d/Cargo.toml"
+      for f in "$d"/*; do
+        case "${f##*/}" in
+          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+            files="$files ${f##*/}" ;;
+        esac
       done
-      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
+      case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
+      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+      [ -z "$files" ] || mkdir -p "$out/$c"
+      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+      n=$((n + 1))
     done
+    echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/biometrics, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline --no-default-features --manifest-path hardware/apple/biometrics/Cargo.toml -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw hardware/apple/biometrics/Cargo.lock .cargo-home/vendor "%{install-root}%{licensedir}"
   - |
     set -eu
     bin="%{install-root}%{libexecdir}/rouge/variants/apple/biometrics"

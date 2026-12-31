@@ -36,7 +36,8 @@
 //!   with, brings every fullscreen window out, flags the windows it touches
 //!   (those brought out, the keyboard's, the one under the pointer) and
 //!   starts the quiet time. Nothing a client does before or after undoes
-//!   it; a reserved key will call it too, in one line.
+//!   it. The key that locks calls it where nothing can be locked; a reserved
+//!   key will call it too, in one line.
 //! - **After a take-out**, two small states (`Escape` on the toplevel,
 //!   `Comp::last_take_out`): a flagged window is refused fullscreen (the
 //!   reply alone, one log line per take-out), through unmap and map, until
@@ -327,11 +328,12 @@ fn owed(tl: &ToplevelSurface, f: impl FnOnce(&std::cell::Cell<bool>) -> bool) ->
 /// whoever causes it (a request, the mode, a resize, the focus, the
 /// decoration): sent now (`changed_only`: only if its pending state
 /// changed, as `send_pending_configure`), or, while `OUTSTANDING_MAX` are
-/// outstanding, held: one owed configure, not a queue, sent at the next
-/// acknowledgement with the state as it is then. The compositor's own
-/// record (mode, place, drawing) never waits on this.
+/// outstanding or its app is paused (paused.rs), held: one owed configure,
+/// not a queue, sent at the next acknowledgement, or as the app goes on,
+/// with the state as it is then. The compositor's own record (mode, place,
+/// drawing) never waits on this.
 pub fn configure(tl: &ToplevelSurface, changed_only: bool) -> Option<smithay::utils::Serial> {
-    if outstanding(tl) >= OUTSTANDING_MAX {
+    if crate::paused::is_paused(tl.wl_surface()) || outstanding(tl) >= OUTSTANDING_MAX {
         if !changed_only || tl.has_pending_changes() {
             owed(tl, |o| {
                 o.set(true);
@@ -343,8 +345,8 @@ pub fn configure(tl: &ToplevelSurface, changed_only: bool) -> Option<smithay::ut
     if changed_only { tl.send_pending_configure() } else { Some(tl.send_configure()) }
 }
 
-/// A toplevel acknowledged a configure: one held back goes now.
-pub fn configure_acked(tl: &ToplevelSurface) {
+/// A toplevel acknowledged a configure, or its app goes on: one held back goes now.
+pub fn owed_goes(tl: &ToplevelSurface) {
     if owed(tl, |o| o.replace(false)) {
         configure(tl, false);
     }
@@ -497,7 +499,8 @@ impl Comp {
         true
     }
 
-    /// The person's way out: the modifier press now (`button_input`), a
+    /// The person's way out: the modifier press now (`button_input`), the
+    /// key that locks where nothing can be locked (`key_input`), a
     /// reserved key later (one call of this). It depends on no hit test
     /// and on no window's mode, needs no motion, asks nothing of a client,
     /// and nothing a client did before or does after undoes it. In order:
@@ -572,6 +575,8 @@ impl Comp {
                 }
             }
         }
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         // Which grabs end: at the take-out, any; for a client, the one it
         // was given (`client_grab`), if it is still the pointer's or the
         // keyboard's (its serial says so). A grab's start data is not read:
@@ -947,7 +952,7 @@ impl Comp {
     /// Where a move puts a window, kept reachable: at least `MOVE_REACH`
     /// points of it across on the output, and its top (its bar's, on a
     /// server frame) between the usable area's top and `MOVE_REACH` points
-    /// above the output's bottom (ruling 5).
+    /// above its bottom, so not behind the dock (ruling 5).
     pub fn mode_reach(&self, w: &Window, at: Point<i32, Logical>) -> Point<i32, Logical> {
         self.mode_reach_sized(w, at, crate::shape::geometry(w).size)
     }
@@ -957,13 +962,31 @@ impl Comp {
     pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let screen = self.window_screen(w);
         let out = self.output_rect(screen);
-        let u = self.usable_rect(screen);
+        let u = self.place_area(screen);
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
-        let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
+        let (ox, ow, uy, uh) = (out.loc.x as i64, out.size.w as i64, u.loc.y as i64, u.size.h as i64);
         Point::from((
             clamp_to(at.x as i64, ox + MOVE_REACH - size.w as i64, ox + ow - MOVE_REACH),
-            clamp_to(at.y as i64, u.loc.y as i64 + bar, oy + oh - MOVE_REACH + bar),
+            clamp_to(at.y as i64, uy + bar, uy + uh - MOVE_REACH + bar),
         ))
+    }
+
+    /// A window whose top can no longer be pressed comes back, by as little as that takes (T122): its client
+    /// took another size, or the menu bar or the dock came over it, on a screen that is the main one now or
+    /// has another size. One that has not drawn yet what it was asked for is judged by that size. Not one
+    /// that the person is resizing: the resize has its own bounds.
+    pub(crate) fn reach_again(&mut self, w: &Window) {
+        if mode_of(w) != Mode::Normal || w.toplevel().is_none_or(|t| crate::grabs::is_resizing(t.wl_surface())) {
+            return;
+        }
+        let Some(at) = self.space.element_location(w) else { return };
+        let size = crate::scale::asked_of(w).unwrap_or_else(|| crate::shape::geometry(w).size);
+        let to = self.mode_reach_sized(w, at, size);
+        if to != at {
+            self.space.relocate_element(w, to);
+            self.pointer_moved = true;
+            self.schedule_redraw();
+        }
     }
 
     /// A window's content rectangle kept on the usable area with a server
@@ -1045,6 +1068,8 @@ impl Comp {
             }
         }
         self.dialogs_again(w);
+        // (The dock does not offer to move one that is full screen.)
+        self.dock_changed();
         // What is under a still pointer may have changed (state.rs,
         // `pointer_follow`).
         self.pointer_moved = true;

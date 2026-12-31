@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T13:02Z
+updated: 2026-12-28T04:08Z
 blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
 ---
 
@@ -141,3 +141,4 @@ Lean: 1
   - The rule wrote nine lines, all of one kind: the Nvidia graphics driver makes a piece of code in memory and loads it, in the compositor and in our own apps.
   - Nothing else: no program of the system was written down by mistake, and the apps in their sandbox do not appear.
   - So refusing would stop the desktop on an Nvidia card. The driver's case needs an answer before the rule refuses anything, beside the readings on the other computers.
+- 2026-12-28T04:08Z Second reading on the test PC, image 1.20261228.7514: 75 lines in 35 minutes, with many apps started and ended for other trials. All of the same kind as before: the Nvidia driver's code made in memory, in the desktop and in our own apps. No program of the system and no app from the store was written down.

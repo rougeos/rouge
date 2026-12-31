@@ -154,6 +154,10 @@ pub enum Launch {
     Open {
         #[serde(serialize_with = "given_paths")]
         paths: Vec<OsString>,
+        /// The caller asks that they be shown in a window of their own, and those that are open left as
+        /// they are ([`NEW_WINDOW_IN_CALL`]). The app's to heed.
+        #[serde(rename = "isInNewWindow", skip_serializing_if = "std::ops::Not::not")]
+        is_in_new_window: bool,
     },
     /// Follow this link, of a scheme the app declares: text anybody may have written, a web page
     /// included. Within [`check_link`]'s bounds, and nothing else is known of it.
@@ -166,7 +170,17 @@ pub enum Launch {
     },
 }
 
-fn given_paths<S: Serializer>(paths: &[OsString], serializer: S) -> Result<S::Ok, S::Error> {
+impl Launch {
+    /// As the call that brought it says, beside what it names: `is_in_new_window` is an open's alone.
+    pub fn as_called(mut self, is_new_window: bool) -> Launch {
+        if let Launch::Open { is_in_new_window, .. } = &mut self {
+            *is_in_new_window = is_new_window;
+        }
+        self
+    }
+}
+
+pub(crate) fn given_paths<S: Serializer>(paths: &[OsString], serializer: S) -> Result<S::Ok, S::Error> {
     #[derive(Serialize)]
     #[serde(untagged)]
     enum Given<'a> {
@@ -717,7 +731,7 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&Path) -> Result<()
         each(Path::new(&path))?;
         paths.push(path);
     }
-    Ok(Launch::Open { paths })
+    Ok(Launch::Open { paths, is_in_new_window: false })
 }
 
 /// Whether `s` is a scheme an app may declare it takes links of (declaration.mjs has the few that
@@ -762,7 +776,7 @@ pub fn check_own_open_each(paths: &[OsString], mut each: impl FnMut(&Path) -> Re
         check_path(p)?;
         each(Path::new(p))?;
     }
-    Ok(Launch::Open { paths: paths.to_vec() })
+    Ok(Launch::Open { paths: paths.to_vec(), is_in_new_window: false })
 }
 
 /// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].
@@ -1308,10 +1322,29 @@ pub const TOKENS_IN_CALL: [&str; 2] = ["activation-token", "desktop-startup-id"]
 /// (backend-rune's launches.rs, `ask_for_windows`). Any other app does not know the word.
 pub const WITHOUT_PRESS_IN_CALL: &str = "x-rouge-without-press";
 
+/// In an open's platform data, `true`: in a new window, as the dock's Open Folder asks (T2760). Any other app
+/// does not know the word.
+pub const NEW_WINDOW_IN_CALL: &str = "x-rouge-new-window";
+
 /// What a program started now is given for its window to come forward with the keyboard: `token`
 /// under each of its names, or nothing without one.
 pub fn token_environment(token: Option<&str>) -> BTreeMap<&'static str, String> {
     token.into_iter().flat_map(|t| TOKEN_VARIABLES.map(|name| (name, t.to_string()))).collect()
+}
+
+/// What `flatpak run` reads and removes: the start must not put a question of the system to the
+/// person, who did not ask for it (T1734).
+pub const WITHOUT_QUESTIONS_VARIABLE: &str = "ROUGE_START_WITHOUT_QUESTIONS";
+
+/// What a start of `command` adds to its environment: the token of the person's press, and, for
+/// `flatpak run` of a start that nobody pressed for, that it must not ask.
+pub fn start_environment(command: &crate::apps::Command, token: Option<&str>, is_without_press: bool) -> BTreeMap<&'static str, String> {
+    let mut given = token_environment(token);
+    let is_flatpak_run = command.program.file_name().is_some_and(|name| name == "flatpak") && command.args.get(1).is_some_and(|a| a == b"run");
+    if is_without_press && is_flatpak_run {
+        given.insert(WITHOUT_QUESTIONS_VARIABLE, "1".to_string());
+    }
+    given
 }
 
 /// The token this process was started with.
@@ -1400,12 +1433,12 @@ mod tests {
     fn an_open_takes_local_file_uris_within_bounds() {
         let open = |u: &[&str]| check_open(&u.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(open(&[]), Ok(Launch::Activate));
-        assert_eq!(open(&["file:///home/a/Documents"]), Ok(Launch::Open { paths: vec!["/home/a/Documents".into()] }));
+        assert_eq!(open(&["file:///home/a/Documents"]), Ok(Launch::Open { paths: vec!["/home/a/Documents".into()], is_in_new_window: false }));
         // The path as given: `..` and `.` are the file system's to resolve (a link on the way
         // makes `/a/link/../x` another file than `/a/x`), and so is a trailing slash.
-        assert_eq!(open(&["FILE://localhost/home/a%20b/./c/../d"]), Ok(Launch::Open { paths: vec!["/home/a b/./c/../d".into()] }));
-        assert_eq!(open(&["file:///a/link/../x"]), Ok(Launch::Open { paths: vec!["/a/link/../x".into()] }));
-        assert_eq!(open(&["file:////a//b/"]), Ok(Launch::Open { paths: vec!["//a//b/".into()] }));
+        assert_eq!(open(&["FILE://localhost/home/a%20b/./c/../d"]), Ok(Launch::Open { paths: vec!["/home/a b/./c/../d".into()], is_in_new_window: false }));
+        assert_eq!(open(&["file:///a/link/../x"]), Ok(Launch::Open { paths: vec!["/a/link/../x".into()], is_in_new_window: false }));
+        assert_eq!(open(&["file:////a//b/"]), Ok(Launch::Open { paths: vec!["//a//b/".into()], is_in_new_window: false }));
         let many: Vec<String> = (0..=MAX_URIS).map(|i| format!("file:///f{i}")).collect();
         assert_eq!(check_open(&many), Err(Refusal::TooMany));
         assert!(check_open(&many[..MAX_URIS]).is_ok());
@@ -1429,7 +1462,7 @@ mod tests {
         // sequence cut short, an overlong one (no slash of it), a surrogate's.
         let bytes = |b: &[u8]| OsString::from_vec(b.to_vec());
         for (uri, path) in [("file:///%FF", &b"/\xff"[..]), ("file:///a/%ff%fe", b"/a/\xff\xfe"), ("file:///caf%C3", b"/caf\xc3"), ("file:///%C0%AF", b"/\xc0\xaf"), ("file:///%ED%A0%80", b"/\xed\xa0\x80")] {
-            assert_eq!(open(&[uri]), Ok(Launch::Open { paths: vec![bytes(path)] }), "{uri}");
+            assert_eq!(open(&[uri]), Ok(Launch::Open { paths: vec![bytes(path)], is_in_new_window: false }), "{uri}");
         }
         // The bounds and the refused bytes are the same for them.
         for bad in ["file:///%FF%00", "file:///%FF%2F", "file:///%FF b"] {
@@ -1437,12 +1470,12 @@ mod tests {
         }
         assert_eq!(open(&[&format!("file:///{}", "%FF".repeat(MAX_PATH_BYTES))]), Err(Refusal::TooLong));
         // A real U+FFFD is text: passed on as it is, escaped or raw.
-        assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
-        assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()], is_in_new_window: false }));
+        assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()], is_in_new_window: false }));
         // One name that is not text keeps no other from opening, and their order is kept.
-        assert_eq!(open(&["file:///ok", "file:///%FF", "file:///b"]), Ok(Launch::Open { paths: vec!["/ok".into(), bytes(b"/\xff"), "/b".into()] }));
+        assert_eq!(open(&["file:///ok", "file:///%FF", "file:///b"]), Ok(Launch::Open { paths: vec!["/ok".into(), bytes(b"/\xff"), "/b".into()], is_in_new_window: false }));
         // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
-        assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
+        assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()], is_in_new_window: false }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
         assert_eq!(open(&["file:///a#b"]), Err(Refusal::NotAFile));
         // One bad URI refuses the whole call.
@@ -1483,7 +1516,7 @@ mod tests {
     #[test]
     fn a_starts_own_open_has_the_same_bounds() {
         let own = |p: &[&str]| check_own_open(&p.iter().map(OsString::from).collect::<Vec<_>>());
-        assert_eq!(own(&["/a/./b/../c"]), Ok(Launch::Open { paths: vec!["/a/./b/../c".into()] }));
+        assert_eq!(own(&["/a/./b/../c"]), Ok(Launch::Open { paths: vec!["/a/./b/../c".into()], is_in_new_window: false }));
         assert_eq!(own(&["relative"]), Err(Refusal::BadPath));
         assert_eq!(own(&["/a\0b"]), Err(Refusal::BadPath));
         assert_eq!(own(&[]), Ok(Launch::Activate));
@@ -1494,12 +1527,12 @@ mod tests {
         let wide = format!("/{}", vec!["\u{e9}".repeat(100); 7].join("/"));
         let longest = format!("/{}", "\u{e9}".repeat((MAX_PATH_BYTES - 1) / 2));
         for p in [wide.as_str(), longest.as_str(), "/a b/%/?#/\u{1F600}"] {
-            assert_eq!(own(&[p]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
-            assert_eq!(check_open(&[file_uri(p.as_ref())]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
+            assert_eq!(own(&[p]), Ok(Launch::Open { paths: vec![p.into()], is_in_new_window: false }), "{p}");
+            assert_eq!(check_open(&[file_uri(p.as_ref())]), Ok(Launch::Open { paths: vec![p.into()], is_in_new_window: false }), "{p}");
         }
         let odd = OsString::from_vec(b"/caf\xe9 %/\xff".to_vec());
         for taken in [check_own_open(std::slice::from_ref(&odd)), check_open(&[file_uri(&odd)])] {
-            assert_eq!(taken, Ok(Launch::Open { paths: vec![odd.clone()] }));
+            assert_eq!(taken, Ok(Launch::Open { paths: vec![odd.clone()], is_in_new_window: false }));
         }
     }
 
@@ -1658,7 +1691,7 @@ mod tests {
             assert_eq!(check_open(&[bad.to_string()]), Err(Refusal::BadPath), "{bad}");
         }
         // `..` written escaped is passed on as `..`, like `..` itself.
-        assert_eq!(check_open(&["file:///home/a/%2e%2e/b".to_string()]), Ok(Launch::Open { paths: vec!["/home/a/../b".into()] }));
+        assert_eq!(check_open(&["file:///home/a/%2e%2e/b".to_string()]), Ok(Launch::Open { paths: vec!["/home/a/../b".into()], is_in_new_window: false }));
     }
 
     #[test]
@@ -1819,6 +1852,24 @@ mod tests {
         }
         assert_eq!(v.known(&format!(":2.{}", MAX_VERDICTS + 9), t), Known::Refused(Refusal::OtherUser));
         assert_eq!(v.known(&format!(":3.{}", MAX_VERDICTS + 9), t), Known::Allowed(TERMINAL.into()));
+    }
+
+    #[test]
+    fn a_start_nobody_pressed_for_tells_flatpak_run_alone_that_it_must_not_ask() {
+        let command = |program: &str, args: &[&str]| crate::apps::Command {
+            program: program.into(),
+            args: args.iter().map(|a| a.as_bytes().to_vec()).collect(),
+            is_name_text: true,
+            dir: "/".into(),
+            env: Vec::new(),
+        };
+        let flatpak = command("/usr/bin/flatpak", &["/usr/bin/flatpak", "run", "org.example.App"]);
+        let asks_not = BTreeMap::from([(WITHOUT_QUESTIONS_VARIABLE, "1".to_string())]);
+        assert_eq!(start_environment(&flatpak, None, true), asks_not);
+        assert!(start_environment(&flatpak, None, false).is_empty());
+        for other in [command("/usr/bin/rouge-files", &["rouge-files", "run"]), command("/usr/bin/flatpak", &["flatpak", "info", "org.example.App"])] {
+            assert!(start_environment(&other, None, true).is_empty(), "{other:?}");
+        }
     }
 
     #[test]
@@ -2027,9 +2078,12 @@ mod tests {
     fn a_launch_is_encoded_as_the_app_reads_it() {
         let v = |l: Launch| serde_json::to_value(l).unwrap();
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
-        assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
+        assert_eq!(v(Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
+        let new = Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }.as_called(true);
+        assert_eq!(v(new), serde_json::json!({"kind": "open", "paths": ["/a"], "isInNewWindow": true}));
+        assert_eq!(Launch::Activate.as_called(true), Launch::Activate);
         // Text is a string, a real U+FFFD in it too; only what is not UTF-8 is its bytes.
-        assert_eq!(v(Launch::Open { paths: vec!["/\u{fffd}".into(), OsString::from_vec(b"/a\xff".to_vec())] }),
+        assert_eq!(v(Launch::Open { paths: vec!["/\u{fffd}".into(), OsString::from_vec(b"/a\xff".to_vec())], is_in_new_window: false }),
                    serde_json::json!({"kind": "open", "paths": ["/\u{fffd}", {"bytes": "2f61ff"}]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
     }

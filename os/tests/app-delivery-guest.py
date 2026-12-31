@@ -21,9 +21,10 @@ checked on it: os/tests/stock-platform.py.
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
 "evidence": text}, and from `beside` also "close": where the close button of
-the app's window is, which is pressed from outside. Nothing is written to the image: the folder of trusted keys
-and the folder of our sources, both empty in it, are stood in for with bind
-mounts. The two keys are made here and end with the machine. The disk
+the app's window is, which is pressed from outside. Nothing is written to the
+image: the folder of trusted keys and the folder of our sources, both empty in
+it, and the list of the ids kept for the image's own apps are stood in for with
+bind mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
 import importlib.util
@@ -47,8 +48,11 @@ APP = "com.rougeos.TestSample"
 ORDINARY = "org.example.Ordinary"  # anyone's app, made here: it asks for no permission
 RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
+GRANTS = "/var/lib/rouge/flatpak/grants"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
+RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
+IMAGE_INSTALLATION = "/etc/flatpak/installations.d/rouge.conf"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
@@ -154,8 +158,8 @@ def trust(*names):
         shutil.copy(f"{WORK}/{n}.gpg", f"{WORK}/trusted/{n}.gpg")
 
 
-def publish(built, *names, new=False):
-    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+def publish(built, *names, new=False, extra=""):
+    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "") + f" {extra}"
     apps = sh(f"ostree --repo={built} refs | sed -n 's|^app/\\([^/]*\\)/.*|\\1|p'", check=True)[1]
     args += "".join(f" --release {a}={RELEASE}" for a in apps.split())
     p = f"{WORK}/app-publish"
@@ -205,6 +209,14 @@ def platform():
     arch = sh("flatpak --default-arch", check=True)[1]
     rt = f"{WORK}/platform"
     sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files").replace("@SPAWN@", SPAWN), check=True)
+    # With the web engine's repository on the disk (T1662), the libraries that
+    # the engine links and the image lacks, from freedesktop-sdk too.
+    if os.path.isdir("/run/apprepo/web"):
+        sh(f"cp -a --update=none /run/apprepo/platform/usr/. {rt}/files/", check=True)
+        # And a graphics driver that runs on the processor: the framework
+        # draws a web view's surface with none, and the window is never shown.
+        # A real Platform brings Mesa's as its GL extension.
+        note("the software graphics driver", sh(PLATFORM.split("for b in")[0].replace("@RT@", rt) + DRIVER.replace("@RT@", rt), check=True)[1])
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
@@ -253,12 +265,20 @@ done
 for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node @KIT@/libexec/rouge/picture-helper @KIT@/libexec/rouge/picture-decoders/*; do
   "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
 done
+# Poppler's two commands, with the extension's libpoppler, which the Platform
+# must not get: what they load besides is the Platform's.
+for f in @KIT@/libexec/rouge/poppler/bin/* @KIT@/libexec/rouge/poppler/lib/*; do
+  LD_LIBRARY_PATH=@KIT@/libexec/rouge/poppler/lib "$ld" --list "$f" | grep -o '/usr[^ ]*' | while read -r l; do with "$l"; done
+done
 for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
 # For a picture: the program that asks Flatpak's portal for the helper, which
 # the image does not have, and the picture library's loader for a PNG.
 mkdir -p $rt/bin && cp @SPAWN@ $rt/bin/flatpak-spawn
 "$ld" --list @SPAWN@ | grep -o '/usr[^ ]*' | while read -r l; do with "$l"; done
 with /usr/libexec/glycin-loaders/2+/glycin-image-rs
+# With which an app of the tests calls another one (T661); the stock Platform
+# has its own.
+with /usr/bin/gdbus
 # The MIME database's files by which the framework tells a file's kind, and the
 # picture library a picture's (magic, its first bytes).
 for f in globs2 subclasses aliases magic; do take /usr/share/mime/$f; done
@@ -266,6 +286,21 @@ cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
 # As the stock Platform's: what Flatpak writes for the app's extensions.
 printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.conf\n/app/lib\ninclude /run/flatpak/ld.so.conf.d/runtime-*.conf\n' > $rt/etc/ld.so.conf
+"""
+
+
+# Mesa's Vulkan driver for the processor (lavapipe), from the image, with what
+# it loads. Stops when the image has none.
+DRIVER = r"""
+j=$(find -L /usr/share/vulkan/icd.d /usr/lib/*/GL -name 'lvp_icd*.json' 2>/dev/null | head -1)
+[ -n "$j" ] || { echo "no lavapipe in the image"; find / -xdev -name '*icd*.json' 2>/dev/null; exit 1; }
+lib=$(sed -n 's/.*"library_path"[^"]*"\([^"]*\)".*/\1/p' "$j")
+case $lib in /*) ;; *) lib=$(find -L /usr/lib -name "${lib##*/}" | head -1) ;; esac
+echo "$j -> $lib"
+with "$lib"
+mkdir -p $rt/share/vulkan/icd.d
+printf '{"file_format_version": "1.0.0", "ICD": {"library_path": "%s", "api_version": "1.3.0"}}\n' "$lib" > $rt/share/vulkan/icd.d/lvp.json
+dirname "$lib" >> $rt/etc/ld.so.conf
 """
 
 
@@ -292,6 +327,18 @@ def setup(repo, tool, option=None):
     trust("a")
     open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
     sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
+    # The TEST app has an id of ours, which only the image's own copy may have
+    # (T527, F17): a list with another name stands in for the image's.
+    sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
+       f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
+    # The image carries the sample app and the stock Platform in an installation
+    # of its own (T515). These tests install theirs from a source, with a
+    # stand-in for the Platform: Flatpak is not told of the image's here.
+    if os.path.exists(IMAGE_INSTALLATION):
+        # An empty file, not /dev/null: Flatpak takes the folder's entry for a
+        # file and then refuses to read a device ("Not a regular file").
+        sh(f": > {WORK}/no-installation && chmod 644 {WORK}/no-installation && "
+           f"mount --bind {WORK}/no-installation {IMAGE_INSTALLATION}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
@@ -316,30 +363,94 @@ def setup(repo, tool, option=None):
 QUARTERS = [(200, 60, 40), (40, 160, 60), (40, 60, 200), (128, 128, 128)]
 HELPER = "/app/lib/kit/libexec/rouge/picture-helper"  # where the framework looks (kit/packages/pictures)
 
+def quarters_pdf():
+    """A PDF of two pages of 60 by 40 points, each of four quarters: the first of QUARTERS in their order,
+    the second in the reverse one, so that the two can be told apart."""
+    def page(colors):
+        return b"".join(b"%.4f %.4f %.4f rg %d %d 30 20 re f\n" % (*(c / 255 for c in color), i % 2 * 30, 20 - i // 2 * 20)
+                        for i, color in enumerate(colors))
+
+    streams = [page(QUARTERS), page(QUARTERS[::-1])]
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>",
+               *[b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 60 40]/Contents %d 0 R>>" % n for n in (5, 6)],
+               *[b"<</Length %d>>stream\n%sendstream" % (len(s), s) for s in streams]]
+    pdf, places = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects):
+        places.append(len(pdf))
+        pdf += b"%d 0 obj%s endobj\n" % (n + 1, body)
+    table = b"".join(b"%010d 00000 n \n" % p for p in places)
+    return pdf + (b"xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n"
+                  % (len(places) + 1, table, len(places) + 1, len(pdf)))
+
+
 # Run in the app's sandbox. The start is the framework's own, word for word:
 # flatpak-spawn has the portal make a sandbox for this one file.
 PICTURES = f"""
 [ ! -x {HELPER} ] || echo found
 cd "$XDG_DATA_HOME"
-for k in jpeg png; do
+for k in jpeg png pdf cut; do
   {{ /usr/bin/flatpak-spawn --sandbox --no-network --directory=/ {HELPER} --in-flatpak --fit 30x30 < dl1.$k; echo "$k=$?" >&2; }} | cat > dl1.$k.answer
 done
+{{ /usr/bin/flatpak-spawn --sandbox --no-network --directory=/ {HELPER} --in-flatpak --fit 30x30 --page 2 < dl1.pdf; echo "second=$?" >&2; }} | cat > dl1.second.answer
 {{ {HELPER} --in-flatpak --fit 30x30 < dl1.jpeg; echo "unconfined=$?" >&2; }} | cat > dl1.unconfined.answer
 """
 
 
+# The framework's call for a picture, timed from the call to the file's size
+# and to the pixels (T1016). askHelper and helperInFlatpak are the framework's:
+# readPicture is these two and the picture made of the pixels.
+TIMED = r"""
+import { open } from "node:fs/promises";
+import { askHelper, helperInFlatpak } from "./helper.ts";
+for (const name of ["dl1.jpeg", "dl1.png"]) {
+  const file = await open(new URL(name, import.meta.url), "r");
+  const said = {};
+  const start = performance.now();
+  const answer = await askHelper(helperInFlatpak("/app/lib/kit/libexec/rouge/picture-helper"), {
+    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png"],
+    isBackground: false, signal: new AbortController().signal,
+    onFacts: facts => { said.size_ms = performance.now() - start; said.size = facts.original; },
+  }, () => {});
+  said.picture_ms = performance.now() - start;
+  said.kind = answer.kind;
+  await file.close();
+  console.log("said=" + JSON.stringify([name, said]));
+}
+"""
+
+
+def timed(u, own):
+    """How long a picture takes an app of ours in its sandbox. The times are
+    printed; the limits only catch a call that hangs on something."""
+    with open(f"{WORK}/timed.mjs", "w") as f:
+        f.write(TIMED)
+    os.chmod(f"{WORK}/timed.mjs", 0o644)
+    _, out = u(f"cp {WORK}/timed.mjs /run/apprepo/helper.ts {own}/ && "
+               f"flatpak run --user --command=/app/lib/kit/bin/node {APP} {own}/timed.mjs 2>&1")
+    note("a picture through the framework's call, and its times", out)
+    said = dict(json.loads(line[5:]) for line in out.splitlines() if line.startswith("said="))
+    for name, kind in (("dl1.jpeg", "JPEG"), ("dl1.png", "PNG")):
+        a = said.get(name, {})
+        checks[f"the framework's call gives a {kind}'s size, then its pixels, in time"] = (
+            a.get("kind") == "pixels" and a.get("size") == {"width": 60, "height": 40, "unit": "pixels"}
+            and a.get("size_ms", 1e9) < 5000 and a.get("picture_ms", 1e9) < 10000)
+    u(f"rm -f {own}/timed.mjs {own}/helper.ts")
+
+
 def pictures(u):
     """The picture helper the framework's extension carries (T1017), found and
-    started from inside the app: a JPEG, which its own decoder reads, and a
-    PNG, which the picture library's loader does. Started without the sandbox
-    it asks for, it refuses."""
+    started from inside the app: a JPEG, which its own decoder reads, a PNG,
+    which the picture library's loader does, both pages of a PDF, which the
+    extension's Poppler draws (T2647), and a PDF cut short. Started without the
+    sandbox it asks for, it refuses."""
     rgb = b"".join(bytes(QUARTERS[y // 20 * 2 + x // 30]) for y in range(40) for x in range(60))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     files = {
         "jpeg": subprocess.run(["cjpeg", "-quality", "95", "-sample", "1x1"], input=b"P6 60 40 255\n" + rgb, capture_output=True, check=True).stdout,
         "png": (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 60, 40, 8, 2, 0, 0, 0))
                 + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + rgb[y * 180:][:180] for y in range(40)))) + chunk(b"IEND", b""))}
-    for k, data in files.items():
+    pdf = quarters_pdf()
+    for k, data in (*files.items(), ("pdf", pdf), ("cut", pdf[:40])):
         with open(f"{WORK}/dl1.{k}", "wb") as f:
             f.write(data)
         os.chmod(f"{WORK}/dl1.{k}", 0o644)
@@ -348,10 +459,10 @@ def pictures(u):
     os.chmod(f"{WORK}/pictures.sh", 0o644)
     own = f"{u.home}/apps/{APP}/data"
     t = time.time()
-    _, out = u(f"cp {WORK}/dl1.jpeg {WORK}/dl1.png {own}/ && flatpak run --user --command=sh {APP} -c \"$(cat {WORK}/pictures.sh)\" 2>&1")
+    _, out = u(f"cp {WORK}/dl1.jpeg {WORK}/dl1.png {WORK}/dl1.pdf {WORK}/dl1.cut {own}/ && flatpak run --user --command=sh {APP} -c \"$(cat {WORK}/pictures.sh)\" 2>&1")
     note(f"pictures, from inside the app ({time.time() - t:.1f} s)", out)
     said = {}
-    for k in (*files, "unconfined"):
+    for k in (*files, "pdf", "second", "cut", "unconfined"):
         try:
             line, _, pixels = open(f"{own}/dl1.{k}.answer", "rb").read().partition(b"\n")
             said[k] = (json.loads(line), pixels)
@@ -369,10 +480,20 @@ def pictures(u):
         checks[f"and reads a {k.upper()} with it"] = (
             f"{k}=0" in lines and answer == want and len(pixels) == 30 * 20 * 4
             and all(abs(a - b) <= 6 for g, c in zip(got, QUARTERS) for a, b in zip(g, (*c, 255))))
+    for k, page, colors in (("pdf", 1, QUARTERS), ("second", 2, QUARTERS[::-1])):
+        answer, pixels = said[k]
+        got = [pixels[((5 + i // 2 * 10) * 30 + 7 + i % 2 * 15) * 4:][:4] for i in range(4)]
+        checks[f"and draws page {page} of a PDF of two with the extension's Poppler"] = (
+            f"{k}=0" in lines and (answer.get("kind"), answer.get("page"), answer.get("pages"), answer.get("width"), answer.get("height")) == ("pdf", page, 2, 30, 20)
+            and answer.get("original") == {"width": 60, "height": 40, "unit": "points"} and len(pixels) == 30 * 20 * 4
+            and all(abs(a - b) <= 6 for g, c in zip(got, colors) for a, b in zip(g, (*c, 255))))
+    checks["a PDF cut short is refused as damaged, with no pixels"] = (
+        "cut=1" in lines and said["cut"][0].get("error") == "damaged" and not said["cut"][1])
     checks["started without a sandbox of its own, the helper refuses"] = (
         "unconfined=1" in lines and said["unconfined"][0].get("error") == "cannotConfine" and not said["unconfined"][1])
-    if not all(f"{k}=0" in lines for k in files):
+    if not all(f"{k}=0" in lines for k in (*files, "pdf", "second")):
         note("the portal's journal", u.direct("journalctl", "--user", "-u", "flatpak-portal", "-o", "cat", "--no-pager", "-n", "30")[1])
+    timed(u, own)
     u(f"rm -f {own}/dl1.*")
 
 
@@ -473,6 +594,16 @@ def install(user):
     note("the exported command", entry)
     # Started with no file: %F is replaced by nothing, between Flatpak's marks.
     entry = re.sub(r" %[fFuU]", "", entry)
+    # What the app's helper reads (files/delivery/helper-check.ts): the
+    # catalogue of our source as Flatpak fetched it, compressed, in the app's
+    # own data folder, which its sandbox sees.
+    arch = sh("flatpak --default-arch", check=True)[1]
+    # Written from inside the sandbox, by the framework's Node: the stand-in
+    # Platform has a shell and little more.
+    write = 'require("fs");process.stdin.pipe(fs.createWriteStream(process.env.XDG_DATA_HOME+"/catalog.xml.gz"))'
+    rc, out = u(f'gzip -c "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active/appstream.xml" | '
+                f"flatpak run --user --command=/app/lib/kit/bin/node {APP} -e 'const fs={write}'")
+    note(f"the catalogue given to the app (rc {rc})", out)
     u.background("app-delivery-app", f"exec {entry}")
     w = None
     for _ in range(60):
@@ -483,6 +614,7 @@ def install(user):
     note("windows", w)
     checks["its window is open in the session"] = bool(w) and w.count(APP) == 1
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
+    helper(u, arch)
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
     if is_stock():
@@ -498,6 +630,27 @@ def install(user):
     w = u.windows()
     checks["started again while it is open, it ends well and its one window stays"] = rc == 0 and bool(w) and w.count(APP) == 1
     note(f"a second start (rc {rc}); windows after it, focused, asking for attention: {u.windows('focused', 'attention')}", out)
+
+
+def helper(u, arch):
+    """The app's own compiled program (T2068): what the app said it made of the
+    catalogue (files/delivery/helper-check.ts)."""
+    said = None
+    for _ in range(30):
+        try:
+            with open(f"{u.home}/apps/{APP}/data/helper.json") as f:
+                said = json.load(f)
+            break
+        except OSError:
+            time.sleep(1)
+    note("the helper, as the app said it", json.dumps(said))
+    said = said or {}
+    whole, cut = said.get("whole") or {}, said.get("cut") or {}
+    rows = [json.loads(row) for row in whole.get("rows", [])]
+    checks["the app's appHelper() names the program its package holds"] = said.get("path") == "/app/lib/app/bin/catalog-reader"
+    checks["the program reads our source's catalogue and lists the TEST app"] = (
+        whole.get("status") == 0 and [(r.get("bundle"), r.get("name")) for r in rows] == [(f"app/{APP}/{arch}/stable", "Sample")])
+    checks["and refuses the same catalogue cut short"] = cut.get("status") == 1
 
 
 def update(user):
@@ -614,11 +767,11 @@ def repair(user):
     checks["a .flatpakrepo with no key is not added"] = "rc=1" in out and "holds no key" in out and "\nnokey" not in out
     _, files = u('find "$FLATPAK_USER_DIR/repo" -maxdepth 1 -name "*.gpg"')
     note("key files in the account", files)
-    checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
+    checks["the only key files in the account are Flathub's and Flatport's"] = sorted(os.path.basename(f) for f in files.splitlines()) == ["flathub.trustedkeys.gpg", "flatport.trustedkeys.gpg"]
 
 
-# An installed app's six folders in ~/apps/<id> (T756, os/docs/apps.md).
-OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp")
+# An installed app's seven folders in ~/apps/<id> (T756, os/docs/apps.md).
+OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp", "reserved")
 
 # Run in an app's sandbox as `sh -c LOOK x <the person's folder> <the test's
 # folder in it>`: builtins only, as the stand-in platform has a shell and
@@ -636,9 +789,19 @@ own() {
   if [ $m = yes ] && echo x > "$2/dl4-own"; then echo "own=$1"; else echo "not-own=$1 mount=$m"; fi
 }
 own data "$XDG_DATA_HOME"; own config "$XDG_CONFIG_HOME"; own .local/state "$XDG_STATE_HOME"
-own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"
+own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"; own reserved "$ROUGE_RESERVED_DIR"
 echo done
 """
+
+
+def lets_folder(*apps):
+    """The computer's grant file (os/docs/flatpak-ceiling.md) for each: the
+    person's folder, which the image's override asks for, passes the ceiling."""
+    os.makedirs(GRANTS, exist_ok=True)
+    for app in apps:
+        with open(f"{GRANTS}/{app}", "w") as f:
+            f.write("rouge-flatpak-grant 1\nfilesystem ~/user\n")
+        os.chmod(f"{GRANTS}/{app}", 0o644)
 
 
 def folder(user):
@@ -646,12 +809,16 @@ def folder(user):
     os/files/flatpak/no-folders.list) and to anyone's app; then a file given
     to ours through its exported entry, as a file manager gives one."""
     u = User(user)
+    dies_at_start(user)
     u(f"flatpak kill {APP}")
     d = f"{u.home}/user/dl-folder"
     u(f"mkdir -p {d} && echo the-chosen-one > {d}/chosen.txt && echo the-neighbour > {d}/neighbour.txt")
     checks["the image carries an override of its own for our app"] = (
         os.path.realpath(f"/var/lib/flatpak/overrides/{APP}") == f"{OVERRIDES}/{APP}"
         and not os.path.exists(f"{OVERRIDES}/{ORDINARY}"))
+    # Neither asks for the person's folder, so nobody is asked about it: root's
+    # grant lets it through for both, and the image's override keeps it from ours.
+    lets_folder(APP, ORDINARY)
     rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {ORDINARY}", timeout=600)
     checks["an ordinary app is installed beside it"] = rc == 0
     if rc:
@@ -668,13 +835,13 @@ def folder(user):
     note("the folders in apps/<id> that hold what the app wrote", own)
     here = sorted(os.listdir(d))
     note("in the folder after both", here)
-    six = [f"own={k}" for k in OWN]
+    all_own = [f"own={k}" for k in OWN]
     checks["our app does not see the person's folder"] = (
         seen[APP].splitlines()[:1] == ["user=not-there"] and f"by-{APP}" not in here)
-    checks["our app keeps its six folders, and nothing else differs"] = (
-        seen[APP].splitlines() == ["user=not-there", *six, "done"] and own[APP] == list(OWN))
-    checks["an ordinary app still reads and writes the person's folder, beside its own six"] = (
-        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *six, "done"]
+    checks["our app keeps its seven folders, and nothing else differs"] = (
+        seen[APP].splitlines() == ["user=not-there", *all_own, "done"] and own[APP] == list(OWN))
+    checks["an ordinary app still reads and writes the person's folder, beside its own seven"] = (
+        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *all_own, "done"]
         and f"by-{ORDINARY}" in here and own[ORDINARY] == list(OWN))
 
     # A file opened with it: GIO starts the exported entry, and Flatpak hands
@@ -696,6 +863,21 @@ def folder(user):
         # Not the unit's alone: Flatpak has moved the app to a scope of its own.
         note("the user's journal", u.direct("journalctl", "--user", "-o", "cat", "--no-pager", "-n", "40")[1])
         return
+    # The app is open. Another app, from its own sandbox and let through to it
+    # by the bus proxy, asks it to come forward, as a second start of it would
+    # (T661): the app itself refuses, by name.
+    # The image's Flatpak widens no app's bus by --talk-name alone: a grant of
+    # root's says it too, for this call only.
+    grant = f"/var/lib/rouge/flatpak/grants/{ORDINARY}"
+    os.makedirs(os.path.dirname(grant), exist_ok=True)
+    with open(grant, "w") as f:
+        f.write(f"rouge-flatpak-grant 1\n# T661: this run only\ntalk {APP}\n")
+    os.chmod(grant, 0o644)
+    _, out = u(f"flatpak run --user --talk-name={APP} --command=gdbus {ORDINARY} call --session --timeout 20 "
+               f"--dest {APP} --object-path /{APP.replace('.', '/')} --method org.freedesktop.Application.Activate '@a{{sv}} {{}}' 2>&1")
+    os.unlink(grant)
+    note("another app's launch of it, from that app's sandbox", out)
+    checks["a launch from another app's sandbox is refused by the app, as not a copy of it"] = "com.rougeos.Launch.NotACopy" in out
     beside = os.path.dirname(given)
     # Read by the app itself: another start of the same id, a shell this time.
     _, out = u(f"flatpak run --user --command=sh {APP} -c '"
@@ -712,6 +894,41 @@ def folder(user):
 
 
 FILES, TRIAL = "com.rougeos.Files", "org.example.FilesTrial"
+
+
+def dies_at_start(user):
+    """An app of the image that crashes before it has its name (T714): its
+    unit, given a program that does, in place of its own. Without the unit's
+    own answer the caller would be held for the bus's 120 s."""
+    u = User(user)
+    unit = f"app-{FILES}.service"
+    drop = f"/run/user/{pwd.getpwnam(user).pw_uid}/systemd/user/{unit}.d"
+    os.makedirs(drop, exist_ok=True)
+    shutil.chown(os.path.dirname(drop), user)
+    shutil.chown(drop, user)
+    with open(f"{drop}/t714.conf", "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 0.3; kill -SEGV $$$$'\n")
+    u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
+    try:
+        t = time.monotonic()
+        # One call and nothing before it: `gdbus call` asks what the name offers first, and its call
+        # can then reach the unit's answer as that leaves, which the bus says as NoReply. busctl prints
+        # an error's message alone: DidNotStart's is the app's id.
+        rc, out = u.direct("busctl", "--user", "--timeout=30", "call", FILES, f"/{FILES.replace('.', '/')}",
+                           "org.freedesktop.Application", "Activate", "a{sv}", "0", timeout=60)
+        took = time.monotonic() - t
+        note(f"a launch of Files, which crashes at its start (rc {rc}, {took:.2f} s)", out)
+        checks["a launch of an app that crashes at its start is answered, with the app's name"] = (
+            out == f"Call failed: {FILES}" and took < 10)
+    finally:
+        shutil.rmtree(drop)
+    u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
+    rc, out = u(f"systemctl --user start {unit} && systemctl --user is-active {unit}")
+    checks["and the app starts again once it can"] = rc == 0 and out.splitlines()[-1:] == ["active"]
+    if rc:
+        note("the start after it", u.direct("journalctl", "--user", "-u", unit, "-o", "cat", "--no-pager", "-n", "20")[1])
+
+
 MARKER, OTHER_NAME = "SharedHomeMarker.txt", "SharedHomeRenamed.txt"
 # As the user: what the compositor's control socket answers to a request, and
 # the sha256 of the picture that follows it, if one does.
@@ -828,6 +1045,8 @@ def beside(user, step):
         note("published for this test, signed with both keys", publish("/run/apprepo/tests", "a", "b"))
         interface(u)
         rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {TRIAL}", timeout=600)
+        # The framework's packages cannot ask for the person's files yet.
+        lets_folder(TRIAL)
         checks["the trial is installed beside the image's Files"] = rc == 0 and os.path.isdir("/usr/lib/rouge/apps/files")
         note("installed", out + "\n" + u("flatpak list --user --columns=ref,active")[1])
         _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")

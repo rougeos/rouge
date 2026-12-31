@@ -26,7 +26,7 @@ use crate::sys::{self, Beneath};
 use crate::volume;
 use std::ffi::CString;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
@@ -98,7 +98,7 @@ pub fn home_of(user: &str) -> String {
     format!("{HOMES}/{user}")
 }
 
-fn stage_of(user: &str) -> String {
+pub(crate) fn stage_of(user: &str) -> String {
     format!("{STAGE}/{user}")
 }
 
@@ -274,7 +274,7 @@ fn set_log_aside(user: &str, dev: &str, failed: &str, mark: &mut dyn FnMut(bool)
     let device = std::fs::File::open(dev).map_err(|e| io(dev, e))?;
     mark(true);
     let what = format!("(log_root {log_root}, generation {generation})");
-    eprintln!("{user:?}: the folder's log cannot be played back and is being set aside {what}: {failed}");
+    rouge_peer::log!("{user:?}: the folder's log cannot be played back and is being set aside {what}: {failed}");
     // btrfs-progs 7.3 flushes the device before and after it writes the first
     // superblock; an error after that is a warning only.
     let done = crate::util::run("btrfs", &["rescue", "zero-log", dev], &[], ZERO_LOG_WAIT)
@@ -286,7 +286,7 @@ fn set_log_aside(user: &str, dev: &str, failed: &str, mark: &mut dyn FnMut(bool)
         return Err(e);
     }
     device.sync_all().map_err(|e| io(dev, e))?;
-    eprintln!("{user:?}: the folder's log was set aside {what}: changes made in the last seconds may be missing");
+    rouge_peer::log!("{user:?}: the folder's log was set aside {what}: changes made in the last seconds may be missing");
     Ok(true)
 }
 
@@ -311,7 +311,7 @@ struct KernelLog(std::fs::File);
 impl KernelLog {
     fn open() -> Option<KernelLog> {
         let mut f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open("/dev/kmsg")
-            .map_err(|e| eprintln!("/dev/kmsg: {e}")).ok()?;
+            .map_err(|e| rouge_peer::log!("/dev/kmsg: {e}")).ok()?;
         f.seek(SeekFrom::End(0)).ok()?;
         Some(KernelLog(f))
     }
@@ -574,7 +574,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         match r {
             Ok(Flush::Done) => flushed = true,
             Ok(Flush::NotRun(why)) => {
-                eprintln!("{user}: the flush before the unmount did not run: {why}");
+                rouge_peer::log!("{user}: the flush before the unmount did not run: {why}");
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
             }
@@ -583,13 +583,13 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                     let _ = std::fs::remove_file(closing_mark(user));
                     return Err(format!("{OWN_STEP} (its flush: {why})"));
                 };
-                eprintln!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
+                rouge_peer::log!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
                 own = Some(format!("the service's own flush of this folder, still running at the ceiling ({why})"));
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
             }
             Err(e) => {
-                eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
+                rouge_peer::log!("{user}: the folder's last writes did not reach the disk: {e}");
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
                 out.flush_error = Some(e);
@@ -628,7 +628,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         match sys::open_dir_read(at).and_then(|fd| sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))) {
             Ok(()) => out.shut_down = true,
             Err(e) => {
-                eprintln!("{user}: the held file system was not shut down: {e}");
+                rouge_peer::log!("{user}: the held file system was not shut down: {e}");
                 out.not_shut_down = Some(e);
             }
         }
@@ -685,7 +685,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                 break;
             }
             Err(e) if t0.elapsed() < Duration::from_secs(3) => {
-                eprintln!("{user}: {e}; retrying");
+                rouge_peer::log!("{user}: {e}; retrying");
                 std::thread::sleep(Duration::from_millis(100));
             }
             Err(e) => {
@@ -694,7 +694,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                     (Some(o), h) => format!("{o}; {h}"),
                     (None, h) => h,
                 };
-                eprintln!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
+                rouge_peer::log!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
                 out.holders = Some(h);
                 // Results only get worse (review 5, F3): a flush that failed
                 // earlier in this close is not made good by a later one.
@@ -707,7 +707,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                         point = at;
                     }
                     Err(e) => {
-                        eprintln!("{user}: the held file system was not shut down: {e}");
+                        rouge_peer::log!("{user}: the held file system was not shut down: {e}");
                         out.not_shut_down = Some(e);
                         out.flushed = Some(false);
                         out.data_may_be_lost = true;
@@ -725,7 +725,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                         umount_or_detach(&at, Duration::from_secs(5))?;
                         let _ = std::fs::remove_dir(&at);
                     } else {
-                        eprintln!("{user}: the service's own flush is still on {at}: left mounted");
+                        rouge_peer::log!("{user}: the service's own flush is still on {at}: left mounted");
                         out.left_mounted = Some(at);
                     }
                 }
@@ -754,7 +754,7 @@ fn mark_lost(user: &str) -> Res<()> {
 /// reply nobody received (review L-2).
 fn lost(user: &str, out: &Closed) {
     if out.data_may_be_lost {
-        eprintln!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
+        rouge_peer::log!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
         crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "data_may_be_lost",
             "user": user, "holders": out.holders, "not_shut_down": out.not_shut_down, "retired": out.retired}).to_string());
     }
@@ -987,7 +987,7 @@ fn worker<T: Send + 'static>(deadline: Instant, f: impl FnOnce() -> T + Send + '
     // of other folders never make a healthy close skip its flush.
     while LEFT.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < LEFT_MAX).then_some(n + 1)).is_err() {
         if Instant::now() >= deadline {
-            eprintln!("{LEFT_MAX} flush or mount threads are still blocked: no new one before the ceiling");
+            rouge_peer::log!("{LEFT_MAX} flush or mount threads are still blocked: no new one before the ceiling");
             return None;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -1011,7 +1011,7 @@ fn worker<T: Send + 'static>(deadline: Instant, f: impl FnOnce() -> T + Send + '
         Ok(_) => Some(Job { rx, st }),
         Err(e) => {
             LEFT.fetch_sub(1, Ordering::SeqCst);
-            eprintln!("no thread for the close: {e}");
+            rouge_peer::log!("no thread for the close: {e}");
             None
         }
     }
@@ -1049,7 +1049,7 @@ impl<T> Job<T> {
 /// write after it (spec 26 section 6.6).
 fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<(bool, Option<String>)> {
     if let Some(f) = shut_result(st) {
-        eprintln!("{user}: already shut down by an earlier close of this process (flushed: {f})");
+        rouge_peer::log!("{user}: already shut down by an earlier close of this process (flushed: {f})");
         return Ok((f, None));
     }
     private_stage().map_err(|e| format!("the stage is not private, so the held file system is not mounted there: {e}"))?;
@@ -1145,11 +1145,11 @@ fn flush_and_shut(user: &str, at: &str, deadline: Instant) -> Res<bool> {
         Some(job) => match job.wait(deadline) {
             Ok(Ok(())) => true,
             Ok(Err(e)) => {
-                eprintln!("syncfs {at}: {e}");
+                rouge_peer::log!("syncfs {at}: {e}");
                 false
             }
             Err(e) => {
-                eprintln!("syncfs {at}: {e}");
+                rouge_peer::log!("syncfs {at}: {e}");
                 false
             }
         },
@@ -1269,33 +1269,47 @@ pub fn read_folder_copy(top: &Path) -> Option<Record> {
     Record::from_json(&serde_json::from_slice(&b).ok()?).ok()
 }
 
-/// Write the in-folder copy beneath the top level: `rouge` made or opened
-/// without following a link, then a temporary file in it, synced and
-/// renamed over `record.json` (a link there is replaced, never followed).
+/// Write the in-folder copy beneath the top level.
 pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
+    let data = serde_json::to_vec_pretty(&rec.folder_json()).map_err(|e| e.to_string())?;
+    write_own(top, "record.json", &data).map_err(|e| format!("write the in-folder copy: {e}"))
+}
+
+/// The folder `rouge` beneath the top level, root's alone, opened without
+/// following a link; made where `make` and there is none.
+fn own_dir(top: &Path, make: bool) -> Res<Option<OwnedFd>> {
     let t = sys::open_dir(&top.to_string_lossy())?;
     let open = || sys::open_beneath(t.as_raw_fd(), "rouge", libc::O_RDONLY | libc::O_DIRECTORY, Beneath::SameMount);
-    let dir = match open() {
-        Ok(d) => d,
+    match open() {
+        Ok(d) => Ok(Some(d)),
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) && !make => Ok(None),
         Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
             let n = c("rouge")?;
             // SAFETY: a valid name in an open directory.
             if unsafe { libc::mkdirat(t.as_raw_fd(), n.as_ptr(), 0o700) } != 0 {
                 return Err(io("mkdir rouge", std::io::Error::last_os_error()));
             }
-            open().map_err(|e| io("open rouge", e))?
+            // The new name made durable, through a descriptor that can be.
+            std::fs::File::open(format!("/proc/self/fd/{}", t.as_raw_fd())).and_then(|f| f.sync_all()).map_err(|e| io("sync the folder's top", e))?;
+            open().map(Some).map_err(|e| io("open rouge", e))
         }
-        Err(e) => return Err(io("open rouge (it must be a directory in the folder's top level)", e)),
-    };
+        Err(e) => Err(io("open rouge (it must be a directory in the folder's top level)", e)),
+    }
+}
+
+/// Write `rouge/<name>`: a temporary file, synced and renamed over the name (a
+/// link there is replaced, never followed), and the folder synced.
+pub fn write_own(top: &Path, name: &str, data: &[u8]) -> Res<()> {
+    let Some(dir) = own_dir(top, true)? else { return Err("open rouge".into()) };
     let df = dir.as_raw_fd();
-    // SAFETY: plain calls on an open directory and valid names.
+    // SAFETY: plain calls on an open directory.
     unsafe {
-        if libc::fchown(df, 0, 0) != 0 || libc::fchmod(df, 0o700) != 0 {
+        // In the service, which is root; the unit tests are not.
+        if (libc::geteuid() == 0 && libc::fchown(df, 0, 0) != 0) || libc::fchmod(df, 0o700) != 0 {
             return Err(io("own rouge", std::io::Error::last_os_error()));
         }
     }
-    let data = serde_json::to_vec_pretty(&rec.to_json()).map_err(|e| e.to_string())?;
-    let (tmp, name) = (c(".record.json.tmp")?, c("record.json")?);
+    let (tmp, name) = (c(&format!(".{name}.tmp"))?, c(name)?);
     // SAFETY: as above.
     unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
     let r = (|| -> std::io::Result<()> {
@@ -1307,7 +1321,7 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
         }
         // SAFETY: a new descriptor.
         let mut f = unsafe { std::fs::File::from_raw_fd(fd) };
-        f.write_all(&data)?;
+        f.write_all(data)?;
         f.sync_all()?;
         // SAFETY: both names are in the open directory.
         if unsafe { libc::renameat(df, tmp.as_ptr(), df, name.as_ptr()) } != 0 {
@@ -1315,7 +1329,49 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
         }
         std::fs::File::from(dir.try_clone()?).sync_all()
     })();
-    r.map_err(|e| io("write the in-folder copy", e))
+    if r.is_err() {
+        // What is left of it may be a key.
+        // SAFETY: a valid name in an open directory.
+        unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
+    }
+    r.map_err(|e| io("write", e))
+}
+
+/// `rouge/<name>` read into `buf`, as much as it holds: how many bytes, or None
+/// where there is no regular file there. No link is followed.
+pub fn read_own(top: &Path, name: &str, buf: &mut [u8]) -> Res<Option<usize>> {
+    use std::io::Read;
+    let Some(dir) = own_dir(top, false)? else { return Ok(None) };
+    let fd = match sys::open_beneath(dir.as_raw_fd(), name, libc::O_RDONLY | libc::O_NONBLOCK, Beneath::SameMount) {
+        Ok(fd) => fd,
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Ok(None),
+        Err(e) => return Err(io(name, e)),
+    };
+    if !sys::is_reg(&sys::fstat(fd.as_raw_fd()).map_err(|e| io(name, e))?) {
+        return Ok(None);
+    }
+    let (mut f, mut n) = (std::fs::File::from(fd), 0);
+    while n < buf.len() {
+        match f.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(more) => n += more,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(io(name, e)),
+        }
+    }
+    Ok(Some(n))
+}
+
+/// `rouge/<name>` removed, durably. Nothing where there is none.
+pub fn remove_own(top: &Path, name: &str) -> Res<()> {
+    let Some(dir) = own_dir(top, false)? else { return Ok(()) };
+    let n = c(name)?;
+    // SAFETY: a valid name in an open directory.
+    if unsafe { libc::unlinkat(dir.as_raw_fd(), n.as_ptr(), 0) } != 0 {
+        let e = std::io::Error::last_os_error();
+        return if e.raw_os_error() == Some(libc::ENOENT) { Ok(()) } else { Err(io(name, e)) };
+    }
+    std::fs::File::from(dir).sync_all().map_err(|e| io(name, e))
 }
 
 // --- the images ---------------------------------------------------------------
@@ -1544,7 +1600,7 @@ impl Images for Disk {
         let least = HEADER_BYTES as u64 + fs;
         let given = crate::space::make_room_locked(least);
         if !given.is_empty() {
-            eprintln!("{user}: room made for a new folder: {given:?}");
+            rouge_peer::log!("{user}: room made for a new folder: {given:?}");
         }
         // It may come out of half the reserve, never out of a floor held for
         // an update.
@@ -2710,7 +2766,7 @@ mod tests {
         no_key_left(&images, user);
         drop(uffd);
         let n = writer.join().unwrap();
-        eprintln!("the stuck write ended with {n} once released; the close took {took:?}");
+        rouge_peer::log!("the stuck write ended with {n} once released; the close took {took:?}");
         let t1 = Instant::now();
         while !mappings(&format!("home-{user}")).is_empty() && t1.elapsed() < Duration::from_secs(20) {
             std::thread::sleep(Duration::from_millis(200));

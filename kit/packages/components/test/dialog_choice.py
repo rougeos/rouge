@@ -7,6 +7,8 @@ a window of 680 by 480.
 - `.wraps.*`: with no room, the second choice is on a line of its own above, at the left, and Cancel
   and the default under it at the right in the same order. A second label longer than the line is
   cut to the line's width, its accessible name the whole of it.
+- `.stacks.*`: Cancel and the default that do not fit on a line even by themselves stand one above
+  the other at the right, inside the panel, with a second choice above them or without one.
 - `.pseudo`: the same rules in the pseudo-language.
 - `.opens-on.KIND`: the focus at the opening is on what has it without the second choice.
 - `.tab`: Tab goes second choice, Cancel, default.
@@ -14,6 +16,8 @@ a window of 680 by 480.
   choice when it has the focus, and a click does.
 - `.disabled.*`: a disabled choice is skipped and runs nothing; the other one still runs.
 - `.once`: two keys sent together run one handler.
+- `.one-button.*`: with no cancel there is no Cancel, and Return and Escape each press the button, a
+  destructive one too; on a button that is switched off, neither does anything.
 
 Linux, in the headless session: python3 dialog_choice.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -28,7 +32,7 @@ from driving import key, wait_for  # noqa: E402
 from reading import focused  # noqa: E402
 
 BUTTONS = ("dialog-alternate", "dialog-cancel", "dialog-confirm")
-SIDE = 17  # 16 pt of padding and the panel's edge
+SIDE = 21  # 20 pt of padding and the panel's edge
 GAP = 8
 NEAR = 0.6  # a place the display's pixels may round
 CUT = "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen"
@@ -97,6 +101,24 @@ def layout(a):
     name = find(a.tree(), "dialog-alternate").get("label", "")
     check("dialog-choice.wraps.cut", arrangement(panel, boxes) == "wraps" and near(boxes[0][2], panel[2] - 2 * SIDE) and name == CUT,
           {"panel": panel, "buttons": boxes, "name": name})
+
+
+def stacks(a):
+    panel, boxes = places(a, "stacks")
+    alternate, cancel, confirm = boxes
+    right = panel[0] + panel[2] - SIDE
+    under = lambda p, q: near(p[1] + p[3] + GAP, q[1])
+    check("dialog-choice.stacks.alternate",
+          edges(panel, *boxes) and under(alternate, cancel) and under(cancel, confirm) and near(cancel[0] + cancel[2], right),
+          {"panel": panel, "buttons": boxes})
+    opened(a, "stacks", "plain")
+    tree = a.tree()
+    panel = find(tree, "dialog")["bounds"]
+    cancel, confirm = (find(tree, id)["bounds"] for id in BUTTONS[1:])
+    left, right = panel[0] + SIDE, panel[0] + panel[2] - SIDE
+    check("dialog-choice.stacks.plain",
+          under(cancel, confirm) and all(b[0] >= left - NEAR and near(b[0] + b[2], right) for b in (cancel, confirm)),
+          {"panel": panel, "buttons": [cancel, confirm]})
 
 
 def opening(a):
@@ -170,6 +192,22 @@ def once(a):
     check("dialog-choice.once", on == ["dialog-alternate"] and presses(a) == "alternate", [on, presses(a)])
 
 
+def one_button(a):
+    # One key an opening, and nothing to close in between: where a key does nothing, its own line says so.
+    for name in ("Return", "Escape"):
+        opened(a, "oneButton", "plain")
+        if name == "Return":
+            check("dialog-choice.one-button.no-cancel", not find(a.tree(), "dialog-cancel"), find(a.tree(), "dialog"))
+        key(name)
+        time.sleep(0.2)
+        check(f"dialog-choice.one-button.{name.lower()}", presses(a) == "confirm", presses(a))
+    got = after(a, "oneButtonDestructive", "Return")
+    check("dialog-choice.one-button.destructive", got == "confirm", got)
+    # Last: nothing closes this one.
+    got = after(a, "oneButtonDisabled", "Return", "Escape")
+    check("dialog-choice.one-button.disabled", got == "" and bool(find(a.tree(), "dialog")), got)
+
+
 def pseudo():
     a = App(bundle=BUNDLE, size="680x480", env={"KIT_LANG": "pseudo-long"})
     try:
@@ -190,7 +228,7 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
-        for step in (layout, opening, tab, keys, disabled, once):
+        for step in (layout, stacks, opening, tab, keys, disabled, once, one_button):
             step(a)
     finally:
         a.stop()

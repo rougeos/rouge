@@ -45,8 +45,8 @@ export const PAGES: PageInfo[] = [
   {
     id: "text-field", title: "Text field", examples: [{
       id: "text-field", title: "A controlled text field with a label and validation",
-      says: "The field's text lives in state; an invalid value turns the field red and shows a message under it.",
-      tsx: "emailField.tsx", rust: "proposed", rustFile: "email_field.rs.txt", needs: "text input and its change event; TextInput",
+      says: "The field's text lives in state. Add gives the keyboard to a field whose value cannot be used, and the field says why.",
+      tsx: "emailField.tsx", rust: "proposed", rustFile: "email_field.rs.txt", needs: "text input and its change event; TextInput; giving a field the keyboard by its ref",
     }],
   },
   {

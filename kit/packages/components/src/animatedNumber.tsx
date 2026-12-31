@@ -113,6 +113,9 @@ export interface AnimatedNumberProps {
   /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
    *  roll and blur beyond the line, over what is around it, which does not move. */
   readonly isClipped?: boolean;
+  /** Changed digits change at once, with no roll and no slide: where the motion would cost more than
+   *  it is worth. At rest the number is drawn just as one that rolls. */
+  readonly isStill?: boolean;
   /** The number's test id. Each digit's is `<id>-<place>-r<n>` (the place counted from the end,
    *  0 for the last; n names the digit's element, a new one for each roll). */
   readonly testID?: string;
@@ -124,10 +127,10 @@ export interface AnimatedNumberProps {
 
 const Layout = tiwi(Row)`
   shrink-0
-  spring-settle
   blur-trail-3
 
   ${{
+    moving: `spring-settle`,
     clip: `overflow-hidden`,
     roll: {
       up: `exit-children-roll-up`,
@@ -168,10 +171,10 @@ const Layout = tiwi(Row)`
 
 const Digit = tiwi.text`
   shrink-0
-  spring-settle
   blur-trail-3
 
   ${{
+    moving: `spring-settle`,
     enter: {
       up: `enter-roll-up`,
       down: `enter-roll-down`,
@@ -208,7 +211,7 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "queue", blurFade = "byText", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "queue", blurFade = "byText", isClipped = false, isStill = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);
@@ -230,9 +233,9 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   // screen behind, and ends on the value), or shows the new digit on the digit rolling in (retarget).
   const places = new Map(cells.filter((c) => c.isDigit).map((c): [string, Place] => {
     const was = last?.places.get(c.key);
-    if (!last) {
-      // The first render, and a hot reload: at rest.
-      return [c.key, { digit: c.text, id: seq++, enter: undefined, committedAt: -Infinity, startedAt: -Infinity }];
+    if (!last || isStill) {
+      // The first render, a hot reload, and a number that does not move: at rest, in the element it has.
+      return [c.key, { digit: c.text, id: was?.id ?? seq++, enter: undefined, committedAt: -Infinity, startedAt: -Infinity }];
     }
     if (!was) {
       // A place the count of digits added: it rolls in.
@@ -285,11 +288,11 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   });
 
   return (
-    <Layout $roll={roll} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={isStill ? undefined : roll} $moving={!isStill} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => {
         const place = places.get(c.key);
         return place
-          ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $blur={blur} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
+          ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $moving={!isStill} $blur={blur} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
           : <Mark key={c.key} $empty={c.text === ""} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>;
       })}
     </Layout>

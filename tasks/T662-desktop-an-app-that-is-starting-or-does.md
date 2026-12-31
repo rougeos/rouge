@@ -5,8 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T09:01Z
-waiting: the owner
+updated: 2026-12-31T01:27Z
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
@@ -54,6 +53,10 @@ What exists: the launch knows when it was asked and when the first window came, 
   - You do not need to answer my last question, whether Force Quit asks first. Here only an app that does not answer can be forced to quit, and that happens at once. It comes back with the dock.
   - Your turn, one question: when an app cannot open at all, should that be the same kind of notification as one that quit unexpectedly? My pick: yes.
   - And is the design right otherwise, or is there anything to change?
+- 2026-12-31T00:42Z owner: When an app cannot open at all: a different task is tracking this and I already replied.
+  - Rest looks good.
+  - Let's just make sure to use the new standard spinner control.
+- 2026-12-31T00:43Z agent, state: Read: the design is right, and the spinner becomes the library's standard one. Building it now.
 
 ## Done when
 
@@ -270,3 +273,12 @@ What exists: the launch knows when it was asked and when the first window came, 
   - The cause is in the library: menuList.tsx draws a group's heading with role none, for every menu. It is with the coordinator, and not worked around here.
   - Correction to iteration 2: its step "the menu says which app" passed because the button carries the same words, not because the heading was found.
 - 2026-12-27T09:01Z The base team asks for it from a trial with real apps (T1138): an app that is opened and ends without ever showing a window should be said to the person. It is the page's "could not open"; the reading of how a start ends is on main, and the notice waits for the answer to the round's one question.
+- 2026-12-28T13:07Z Step 4's hook (kit/t662-hook, b36e16017) moved to T780: it comes to main with the dock's row, on kit/t780-row, on the coordinator's word.
+  - Its own tests and its first run against the real feed are part of that piece. The bar's two places stay here.
+- 2026-12-31T00:43Z The owner declared the design right, in the thread, 2026-12-31T00:42Z:
+  - "When an app cannot open at all: a different task is tracking this and I already replied." (T2794)
+  - "Rest looks good."
+  - "Let's just make sure to use the new standard spinner control."
+- 2026-12-31T00:46Z Building the approved design in the real bar (kit/t662-in-the-bar). On joint-83 already: the feed's states, the dock's look and Force Quit, the quit-unexpectedly notice, the compositor's spinner. Not there: the Wait / Force Quit message on a press of a stuck window.
+- 2026-12-31T00:52Z Committed on kit/t662-in-the-bar; a kit run started to build the modules and check it on both processors.
+- 2026-12-31T01:27Z Kit run 52873980799: unit-rust red on kit/joint-83 itself (the interface list lacks a text_size field, not from this piece); one red of this piece (an unused path to apps/) is fixed. Running the desktop check with its faults on arm64.

@@ -1,38 +1,38 @@
 #!/usr/bin/env bash
-# What the unit job's cargo needs, handed over by the build job, so that the unit job asks the
+# What the unit-rust job's cargo needs, handed over by the build job, so that the unit-rust job asks the
 # network for nothing (T202). A test job's cargo home starts empty: the build job's (carried from
 # run to run with the renderer, tests/ci/renderer.sh) never reaches it. To load the workspace,
 # cargo there first fetched the renderer's git repository (about 17 s), then the crates.io index
-# and the crates the unit job's crates build with.
+# and the crates the unit-rust job's crates build with.
 #
 # The file holds, from the build job's cargo home: the git database of every git dependency cut to
-# its locked commits, the registry's index, and the downloaded crates that the unit job's crates
-# (and their tests) build with. The unit job unpacks it into its own cargo home and runs cargo
+# its locked commits, the registry's index, and the downloaded crates that the unit-rust job's crates
+# (and their tests) build with. The unit-rust job unpacks it into its own cargo home and runs cargo
 # with CARGO_NET_OFFLINE.
 # Run inside the CI container (tests/ci/suite.sh), where CARGO_HOME is set.
 #
 #   tests/ci/cargo-offline.sh pack FILE     # in the build job, after the build
-#   tests/ci/cargo-offline.sh unpack FILE   # in the unit job, before cargo runs
+#   tests/ci/cargo-offline.sh unpack FILE   # in the unit-rust job, before cargo runs
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 home=${CARGO_HOME:?CARGO_HOME is not set}
-# The crates the unit job tests (tests/ci/suite.sh, unit).
-crates=(-p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl)
+# The crates the unit-rust job tests (tests/ci/suite.sh, unit-rust).
+crates=(-p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web)
 pack() {
   t=$(date +%s)
   file=$(realpath -m "$1")
   rm -f "$file"
   cd "$kit"
   # Every crate of the lock file for this machine: the build needs no more than it already has,
-  # but the unit job's tests need a few the build never downloads (trybuild's). Offline when the
+  # but the unit-rust job's tests need a few the build never downloads (trybuild's). Offline when the
   # carried cargo home holds them; else fetched (about 1 s). If that fails, no file is made and
-  # the unit job fetches what it needs itself, as before: the build is not failed for it.
+  # the unit-rust job fetches what it needs itself, as before: the build is not failed for it.
   host=$(rustc -vV | sed -n 's/^host: //p')
   if ! cargo fetch --locked --offline --target "$host" >/dev/null 2>&1 && ! cargo fetch --locked --target "$host"; then
-    echo "cargo-offline: the crates could not be fetched; no file made (the unit job fetches them itself)"
+    echo "cargo-offline: the crates could not be fetched; no file made (the unit-rust job fetches them itself)"
     exit 0
   fi
-  # The registry crates reachable in Cargo.lock from the unit job's crates. Not `cargo tree`: it
+  # The registry crates reachable in Cargo.lock from the unit-rust job's crates. Not `cargo tree`: it
   # resolves features and leaves out optional crates that cargo still downloads (toml's indexmap,
   # for trybuild). Crates of other platforms are in the lock but not in the cache: left out below.
   mapfile -t crates_used < <(python3 -I - Cargo.lock "${crates[@]}" <<'PY'
@@ -87,13 +87,13 @@ PY
 }
 case "${1:-}" in
 pack)
-  # Whatever goes wrong here leaves no file and does not fail the build: the unit job then
+  # Whatever goes wrong here leaves no file and does not fail the build: the unit-rust job then
   # fetches what it needs itself, as before.
   # (A process of its own, so that any failing command stops it: `set -e` does not apply in a
   # subshell that is an `if`'s condition.)
   if ! bash "$0" make "$2"; then
     rm -f "$2"
-    echo "cargo-offline: the file could not be made; none handed over (the unit job fetches what it needs itself)"
+    echo "cargo-offline: the file could not be made; none handed over (the unit-rust job fetches what it needs itself)"
   fi
   ;;
 make)

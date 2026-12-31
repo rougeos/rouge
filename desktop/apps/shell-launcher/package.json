@@ -1,0 +1,30 @@
+{
+  "name": "@rouge-kit/shell-launcher",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The launcher (T972): the installed apps under one large search field, shown at Command-Space, a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/launcher.tsx",
+    "./starts": "./src/startsUnderWay.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-app-menus": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*"
+  }
+}

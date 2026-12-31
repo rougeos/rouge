@@ -30,7 +30,7 @@ The owner chose “Keep Trash private from sandboxed apps with general Home acce
 
 Trash stands beside the person’s files, outside the folder that sandboxed apps receive through a Home grant (T783). This avoids covering a directory inside Home, where writes in the T724 trial could appear to succeed and then disappear. Programs outside the sandbox still have the access their account allows.
 
-This resolves Q515 and supersedes no earlier decision. Which files an app may send to Trash remains open in Q179. The owner has made no choice here about permanent deletion or automatic cleanup.
+This resolves Q515 and supersedes no earlier decision. Which files an app may send to Trash was open then (Q179) and is answered by [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md). The owner has made no choice here about permanent deletion or automatic cleanup.
 
 ## Specification
 

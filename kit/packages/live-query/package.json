@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "Live queries on SQLite in the app's own JavaScript thread, as a React hook",
   "scripts": {
     "test": "node --test test/*.test.mjs"
@@ -12,6 +13,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@rouge-kit/react": "*"
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   }
 }

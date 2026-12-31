@@ -9,6 +9,8 @@
 #   reboot     signs in, starts a program that holds a "delay" line of the
 #              login service from the person's manager, and asks for a restart
 #   after      (at the next start) what the line's holder was told, and when
+# Only in a test's own virtual machine: it restarts the computer (os/tests/guest_lib.py, test_machine_only).
+[ -d /usr/libexec/rouge-test ] && systemd-detect-virt --vm --quiet || { echo "ending-guest.sh: refused: not a test's virtual machine" >&2; exit 1; }
 u=lv3; pw=lv3-password; f=/home/$u/user; log=/var/tmp/lv3
 as_user() { systemd-run -q -M "$u@" --user --collect "$@"; }
 now() { date +%s%3N; }

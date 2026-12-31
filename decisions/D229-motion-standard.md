@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D249, D254]
+refined_by: [D249, D254, D274]
 refines: []
 specs:
   - kit/docs/motion.md

@@ -64,6 +64,9 @@ export type OpenResult =
   | { readonly kind: "noAnswer"; readonly app: TargetApp }
   /** The app could not be started, or needs a terminal. */
   | { readonly kind: "startFailed"; readonly app: TargetApp }
+  /** The file's external drive was closed before the file was handed over: nothing went out. Open the
+   *  volume again, find the file by its place in it, and ask anew. */
+  | { readonly kind: "closedBeforeDelivery" }
   | FileFailure;
 
 export type StartResult =
@@ -224,6 +227,7 @@ function resultOf(answer: AppsAnswer): OpenResult | AppsResult | StartResult {
     case "canceled":
     case "fileMissing":
     case "appMissing":
+    case "closedBeforeDelivery":
       return { kind };
   }
 }

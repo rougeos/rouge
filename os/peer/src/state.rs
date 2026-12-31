@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -118,6 +118,27 @@ pub(crate) fn save_with(dir: &Path, name: &str, data: &[u8], max: usize, sync: i
         return Err(SaveError::NotSaved(e));
     }
     sync(dir).map_err(SaveError::Unsure)
+}
+
+/// Replaces a state file that others read (under /run), whole: `text` and a
+/// newline go into `new`, beside `path`, which gets `mode` before it takes the
+/// name. `new` is one name for one writer: what is there is removed. Nothing is
+/// synced; for what has to survive a power cut there is [`save`].
+pub fn publish(path: &Path, new: &Path, text: &[u8], mode: u32) -> io::Result<()> {
+    remove(new)?;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(new)?;
+    f.write_all(text)?;
+    f.write_all(b"\n")?;
+    f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+    std::fs::rename(new, path)
+}
+
+/// Removes a file; one that is not there is no error.
+pub fn remove(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// The contents of `name` in `dir`, or None if there is none; longer than

@@ -321,7 +321,12 @@ def lock_move_checks(a):
         # a slow machine too.
         a.inspect.act("test-hold", "press")
         took = sign_in()
-        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
+        # Seen once (T2600): the dots were there and Return did nothing. A second one tells a lost Return from lost letters.
+        again = None if took is not None else {"focused": focused(a), "message": message(), "typed against empty, %": apart(drawn(), empty) if node(a, "lock-field") else None}
+        if again:
+            key("Return")
+            again["message after a second Return"] = until(lambda: message() != again["message"], 4) and message()
+        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "refused": again})
         if took is None:
             return
         held = lambda: (node(a, "test-hold") or {}).get("label")

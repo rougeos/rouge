@@ -16,9 +16,11 @@ import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
+import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
+export { inputBegan, type InputBegan } from "./mayConfirm.ts";
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
 /** The app runs in a worker thread (the default model, docs/threads.md). */
 export const inWorker = !isMainThread;
@@ -29,7 +31,7 @@ export const runtimeName = isBun ? "bun" : "node";
 export interface AppsAnswer {
   readonly kind:
     | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
-    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed" | "closedBeforeDelivery";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];
@@ -72,6 +74,8 @@ export interface NativeOpenRequest {
   press?(press: NativePress): void;
   /** No press goes with it, not even the one the app answers now. Before what opens. */
   withoutPress?(): void;
+  /** Of an open: in a new window. Before what opens. */
+  inNewWindow?(): void;
   /** Of a start: the app runs already. Before what starts. */
   runsAlready?(): void;
 }
@@ -98,6 +102,12 @@ export interface NativeOpenedFile {
   readonly fd: number;
   readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
   close(): Promise<void>;
+}
+
+/** The items of one hold, held open (`@rouge-kit/fs`, `holdEntries`). */
+export interface NativeHold {
+  isAt(index: number, directory: number, name?: Uint8Array): Promise<{ kind: "same" | "other" | "missing" | "released" | "failed"; errno?: number }>;
+  release(): Promise<void>;
 }
 
 /** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
@@ -133,6 +143,9 @@ export interface PasswordCallAnswer {
   readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
   /** Of `noConnection`: the system's own number, positive. */
   readonly errno?: number;
+  /** Of a call that makes a recovery key: its one answer, read by the native part, with the key's number in
+   *  the key's place. Empty: it is not known what was done. */
+  readonly answer?: string;
 }
 
 export interface NativeHost {
@@ -144,11 +157,18 @@ export interface NativeHost {
   quit(): void;
   /** The logo key is Command here (absent from older modules). */
   isCommandLogo?(): boolean;
+  /** The accent in light, `#rrggbb`, the person's or ours (accent.ts; absent from older modules). */
+  accent?(): string;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** A write of a database begins or is over: a process that is ending waits for it (absent from
+   *  older modules). */
+  writing?(begins: boolean): void;
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
    *  when no window of the app is on screen; else returns (absent from older modules). */
   appFailed?(error: string, hasDrawn: boolean): void;
+  /** Ends the process at once, from any thread, with nothing run after it. */
+  exitNow?(status: number): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -162,6 +182,9 @@ export interface NativeHost {
   /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
    *  refused (decodedImage.ts; absent from older modules). */
   putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
+  /** Draws one of the interface's own drawings, `side` pixels a side, and holds its pixels; it throws
+   *  for anything else (ownSvg.ts; absent from older modules). */
+  drawOwnSvg?(svg: string, side: number): HeldPixels;
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
@@ -224,7 +247,8 @@ export interface NativeHost {
   /** False, and nothing comes forward, once the request has ended. */
   comeForwardToShow?(id: number, window: string | undefined): boolean;
   answerShowRequest?(id: number, kind: string, reason: string): void;
-  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. `holds` and `places`
+   *  are what the dialog holds open: the folder first, then the items. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
     readonly folderShown: NativeShown;
@@ -232,8 +256,8 @@ export interface NativeHost {
     readonly shown: readonly NativeShown[];
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
-  }): Promise<{
-    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+  }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded" | "nameRefused" | "noRoom" | "roomUnknown";
     readonly items?: readonly number[];
     readonly attempt?: number;
   }>;
@@ -241,16 +265,16 @@ export interface NativeHost {
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
-    | { kind: "failed"; errno: number }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
+    | { kind: "failed"; errno: number; leftAs?: string }
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
   moveWithoutReplacing?(
-    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
@@ -265,8 +289,16 @@ export interface NativeHost {
    *  be opened. */
   createFolder?(directory: number, name: Uint8Array, mode: number): Promise<
     | NativeOpenedFile
-    | { kind: "exists" | "unsupported" | "invalidName" | "noSpace" }
+    | { kind: "exists" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; reason?: "fileSystem" }
     | { kind: "unproven"; errno?: number }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens a folder below an open directory, never outside it or on another mount (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  openFolder?(directory: number, path: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "missing" | "notFolder" | "outside" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
@@ -277,6 +309,16 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Holds an open directory and entries of it (`@rouge-kit/fs`; absent from older modules), with
+   *  `names` as for `identifyEntries`. `hold` has the items of the answers that hold one, in order. */
+  holdEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    hold: NativeHold;
+  }>;
+  /** Lets go of every item held on the volume of an open directory (`@rouge-kit/fs`; absent from older
+   *  modules). A number is the system's `errno`: the volume could not be told. */
+  releaseHeld?(directory: number): Promise<number | null>;
   /** Where entries of an open directory lead, and whether that is a folder inside another one
    *  (`@rouge-kit/fs`; absent from older modules). */
   linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
@@ -285,39 +327,42 @@ export interface NativeHost {
   NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
-  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+  moveToTrash?(
+    directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, hold?: NativeHold, index?: number,
+  ): Promise<
     | { kind: "trashed"; trashName: Uint8Array }
     | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Moves an item of an open Trash folder to an open directory only if its name is free there
    *  (`@rouge-kit/fs`; absent from older modules). */
-  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number): Promise<
     | { kind: "restored"; isRecordLeft: boolean }
     | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Copies a regular file of an open directory to another only if its name is free there, on a
    *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
   copyWithoutReplacing?(
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
    *  (`@rouge-kit/fs`; absent from older modules). */
   copyOpenFileWithoutReplacing?(
-    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   NativeCopyControl?: new () => NativeCopyControl;
@@ -330,7 +375,16 @@ export interface NativeHost {
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
    *  modules). */
-  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>;
+  /** Ends the wait of the call that was given `wait`, and its connection (absent from older modules). */
+  cancelPasswordCall?(wait: number): void;
+  /** Whether a frame has been drawn with recovery key `key` (absent from older modules). */
+  recoveryKeyDrawn?(key: number): boolean;
+  /** A number for a call that is about to be made with `callWithPasswords` (absent from older modules,
+   *  which cannot make one that keeps a recovery key from the app). */
+  passwordCallWait?(): number;
+  /** Wipes recovery key `key`, or with none all of them (absent from older modules). */
+  forgetRecoveryKey?(key?: number): void;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
@@ -342,13 +396,40 @@ export function loadHost(): NativeHost {
   return g.__kitHost;
 }
 
+/** A write of a database begins: a process that is told to end waits until the function this
+ *  answers is called, which it must be however the write went (docs/app-structure.md, "When the
+ *  process ends"). Where no module is loaded it loads none. */
+export function writeBegins(): () => void {
+  const host: NativeHost | undefined = (globalThis as any).__kitHost;
+  host?.writing?.(true);
+  return () => host?.writing?.(false);
+}
+
 /**
  * Whether the logo key is Command here, as on our desktop (docs/commands.md, "The platforms"): what
- * the native module found, which also told the renderer. False where no module is loaded (a test
- * under plain Node), which it does not load.
+ * the native module says, which also told the renderer. The person may change it while the app
+ * runs: follow it with `subscribeCommandLogo`. False where no module is loaded (a test under plain
+ * Node), which it does not load.
  */
 export function isCommandLogo(): boolean {
   return (globalThis as any).__kitHost?.isCommandLogo?.() === true;
+}
+
+const commandLogoListeners = new Set<() => void>();
+
+/** Calls `listener` when `isCommandLogo` may have another answer; returns the unsubscriber. */
+export function subscribeCommandLogo(listener: () => void): () => void {
+  commandLogoListeners.add(listener);
+  return () => commandLogoListeners.delete(listener);
+}
+
+export function commandLogoChanged(): void {
+  for (const listener of [...commandLogoListeners]) listener();
+}
+
+/** `isCommandLogo`, and the caller is drawn again when it changes: for what shows a shortcut. */
+export function useIsCommandLogo(): boolean {
+  return useSyncExternalStore(subscribeCommandLogo, isCommandLogo);
 }
 
 /**
@@ -371,6 +452,13 @@ export function isWindowlessStart(): boolean {
  */
 export function shellFeed(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/** The descriptor of the compositor's line to the piece that draws the locked screen (T2218), for an
+ *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
+export function shellLock(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
   return typeof given === "number" ? given : undefined;
 }
 
@@ -413,6 +501,11 @@ export interface OpenOptions {
   /** Other processes open the database too. Without it the database is this process's alone, on any
    *  number of connections and threads: another process is refused with "database is locked". */
   readonly isShared?: boolean;
+  /** The log stays when the last connection closes, with the room it has (`LiveDb.openState`). SQLite
+   *  deletes it otherwise, and on a full disk could not make it again. */
+  readonly keepsLog?: boolean;
+  /** How long the opening tries while another process has the file; without it, five seconds. */
+  readonly openWaitMs?: number;
 }
 
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
@@ -439,7 +532,8 @@ function forOneProcess(path: string): string {
 function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
   const isFile = path !== ":memory:" && path !== "";
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path);
+  const nodeOptions = options?.keepsLog ? { allowExtension: true } : {};
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path, nodeOptions);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -453,9 +547,203 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
     exec: (sql) => raw.exec(sql),
     close: () => raw.close(),
   };
-  db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
-  db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  try {
+    if (options?.keepsLog) keepLog(mod, raw);
+    db.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}; PRAGMA journal_mode = WAL`);
+    db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  } catch (error) {
+    // Left open it would hold the file until the collector finds it.
+    raw.close();
+    throw error;
+  }
   return db;
+}
+
+/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so
+ *  our native module does, loaded into this one connection as SQLite's extension
+ *  (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before anyone has the database.
+ *  Throws if the switch could not be set. */
+function keepLog(mod: any, raw: any) {
+  if (isBun) {
+    raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
+    return;
+  }
+  loadOwn(raw, "sqlite3_extension_init");
+}
+
+/** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
+ *  extension, does at `entry`. Loading is off again after. Throws if it could not be set. */
+function loadOwn(raw: any, entry: string) {
+  try {
+    raw.loadExtension(addonPath(), entry);
+  } finally {
+    raw.enableLoadExtension(false);
+  }
+}
+
+/** The `user_version` of the database at `path`, what its log holds included, with the file, its log
+ *  and their folder left as they are. Undefined where there is no file. */
+export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  return readAndLeave(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, userVersion, options);
+}
+
+/** What `read` takes from the database at `path` in the caller's pass, for what a first picture needs
+ *  before the app opens the file: as `readUserVersion` leaves it, and undefined where there is no file.
+ *  Throws where it cannot be read, at once with `openWaitMs: 0` where another process has it. Never
+ *  while this process has the file open: as this closes it, the system takes away the lock that keeps
+ *  other processes out. */
+export function peekSqlite<T>(path: string, read: (all: SyncDb["all"]) => T, options?: OpenOptions): T | undefined {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod = createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite");
+  return readAndLeave(mod, path, raw => read((sql, params = []) => raw.prepare(sql).all(...params)), options);
+}
+
+/** What `read` takes from the database at `path`, with the file, its log and their folder left as they are. */
+function readAndLeave<T>(mod: any, path: string, read: (raw: any) => T, options?: OpenOptions): T {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // A log that is there is left: the close would write it into the file.
+    if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
+    raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
+    return read(raw);
+  } finally {
+    raw.close();
+  }
+}
+
+/** Where the database of `path` is kept as it was before the last change of its shape. */
+export function keptPath(path: string): string {
+  return `${path}.before-change`;
+}
+
+/** Keeps the database at `path` at `keptPath`, if its `user_version` is below `shapeVersion` and it has
+ *  a table: the copy of the change before is replaced by one that is whole and on the disk, or not at
+ *  all. A damaged database is not kept. False where there is no room. Called before this process opens
+ *  the database: as the copy is closed, the system takes this process's lock on the file away. */
+export async function keepBeforeChange(path: string, shapeVersion: number, options?: OpenOptions): Promise<boolean> {
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const fs = process.getBuiltinModule("node:fs");
+  const { basename, dirname, join } = process.getBuiltinModule("node:path");
+  const kept = keptPath(path);
+  // What a kill left of an earlier try, and the room it takes.
+  for (const name of fs.readdirSync(dirname(path))) {
+    if (name.startsWith(`${basename(kept)}.part-`)) fs.rmSync(join(dirname(path), name), { force: true });
+  }
+  // A name of its own: another start of the app may be at the same.
+  const part = `${kept}.part-${process.getBuiltinModule("node:crypto").randomUUID()}`;
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // The close would otherwise delete the log, which by then may be another process's.
+    if (!isBun) loadOwn(raw, "sqlite3_kit_leave_log");
+    const wait = options?.openWaitMs ?? LAST_START_MS;
+    raw.exec(`PRAGMA busy_timeout = ${wait}`);
+    // The copy is of the one file, so all of the log is written into it first, and the writer's lock
+    // holds it that way. A commit that comes between the two sends it round again.
+    const until = performance.now() + wait;
+    for (;;) {
+      raw.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      raw.exec("BEGIN IMMEDIATE");
+      if ((fs.statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) === 0) break;
+      raw.exec("ROLLBACK");
+      if (performance.now() >= until) {
+        throw Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+      }
+    }
+    // Asked under the lock: another start of the app may have changed the database by now.
+    if (userVersion(raw) >= shapeVersion || !raw.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) return true;
+    if (!isSound(raw)) {
+      console.error(`[database] ${path} is damaged and is not kept; an earlier copy stays`);
+      return true;
+    }
+    // Shares the blocks where the file system can, and copies them where it cannot.
+    fs.copyFileSync(path, part, fs.constants.COPYFILE_FICLONE);
+    flush(part);
+    fs.renameSync(part, kept);
+    flush(dirname(path));
+    return true;
+  } catch (error: any) {
+    // SQLITE_FULL, and the system's own words for it.
+    if (!["ENOSPC", "EDQUOT", "EFBIG"].includes(error.code) && error.errcode % 256 !== 13) throw error;
+    console.error(`[database] no room to keep ${path} before its shape changes:`, error);
+    return false;
+  } finally {
+    fs.rmSync(part, { force: true });
+    raw.close();
+  }
+}
+
+/** Waits until the file or folder at `path` is on the disk. */
+function flush(path: string) {
+  const fs = process.getBuiltinModule("node:fs");
+  const file = fs.openSync(path, "r");
+  try {
+    fs.fsyncSync(file);
+  } finally {
+    fs.closeSync(file);
+  }
+}
+
+/** It stands in the file's header, and is read where the list of tables cannot be. */
+function userVersion(raw: any): number {
+  return Number(raw.prepare("PRAGMA user_version").get().user_version);
+}
+
+/** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
+ *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
+ *  under its own locks, all of it or nothing. One whose `user_version` is above `newest` is never emptied:
+ *  a newer SQLite may have written what this one cannot read, and calls damage. Throws SQLite's "busy"
+ *  where anyone else is at it. Does nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
+  if (isBun) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  // One at a time: two that had each looked would each keep the other from emptying, and go on doing
+  // so. The lock is a file's beside the database, made only here, and the system frees it for a
+  // program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  try {
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // The locking mode keeps what the look takes until the close, of a file that is no database too:
+      // nobody can write it between the look and the emptying, one that did not ask for the lock either.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw) || isNewer(raw, newest)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+/** Whether a damaged one's `user_version` is above `newest`; one that is no database has none. */
+function isNewer(raw: any, newest: number | undefined): boolean {
+  if (newest === undefined) return false;
+  try {
+    return userVersion(raw) > newest;
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
+}
+
+/** SQLite's quick check. Throws for any fault but damage (SQLITE_CORRUPT, SQLITE_NOTADB). */
+function isSound(raw: any): boolean {
+  try {
+    return raw.prepare("PRAGMA quick_check(1)").get().quick_check === "ok";
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
 }
 
 /** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and

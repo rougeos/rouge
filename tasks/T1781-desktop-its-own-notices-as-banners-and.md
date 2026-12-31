@@ -5,7 +5,8 @@ status: in-progress
 owner: t1781-own-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:45Z
+updated: 2026-12-28T02:38Z
+blocked: Built and on main. Left is one look at the notices on a published image: the base's fifteenth carries them.
 parent: T1599
 ---
 
@@ -64,3 +65,4 @@ An update that failed is told by nothing today, so it is not part of this.
 - 2026-12-27T00:45Z checked: Do Not Disturb is a tile in the Control Center, and holds after a restart
 - 2026-12-27T00:45Z checked: Nothing shows while the screen is locked, and what came meanwhile is in the column after it
 - 2026-12-27T00:45Z On main in c2607f420. Checked under our compositor on both processor types (part 553 and the pictures, run 52027175067). Left: seen on the image.
+- 2026-12-28T02:38Z blocked: Built and on main. Left is one look at the notices on a published image: the base's fifteenth carries them.

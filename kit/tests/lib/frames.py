@@ -173,7 +173,7 @@ def landed(a, act, settle=1.0):
     return not off, {"frames": len(frames), "changed_at": changed, "between": len({i for i, *_ in off}), "off": off[:6]}
 
 
-def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0, scrolling=False, keep=False, through=False):
+def watch(win, act, name, moving=(), scale=None, most=3.0, still=0.25, least=0.0, scrolling=False, keep=False, through=False):
     """Runs `act` and samples the window until it has been idle and settled for `still` s (at
     least `least` s, for a change that comes later on its own, at most `most` s). Returns a
     summary: the samples that broke the rule, by kind, and the elements seen unsettled with
@@ -189,10 +189,15 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     that calm returns `unjudged`; and a sample that shows the picture before after one showed the
     settled picture breaks the rule (`returned`).
 
+    `scale`: device pixels to a point, the bounds' unit; by default the window's, so that what is
+    declared is left out of the pictures at any scale (T777).
+
     `keep`: the summary also lists, under `kept`, each sample that broke the rule with the paths
     of its picture, of the picture sampled just before it (the one before the action, for the
     first sample) and of the settled one, which are left on disk for the caller to keep."""
     before = win.shot(f"{name}-before")
+    if scale is None:
+        scale = pixels(before).width / win.call("tree")["bounds"][2]
     _pressing.clear()
     f0 = win.call("frames")
     # With `through`, the action runs beside the sampling, so a click is sampled through.

@@ -1,0 +1,325 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Date: Mon, 28 Dec 2026 18:18:09 -0800
+Subject: [PATCH] text: one text asks for a pretty wrap, in either direction
+
+set_pretty_wrap(true) is one switch for all of an app's text. El::wrap_pretty() asks for the same
+for one text: a wrapped text that would end on a lone short word breaks its last lines again, in as
+many lines, so that the word gets company from the line above.
+
+A paragraph with any text that runs right to left kept its greedy lines, because the clusters of a
+line are listed in the order they are drawn in and the breaks were looked up among them by their
+place in the text. They are now put in the order they are read in first. A line's width does not
+depend on that order, so nothing else changes.
+
+The setting is in TextCold, which only a text that sets something rare allocates: TextFlags has no
+bit left, and TextSpec stays at 112 bytes.
+---
+ .../2026-12-29-one-text-wraps-prettily.md     |  1 +
+ crates/rune-el/src/el.rs                      |  2 +-
+ crates/rune-el/src/el/isolates.rs             |  2 ++
+ crates/rune-el/src/el/text/wrap.rs            |  5 +++
+ crates/rune-el/src/el/text_spec.rs            | 28 ++++++++++++++--
+ crates/rune-el/src/el/text_spec/storage.rs    |  3 ++
+ crates/rune-el/src/memo/verify/diff.rs        |  1 +
+ .../commit/apply/keep_epoch/text_eq.rs        |  3 +-
+ .../src/runtime/commit/flatten/text_prep.rs   |  2 +-
+ .../src/runtime/motion/live_check.rs          |  1 +
+ crates/rune-text/src/layout/pretty.rs         | 23 +++++++------
+ crates/rune-text/src/layout/pretty_tests.rs   | 33 +++++++++++++++++++
+ 12 files changed, 89 insertions(+), 15 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-29-one-text-wraps-prettily.md
+
+diff --git a/changelog/unreleased/2026-12-29-one-text-wraps-prettily.md b/changelog/unreleased/2026-12-29-one-text-wraps-prettily.md
+new file mode 100644
+index 000000000..27eb317a4
+--- /dev/null
++++ b/changelog/unreleased/2026-12-29-one-text-wraps-prettily.md
+@@ -0,0 +1 @@
++- **One text asks for a pretty wrap (`rune-el`, `rune-text`).** `El::wrap_pretty()` does for one text what `rune::text::set_pretty_wrap(true)` does for all of an app's: a wrapped text that would end on a lone short word breaks its last lines again, in as many lines. Text that runs right to left is wrapped this way too, where before it kept its greedy lines; an app with `set_pretty_wrap(true)` sees such paragraphs move.
+diff --git a/crates/rune-el/src/el.rs b/crates/rune-el/src/el.rs
+index 8dbba27b7..0671f1777 100644
+--- a/crates/rune-el/src/el.rs
++++ b/crates/rune-el/src/el.rs
+@@ -137,7 +137,7 @@ pub use selection_scope::{apply_selection_off, freeze_selected, selection_off};
+ pub use selection_style::{CaretCycle, CaretStyle, SelectionStyle};
+ pub use shader::{ElementShader, MAX_SHADER_TEXTURES, MAX_SHADER_UNIFORM_BYTES, MAX_SHADER_UNIFORM_FLOATS, ShaderPending, ShaderSpec, ShaderStatus, ShaderUniforms};
+ #[doc(hidden)] pub use sticky::{Sticky, StickyEdge};
+-pub use text_spec::{Elide, Extract, InlineAnchor, LinkIds, RichCopySpec, TextCold, TextDir, TextDirEvent, TextExtra, TextFlags, TextRare, TrailingLastLine, sort_dedup_a11y_replacements, spans_already_flat, step_text_dir, wipe_links, wipe_string};
++pub use text_spec::{Elide, Extract, InlineAnchor, LinkIds, RichCopySpec, TextCold, TextDir, TextDirEvent, TextExtra, TextFlags, TextRare, TrailingLastLine, WrapStyle, sort_dedup_a11y_replacements, spans_already_flat, step_text_dir, wipe_links, wipe_string};
+ pub use text_spec::{InlineTextStr, IntoTextStr, LineFill, RevealUnit, SealedSpanProof, SharedSpans, TextAnchor, TextPath, TextShadow, TextSpec, TextStr, TextStroke};
+ #[cfg(not(target_arch = "wasm32"))]
+ #[doc(hidden)] pub use tx::PreparedRequest;
+diff --git a/crates/rune-el/src/el/isolates.rs b/crates/rune-el/src/el/isolates.rs
+index a76297dc6..c846bedf6 100644
+--- a/crates/rune-el/src/el/isolates.rs
++++ b/crates/rune-el/src/el/isolates.rs
+@@ -539,6 +539,7 @@ impl TextSpec {
+             secure_concealed,
+             no_drag_selection,
+             ring_one_shape,
++            wrap_style,
+             lang,
+             isolates: _,
+         } = cold;
+@@ -556,6 +557,7 @@ impl TextSpec {
+             secure_concealed: *secure_concealed,
+             no_drag_selection: *no_drag_selection,
+             ring_one_shape: *ring_one_shape,
++            wrap_style: *wrap_style,
+             lang: *lang,
+             isolates: None,
+         };
+diff --git a/crates/rune-el/src/el/text/wrap.rs b/crates/rune-el/src/el/text/wrap.rs
+index b646ec104..0d18b100a 100644
+--- a/crates/rune-el/src/el/text/wrap.rs
++++ b/crates/rune-el/src/el/text/wrap.rs
+@@ -137,6 +137,11 @@ impl El {
+         /// ([`crate::text::set_pretty_wrap`]): text that grows while it's read, such as a reply
+         /// still streaming in, whose last lines would move as each word arrives.
+         [text(t)] wrap_greedy() => t.flags.set(crate::el::text_spec::TextFlags::GREEDY, true);
++        /// Break this wrapped text's last lines so that it does not end on a lone short word, as
++        /// `text-wrap-style: pretty` does in Chromium: that word gets company from the line above.
++        /// It takes no more lines than before. This is [`crate::text::set_pretty_wrap`] for one
++        /// text, with the same exceptions, whatever the app's own text does.
++        [text(t)] wrap_pretty() => t.cold.wrap_style = crate::el::text_spec::WrapStyle::Pretty;
+         /// [`El::truncate`] keeping both ends: "…" replaces the middle, as AppKit's
+         /// `NSLineBreakByTruncatingMiddle` does for paths and file names. Cuts fall between
+         /// graphemes and refit when the element resizes; copying and the accessibility text keep
+diff --git a/crates/rune-el/src/el/text_spec.rs b/crates/rune-el/src/el/text_spec.rs
+index 7af948bf1..4bc9824c7 100644
+--- a/crates/rune-el/src/el/text_spec.rs
++++ b/crates/rune-el/src/el/text_spec.rs
+@@ -41,6 +41,17 @@ pub enum RevealUnit {
+     Grapheme = 1,
+ }
+ 
++/// How a wrapped text breaks its lines, where it says so itself.
++#[repr(u8)]
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
++#[doc(hidden)] pub enum WrapStyle {
++    /// As the app wraps its text ([`crate::text::set_pretty_wrap`]).
++    #[default]
++    App = 0,
++    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
++    Pretty = 1,
++}
++
+ /// A text element's record. Hot fields stay inline (112 bytes on 64-bit, so `Rc<TextSpec>` fits
+ /// in two 64-byte cache lines); the 88-byte `TextStyle` is shared through an interned `StyleRef`
+ /// (accessible as `spec.style` via `Deref`), and rarely set extras (links, rings, pills, copy
+@@ -594,9 +605,14 @@ impl TextSpec {
+         Some(key)
+     }
+ 
+-    /// Whether its lines break as Chromium's `text-wrap-style: pretty` does ([`crate::text::set_pretty_wrap`]).
++    /// Whether its lines break as Chromium's `text-wrap-style: pretty` does, because the app's do
++    /// ([`crate::text::set_pretty_wrap`]) or because it asks ([`El::wrap_pretty`](crate::El::wrap_pretty)).
+     #[doc(hidden)] pub fn pretty(&self) -> bool {
+-        crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY) && !self.redacted && !self.justify
++        let asked = match self.cold.wrap_style {
++            WrapStyle::App => crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY),
++            WrapStyle::Pretty => true,
++        };
++        asked && !self.redacted && !self.justify
+     }
+ 
+     /// Whether its justified lines break total-fit ([`El::justify_total_fit`](crate::El::justify_total_fit)).
+@@ -913,6 +929,14 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn one_text_asks_for_a_pretty_wrap() {
++        let pretty = |e: crate::El| e.text.as_ref().unwrap().pretty();
++        assert!(pretty(crate::text("one two three").wrap().wrap_pretty()));
++        assert!(!pretty(crate::text("one two three").wrap()));
++        assert!(!pretty(crate::text("one two three").wrap().justify().wrap_pretty()));
++    }
++
+     #[test]
+     fn single_cold_as_text_input_and_mix_order_match_populated_specs() {
+         let plain = TextSpec::new(TextStr::from_static("hello\nworld"));
+diff --git a/crates/rune-el/src/el/text_spec/storage.rs b/crates/rune-el/src/el/text_spec/storage.rs
+index cabfe2d0b..32c2a12c8 100644
+--- a/crates/rune-el/src/el/text_spec/storage.rs
++++ b/crates/rune-el/src/el/text_spec/storage.rs
+@@ -54,6 +54,8 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
+     #[doc(hidden)] pub no_drag_selection: bool,
+     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
+     #[doc(hidden)] pub ring_one_shape: bool,
++    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
++    #[doc(hidden)] pub wrap_style: super::WrapStyle,
+     /// Resolved non-secure content language stamped during flatten (`El::lang`).
+     #[doc(hidden)] pub lang: Option<crate::text::Language>,
+     /// Pending authored bidi isolates (`El::isolate`), boxed out-of-line so `TextCold` stays
+@@ -205,6 +207,7 @@ impl Empty for TextCold {
+         secure_concealed: false,
+         no_drag_selection: false,
+         ring_one_shape: false,
++        wrap_style: super::WrapStyle::App,
+         lang: None,
+         isolates: None,
+     };
+diff --git a/crates/rune-el/src/memo/verify/diff.rs b/crates/rune-el/src/memo/verify/diff.rs
+index 2c05d3530..e6d5d004a 100644
+--- a/crates/rune-el/src/memo/verify/diff.rs
++++ b/crates/rune-el/src/memo/verify/diff.rs
+@@ -417,6 +417,7 @@ fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
+         || a.secure_concealed != b.secure_concealed
+         || a.no_drag_selection != b.no_drag_selection
+         || a.ring_one_shape != b.ring_one_shape
++        || a.wrap_style != b.wrap_style
+         || a.lang != b.lang
+         || a.isolates_slice() != b.isolates_slice()
+     {
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+index f3dc02c7e..a5c3f5e43 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+@@ -193,7 +193,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+     let crate::el::TextCold {
+         rare, selection, copy_prefix, span_radius, text_indent, fade_em,
+         copy_breaks, align_y, mono_tab_columns, secure_revealed, secure_concealed,
+-        no_drag_selection, ring_one_shape, lang, isolates,
++        no_drag_selection, ring_one_shape, wrap_style, lang, isolates,
+     } = &**b;
+     a.selection == *selection
+         && a.copy_prefix == *copy_prefix
+@@ -207,6 +207,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+         && a.secure_concealed == *secure_concealed
+         && a.no_drag_selection == *no_drag_selection
+         && a.ring_one_shape == *ring_one_shape
++        && a.wrap_style == *wrap_style
+         && a.lang == *lang
+         && a.isolates_slice() == isolates.as_deref().map_or(&[][..], Vec::as_slice)
+         && same_text_rare(&a.rare, rare)
+diff --git a/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs b/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
+index 73889c7ef..be4118bd4 100644
+--- a/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
++++ b/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
+@@ -397,7 +397,7 @@ fn scrub_redacted_text_cold(t: &mut TextSpec, input: Option<&InputSpec>) {
+             Align::Start => 0,
+             Align::Center => 1u64 << 9,
+             Align::End => 2u64 << 9,
+-        };
++        } ^ ((c.wrap_style as u64) << 11);
+         if c.text_indent != 0.0 {
+             key ^= u64::from(c.text_indent.to_bits()).wrapping_mul(0x517c_c1b7_2722_0a95);
+         }
+diff --git a/crates/rune-runtime/src/runtime/motion/live_check.rs b/crates/rune-runtime/src/runtime/motion/live_check.rs
+index 7327401c1..516b9024e 100644
+--- a/crates/rune-runtime/src/runtime/motion/live_check.rs
++++ b/crates/rune-runtime/src/runtime/motion/live_check.rs
+@@ -742,6 +742,7 @@ impl NodePrint {
+             ("span styles", |t| key(|h| t.cold.span_styles.hash(h)), None),
+             ("font features", |t| key(|h| t.cold.font_features.hash(h)), None),
+             ("mono tab columns", |t| u64::from(t.cold.mono_tab_columns.get()), None),
++            ("wrap style", |t| t.cold.wrap_style as u64, Some(|t| format!("{:?}", t.cold.wrap_style))),
+             ("text helps", |t| key(|h| for th in &t.cold.helps {
+                 (th.start, th.end, &th.text, th.side.map(|s| s as u8), th.delay.map(f64::to_bits)).hash(h);
+             }), None),
+diff --git a/crates/rune-text/src/layout/pretty.rs b/crates/rune-text/src/layout/pretty.rs
+index 0f6e1c1a7..c7f600c3b 100644
+--- a/crates/rune-text/src/layout/pretty.rs
++++ b/crates/rune-text/src/layout/pretty.rs
+@@ -392,12 +392,6 @@ fn eligible_cont_px(ctx: &PrettyCtx<'_>, start: usize, end: usize) -> Option<f32
+             return None;
+         }
+     }
+-    for idx in start..=end {
+-        let line = ctx.layout.get(idx)?;
+-        if line.runs().any(|r| r.is_rtl()) {
+-            return None;
+-        }
+-    }
+     Some(cont_px)
+ }
+ 
+@@ -478,6 +472,7 @@ fn paragraph(
+     let mut x = 0.0;
+     for line_idx in window_start..=end {
+         let line = ctx.layout.get(line_idx)?;
++        let line_from = scratch.clusters.len();
+         for item in line.items() {
+             match item {
+                 PositionedItem::GlyphRun(g) => {
+@@ -488,11 +483,10 @@ fn paragraph(
+                         let advance = if ctx.layout.shaped.soft_hyphen_at_byte(at).is_some() { 0.0 } else { c.advance() };
+                         scratch.clusters.push((
+                             at,
+-                            x,
++                            0.0,
+                             advance,
+                             c.is_space_or_nbsp() || c.is_hard_line_break(),
+                         ));
+-                        x += advance;
+                     }
+                 }
+                 PositionedItem::InlineBox(b) => {
+@@ -501,11 +495,20 @@ fn paragraph(
+                         continue;
+                     }
+                     let at = info.map_or(0, |i| i.index);
+-                    scratch.clusters.push((at, x, b.width, false));
+-                    x += b.width;
++                    scratch.clusters.push((at, 0.0, b.width, false));
+                 }
+             }
+         }
++        // They come in the order they are drawn in. Lines break in the order they are read in,
++        // which is another one where text runs right to left.
++        let clusters = &mut scratch.clusters[line_from..];
++        if line.runs().any(|r| r.is_rtl()) {
++            rune_core::sort::small_sort_unstable_by(clusters, |a, b| a.0 < b.0);
++        }
++        for c in clusters {
++            c.1 = x;
++            x += c.2;
++        }
+     }
+     // Where a line ending before cluster `i` ends: after the last cluster that isn't a space.
+     let clusters = &scratch.clusters;
+diff --git a/crates/rune-text/src/layout/pretty_tests.rs b/crates/rune-text/src/layout/pretty_tests.rs
+index f2d8cdd5c..3d23cdd9a 100644
+--- a/crates/rune-text/src/layout/pretty_tests.rs
++++ b/crates/rune-text/src/layout/pretty_tests.rs
+@@ -104,6 +104,39 @@ fn southeast_asian_line_breaks_match_engine_dictionaries() {
+     }
+ }
+ 
++/// The words of each line.
++fn words(laid: &crate::BrokenParagraph, text: &str) -> Vec<Vec<String>> {
++    laid.lines()
++        .map(|l| text[l.text_range()].split_whitespace().map(String::from).collect())
++        .collect()
++}
++
++#[test]
++fn a_lone_last_word_gets_company_in_either_direction() {
++    for text in ["abcd efgh ijkl mnop qrst uvwx yz", "אבגד הוזח טיכל מנסע פצקר שתאב של"] {
++        let mut ts = TextSystem::default();
++        let mut input = TextInput::plain(text, &[], TextStyle::new(14.0, 400.0).lh(20.0));
++        let mut helped = 0;
++        for width in (60..240).step_by(4).map(|w| w as f32) {
++            input.pretty = false;
++            let greedy = words(&ts.layout_for_spec(&input, 1.0, Some(width), Alignment::Start), text);
++            input.pretty = true;
++            let laid = ts.layout_for_spec(&input, 1.0, Some(width), Alignment::Start);
++            let pretty = words(&laid, text);
++            assert_eq!(pretty.len(), greedy.len(), "{text} at {width}: as many lines as before");
++            assert_eq!(pretty.concat(), greedy.concat(), "{text} at {width}: every word, in its order");
++            for line in laid.lines() {
++                let m = line.metrics();
++                assert!(m.advance - m.hanging_advance <= width + 0.5, "{text} at {width}: a line leaves the box");
++            }
++            if greedy.last().is_some_and(|l| l.len() == 1) && pretty.last().is_some_and(|l| l.len() > 1) {
++                helped += 1;
++            }
++        }
++        assert!(helped > 0, "{text}: no width had a lone last word that got company");
++    }
++}
++
+ #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+ #[test]
+ fn non_complex_targets_keep_rule_based_line_segmenter() {

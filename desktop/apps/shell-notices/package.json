@@ -1,0 +1,31 @@
+{
+  "name": "@rouge-kit/shell-notices",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "What the desktop says by itself (T1781): its notices, kept in a table of its own, shown as banners and in the column the clock opens, a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./noticeCard": "./src/noticeCard.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-db": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*"
+  }
+}

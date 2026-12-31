@@ -139,6 +139,14 @@ class ServiceUser(unittest.TestCase):
             b = self.bad(p, [p])
             self.assertTrue(any("outside the paths a variant may use" in x for x in b), (p, b))
 
+    def test_the_limit_of_its_services_folder(self):
+        p = f"usr/lib/rouge/area.d/rouge-{NAME}-fwextract.conf"
+        self.assertEqual(self.bad(p, [p]), [])
+        self.assertTrue(self.bad(p, []))
+        for q in ("usr/lib/rouge/area.d/rouge-fwextract.conf", f"usr/lib/rouge/area.d/rouge-{NAME}.conf",
+                  "usr/lib/rouge/area.d/accounts.conf", "usr/lib/rouge/area.d/rouge-other-x.conf"):
+            self.assertTrue(self.bad(q, [q]), q)
+
 
 class AppleAudioGating(unittest.TestCase):
     """T600: only AppleJ313 activates speaker protection at -30.00 dB; every

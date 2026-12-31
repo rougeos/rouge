@@ -24,18 +24,42 @@ picture. The code is in `src/cursor.rs`.
   - `progress` is the arrow's piece with a cell of 25 points over its disc, centred at (15, 25).
     That disc is nine tenths of the wait cursor's; its 1-point edge comes out at 0.9 points.
   - With reduced motion, the first phase is held.
-- **Without a painter**, or while a piece is being asked, the built-in arrow is drawn (`arrow`). A
-  session whose painter is dead still has a pointer.
+- **While the painter has none to give**, ours from the theme on the image (below, "Without the
+  painter").
 
 The boxes asked are each drawing's own size in points: 24x24, 28x28 or 28x40. Each is asked at
 the output's scale, rounded to whole pixels. The scene draws them at whole pixels from the
 pointer.
 
+## Without the painter
+
+Task T2741. The painter is not there on the sign-in screen, on the first setup's and the
+installer's screens, and after it has died; and a cursor not yet painted at this scale is still
+being asked. The compositor then draws the same cursor from our cursor theme
+([desktop/cursor-theme](../../cursor-theme/README.md), the same drawings rendered ahead), from
+the folder given with `--cursor-theme` and from nowhere else (`src/theme_cursor.rs`). The code is
+asked for every one of the set, so a text field on the sign-in screen has the text cursor.
+
+- **Size.** The theme's pictures for 24, 36, 48 and 72 pixels serve scales 1, 1.5, 2 and 3 exactly.
+  Between them the next size up is drawn smaller; past 3 the largest is drawn larger. The hot spot
+  is the theme's, moved with the size.
+- **The busy cursors** turn through the theme's 16 pictures, 960 ms a turn, as the painter's
+  spinner does; with reduced motion the first is held.
+- **What a painter that died had painted stays**: its pieces are kept, and the theme gives only
+  what it never painted.
+- **The built-in arrow** is the last way: no `--cursor-theme`, or a file that cannot be read (said
+  once in the log). The bounds on a file are those of recognition, below; a fault in one gives no
+  picture and ends nothing.
+- **Cost.** Nothing is read at start. A cursor's file is read when that cursor is first needed
+  (37 KB for most, 1.2 MB for `progress`), and only the size wanted is kept: 9 KB for the arrow at
+  2x, 290 KB for `progress` at 2x with its 16 pictures. All 23 at 2x would be about 0.8 MB.
+
 ## Names and the set
 
-The 17 cursors of the set, by their names, which are also the CSS names that ask for them:
+The 23 cursors of the set, by their names, which are also the CSS names that ask for them:
 `default`, `context-menu`, `help`, `pointer`, `progress`, `wait`, `crosshair`, `text`, `alias`,
-`copy`, `not-allowed`, `grab`, `grabbing`, `ew-resize`, `ns-resize`, `nesw-resize`, `nwse-resize`.
+`copy`, `not-allowed`, `grab`, `grabbing`, `ew-resize`, `ns-resize`, `nesw-resize`, `nwse-resize`,
+`cell`, `vertical-text`, `move`, `zoom-in`, `zoom-out`, `dnd-ask`.
 
 Near names that share one of ours:
 
@@ -46,17 +70,11 @@ Near names that share one of ours:
 | `ne-resize`, `sw-resize` | `nesw-resize` |
 | `nw-resize`, `se-resize` | `nwse-resize` |
 | `no-drop` | `not-allowed` |
+| `all-scroll`, `all-resize` | `move` |
 
-The gaps in the set show the arrow. Each one is a drawing to make (T160):
-
-| Asked | Shown until drawn |
-|---|---|
-| `cell` | `default` |
-| `vertical-text` | `default` |
-| `move` | `default` |
-| `all-scroll` | `default` |
-| `zoom-in`, `zoom-out` | `default` |
-| `dnd-ask`, `all-resize` (cursor-shape version 2) | `default` |
+Every CSS name, and the two that cursor-shape version 2 adds (`dnd-ask`, `all-resize`), has one of
+ours. The arrow is shown for `default` and for a name we do not know. `move` is what a client asks
+for; a move of our own, by a window's title bar, keeps the arrow (above).
 
 ## Pictures from our theme
 
@@ -155,7 +173,7 @@ On a running session with the control socket (a development build, `--control`):
 
     {"cmd":"cursor_debug","on":true}
 
-At start: `ROUGE_CURSOR_DEBUG=on` in the compositor's environment.
+At start: `ROUGE_CURSOR_DEBUG=on` in the compositor's environment. Both only in a build with `test-hooks`.
 
 What a client can do with it is in the README's security notes: it gets our cursor of that kind,
 which it could have asked for by name, and nothing else.

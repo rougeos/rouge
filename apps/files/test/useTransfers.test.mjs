@@ -38,6 +38,7 @@ function fixture(t, store, host) {
   const queue = new TransferQueue((request, options) => {
     const work = Promise.withResolvers();
     calls.push({
+      request,
       signal: options.signal,
       write(completedBytes, totalBytes = 1000, phase = "copying") {
         options.onProgress({ phase, completedBytes, totalBytes });
@@ -359,6 +360,156 @@ test("the first reading in two windows follows the saved attempt through rollbac
   assert.deepEqual(f.views.summary.transfers, []);
   assert.deepEqual(f.views.single.transfers, []);
 });
+
+for (const staysBusy of [false, true]) {
+  const outcome = staysBusy ? "stops after a second refusal" : "starts both waiters in order";
+  test("a busy copy claim " + outcome, async t => {
+    const path = join(dir, t.name + ".db");
+    const db = await database(t, path);
+    const writer = await LiveDb.open(path);
+    t.after(() => writer.raw.close());
+    const store = new TransferRequests(db);
+    const f = fixture(t, store);
+    const names = ["first", "second", "third", "fourth"];
+    const ids = names.map(name => f.start(name));
+    await f.show({ summary: undefined, single: { only: ids[2] } });
+    const starts = () => f.calls.map(call => call.request.name);
+    assert.deepEqual(starts(), names.slice(0, 2));
+
+    const claims = t.mock.method(store, "claim");
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    db.raw.exec("PRAGMA busy_timeout = 0");
+    writer.raw.exec("BEGIN IMMEDIATE");
+    const copied = { kind: "copied", completedBytes: 5, isShared: false };
+    await act(async () => f.calls[0].finish(copied));
+    await act(async () => f.calls[1].finish(copied));
+    if (!staysBusy) writer.raw.exec("ROLLBACK");
+    await act(() => { t.mock.timers.tick(99); });
+    assert.equal(f.views.single.transfers[0]?.isQueued, true, "waiting copy no longer live");
+    assert.equal(f.views.single.transfers[0], f.views.summary.transfers[0]);
+    assert.equal(claims.mock.callCount(), 1);
+    assert.equal(f.calls.length, 2);
+
+    await act(() => { t.mock.timers.tick(1); });
+    if (staysBusy) writer.raw.exec("ROLLBACK");
+    assert.deepEqual(claims.mock.calls.map(call => call.arguments[0].name), ["third", "third", "fourth"]);
+    if (staysBusy) {
+      assert.equal(f.views.single.evidence[0].status, "unstarted");
+      assert.equal(f.views.single.evidence[0], f.views.summary.evidence[2]);
+    } else {
+      assert.deepEqual(starts(), names);
+      assert.equal(writer.get("SELECT state FROM transfer_requests WHERE id = ?", [ids[2]]).state, "claimed");
+      assert.equal(f.views.single.transfers[0].isQueued, false);
+      await act(async () => f.calls[2].finish(copied));
+      await act(async () => f.calls[3].finish(copied));
+      assert.equal(f.views.single.transfers[0].result, f.views.summary.transfers[2].result);
+    }
+    await act(() => { t.mock.timers.tick(1000); });
+    assert.equal(claims.mock.callCount(), 3);
+    assert.deepEqual(starts(), staysBusy ? names.slice(0, 2) : names);
+    const reopened = new TransferRequests(await database(t, path));
+    const run = t.mock.fn();
+    const queue = new TransferQueue(run, undefined, undefined, reopened);
+    const history = transferReadings(queue).get();
+    assert.deepEqual(history.transfers, []);
+    assert.deepEqual(history.evidence.map(row => row.result?.kind ?? row.status),
+      staysBusy ? ["uncertain", "uncertain", "unstarted", "unstarted"] : names.map(() => "copied"));
+    assert.equal(run.mock.callCount(), 0);
+  });
+}
+
+test("a busy conflict save restores both readers during Finish without repeating the copy", async t => {
+  const path = join(dir, "busy.db");
+  const db = await database(t, path);
+  const writer = await LiveDb.open(path);
+  t.after(() => writer.raw.close());
+  const store = new TransferRequests(db);
+  let onQuit, quits = 0;
+  const f = fixture(t, store, {
+    setUnfinishedWork(work) { onQuit = work?.onQuitRequest; return true; },
+    quit() { quits++; },
+  });
+  const id = f.start("note");
+  f.start("other");
+  await f.show({ summary: undefined, single: { only: id } });
+  await act(() => onQuit());
+  await act(() => f.queue.answerQuit(f.views.single.quit, "finish"));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  writer.raw.exec("BEGIN IMMEDIATE");
+  const conflict = { kind: "exists", sizes: { incoming: 5, existing: 3 } };
+  await act(async () => f.calls[0].finish(conflict));
+  assert.equal(f.views.single.evidence[0].status, "uncertain");
+  assert.equal(f.views.single.evidence[0], f.views.summary.evidence[0]);
+  assert.deepEqual(f.views.single.transfers, []);
+  writer.raw.exec("ROLLBACK");
+  const copied = { kind: "copied", completedBytes: 5, isShared: false };
+  await act(async () => f.calls[1].finish(copied));
+  assert.equal(f.views.summary.transfers[0].result.kind, "copied");
+  assert.equal(quits, 0);
+  await act(() => { t.mock.timers.tick(1000); });
+  const row = f.views.single.transfers[0];
+  assert.equal(row?.phase, "conflict");
+  assert.deepEqual(row.result, conflict);
+  assert.equal(row.result, f.views.summary.transfers[0].result);
+  assert.equal(row.conflict, f.views.summary.transfers[0].conflict);
+  assert.equal(f.views.summary.quit.phase, "finish");
+  assert.equal(f.calls.length, 2);
+  await act(() => f.queue.propose(row.conflict, "note 2"));
+  const choice = f.views.summary.transfers[0].conflict;
+  await act(() => f.queue.keepBoth(choice));
+  f.queue.keepBoth(choice);
+  assert.equal(f.calls.length, 3);
+  assert.equal(f.views.single.transfers[0].targetName, "note 2");
+  await act(async () => f.calls[2].finish(copied));
+  assert.equal(quits, 1);
+  assert.equal(f.views.summary.quit.phase, "ended");
+  const reopened = new TransferRequests(await database(t, path));
+  assert.deepEqual(reopened.read().map(row => row.result), [copied, copied]);
+  assert.equal(reopened.read()[0].request.attempt, 2);
+});
+
+for (const outcome of [{ kind: "copied", completedBytes: 12, isShared: false }, { kind: "failed", code: "EIO" }]) {
+  const copy = outcome.kind === "copied" ? "a successful copy" : "a failed copy";
+  for (const first of [0, 1]) {
+    test("a busy pair saves " + copy + (first ? " before" : " after") + " a conflict", async t => {
+      const path = join(dir, t.name + ".db");
+      const db = await database(t, path);
+      const writer = await LiveDb.open(path);
+      t.after(() => writer.raw.close());
+      const store = new TransferRequests(db);
+      const writes = t.mock.method(store, "answer");
+      const f = fixture(t, store);
+      f.start("note");
+      f.start("other");
+      f.calls[1].write(3, 12);
+      await f.show({ left: undefined, right: undefined });
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      db.raw.exec("PRAGMA busy_timeout = 0");
+      writer.raw.exec("BEGIN IMMEDIATE");
+      const results = [{ kind: "exists", sizes: { incoming: 5, existing: 3 } }, outcome];
+      for (const index of [first, 1 - first]) {
+        await act(async () => f.calls[index].finish(results[index]));
+      }
+      writer.raw.exec("ROLLBACK");
+      for (const view of Object.values(f.views)) {
+        assert.deepEqual(view.evidence.map(row => row.status), ["uncertain", "uncertain"]);
+        assert.equal(view.evidence[1].progress.completedBytes, 3);
+      }
+      await act(() => { t.mock.timers.tick(1000); });
+      for (const view of Object.values(f.views)) {
+        assert.deepEqual(view.transfers.map(row => row.result), results);
+        assert.equal(view.evidence, undefined);
+      }
+      assert.equal(f.views.left.transfers[0].conflict, f.views.right.transfers[0].conflict);
+      assert.deepEqual(writes.mock.calls.map(call => call.result), ["busy", "busy", "matched", "matched"]);
+      const reopened = new TransferRequests(await database(t, path)).read();
+      assert.deepEqual(reopened.map(row => row.result), results);
+      assert.ok(reopened.every(row => !row.isCurrentSession));
+      assert.equal(f.calls.length, 2);
+    });
+  }
+}
 
 test("a retry answered at admission never disappears from the live reading", async t => {
   const f = fixture(t, new TransferRequests(await database(t)));

@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, plus, share } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { GoldBackground } from "../lock-screen/goldBackground.tsx";
+import { GoldBackground } from "@rouge-kit/lock-look";
 import { USERS } from "../lock-screen/users.ts";
 import type { FullScreenApp as AppKind } from "./useFullScreenBar.ts";
 

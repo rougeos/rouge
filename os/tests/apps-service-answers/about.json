@@ -1,0 +1,12 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test",
+      "name_missing": "not-given",
+      "source": "rouge-test",
+      "title": "The test",
+      "maker": "confirmed",
+      "running": false
+    }
+  }
+]

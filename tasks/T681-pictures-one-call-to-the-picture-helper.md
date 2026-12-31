@@ -1,11 +1,11 @@
 ---
 id: T681
 title: Pictures: one call to the picture helper for every app
-status: in-progress
-owner: t102-quick-look
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:10Z
+updated: 2026-12-28T01:38Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - [x] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
 - [x] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
 - [ ] A picture being looked at does not wait behind thumbnails; canceled helpers do not pile up while an arrow key is held (measured)
-- [ ] An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit
+- [x] An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit
 - [x] On main, with its entry in changes.md; the apps coordinator told
 
 ## Log
@@ -141,3 +141,7 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T13:12Z Step 1, the call itself, is on main as a2f6ffe69, the same as the branch.
   - Left: the panel and the apps on it, the figures from the key press to the screen, and the call from inside a Flatpak.
 - 2026-12-23T20:10Z Apps T1014 is packaging the T910 Preview window. The current helperPath returns unavailable for any Flatpak, including for ordinary PNG and JPEG images. The viewer needs dimensions and a picture from the same selected document under D239. Please confirm the planned delivery of the Flatpak part of this task. The PDF programs in the extension can follow separately.
+- 2026-12-28T01:38Z Back in the queue, with one thing left.
+  - How long a picture waits that a person looks at while thumbnails are read: Apps measured it (T988). All 64 first reads began beside two thumbnails, and a progressive photo took more than 100 ms even with nothing beside it. What is missing is the rule that lets it go first.
+  - In a Flatpak the helper comes with the framework's shared extension: an app there reads a JPEG, a PNG and an AVIF through it, each in a sandbox of its own (T1017).
+- 2026-12-28T01:38Z checked: An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit

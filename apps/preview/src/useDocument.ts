@@ -24,7 +24,6 @@ function pump() {
     if (active === 2) {
       break;
     }
-    waiting.delete(start);
     start();
   }
 }
@@ -48,7 +47,7 @@ export const useDocument = controller(function useDocument(
   const request = useMemo(() => ({ open, page, width, height, read, attempt, isWindow }),
     [open, page, width, height, read, attempt, isWindow]);
   const [loaded, setLoaded] = useState<{ request: typeof request; result: DocumentController; version?: FileFacts }>();
-  const pending = useRef<Promise<void>>(undefined);
+  const pending = useRef(0);
   const displayed = useRef<DecodedImage>(undefined);
   const hasFailed = loaded?.request === request && loaded.result.kind !== "picture";
 
@@ -111,18 +110,16 @@ export const useDocument = controller(function useDocument(
     };
 
     const start = async () => {
-      active++;
-      // Do not start a fitted read before the retired decoder has stopped
-      // and its handle is closed.
-      if (request.isWindow && pending.current) {
-        await pending.current;
-      }
-      if (signal.aborted) {
-        active--;
-        pump();
+      // Leave the fitted request queued until this window's old handle
+      // closes. Another window can use the free slot in the meantime.
+      if (request.isWindow && pending.current > 0) {
         return;
       }
+      waiting.delete(start);
+      active++;
+      pending.current++;
       const result = await load().catch(() => ({ kind: "failed" } as const));
+      pending.current--;
       active--;
       if (signal.aborted || result.kind !== "picture") {
         image?.release();
@@ -147,11 +144,10 @@ export const useDocument = controller(function useDocument(
       }
       pump();
     };
-    const begin = () => { pending.current = start(); };
-    waiting.add(begin);
+    waiting.add(start);
     pump();
     return () => {
-      waiting.delete(begin);
+      waiting.delete(start);
       cancel.abort();
       if (image !== displayed.current) image?.release();
       image = undefined;

@@ -35,7 +35,7 @@ struct Typed {
     is_twice: bool,
 }
 
-/// The person's own, which the service knows.
+/// One that there is already, which the service or what it speaks to knows.
 const OWN: Typed = Typed { name: "password", is_twice: false };
 
 const fn new(name: &'static str) -> Typed {
@@ -48,20 +48,39 @@ struct Listed {
     socket: &'static str,
     method: &'static str,
     passwords: &'static [Typed],
+    /// Its answer has a recovery key, which is read here and never given to the app
+    /// ([`crate::recovery_keys`]).
+    makes_key: bool,
 }
 
 const fn accounts(method: &'static str, passwords: &'static [Typed]) -> Listed {
-    Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords }
+    Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords, makes_key: false }
+}
+
+const fn accounts_key(method: &'static str, passwords: &'static [Typed]) -> Listed {
+    Listed { makes_key: true, ..accounts(method, passwords) }
+}
+
+/// The password here is the network's: typed once, since the network says whether it is the right one.
+const fn network(method: &'static str) -> Listed {
+    Listed { interface: "com.rougeos.Network", socket: "/run/rouge-network/socket", method, passwords: &[OWN], makes_key: false }
 }
 
 /// Every call that takes a password.
-const CALLS: [Listed; 6] = [
+const CALLS: [Listed; 12] = [
     accounts("SetPassword", &[OWN, new("new_password")]),
-    accounts("NewRecoveryKey", &[OWN]),
+    accounts_key("NewRecoveryKey", &[OWN]),
     accounts("RemoveOwn", &[OWN]),
-    accounts("Add", &[OWN, new("first_password")]),
+    accounts_key("Add", &[OWN, new("first_password")]),
     accounts("Remove", &[OWN]),
     accounts("SetAdministrator", &[OWN]),
+    accounts_key("Protect", &[OWN]),
+    accounts("Unprotect", &[OWN]),
+    accounts("ResetPassword", &[OWN, new("new_password")]),
+    // To turn it on. Off takes no password, and does not go this way.
+    accounts("SetDevMode", &[OWN]),
+    network("Join"),
+    network("JoinSaved"),
 ];
 
 /// A password field as the app's side has it: its node, and the password that this has to be the field of
@@ -127,6 +146,12 @@ impl PasswordCall {
         // `{` alone, or `{` and what a comma belongs before.
         let others = if text.len() > 1 { text.replacen('{', ",", 1) } else { String::new() };
         Ok(PasswordCall { listed, fields: found, others })
+    }
+
+    /// Its answer has a recovery key: whoever has the connection reads it with
+    /// [`crate::recovery_keys::read_answer`].
+    pub fn makes_key(&self) -> bool {
+        self.listed.makes_key
     }
 
     /// One of its fields: the others are in the same window.
@@ -381,9 +406,12 @@ mod tests {
         let mut written = [0; 64];
         let length = BASE64_STANDARD.encode_slice(TEXT, &mut written).unwrap();
         let is_in = |stack: &[u8]| stack.windows(length).any(|part| part == &written[..length]);
-        // The control: one that is left there is found.
+        // The control: a block like the message's that is left there is found. The compiler keeps it, in an
+        // optimized build too, since it does not know who reads it.
         assert!(is_in(&stack_after(|| {
-            std::hint::black_box(written);
+            let mut block = [0; MAX_CALL_BYTES + 1];
+            block[..length].copy_from_slice(&written[..length]);
+            std::hint::black_box(&mut block);
         })));
         let place = Place::new("wiped");
         let service = UnixListener::bind(&place.0).unwrap();
@@ -414,8 +442,11 @@ mod tests {
         assert!(!taken.is_empty() && taken.len() < message.len());
     }
 
-    const FILE: &str = include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink");
-    const EXAMPLES: &str = include_str!("../../../../os/accounts/examples.jsonl");
+    /// Each service of the list: its interface's name, its file and its examples.
+    const SERVICES: [(&str, &str, &str); 2] = [
+        ("com.rougeos.Accounts", include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink"), include_str!("../../../../os/accounts/examples.jsonl")),
+        ("com.rougeos.Network", include_str!("../../../../os/services/network/com.rougeos.Network.varlink"), include_str!("../../../../os/services/network/examples.jsonl")),
+    ];
 
     /// By the interface's own rule: each parameter named `password`, or with a name that ends in `_password`,
     /// is one, and no other is.
@@ -423,16 +454,33 @@ mod tests {
         parameter == "password" || parameter.ends_with("_password")
     }
 
-    /// The methods of an interface that take a password, each with its passwords in order.
-    fn password_methods(interface: &str) -> Vec<(String, Vec<String>)> {
+    /// The methods of an interface, each with the names of its parameters in order.
+    fn methods(interface: &str) -> Vec<(String, Vec<String>)> {
         let text = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
         let of = |method: &str| {
             let (name, rest) = method.split_once('(').unwrap();
             let parameters = rest.split("->").next().unwrap().split([',', '(', ')']);
             let names = parameters.filter_map(|p| Some(p.split_once(':')?.0.trim().to_owned()));
-            (name.trim().to_owned(), names.filter(|name| is_password(name)).collect::<Vec<_>>())
+            (name.trim().to_owned(), names.collect::<Vec<_>>())
         };
-        text.split("method ").skip(1).map(of).filter(|(_, passwords)| !passwords.is_empty()).collect()
+        text.split("method ").skip(1).map(of).collect()
+    }
+
+    /// Those that take a password, each with its passwords. A password under another name, or inside a
+    /// named type, is what each file's own rule forbids.
+    fn password_methods(interface: &str) -> Vec<(String, Vec<String>)> {
+        let passwords = |(method, names): (String, Vec<String>)| (method, names.into_iter().filter(|name| is_password(name)).collect::<Vec<_>>());
+        methods(interface).into_iter().map(passwords).filter(|(_, passwords)| !passwords.is_empty()).collect()
+    }
+
+    /// Calls of the list that are ahead of the accounts' file on main, until the base's branch is there
+    /// (base/account-reset, T2341; base/dev-mode, T2352). Their examples are the base's, in the package that makes the calls. Once
+    /// the file has a call, it is held to it like any other.
+    const AHEAD: [&str; 4] = ["Protect", "Unprotect", "ResetPassword", "SetDevMode"];
+    const AHEAD_EXAMPLES: &str = include_str!("../../../packages/system/test/accounts-next-examples.jsonl");
+
+    fn is_ahead(file: &str, method: &str) -> bool {
+        AHEAD.contains(&method) && methods(file).iter().all(|(name, _)| name != method)
     }
 
     fn sorted(mut methods: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
@@ -442,15 +490,38 @@ mod tests {
 
     #[test]
     fn the_list_is_the_services_own() {
-        assert!(FILE.lines().any(|line| line == "interface com.rougeos.Accounts"));
-        // Where it listens is said there in words: a line of its own, whole.
-        let asking = FILE.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
-        let socket = asking.trim_start().split([',', ' ']).next().unwrap();
-        assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && l.socket == socket), "{socket}");
-        let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
-        assert_eq!(sorted(ours.collect()), sorted(password_methods(FILE)));
-        // The file calls the one that the service knows `password`. Any other is new.
-        assert!(CALLS.iter().flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
+        for (interface, file, _) in SERVICES {
+            assert!(file.lines().any(|line| line == format!("interface {interface}")));
+            // Where it listens is said there in words: a line of its own, whole.
+            let asking = file.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
+            let socket = asking.trim_start().split([',', ' ']).next().unwrap();
+            let listed = || CALLS.iter().filter(|l| l.interface == interface);
+            assert!(listed().all(|l| l.socket == socket), "{socket}");
+            let ours = listed().filter(|l| !is_ahead(file, l.method)).map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
+            assert_eq!(sorted(ours.collect()), sorted(password_methods(file)), "{interface}");
+        }
+        assert!(CALLS.iter().all(|l| SERVICES.iter().any(|(interface, ..)| l.interface == *interface)));
+        // The accounts' file calls the one that the service knows `password`. Any other there is new.
+        let accounts = CALLS.iter().filter(|l| l.interface == "com.rougeos.Accounts");
+        assert!(accounts.flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
+    }
+
+    /// What a method of the file says it answers with.
+    fn answers(interface: &str, method: &str) -> String {
+        let text = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+        let of = text.split("method ").skip(1).find(|m| m.split('(').next().is_some_and(|name| name.trim() == method));
+        of.and_then(|m| m.split_once("->")).map_or_else(String::new, |(_, answer)| answer.split(')').next().unwrap_or_default().to_owned())
+    }
+
+    #[test]
+    fn a_call_that_the_services_file_answers_with_a_key_keeps_it_from_the_app() {
+        for l in &CALLS {
+            let file = SERVICES.iter().find(|(interface, ..)| *interface == l.interface).unwrap().1;
+            // One that the file does not have yet, or not with a key, is held to the list all the same.
+            assert!(l.makes_key || !answers(file, l.method).contains("recovery_key"), "{}", l.method);
+        }
+        let keyed: Vec<_> = CALLS.iter().filter(|l| l.makes_key).map(|l| l.method).collect();
+        assert_eq!(keyed, ["NewRecoveryKey", "Add", "Protect"]);
     }
 
     #[test]
@@ -477,25 +548,32 @@ mod tests {
     #[test]
     fn a_call_is_the_services_own_example() {
         let mut made = std::collections::BTreeSet::new();
-        for line in EXAMPLES.lines() {
+        let ahead = ("com.rougeos.Accounts", SERVICES[0].1, AHEAD_EXAMPLES);
+        for (interface, file, line) in SERVICES.iter().chain([&ahead]).flat_map(|&(interface, file, examples)| examples.lines().map(move |line| (interface, file, line))) {
             let example: Value = serde_json::from_str(line).unwrap();
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
+            let short = method.strip_prefix(interface).and_then(|m| m.strip_prefix('.')).unwrap_or_else(|| panic!("{method} among {interface}'s examples"));
             let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
             let typed: Vec<(String, String)> = passwords.into_iter().map(|(name, value)| (name, decoded(value.as_str().unwrap()))).collect();
             let fields = typed.iter().zip(1..).map(|((name, _), id)| (name.clone(), Some(vec![Field { id, key: 9 }]))).collect();
-            let call = PasswordCall::new(method, &Value::Object(others).to_string(), &fields);
+            let call = PasswordCall::new(method, &Value::Object(others.clone()).to_string(), &fields);
             if typed.is_empty() {
                 assert!(call.is_err(), "{method}");
                 continue;
             }
             let call = call.unwrap();
+            // The other parameters are the file's too: the example alone would keep an old name.
+            if !is_ahead(file, short) {
+                let (_, known) = methods(file).into_iter().find(|(name, _)| name == short).unwrap();
+                assert!(others.keys().all(|name| known.contains(name)), "{method}: {known:?}");
+            }
             let texts: Vec<_> = call.fields.iter().map(|(p, alike)| (p.name, typed[alike[0].id as usize - 1].1.as_str())).collect();
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&block[..length - 1]).unwrap(), *request, "{}", example["name"]);
-            made.insert(call.listed.method);
+            made.insert((call.listed.interface, call.listed.method));
         }
-        assert!(CALLS.iter().all(|l| made.contains(l.method)), "{made:?}");
+        assert!(CALLS.iter().all(|l| made.contains(&(l.interface, l.method))), "{made:?}");
     }
 }

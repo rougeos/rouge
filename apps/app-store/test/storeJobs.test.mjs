@@ -1,34 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-await mkdir(scratch, { recursive: true });
-const folder = await mkdtemp(join(scratch, "store-jobs-"));
-after(() => rm(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { appsService } from "@rouge-kit/system";
-      export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
-const { appsService, storeJobs, useStoreJobs } = await import(pathToFileURL(bundle).href);
+const { controllers } = await bundleControllers("jobs", `
+  export { appsService } from "@rouge-kit/system";
+  export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
+`);
+const { appsService, storeJobs, useStoreJobs } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const first = { id: "org.example.Sketch", source: "sample" };

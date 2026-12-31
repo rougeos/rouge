@@ -90,8 +90,8 @@ async function fixture(t, useDefaultReader = false) {
   function viewer() {
     let tree;
     const history = [];
-    function Probe({ open, page, size }) {
-      history.push(useDocument(open, page, size, useDefaultReader ? undefined : read));
+    function Probe({ open, page, size, window }) {
+      history.push(useDocument(open, page, size, useDefaultReader ? undefined : read, 0, window));
       return null;
     }
     const close = async () => {
@@ -101,8 +101,8 @@ async function fixture(t, useDefaultReader = false) {
     t.after(close);
     return {
       history, close, get current() { return history.at(-1); },
-      show: (page, open = source, size = { width: 420, height: 600 }) => act(() => {
-        const element = createElement(Probe, { open, page, size });
+      show: (page, open = source, size = { width: 420, height: 600 }, window) => act(() => {
+        const element = createElement(Probe, { open, page, size, window });
         if (tree) tree.update(element);
         else tree = create(element);
       }),
@@ -258,6 +258,46 @@ test("rapid page turns replace pending work for this window only", async t => {
   calls[1].resolve(b);
   await until(() => view.current === a && other.current === b);
   await other.close();
+});
+
+test("a fitted resize waiting for its canceled read leaves room for another document", async t => {
+  const { view, viewer, source, otherSource, calls, files } = await fixture(t);
+  const other = viewer();
+  const openOther = t.mock.fn(otherSource);
+  const initial = { width: 216, height: 135 };
+  const fit = { width: 648, height: 405 };
+  await view.show(1, source, initial, { fit: undefined });
+  await until(() => calls.length === 1);
+  const [first] = calls;
+  await act(() => first.onFacts({
+    format: "jpeg", page: 1, pages: 1, original: { width: 864, height: 540, unit: "pixels" },
+  }));
+  await view.show(1, source, initial, { fit: { width: 432, height: 270 } });
+  await view.show(1, source, initial, { fit });
+  assert.equal(first.signal.aborted, true);
+  try {
+    await other.show(1, openOther, initial, { fit: undefined });
+    assert.equal(openOther.mock.callCount(), 1, "the other document should open while the canceled read is held");
+    await until(() => calls.length === 2);
+    const second = picture(1, 1);
+    calls[1].resolve(second);
+    await until(() => other.current.image === second.image);
+    assert.equal(files.length, 2);
+    assert.notEqual(first.file.fd, -1);
+    assert.equal(calls[1].file.fd, -1);
+  } finally {
+    await other.close();
+  }
+  assert.equal(pixels.at(-1).releases, 1);
+  first.resolve(picture(1, 1));
+  await until(() => calls.length === 3);
+  assert.equal(first.file.fd, -1);
+  assert.equal(pixels.at(-1).releases, 1);
+  assert.deepEqual(calls[2].size, fit);
+  const latest = picture(1, 1);
+  calls[2].resolve(latest);
+  await until(() => view.current.image === latest.image);
+  assert.equal(files.length, 3);
 });
 
 test("closing during a read keeps the borrowed file until the helper settles", async t => {

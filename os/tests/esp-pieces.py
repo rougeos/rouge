@@ -228,7 +228,7 @@ def restart(m, v, wait_for=None, timeout=600):
     v.send("\nsystemctl reboot\n")
     if wait_for:
         p, _ = v.wait(wait_for, timeout, since=mk)
-        return v.text()[mk:], p is not None
+        return v.text(mk), p is not None
     # login() looks from the start of the console: wait for this start's
     # login first, or it answers at once from the last one.
     p, _ = v.wait([vmtest.LOGIN], timeout, since=mk)
@@ -236,7 +236,7 @@ def restart(m, v, wait_for=None, timeout=600):
         raise vmtest.Timeout("no login after the restart")
     v.login(60)
     settle(v)
-    return v.text()[mk:], True
+    return v.text(mk), True
 
 
 def state(v):
@@ -317,14 +317,14 @@ def t_bundle():
              f"partition checked at {checked}; result {result}; state {st}\nsystemd-analyze verify: {verify or '(nothing)'}\ncycles: {cycles}; times {times}\n"
              f"{ours_log(v)}")
 
-        # /boot goes when idle (two minutes, boot.automount): that must not
-        # stop our unit, whose stop is the write.
+        # A stop of /boot by itself (it no longer goes when idle, T2027) must
+        # not stop our unit, whose stop is the write.
         count = "journalctl -b -o cat --no-pager -u rouge-esp-pieces.service | grep -c 'esp-pieces:'"
         _, was = v.run(count)
         _, out = v.run("ls /boot >/dev/null; systemctl stop boot.mount; echo rc=$?; sleep 2; "
                        "systemctl is-active boot.mount; systemctl is-active rouge-esp-pieces.service")
         _, now = v.run(count)
-        step("E1b boot.mount stopped, as when idle: our unit stays active and writes nothing",
+        step("E1b boot.mount stopped by itself: our unit stays active and writes nothing",
              "rc=0" in out and out.split()[-2:] == ["inactive", "active"] and was == now and state(v) == st,
              f"{out}\nlines of the program before {was}, after {now}")
 
@@ -505,11 +505,11 @@ def t_cuts():
             mk = v.mark()
             p, _ = v.wait(r"BEGIN \d+", 60, since=mk)
             time.sleep(delay)
-            seen = v.text()[mk:]
+            seen = v.text(mk)
             loops = re.findall(r"BEGIN (\d+)", seen)
             failed = "LOOPFAIL" in seen
             m.cut()
-            v_seen = v.text()[mk:]
+            v_seen = v.text(mk)
             v = m.start()
             make_stand_ins(v)
             # Reading /boot mounts it, which checks it first.

@@ -1,12 +1,11 @@
 ---
 id: T340
 title: Session: our own portal backend, the system appearance (Settings) first
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-25T10:44Z
-blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
+updated: 2026-12-27T21:44Z
 ---
 
 ## Goal
@@ -26,7 +25,7 @@ Placed behind the session's bar, dock and Settings app.
 - [x] A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
 - [x] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
 - [x] Both outside readings done and their findings fixed, each with a test that was seen to fail
-- [ ] Where the setting is stored and who may change it is decided with the Settings app's design
+- [x] Where the setting is stored and who may change it is decided with the Settings app's design
 
 ## Log
 
@@ -139,3 +138,9 @@ Placed behind the session's bar, dock and Settings app.
 - 2026-12-25T08:00Z Run on the test PC by the OS coordinator, with the image of main at 9ce7eb480. The machine is as it was before: the Qt app and what it brought are removed.
 - 2026-12-25T09:52Z The portal's file gets the line `UseIn=rouge` (0ca825699 on `kit/joint-r`). Flatpak's own helper reads the file too and logged an error at each start without it. The front end goes by `rouge-portals.conf`, so nothing is chosen otherwise. The OS side's check of that file admits the line in the commit that moves the image's pin.
 - 2026-12-25T10:44Z The portal's file names its desktop now (`UseIn=rouge`), so that Flatpak's helper no longer logs an error for it. On main in d177985c8; the portal's 415 checks passed with it. The OS side's own two files follow in its commit that moves the pin.
+- 2026-12-27T21:44Z checked: Where the setting is stored and who may change it is decided with the Settings app's design
+- 2026-12-27T21:44Z done
+
+## Result
+
+Our own portal backend tells every app the look, the accent color, the contrast and reduced motion, and each change. Where a person's choices are kept is decided in D261: one readable file of their own.

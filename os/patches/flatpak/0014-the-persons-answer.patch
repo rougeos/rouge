@@ -1,0 +1,1336 @@
+Subject: Ask what the person allowed an app, and wait for their answer
+
+The ceiling (0003) gives every app the same. What one person allowed one
+app is kept by a service of the system's, rouge-answers. A start asks it,
+over Varlink, and lets the ceiling pass what was allowed: today the person's
+folder, ~/user, for an app whose package asks for the person's files. An app
+that they were not asked about yet, in this install and this build, waits for
+rouge-permissions, one of the person's own programs, which puts the question.
+That one says when the start may go on, never what the app gets. The rules
+are in os/docs/flatpak-ceiling.md (decision D443).
+
+- All of it hangs on the ceiling's new lines "ask files" and "ask
+  notifications". Without one, neither service is asked and nothing changes.
+- An answer belongs to one install of the app: the number and the birth of
+  its folder, app/ID, are kept with it.
+- When rouge-answers cannot be read, the app starts without what is asked
+  about, and a line says so. When nobody can be asked, an app that was never
+  asked about does not start, and another one gets what it had.
+- "flatpak run" ends with 193, 194 or 195 when the question was closed,
+  nobody could be asked, or the app was removed meanwhile.
+- ROUGE_START_WITHOUT_QUESTIONS=1 in the environment: this start must not
+  ask. It is not passed on to the app, whatever its value.
+- "flatpak run --running-copy=INSTALL", hidden: the portal's word for the copy
+  that a running app makes of itself, with the install that the app is from. It
+  always starts, with what the app has. With --newest-copy=INSTALL the app asked
+  for its newest build: a start like any other, but of that install only. The
+  install is told to the portal by the app's .flatpak-info (rouge-app-install).
+- "flatpak info --show-permissions" counts the answers of who runs it. The
+  library call flatpak_get_permissions_here is now
+  flatpak_get_permissions_with, which is told what was allowed.
+- flatpak_get_words_declared, new, tells which of the words an app's package asks
+  for, whether the image asks about them or not.
+
+The services are ours, so this is not for upstream as it is. Against Flatpak
+1.18.6, after 0012, with or without 0013.
+
+---
+diff --git a/app/flatpak-builtins-build.c b/app/flatpak-builtins-build.c
+index 01fcb48..2a71949 100644
+--- a/app/flatpak-builtins-build.c
++++ b/app/flatpak-builtins-build.c
+@@ -610,7 +610,7 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError
+                             NULL);
+ 
+   if (!flatpak_run_add_app_info_args (bwrap,
+-                                      app_files, app_files, NULL, app_extensions,
++                                      app_files, app_files, NULL, NULL, app_extensions,
+                                       runtime_files, runtime_files, runtime_deploy_data, runtime_extensions,
+                                       id, NULL,
+                                       runtime_ref,
+diff --git a/app/flatpak-builtins-remote-info.c b/app/flatpak-builtins-remote-info.c
+index d6bba5a..bd2e4af 100644
+--- a/app/flatpak-builtins-remote-info.c
++++ b/app/flatpak-builtins-remote-info.c
+@@ -458,7 +458,7 @@ flatpak_builtin_remote_info (int argc, char **argv, GCancellable *cancellable, G
+ 
+               if (flatpak_decomposed_is_app (ref))
+                 app_id = flatpak_decomposed_dup_id (ref);
+-              app_context = flatpak_context_load_for_metadata (app_id, metakey, &refused, error);
++              app_context = flatpak_context_load_for_metadata (app_id, metakey, NULL, &refused, error);
+               if (app_context == NULL)
+                 return FALSE;
+ 
+diff --git a/app/flatpak-builtins-run.c b/app/flatpak-builtins-run.c
+index b0de9b1..dba7e49 100644
+--- a/app/flatpak-builtins-run.c
++++ b/app/flatpak-builtins-run.c
+@@ -51,6 +51,8 @@ static gboolean opt_no_documents_portal;
+ static gboolean opt_file_forwarding;
+ static gboolean opt_die_with_parent;
+ static gboolean opt_sandbox;
++static char *opt_running_copy;
++static char *opt_newest_copy;
+ static char *opt_runtime;
+ static char *opt_runtime_version;
+ static char *opt_commit;
+@@ -174,6 +176,8 @@ static GOptionEntry options[] = {
+   { "commit", 0, 0, G_OPTION_ARG_STRING, &opt_commit, N_("Run specified commit"), NULL },
+   { "runtime-commit", 0, 0, G_OPTION_ARG_STRING, &opt_runtime_commit, N_("Use specified runtime commit"), NULL },
+   { "sandbox", 0, 0, G_OPTION_ARG_NONE, &opt_sandbox, N_("Run completely sandboxed"), NULL },
++  { "running-copy", 0, G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, &opt_running_copy, NULL, NULL },
++  { "newest-copy", 0, G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, &opt_newest_copy, NULL, NULL },
+   { "die-with-parent", 'p', 0, G_OPTION_ARG_NONE, &opt_die_with_parent, N_("Kill processes when the parent process dies"), NULL },
+   { "parent-pid", 0, 0, G_OPTION_ARG_INT, &opt_parent_pid, N_("Use PID as parent pid for sharing namespaces"), N_("PID") },
+   { "parent-expose-pids", 0, 0, G_OPTION_ARG_NONE, &opt_parent_expose_pids, N_("Make processes visible in parent namespace"), NULL },
+@@ -388,6 +392,9 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
+ 
+   if (opt_sandbox)
+     flags |= FLATPAK_RUN_FLAG_SANDBOX | FLATPAK_RUN_FLAG_NO_SYSTEM_BUS_PROXY;
++
++  if (opt_running_copy != NULL)
++    flags |= FLATPAK_RUN_FLAG_RUNNING_COPY;
+   if (opt_die_with_parent)
+     flags |= FLATPAK_RUN_FLAG_DIE_WITH_PARENT;
+   if (opt_devel)
+@@ -476,6 +483,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
+                         usr_fd,
+                         opt_parent_pid,
+                         flags,
++                        opt_running_copy ? opt_running_copy : opt_newest_copy,
+                         opt_cwd,
+                         opt_command,
+                         &argv[rest_argv_start + 1],
+diff --git a/app/flatpak-main.c b/app/flatpak-main.c
+index d3fbe3b..98f5557 100644
+--- a/app/flatpak-main.c
++++ b/app/flatpak-main.c
+@@ -39,6 +39,7 @@ typedef PolkitSubject AutoPolkitSubject;
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (AutoPolkitSubject, g_object_unref)
+ #endif
+ 
++#include "flatpak-answers-private.h"
+ #include "flatpak-builtins.h"
+ #include "flatpak-builtins-utils.h"
+ #include "flatpak-utils-private.h"
+@@ -876,6 +877,10 @@ out:
+       g_propagate_error (res_error, error);
+     }
+ 
++  /* Why the person's answer kept an app from starting (Rouge). */
++  if (res_error != NULL && *res_error != NULL && (*res_error)->domain == FLATPAK_ANSWERS_ERROR)
++    return (*res_error)->code;
++
+   return success ? 0 : 1;
+ }
+ 
+diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
+new file mode 100644
+index 0000000..48bca60
+--- /dev/null
++++ b/common/flatpak-answers-private.h
+@@ -0,0 +1,55 @@
++/*
++ * What the person who starts an app said that it may do (Rouge).
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef __FLATPAK_ANSWERS_H__
++#define __FLATPAK_ANSWERS_H__
++
++#include "flatpak-context-private.h"
++#include "flatpak-dir-private.h"
++
++/* In the environment of a start: "1", and only that, says that nobody is to be
++ * asked. It never reaches the app. */
++#define FLATPAK_ENV_WITHOUT_QUESTIONS "ROUGE_START_WITHOUT_QUESTIONS"
++
++/* Why an app did not start. "flatpak run" ends with the number: between the
++ * highest signal's (128 + 64) and the first of systemd's own (200). */
++typedef enum {
++  FLATPAK_ANSWERS_ERROR_CLOSED = 193,
++  FLATPAK_ANSWERS_ERROR_NOBODY_TO_ASK = 194,
++  FLATPAK_ANSWERS_ERROR_REMOVED = 195,
++} FlatpakAnswersError;
++
++#define FLATPAK_ANSWERS_ERROR (flatpak_answers_error_quark ())
++GQuark flatpak_answers_error_quark (void);
++
++gboolean flatpak_answers_before_start (FlatpakCeiling     *ceiling,
++                                       FlatpakDeploy      *deploy,
++                                       const char * const *run_environ,
++                                       const char         *copy_of,
++                                       gboolean            may_wait,
++                                       char              **install_out,
++                                       GCancellable       *cancellable,
++                                       GError            **error);
++void     flatpak_answers_look         (FlatpakCeiling     *ceiling,
++                                       FlatpakDeploy      *deploy);
++void     flatpak_answers_apply        (FlatpakCeiling     *ceiling,
++                                       GKeyFile           *metakey,
++                                       const char * const *yes);
++GStrv    flatpak_answers_declared     (GKeyFile           *metakey,
++                                       GError            **error);
++
++#endif /* __FLATPAK_ANSWERS_H__ */
+diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
+new file mode 100644
+index 0000000..61bbc97
+--- /dev/null
++++ b/common/flatpak-answers.c
+@@ -0,0 +1,697 @@
++/*
++ * What the person who starts an app said that it may do (Rouge).
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++/* Two services of the system's are asked, each over Varlink (JSON, a zero
++ * byte after each message), one call a connection:
++ *
++ *   rouge-answers keeps what the person said, and about which install and
++ *   build of the app. Its socket's folder is root's, so nobody can stand in
++ *   for it. What it says is all that is ever given.
++ *
++ *   rouge-permissions puts a question to the person. It is one of the
++ *   person's own programs: it says when a start may go on, never what the app
++ *   gets.
++ *
++ * Nothing here is done unless the ceiling has an "ask" line. */
++
++#include "config.h"
++
++#include <errno.h>
++#include <poll.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++
++#include <glib/gi18n-lib.h>
++#include <json-glib/json-glib.h>
++
++#include "libglnx.h"
++
++#include "flatpak-answers-private.h"
++#include "flatpak-run-private.h"
++#include "flatpak-utils-private.h"
++
++#define ANSWERS_SOCKET "/run/rouge-answers/answers"
++#define QUESTIONS_SOCKET "rouge-permissions/questions" /* in the runtime directory */
++
++/* rouge-answers has this long in all. */
++#define ANSWERS_TIME (5 * G_USEC_PER_SEC)
++/* And rouge-permissions this long until its first word; then it says every
++ * 10 s that it is still at it. */
++#define FIRST_WORD_TIME (10 * G_USEC_PER_SEC)
++#define SILENCE_TIME (30 * G_USEC_PER_SEC)
++/* Between two tries at a service that is not there or has too many callers. */
++#define AGAIN_TIME (G_USEC_PER_SEC / 20)
++#define MESSAGE_MAX (64 * 1024)
++
++G_DEFINE_QUARK (flatpak-answers-error-quark, flatpak_answers_error)
++
++static const char *user_folders[] = {
++  "xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
++  "xdg-public-share", "xdg-templates", "xdg-videos",
++  "/home", "/var/home", "/media", "/run/media", "/mnt", NULL
++};
++
++/* Whether an entry of an app's filesystems is about the person's own files:
++ * all of them, a folder of theirs, or a disk they plug in. Hidden folders are
++ * not: those are other programs'. */
++static gboolean
++is_of_the_person (const char *fs)
++{
++  if (strcmp (fs, "host") == 0 || strcmp (fs, "host-root") == 0 || strcmp (fs, "home") == 0)
++    return TRUE;
++  if (g_str_has_prefix (fs, "~/"))
++    return fs[2] != '\0' && fs[2] != '.';
++  for (int i = 0; user_folders[i] != NULL; i++)
++    {
++      gsize l = strlen (user_folders[i]);
++      if (strncmp (fs, user_folders[i], l) == 0 && (fs[l] == '\0' || fs[l] == '/'))
++        return TRUE;
++    }
++  return FALSE;
++}
++
++/* Whether a name, or the family NAME.*, which has the name itself too, is
++ * about this other name. */
++static gboolean
++names (const char *name, const char *other)
++{
++  gsize l = strlen (name);
++
++  if (!g_str_has_suffix (name, ".*"))
++    return strcmp (name, other) == 0;
++  l -= 2;
++  return strncmp (name, other, l) == 0 && (other[l] == '\0' || other[l] == '.');
++}
++
++/* What the app itself asks for. Its package says it: an override or the
++ * command line asks nothing. */
++static gboolean
++declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out, GError **error)
++{
++  g_autoptr(FlatpakContext) own = flatpak_app_compute_permissions (metakey, NULL, error);
++  gboolean files = FALSE;
++  gboolean notifications = FALSE;
++  GHashTableIter iter;
++  gpointer key, value;
++
++  if (own == NULL)
++    return FALSE;
++
++  g_hash_table_iter_init (&iter, own->filesystems);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    files |= GPOINTER_TO_INT (value) != FLATPAK_FILESYSTEM_MODE_NONE && is_of_the_person (key);
++
++  g_hash_table_iter_init (&iter, own->session_bus_policy);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    notifications |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, "org.freedesktop.Notifications");
++
++  *files_out = files;
++  *notifications_out = notifications;
++  return TRUE;
++}
++
++/* The words that it declares, in the order of the image's list
++ * (os/services/answers/words), whether this image asks about them or not. */
++GStrv
++flatpak_answers_declared (GKeyFile *metakey, GError **error)
++{
++  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
++  gboolean files, notifications;
++
++  if (!declares (metakey, &files, &notifications, error))
++    return NULL;
++  if (notifications)
++    g_ptr_array_add (words, g_strdup ("notifications"));
++  if (files)
++    g_ptr_array_add (words, g_strdup ("files"));
++  g_ptr_array_add (words, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
++}
++
++/* Those of them that this image asks the person about. */
++static GStrv
++words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
++{
++  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
++  gboolean files, notifications;
++
++  if (!declares (metakey, &files, &notifications, error))
++    return NULL;
++  if (files && flatpak_ceiling_asks (ceiling, "files"))
++    g_ptr_array_add (words, g_strdup ("files"));
++  if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
++    g_ptr_array_add (words, g_strdup ("notifications"));
++  g_ptr_array_add (words, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
++}
++
++/* One call, and what came of its answers so far. */
++typedef struct
++{
++  int      fd;
++  GString *in;
++} Call;
++
++static void
++call_free (Call *call)
++{
++  if (call == NULL)
++    return;
++  glnx_close_fd (&call->fd);
++  g_string_free (call->in, TRUE);
++  g_free (call);
++}
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (Call, call_free)
++
++/* Waits until the connection can be used, or the time is over. */
++static gboolean
++call_wait (Call *call, short events, gint64 deadline, GError **error)
++{
++  while (TRUE)
++    {
++      gint64 left = deadline - g_get_monotonic_time ();
++      struct pollfd p = { .fd = call->fd, .events = events };
++      int r;
++
++      if (left <= 0)
++        {
++          g_set_error (error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT, "no answer in time");
++          return FALSE;
++        }
++      r = poll (&p, 1, left / 1000 + 1);
++      if (r > 0)
++        return TRUE;
++      if (r < 0 && errno != EINTR)
++        return glnx_throw_errno_prefix (error, "poll");
++    }
++}
++
++static Call *
++call_new (const char *path, const char *method, JsonNode *parameters, gboolean more,
++          gint64 deadline, GError **error)
++{
++  g_autoptr(Call) call = g_new0 (Call, 1);
++  g_autoptr(JsonNode) root = json_node_new (JSON_NODE_OBJECT);
++  JsonObject *o = json_object_new ();
++  g_autofree char *text = NULL;
++  struct sockaddr_un address = { .sun_family = AF_UNIX };
++  gsize length, sent = 0;
++
++  call->fd = -1;
++  call->in = g_string_new (NULL);
++
++  json_object_set_string_member (o, "method", method);
++  json_object_set_member (o, "parameters", json_node_copy (parameters));
++  if (more)
++    json_object_set_boolean_member (o, "more", TRUE);
++  json_node_take_object (root, o);
++  text = json_to_string (root, FALSE);
++  length = strlen (text) + 1; /* its zero byte ends the message */
++
++  if (g_strlcpy (address.sun_path, path, sizeof address.sun_path) >= sizeof address.sun_path)
++    return glnx_null_throw (error, "%s: too long for a socket's path", path);
++  call->fd = socket (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++  if (call->fd < 0)
++    return glnx_null_throw_errno_prefix (error, "socket");
++  if (TEMP_FAILURE_RETRY (connect (call->fd, (struct sockaddr *) &address, sizeof address)) != 0)
++    return glnx_null_throw_errno_prefix (error, "%s", path);
++
++  while (sent < length)
++    {
++      ssize_t n = send (call->fd, text + sent, length - sent, MSG_NOSIGNAL);
++
++      if (n >= 0)
++        sent += n;
++      else if (errno != EAGAIN && errno != EINTR)
++        return glnx_null_throw_errno_prefix (error, "%s", path);
++      else if (!call_wait (call, POLLOUT, deadline, error))
++        return NULL;
++    }
++  return g_steal_pointer (&call);
++}
++
++/* The next answer: its parameters. An error of the service's is an error here,
++ * with its name as the text. */
++static JsonObject *
++call_next (Call *call, gint64 deadline, GError **error)
++{
++  while (TRUE)
++    {
++      char *end = memchr (call->in->str, '\0', call->in->len);
++      char buffer[4096];
++      ssize_t n;
++
++      if (end != NULL)
++        {
++          g_autoptr(JsonNode) root = json_from_string (call->in->str, NULL);
++          JsonObject *reply = root && JSON_NODE_HOLDS_OBJECT (root) ? json_node_get_object (root) : NULL;
++          JsonNode *failure = reply ? json_object_get_member (reply, "error") : NULL;
++          JsonNode *parameters = reply ? json_object_get_member (reply, "parameters") : NULL;
++
++          g_string_erase (call->in, 0, end + 1 - call->in->str);
++          if (failure != NULL && json_node_get_value_type (failure) == G_TYPE_STRING)
++            {
++              g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED, "%s", json_node_get_string (failure));
++              return NULL;
++            }
++          if (failure != NULL || parameters == NULL || !JSON_NODE_HOLDS_OBJECT (parameters))
++            return glnx_null_throw (error, "an answer that is none");
++          return json_object_ref (json_node_get_object (parameters));
++        }
++      if (call->in->len > MESSAGE_MAX)
++        return glnx_null_throw (error, "an answer that is too long");
++
++      n = recv (call->fd, buffer, sizeof buffer, 0);
++      if (n > 0)
++        g_string_append_len (call->in, buffer, n);
++      else if (n == 0 || errno == ECONNRESET)
++        {
++          g_set_error (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED, "closed without an answer");
++          return NULL;
++        }
++      else if (errno != EAGAIN && errno != EINTR)
++        return glnx_null_throw_errno_prefix (error, "recv");
++      else if (!call_wait (call, POLLIN, deadline, error))
++        return NULL;
++    }
++}
++
++static const char *
++string_member (JsonObject *o, const char *name)
++{
++  JsonNode *node = json_object_get_member (o, name);
++
++  return node != NULL && json_node_get_value_type (node) == G_TYPE_STRING ? json_node_get_string (node) : NULL;
++}
++
++static JsonObject *
++object_member (JsonObject *o, const char *name)
++{
++  JsonNode *node = json_object_get_member (o, name);
++
++  return node != NULL && JSON_NODE_HOLDS_OBJECT (node) ? json_node_get_object (node) : NULL;
++}
++
++static JsonArray *
++array_member (JsonObject *o, const char *name)
++{
++  JsonNode *node = json_object_get_member (o, name);
++
++  return node != NULL && JSON_NODE_HOLDS_ARRAY (node) ? json_node_get_array (node) : NULL;
++}
++
++static JsonObject *
++object_element (JsonArray *a, guint i)
++{
++  JsonNode *node = a != NULL && i < json_array_get_length (a) ? json_array_get_element (a, i) : NULL;
++
++  return node != NULL && JSON_NODE_HOLDS_OBJECT (node) ? json_node_get_object (node) : NULL;
++}
++
++/* What the person said about an app. */
++typedef struct
++{
++  /* The install and the build that they were last asked about; NULL: none. */
++  char *installation;
++  char *commit;
++  GStrv yes;
++} Said;
++
++static void
++said_clear (Said *said)
++{
++  g_clear_pointer (&said->installation, g_free);
++  g_clear_pointer (&said->commit, g_free);
++  g_clear_pointer (&said->yes, g_strfreev);
++}
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC (Said, said_clear)
++
++static gboolean
++said_read (Said *said, const char *app_id, GError **error)
++{
++  gint64 begun = g_get_monotonic_time ();
++  gint64 deadline = begun + ANSWERS_TIME;
++  g_autoptr(JsonNode) parameters = json_node_new (JSON_NODE_OBJECT);
++  g_autoptr(JsonObject) reply = NULL;
++  g_autoptr(GPtrArray) yes = g_ptr_array_new_with_free_func (g_free);
++  JsonObject *o = json_object_new ();
++  JsonObject *app, *asked;
++  JsonArray *words;
++
++  said_clear (said);
++  json_object_set_string_member (o, "app", app_id);
++  json_node_take_object (parameters, o);
++
++  while (reply == NULL)
++    {
++      g_autoptr(GError) local_error = NULL;
++      g_autoptr(Call) call = call_new (ANSWERS_SOCKET, "com.rougeos.Answers.Read", parameters, FALSE, deadline, &local_error);
++
++      if (call != NULL)
++        reply = call_next (call, deadline, &local_error);
++      if (reply != NULL)
++        break;
++      /* It closes a connection when the person has too many: seen when the
++       * call is sent (a broken pipe, which is the same error) or after it. */
++      if (!(g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED) ||
++            g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK)) ||
++          g_get_monotonic_time () + AGAIN_TIME >= deadline)
++        {
++          g_propagate_error (error, g_steal_pointer (&local_error));
++          return FALSE;
++        }
++      g_usleep (AGAIN_TIME);
++    }
++
++  app = object_element (array_member (reply, "apps"), 0);
++  words = app ? array_member (app, "words") : NULL;
++  if (words == NULL || g_strcmp0 (string_member (app, "id"), app_id) != 0)
++    return glnx_throw (error, "an answer about something else");
++
++  for (guint i = 0; i < json_array_get_length (words); i++)
++    {
++      JsonObject *word = object_element (words, i);
++
++      if (word != NULL && string_member (word, "word") != NULL && g_strcmp0 (string_member (word, "state"), "yes") == 0)
++        g_ptr_array_add (yes, g_strdup (string_member (word, "word")));
++    }
++  g_ptr_array_add (yes, NULL);
++  said->yes = (GStrv) g_ptr_array_free (g_steal_pointer (&yes), FALSE);
++
++  asked = object_member (app, "asked");
++  if (asked != NULL)
++    {
++      said->installation = g_strdup (string_member (asked, "installation"));
++      said->commit = g_strdup (string_member (asked, "commit"));
++    }
++  g_info ("%s: rouge-answers answered in %" G_GINT64_FORMAT " us", app_id, g_get_monotonic_time () - begun);
++  return TRUE;
++}
++
++/* The folder of an app in its installation, app/ID. A build that was updated
++ * or removed while it is open is no longer in it, but in .removed/ID-COMMIT. */
++static char *
++app_folder (FlatpakDeploy *deploy)
++{
++  g_autoptr(GFile) dir = flatpak_deploy_get_dir (deploy); /* app/ID/ARCH/BRANCH/COMMIT */
++  g_autoptr(GFile) above = g_file_get_parent (dir);
++  g_autofree char *name = above ? g_file_get_basename (above) : NULL;
++
++  if (g_strcmp0 (name, ".removed") == 0)
++    {
++      g_autofree char *app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
++      g_autoptr(GFile) root = g_file_get_parent (above);
++
++      return g_build_filename (flatpak_file_get_path_cached (root), "app", app_id, NULL);
++    }
++
++  for (int i = 0; i < 3 && dir != NULL; i++)
++    {
++      g_autoptr(GFile) child = g_steal_pointer (&dir);
++      dir = g_file_get_parent (child);
++    }
++  return dir != NULL ? g_file_get_path (dir) : NULL;
++}
++
++/* Which install of the app this is. Flatpak makes the app's folder at the
++ * install, keeps it through updates, and takes it away with the last branch:
++ * so its number and its birth tell it from any other, whoever installed it. A
++ * file system without births has "none": the image's own apps, which nobody
++ * takes away. */
++static char *
++installation_of (FlatpakDeploy *deploy, GError **error)
++{
++  g_autofree char *folder = app_folder (deploy);
++  struct statx st;
++
++  if (folder == NULL)
++    return glnx_null_throw (error, "the app has no folder");
++  if (statx (AT_FDCWD, folder, AT_SYMLINK_NOFOLLOW, STATX_INO | STATX_BTIME, &st) != 0)
++    return glnx_null_throw_errno_prefix (error, "%s", folder);
++  if ((st.stx_mask & STATX_BTIME) == 0)
++    return g_strdup ("none");
++  return g_strdup_printf ("%" G_GINT64_MODIFIER "x-%" G_GINT64_MODIFIER "x", (guint64) st.stx_ino,
++                          (guint64) st.stx_btime.tv_sec * 1000000000 + st.stx_btime.tv_nsec);
++}
++
++/* Whether the build is there, and of that install. */
++static gboolean
++is_still (FlatpakDeploy *deploy, const char *installation)
++{
++  g_autoptr(GFile) dir = flatpak_deploy_get_dir (deploy);
++  g_autofree char *now = installation_of (deploy, NULL);
++
++  return g_file_test (flatpak_file_get_path_cached (dir), G_FILE_TEST_IS_DIR) && g_strcmp0 (now, installation) == 0;
++}
++
++static gboolean
++fail_removed (const char *app_id, GError **error)
++{
++  g_set_error (error, FLATPAK_ANSWERS_ERROR, FLATPAK_ANSWERS_ERROR_REMOVED,
++               _("%s is not started: it was removed or updated meanwhile"), app_id);
++  return FALSE;
++}
++
++/* Waits until the app may start. TRUE: it starts, with what rouge-answers says
++ * then. When nobody can be asked, an app that was asked about before starts
++ * with what it had, and another one does not. */
++static gboolean
++wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, FlatpakDeploy *deploy,
++             const char *installation, GCancellable *cancellable, GError **error)
++{
++  g_autofree char *runtime_dir = flatpak_get_real_xdg_runtime_dir ();
++  g_autofree char *path = g_build_filename (runtime_dir, QUESTIONS_SOCKET, NULL);
++  gint64 deadline = g_get_monotonic_time () + FIRST_WORD_TIME;
++  g_autoptr(Call) call = NULL;
++  gboolean has_word = FALSE;
++  gboolean was_lost = FALSE;
++
++  while (g_get_monotonic_time () < deadline)
++    {
++      g_autoptr(GError) local_error = NULL;
++      g_autoptr(JsonObject) reply = NULL;
++      const char *now;
++
++      if (g_cancellable_set_error_if_cancelled (cancellable, error))
++        return FALSE;
++      if (!is_still (deploy, installation))
++        return fail_removed (app_id, error);
++
++      if (call == NULL)
++        call = call_new (path, "com.rougeos.Permissions.Start", parameters, TRUE, deadline, &local_error);
++      if (call != NULL)
++        reply = call_next (call, MIN (deadline, g_get_monotonic_time () + G_USEC_PER_SEC), &local_error);
++      now = reply ? string_member (reply, "now") : NULL;
++
++      if (g_strcmp0 (now, "go") == 0)
++        return TRUE;
++      if (g_strcmp0 (now, "waiting") == 0)
++        {
++          has_word = TRUE;
++          deadline = g_get_monotonic_time () + SILENCE_TIME;
++          continue;
++        }
++      if (g_strcmp0 (now, "stop") == 0)
++        {
++          if (g_strcmp0 (string_member (reply, "why"), "closed") == 0)
++            {
++              g_set_error (error, FLATPAK_ANSWERS_ERROR, FLATPAK_ANSWERS_ERROR_CLOSED,
++                           _("%s is not started: the question about it was closed"), app_id);
++              return FALSE;
++            }
++          break;
++        }
++      if (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT))
++        continue;
++
++      /* It is not there, has too many callers, or ended: once more from the
++       * beginning, but a second time only the rest of that. An error that it
++       * says itself is the same at every try. */
++      g_debug ("rouge-permissions: %s", local_error ? local_error->message : "an answer that is none");
++      if (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED))
++        break;
++      g_clear_pointer (&call, call_free);
++      if (has_word)
++        {
++          deadline = g_get_monotonic_time () + (was_lost ? 0 : FIRST_WORD_TIME);
++          has_word = FALSE;
++          was_lost = TRUE;
++        }
++      g_usleep (AGAIN_TIME);
++    }
++
++  if (was_asked)
++    return TRUE;
++  g_set_error (error, FLATPAK_ANSWERS_ERROR, FLATPAK_ANSWERS_ERROR_NOBODY_TO_ASK,
++               _("%s is not started: nobody can be asked now what it may do"), app_id);
++  return FALSE;
++}
++
++/* Lets the ceiling pass what the person allowed, as far as the app itself asks
++ * for it. Of the words only "files" gives anything here: at each notification
++ * the portal asks rouge-answers itself. */
++void
++flatpak_answers_apply (FlatpakCeiling *ceiling, GKeyFile *metakey, const char * const *yes)
++{
++  g_auto(GStrv) asked = words_asked (ceiling, metakey, NULL);
++
++  if (asked != NULL && yes != NULL &&
++      g_strv_contains ((const char * const *) asked, "files") && g_strv_contains (yes, "files"))
++    flatpak_ceiling_add_user_folder (ceiling);
++}
++
++static void
++say_unread (const char *app_id, GError *error)
++{
++  /* Root and the system's services have no answers: that is no fault. */
++  if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED) &&
++      strcmp (error->message, "com.rougeos.Answers.NotAllowed") == 0)
++    return;
++  g_printerr (_("%s gets nothing that needs a yes: what you allowed it cannot be read: %s\n"), app_id, error->message);
++}
++
++/* A name that the desktop gives a start: as rouge-permissions takes one. */
++static gboolean
++is_token (const char *token)
++{
++  gsize l = 0;
++
++  while (g_ascii_isgraph (token[l]))
++    l++;
++  return l > 0 && l <= 256 && token[l] == '\0';
++}
++
++/* Asks the person about the app if they were not asked about this build of it
++ * yet, and lets the ceiling pass what they allowed. FALSE: it must not start.
++ *
++ * copy_of: a running app starts itself again, and this is the install that it
++ * is from; only an app of that install starts with what the person allowed.
++ * Without may_wait it is a copy of what runs: it always starts, and nobody is
++ * asked. Its own copies are of the same install as it. */
++gboolean
++flatpak_answers_before_start (FlatpakCeiling *ceiling, FlatpakDeploy *deploy, const char * const *run_environ,
++                              const char *copy_of, gboolean may_wait, char **install_out,
++                              GCancellable *cancellable, GError **error)
++{
++  g_autofree char *app_id = NULL;
++  g_autofree char *installation = NULL;
++  g_autoptr(GBytes) deploy_data = NULL;
++  g_autoptr(GKeyFile) metakey = NULL;
++  g_autoptr(GError) local_error = NULL;
++  g_auto(Said) said = { NULL, };
++  g_auto(GStrv) words = NULL;
++  gboolean may_ask = g_strcmp0 (g_environ_getenv ((GStrv) run_environ, FLATPAK_ENV_WITHOUT_QUESTIONS), "1") != 0;
++  const char *commit;
++  gboolean is_same;
++
++  if (!flatpak_ceiling_asks (ceiling, NULL))
++    return TRUE;
++
++  app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
++  installation = installation_of (deploy, &local_error);
++  if (installation == NULL && !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
++    {
++      g_propagate_error (error, g_steal_pointer (&local_error));
++      return FALSE;
++    }
++  g_clear_error (&local_error);
++
++  *install_out = g_strdup (copy_of ? copy_of : installation);
++  /* That install was removed, whatever is there now. */
++  if (installation == NULL || strcmp (installation, *install_out) != 0)
++    return !may_wait || fail_removed (app_id, error);
++
++  if (!said_read (&said, app_id, &local_error))
++    {
++      say_unread (app_id, local_error);
++      return TRUE;
++    }
++
++  deploy_data = flatpak_deploy_get_deploy_data (deploy, FLATPAK_DEPLOY_VERSION_ANY, cancellable, error);
++  if (deploy_data == NULL)
++    return FALSE;
++  commit = flatpak_deploy_data_get_commit (deploy_data);
++  metakey = flatpak_deploy_get_metadata (deploy);
++  is_same = g_strcmp0 (said.installation, installation) == 0;
++
++  if (may_wait && (!is_same || g_strcmp0 (said.commit, commit) != 0))
++    {
++      g_autoptr(JsonNode) parameters = json_node_new (JSON_NODE_OBJECT);
++      JsonObject *o = json_object_new ();
++      JsonObject *asked = json_object_new ();
++      JsonArray *list = json_array_new ();
++      const char *token = g_environ_getenv ((GStrv) run_environ, "XDG_ACTIVATION_TOKEN");
++
++      json_node_take_object (parameters, o);
++      json_object_set_array_member (o, "words", list);
++      json_object_set_object_member (o, "asked", asked);
++      words = words_asked (ceiling, metakey, error);
++      if (words == NULL)
++        return FALSE;
++      for (int i = 0; words[i] != NULL; i++)
++        json_array_add_string_element (list, words[i]);
++      json_object_set_string_member (asked, "installation", installation);
++      json_object_set_string_member (asked, "commit", commit);
++      json_object_set_string_member (o, "app", app_id);
++      if (token != NULL && is_token (token))
++        json_object_set_string_member (o, "token", token);
++      json_object_set_boolean_member (o, "may_ask", may_ask);
++
++      if (!wait_for_go (app_id, parameters, is_same, deploy, installation, cancellable, error))
++        return FALSE;
++      if (!is_still (deploy, installation))
++        return fail_removed (app_id, error);
++      if (!said_read (&said, app_id, &local_error))
++        {
++          say_unread (app_id, local_error);
++          return TRUE;
++        }
++      is_same = g_strcmp0 (said.installation, installation) == 0;
++    }
++
++  /* An answer to an install that is gone is no answer. */
++  if (is_same)
++    flatpak_answers_apply (ceiling, metakey, (const char * const *) said.yes);
++  return TRUE;
++}
++
++/* The same for "flatpak info", which asks nobody. */
++void
++flatpak_answers_look (FlatpakCeiling *ceiling, FlatpakDeploy *deploy)
++{
++  g_autofree char *app_id = NULL;
++  g_autofree char *installation = NULL;
++  g_autoptr(GKeyFile) metakey = NULL;
++  g_autoptr(GError) error = NULL;
++  g_auto(Said) said = { NULL, };
++
++  if (!flatpak_ceiling_asks (ceiling, NULL))
++    return;
++
++  app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
++  installation = installation_of (deploy, &error);
++  if (installation == NULL || !said_read (&said, app_id, &error))
++    {
++      say_unread (app_id, error);
++      return;
++    }
++  metakey = flatpak_deploy_get_metadata (deploy);
++  if (g_strcmp0 (said.installation, installation) == 0)
++    flatpak_answers_apply (ceiling, metakey, (const char * const *) said.yes);
++}
+diff --git a/common/flatpak-common-types-private.h b/common/flatpak-common-types-private.h
+index 49a2935..c33b85b 100644
+--- a/common/flatpak-common-types-private.h
++++ b/common/flatpak-common-types-private.h
+@@ -51,6 +51,7 @@ typedef enum {
+   FLATPAK_RUN_FLAG_PARENT_SHARE_PIDS  = (1 << 21),
+   FLATPAK_RUN_FLAG_CLEAR_ENV          = (1 << 22),
+   FLATPAK_RUN_FLAG_SCOPE_OPTIONAL     = (1 << 23),
++  FLATPAK_RUN_FLAG_RUNNING_COPY       = (1 << 24),
+ } FlatpakRunFlags;
+ 
+ typedef struct FlatpakDir             FlatpakDir;
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index b6b5a67..ba01d0b 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -173,6 +173,7 @@ void           flatpak_context_make_sandboxed (FlatpakContext *context);
+ 
+ FlatpakContext *flatpak_context_load_for_metadata (const char      *app_id,
+                                                    GKeyFile        *metakey,
++                                                   const char * const *allowed,
+                                                    FlatpakContext **refused_out,
+                                                    GError         **error);
+ FlatpakContext *flatpak_context_load_for_deploy (FlatpakDeploy   *deploy,
+@@ -218,6 +219,9 @@ void            flatpak_ceiling_free          (FlatpakCeiling *ceiling);
+ const char     *flatpak_ceiling_get_error     (FlatpakCeiling *ceiling);
+ gboolean        flatpak_ceiling_allows_run    (FlatpakCeiling *ceiling,
+                                                const char     *what);
++gboolean        flatpak_ceiling_asks          (FlatpakCeiling *ceiling,
++                                               const char     *word);
++void            flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling);
+ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+                                                FlatpakCeiling *ceiling);
+ 
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index e29b77d..a8fd576 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -4893,20 +4893,22 @@ typedef enum {
+   CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
+   CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
+   CEILING_A11Y_OWN, CEILING_POLICY, CEILING_USB, CEILING_PORTAL, CEILING_PORTAL_SERVICE,
+-  CEILING_RUN, CEILING_OWN_FOR,
++  CEILING_RUN, CEILING_OWN_FOR, CEILING_ASK,
+   CEILING_N_KINDS
+ } CeilingKind;
+ 
+ static const char *ceiling_kinds[] = {
+   "shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
+   "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
+-  "portal", "portal-service", "run", "own-for", NULL
++  "portal", "portal-service", "run", "own-for", "ask", NULL
+ };
+ 
+ /* Apps the image itself carries. */
+ #define CEILING_IMAGE_APPS "/usr/share/rouge/flatpak/core"
+ 
+ static const char *ceiling_run_values[] = { "devel", "runtime", NULL };
++/* What the person is asked about (flatpak-answers.c). */
++static const char *ceiling_ask_values[] = { "files", "notifications", NULL };
+ static const char *ceiling_user_dirs[] = {
+   "xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
+   "xdg-public-share", "xdg-templates", "xdg-videos", NULL
+@@ -4980,6 +4982,23 @@ flatpak_ceiling_allows_run (FlatpakCeiling *ceiling, const char *what)
+   return ceiling_has (ceiling, CEILING_RUN, what);
+ }
+ 
++/* Whether this image asks the person about a word; NULL: about any. */
++gboolean
++flatpak_ceiling_asks (FlatpakCeiling *ceiling, const char *word)
++{
++  GHashTable *words = ceiling->values[CEILING_ASK];
++
++  return word != NULL ? g_hash_table_contains (words, word) : g_hash_table_size (words) > 0;
++}
++
++/* The person said yes to "files": what the line "filesystem ~/user" gives. */
++void
++flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling)
++{
++  g_hash_table_insert (ceiling->values[CEILING_FILESYSTEM], g_strdup ("~/user"),
++                       GINT_TO_POINTER (FLATPAK_FILESYSTEM_MODE_READ_WRITE));
++}
++
+ static char *
+ ceiling_name_base (const char *name)
+ {
+@@ -5121,6 +5140,11 @@ ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value,
+         return glnx_throw (error, "unknown run \"%s\"", value);
+       break;
+ 
++    case CEILING_ASK:
++      if (!g_strv_contains (ceiling_ask_values, value))
++        return glnx_throw (error, "unknown ask \"%s\"", value);
++      break;
++
+     case CEILING_N_KINDS:
+     default:
+       g_assert_not_reached ();
+@@ -5180,6 +5204,9 @@ ceiling_parse (FlatpakCeiling *ceiling, const char *data, gsize len,
+       /* A second name is the image's to give, not a grant file's. */
+       if (kind == CEILING_OWN_FOR && (!allow_open_any || strcmp (value, CEILING_OPEN_ANY) == 0))
+         return glnx_throw (error, "line %u: own-for is not allowed here", i + 1);
++      /* So is what the person is asked. */
++      if (kind == CEILING_ASK && (!allow_open_any || strcmp (value, CEILING_OPEN_ANY) == 0))
++        return glnx_throw (error, "line %u: ask is not allowed here", i + 1);
+ 
+       if (strcmp (value, CEILING_OPEN_ANY) == 0)
+         {
+diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
+index 3a8c0ab..070db1c 100644
+--- a/common/flatpak-installation.c
++++ b/common/flatpak-installation.c
+@@ -27,6 +27,7 @@
+ #include <ostree.h>
+ #include <ostree-repo-finder-avahi.h>
+ 
++#include "flatpak-answers-private.h"
+ #include "flatpak-dir-private.h"
+ #include "flatpak-enum-types.h"
+ #include "flatpak-error.h"
+@@ -186,9 +187,10 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
+ }
+ 
+ /**
+- * flatpak_get_permissions_here:
++ * flatpak_get_permissions_with:
+  * @app_id: (nullable): the id, from the app's ref; %NULL for a runtime
+  * @metadata: the metadata of the app, installed or not
++ * @allowed: (nullable) (array zero-terminated=1): the words that the person said yes to; %NULL for none
+  * @out_permissions: (out) (transfer full) (optional): what it gets on this machine
+  * @out_refused: (out) (transfer full) (optional): what it asks for and does not get
+  * @error: return location for a #GError
+@@ -197,15 +199,16 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
+  * overrides and the ceiling, in the form of the metadata's own groups. Reads
+  * local files only.
+  *
+- * For an app with no grant, @out_permissions is what it gets before the
+- * person has answered anything: not what they are asked at its first start,
+- * nor what they may give it then. What they gave is in it once it is a grant.
++ * Without @allowed, @out_permissions is what it gets before the person has
++ * answered anything: not what they are asked at its first start, nor what they
++ * may give it then. A word that the app does not ask for adds nothing.
+  *
+  * Returns: %TRUE on success, or %FALSE on error
+  */
+ gboolean
+-flatpak_get_permissions_here (const char *app_id,
++flatpak_get_permissions_with (const char *app_id,
+                               GKeyFile   *metadata,
++                              const char * const *allowed,
+                               GKeyFile  **out_permissions,
+                               GKeyFile  **out_refused,
+                               GError    **error)
+@@ -213,7 +216,7 @@ flatpak_get_permissions_here (const char *app_id,
+   g_autoptr(FlatpakContext) context = NULL;
+   g_autoptr(FlatpakContext) refused = NULL;
+ 
+-  context = flatpak_context_load_for_metadata (app_id, metadata, &refused, error);
++  context = flatpak_context_load_for_metadata (app_id, metadata, allowed, &refused, error);
+   if (context == NULL)
+     return FALSE;
+ 
+@@ -231,6 +234,24 @@ flatpak_get_permissions_here (const char *app_id,
+   return TRUE;
+ }
+ 
++/**
++ * flatpak_get_words_declared:
++ * @metadata: the metadata of the app, installed or not
++ * @error: return location for a #GError
++ *
++ * Tells which of the words that a person can be asked about the app's package
++ * asks for: "notifications" and "files", in this order. The same on every
++ * machine: no override, no ceiling and no answer has a part in it.
++ *
++ * Returns: (transfer full) (array zero-terminated=1): the words, or %NULL on error
++ */
++char **
++flatpak_get_words_declared (GKeyFile *metadata,
++                            GError  **error)
++{
++  return flatpak_answers_declared (metadata, error);
++}
++
+ /**
+  * flatpak_get_default_arch:
+  *
+@@ -754,6 +775,7 @@ flatpak_installation_launch_full (FlatpakInstallation *self,
+                         run_flags,
+                         NULL,
+                         NULL,
++                        NULL,
+                         NULL, 0, -1,
+                         (const char * const *) run_environ,
+                         &instance_dir,
+diff --git a/common/flatpak-installation.h b/common/flatpak-installation.h
+index 82d1490..ca8129f 100644
+--- a/common/flatpak-installation.h
++++ b/common/flatpak-installation.h
+@@ -171,12 +171,16 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakInstallation, g_object_unref)
+ 
+ FLATPAK_EXTERN const char  *flatpak_get_default_arch (void);
+ 
+-FLATPAK_EXTERN gboolean     flatpak_get_permissions_here (const char *app_id,
++FLATPAK_EXTERN gboolean     flatpak_get_permissions_with (const char *app_id,
+                                                           GKeyFile   *metadata,
++                                                          const char * const *allowed,
+                                                           GKeyFile  **out_permissions,
+                                                           GKeyFile  **out_refused,
+                                                           GError    **error);
+ 
++FLATPAK_EXTERN char       **flatpak_get_words_declared (GKeyFile *metadata,
++                                                        GError  **error);
++
+ FLATPAK_EXTERN const char *const *flatpak_get_supported_arches (void);
+ 
+ FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
+diff --git a/common/flatpak-metadata-private.h b/common/flatpak-metadata-private.h
+index a5147f9..73ecd97 100644
+--- a/common/flatpak-metadata-private.h
++++ b/common/flatpak-metadata-private.h
+@@ -50,6 +50,7 @@ G_BEGIN_DECLS
+ #define FLATPAK_METADATA_KEY_ORIGINAL_APP_PATH "original-app-path"
+ #define FLATPAK_METADATA_KEY_APP_PATH "app-path"
+ #define FLATPAK_METADATA_KEY_APP_COMMIT "app-commit"
++#define FLATPAK_METADATA_KEY_APP_INSTALL "rouge-app-install"
+ #define FLATPAK_METADATA_KEY_APP_EXTENSIONS "app-extensions"
+ #define FLATPAK_METADATA_KEY_ARCH "arch"
+ #define FLATPAK_METADATA_KEY_BRANCH "branch"
+diff --git a/common/flatpak-run-private.h b/common/flatpak-run-private.h
+index 94a7bc8..f4f1c96 100644
+--- a/common/flatpak-run-private.h
++++ b/common/flatpak-run-private.h
+@@ -90,6 +90,7 @@ gboolean flatpak_run_add_app_info_args (FlatpakBwrap           *bwrap,
+                                         GFile                  *app_files,
+                                         GFile                  *original_app_files,
+                                         GBytes                 *app_deploy_data,
++                                        const char             *app_install,
+                                         const char             *app_extensions,
+                                         GFile                  *runtime_files,
+                                         GFile                  *original_runtime_files,
+@@ -122,6 +123,7 @@ gboolean flatpak_run_app (FlatpakDecomposed   *app_ref,
+                           int                  custom_usr_fd,
+                           int                  parent_pid,
+                           FlatpakRunFlags      flags,
++                          const char          *copy_of,
+                           const char          *cwd,
+                           const char          *custom_command,
+                           char                *args[],
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 9fccfa5..87490a6 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -59,6 +59,7 @@
+ #include <gio/gio.h>
+ #include "libglnx.h"
+ 
++#include "flatpak-answers-private.h"
+ #include "flatpak-dbus-generated.h"
+ #include "flatpak-run-dbus-private.h"
+ #include "flatpak-run-private.h"
+@@ -1633,6 +1634,10 @@ flatpak_run_save_environ (const char * const  *run_environ,
+     {
+       gsize size = strlen (run_environ[i]) + 1;
+ 
++      /* About this start alone. */
++      if (g_str_has_prefix (run_environ[i], FLATPAK_ENV_WITHOUT_QUESTIONS "="))
++        continue;
++
+       g_byte_array_append (buffer,
+                            (const guint8 *) run_environ[i],
+                            size);
+@@ -1659,6 +1664,7 @@ flatpak_run_add_app_info_args (FlatpakBwrap           *bwrap,
+                                GFile                  *app_files,
+                                GFile                  *original_app_files,
+                                GBytes                 *app_deploy_data,
++                               const char             *app_install,
+                                const char             *app_extensions,
+                                GFile                  *runtime_files,
+                                GFile                  *original_runtime_files,
+@@ -1760,6 +1766,9 @@ flatpak_run_add_app_info_args (FlatpakBwrap           *bwrap,
+   if (app_deploy_data)
+     g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_INSTANCE,
+                            FLATPAK_METADATA_KEY_APP_COMMIT, flatpak_deploy_data_get_commit (app_deploy_data));
++  if (app_install != NULL)
++    g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_INSTANCE,
++                           FLATPAK_METADATA_KEY_APP_INSTALL, app_install);
+   if (app_extensions && *app_extensions != 0)
+     g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_INSTANCE,
+                            FLATPAK_METADATA_KEY_APP_EXTENSIONS, app_extensions);
+@@ -2997,12 +3006,16 @@ add_rest_args (FlatpakBwrap   *bwrap,
+  * asks for, the overrides, then the ceiling with the app's grants. The id is
+  * the ref's: the metadata's name= is, in a person's own installation, the
+  * person's to edit. A runtime (app_id NULL) has no grants.
++ * What the person allowed is in it for an installed app (deploy), or as the
++ * caller says (allowed).
+  * In refused_out, what it asks for and does not get. */
+-FlatpakContext *
+-flatpak_context_load_for_metadata (const char      *app_id,
+-                                   GKeyFile        *metakey,
+-                                   FlatpakContext **refused_out,
+-                                   GError         **error)
++static FlatpakContext *
++context_load_capped (const char          *app_id,
++                     GKeyFile            *metakey,
++                     FlatpakDeploy       *deploy,
++                     const char * const  *allowed,
++                     FlatpakContext     **refused_out,
++                     GError             **error)
+ {
+   g_autoptr(FlatpakContext) context = NULL;
+   g_autoptr(FlatpakContext) refused = NULL;
+@@ -3022,6 +3035,10 @@ flatpak_context_load_for_metadata (const char      *app_id,
+   if (flatpak_ceiling_get_error (ceiling) != NULL)
+     g_printerr (_("Nothing is granted to %s: %s\n"), app_id ? app_id : "this runtime",
+                 flatpak_ceiling_get_error (ceiling));
++  if (app_id != NULL && deploy != NULL)
++    flatpak_answers_look (ceiling, deploy);
++  else if (app_id != NULL)
++    flatpak_answers_apply (ceiling, metakey, allowed);
+   flatpak_context_apply_ceiling (context, ceiling);
+ 
+   if (refused_out != NULL)
+@@ -3036,6 +3053,16 @@ flatpak_context_load_for_metadata (const char      *app_id,
+   return g_steal_pointer (&context);
+ }
+ 
++FlatpakContext *
++flatpak_context_load_for_metadata (const char          *app_id,
++                                   GKeyFile            *metakey,
++                                   const char * const  *allowed,
++                                   FlatpakContext     **refused_out,
++                                   GError             **error)
++{
++  return context_load_capped (app_id, metakey, NULL, allowed, refused_out, error);
++}
++
+ FlatpakContext *
+ flatpak_context_load_for_deploy (FlatpakDeploy   *deploy,
+                                  FlatpakContext **refused_out,
+@@ -3047,7 +3074,7 @@ flatpak_context_load_for_deploy (FlatpakDeploy   *deploy,
+   if (flatpak_decomposed_is_app (flatpak_deploy_get_ref (deploy)))
+     app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+ 
+-  return flatpak_context_load_for_metadata (app_id, metakey, refused_out, error);
++  return context_load_capped (app_id, metakey, deploy, NULL, refused_out, error);
+ }
+ 
+ static char *
+@@ -3421,6 +3448,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+                  int                  custom_runtime_fd,
+                  int                  parent_pid,
+                  FlatpakRunFlags      flags,
++                 const char          *copy_of,
+                  const char          *cwd,
+                  const char          *custom_command,
+                  char                *args[],
+@@ -3466,6 +3494,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   g_autofree char *runtime_extensions = NULL;
+   g_autofree char *runtime_ld_path = NULL;
+   g_autofree char *checksum = NULL;
++  g_autofree char *app_install = NULL;
+   glnx_autofd int per_app_dir_lock_fd = -1;
+   g_autofree char *per_app_dir_lock_path = NULL;
+   g_autofree char *shared_xdg_runtime_dir = NULL;
+@@ -3536,8 +3565,16 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   if (!check_parental_controls (app_ref, app_deploy, cancellable, error))
+     return FALSE;
+ 
++  /* What the person allowed (Rouge); it may ask them, and wait. */
++  if (app_deploy != NULL && flatpak_decomposed_is_app (app_ref) &&
++      !flatpak_answers_before_start (ceiling, app_deploy, run_environ, copy_of,
++                                     (flags & FLATPAK_RUN_FLAG_RUNNING_COPY) == 0,
++                                     &app_install, cancellable, error))
++    return FALSE;
++
+   /* Construct the bwrap context. */
+   bwrap = flatpak_bwrap_new (NULL);
++  flatpak_bwrap_unset_env (bwrap, FLATPAK_ENV_WITHOUT_QUESTIONS);
+   flatpak_bwrap_add_arg (bwrap, flatpak_get_bwrap ());
+ 
+   if (app_deploy == NULL)
+@@ -4052,7 +4089,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+     }
+ 
+   if (!flatpak_run_add_app_info_args (bwrap,
+-                                      app_files, original_app_files, app_deploy_data, app_extensions,
++                                      app_files, original_app_files, app_deploy_data, app_install, app_extensions,
+                                       runtime_files, original_runtime_files, runtime_deploy_data, runtime_extensions,
+                                       app_id, flatpak_decomposed_get_branch (app_ref),
+                                       runtime_ref, app_id_dir,
+diff --git a/common/meson.build b/common/meson.build
+index 3e5f725..b315777 100644
+--- a/common/meson.build
++++ b/common/meson.build
+@@ -177,6 +177,7 @@ libflatpak_common_base_dep = declare_dependency(
+ )
+ 
+ sources = [
++  'flatpak-answers.c',
+   'flatpak-appdata.c',
+   'flatpak-auth.c',
+   'flatpak-bundle-ref.c',
+diff --git a/doc/reference/flatpak-sections.txt b/doc/reference/flatpak-sections.txt
+index cad003d..975b3fe 100644
+--- a/doc/reference/flatpak-sections.txt
++++ b/doc/reference/flatpak-sections.txt
+@@ -62,7 +62,8 @@ flatpak_installation_set_config_sync
+ flatpak_installation_update_appstream_full_sync
+ flatpak_installation_run_triggers
+ flatpak_get_default_arch
+-flatpak_get_permissions_here
++flatpak_get_permissions_with
++flatpak_get_words_declared
+ flatpak_get_supported_arches
+ flatpak_get_system_installations
+ FlatpakProgressCallback
+diff --git a/portal/flatpak-portal.c b/portal/flatpak-portal.c
+index 95a94a7..4b5f835 100644
+--- a/portal/flatpak-portal.c
++++ b/portal/flatpak-portal.c
+@@ -664,6 +664,7 @@ handle_spawn (PortalFlatpak         *object,
+   g_autofree char *branch = NULL;
+   g_autofree char *arch = NULL;
+   g_autofree char *app_commit = NULL;
++  g_autofree char *app_install = NULL;
+   g_autofree char *runtime_ref = NULL;
+   g_auto(GStrv) runtime_parts = NULL;
+   g_autofree char *runtime_commit = NULL;
+@@ -960,6 +961,15 @@ handle_spawn (PortalFlatpak         *object,
+     g_ptr_array_add (flatpak_argv, g_strdup (FLATPAK_BINDIR "/flatpak"));
+ 
+   g_ptr_array_add (flatpak_argv, g_strdup ("run"));
++  /* The person was asked when the app started: a copy of it gets what they
++   * said about its install, and nobody is asked now. The newest build is a
++   * start like any other, if it is of that install too (Rouge). */
++  app_install = g_key_file_get_string (app_info,
++                                       FLATPAK_METADATA_GROUP_INSTANCE,
++                                       FLATPAK_METADATA_KEY_APP_INSTALL, NULL);
++  g_ptr_array_add (flatpak_argv, g_strdup_printf ("--%s-copy=%s",
++                                                  (arg_flags & FLATPAK_SPAWN_FLAGS_LATEST_VERSION) != 0 ? "newest" : "running",
++                                                  app_install ? app_install : ""));
+ 
+   if (arg_flags & FLATPAK_SPAWN_FLAGS_CLEAR_ENV)
+     g_ptr_array_add (flatpak_argv, g_strdup ("--clear-env"));

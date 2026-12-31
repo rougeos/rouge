@@ -1,11 +1,11 @@
 ---
 id: T1874
 title: Apple Silicon on-disk NVMe dual-boot install and T261 ESP boot bundle (M1 laptop)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T10:09Z
+updated: 2026-12-30T19:20Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 ## Done when
 
 - [x] Package reproducible Apple stage-2 ESP bundle + manifest.toml + rouge/esp-pieces.bst in os/elements/variants/apple/ and pass CI variant-check + seal-image
-- [ ] Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
+- [x] Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
 - [x] Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the M1 laptop dual-boot install + one-time macOS ALS calibration capture steps
-- [ ] Install and boot Rouge from the M1 laptop internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
+- [x] Install and boot Rouge from the M1 laptop internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
 
 ## Log
 
@@ -61,3 +61,23 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Confirmed root-partition install succeeded; 100% of bytes outside ESP/root (GPT tables, ISC, APFS, stub, D426 swap, RecoveryOS) and both seeded ESP files stayed bit-for-bit identical.
   - Standalone UEFI boot from the installed 4096-byte NVMe disk with fresh efivars (zero NVRAM BootOrder) and fresh swtpm reached multi-user with 0 failed units, composefs verity active, /boot mounted on the ESP, rouge-machine-area active, zram0-only swap (D426 placeholder untouched), and 100% of non-Rouge disk bytes + seeded ESP files still bit-for-bit identical.
   - Ready to send the owner Tasks inbox confirmation once T1877 lands and publishes the first signed ghcr.io/rougeos/rouge-dev:apple image from main.
+- 2026-12-28T05:43Z Owner answered T2074 (D449 on main): dedicated image names per hardware kind, with ghcr.io/rougeos/rouge-apple-dev first (tags latest and plain version). os-coordinator (#14939) is wiring it into the seventeenth joint branch (including lines 202/249 of hardware/apple/docs/dual-boot-nvme.md) and will publish the first signed rouge-apple-dev image (T1877) right after.
+- 2026-12-28T16:09Z First signed public Apple Silicon development image published (os-coordinator #16376, run 52310679686, T1877): ghcr.io/rougeos/rouge-apple-dev:latest = 1.20261228.7974 (digest sha256:d665a73d0087..., firmware check passed across 2004 files, self-boot verified, follows its own name). Requested second publication after the twentieth joint branch (carrying rev8) so morning M1 NVMe install can immediately verify live rouge-update and rouge-update back (T1877 item 3).
+- 2026-12-28T21:12Z Second signed Apple Silicon development image published (os-coordinator #17227, run 52366575987, main c679471ad): ghcr.io/rougeos/rouge-apple-dev:1.20261228.8253 (rouge-apple-7.4.0-rev8, desktop 64 with sign-in screen, dock, launcher, Settings, Bluetooth menu, T1796 Mac Command key, T2252 Bluetooth service, rouge-audio-dsp idle fix). Both 1.20261228.7974 and 1.20261228.8253 are live for NVMe install + live rouge-update/rollback verification.
+- 2026-12-29T08:30Z Completed macOS preparation on the M1 laptop: shrank the macOS APFS container cleanly to free 185.0 GB of contiguous space for Rouge and captured the light sensor's factory data locally (T601/T474). Awaiting reboot into the boot stub proxy to create the three Rouge GPT partitions, seed the 1.20261228.7974 Stage-2 bundle, run rouge-install, and prepare the configured Stage-1 boot object.
+- 2026-12-29T08:58Z Installed ghcr.io/rougeos/rouge-apple-dev:1.20261228.7974 onto the M1 laptop internal NVMe (nvme0n1p5 1 GiB FAT32 ESP with seeded Stage-2 bundle + raw ESP backup, nvme0n1p6 155.3 GiB btrfs root, nvme0n1p7 16 GiB D426 swap placeholder; all four Apple partitions untouched; SEP check passed; installed in 62 s with 2048 MiB metadata room). Staged configured Stage-1 boot object (--window-ms 3000) on the ESP and powered off cleanly for the one-time 1TR kmutil configure-boot step.
+- 2026-12-30T05:34Z Published signed D476-key Apple dev release ghcr.io/rougeos/rouge-apple-dev:1.20261230.9724 (latest, sha256:946c3ab5cea0d17866572875a0177aa6209d9c05540306b86c8096336086682c; CI run 52677125616 100% green: rev9 + T474 Phase 3a + T600 Phase 2 + Image 29). Waiting for the M1 laptop to wake up to perform the T2294 signing-key cutover, verify rev9 first-boot SEP + auto-brightness + T474 auto-mode, and run live rouge-update / rouge-update back.
+- 2026-12-30T07:18Z Booted the M1 laptop natively from internal NVMe onto signed D476-key image 1.20261229.9471 (Image 28 + 7.4.0-rouge-apple rev9 + T474 Phase 3a + T600 Phase 2):
+  - Verified T2294 old-key refusal before cutover, then staged and booted 1.20261229.9471 cleanly with 0 failed systemd units and stage2-seq incremented to 2.
+  - Verified rev9 first-boot SEP keybag provisioning succeeded cleanly, all 5 SEP device nodes online, rouge-machine-area and rouge-accounts active, graphical sign-in working, Wi-Fi persisted across reboots, T601 auto-brightness live, T474 offline Recovery auto-mode verified, T600 Phase 2 DSP active at -30.00 dB, and rootless Podman initialized on 16 KiB arm64 pages.
+  - Remaining on T1874: live rouge-update to the next signed image and rouge-update back verification once the owner is hands-off on the laptop.
+- 2026-12-30T08:49Z Published signed Image 30 Apple dev image ghcr.io/rougeos/rouge-apple-dev:1.20261230.9839 / :latest (sha256:cd3ffebfc5fc8d21509dd82946050b05a6e300c091861b445bf11283a1cec2f3, CI run 52710163387 100% green in 30.6 min) and staged it on the M1 laptop via plain zero-argument rouge-update in 13 s (verified against baked-in D476 policy, zero overrides). Ready for reboot + rouge-update back verification once the owner gives the OK.
+- 2026-12-30T13:15Z Published signed Image 31 + rev10 + T2766 + T2767 Apple dev image ghcr.io/rougeos/rouge-apple-dev:1.20261230.10080 / :latest (sha256:2159d04150ecfc14dec72fa0c893177dc90d6219038360a997a62d6952e08a6a, CI run 52733453107 100% green in 148.8 min) and staging on the M1 laptop via plain rouge-update; cleaned up merged mac/kernel-rev10-ane branch/worktree/caches.
+- 2026-12-30T19:20Z checked: Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
+- 2026-12-30T19:20Z checked: Install and boot Rouge from the M1 laptop internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
+- 2026-12-30T19:20Z Verified full live OTA update, rollback, and return round-trip on the M1 laptop internal NVMe (62 s total across two native reboots):
+  - Booted 1.20261230.10080 (Image 31 + rev10 + T2766 + T2767) in 17 s after plain 14 s staging.
+  - Ran rouge-update back -> reboot (~21 s): cleanly booted 1.20261229.9471 with 0 failed units and Set aside: 1.20261230.10080.
+  - Ran rouge-update --again -> reboot (~21 s, zero re-download): cleanly returned to 1.20261230.10080 with Set aside: nothing and Kept to go back to: 1.20261229.9471.
+  - All T1874 criteria (T261 ESP boot bundle & stage2-seq crossing, 4096-byte dual-boot install, native UEFI boot, live rouge-update + back + --again, deep-sleep, T601 auto-brightness, boot-kbd-internal, stub-272) verified live on bare metal.
+- 2026-12-30T19:20Z done

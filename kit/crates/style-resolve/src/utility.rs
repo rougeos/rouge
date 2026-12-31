@@ -96,7 +96,11 @@ impl Resolver {
             }
             let inner = v[i + 4..j].to_string();
             let (nm, fb) = match inner.split_once(',') { Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())), None => (inner.trim().to_string(), None) };
-            let val = self.theme.var(&nm).map(str::to_string).or(fb)?;
+            // The accent a person chose, which only the core knows: the name stays beside our own color.
+            let val = match (nm.strip_prefix("--chosen-"), fb) {
+                (Some(token), Some(own)) => format!("chosen({token}, {own})"),
+                (_, fb) => self.theme.var(&nm).map(str::to_string).or(fb)?,
+            };
             v = format!("{}{}{}", &v[..i], val, &v[j + 1..]);
         }
         Some(v)
@@ -196,7 +200,13 @@ impl Resolver {
                 let parts = split_space(v);
                 let f = |i: usize, d: f64| parts.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
                 match p.as_str() {
-                    "--ui-spring" => out.push(Set("motion", json!({"d": f(0, 0.5), "b": f(1, 0.0)}))),
+                    "--ui-spring" => {
+                        let mut motion = json!({"d": f(0, 0.5), "b": f(1, 0.0)});
+                        if parts.get(2).is_some_and(|p| *p == "travel") {
+                            motion["travel"] = json!(true);
+                        }
+                        out.push(Set("motion", motion))
+                    }
                     "--ui-enter" => out.push(Set("enter", json!(v))),
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
@@ -262,7 +272,8 @@ impl Resolver {
             "flex-wrap-reverse" => Some(no("flex-wrap wrap-reverse")),
             "grow" => Some(ok(vec![Set("grow", json!(1.0))])),
             "shrink" => Some(ok(vec![Set("shrink", json!(1.0))])),
-            "flex-1" | "flex-auto" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0))])),
+            "flex-1" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0)), Set("basisAuto", json!(false))])),
+            "flex-auto" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0)), Set("basisAuto", json!(true))])),
             "flex-initial" => Some(ok(vec![Set("grow", json!(0.0)), Set("shrink", json!(1.0))])),
             "flex-none" => Some(ok(vec![Set("grow", json!(0.0)), Set("shrink", json!(0.0))])),
             "border" => Some(ok(vec![Width(&[0, 1, 2, 3], 1.0)])),
@@ -295,6 +306,9 @@ impl Resolver {
             "select-text" | "select-all" | "select-auto" => Some(ok(vec![Set("select", json!(true))])),
             "whitespace-normal" => Some(ok(vec![Set("wrap_text", json!(true))])),
             "whitespace-nowrap" => Some(ok(vec![])),
+            "text-wrap" => Some(ok(vec![Set("wrap_style", json!("auto"))])),
+            "text-balance" => Some(ok(vec![Set("wrap_style", json!("balance"))])),
+            "text-pretty" => Some(ok(vec![Set("wrap_style", json!("pretty"))])),
             "group" => Some(ok(vec![Set("group", json!(true))])),
             "aspect-square" => Some(ok(vec![Set("aspect", json!(1.0))])),
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),
@@ -339,7 +353,7 @@ impl Resolver {
             return match v { "auto" | "start" | "center" | "end" | "stretch" | "baseline" => ok(vec![Set("self", json!(v))]), _ => unknown() };
         }
         if let Some(v) = after("flex-") && let Ok(g) = v.parse::<f64>() {
-            return ok(vec![Set("grow", json!(g)), Set("shrink", json!(1.0))]);
+            return ok(vec![Set("grow", json!(g)), Set("shrink", json!(1.0)), Set("basisAuto", json!(false))]);
         }
         if let Some(v) = after("grow-") { return v.parse::<f64>().map(|g| vec![Set("grow", json!(g))]).map_err(|_| bad()); }
         if let Some(v) = after("shrink-") { return v.parse::<f64>().map(|g| vec![Set("shrink", json!(g))]).map_err(|_| bad()); }
@@ -374,6 +388,13 @@ impl Resolver {
                 None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
             };
             return s.map(|s| vec![Set("enter_delay", n(s))]).ok_or_else(bad);
+        }
+        if let Some(v) = after("exit-delay-") {
+            let s = match arbitrary(v) {
+                Some(a) => eval_num(&a).filter(|x| (x.unit == "s" || x.n == 0.0) && x.n >= 0.0).map(|x| x.n),
+                None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
+            };
+            return s.map(|s| vec![Set("exit_delay", n(s))]).ok_or_else(bad);
         }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {

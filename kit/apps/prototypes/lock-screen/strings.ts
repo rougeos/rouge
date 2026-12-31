@@ -1,4 +1,8 @@
 // The lock screen prototype's English strings (D75: strings live here, not in the components).
+
+/** The prototype's time, in minutes since midnight: 10:24. */
+export const LOCK_MINUTES = 10 * 60 + 24;
+
 export const strings = {
   lockScreen: "Lock Screen",
   users: "Users",
@@ -43,7 +47,7 @@ export const strings = {
   sleep: "Sleep",
   restart: "Restart",
   shutDown: "Shut Down",
-  // Time: the prototype's clock starts at 10:24 (lockClock.tsx).
+  // Time: the prototype's clock starts at 10:24 (LOCK_MINUTES).
   time: (minutes: number) => `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}`,
   date: "Tuesday, March 3",
 };

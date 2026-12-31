@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:19Z
+updated: 2026-12-29T22:40Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -53,7 +53,10 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 ## Done when
 
 - [x] Try a capacity breakdown with figures that reconcile, largest apps and files first, per-user totals and a return path. Distinguish space used from space a person could free and show unknown or incomplete readings.
-- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
+  - Open Storage from each low-space warning with Kit T1781 and OS T2479. Check a cold launch and an existing Settings window.
 
 ## Log
 
@@ -179,3 +182,25 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-27T03:19Z I verified the signature on c1a3417e9 and reviewed the seven files. A separate type check and 18 offscreen pictures of the nine examples agreed with the design branch.
   - The example counts app data once, alongside programs and shared runtimes. Real per-app estimates can overlap. The live gauge will need disjoint measurements before assigning the same space to Apps.
 - 2026-12-27T03:19Z blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
+- 2026-12-28T05:26Z The owner chose a Home for each app in T1910 (D448). Check how the storage report accounts for its contents while installed and after removal. Keep the single gauge under review.
+- 2026-12-28T05:32Z reworded item 2 of 'Done when'; it was: Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- 2026-12-28T05:32Z The Settings calculation uses one private data reading per app ID. It checks the breakdown against that account’s app data total. A complete list of installed programs is needed to label kept data after removal.
+  - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.
+- 2026-12-28T07:31Z For T2297, compare an App Home with only empty mount points to one with a saved document. The three mount points alone do not count as documents. Include any files moved aside in app data.
+  - Check the same reading after Remove App Only. A link must not count its target again. The live per-app measurement is still pending.
+- 2026-12-28T21:11Z T2479 needs the low-space warnings in T1781 to open Storage. The two warnings already read capacity, free and shared from storage.report. The installed Settings window opens Power and Sound. Kit’s Settings links do not accept Storage yet.
+  - Keep usable space now separate from possible growth. Check that space OS holds back for recovery is excluded from what the person can use. The existing gauge preview is unchanged.
+- 2026-12-28T21:11Z reworded item 2 of 'Done when'; it was:
+  - Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
+- 2026-12-29T04:18Z T1630 at b8c1c9b5a5 supplies SectionPart on Kit’s branch. Its own inset is 12 pt on each side. When it lands, put the gauge, legend and explanation in one part. Remove the extra background, corners and padding in StorageCapacity and keep the accessible group name.
+  - Pass the search highlight through isMarked as for battery history in T372. Keep the navigation arrow on Show All Files. Iteration 4 is unchanged.
+- 2026-12-29T18:15Z Image 28 keeps a Flatpak app’s temporary files on disk after it quits (T2546). The app’s temporary folder and /tmp refer to the same files. The storage calculation already counts the reported temporary bytes once.
+  - When the real source is connected, check the total after quit and after the first sign-in following a restart. Image 28 also reports zero free space if a folder cannot create another file (T2494). The case that borrows space from other accounts is scheduled for image 29.
+- 2026-12-29T19:50Z OS T770 proposes a separate list of removed apps. Sent the draft to Kit for T1331. This gives Settings an app identity for retained data. The disk measurement still supplies the bytes.
+  - When stable and beta share one App Home, count it once. If the list is unavailable, keep the breakdown incomplete. The gauge preview is unchanged.
+- 2026-12-29T20:32Z In the T770 draft, a positive data reading can mean the app has saved settings. It gives no file size. Ask the storage service for the bytes.
+  - OS agreed to distinguish an unreadable index from an empty one. The list also says when it omits apps beyond the first 200 (T2655). Leave unmatched bytes unattributed on incomplete readings. Keep a complete account total.
+- 2026-12-29T20:37Z At 9a28e1f2b6 on the OS branch, kept_apps says whether the saved index was readable. A new account with no index is known and empty. An unreadable index is unknown even if kept_left_out is zero. Keep that separate from a known index with additional entries beyond the first 200.
+- 2026-12-29T22:40Z Image 31 is the first planned trial of OS T770 and Kit T1331 together. An install can leave the data field unknown for every app. A scan can stop after 2,000 entries for one app. Neither means zero bytes. Use the storage reading for size and count the shared Home once.

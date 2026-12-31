@@ -79,6 +79,22 @@ pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) ->
     Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
 }
 
+/// A path opened without following a symbolic link in any part of it: O_PATH,
+/// so that nothing is opened of what is there (a last part that is a link gives
+/// the link).
+pub fn open_no_links(path: &std::path::Path) -> std::io::Result<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = CString::new(path.as_os_str().as_bytes()).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let h = OpenHow { flags: (libc::O_PATH | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve: RESOLVE_NO_SYMLINKS };
+    // SAFETY: openat2 with a valid path and an open_how of the size given.
+    let r = unsafe { libc::syscall(SYS_OPENAT2, libc::AT_FDCWD, p.as_ptr(), &h as *const OpenHow, std::mem::size_of::<OpenHow>()) };
+    if r < 0 {
+        return Err(last_err());
+    }
+    // SAFETY: a new descriptor that nothing else owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
+}
+
 /// Open an absolute path the OS made (not one on the users' partition),
 /// refusing a symbolic link as its last part.
 pub fn open_dir(path: &str) -> Res<OwnedFd> {
@@ -328,15 +344,15 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         // SAFETY: flock takes an open descriptor.
         if unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             // The lock only keeps probes away: the device is bound without it.
-            eprintln!("{label:?}: the loop device of the folder's image could not be locked: {}", last_err());
+            rouge_peer::log!("{label:?}: the loop device of the folder's image could not be locked: {}", last_err());
         }
         // SAFETY: LOOP_CONFIGURE reads one loop_config.
         if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
             match direct_io(&dev) {
                 // Not asked for by a test that wants the cache: nothing to say.
-                Ok(false) if cfg.info.lo_flags & LO_FLAGS_DIRECT_IO != 0 => eprintln!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
+                Ok(false) if cfg.info.lo_flags & LO_FLAGS_DIRECT_IO != 0 => rouge_peer::log!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
                 Ok(_) => {}
-                Err(e) => eprintln!("{label:?}: whether the loop device of the folder's image has direct I/O is not known: {e}"),
+                Err(e) => rouge_peer::log!("{label:?}: whether the loop device of the folder's image has direct I/O is not known: {e}"),
             }
             return Ok((dev, path));
         }

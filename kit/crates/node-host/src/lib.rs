@@ -40,9 +40,12 @@ macro_rules! eprintln {
 #[cfg(feature = "web")]
 mod web;
 mod apps;
+mod terminal;
+mod video;
 mod file_requests;
 mod password_calls;
 mod show_requests;
+mod sqlite_keep_log;
 mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;
@@ -55,10 +58,25 @@ fn backend() -> &'static impl Backend {
     &kit_backend_rune::BACKEND
 }
 
-/// JavaScript thread: whether the logo key is Command here (`kit_core::backend::is_command_logo`).
-/// The environment is read once, for the window and for the app's code.
+/// JavaScript thread: whether the logo key is Command here: on our desktop, unless the person chose
+/// Control (`commandkey` tells a change).
 #[napi]
 pub fn is_command_logo() -> bool {
+    is_our_desktop() && !kit_core::backend::is_control_chosen()
+}
+
+/// JavaScript thread: the accent in light, `#rrggbb`: the person's, or ours where the desktop gives
+/// none (`accent` tells a change).
+#[napi]
+pub fn accent() -> String {
+    let c = kit_backend_rune::accent::now();
+    format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
+}
+
+/// Whether this is a desktop that has a key for shortcuts of the person's choice
+/// (`kit_core::backend::is_command_logo`). The environment is read once, for the window and for the
+/// app's code.
+fn is_our_desktop() -> bool {
     static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *IS.get_or_init(|| kit_core::backend::is_command_logo(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()))
 }
@@ -66,7 +84,7 @@ pub fn is_command_logo() -> bool {
 fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
     WindowSpec {
         title,
-        is_command_logo: is_command_logo(),
+        is_command_logo: is_our_desktop(),
         width: width as f32,
         height: height as f32,
         // The launcher sets it from the app's declaration (`kit.minSize`).
@@ -81,9 +99,17 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        ends_when_hung: std::env::var("KIT_ENDS_WHEN_HUNG").is_ok_and(|v| v == "1") && std::env::var_os("WAYLAND_SOCKET").is_some(),
         // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
         test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
+}
+
+/// Main thread, first thing after the module is loaded: the Vulkan loader closes no driver from
+/// here on (kit_backend_rune::keep_graphics_drivers, T1887).
+#[napi]
+pub fn keep_graphics_drivers() {
+    kit_backend_rune::keep_graphics_drivers()
 }
 
 /// Main thread: open the window and run the drawing loop until it closes. Blocks.
@@ -124,6 +150,8 @@ type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
 /// JavaScript thread: register the event callback and wait (up to 10 s) for the window.
 #[napi]
 pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
+    // The app's program may have been loaded anew: what an earlier one asked for is nobody's now.
+    kit_core::recovery_keys::forget_all();
     if here::connect(env.raw(), on_event.value().value) {
         backend().set_sink(Arc::new(|e: Event| here::deliver(e.encode())));
         return Ok(());
@@ -194,6 +222,13 @@ pub struct HeldPixels(Option<std::sync::Arc<kit_core::image::Pixels>>);
 
 #[napi]
 impl HeldPixels {
+    /// The engine is told of their size: it sees only a small object, and would collect a hundred
+    /// large pictures no sooner than a hundred small ones.
+    fn new(env: &Env, p: std::sync::Arc<kit_core::image::Pixels>) -> Result<Self> {
+        env.adjust_external_memory(p.rgba.len() as i64)?;
+        Ok(Self(Some(p)))
+    }
+
     /// Their number in an `image` prop or a record; 0 once released.
     #[napi(getter)]
     pub fn id(&self) -> f64 {
@@ -216,18 +251,22 @@ impl ObjectFinalize for HeldPixels {
 }
 
 /// JavaScript thread: a picture's pixels, checked and copied here once, so the interface may let its
-/// array go; or the kind of failure they are refused for. The engine is told of their size: it sees
-/// only a small object, and would collect a hundred large pictures no sooner than a hundred small
-/// ones.
+/// array go; or the kind of failure they are refused for.
 #[napi]
 pub fn put_pixels(env: &Env, width: f64, height: f64, rgba: napi::bindgen_prelude::Uint8Array) -> Result<Either<HeldPixels, String>> {
     match kit_core::image::put_pixels(width, height, &rgba[..]) {
-        Ok(p) => {
-            env.adjust_external_memory(p.rgba.len() as i64)?;
-            Ok(Either::A(HeldPixels(Some(p))))
-        }
+        Ok(p) => Ok(Either::A(HeldPixels::new(env, p)?)),
         Err(kind) => Ok(Either::B(kind.name().to_string())),
     }
+}
+
+/// JavaScript thread, synchronous: the pixels of one of the interface's own drawings, `side` a side,
+/// from the SVG that our code wrote for it (`kit_backend_rune::draw_own_svg`). Never for a file or for
+/// bytes that came from outside, which the confined helper decodes: a text longer than our drawings
+/// are is refused.
+#[napi]
+pub fn draw_own_svg(env: &Env, svg: String, side: u32) -> Result<HeldPixels> {
+    HeldPixels::new(env, kit_backend_rune::draw_own_svg(&svg, side).map_err(Error::from_reason)?)
 }
 
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
@@ -421,6 +460,14 @@ pub fn closing_done() {
     backend().closing_done()
 }
 
+/// JavaScript thread: a write of a database begins (`true`) or is over; a process that is ending
+/// waits for it (kit_core::apps::writing). Here rather than a request: it must be known while the
+/// write holds this thread.
+#[napi]
+pub fn writing(begins: bool) {
+    kit_core::apps::writing(begins)
+}
+
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
 /// starts holds it: a shell piece's display connection and the compositor's feed
 /// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main
@@ -441,6 +488,23 @@ pub fn close_on_exec(fd: i32) -> bool {
     #[cfg(not(unix))]
     {
         let _ = fd;
+        false
+    }
+}
+
+/// Closes the process to the person's other programs, for good: none can stop it to look in it, open
+/// its descriptors or read its memory, and it leaves no core dump (`PR_SET_DUMPABLE`). For the piece
+/// that draws the locked screen, whose line to the compositor another could else speak on
+/// (docs/shell-surfaces.md, "The locked screen"; T2218). False where it cannot be done.
+#[napi]
+pub fn close_to_others() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: it sets one flag of this process, and takes no pointer.
+        unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
         false
     }
 }

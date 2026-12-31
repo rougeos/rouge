@@ -1,5 +1,5 @@
 # Where the picture of the song that plays is asked for (os/services/now-playing/README.md). The
-# framework's helper for the menu bar connects here (kit/system/helper/src/artwork.rs, SOCKET). Each
+# framework's helper for the menu bar connects here (desktop/system/helper/src/artwork.rs, SOCKET). Each
 # connection starts one run of the picture program, rouge-now-playing-artwork@.service.
 [Unit]
 Description=Picture of what is playing (socket)

@@ -15,6 +15,14 @@
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
+//! - **It comes back where it stood,** which after a step aside (uncovered.rs) is not its place: the
+//!   entry has where it stood, and the place stays as it is (sessions.rs).
+//! - **A window comes back if a person has seen it:** once in the session, `LEAST`
+//!   points each way of it on a screen, in a picture that the display was given, and
+//!   not covered by a window that says it is opaque, nor under the lock or at the sign-in screen. One that
+//!   came back by itself and has not been seen since counts too, if it is that large:
+//!   only what was seen got into the record. Whether a picture has anything to see
+//!   in it is not asked: that would mean reading its pixels.
 //! - **Who an app is** is taken as its window shows (apps.rs, `Which`), and stays
 //!   so. A program that is no installed app's is not started again. Whether an app
 //!   can be started is the desktop's program's to find out.
@@ -68,6 +76,7 @@ use std::{
 };
 
 use smithay::{
+    backend::renderer::element::{Id, RenderElementStates},
     desktop::Window,
     reexports::{
         calloop::{
@@ -76,7 +85,8 @@ use smithay::{
         },
         wayland_server::{Client, Resource},
     },
-    utils::Rectangle,
+    utils::{Logical, Point, Rectangle, Size},
+    wayland::compositor::{TraversalAction, with_surface_tree_downward},
 };
 
 use crate::{
@@ -85,9 +95,12 @@ use crate::{
     disk::{self, Disk, End, State, Wanted},
     entries::{Entries, Entry, Name, Verdict, Went},
     guard::Started,
+    mode::{Mode, mode_of},
+    places::Place,
     record::{self, Kept, Opened, Record},
+    screens::ScreenId,
     sessions,
-    state::{ClientState, Comp},
+    state::{ClientState, Comp, WinData},
     waiting::{self, HeldQuestion, Question},
 };
 
@@ -104,6 +117,20 @@ const STAYS: Duration = Duration::from_secs(45);
 /// For how long a window counts as closed by the person after they asked for it:
 /// its app may ask them something first.
 const CLOSES: Duration = Duration::from_secs(60);
+/// The least of a window, in points each way, that a person can use.
+const LEAST: i32 = 50;
+
+fn is_usable(size: Size<i32, Logical>) -> bool {
+    size.w >= LEAST && size.h >= LEAST
+}
+
+/// Whether so much of a window is in sight: `on` is the part of it on a screen, by where it
+/// stands, and `drawn` how many of the frame's pixels show its surfaces, which is less where
+/// others cover them. (A pixel less each way: a scale may round down.)
+fn is_in_sight(on: Size<i32, Logical>, drawn: usize, scale: f64) -> bool {
+    let side = (f64::from(LEAST) * scale).floor();
+    is_usable(on) && drawn as f64 >= side * side
+}
 
 /// What the desktop's program says back on its feed (feed.rs), one line each.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -200,6 +227,8 @@ pub struct Restore {
     is_decided: bool,
     /// When it is over by itself.
     ends_until: Duration,
+    /// An order of the desktop's stands (closing.rs): the end does not expire by itself.
+    pub stands: bool,
     /// It cannot be taken back.
     is_final: bool,
     timer: Option<(Duration, RegistrationToken)>,
@@ -256,7 +285,7 @@ impl Restore {
         self.is_kept() && (self.is_changed || self.disk.is_writing() || !self.disk.is_read())
     }
 
-    fn is_ending(&self) -> bool {
+    pub fn is_ending(&self) -> bool {
         self.end != End::No
     }
 
@@ -381,7 +410,8 @@ impl Comp {
         r.disk.opened(kept, guard, is_written);
         r.disk.is_lost = is_lost;
         r.tries();
-        let open = self.entries_open();
+        // (All of them, seen or not: each that is here is not to come again.)
+        let open = self.entries_of(|_| true);
         let r = &mut self.restore;
         r.entries.are_here(&open, now);
         // (The session ends already: what was open then could not be written before, and
@@ -418,7 +448,7 @@ impl Comp {
 
     fn restore_follow(&mut self) {
         let now = self.restore.now();
-        if self.restore.is_ending() && now >= self.restore.ends_until {
+        if self.restore.is_ending() && !self.restore.stands && now >= self.restore.ends_until {
             tracing::warn!("the session was to end and has not: what is open is kept again");
             self.end_is_over(true);
         }
@@ -441,7 +471,7 @@ impl Comp {
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
         let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until));
         let of_its_own = if r.is_ending() {
-            [Some(r.ends_until), None]
+            [(!r.stands).then_some(r.ends_until), None]
         } else {
             [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)]
         };
@@ -671,7 +701,7 @@ impl Comp {
             return None;
         }
         let rank = self.restore.rank(&app, name.as_ref());
-        sessions::with(w, |s| s.rank = rank);
+        sessions::with(w, |s| (s.rank, s.is_brought) = (rank, true));
         Some(entry)
     }
 
@@ -728,7 +758,35 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_stood(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+    }
+
+    /// The place that an entry has: that of the window, but where it stands, which is elsewhere after a step
+    /// aside (uncovered.rs). Only in the room that the place is of: in another, where it stands says nothing.
+    fn place_stood(&self, w: &Window) -> Option<Place> {
+        let mut place = self.place_now(w)?;
+        let at = self.space.element_location(w)?;
+        if let Some(rect) = &mut place.rect
+            && mode_of(w) == Mode::Normal
+            && place.room == sessions::rect_of(self.usable_rect(self.window_screen(w)))
+        {
+            (rect[0], rect[1]) = (at.x, at.y);
+        }
+        Some(place)
+    }
+
+    /// Where a window that comes back by itself stands: where it did, if that was in the room of now, else `at`.
+    /// Its own place stays what it was, and it counts as one that stepped aside from that (uncovered.rs).
+    pub fn restore_stands(&self, w: &Window, entry: &Entry, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        let Some([x, y, ..]) = entry.place.rect else { return at };
+        let room = sessions::rect_of(self.usable_rect(self.window_screen(w)));
+        if at == (x, y).into() || entry.place.room != room {
+            return at;
+        }
+        if let Some(data) = w.user_data().get::<std::cell::RefCell<WinData>>() {
+            data.borrow_mut().is_aside = true;
+        }
+        (x, y).into()
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -739,11 +797,56 @@ impl Comp {
         Some(dialogs::root_of(&w))
     }
 
-    /// The windows that are open, on every desktop, those in sight first, from the front to the back.
+    /// The windows that are open and would come back, on every desktop, those in sight first,
+    /// from the front to the back.
     fn entries_open(&self) -> Vec<Entry> {
+        self.entries_of(is_to_come_back)
+    }
+
+    /// The same of those open windows that `which` takes.
+    fn entries_of(&self, which: fn(&Window) -> bool) -> Vec<Entry> {
         let focus = self.window_with_keyboard();
         let name_of = |w: &Window| sessions::with(w, |s| s.last_name()).flatten();
-        self.windows().rev().filter_map(|w| self.entry_of(w, name_of(w), focus.as_ref() == Some(w))).collect()
+        self.windows().rev().filter(|w| which(w)).filter_map(|w| self.entry_of(w, name_of(w), focus.as_ref() == Some(w))).collect()
+    }
+
+    /// A frame of `screen` with something new in it was given to the display: which windows a
+    /// person sees in it for the first time. One that was seen is not asked about again.
+    pub fn note_seen(&mut self, screen: ScreenId, states: &RenderElementStates) {
+        // (While the desktops slide past, a window is not where it is said to stand.)
+        if !self.restore.is_kept() || self.lock.is_shut() || self.lock.is_greeter || self.screens[screen].row.goes() {
+            return;
+        }
+        let output = self.output_rect(screen);
+        let scale = self.screens[screen].output.current_scale().fractional_scale();
+        let mut is_new = false;
+        for w in self.windows_shown(screen) {
+            // (One that still grows into its place is drawn as a picture of itself, whatever
+            // covers it: the frames at rest after that say.)
+            if sessions::with(w, |s| s.is_seen) != Some(false) || self.entering.runs(crate::state::win_id(w)) {
+                continue;
+            }
+            let (Some(loc), Some(toplevel)) = (self.space.element_location(w), w.toplevel()) else { continue };
+            let rect = Rectangle::new(loc + self.mode_offset(w), crate::shape::geometry(w).size);
+            let Some(on) = rect.intersection(output) else { continue };
+            // Its own surfaces and its subsurfaces: no popup, and nothing of ours around it.
+            let mut drawn = 0;
+            with_surface_tree_downward(
+                toplevel.wl_surface(),
+                (),
+                |_, _, _| TraversalAction::DoChildren(()),
+                |s, _, _| drawn += states.element_render_state(Id::from_wayland_resource(s)).map_or(0, |e| e.visible_area),
+                |_, _, _| true,
+            );
+            if is_in_sight(on.size, drawn, scale) {
+                sessions::with(w, |s| s.is_seen = true);
+                is_new = true;
+            }
+        }
+        // (However many: the record is written once, a moment later.)
+        if is_new {
+            self.sessions.changed();
+        }
     }
 
     /// The person asked for a window to be closed.
@@ -759,6 +862,7 @@ impl Comp {
         let Some((name, closed)) = sessions::with(w, |s| (s.last_name(), s.closed)) else { return };
         let had_keyboard = self.window_with_keyboard().as_ref() == Some(w);
         if closed.is_none_or(|at| now >= at + CLOSES)
+            && is_to_come_back(w)
             && let Some(entry) = self.entry_of(w, name, had_keyboard)
         {
             self.restore.went.push(entry, now);
@@ -805,6 +909,7 @@ impl Comp {
         let open = self.entries_open();
         let r = &mut self.restore;
         let End::Told(then) = std::mem::take(&mut r.end) else { return };
+        r.stands = false;
         let is_kept = r.keeps_open.take().is_none_or(|(_, on)| on) && r.is_on();
         // (Nobody could be started meanwhile.)
         let now = r.now();
@@ -848,9 +953,27 @@ impl Comp {
     }
 }
 
+/// Whether an open window comes back: a person has seen it, or it was brought back, which only
+/// one that was seen is, and is still large enough to be.
+fn is_to_come_back(w: &Window) -> bool {
+    sessions::with(w, |s| s.is_seen || s.is_brought && s.size().is_some_and(is_usable)).unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_is_in_sight_with_fifty_points_each_way_of_it_drawn() {
+        let on = |w, h, drawn, scale| is_in_sight((w, h).into(), drawn, scale);
+        assert!(on(50, 50, 2500, 1.0) && on(300, 200, 2500, 1.0));
+        assert!(!on(49, 3000, 147_000, 1.0) && !on(3000, 49, 147_000, 1.0) && !on(20, 20, 400, 1.0));
+        // Covered but for less than that.
+        assert!(!on(300, 200, 2499, 1.0) && !on(300, 200, 0, 1.0));
+        assert!(on(50, 50, 10_000, 2.0) && !on(50, 50, 9999, 2.0));
+        // 62 and a half pixels may be drawn as 62.
+        assert!(on(50, 50, 62 * 62, 1.25) && !on(50, 50, 62 * 62 - 1, 1.25));
+    }
 
     #[test]
     fn the_date_is_that_of_the_start_with_our_own_time_since() {

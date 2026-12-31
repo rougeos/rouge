@@ -4,18 +4,25 @@
 [Unit]
 Description=Idle sleep guard
 # Its socket is where the times are read and set (com.rougeos.Sleep).
-Requires=rouge-idle-guard.socket
+# Wanted, not required: without one of them the program ends by itself, and
+# Restart= below paces that. A required one that fails would not be paced.
+Wants=rouge-idle-guard.socket rouge-start-choice.socket
 # The saved times are in the machine area: no area, no guard.
 Requires=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
+# A start that the two lines above stop is tried again a second on, not at
+# once (os/docs/service.md, "A start that fails").
+Wants=rouge-start-gate@rouge-idle-guard.service
+After=rouge-start-gate@rouge-idle-guard.service
 # Stopped before the area is closed: it would hold it open.
 PartOf=rouge-machine-area.service
 Wants=systemd-logind.service
-After=rouge-idle-guard.socket dbus.service systemd-logind.service rouge-machine-area.service rouge-sleep-lost.service systemd-tmpfiles-setup.service
+After=rouge-idle-guard.socket rouge-start-choice.socket dbus.service systemd-logind.service rouge-machine-area.service rouge-sleep-lost.service systemd-tmpfiles-setup.service
 StartLimitIntervalSec=0
 
 [Service]
 Type=notify
+Sockets=rouge-idle-guard.socket rouge-start-choice.socket
 # 20 threads that mostly wait: one heap for all, or each takes 2 MiB of its own
 # (measured: 16 MiB against 3).
 Environment=MALLOC_ARENA_MAX=1
@@ -25,8 +32,8 @@ ExecReload=/usr/bin/kill -HUP $MAINPID
 ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why
 Restart=always
 RestartSec=1
-RestartSteps=6
-RestartMaxDelaySec=60
+RestartSteps=3
+RestartMaxDelaySec=5
 TimeoutStartSec=30
 # Root, for the sleep folder of the machine area, where the setting is kept, and
 # to order the sleep; no capability. It writes there and in /run/rouge/sleep
@@ -39,6 +46,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge/sleep
+# The account service's own folder: nothing in it is the guard's business.
+# rouge-idle-guard.conf (tmpfiles.d) makes it, so that it is there to close.
+InaccessiblePaths=/run/rouge/accounts
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -69,8 +79,9 @@ UMask=0077
 LimitCORE=0
 MemoryMax=64M
 MemorySwapMax=0
-# 20 threads for callers, the accepting one, the main one and room for two more.
-TasksMax=32
+# 20 threads for callers, the accepting one, the main one and room for two more;
+# and one for each question whether a caller is an administrator, 16 at most.
+TasksMax=80
 
 [Install]
 # Also each time the area is opened again.

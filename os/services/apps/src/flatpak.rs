@@ -1,11 +1,12 @@
 //! The calls of Flatpak's library that the service makes, and nothing else
 //! of it. Declared here by hand: the published bindings (`libflatpak`, MIT)
 //! bring some forty crates for these ninety functions, and know none that
-//! our own patches add (`flatpak_get_permissions_here`, patch 0006). Every
+//! our own patches add (`flatpak_get_permissions_with`, patches 0006 and 0014). Every
 //! `unsafe` of the service but the kernel's is in this file. No call is given
 //! a cancellable: see worker.rs.
 //! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
 
+use crate::permissions::METADATA_MAX;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::os::unix::ffi::OsStrExt;
@@ -52,7 +53,6 @@ mod ffi {
         pub fn g_quark_to_string(q: u32) -> Text;
         pub fn g_ptr_array_unref(a: *mut GPtrArray);
         pub fn g_bytes_get_data(b: *mut c_void, size: *mut usize) -> *const c_void;
-        pub fn g_bytes_unref(b: *mut c_void);
         pub fn g_strfreev(texts: Texts);
         pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_set_print_handler(f: Option<Print>) -> Option<Print>;
@@ -65,6 +65,7 @@ mod ffi {
         pub fn g_variant_get_string(v: *mut c_void, size: *mut usize) -> Text;
         pub fn g_variant_get_uint64(v: *mut c_void) -> u64;
         pub fn g_key_file_ref(f: File) -> File;
+        pub fn g_base64_encode(data: *const u8, length: usize) -> *mut c_char;
         pub fn g_compute_checksum_for_data(kind: c_int, data: *const u8, length: usize) -> *mut c_char;
         pub fn g_key_file_new() -> File;
         pub fn g_key_file_to_data(f: File, length: *mut usize, e: Failure) -> *mut c_char;
@@ -72,6 +73,7 @@ mod ffi {
         pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
         pub fn g_key_file_get_groups(f: File, n: *mut usize) -> Texts;
         pub fn g_key_file_get_keys(f: File, group: Text, n: *mut usize, e: Failure) -> Texts;
+        pub fn g_key_file_get_string(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_value(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_string_list(f: File, group: Text, key: Text, n: *mut usize, e: Failure) -> Texts;
         pub fn g_key_file_set_value(f: File, group: Text, key: Text, value: Text);
@@ -101,6 +103,8 @@ mod ffi {
         pub fn flatpak_get_default_arch() -> Text;
         pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
         pub fn flatpak_installation_get_default_languages(i: Object, e: Failure) -> Texts;
+        pub fn flatpak_installation_get_config(i: Object, key: Text, c: Object, e: Failure) -> *mut c_char;
+        pub fn flatpak_installation_set_config_sync(i: Object, key: Text, value: *const c_char, c: Object, e: Failure) -> c_int;
         pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_unused_refs(i: Object, arch: *const c_char, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
@@ -131,7 +135,7 @@ mod ffi {
         pub fn flatpak_installed_ref_get_is_current(r: Object) -> c_int;
         pub fn flatpak_installed_ref_get_appdata_name(r: Object) -> Text;
         pub fn flatpak_installed_ref_get_appdata_version(r: Object) -> Text;
-        pub fn flatpak_installed_ref_load_metadata(r: Object, c: Object, e: Failure) -> *mut c_void;
+        pub fn flatpak_installed_ref_get_deploy_dir(r: Object) -> Text;
         pub fn flatpak_remote_ref_get_installed_size(r: Object) -> u64;
         pub fn flatpak_remote_ref_get_download_size(r: Object) -> u64;
         pub fn flatpak_remote_ref_get_metadata(r: Object) -> *mut c_void;
@@ -146,6 +150,7 @@ mod ffi {
         pub fn flatpak_transaction_set_no_pull(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_prune(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_auto_pin(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_dependencies(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_related(t: Object, is_on: c_int);
         pub fn flatpak_transaction_add_dependency_source(t: Object, i: Object);
         pub fn flatpak_transaction_add_install(t: Object, remote: Text, r: Text, paths: *const Text, e: Failure) -> c_int;
@@ -163,7 +168,8 @@ mod ffi {
         pub fn flatpak_transaction_progress_set_update_frequency(p: Object, milliseconds: c_uint);
         pub fn flatpak_transaction_progress_get_status(p: Object) -> *mut c_char;
         pub fn flatpak_transaction_progress_get_progress(p: Object) -> c_int;
-        pub fn flatpak_get_permissions_here(app: Text, metadata: File, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+        pub fn flatpak_get_permissions_with(app: Text, metadata: File, allowed: *const Text, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+        pub fn flatpak_get_words_declared(metadata: File, e: Failure) -> Texts;
     }
 }
 
@@ -365,6 +371,7 @@ impl std::fmt::Display for Piece {
 /// The end of a translation's name, which begins with the name of what it
 /// translates.
 const TRANSLATION: &str = ".Locale";
+const EXTRA_LANGUAGES: &CStr = c"extra-languages";
 
 /// An installed app or runtime.
 pub struct Installed {
@@ -404,15 +411,16 @@ impl Installed {
         (its.kind, of.kind, &its.arch, &its.branch, &self.source) == (Kind::Runtime, Kind::App, &of.arch, &of.branch, &app.source) && its.id.strip_suffix(TRANSLATION) == Some(&of.id)
     }
 
-    /// The app's own file of what it is and asks for, of this very build.
+    /// The app's own file of what it is and asks for, of this very build. Read
+    /// here, since the library reads the whole of it: of one that is too long
+    /// there is a byte more than METADATA_MAX.
     pub fn metadata(&self) -> Result<Vec<u8>, Error> {
-        // SAFETY: a live FlatpakInstalledRef; the GBytes is ours, freed once.
-        unsafe {
-            let b = call(|e| ffi::flatpak_installed_ref_load_metadata(self.object.ptr(), null_mut(), e))?;
-            let metadata = bytes(b.as_ptr());
-            ffi::g_bytes_unref(b.as_ptr());
-            Ok(metadata)
-        }
+        use std::io::Read;
+        // SAFETY: a live FlatpakInstalledRef; the text is its own.
+        let folder = unsafe { text(ffi::flatpak_installed_ref_get_deploy_dir(self.object.ptr())) }.unwrap_or_default();
+        let mut metadata = Vec::new();
+        let read = std::fs::File::open(Path::new(&folder).join("metadata")).and_then(|f| f.take(METADATA_MAX as u64 + 1).read_to_end(&mut metadata));
+        read.map(|_| metadata).map_err(|e| Error { domain: "metadata".into(), code: e.raw_os_error().unwrap_or_default(), message: e.to_string() })
     }
 }
 
@@ -474,6 +482,11 @@ pub fn sha256(data: &[u8]) -> String {
     unsafe { taken(ffi::g_compute_checksum_for_data(SHA256, data.as_ptr(), data.len())).unwrap_or_default() }
 }
 
+pub fn base64(data: &[u8]) -> String {
+    // SAFETY: the bytes are only read, and the text is ours to free.
+    unsafe { taken(ffi::g_base64_encode(data.as_ptr(), data.len())).unwrap_or_default() }
+}
+
 /// This machine's kind, in Flatpak's words.
 pub fn arch() -> String {
     // SAFETY: a text that lives as long as the process.
@@ -529,7 +542,8 @@ impl Build {
 pub fn print_to_the_journal() {
     extern "C" fn hear(words: *const c_char) {
         // SAFETY: a text of the library's, through this call.
-        eprint!("{}", unsafe { text(words) }.unwrap_or_default());
+        let words = unsafe { text(words) }.unwrap_or_default();
+        _ = std::io::Write::write_all(&mut std::io::stderr(), words.as_bytes());
     }
     // SAFETY: a function of the kind GLib calls.
     unsafe { ffi::g_set_print_handler(Some(hear)) };
@@ -574,6 +588,24 @@ impl Installation {
         let all = unsafe { texts(all.as_ptr()) };
         // One that somebody set may have its slash already.
         Ok(all.into_iter().map(|l| if l.starts_with('/') { l } else { format!("/{l}") }).collect())
+    }
+
+    /// The languages that Flatpak fetches besides those of the session.
+    pub fn extra_languages(&self) -> Result<Vec<String>, Error> {
+        match call(|e| unsafe { ffi::flatpak_installation_get_config(self.0.ptr(), EXTRA_LANGUAGES.as_ptr(), null_mut(), e) }) {
+            // SAFETY: a text that is ours.
+            Ok(all) => Ok(unsafe { taken(all.as_ptr()) }.unwrap_or_default().split(';').filter(|l| !l.is_empty()).map(String::from).collect()),
+            // G_KEY_FILE_ERROR_KEY_NOT_FOUND, or no group of Flatpak's yet.
+            Err(e) if e.domain == "g-key-file-error-quark" && matches!(e.code, 3 | 4) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// With none, the setting goes.
+    pub fn set_extra_languages(&self, all: &[String]) -> Result<(), Error> {
+        let value = name(&all.join(";"));
+        let value = if all.is_empty() { null() } else { value.as_ptr() };
+        did(|e| unsafe { ffi::flatpak_installation_set_config_sync(self.0.ptr(), EXTRA_LANGUAGES.as_ptr(), value, null_mut(), e) })
     }
 
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {
@@ -818,6 +850,17 @@ impl Transaction {
         did(|e| unsafe { ffi::flatpak_transaction_add_update(self.0.ptr(), piece.as_ptr(), list, null(), e) })
     }
 
+    /// For a removal that takes what it is told and no more, and frees the
+    /// room: no runtime that it leaves unused goes with it, and Flatpak itself
+    /// drops the refs and prunes.
+    pub fn for_older_copies(&self) {
+        // SAFETY: a live transaction.
+        unsafe {
+            ffi::flatpak_transaction_set_disable_dependencies(self.0.ptr(), 1);
+            ffi::flatpak_transaction_set_disable_prune(self.0.ptr(), 0);
+        }
+    }
+
     pub fn remove(&self, piece: &str) -> Result<(), Error> {
         let piece = name(piece);
         did(|e| unsafe { ffi::flatpak_transaction_add_uninstall(self.0.ptr(), piece.as_ptr(), e) })
@@ -946,9 +989,20 @@ impl KeyFile {
     }
 
     pub fn read(data: &[u8]) -> Result<KeyFile, Error> {
+        KeyFile::load(data, 0)
+    }
+
+    /// With the lines of every language: else only those of this program's own
+    /// are there.
+    pub fn with_translations(data: &[u8]) -> Result<KeyFile, Error> {
+        const G_KEY_FILE_KEEP_TRANSLATIONS: c_int = 1 << 1;
+        KeyFile::load(data, G_KEY_FILE_KEEP_TRANSLATIONS)
+    }
+
+    fn load(data: &[u8], flags: c_int) -> Result<KeyFile, Error> {
         let file = KeyFile::new();
         // SAFETY: the bytes live through the call, which reads `len` of them.
-        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), 0, e) })?;
+        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), flags, e) })?;
         Ok(file)
     }
 
@@ -983,6 +1037,13 @@ impl KeyFile {
         Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
     }
 
+    /// A key's value as the text it is, its escapes read.
+    pub fn text(&self, group: &str, key: &str) -> Result<String, Error> {
+        let (group, key) = (name(group), name(key));
+        let value = call(|e| unsafe { ffi::g_key_file_get_string(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
+        Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
+    }
+
     /// A key's value as the list it is.
     pub fn list(&self, group: &str, key: &str) -> Result<Vec<String>, Error> {
         let (group, key) = (name(group), name(key));
@@ -1003,9 +1064,18 @@ impl KeyFile {
     }
 }
 
+/// The words that an app's package declares, of those that a person is asked
+/// about, in the order of the image's list (patch 0014).
+pub fn words_declared(metadata: &KeyFile) -> Result<Vec<String>, Error> {
+    // SAFETY: the metadata is only read; the list is ours.
+    let words = call(|e| unsafe { ffi::flatpak_get_words_declared(metadata.0.as_ptr(), e) })?;
+    Ok(unsafe { texts(words.as_ptr()) })
+}
+
 /// What an app gets on this computer and what it asks for and does not get,
-/// from its metadata, as a start works it out. Reads files only.
-pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFile), Error> {
+/// from its metadata and the words that the person said yes to, as a start
+/// works it out. Reads files only.
+pub fn permissions_here(id: &str, metadata: &KeyFile, allowed: &[String]) -> Result<(KeyFile, KeyFile), Error> {
     // When this computer's rules cannot be read the library gives the app
     // nothing, says so on the standard error, and calls that a success. Here
     // it is a failure: whatever it prints during this call, the answer is not
@@ -1015,7 +1085,7 @@ pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFil
         // SAFETY: a text of the library's, through this call.
         let words = unsafe { text(words) }.unwrap_or_default();
         if !HEARD.with_borrow_mut(|heard| heard.as_mut().map(|h| h.push_str(&words)).is_some()) {
-            eprint!("{words}");
+            _ = std::io::Write::write_all(&mut std::io::stderr(), words.as_bytes());
         }
     }
     static LISTEN: Once = Once::new();
@@ -1025,10 +1095,13 @@ pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFil
     });
 
     let id = name(id);
+    let allowed: Vec<CString> = allowed.iter().map(|word| name(word)).collect();
+    let allowed: Vec<*const c_char> = allowed.iter().map(|word| word.as_ptr()).chain([null()]).collect();
     let (mut gets, mut refused) = (null_mut(), null_mut());
     HEARD.set(Some(String::new()));
-    // SAFETY: the metadata is only read; the two files it makes are ours.
-    let done = did(|e| unsafe { ffi::flatpak_get_permissions_here(id.as_ptr(), metadata.0.as_ptr(), &mut gets, &mut refused, e) });
+    // SAFETY: the metadata and the list, which ends with a null, are only
+    // read; the two files it makes are ours.
+    let done = did(|e| unsafe { ffi::flatpak_get_permissions_with(id.as_ptr(), metadata.0.as_ptr(), allowed.as_ptr(), &mut gets, &mut refused, e) });
     let heard = HEARD.take().unwrap_or_default();
     let made = (NonNull::new(gets).map(KeyFile), NonNull::new(refused).map(KeyFile));
     done?;

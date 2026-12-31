@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-27w   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -25,8 +25,7 @@ git -C $R clean -fdq
 git -C $R apply $PWD/patches/rune/proposed/NAME.patch
 C=$PWD/../build/rune-proposed.toml
 { echo '[patch."https://github.com/rougeos/rune"]'
-  for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
-           rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
+  for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do   # every one, or two copies meet
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
 CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
   || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
@@ -403,7 +402,28 @@ Patches added after this base, with the checks their authors named (not reverted
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`, in the pin from `fe146d9d`) | unit tests `renderer_signals::*` and `bus::dialogs::sender_tests`, on a bus of their own | T1950 |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`, in the pin from `fe146d9d`) | by hand, `surface-late-frame.check.rs`: the fault is a race that no part reaches | T1950 |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`, in the pin from `fe146d9d`) | unit test `renderer_faults::a_new_face_asks_for_a_frame_once` | T1950 |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`, in the pin from `f20061c2`): `PopupHost::release_grab` | behaviour `shell-menus`, whose `reader.focus` failed now and then without it; a check of its own, `at-once`, is below | T1592 |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`, in the pin from `f20061c2`) | behaviour `command-key`, its two lines of the shell's piece | T1796 |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`, in the pin from `41ee00b6`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`; of the last one, `first-click.late.secondary`), macOS `os.mac.activating-press.*`. Without the first three kit does not build (`view.rs`) | T2210, T2327 |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
+| Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`, in the pin from `f110fd92`): their next movement does not take the view back to where they took it | unit test `renderer_faults::fingers_go_on_from_where_an_app_scrolled`, and behaviour `zoom-jump` (`zoom.jump.scrolled …`, "jumped"), red without it | T1118 |
+| A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`, in the pin from `6dc0e9b9`) | unit test `what_the_person_was_at_keeps_its_height_in_the_view` (`kit-backend-rune`), red without it | T2395 |
+| A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`, in the pin from `7070a906`): an emptied title keeps its height | behaviour `document-lists`: `an-empty-title-is-as-tall`, `not-in-the-title` | T791 |
+| A task is a third kind of list item, whose box is pressed (`task-items.patch`, `61a4d0fc`, in the pin from `7070a906`); Return in an empty nested item goes up one level | behaviour `document-lists`: `a-press-…`, `return-goes-up-a-level` | T791 |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`, in the pin from `7070a906`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
+| A numbered list starts at any number, and keeps it when its first item goes (`list-numbers.patch`, `7070a906`, in the pin from `7070a906`); two lists that meet go on from the upper | behaviour `document-lists`: `another-number…`, `the-first-…`, `two-lists-meet`, `numbers-pasted…` | T791 |
+| A one-line field wider than its room starts at its start when it is aligned at its end or centered, and fades at its end at rest (`field-starts-when-too-long.patch`, `831390ff`, in the pin from `831390ff`) | the row field's check: a password and a long value in `TextInput variant="row"` | T2791 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
+| A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`, in the pin from `5de192a3`) | behaviour `wrap-style` (`wrap-style.pretty`, `.pretty.right-to-left`), red without it, on Linux and in the macOS job | T1602 |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`, in the pin from `5de192a3`): `El::wrap_balanced` | behaviour `wrap-style`, on Linux and in the macOS job, and unit test `wrap_style::many_texts_at_many_widths` | T1602 |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`, in the pin from `692dc33d`) | behaviour `dock` (`dock.option-held-as-the-menu-opens`), red without it | T2541 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -437,17 +457,28 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`, in the pin from `44833b14`) | `os.mac.reader-rows`, in lists and tables of 12,000 rows | T1121 |
 | VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`, in the pin from `44833b14`) | `os.mac.reader-rows`; heard with VoiceOver | T1121 |
 | What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`, in the pin from `44833b14`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
-| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
-| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build once T1191 is in | T1191 |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
+| A box that only arranges is a generic container, which readers skip (`generic-boxes.patch`, `ecfb01a3`) | behaviour `assistive` (`assistive.boxes.unnamed`, the stored trees) and conformance `a11y.tree-unchanged` | T2612 |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`): a picture stays after a rest | behaviour `rest-pictures` (our compositor): without it `rest-pictures.shipped.hovered-after-a-scroll` shows one color (hosted run 52742496171) | T2749 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
 | What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it | T1226 |
 | A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`, in the pin from `32f6fcd0`) | behaviour `window-names` (`names.first-commit`). Without the patch kit does not build (`window_names.rs`) | T426 |
 | One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`, in the pin from `451f0b41`) | behaviour `text-edge` and the backend's `text_edge_tests`, which fail without it | T1363 |
+| On Linux a control says that it opens something, and whether it is open (`linux-says-what-opens.patch`, `7dcd3452`, in the pin from `6dc0e9b9`) | behaviour `assistive` (`assistive.opens.menu`, `.select`, `.row`, and the stored tree `controls.txt`), red without it | T2427 |
+| A popup asks for its grab with the latest press, not with an older one (`popup-grab-older-press.patch`, `6fa58996`, in the pin from `6dc0e9b9`) | behaviour `bar-walk` (`bar-walk.after-a-press`), red without it | T1790 |
+| A layer surface says that it has the keyboard (`shell-surface-says-its-focus.patch`, `11461fd3`, in the pin from `6dc0e9b9`) | behaviour `launcher` (`launcher.heard.the-field-as-it-opens`, `.each-result-selected`; that it says so too when the keyboard goes: `.nothing-once-it-is-away`), red without it | T2430 |
+| A layer surface pastes (`clipboard-on-surfaces.patch`, `6dc0e9b9`, in the pin from `6dc0e9b9`) | behaviour `paste-surfaces` and `launcher` (`launcher.paste.*`), red without it | T2429 |
+| A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`, in the pin from `f69051a1`) | behaviour `dock` (`dock.a-screen-reader-is-told-that-it-is-away`), red without it | T2450 |
+| A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`, in the pin from `f69051a1`) | behaviour `wifi-question` (`*.paste.what-an-app-copied`) and `paste-surfaces` (`paste.*.popover.*`), red without it | T2429 |
+| A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
+| A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
 
 ## Worth offering upstream
 
@@ -523,7 +554,28 @@ This is the renderer's part of the running list of patches that their own projec
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`) | perhaps | nothing changes without the call; it is of use only with a compositor that ends a popup's grab and goes on showing it |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`) | yes | a window's host reads the key so already; nothing changes where Control is the primary key |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, `activating-press-order.patch`, `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
+| Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`) | with the free pan | it repairs our own `El::free_pan`; upstream has none |
+| A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`) | yes | it always holds the first visible one, so the keyboard's item can leave the view |
+| A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`) | the sizes and the empty heading's height: yes; the title line: ours | an emptied heading moved the page; a title that is no heading in the model is what our documents ask for |
+| A task is a third kind of list item (`task-items.patch`, `61a4d0fc`) | yes | beside bullets and numbers, as every notes app has it |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`) | yes, with the one before it | without it only a pointer turns a task |
+| A numbered list starts at any number (`list-numbers.patch`, `7070a906`) | yes | an ordered list has a start in HTML and in Markdown, and the editor loses it |
+| A one-line field wider than its room starts at its start (`field-starts-when-too-long.patch`, `831390ff`) | yes | a right-aligned field hid its caret and its beginning |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
+| A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`) | yes | the switch is for all of an app's text, and it leaves out any text with a run from right to left |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`) | yes | CSS's `text-wrap-style: balance`, which every web engine has |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`) | yes | a plain fault: they are told before the popup is mapped, dropped there, and not told again; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -558,17 +610,28 @@ This is the renderer's part of the running list of patches that their own projec
 | A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`) | yes | an app that wraps its rows gets no numbers there today |
 | VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`) | yes | small, and only for a row that keeps its contents from readers |
 | What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`) | yes | a plain fault: an element that was nearly whole vanishes after a late frame |
-| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`) | yes | a window's token names its app already |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`) | yes | a plain fault: nothing was said as the arrows moved |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`) | yes | with the row places it stands on |
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
+| A box that only arranges is a generic container (`generic-boxes.patch`, `ecfb01a3`) | yes | every keyed box was read as a panel |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`) | yes | a plain fault: pictures on the screen vanished |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
 | What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`) | yes | a plain fault: a row keeps the old size of its table until it is drawn anew |
 | A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`) | yes | any app that names its windows for `xdg-session-management` needs it |
 | One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`) | yes | a list of names in several scripts has every name beside its picture, as `text-align: start` has it on the web |
+| On Linux a control says that it opens something, and whether it is open (`linux-says-what-opens.patch`, `7dcd3452`) | yes | a plain gap: the elements say it, and the Linux bridge alone does not pass it on |
+| A popup asks for its grab with the latest press, not with an older one (`popup-grab-older-press.patch`, `6fa58996`) | yes | a plain fault: after a key, an old press of the pointer counts as the newest again |
+| A layer surface says that it has the keyboard (`shell-surface-says-its-focus.patch`, `11461fd3`) | yes | without it a screen reader is told nothing of the focus in a layer surface, a launcher or a panel; windows and popups say it already |
+| A layer surface pastes (`clipboard-on-surfaces.patch`, `6dc0e9b9`) | yes | a program of layer surfaces can copy and not paste, on every compositor without data-control |
+| A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`) | yes | a plain gap: a surface that its compositor took off the screen is read as showing |
+| A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`) | yes | a plain fault: a popup's runtime asks for the clipboard and nobody answers |
+| A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
+| A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`) | yes | a plain gap: the action is on the node and no adapter offers it to the system |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`) | yes | a plain gap: the call leaves out every structure, so a program of layer surfaces hears of no other accent |
 
 ## The patches
 
@@ -2637,7 +2700,10 @@ size.
   the pointer or the keyboard leaves, which a press near an edge or on a menu's item does before a busy app has acted.
 - **The request is the app's, not a window's**: the window of the press may close meanwhile.
 - **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
-- **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
+- **For a piece of the shell too** (T2200): `latest_launch_serial` keeps the last press or key of the whole
+  connection. An overlay's own call (`activation_token_for`) names the last one on its layer surface, and a press in
+  a menu out of it goes to the menu's surface: an app started from the bar's menu stayed behind.
+- **Tests**: none in the renderer. Behaviour `launch-token`, `system-menu-key`, `packages/apps/test/openFile.test.mjs`.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `bb6af1ef` (in `be2f9afa`, tag `pin-2026-12-24j`), on `44833b14`.
 
@@ -2949,20 +3015,6 @@ size.
 - **Upstream**: a candidate, as an option.
 - **In the pin** since 2026-12-24: `54211f34` (in `44833b14`, tag `pin-2026-12-24i`), on `06c272d1`.
 
-### Linux: a launch from an overlay names the app (T662)
-
-- **What**: `overlay-token-app-id.patch`. `OverlayHandle::activation_token_for(app_id, reply)`
-  asks for a token as `activation_token` does, and tells the compositor which app it is for
-  (`xdg_activation_token_v1.set_app_id`).
-- **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
-  of the app only if the token names it.
-- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`
-  (T662, step 3).
-- **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
-- **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
-- **Upstream**: a candidate.
-- **In the pin** since 2026-12-24: `54b0b517` (in `44833b14`, tag `pin-2026-12-24i`), on `79ce3dba`.
-
 ### macOS: VoiceOver says and presses the rows of a list, a table and an outline (T1084)
 
 - **What**: `voiceover-list-rows-macos.patch`.
@@ -3151,6 +3203,67 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
+### A screen reader's own command opens a context menu (T2195)
+
+- **What**: an element with a secondary press already carries `ShowContextMenu` in the accessibility tree, and the runtime performs it. Neither adapter offered it. On Linux it is now the AT-SPI action `show menu`, last in the element's list, so that no number of another action changes; on an element with no other action it is the only one. On macOS the element answers `accessibilityPerformShowMenu`, which VoiceOver's command for a menu calls; a table's cell answers it for its row, as VoiceOver's cursor stands on cells and never on rows. `El::a11y_actions` also takes `Action::ShowContextMenu`: the backend names it for a chosen row, which offers no press and lost its menu with it.
+- **Proof**: behaviour `row-menu` and `row-menu-sidebar`. The renderer's unit tests for it are written and not run here.
+- **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
+- **In the pin** since 2026-12-28: four commits, `20fcc443` to `00f47828` (in `04443baa`, tag `pin-2026-12-28i`), on `59caf08a`.
+### Text: a title line, and the sizes of headings from the field (T791)
+
+- **What**: `title-line.patch`. A field's first line may be its document's title
+  (`TextEdit::set_title_line`): drawn as a heading of level 1, a paragraph in the model, never an
+  item of a list, and nothing about it to undo. `RichStyle` takes the headings' sizes, as multiples
+  of the text's, and their weight.
+
+  An empty heading above other lines is as tall as one with words. It was as tall as the text, so the
+  page moved when a title's last letter went.
+- **Defaults**: the sizes and the weight that were built in. A field without a title line changes
+  only where a heading is empty.
+- **Tests**: none in the renderer but the literal of one. In the framework: behaviour
+  `document-lists` (`an-empty-title-is-as-tall`, `not-in-the-title`).
+- **Upstream**: the headings' sizes and the empty heading, a candidate; the title line, ours.
+- **In the pin**: `2e88e34b` (in `7070a906`, tag `pin-2026-12-30b`), on `2d3ca9f3`.
+
+### Text: a task as a third kind of list item (T791)
+
+- **What**: `task-items.patch`. `Block::Task` beside bullets and numbers, with the same
+  nesting, Return and Backspace. Its box is drawn where a bullet is; a press on it reaches the field's
+  `on_input_press` with its line (`InputPress::task`) and leaves the caret.
+
+  Return in an empty nested item, of any kind, goes up one level. It ended the whole list.
+- **Defaults**: nothing draws a task unless the app sets one; Return in an empty nested item changes
+  for every rich field.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`.
+- **Upstream**: a candidate.
+- **In the pin**: `61a4d0fc` (in `7070a906`), on `2e88e34b`.
+
+### A task in a text field is a checkbox for assistive clients (T791)
+
+- **What**: `task-items-accessible.patch`. Each task is a node round its line's text, as a
+  heading is: a checkbox with the line as its name, whose press is the press on the box.
+- **Unchanged**: bullets and numbers; a field past 64 KB, whose lines are no nodes.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`
+  (`a-task-is-a-checkbox`, `a-reader-presses-it`), read over AT-SPI.
+- **Upstream**: a candidate, with the one before it.
+- **In the pin**: `d44cdcf4` (in `7070a906`), on `61a4d0fc`.
+
+### Text: a numbered list starts at any number (T791)
+
+- **What**: `list-numbers.patch`. `Block::NumberedFrom { level, number }` is a numbered item with
+  a number of its own; the `Numbered` items under it go on from it. The editor keeps the numbers
+  right as the text changes:
+  - the first item deleted or made text gives its number to the next one;
+  - two lists that meet, by the line between them going or becoming an item, go on from the upper;
+  - a number of its own that the list comes to by counting is an ordinary one.
+- **Defaults**: nothing makes such an item unless the app sets one, and nothing else changes.
+- **Not covered**: a copy as HTML does not carry the number (our documents copy plain text), and a
+  line made by Shift+Return keeps a list's numbers from being settled as the last rule says.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`, and the core's
+  `document` tests for what is typed, pasted and copied.
+- **Upstream**: a candidate, with the start number in its HTML.
+- **In the pin**: `7070a906`, on `d44cdcf4`.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
@@ -3210,7 +3323,7 @@ size.
 
 - **What**: two patches. `logo-never-types.patch`: off macOS a character pressed with the logo key is a
   chord, as one with Control is, and is never typed. `command-is-logo.patch`: a program that calls
-  `keys::set_command_is_logo` before its first window has the logo key as Command. `Mods::cmd` follows
+  `keys::set_command_is_logo` has the logo key as Command (both ways, at any time, since `command-switches`). `Mods::cmd` follows
   it, Control is a key of its own, `KeyPlatform::current` is `Mac`, and shortcuts are read and written
   as a Mac's. `keys::mac_keys` answers every place that asks about keys; what asks about the system
   goes on asking for the target.
@@ -3331,3 +3444,454 @@ size.
   itself is not tried; the test calls the runtime.
 - **Upstream**: reported there, with this repair.
 - **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).
+
+### A popup can give up its grab and stay shown (T1592)
+
+- **What**: `popup-release-grab.patch`. `PopupHost::release_grab` takes a popup, and those it is nested in, out
+  of the grab stack and routes the keyboard again; their surfaces stay. Wayland only.
+- **Why**: our compositor ends a finished menu's grab and goes on showing it (the chosen row's blink). The
+  renderer still gave the window's keys to it for that time, and refused the grab to a popup opened next.
+- **Tests**: `packages/components/test/menu_blink.py` and `shell_menus.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### Control with a letter reaches a popup and a layer surface in Command mode too (T1796)
+
+- **What**: `control-letter-on-surfaces.patch`. Where the logo key is Command, a key with Control held is the
+  letter of its keysym on a popup and a layer surface too, as a window's host has it.
+- **Why**: xkb gives a control byte as such a key's text; it was dropped, and no key was delivered. The text
+  field's own Control chords, and an app's, did nothing in the shell's pieces.
+- **Tests**: `packages/components/test/command_key.py`, the two lines of the shell's piece.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### The Command key's switch goes both ways (T1796)
+
+- **What**: `command-switches.patch`. `set_command_is_logo(bool)`, at any time. A runtime that was given no
+  set of keys of its own reads the platform's each time it asks, so every window, popup and layer surface
+  follows. A `Mods` made before the call keeps its `cmd` until the next key event or change of the modifiers.
+- **Why**: the person chooses Command or Control for the whole desktop (D257), also while apps run.
+- **Unchanged**: macOS, and every program that does not make the call.
+- **Tests**: none in the renderer. A trial on both processor types (windows, popups, layer surfaces, held keys).
+- **Upstream**: with `command-is-logo`, which has no other user today.
+- **In the pin** since 2026-12-27: `904cb592` (tag `pin-2026-12-27y`).
+
+### A press is judged against the view as it is (T1592)
+
+- **What**: `press-on-the-view-as-it-is.patch`. Before a button or a finger goes down, the window or layer
+  surface pressed takes what is queued for it and, where its view has changed since it was built, builds and
+  lays it out, drawing nothing. A window's presses come through the event loop, a layer surface's from its own
+  connection (`OverlayCore::surface_input`). Keys, moves, the wheel and releases are as before.
+- **Why**: a press was read against what was drawn last. In the shell, the cover a bar lays over itself while
+  another surface's menu is open stayed until the bar's next frame and took the press after a choice.
+- **Unchanged**: a change the program has not yet made known to the surface: that press is for what was seen.
+- **Tests**: none in the renderer. `packages/components/test/shell_menus.py`, `shell-menus.at-once`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `9171de1b` (tag `pin-2026-12-27z`).
+
+### A popup's fields are focused as its runtime says (T2043)
+
+- **What**: `popup-field-focus.patch`. In a runtime that borrows its state (a popup's), the focus sync writes
+  the runtime's own focus over the `focused` flag of each field, those of rows not drawn too, before it reads
+  any of them.
+- **Why**: a popup's element is built for its parent window and applied again as it was, so a field's flag says
+  where focus was then. A stale true took focus back from where Tab or a press had moved it; a stale false left
+  the focused field unable to keep it at every redraw.
+- **Unchanged**: a window. In a popup, focus asked for, Tab, a press, autofocus and a modal's first focus. An
+  app can no longer move a popup's focus by setting a field's flag, which the kit never does.
+- **Tests**: none in the renderer. `packages/components/test/overlay_surfaces.py`, `os.surface.field`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `af924499` (tag `pin-2026-12-28a`).
+
+### A press that activates its window can wait (T2210)
+
+- **What**: `activating-press-waits.patch`, `activating-press-counts.patch`, `activating-press-order.patch` and
+  `activating-press-every-button.patch`. `El::waits_on_activating_press(true)`: a mouse press that the
+  renderer classifies as activating does nothing on that element or inside it. It moves no focus and no
+  caret, drops no selection, arms no press or drag and draws no pressed look. It counts as the first of a run
+  of quick presses, a link under it acts, and a control that holds such a text keeps its own press. On Wayland
+  a press is activating when the keyboard came to the surface after it, in the order the compositor sent
+  them, whatever order the program hears them in. The last patch says so of every button (T2327): it was
+  kept for the left one alone, so a busy app took a right press sent with its release for an ordinary one,
+  and a page got it. The order is kept for each button apart.
+- **Why**: the click that brings a window forward acts in a window as on a Mac (D213), but should not move a
+  caret, drop a selection or destroy something.
+- **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
+- **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`).
+  The last one since 2026-12-29: `135e97c8` (in `41ee00b6`, tag `pin-2026-12-29a`), on `04443baa`.
+
+### A line of Korean breaks at its spaces (T2236)
+
+- **What**: `hangul-breaks-at-spaces.patch`, in `rune-unicode`'s line breaking. A Hangul letter (a
+  syllable, a jamo, a compatibility jamo) takes UAX #14's class AL, a Latin letter's, and counts as not
+  East Asian where the rules ask.
+- **Why**: Korean writes spaces between words. A line was broken between any two syllables, as in Chinese.
+- **So**: a word stays whole with the Latin letters, digits and ASCII punctuation that touch it. A word
+  wider than its line is cut as before, where the text may be cut anywhere.
+- **Unchanged**: text with no Hangul, so Chinese and Japanese. A boundary between a Chinese character and a
+  Hangul letter may still be a break, a particle after hanja included.
+- **Tests**: none in the renderer. `packages/components/test/korean_lines.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `72a15706` (tag `pin-2026-12-28b`).
+
+### A copy keeps the serial of a press the pointer has left (T2293)
+
+- **What**: `copy-after-leave.patch`, in `rune-host`'s Wayland clipboard. Both writes ask with
+  `latest_copy_input`: the live serial, or else the last press's or key's, which the serial tracker keeps
+  past a leave for launches.
+- **Why**: the tracker forgets its one "last input" when the pointer or the keyboard leaves that surface,
+  or the surface goes. A copy written after that was dropped with no word. A menu carries out its Copy row
+  after it has gone, so moving the pointer off the menu at once lost the copy.
+- **So**: a compositor that checks the serial may refuse an old one, which is the loss there was. Ours
+  does not look at it: who may copy is decided by who has the keyboard.
+- **Unchanged**: popups, activation and launches; a copy with a live serial.
+- **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).
+
+### Fingers that pan both ways go on from where an app scrolled (T1118)
+
+- **What**: `free-pan-goes-on-after-a-jump.patch`, in `rune-runtime`'s `free_pan.rs`, with its call in
+  `offset.rs`. An instant scroll that lands on the viewport a free pan holds moves the pan's start with it,
+  on the axis it scrolled.
+- **Why**: a free pan puts the view at where the fingers took it plus how far they have moved. An app's jump
+  was drawn for one frame, and the next movement took it back. The zoom view jumps so after each pinch and
+  command, to where the picture is drawn, so two fingers that went on scrolling sent the picture to a corner.
+- **So**: the zoom view lines its scroller up under fingers that rest on it too (`scrolls_there` in
+  `crates/backend-rune/src/zoom_view.rs`), and they meet the picture's own edges at once.
+- **Unchanged**: the speed they lift with; a pan along one axis, a wheel, a smooth scroll, other viewports.
+- **To take it out**: the pin goes back, and `scrolls_there` leaves a view alone while fingers hold it.
+- **Tests**: none in the renderer. `crates/backend-rune/src/renderer_faults.rs` and
+  `packages/components/test/zoom_jump.py`.
+- **Upstream**: not reported; it has no free pan.
+- **In the pin** since 2026-12-28: `f110fd92` (tag `pin-2026-12-28d`).
+
+### A virtual grid holds the item that is named when its columns change (T2395)
+
+- **What**: `virtual-grid-kept-item.patch`. `El::virtual_grid_kept_item(key)`: when a grid comes to have
+  another number of columns, the item with this key keeps its place on screen, if it was in the viewport.
+- **Why**: a grid held the first visible item, always. The keyboard's item is further down, and a narrower
+  window has more lines above it, so it could leave the view in the frame of the change. The app cannot put
+  that right: it hears of the new columns after they are laid out.
+- **Unchanged**: a grid that names no item, or whose item is out of view; every list that is no grid.
+- **To take it out**: the icon grid no longer names its item (`template.rs`), and the pin goes back.
+- **Tests**: none in the renderer. In the framework: `kit-backend-rune`,
+  `what_the_person_was_at_keeps_its_height_in_the_view`, and behaviour `icon-grid`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-28: `749c9af0` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `7eab98c5`.
+
+### A cell of a virtual grid has a row and a column for a reader (T2395)
+
+- **What**: `virtual-grid-cell-places.patch`. A `gridcell` that is an item of a virtual grid states its row
+  and its column, as the grid laid it out. Boxes of the app's own between the two are looked through, as for
+  a row (`virtual-row-places-in-slots.patch`).
+- **Why**: no element stands for a row there, so nothing said where a cell is.
+- **Unchanged**: a cell whose app says its place; a cell in a row; macOS, whose tables are read by their rows.
+- **To take it out**: the pin goes back. Nothing in the framework calls it.
+- **Tests**: none in the renderer. In the framework: behaviour `icon-grid` (`icon-grid.reader`).
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-28: `d0c59187` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `749c9af0`.
+
+### On Linux a control says that it opens something, and whether it is open (T2427)
+
+- **What**: `linux-says-what-opens.patch`, in `rune-a11y`'s Linux bridge. A node with a popup has
+  AT-SPI's `HAS_POPUP`. One that says whether it is expanded has `EXPANDABLE`, and `EXPANDED` while it is.
+- **Why**: the bridge passed on neither, so a menu's button was a button and nothing more to a screen reader,
+  and a tree's row did not say that there is something inside.
+- **So**: each change is told as it happens, once, as the other states are.
+- **Unchanged**: a node that says neither, a leaf in a tree for example, has none of the three. macOS and
+  Windows have their own ways, which the patch does not touch.
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.opens.*`), and the
+  stored trees in `tests/data/a11y`, which fail without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `7dcd3452` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `d0c59187`.
+
+### A popup asks for its grab with the latest press, not with an older one (T1790)
+
+- **What**: `popup-grab-older-press.patch`, in `rune-window`'s record of input serials. A press that
+  a key came after on the same surface no longer counts as that surface's latest once the key is forgotten.
+- **Why**: a surface's key is forgotten as the keyboard leaves it, and its last pointer press is not. So the
+  bar's menu that a key opens takes the keyboard, and the next menu of the bar asked for its grab with the
+  last press ever made on the bar. The compositor refused it: after one press on the bar, whenever that was,
+  the arrows opened nothing.
+- **So**: with nothing newer, the popup host goes on with the serial it had, the key's.
+- **Unchanged**: a drag, which starts from the pointer's press all the same; launches, activation and copies;
+  a press that comes after the key.
+- **Tests**: one in the renderer (`an_older_press_is_not_the_latest_again_once_the_keyboard_left`). In the
+  framework: behaviour `bar-walk.after-a-press`, which fails without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `6fa58996` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `7dcd3452`.
+
+### A layer surface says that it has the keyboard (T2430)
+
+- **What**: `shell-surface-says-its-focus.patch`, in `rune-host`'s `overlay/draw/mod.rs`. As a layer
+  surface gets or loses the keyboard, its accessibility adapter is told, as a window's is.
+- **Why**: the bridge gives nothing the focus in a surface that has not said so. With a screen reader on, the
+  launcher and the desktop's questions were silent as they opened and as the focus moved in them.
+- **Unchanged**: windows, and a menu in a surface of its own, which said it already. Other systems have no
+  layer surfaces.
+- **Tests**: none in the renderer. In the framework: behaviour `launcher` (`launcher.heard.*`), which fails
+  without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `11461fd3` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `6fa58996`.
+
+### A layer surface pastes (T2429)
+
+- **What**: `clipboard-on-surfaces.patch`. Where the compositor has no data-control, each shown overlay holds
+  the display's `wl_data_device` for the clipboard, as a window does, and lets go of it as it ends.
+- **Why**: a read reaches the data device only through the channel such a hold links, and only a window took
+  one. A program of layer surfaces only, as the desktop's own, was offered what was copied and never asked
+  for it: nothing could be pasted into the launcher.
+- **Bounds**: as a window's read: on a thread of the clipboard's own, and ended after 1.5 s where the source
+  sends nothing.
+- **Not covered**: a field in a popover of such a surface: `clipboard-in-popups.patch`, below.
+- **Tests**: none in the renderer. In the framework: behaviour `paste-surfaces` and `launcher`
+  (`launcher.paste.*`), red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `6dc0e9b9` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `11461fd3`.
+
+### A layer surface that is on no screen says so (T2450)
+
+- **What**: `layer-surface-off-screen.patch`, in `rune-host` (`platform/layer_shell`, `overlay/any_host.rs`,
+  `a11y_host`) and `rune-a11y`. As the compositor says that a layer surface left its last output
+  (`wl_surface.leave`), nothing in its accessibility tree is `Showing` any more, and all that was hears so
+  (`StateChanged`); as it enters one, it is again. The tree stays, answers, and can be pressed.
+- **Why**: the desktop's dock hides below the screen's edge by the compositor's hand, with its program drawing
+  nothing for it. A screen reader was told that its items were showing all the time.
+- **Unchanged**: windows, popups, other systems, and a surface that no output was named for yet. The surface keeps
+  its size, its scale and its buffers, and no frame is asked for.
+- **Tests**: none in the renderer. In the framework: behaviour `dock`
+  (`dock.a-screen-reader-is-told-that-it-is-away`), red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `852aa258` (in `f69051a1`, tag `pin-2026-12-28f`), on `6dc0e9b9`.
+
+### A field in a popup copies and pastes (T2429)
+
+- **What**: `clipboard-in-popups.patch`. Each popup of a `PopupHost` has a clipboard of its own, served with the
+  host's poll: what its runtime asks is flushed after the frames, and what was read is given to it before them.
+- **Why**: a popup's runtime is its own, and nothing took its clipboard requests. In a popover of the desktop, the
+  question for a network's password, Control-V put nothing in, and nothing could be copied there.
+- **Tests**: none in the renderer. In the framework: behaviour `wifi-question` (`*.paste.what-an-app-copied`) and
+  `paste-surfaces` (`paste.*.popover.*`), red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `572bdc92` (in `f69051a1`, tag `pin-2026-12-28f`), on `852aa258`.
+
+### A surface that comes says what is live in it (T2431)
+
+- **What**: `surface-says-what-is-live-as-it-comes.patch`, in `rune-a11y`'s Linux adapter and `rune-host`'s
+  overlays. The live regions that a layer surface comes with are announced, each once, by its outermost
+  element (`TreeAdapter::say_live_regions`), when it has stood for a second (`STANDS`). Until then nothing
+  live in it is announced, and then all as it is by then.
+- **Why**: only what was added to a tree later was announced. A surface that is shown for what it says, as
+  the first notification is, came with it and was never heard. The second is for one that goes at once: its
+  words would be heard after it.
+- **Not again**: an overlay keeps when its content came (`OverlayCore::came`), until the app hides it. A
+  surface that takes its place meanwhile, as on another display, waits only for what is left of the
+  second, and says nothing after it.
+- **Off the screen** by then (`layer-surface-off-screen.patch`): it does not say what it came with, then or later,
+  and says what is new as always (`several.off-the-screen.only-what-is-new`).
+- **Unchanged**: a window, which a client reads as it opens; a popup; and a client that starts while the
+  surface stands, which is told nothing by itself.
+- **macOS**: unchanged, as the code is Linux's alone. By reading, the adapter there announces no live
+  region of a first tree either.
+- **Tests**: `adapter_tests::what_a_surface_comes_with_is_announced_once_it_has_stood` in the renderer, never
+  compiled here. `notices.heard.the-first`, `questions.heard.one-that-comes-by-itself`, `.once`,
+  `.nothing-of-one-that-goes-at-once` and `.nothing-as-a-reader-comes-later`,
+  `several.display.its-words-once`, `description.window-opens`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `f69051a1` (in `f69051a1`, tag `pin-2026-12-28f`), on `572bdc92`.
+
+### With Control or the logo key, a layout without Latin letters is read as the American one (T1797)
+
+- **What**: `commands-without-latin-letters.patch`, in `rune-window`'s keymap state, which windows,
+  layer surfaces and popups all ask. While Control or the logo key is held and AltGr is not, a key of the
+  letters, digits and marks is the American layout's in its place, if the layout in force types no more than
+  one Latin letter with no modifier.
+- **Why**: only a key that types a character outside ASCII was read so, and only with the primary key held. The
+  Q key types ";" in Greek, "/" in Hebrew and "," in Bulgarian, so it was not Ctrl+Q; and where the logo key is
+  Command, Control with a letter came as the Cyrillic or Greek one. macOS does it for Command, and GNOME's
+  compositor for its own shortcuts.
+- **Why at most one letter**: of the 594 layouts and variants of the system's list (2026-12-28), 227 type none, the
+  Bengali, Gujarati and Punjabi ones a stray "z", and every other at least 18.
+- **Unchanged**: a layout with Latin letters; what is typed without the two keys, or with AltGr; the text of a
+  window's physical key event and the key's unmodified character, which nothing of ours reads. The renderer's own
+  shortcut tables do: there Greek Q is Ctrl+Q and still Ctrl+; as well.
+- **To take it out**: nothing in the framework names it.
+- **Tests**: none in the renderer. In the framework: behaviour `place-keys`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `91a69c6a` (tag `pin-2026-12-28g`), on `f69051a1`.
+
+### Text: a clamp with a kept tail breaks its earlier lines at words (T1603)
+
+- **What**: `middle-tail-clamp-breaks-at-words.patch`, `clamp_middle_tail` and the string it lays
+  out. A head that ends in the last line of the whole text is laid out first with no break after
+  that line's start (the text's own `no_wrap_ranges`), and taken where that start stays; so the
+  lines before the last are those of the whole text and the cut is on the last. It replaces the
+  second start of the search that `middle-tail-clamp-last-line.patch` added. What is drawn has the
+  same letters as before.
+- **Why**: the longest beginning that fits can leave part of the last line on the line before,
+  since a line may break after an ellipsis and at a space in the kept tail: "Rental agree…" /
+  "d copy.pdf" for "Rental agreement, signed copy.pdf".
+- **Where the longest beginning stays**: not even one letter of the last line fits with the kept
+  tail, or the tail starts before that line (with ten wide letters, a narrow box).
+- **Cost**: at most one more layout for a text cut this way, and the search from there.
+- **Custom text layouts** (`clamp_middle_tail_custom`) are not changed; our backend has none.
+- **Tests**: none in the renderer. Behaviour `truncate-middle`, `tm.*.words.*`.
+- **Upstream**: a candidate, with the clamp patch before it.
+- **In the pin** since 2026-12-28: `59caf08a` (tag `pin-2026-12-28h`), on `91a69c6a`.
+
+### Motion: a text color moves on its element's own spring (T2346)
+
+- **What**: `text-color-on-its-own-spring.patch`, a few lines of `commit/apply.rs`. A text color
+  takes its element's spring; it runs on half that duration only where the commit asks for a color
+  crossfade (`Tx::color_motion`), which nothing in kit does.
+- **Why**: on one motion class the letters were 77 percent done in lightness when a box was at 42
+  percent of its way (the segmented control's letters ran ahead of its pill).
+- **Contrast on the way**: the segmented control is the one place in kit where a text color and what
+  is behind it move together. Its ink lies between the two it rests in and its ground is the track
+  or the pill, so it is never under the resting worst, 3.4 to 1 (dark, a quiet label on the pill).
+- **Tests**: none in the renderer. Behaviour `color-motion`, red without it.
+- **Upstream**: a candidate, as a rule to agree on.
+- **In the pin** since 2026-12-28: `04443baa` (tag `pin-2026-12-28i`), on `00f47828`.
+
+### A followed desktop setting may be a color (T1530)
+
+- **What**: `desktop-setting-color.patch`, in `rune-host`'s `desktop_settings.rs`.
+  `DesktopSetting` has one more kind, `Color`, and the value of `accent-color` (a structure of three
+  doubles from 0 to 1) is handed over as it. It is read by the parser that `system_accent` has, so
+  what that one refuses is not delivered.
+- **Why**: `system_accent()` has the desktop's accent and its windows are drawn again when it
+  changes, but a layer surface is not, and a program with no window (the painter) hears nothing.
+  `desktop_setting` is the call for that, and left out every structure.
+- **Unchanged**: who follows no key, or another one. `DesktopSetting` is `#[non_exhaustive]`, so no
+  match on it stops compiling. The renderer matches on it nowhere but in its own accessors, which
+  answer None for a color as for any other kind. Its own reading of the accent is as before.
+- **What could notice**: a follower of a key whose value is a structure of three doubles in that
+  range, which was told nothing and is now told a color. The one such key of the portal is this one.
+- **To take it out**: `accent.rs` of the backend then hears of no change while an app runs.
+- **Tests**: none in the renderer. In the framework: behaviour `accent`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `41ee00b6` (tag `pin-2026-12-29a`), on `135e97c8`.
+
+### Text: one text asks for a pretty wrap, in either direction (T1602)
+
+- **What**: `pretty-wrap-of-one-text.patch`. `El::wrap_pretty()`, beside `set_pretty_wrap`, which is one
+  switch for all of an app's text. A text with a run from right to left kept its greedy lines; its breaks
+  are now looked up in the order the text is read in.
+- **Unchanged**: a text that does not ask, in an app that did not turn the switch on.
+- **Memory**: the setting is in the part of a text's record that only a text with something rare has.
+- **Tests**: a few in the renderer, not run by us. Behaviour `wrap-style`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `687f45ee` (in `5de192a3`, tag `pin-2026-12-29b`), on `41ee00b6`.
+
+### Text: lines of about equal length (T1602)
+
+- **What**: `balanced-lines.patch`. `El::wrap_balanced()` gives a wrapped text the greedy lines of the
+  narrowest width that takes no more of them, each paragraph by itself. A box that takes its text's width
+  is as narrow as the longest of them, also where the text has a `max_w` of its own: such a text is
+  measured at that width (`balanced_room`), and not on one line that is cut to it afterwards.
+- **They stand still**: that width is found exactly, not to a pixel or so as in a web engine, so it hangs
+  on the text and its number of lines alone. While a box is resized the lines move only where there is one
+  more or one less.
+- **Left as they are**: a text of more than six lines (Chromium's limit; Firefox's is ten), one with a word
+  that had to be cut to fit, one that is cut to a number of lines or to one, a monospaced or justified one.
+  A text field never asks.
+- **Cost**: each width tried breaks the shaped text again, nothing is shaped twice. On a hosted arm64 runner a
+  text of two lines takes 13.0 us and 2.7 without, at a new width 11.3 and 1.3; one of 66 lines 91 and
+  83 (x86_64: 165 and 105). The result is kept as any layout is.
+- **Tests**: some in the renderer, not run by us. Ours: behaviour `wrap-style`, and
+  `crates/backend-rune/src/wrap_style.rs`, 100 texts at 70 widths each.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `5de192a3` (tag `pin-2026-12-29b`), on `687f45ee`.
+- **After it**: `balanced-lines-debug-check.patch`, `09ea2f38` (in `692dc33d`, tag `pin-2026-12-29c`): one number
+  in a check that only debug builds have. Without it they do not compile.
+
+### Popup: the modifiers it opens with (T2541)
+
+- **What**: `popup-modifiers-before-mapped.patch`. The popup host hands a popup's content the modifiers also while
+  the popup is not yet mapped.
+- **Why**: a popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
+  dropped them, and the wire, which holds them as sent, sends them again only at a change. A menu that opened with
+  Option held so showed no alternate.
+- **What could notice**: an element's `on_physical_input` in a popup can be told the modifiers before the
+  popup's first frame.
+- **To take it out**: a menu opened with Option held shows its alternate at the next change of a modifier.
+- **Tests**: none in the renderer. In the framework: behaviour `dock.option-held-as-the-menu-opens`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `692dc33d` (tag `pin-2026-12-29c`), on `09ea2f38`.
+
+### Layout: an element may grow from its own size (T1677)
+
+`El::grow` is CSS `flex: g 1 0`, so a box that wraps counts, in a row that wraps, as only as wide as its widest
+child. `El::flex_basis_auto` after it gives `flex: g 1 auto`, which is what `flex-auto` asks for. No patch file;
+checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
+
+- **In the pin** since 2026-12-29: `fd8ee54f` (tag `pin-2026-12-29d`), on `692dc33d`.
+
+### Accessibility: a box that only arranges is a generic container (T2612)
+
+- **What**: `generic-boxes.patch`. A plain box (no role given, no name, description or help, not reached by the
+  keyboard, no custom actions, no native view, no clip or scroll of its own) is a `GenericContainer`, not a
+  `Group`. Rows in such a box keep their places as they did in a group. It also changes what `virtual-row-places-in-slots.patch` and the web mirror take for a plain box.
+- **Why**: every element of the framework has a key, and the renderer keeps a keyed box in the tree so that
+  drivers find it. Readers met each as a panel.
+- **What could notice**: a reader, which now passes over such a box. The tree's dump still holds it.
+- **To take it out**: a screen reader says "panel" on the way into a menu or a control.
+- **Tests**: none run in the renderer. In the framework: behaviour `assistive`, conformance `a11y.tree-unchanged`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `ecfb01a3` (tag `pin-2026-12-29e`), on `fd8ee54f`.
+
+### Pictures stay after a rest (T2749)
+
+- **What**: `shown-through-a-reused-frame.patch`. A pure scroll's frame draws the last frame's instances
+  again and places no image; it now says so (`ImageAtlas::hold_shown`), and the frame's end keeps what
+  was shown. The idle rest also drops the pure scroll's stamp, since it may free an image painted out
+  of view (read from the source; no check shows that case).
+- **Why**: the frame's end took every image's slot for unused, the rest (2 s without a frame) freed
+  them, and the next such frame drew without them. In a window with something that scrolls, a pointer
+  moved over bare room was enough on macOS. `RUNE_SPATIAL_NODES=0` also removed it there, at a cost to
+  scrolling. A backdrop blur on screen keeps a window off the path.
+- **On Linux**: seen only with the window as it ships (the CPU first), after a scroll and a move. Not
+  with the GPU painter, and not from moves over bare room alone; why is not known.
+- **What it costs**: the rest no longer frees images that are on the screen, which it was not meant to;
+  the first scroll or move after a rest paints the window anew.
+- **To take it out**: pictures vanish on macOS after a move, a rest and a move.
+- **Tests**: none run in the renderer. In the framework: `rest-pictures`. On macOS it was shown by
+  hand in the test VM; a check on the hosted runner passed without the repair too, and is not kept.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-30: `2d3ca9f3` (tag `pin-2026-12-30a`), on `ecfb01a3`.
+
+### Something scaled in a box that is off by a part of a pixel keeps its width (T1118)
+
+- **What**: `proposed/scaled-in-an-offset.patch`, in `rune-runtime-paint`'s `scroll_pose.rs`. In a scroller, the
+  whole-pixel delta of an offset from above moves a scaled element's drawn left and right edges. Before, those
+  edges were taken anew from its box without the scale; the top and the bottom had it.
+- **Why**: after a pinch the zoom view's picture was painted up to 200 points beside where the renderer said
+  that it was, and in a pinch out from there it left the view. Seen on macOS, in a window, and not under Linux.
+  That this place in the renderer is the cause is read from its source; the patch has never been seen to
+  repair it.
+- **It takes three things at once**: a scroller, something unscaled in it whose offset is no whole number of
+  pixels, and something scaled below that.
+- **Without it**: the zoom view puts the whole offset on the scaled element itself (`zoom_view.rs`), which is
+  right with and without the patch.
+- **Tests**: none shows the fault. The patch carries one for the renderer, never run. A headless one of ours
+  (a scroll area, a moved box, a scaled one in it, painted by the CPU) was right without the patch on macOS
+  and on Linux, so it was not kept. Before the patch goes to the pin, a test has to be red without it.
+- **Upstream**: not reported.
+- **Status**: proposed, against `f110fd92`; not in the pin.
+
+### Field: a line longer than a one-line field starts at its start (T2791)
+
+- **What**: `field-starts-when-too-long.patch`. A one-line field whose text, entered or placeholder,
+  is wider than its room is aligned at its start, whatever its alignment. One aligned at its end or
+  centered also fades at its end while it rests; with the keyboard it scrolls to the caret.
+- **Why**: a field aligned at its end drew such a line with its start cut off, and the scroll to the
+  caret, counted from the start edge, put the caret out of sight.
+- **What could notice**: a field aligned at its end or centered, holding more than it has room for. A
+  field that fits, one aligned at its start and plain text are unchanged.
+- **To take it out**: a password typed past a settings row's field is drawn with its caret out of sight.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `831390ff` (tag `pin-2026-12-30d`), on `7070a906`.

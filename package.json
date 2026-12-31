@@ -3,18 +3,20 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "workspaces": [
     "kit/packages/react",
     "kit/packages/style",
     "kit/packages/cli",
     "kit/packages/live-query",
+    "kit/packages/lock-look",
     "kit/packages/commands",
     "kit/packages/intl",
     "kit/packages/system",
     "kit/packages/apps",
     "kit/packages/fs",
     "kit/packages/pictures",
+    "kit/packages/web",
     "kit/packages/inspect",
     "kit/apps/demo",
     "kit/packages/icons",
@@ -23,39 +25,60 @@
     "kit/apps/canvas",
     "kit/apps/prototypes",
     "kit/apps/dev-strip",
-    "kit/apps/shell",
-    "kit/apps/shell-background",
-    "kit/apps/shell-controls",
-    "kit/apps/shell-feed",
-    "kit/apps/shell-launcher",
-    "kit/apps/shell-menubar",
-    "kit/apps/shell-notices",
-    "kit/apps/shell-painter",
-    "kit/apps/tasks",
+    "desktop/apps/installer",
+    "desktop/apps/lock",
+    "desktop/apps/shell",
+    "desktop/apps/shell-app-menus",
+    "desktop/apps/shell-app-states",
+    "desktop/apps/shell-background",
+    "desktop/apps/shell-controls",
+    "desktop/apps/shell-db",
+    "desktop/apps/shell-dock",
+    "desktop/apps/shell-feed",
+    "desktop/apps/shell-launcher",
+    "desktop/apps/shell-menubar",
+    "desktop/apps/shell-notices",
+    "desktop/apps/shell-painter",
+    "desktop/apps/shell-questions",
+    "desktop/apps/shell-switcher",
+    "desktop/apps/shell-words",
+    "tools/tasks",
     "kit/apps/web-demo",
-    "kit/apps/website-shots",
+    "tools/website-shots",
     "apps/*"
   ],
   "scripts": {
     "typecheck": "tsc -p kit",
-    "test": "node kit/tests/tools/lock-check.mjs && npm test --workspaces --if-present",
-    "test:style": "npm test -w @rouge-kit/style",
-    "test:canvas": "npm test -w @rouge-kit/canvas"
+    "test": "node kit/tests/tools/lock-check.mjs && yarn workspaces foreach -A --exclude rouge-workspace run test",
+    "test:style": "yarn workspace @rouge-kit/style run test",
+    "test:canvas": "yarn workspace @rouge-kit/canvas run test"
   },
   "dependencies": {
     "react": "19.3.1",
     "react-reconciler": "0.34.0"
   },
   "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/cli": "workspace:*",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-reconciler": "0.34.1",
     "esbuild": "0.28.2",
-    "magic-string": "1.5.0",
-    "oxc-parser": "0.163.0",
+    "magic-string": "1.5.3",
+    "oxc-parser": "0.164.0",
     "react-refresh": "0.19.0",
     "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
-    "vite": "8.4.2"
-  }
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vite-plus": "1.12.0"
+  },
+  "dependenciesMeta": {
+    "esbuild": {
+      "built": false
+    }
+  },
+  "resolutions": {
+    "fsevents": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz"
+  },
+  "packageManager": "yarn@4.19.0"
 }

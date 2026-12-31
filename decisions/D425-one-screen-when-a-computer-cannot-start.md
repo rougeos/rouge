@@ -18,6 +18,8 @@ When a computer cannot start, it first tries by itself: three starts of the newe
 
 **Status:** decided on 2026-12-26 by the owner, answering task T1540 with the first of three options, as recommended, and with one addition: "Let's also provide some pointers to get help from us."
 
+**Added on 2026-12-28 by the owner**, who had looked at the finished screen: it is right as it is, the address for help is `/help` on the project's own domain, and "Let's just round the QR Code." The domain itself is not named yet (Q79).
+
 ## The words
 
     This computer could not start.
@@ -32,9 +34,13 @@ When a computer cannot start, it first tries by itself: three starts of the newe
     Choose with the arrow keys, then press Enter.
     This computer turns itself off in 5 minutes.
 
-    Code A-1.20261224.2900
+    Need help? Scan this with your phone, or go to
+    <the project's domain>/help
+    and give the code A-1.20261224.2900
 
-The code says where the last start failed and which version it was. A person can read it to someone who helps. The words and the address for help are still to be written.
+The code says where the last start failed and which version it was. A person can read it to someone who helps.
+
+Beside the words stands a square code for a phone's camera, on a white field with rounded corners. It holds the address with the code of the failure, and nothing about the person. The computer has no internet at that moment, but the phone has.
 
 ## Context
 
@@ -60,6 +66,7 @@ The owner took the recommended option and gave no further reason. The reasons gi
 - Nobody is offered a command line there.
 - With two broken versions it takes some minutes until the screen appears.
 - A small signed program of our own is part of what starts the computer.
+- The address can never change once a version for people has it, since an old computer keeps this screen for years without an update. The domain has to stay ours for as long. No version for people is made before it is settled.
 - Not covered: a version that worked before and now stops at every start before any program of ours runs. That computer goes on restarting until a person turns it off.
 
 ## Links

@@ -7,14 +7,22 @@
 //!   web-probe show [URL]       the browser-like scene, kept open (KIT_PROBE_SECONDS, default 60)
 //!   web-probe measure          the measurements, then quit
 //!   web-probe memory           the processes' memory with 1, 5 and 30 pages open
+//!   web-probe latency          a key and a pointer move to the picture that shows it, 300 of each
+//!   web-probe pages            the processes' memory with 0, 1 and 5 pages, and after the last closes
+//!   web-probe states           what the engine says of a page: its address, a reload while another loads,
+//!                              and more than an app takes
+//!   web-probe scales           the pictures at every screen scale, and input there (run-linux.py)
 //!   web-probe reading          one page over the whole window at 60 and at 120 pictures a second:
 //!                              what the engine hands over, and what each frame costs (run-linux.py)
 //!
-//! Needs the engine's environment (KIT_CEF_DIR, KIT_WEB_HELPER: crates/web-cef). KIT_INSPECT
-//! serves the inspect interface; snapshots go to KIT_PROBE_OUT (default ./probe-out).
+//! KIT_WEB_ENGINE names the engine's program (crates/web-cef). KIT_INSPECT serves the inspect interface;
+//! snapshots go to KIT_PROBE_OUT (default ./probe-out).
 //! KIT_PROBE_COMPOSITOR names our compositor's control socket, for pictures of the screen too.
 
+mod engine;
 mod pages;
+mod scales;
+mod states;
 mod sys;
 
 use std::collections::VecDeque;
@@ -24,9 +32,12 @@ use std::time::{Duration, Instant};
 use kit_backend_rune::surface::RuneSurface;
 use kit_core::backend::{Backend, WindowSpec};
 use kit_core::protocol::{Batch, Op, decode_batch};
-use kit_core::surface::{self as ks, Frame, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
-use kit_web::{EngineConfig, ViewOptions, WebEngine, WebEvent, WebView};
+use kit_core::surface::{self as ks, Frame, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_web::ViewOptions;
+use kit_web::engine::Engine;
 use serde_json::{Value, json};
+
+use engine::{Page, Said};
 
 fn backend() -> &'static kit_backend_rune::RuneBackend {
     &kit_backend_rune::BACKEND
@@ -42,8 +53,16 @@ struct Log {
     kinds: std::collections::BTreeMap<String, u32>,
     /// The file behind each of the main picture's dmabuf frames, in order: the producer's pool.
     buffers: Vec<u64>,
-    events: Vec<(Instant, WebEvent)>,
+    events: Vec<(Instant, Said)>,
     cursors: Vec<ks::Cursor>,
+    /// Set for `scales`, which reads the pictures: copying them takes time that the other modes measure.
+    keeps_pixels: bool,
+    /// The newest picture from memory of the page and of its list: width, height, BGRA rows.
+    pixels: [Option<(u32, u32, Vec<u8>)>; 2],
+    /// Where the page last said its list is, in points of the view.
+    popup: Option<[f32; 4]>,
+    /// Where text goes in the page, as it last said.
+    caret: Option<ks::Caret>,
 }
 
 struct Tap {
@@ -52,11 +71,33 @@ struct Tap {
 }
 
 impl SurfaceHost for Tap {
-    fn present(&self, layer: Layer, frame: Frame<'_>) {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        Arc::new(TapHold { inner: self.inner.clone().attach(client), log: self.log.clone() })
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        self.inner.size()
+    }
+    fn leave(&self, client: &dyn SurfaceClient) {
+        self.inner.leave(client)
+    }
+}
+
+struct TapHold {
+    inner: Arc<dyn SurfaceHold>,
+    log: Arc<(Mutex<Log>, Condvar)>,
+}
+
+impl SurfaceHold for TapHold {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<ks::Lent>) {
         let now = Instant::now();
         {
             let mut l = self.log.0.lock().unwrap();
             l.presents.push_back((now, layer, frame.width, frame.height));
+            if let ks::FrameHandle::Bgra { data, stride } = frame.handle && l.keeps_pixels {
+                let row = frame.width as usize * 4;
+                let pixels = data.chunks(stride as usize).take(frame.height as usize).flat_map(|r| &r[..row]).copied().collect();
+                l.pixels[usize::from(layer == Layer::Popup)] = Some((frame.width, frame.height, pixels));
+            }
             if layer == Layer::Main {
                 let (kind, buffer) = described(&frame);
                 *l.kinds.entry(kind).or_default() += 1;
@@ -67,9 +108,12 @@ impl SurfaceHost for Tap {
             }
         }
         self.log.1.notify_all();
-        self.inner.present(layer, frame)
+        self.inner.present(layer, frame, lent)
     }
     fn popup(&self, rect: Option<[f32; 4]>) {
+        if rect.is_some() {
+            self.log.0.lock().unwrap().popup = rect;
+        }
         self.inner.popup(rect)
     }
     fn cursor(&self, c: ks::Cursor) {
@@ -79,14 +123,19 @@ impl SurfaceHost for Tap {
     fn focus_next(&self, forward: bool) {
         self.inner.focus_next(forward)
     }
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.inner.caret(rect)
+    fn caret(&self, caret: Option<ks::Caret>) {
+        self.log.0.lock().unwrap().caret = caret;
+        self.log.1.notify_all();
+        self.inner.caret(caret)
     }
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
-        self.inner.attach(client)
+    fn clear(&self) {
+        self.inner.clear()
     }
-    fn size(&self) -> Option<SurfaceSize> {
-        self.inner.size()
+    fn stop(&self) {
+        self.inner.stop()
+    }
+    fn end(&self) {
+        self.inner.end()
     }
 }
 
@@ -96,6 +145,7 @@ fn described(frame: &Frame<'_>) -> (String, Option<u64>) {
     match frame.handle {
         ks::FrameHandle::IoSurface(_) => (format!("IOSurface {size}"), None),
         ks::FrameHandle::Bgra { .. } => (format!("memory (drawn by the processor or read back) {size}"), None),
+        ks::FrameHandle::Nv12 { .. } => (format!("memory, a video's {size}"), None),
         ks::FrameHandle::Dmabuf { fourcc, modifier, planes } => {
             let name: String = fourcc.to_le_bytes().iter().map(|b| *b as char).collect();
             let file = planes.first().and_then(|p| std::fs::metadata(format!("/proc/self/fd/{}", p.fd)).ok());
@@ -114,13 +164,15 @@ fn soonest_reuse(buffers: &[u64]) -> Option<usize> {
 }
 
 struct Probe {
-    engine: Arc<dyn WebEngine>,
+    engine: Engine,
     #[allow(clippy::type_complexity, reason = "a measuring tool's own list")]
-    views: Vec<(String, Arc<dyn WebView>, Arc<(Mutex<Log>, Condvar)>, Arc<RuneSurface>)>,
+    views: Vec<(String, Page, Arc<(Mutex<Log>, Condvar)>, Arc<RuneSurface>)>,
     seq: u64,
     next_id: u32,
     /// The pictures a second asked of the engine (0: the engine's own, 60).
     rate: u32,
+    /// For `scales` (Log).
+    keeps_pixels: bool,
     pages: std::path::PathBuf,
     out: std::path::PathBuf,
     started: Instant,
@@ -146,14 +198,14 @@ impl Probe {
     /// Opens a web view drawing into the surface `name`.
     fn open(&mut self, name: &str, url: &str, transparent: bool) -> usize {
         let log: Arc<(Mutex<Log>, Condvar)> = Arc::default();
+        log.0.lock().unwrap().keeps_pixels = self.keeps_pixels;
         let host = backend().surface(name).expect("surface");
         let tap = Arc::new(Tap { inner: host, log: log.clone() });
         let l2 = log.clone();
-        let events = Arc::new(move |e: WebEvent| {
-            l2.0.lock().unwrap().events.push((Instant::now(), e));
+        let view = engine::open(&self.engine, tap, ViewOptions { url: url.into(), profile: Default::default(), transparent, frame_rate: self.rate }, move |said| {
+            l2.0.lock().unwrap().events.push((Instant::now(), said));
             l2.1.notify_all();
         });
-        let view = self.engine.create(tap, ViewOptions { url: url.into(), transparent, frame_rate: self.rate }, events).expect("view");
         self.views.push((name.into(), view, log, kit_backend_rune::surface::get(name)));
         self.views.len() - 1
     }
@@ -170,16 +222,16 @@ impl Probe {
     }
 
     fn first_frame_ms(&self, i: usize, timeout: Duration) -> Option<f64> {
-        self.wait(i, timeout, |l| l.events.iter().any(|(_, e)| matches!(e, WebEvent::FirstFrame { .. })));
+        self.wait(i, timeout, |l| l.events.iter().any(|(_, e)| matches!(e, Said::FirstPicture { .. })));
         self.log(i).0.lock().unwrap().events.iter().find_map(|(_, e)| match e {
-            WebEvent::FirstFrame { ms } => Some(*ms),
+            Said::FirstPicture { ms } => Some(*ms),
             _ => None,
         })
     }
 
     fn title_since(&self, i: usize, since: Instant, prefix: &str, timeout: Duration) -> Option<(Instant, String)> {
         let p = prefix.to_string();
-        let find = move |l: &Log| l.events.iter().find(|(t, e)| *t >= since && matches!(e, WebEvent::Title(s) if s.starts_with(&p))).map(|(t, e)| (*t, if let WebEvent::Title(s) = e { s.clone() } else { String::new() }));
+        let find = move |l: &Log| l.events.iter().find(|(t, e)| *t >= since && matches!(e, Said::Title(s) if s.starts_with(&p))).map(|(t, e)| (*t, if let Said::Title(s) = e { s.clone() } else { String::new() }));
         let f2 = find.clone();
         self.wait(i, timeout, move |l| f2(l).is_some());
         find(&self.log(i).0.lock().unwrap())
@@ -189,6 +241,24 @@ impl Probe {
         let find = move |l: &Log| l.presents.iter().find(|(t, ly, ..)| *t > after && *ly == Layer::Main).map(|p| p.0);
         self.wait(i, timeout, move |l| find(l).is_some());
         find(&self.log(i).0.lock().unwrap())
+    }
+
+    /// Milliseconds from `t` until the window's drawing that shows the picture made since then was
+    /// submitted. Call it a while after the picture came. `None` when it was not one picture and one
+    /// drawing: whose is whose is not known then.
+    fn drawn_after(&self, i: usize, t: Instant) -> Option<f64> {
+        let mut submits = self.views[i].3.take_stats().to_submit_ms;
+        let end = Instant::now() + Duration::from_secs(1);
+        while submits.is_empty() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(1));
+            submits = self.views[i].3.take_stats().to_submit_ms;
+        }
+        let log = self.log(i).0.lock().unwrap();
+        let mut came = log.presents.iter().filter(|(at, layer, ..)| *at > t && *layer == Layer::Main);
+        match (came.next(), came.next(), &submits[..]) {
+            (Some(picture), None, [submit]) => Some((picture.0 - t).as_secs_f64() * 1000.0 + submit),
+            _ => None,
+        }
     }
 
     fn inject(&self, i: usize, input: Input) {
@@ -293,7 +363,7 @@ fn measure(p: &mut Probe) {
     }
 
     // Animation: frame path latency and CPU.
-    p.views[v].1.navigate(&url(p, "animate"));
+    p.views[v].1.go(&url(p, "animate"));
     std::thread::sleep(Duration::from_secs(2));
     let _ = p.views[v].3.take_stats();
     let cpu0 = sys::cpu_tree();
@@ -304,7 +374,7 @@ fn measure(p: &mut Probe) {
     summary("  callback to submit", &mut st.to_submit_ms);
     summary("  callback to GPU complete", &mut st.to_complete_ms);
     summary("  time in present()", &mut st.present_ms);
-    let fps: Vec<String> = p.log(v).0.lock().unwrap().events.iter().filter_map(|(_, e)| if let WebEvent::Title(s) = e { s.starts_with("fps:").then(|| s.clone()) } else { None }).collect();
+    let fps: Vec<String> = p.log(v).0.lock().unwrap().events.iter().filter_map(|(_, e)| if let Said::Title(s) = e { s.starts_with("fps:").then(|| s.clone()) } else { None }).collect();
     println!("  page's own rAF rate: {:?}", &fps[fps.len().saturating_sub(4)..]);
     let n = p.log(v).0.lock().unwrap().presents.iter().filter(|(t, ..)| *t > Instant::now() - Duration::from_secs(5)).count();
     println!("  frames presented in the last 5 s: {n}");
@@ -351,7 +421,7 @@ fn measure(p: &mut Probe) {
     p.snapshot("after-resize");
 
     // Input latency on the input page.
-    p.views[v].1.navigate(&url(p, "input"));
+    p.views[v].1.go(&url(p, "input"));
     p.first_frame_ms(v, Duration::from_secs(5));
     std::thread::sleep(Duration::from_millis(1500));
     let mods = ks::Mods::default();
@@ -402,7 +472,7 @@ fn measure(p: &mut Probe) {
         p.inject(v, Input::Key { key: ks::Key::Tab, down: false, repeat: false, mods, native: 0, text: None });
         std::thread::sleep(Duration::from_millis(150));
     }
-    let titles: Vec<String> = p.log(v).0.lock().unwrap().events.iter().filter(|(tt, _)| *tt > t).filter_map(|(_, e)| if let WebEvent::Title(s) = e { Some(s.clone()) } else { None }).collect();
+    let titles: Vec<String> = p.log(v).0.lock().unwrap().events.iter().filter(|(tt, _)| *tt > t).filter_map(|(_, e)| if let Said::Title(s) = e { Some(s.clone()) } else { None }).collect();
     println!("tab presses, page saw: {titles:?}");
 
     // The select's popup: a second picture.
@@ -520,17 +590,19 @@ fn reading(p: &mut Probe) {
                 let pool: std::collections::BTreeSet<_> = l.buffers.iter().collect();
                 println!("  buffers in the engine's pool: {}; soonest reuse of one: {:?} frames later", pool.len(), soonest_reuse(&l.buffers));
             }
-            let rates: Vec<&String> = l.events.iter().filter_map(|(_, e)| if let WebEvent::Title(s) = e { s.starts_with("fps:").then_some(s) } else { None }).collect();
+            let rates: Vec<&String> = l.events.iter().filter_map(|(_, e)| if let Said::Title(s) = e { s.starts_with("fps:").then_some(s) } else { None }).collect();
             println!("  page's own animation frames: {:?}", &rates[rates.len().saturating_sub(4)..]);
         }
         println!("  frames the window drew: {}", st.to_submit_ms.len());
         summary("  time in present()", &mut st.present_ms);
+        summary("  engine's frame to the start of our drawing", &mut st.to_draw_ms);
+        summary("  our drawing's wait for a buffer of the screen's", &mut st.buffer_wait_ms);
         summary("  engine's frame to our submit", &mut st.to_submit_ms);
         summary("  engine's frame to the card done", &mut st.to_complete_ms);
         sys::print_cpu("  CPU", &cpu0, &cpu1, secs as f64);
         println!("  memory: {}", sys::footprint_tree());
         // The pointer's way: a wheel notch to the first frame after the page said it scrolled.
-        p.views[v].1.navigate(&url(p, "input"));
+        p.views[v].1.go(&url(p, "input"));
         std::thread::sleep(Duration::from_millis(1500));
         let mut lat = Vec::new();
         for i in 0..30 {
@@ -578,6 +650,83 @@ fn memory(p: &mut Probe) {
     }
 }
 
+/// A person's input to the picture that shows it. The waits between them differ, so that they fall
+/// everywhere between two pictures of the engine's.
+fn latency(p: &mut Probe) {
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    let v = p.open("page", &url(p, "input"), false);
+    println!("cold first frame: {:?} ms", p.first_frame_ms(v, Duration::from_secs(30)));
+    std::thread::sleep(Duration::from_secs(4));
+    let mods = ks::Mods::default();
+    let pause = |i: u64| std::thread::sleep(Duration::from_micros(35_000 + i * 3_700 % 16_667));
+    let (mut moves, mut moves_drawn) = (Vec::new(), Vec::new());
+    for i in 0..300 {
+        let x = if i % 2 == 0 { 80.0 } else { 500.0 };
+        p.views[v].3.take_stats();
+        let t = Instant::now();
+        p.inject(v, Input::PointerMove { x, y: 60.0, mods });
+        moves.extend(p.present_after(v, t, Duration::from_secs(1)).map(|f| ms(f - t)));
+        pause(i);
+        moves_drawn.extend(p.drawn_after(v, t));
+    }
+    p.inject(v, Input::Focus { on: true });
+    for down in [true, false] {
+        p.inject(v, Input::Button { x: 120.0, y: 190.0, button: ks::Button::Primary, down, clicks: 1, mods });
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let (mut keys, mut keys_drawn) = (Vec::new(), Vec::new());
+    for i in 0..300 {
+        let c = char::from(b'a' + (i % 26) as u8).to_string();
+        p.views[v].3.take_stats();
+        let t = Instant::now();
+        p.inject(v, Input::Key { key: ks::Key::Text(c.clone()), down: true, repeat: false, mods, native: 0, text: Some(c.clone()) });
+        p.inject(v, Input::Key { key: ks::Key::Text(c), down: false, repeat: false, mods, native: 0, text: None });
+        if let Some((seen, _)) = p.title_since(v, t, "key:", Duration::from_secs(1)) {
+            keys.extend(p.present_after(v, seen, Duration::from_secs(1)).map(|f| ms(f - t)));
+        }
+        pause(i);
+        keys_drawn.extend(p.drawn_after(v, t));
+    }
+    summary("move to the engine's picture", &mut moves);
+    summary("move to our drawing with it", &mut moves_drawn);
+    summary("key to the engine's picture", &mut keys);
+    summary("key to our drawing with it", &mut keys_drawn);
+    #[cfg(target_os = "linux")]
+    {
+        let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
+        summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut engine::copies(w as usize * h as usize * 4));
+    }
+    println!("the pictures: {:?}", p.log(v).0.lock().unwrap().kinds);
+}
+
+/// Memory with 0, 1 and 5 pages, and how soon it is given back after the last one closed.
+fn open_and_close(p: &mut Probe) {
+    println!("  0 pages, no engine yet: {}", sys::footprint_tree());
+    let mut opened = Vec::new();
+    for n in 1..=5 {
+        let name = format!("heavy{n}");
+        let id = p.id();
+        p.submit(json!([["c", id, "surface", {"id": name, "source": name, "tw": {"abs": [20 * n, 20], "w": 640, "h": 480}}], ["a", 1, id, 0]]));
+        let i = p.open(&name, &url(p, "heavy"), false);
+        opened.push((i, id));
+        println!("  page {n}: first picture after {:?} ms", p.first_frame_ms(i, Duration::from_secs(30)));
+        if n == 1 || n == 5 {
+            std::thread::sleep(Duration::from_secs(5));
+            println!("  {n} pages: {}", sys::footprint_tree());
+        }
+    }
+    for (i, id) in opened {
+        p.views[i].1.close();
+        p.submit(json!([["d", 1, id]]));
+        backend().drop_surface(&p.views[i].0);
+    }
+    let closed = Instant::now();
+    for at in [1, 5, 9, 11, 12, 15, 20] {
+        std::thread::sleep(Duration::from_secs(at).saturating_sub(closed.elapsed()));
+        println!("  {at} s after the last closed: {}", sys::footprint_tree());
+    }
+}
+
 fn show(p: &mut Probe, first: &str) {
     let v = p.open("page", first, false);
     let side = p.open("page2", &url(p, "chart"), true);
@@ -590,6 +739,7 @@ fn show(p: &mut Probe, first: &str) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    let program = std::env::var_os("KIT_WEB_ENGINE").expect("KIT_WEB_ENGINE names the engine's program");
     let mode = args.get(1).cloned().unwrap_or_else(|| "show".into());
     let out = std::path::PathBuf::from(std::env::var("KIT_PROBE_OUT").unwrap_or_else(|_| "probe-out".into()));
     let out = std::fs::canonicalize(".").unwrap().join(out);
@@ -603,18 +753,26 @@ fn main() {
         std::thread::sleep(Duration::from_millis(500));
         let started = Instant::now();
         println!("window ready after {:.0} ms", (started - t_launch).as_secs_f64() * 1000.0);
-        let post = backend().post_ui().expect("post_ui");
         let data_dir = out.join("profile").to_string_lossy().to_string();
-        let engine: Arc<dyn WebEngine> = kit_web_cef::engine(EngineConfig { post_ui: post, data_dir });
-        let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, rate: 0, pages: pages_dir, out, started };
+        let mut p = Probe { engine: Engine::new(program.into(), Box::new(move || Some(data_dir.clone()))), views: Vec::new(), seq: 0, next_id: 0, rate: 0, keeps_pixels: mode == "scales", pages: pages_dir, out, started };
         match mode.as_str() {
             "reading" => {}
-            "memory" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
+            "memory" | "pages" | "scales" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
             _ => scene(&mut p),
         }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
             "measure" => measure(&mut p),
             "reading" => reading(&mut p),
+            "states" => states::states(&mut p),
+            "scales" => {
+                p.next_id = 100;
+                scales::scales(&mut p)
+            }
+            "latency" => latency(&mut p),
+            "pages" => {
+                p.next_id = 100;
+                open_and_close(&mut p)
+            }
             "memory" => {
                 p.next_id = 100;
                 memory(&mut p)
@@ -630,10 +788,7 @@ fn main() {
         for (_, v, ..) in &p.views {
             v.close();
         }
-        engine.shutdown();
-        for (n, at) in kit_web_cef::MARKS.lock().unwrap().iter() {
-            println!("mark {n}: +{:.1} ms", (*at - t_launch).as_secs_f64() * 1000.0);
-        }
+        p.engine.quit();
         backend().quit();
     });
     // The window's size in points, `WxH`.

@@ -8,10 +8,10 @@ import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
-import { TASKS_KEYMAP } from "../../tasks/src/commands.ts";
-import { Thread } from "../../tasks/src/thread.tsx";
-import { latestIteration, splitThread, threadMoment, type Replier } from "../../tasks/src/thread.ts";
-import { ThreadComposer } from "../../tasks/src/threadComposer.tsx";
+import { TASKS_KEYMAP } from "../../../../tools/tasks/src/commands.ts";
+import { Thread } from "../../../../tools/tasks/src/thread.tsx";
+import { latestIteration, splitThread, threadMoment, type Replier } from "../../../../tools/tasks/src/thread.ts";
+import { ThreadComposer } from "../../../../tools/tasks/src/threadComposer.tsx";
 import { useFocusTask } from "./useFocusTask.ts";
 
 //

@@ -1,12 +1,11 @@
 ---
 id: T1614
 title: Now playing: the live visualizer, from the sound the computer plays
-status: in-progress
+status: done
 owner: t1614-visualizer
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T10:50Z
-blocked: Waiting: the helper's part (622a404ae) for kit-coordinator to land; the feed's 'away' for T1516 and T426; the bar's drawing for T555's look.
+updated: 2026-12-27T14:15Z
 parent: T555
 ---
 
@@ -22,10 +21,10 @@ The desktop's own helper program reads what the computer plays, turns it into a 
 
 ## Done when
 
-- [ ] A short page, read by the coordinator: how the sound is read, which program does it, when it runs and when it rests, what it costs, and that no microphone sign is shown for it
-- [ ] The helper gives the bands for a known sound: a low tone moves the low bar, a high one the high bar, silence none, each seen to fail when it is broken
-- [ ] It rests when nothing plays, when the song is not shown and while the screen is locked or off, and its cost while playing is measured
-- [ ] The bar shows it beside the song in the look settled in T555
+- [x] A short page, read by the coordinator: how the sound is read, which program does it, when it runs and when it rests, what it costs, and that no microphone sign is shown for it
+- [x] The helper gives the bands for a known sound: a low tone moves the low bar, a high one the high bar, silence none, each seen to fail when it is broken
+- [x] It rests when nothing plays, when the song is not shown and while the screen is locked or off, and its cost while playing is measured
+- [x] The bar shows it beside the song in the look settled in T555
 
 ## Log
 
@@ -55,3 +54,12 @@ The desktop's own helper program reads what the computer plays, turns it into a 
 - 2026-12-27T10:12Z Coordinator read 2654f53db and takes it for the forty-first. Left: merge origin/main when told the fortieth is there, one menubar run on each type, send the head. No runs of mine left going.
 - 2026-12-27T10:49Z Fortieth merged, head 683109dc4: menubar part 59 PASS 0 FAIL 0 UNJUDGED on arm64 (gh-52096532735) and x86_64 (gh-52096546399). Sent to kit-coordinator for the forty-first.
 - 2026-12-27T10:50Z Main with the fortieth is merged (683109dc4) and the menu bar's part is green once more on both processor types (59 PASS, 0 FAIL). Joined into the forty-first version.
+- 2026-12-27T14:15Z checked: A short page, read by the coordinator: how the sound is read, which program does it, when it runs and when it rests, what it costs, and that no microphone sign is shown for it
+- 2026-12-27T14:15Z checked: The helper gives the bands for a known sound: a low tone moves the low bar, a high one the high bar, silence none, each seen to fail when it is broken
+- 2026-12-27T14:15Z checked: It rests when nothing plays, when the song is not shown and while the screen is locked or off, and its cost while playing is measured
+- 2026-12-27T14:15Z checked: The bar shows it beside the song in the look settled in T555
+- 2026-12-27T14:15Z done
+
+## Result
+
+The bars beside the playing song move with the sound, on main in the forty-first version (d1042e094). They rest when nothing plays, when the song is not in sight, while the screen is locked and with Reduce Motion. How the sound is read and what it costs is in kit/docs/proposals/live-visualizer.md. Not tried yet with a real player on a real machine.

@@ -1,11 +1,11 @@
 ---
 id: T668
 title: Kit — Initial window size from the document being opened
-status: in-progress
+status: done
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:09Z
+updated: 2026-12-28T01:37Z
 parent: T643
 ---
 
@@ -21,8 +21,8 @@ Please advise on requesting a size for a newly opened document and keeping the w
 
 ## Done when
 
-- [ ] Agree with Apps how to request the initial content size before the first presentation. Explain display scale, the work area, window chrome and when a restored size wins.
-- [ ] Demonstrate normal, very small and oversized pictures, a second document, and a restored window. Check the desktop launcher and an already running app.
+- [x] Agree with Apps how to request the initial content size before the first presentation. Explain display scale, the work area, window chrome and when a restored size wins.
+- [x] Demonstrate normal, very small and oversized pictures, a second document, and a restored window. Check the desktop launcher and an already running app.
 
 ## Log
 
@@ -110,3 +110,11 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - The prop is in points already, so nothing changes in the framework. The design says it now, on `kit/t668-content-size`.
 - 2026-12-23T14:28Z Run 51345835648 read whole: green on arm64, macOS and x86_64 but for one line, decoded-pixels.many.gone on x86_64, the memory check that fails by chance on other branches too and is being measured on its own. It lands with the renderer's next pin.
 - 2026-12-23T16:09Z Its code is in the renderer pin's landing, whose last two x86_64 parts are running (run 51367326535).
+- 2026-12-28T01:37Z checked: Agree with Apps how to request the initial content size before the first presentation. Explain display scale, the work area, window chrome and when a restored size wins.
+- 2026-12-28T01:37Z checked: Demonstrate normal, very small and oversized pictures, a second document, and a restored window. Check the desktop launcher and an already running app.
+- 2026-12-28T01:37Z done
+
+## Result
+
+On main as 3db9c0888 (initialContentSize), with the agreed rules in kit/docs/proposals/window-content-size.md.
+The part content-size shows a normal, a very small and several oversized pictures, a second document and an app that already runs, on both painters and two scales. The part first-size shows a restored window. Both are in every whole run.

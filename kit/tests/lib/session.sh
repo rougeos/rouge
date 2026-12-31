@@ -120,7 +120,7 @@ stop)
   for env in /proc/[0-9]*/environ; do
     p=${env#/proc/}; p=${p%/environ}
     [ "$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null)" = 1 ] || continue
-    if tr '\0' '\n' <"$env" 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$state/xdg"; then
+    if tr '\0' '\n' 2>/dev/null <"$env" | grep -qx "XDG_RUNTIME_DIR=$state/xdg"; then
       kill "$p" 2>/dev/null || true
     fi
   done

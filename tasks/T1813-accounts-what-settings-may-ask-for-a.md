@@ -1,11 +1,11 @@
 ---
 id: T1813
 title: Accounts: what Settings may ask for a person and for an administrator
-status: in-progress
-owner: os-coordinator
+status: done
+owner: t1813-accounts
 area: os
 created: 2026-12-26
-updated: 2026-12-27T12:42Z
+updated: 2026-12-28T23:29Z
 parent: T863
 ---
 
@@ -23,9 +23,9 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 
 - [x] The calls are written down and agreed with Kit and Apps before they are built
 - [x] A person changes their password, name, language and keyboard, and nobody else's
-- [ ] An administrator adds and removes an account with their own password in the same request
+- [x] An administrator adds and removes an account with their own password in the same request
 - [x] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
-- [ ] Read by both outside readers before it merges
+- [x] Read by both outside readers before it merges
 
 ## Log
 
@@ -183,3 +183,103 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - A removal is told as done only when the record, the open folder and the stored one are all gone. If it stopped half way, the answer is that it is not known.
   - Who the last administrator is counts a change that was cut off as finished.
   - Left: the image run's results, the exact answers one test allows, and a run with the repairs.
+- 2026-12-27T13:21Z The image run of stage 3 (52104604557), read while its last two parts ran: no fault of the service found.
+  - G20 and G23 passed, with G23's three new checks on a right that is taken in a running session.
+  - AC1 to AC8 passed. AC9 and AC10 failed, each on a fault of the test itself: AC9 counted a notice that only a person with a desktop gets, AC10 read the record of an account that had just been removed. Both tests are repaired, not pushed yet.
+  - Measured: a removal 0.31 s, a right given or taken 0.08 s. The limits of 3 s stay.
+  - Part B-frontend failed on a shut-down that hung; it was ordered 165.7 s after the start, which is the case of T2027.
+- 2026-12-27T13:27Z Review points repaired and pushed with the tests, once: base/account-others at 66c294345.
+  - Before the push, on the merged code: unit tests 313 (accounts), 56 (os/peer) and 9 (idle guard) passed, as did the 150 that run as the image's build runs them; clippy says nothing of the changed lines; the two root tests that GitHub leaves out passed, 298 MiB at most.
+  - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
+- 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
+  - The image run 52115351862 still goes.
+- 2026-12-27T14:26Z Image run 52115351862: AC1 to AC9 pass on an image, two reds in one group.
+  - The storage case with two folders is the test's own filler, which takes twice the level it is given; it had never had anything to fill there before.
+  - AC10's case of two administrators at each other: the second is refused at once where the test expects it to wait. Its author says which of the two is right.
+- 2026-12-27T14:29Z The image run of the repairs (52115351862) is red in one job; both causes are in the tests, and both are repaired in one commit, not pushed yet: the run still goes.
+  - AC10, two administrators at each other: the second is refused at once where the test let it wait. That is right. A right that is taken counts from the moment it is written down, and a change that is written down is always finished. The test now has both orders.
+  - Part C, two folders: the test's own filler went on past the level it was given. Tried by itself on a small file system: red before, green now.
+  - Next: the group short-5 by hand on the same image.
+- 2026-12-27T14:29Z Both reds were the tests' own: the second administrator's no at once is right, since a right counts as taken from the moment it is written down, and the filler took its level twice. Both repaired; the one group runs again on the same image.
+- 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
+  - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
+  - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.
+- 2026-12-27T14:51Z The group short-5 on the same image is green (run 52123326774, 18.2 minutes): S-C, S-D, S-E and AC1 to AC10, with the times of both parts. With the other jobs of 52115351862, every part of the account tests, G20 and G23 has now passed on this image.
+  - Both orders of two administrators at each other were seen: one waits and is refused with its file already new; the other is refused in 0.001 s.
+  - Not shown on an image: the repaired filler. It had nothing above its level to take this time, as in most runs. It is shown by itself only, on a small file system.
+  - Stage 3 is whole from my side: base/account-others at 15ad38bbf.
+- 2026-12-27T14:52Z Stage 3 is green on a real image: every group of run 52115351862, and the group with the two corrected tests again on the same image (52123326774).
+  - Removing somebody took 0.3 s at most, giving or taking the right 0.08 s; the limit for both is 3 s.
+  - One repair was not needed in that run: the test's filler found nothing to fill. It is shown by itself only.
+  - It is in the twelfth joint branch.
+- 2026-12-27T14:57Z Run 52120153332 of base/stop-answers (group short-5): its two reds, AC9 and AC10, are the two faults of the tests repaired in 66c294345. That branch stands on the commit before.
+  - AC9: the test's person has no desktop there, so the service has nobody to tell; its whole journal has no line of the notice. The order is right: the notice is started and waited for before the first program is ended.
+  - Nothing to repair. Both branches together merge without a conflict and hold both repairs.
+- 2026-12-27T15:46Z blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
+- 2026-12-27T16:27Z The third stage is on `main` with the twelfth joint branch: an administrator removes an account and changes who is one. Left: adding a person with their own password (stage 4), which waits for the owner's word on the recovery key.
+- 2026-12-27T16:43Z blocked: The first three stages are on main. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
+- 2026-12-28T09:17Z Who sees a new person's recovery key is asked in T2341, together with a new password from an administrator. Stage 4 begins with the owner's answer there.
+- 2026-12-28T10:06Z unblocked
+- 2026-12-28T10:06Z The owner has said who sees a new person's recovery key: the administrator who adds them (D464). The fourth stage can be built.
+- 2026-12-28T10:10Z started
+- 2026-12-28T10:11Z Stage 4, the words after D464 are with the coordinator, for Kit and Apps. Nothing is built before they have answered.
+  - Adding an account answers with the new person's recovery key and makes the account only at the confirmation.
+  - The field that said whether a person had seen their key goes; it was never written.
+- 2026-12-28T10:13Z One correction to stage 4's words: a new recovery key wants the password itself, and the old key no longer does in its place.
+- 2026-12-28T10:43Z Stage 4 begins, on a branch from base/joint-17: the recovery key is shown to whoever adds a person, a person can make a new one, and neither counts before it is confirmed.
+  - Apps has agreed to the words. The final form of one field waits for Kit's answer.
+- 2026-12-28T10:59Z Stage 4 is written on the branch base/account-add, and not compiled yet: NewRecoveryKey, Add and Confirm, known_to_administrator, their unit tests, and two image tests (AC14, AC15).
+  - Nothing is on the disk while a new recovery key waits for its Confirm.
+  - The compile waits for the shared light slot, which had seven jobs before it.
+- 2026-12-28T11:19Z Stage 4 compiles and is pushed as 4aec6efbb on base/account-add. The diff is with the coordinator for both outside readers.
+  - No test of it has finished yet: runs 52283984187 (base) and 52283984052 (accounts-root) have started, and the unit tests wait for the shared light slot.
+  - Waiting for that slot took about 7 to 10 minutes for each compile today, with up to eight jobs in the queue.
+- 2026-12-28T11:28Z Unit tests of stage 4 on the build machine: 441 of 442 passed. The last one, the search over a first start, was not through when the slot's five minutes were over; the run on GitHub does it.
+  - The search over every cut of a new recovery key: 50 states, no violation.
+  - Pushed after that: two repairs of image tests only (AC3 asked for a call that is built now; AC15's full disk). The run starts again with them.
+- 2026-12-28T11:34Z Stage 4 (adding a person, a new recovery key): both outside readings are judged. The design stands; thirteen repairs are with its author.
+  - A new password has to be a different one.
+  - An account made by an earlier version says that it is not known whether an administrator has its password or key.
+  - What was shown and then refused at the last step has to be begun again, and the page says so.
+- 2026-12-28T11:34Z Both outside readings of stage 4 are in, and the design stands. Thirteen points to repair, in one go; they are in work now.
+- 2026-12-28T11:46Z Stage 4: the thirteen points of the readings are repaired in the code, the interface file, the image tests and spec 26. Compiling and the unit tests are next, then one commit.
+  - One of them (making the record durable before the intent of a creation goes) was in the code already: Area::remove_intent does it for every intent.
+  - Of the 24 deliberate faults the unit tests caught 22. The two others (a password's slow derivation for the recovery key, and the reason that is given for a creation undone meanwhile) have a test now.
+  - The root tests on GitHub passed for 4aec6efbb. The image run of the second commit is under way.
+- 2026-12-28T12:11Z Stage 4: review points repaired and pushed (d4c15b50f, and c4ca93127 for tests only).
+  - All unit tests pass on the build machine, with the search over a first start (18,000 states, 0 violations). The 24 deliberate faults are 33 now, one or more for each repair, and the tests catch every one.
+  - The image run of the second commit failed in its build: a unit test asked for the name root, and the build's sandbox has no root in its list of users. The test takes the names that are there now, and the image test asks for root instead. All tests pass without any name in the list too.
+  - No image test of stage 4 has a result yet: the new run (52292167922) is under way.
+- 2026-12-28T12:17Z Adding a person from Settings, and a new recovery key: all thirteen review points are repaired, read by the coordinator and accepted. 33 deliberate faults were put into the code, and the tests caught every one.
+  - Left are the tests on an image. Then it goes into the eighteenth image, and the reset of a forgotten password (T2341) starts on top of it.
+  - Kit and Apps know what changes for a page of theirs.
+- 2026-12-28T12:47Z Stage 4 is accepted by the coordinator; the evidence is not whole yet.
+  - accounts-root is green on c4ca93127, and all 33 deliberate faults are caught.
+  - Of the two tests that need a shutdown, one passed. The other was ended at its time limit on a very busy machine, and has to run again.
+  - The image tests (run 52292167922) are in progress. The session ends here; what is left is in the handoff.
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Work goes on after the session change: the second test that needs a shutdown runs again, alone, on a quiet machine.
+- 2026-12-28T13:03Z The second test that needs a shutdown (a_stuck_writer_does_not_hold_a_sign_out) passes on a quiet machine, in 17.9 s. So both tests that GitHub cannot run have passed; what is left of stage 4 is the image run 52292167922.
+- 2026-12-28T13:09Z assigned: t1813-accounts
+- 2026-12-28T13:24Z Stage 4's run 52292167922 is red in two rows of the test itself, AC12 (an old list of what a person may do) and AC15 (it relied on an account that AC13 removes). Everything before that point in AC15 passed on an image, as did AC1 to AC11, AC13 and AC14.
+  - Both are repaired in the test; the rest of AC15 is tried in a virtual machine of its own before the next run.
+- 2026-12-28T13:27Z Stage 4 on an image (run 52292167922): red in AC12 and AC15, both faults of the tests. The end of AC15, an account added from start to end, has not run yet.
+- 2026-12-28T13:32Z AC12 and AC15 are repaired in one commit on the work branch, not pushed: the coordinator reads it first.
+  - A virtual machine of its own is being made from the run's image, to run AC1 to AC15 before the next run. It waits for the shared build lock.
+- 2026-12-28T13:38Z The trial in a virtual machine is dropped, as the coordinator decided, and its files are removed. The repair of AC12 and AC15 is pushed and its run has started.
+- 2026-12-28T14:53Z Run 52305888202 on e2d15d65e: AC12 and AC15 pass, with the part of AC15 that had never run on an image. One row is red, RT-GB: one sign-in took 5.2 s, over its limit of 5 s.
+  - Stage 4 adds no time that can be measured. Beside the key slot, the middle sign-in of part GB took 0.070 s with it and 0.068 s without, on the same kind of processor.
+  - The slow one is the slowest in the runs compared, too: a sign-in while another person's sign-out moves data on the disk. It took 3.35 s without stage 4 and 3.28 s with it. The machine of this run had the slowest disk of the five.
+  - The limit stays.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:13Z checked: An administrator adds and removes an account with their own password in the same request
+- 2026-12-28T19:13Z checked: Read by both outside readers before it merges
+- 2026-12-28T19:13Z The fourth stage is on main with the eighteenth joint branch (run 52346729081): an administrator adds a person, and a new recovery key is made. AC14 and AC15 pass on the image.
+- 2026-12-28T19:28Z done
+- 2026-12-28T23:29Z The root tests on one kind of hosted machine, the newer one: run 52405718111 (base/root-tests-2604, 21a5f38819) is green, all four jobs.
+  - Beside run 52404729995, with the same tests on two kinds: 17 min 4 s for the longest job against 14 min 2 s, and one job fewer (the test that needed a machine of its own is among the others now).
+  - The 3 minutes are spread over some ten tests that write or move much data, up to 41 s each; two others were 24 s faster. One run of each: how much of it is the machine of the day is not known.
+
+## Result
+
+A person changes their password, name, language and keyboard from Settings. An administrator adds and removes people. On main since c679471ad (run 52346729081). A forgotten password is T2341.

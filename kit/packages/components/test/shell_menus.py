@@ -13,7 +13,8 @@ opens in a surface of its own.
 - `shell-menus.title`: a press on the open menu's title closes it; `shell-menus.bar`: so does one on
   the bar where nothing is; `shell-menus.desktop`: and one on the desktop;
 - `shell-menus.slide`: with a menu open, the pointer on the next title opens that one's menu in its
-  place, with no press, and the keyboard is in it (Down, Return);
+  place, with no press, and the keyboard is in it (Down, Return); `shell-menus.slide-on`: so does the
+  title after it, however long that menu was open;
 - `shell-menus.side`: Right goes to the next title's menu, its first row highlighted (Return);
 - `shell-menus.alone`: a menu that is not a menu bar's opens, picks and closes the same way;
 - `shell-menus.second`: a menu out of the program's other surface, at the bottom of the screen, opens
@@ -34,6 +35,8 @@ opens in a surface of its own.
   one pressed by its id is picked;
 - `shell-menus.tree-of-the-second`: the same of a menu out of the program's other surface: its items
   are under its title in that surface and in no other, and `act` finds one there only;
+- `shell-menus.at-once`: a menu of the bar opened at once after a choice in the other surface's
+  takes the keys;
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
@@ -61,7 +64,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
-from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
+from overlay_surfaces import DOWN, ENTER, ESC, LEFT, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
@@ -261,6 +264,21 @@ def main():
         got, shut, back = picked(down_return), closed(), keyboard()
         check("shell-menus.keys", got == ["file-one"] and shut and back, {"picked": got, "closed": shut, "keyboard": back})
 
+        # A menu of the bar opened at once after a choice in the other surface's menu, which still
+        # blinks (T1592): the two surfaces' popups share one stack of grabs, and neither surface has
+        # the keyboard itself, so only the new menu's own grab gives it the keys. The press is the
+        # bar's as soon as the choice closed the menu, not from the bar's next frame: seen red without
+        # the renderer's step before a press (no menu placed, nothing picked), now and then and not on
+        # every run, as the press must land within a frame of the close.
+        p = opened("dock")
+        first = picked(down_return)
+        click(title("bar-file"))
+        p2 = place()
+        got = picked(down_return)
+        shut, back = closed(), keyboard()
+        check("shell-menus.at-once", p and p2 and first == ["dock-one"] and got == ["file-one"] and shut and back,
+              {"place": p2, "picked": [first, got], "closed": shut, "keyboard": back})
+
         p = opened()
         got, shut, back = picked(lambda: click(row(p, 1))) if p else None, closed(), keyboard()
         check("shell-menus.press", got == ["file-two"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
@@ -296,6 +314,19 @@ def main():
         check("shell-menus.slide", p and moved and p2 and p2[0] > p[0] + 40 and got == ["edit-one"] and shut and back,
               {"from": p, "to": p2, "picked": got, "closed": shut, "keyboard": back})
 
+        # Longer than the compositor lets a popup follow a menu that closed (T2389).
+        opened()
+        opens = []
+        for frm, to in ((a, b), (b, a)):
+            before = menus()
+            glide(ctl, frm, to)
+            opens.append(bool(wait_for(lambda: menus() and menus() != before, 3, 0.02)))
+            time.sleep(1.2)
+        got = picked(down_return)
+        shut, back = closed(), keyboard()
+        check("shell-menus.slide-on", opens == [True, True] and got == ["file-one"] and shut and back,
+              {"opened": opens, "picked": got, "closed": shut, "keyboard": back})
+
         p = opened()
         first = menus()
         key(RIGHT)
@@ -306,10 +337,16 @@ def main():
         check("shell-menus.side", p and moved and p2 and p2[0] > p[0] + 40 and got == ["edit-one"] and shut and back,
               {"from": p, "to": p2, "picked": got, "closed": shut, "keyboard": back})
 
-        p = opened("status")
+        # A menu in no row (MenuRow) has no neighbour: Left and Right leave it as it is.
+        p, first = opened("status"), menus()
+        for code in (RIGHT, LEFT):
+            key(code)
+            time.sleep(0.15)
+        stays = menus() == first
         got = picked(lambda: click(row(p, 2))) if p else None
         shut, back = closed(), keyboard()
-        check("shell-menus.alone", p and got == ["status-three"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
+        check("shell-menus.alone", p and stays and got == ["status-three"] and shut and back,
+              {"place": p, "stays": stays, "picked": got, "closed": shut, "keyboard": back})
 
         p = opened("dock")
         got = picked(lambda: click(row(p, 1))) if p else None

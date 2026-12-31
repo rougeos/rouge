@@ -4,7 +4,7 @@ For whoever writes the program (task T1757). The requests to the account service
 
 ## When it runs
 
-On a computer with no account, in the sign-in screen's place, on terminal 1, where the sign-in screen is turned on (the credential `rouge.test.greeter`): the two come on together. A TEST machine that was given a developer's key has no setup. A computer that is neither new nor has an account has failed to start ([cannot-start.md](cannot-start.md)); the TEST image shows the text login with one line.
+On a computer with no account, in the sign-in screen's place, on terminal 1. The TEST image has neither where the text login is asked for in their place ([dev-image.md](dev-image.md)). A TEST machine that was given a developer's key has no setup. A computer that is neither new nor has an account has failed to start ([cannot-start.md](cannot-start.md)); the TEST image shows the text login with one line.
 
 ## The program
 
@@ -13,12 +13,13 @@ On a computer with no account, in the sign-in screen's place, on terminal 1, whe
 
 | Variable | What |
 | --- | --- |
-| `ROUGE_SETUP` | `computer` on the installed computer, `stick` on the installer's stick (whose screens are not built yet) |
+| `ROUGE_SETUP` | `computer` on the installed computer, `stick` on the installer's stick, which starts a program of its own, `/usr/libexec/rouge-installer/program` ([install.md](install.md), "The stick's screen") |
 | `ROUGE_SETUP_PROGRESS` | the progress folder; there is no `STATE_DIRECTORY` |
 | `HOME`, `XDG_RUNTIME_DIR` | a folder in memory, and the session's |
 | `WAYLAND_DISPLAY`, `WAYLAND_SOCKET` | the compositor |
 
-- It may set, with `org.freedesktop.locale1`, `timedate1` and `hostname1` (or `localectl`, `timedatectl`, `hostnamectl --static`, with `--no-ask-password`): the language, the keyboard, the time zone and the computer's name (with the name, systemd's policy also gives the running name and the machine's information). Nothing else is allowed to it.
+- It may set, with `org.freedesktop.locale1`, `timedate1` and `hostname1` (or `localectl`, `timedatectl`, `hostnamectl --static`, with `--no-ask-password`): the language, the keyboard, the time zone and the computer's name (with the name, systemd's policy also gives the running name and the machine's information). Of systemd's settings nothing else is allowed to it.
+- It may list the Wi-Fi networks near by and join one through the system's network service ([its README](../services/network/README.md)), as long as the setup is what is at the screen. A network it joins is saved for the whole computer: it is joined by itself from the next start on, before anybody signs in, and the service gives its password back to nobody (T898; test NW18).
 - Every line the socket can say is in [`os/accounts/first-account.jsonl`](../accounts/first-account.jsonl), one a line with its name; the service's tests hold it to the code, so read it in yours. `state` waits its turn behind a creation or a sign-in under way, and is closed with no answer where it had none within 5 s: ask again.
 - The unit allows no core dump (`LimitCORE=0`) and sets no `KIT_` variable.
 - The first-account socket is made a moment after the account service's own: connect again for a few seconds if it is not there.

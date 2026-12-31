@@ -3,7 +3,7 @@
 app, test/app/severalWindows.tsx, which here ends with its last window). Each window has its title bar
 hidden, so its three buttons lie over its content and the inspect interface says where. Two windows, `a`
 the app's first and `b` opened after it; input is posted through the system (CGEvent,
-apps/tasks/test/macpointer.swift):
+../tools/tasks/test/macpointer.swift):
 
 - `os.mac.several.open`: each is on the screen at its own size, with buttons of its own.
 - `os.mac.several.buttons`: `b` that may not be closed has its close button off, and `a` all three on,
@@ -36,7 +36,7 @@ from kitapp import find, inspect_path, line_call  # noqa: E402
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # As the app has them (severalWindows.tsx).
 SIZES = {"a": [420, 300], "b": [520, 360], "d1": [480, 400]}
 ALL, NO_CLOSE = [True, True, True], [False, True, True]
@@ -120,6 +120,17 @@ class App:
             return [e for e in map(json.loads, open(self.out_path)) if e["event"] == kind]
         except OSError:
             return []
+
+    def orders(self):
+        """What was asked of its windows and which had the keyboard, as its trace told it (KIT_TRACE_WINDOW), in
+        order: what tells an order that was not run from one that something came after."""
+        told = []
+        for line in self.log().splitlines():
+            if '"trace-window"' in line:
+                t = json.loads(line[line.index("{"):])
+                if t["what"] in ("bring", "keyboard", "show-window"):
+                    told.append([round(t["at"]), t["what"], *(t[k] for k in ("slot", "focused", "window_in_use") if k in t)])
+        return told
 
     def closed(self):
         return [e["id"] for e in self.events("window-closed")]
@@ -246,18 +257,20 @@ def judge(app):
     check(f"{at}.open", both and places == {"a": 3, "b": 3} and first == {"a": ALL, "b": ALL},
           {"on_screen": app.on_screen(), "controls": places, "buttons": first})
 
-    fronts, held, drawn = {}, {}, []
+    fronts, held, drawn, lost = {}, {}, [], []
     app.cmd("fixed", id="b", to=True)
     for id in "aba":
         app.cmd("bring", id=id)
         fronts[f"{len(fronts)} {id}"] = bool(wait_for(lambda: app.names()[:1] == [id], 5))
+        if not all(fronts.values()) and not lost:
+            lost = app.orders()[-40:]
         drawn.append(app.draws_a_change("b"))
         held[f"{len(held)} {id} in front"] = app.buttons("a", "b")
     app.cmd("fixed", id="b", to=False)
     freed = wait_for(lambda: app.buttons("a", "b") == {"a": ALL, "b": ALL}, 5)
     check(f"{at}.buttons", all(v == {"a": ALL, "b": NO_CLOSE} for v in held.values()) and all(drawn) and freed,
           {"b not closable": held, "b drew": drawn, "freed": app.buttons("a", "b")})
-    check(f"{at}.front", all(fronts.values()), fronts)
+    check(f"{at}.front", all(fronts.values()), {**fronts, "trace": lost} if lost else fronts)
 
     # `a`, the app's first, is in front.
     stopped = app.press_close("a")

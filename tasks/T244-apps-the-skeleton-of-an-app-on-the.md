@@ -1,12 +1,11 @@
 ---
 id: T244
 title: Apps: the skeleton of an app on the framework, and how it is packaged for our OS (proposal first)
-status: in-progress
-owner: app skeleton agent (the prototype windows agent)
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T07:37Z
-blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
+updated: 2026-12-27T23:20Z
 ---
 
 ## Goal
@@ -296,3 +295,7 @@ Lean: 1
   - Checked item 2: the owner was asked through the inbox on 2026-12-19, with a recommendation, and answered (D203, D204).
   - Item 3 is not yet true: the Tasks app has not moved onto the template's shape under apps/ as the proof.
   - Also left, never run: the GPU VM canvas path (the one-time move of the guest's copy to ~/rouge/kit), and the image built from the root workspace, which comes at the pin after next.
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: stage 2 landed on 2026-12-22. Left: item 3, where the Tasks app stands.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.

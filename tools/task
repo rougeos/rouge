@@ -23,7 +23,9 @@ try:
 except ImportError:  # not on a POSIX system: fall back to exclusive creation only
     fcntl = None
 
-FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview"]
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview",
+          # last, so that a copy of this tool from before the field still writes the others in order
+          "priority"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
 SECTIONS = ["Goal", "Choice", "Answer", "Thread", "Done when", "Log", "Result"]
@@ -35,6 +37,8 @@ AREAS_FILE = "areas.md"
 AREA_LINE_RE = re.compile(r"^- ([a-z0-9][a-z0-9-]*): ([^;]+?); coordinator: (.+?)\s*$")
 AREA_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DONE_BY = ("orchestrator", "coordinator")
+PRIORITY = "high"
+PRIORITY_BY = "lead-coordinator"
 OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
 LEAN_RE = re.compile(r"^Lean: (\d+)$")
 ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
@@ -103,6 +107,12 @@ def is_waiting(t):
     if t.get("waiting") == OWNER:
         return True
     return bool(t.get("blocked")) and (t.get("owner") or "").strip().lower() == OWNER
+
+
+def is_priority(t):
+    """Whether a task is on the critical path, so it is listed first. A done task keeps the field as
+    history and is listed with the others."""
+    return t.get("priority") == PRIORITY and t.get("status") != "done"
 
 
 # ---------------------------------------------------------------- time
@@ -1153,6 +1163,34 @@ def cmd_assign(folder, args):
     return 0
 
 
+def cmd_priority(folder, args):
+    if args.by != PRIORITY_BY:
+        raise TaskError(
+            f"only the lead coordinator sets or clears priority; ask {PRIORITY_BY} over agentcom. "
+            f"The lead coordinator adds --by {PRIORITY_BY}"
+        )
+    said = []
+
+    def change(t):
+        tid = t.get("id") or t.name
+        if args.clear:
+            if t.get("priority") is None:
+                said.append(f"{tid} has no priority; nothing written")
+                return False
+            t.remove("priority")
+            said.append(f"{tid} priority cleared")
+        else:
+            if t.get("priority") == PRIORITY:
+                said.append(f"{tid} already has priority; nothing written")
+                return False
+            t.set("priority", PRIORITY)
+            said.append(f"{tid} priority {PRIORITY}")
+        t.append_to_section("Log", [log_line(f"priority: {'cleared' if args.clear else PRIORITY}")])
+    update(folder, args.id, change)
+    print(said[0])
+    return 0
+
+
 def cmd_answer(folder, args):
     if args.option is None and args.text is None:
         raise TaskError("give --option N, --text TEXT, or both")
@@ -1279,12 +1317,29 @@ def check_url(url):
     return url
 
 
+def check_dev_server(folder, route):
+    """A page's `devServer` entry for the project in `folder`. It asks for what the preview needs to
+    run it (web/dev/preview-app/lib.mjs, readPageTarget), so a wrong folder is told now, and not as a
+    failed preview when the owner presses the button."""
+    cwd = os.path.abspath(folder)
+    if not os.path.isdir(cwd):
+        raise TaskError(f"--dev-server {folder}: there is no such folder")
+    if not os.path.isfile(os.path.join(cwd, "package.json")):
+        raise TaskError(f"--dev-server {folder}: there is no web project in it (no package.json)")
+    vite = os.path.join(cwd, "node_modules", ".bin", "vite")
+    if not (os.path.isfile(vite) and os.access(vite, os.X_OK)):
+        raise TaskError(f"--dev-server {folder}: the project has no Vite installed (node_modules/.bin/vite); install its packages first")
+    if not is_route(route):
+        raise TaskError(f"--route {route!r} is not a route: one '/', then letters, digits and . _ ~ / - only, with no '..' or '//'")
+    return {"cwd": cwd, "route": route}
+
+
 def cmd_preview(folder, args):
     if args.print:
         # For the preview script: the task's target as JSON (a page with its address, from the
         # untracked store), or an error when it has none.
         import json
-        if args.branch or args.page or args.clear or args.entry or args.url or args.route is not None:
+        if args.branch or args.page or args.clear or args.entry or args.url or args.dev_server is not None or args.route is not None:
             raise TaskError("--print takes no other option")
         t = read_task(find_task(folder, args.id))
         value = t.get("preview")
@@ -1305,9 +1360,11 @@ def cmd_preview(folder, args):
         return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
-        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url (a web page), or --clear")
-    if args.route is not None and not args.branch:
-        raise TaskError("--route goes with --branch")
+        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url or --dev-server (a web page), or --clear")
+    if args.dev_server is not None and not args.page:
+        raise TaskError("--dev-server goes with --page")
+    if args.route is not None and not args.branch and args.dev_server is None:
+        raise TaskError("--route goes with --branch or --dev-server")
     tid_path = find_task(folder, args.id)
     tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
     store = preview_store(folder)
@@ -1344,7 +1401,12 @@ def cmd_preview(folder, args):
         if args.entry:
             raise TaskError("--entry goes with --branch")
         name = one_line(args.page, "--page")
-        url = check_url(args.url)
+        if args.dev_server is None:
+            entry = {"url": check_url(args.url)}
+        elif args.url:
+            raise TaskError("--url (a published page) and --dev-server (a project on this machine) do not go together")
+        else:
+            entry = {"devServer": check_dev_server(args.dev_server, "/" if args.route is None else args.route)}
         value = f"page {name}"
 
     def change(t):
@@ -1354,7 +1416,7 @@ def cmd_preview(folder, args):
         t.append_to_section("Log", [log_line(f"preview: {value}")])
     update(folder, args.id, change)
     if args.page:
-        write_store(store, lambda d: d.__setitem__(tid, {"url": url}))
+        write_store(store, lambda d: d.__setitem__(tid, entry))
     elif os.path.exists(store):
         write_store(store, lambda d: d.pop(tid, None))
     print(f"{tid} preview {value}")
@@ -1576,13 +1638,14 @@ def cmd_thread(folder, args):
         time.sleep(1.0)
 
 
-def last_log(t):
-    """(time, text) of the task's last log line, or ('', '')."""
+def last_log(t, is_work_only=False):
+    """(time, text) of the task's last log line, or ('', ''). With is_work_only, the lines of the
+    priority flag are passed over: they are not work on the task."""
     lines, start, end = t.section("Log")
     if start is not None:
         for i in range(end - 1, start, -1):
             m = re.match(r"^- (\S+) (.*?)\s*$", lines[i])
-            if m:
+            if m and not (is_work_only and m.group(2).startswith("priority:")):
                 return m.group(1), m.group(2)
     return "", ""
 
@@ -1595,9 +1658,40 @@ def needs_coordinator(t):
         return None
     if (t.get("owner") or "").strip().lower() == UNASSIGNED:
         return "new"
-    if last_log(t)[1].startswith("answered:"):
+    if last_log(t, is_work_only=True)[1].startswith("answered:"):
         return "answered"
     return None
+
+
+# A task id written in a `blocked` line. Not the 't1007' of a branch's name, nor one inside a path.
+NAMED_ID_RE = re.compile(r"(?<![A-Za-z0-9_/])T(\d+)(?![A-Za-z0-9_])")
+
+
+def named_ids(t):
+    """The numbers of the tasks that the task's `blocked` line names, in the order written."""
+    return list(dict.fromkeys(int(n) for n in NAMED_ID_RE.findall(t.get("blocked") or "")))
+
+
+def task_num(t):
+    tid = t.get("id") or ""
+    return int(tid[1:]) if ID_RE.match(tid) else None
+
+
+def closed_waits(t, done):
+    """What an open task waited for, when every task it names is done (`done`: their numbers),
+    else []. Naming itself does not count; a task that names nothing else, or only its parent, is
+    left alone."""
+    if t.get("status") == "done":
+        return []
+    parent = ID_RE.match(t.get("parent") or "")
+    named = [n for n in named_ids(t) if n != task_num(t)]
+    if not named or (parent and named == [int(parent.group()[1:])]):
+        return []
+    return named if all(n in done for n in named) else []
+
+
+def task_id(num):
+    return f"T{num:03d}"
 
 
 def refresh_cache(folder, cache, only=None, *, drop_done_body=False):
@@ -1657,7 +1751,7 @@ def scan_needs(folder, area, cache):
             continue
         why = needs_coordinator(t)
         if why:
-            mark = f"answered {last_log(t)[0]}" if why == "answered" else "new"
+            mark = f"answered {last_log(t, is_work_only=True)[0]}" if why == "answered" else "new"
             needs[t.get("id") or name] = (why, mark, t.get("title") or "")
     return needs, ok
 
@@ -1735,7 +1829,8 @@ def cmd_inbox(folder, areas=None, as_json=False):
         print(json.dumps(rows, indent=1))
         return 0
     for r in rows:
-        print(f"{r['id']}  {r['area']}  {r['since']}  {r['title']}" + (f": {r['question']}" if r["question"] else ""))
+        mark = "(priority) " if r["priority"] else ""
+        print(f"{r['id']}  {r['area']}  {r['since']}  {mark}{r['title']}" + (f": {r['question']}" if r["question"] else ""))
     return 0
 
 
@@ -1747,7 +1842,7 @@ def cmd_inbox_command(folder, args):
 def cmd_list(folder, args):
     if args.waiting:
         return cmd_inbox(folder)
-    rows = []
+    first, rows = [], []
     for _, name in task_files(folder):
         path = os.path.join(folder, name)
         try:
@@ -1758,8 +1853,14 @@ def cmd_list(folder, args):
         if args.status and t.get("status") != args.status:
             continue
         mark = " (blocked)" if t.get("blocked") else ""
-        rows.append((t.get("id") or "?", (t.get("status") or "?") + mark, t.get("owner") or "",
-                     t.get("area") or "", t.get("updated") or "", t.get("title") or ""))
+        title = t.get("title") or ""
+        if is_priority(t):
+            to, title = first, f"(priority) {title}"
+        else:
+            to = rows
+        to.append((t.get("id") or "?", (t.get("status") or "?") + mark, t.get("owner") or "",
+                   t.get("area") or "", t.get("updated") or "", title))
+    rows = first + rows
     if not rows:
         return 0
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
@@ -1813,7 +1914,7 @@ def is_coordinators(owner):
 def last_activity(t):
     """The time of the task's last sign of work: its last log entry or the agent's last entry in
     its thread, whichever is later; else its `updated` field."""
-    found = [last_log(t)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
+    found = [last_log(t, is_work_only=True)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
     found = [s for s in found if stamp_time(s)]
     return max(found) if found else (t.get("updated") or "")
 
@@ -1923,13 +2024,19 @@ def cmd_status(folder, args):
     import json
     check_areas(folder, args.area)
     now = _dt.datetime.now(_dt.timezone.utc)
-    out = []
-    for t in read_all(folder):
-        if t.get("status") != "in-progress":
-            continue
+    out, gone = [], []
+    tasks = read_all(folder)
+    done = {task_num(t) for t in tasks if t.get("status") == "done"}
+    for t in tasks:
         if args.area and t.get("area") not in args.area:
             continue
         if args.owner and (t.get("owner") or "").strip().lower() != args.owner.strip().lower():
+            continue
+        named = closed_waits(t, done)
+        if named:
+            gone.append((t.get("id"), t.get("owner") or "", t.get("status") or "",
+                         f"waited for {', '.join(map(task_id, named))}", t.get("title") or ""))
+        if t.get("status") != "in-progress":
             continue
         s = summary(t, now, args.quiet_after)
         if args.stale and not any(f in STALE_FLAGS for f in s["flags"]):
@@ -1944,6 +2051,9 @@ def cmd_status(folder, args):
         rows.append((s["id"], s["owner"], f"items {s['items']['checked']}/{s['items']['total']}",
                      f"last entry {age_text(s['minutes_since'])} ago", "; ".join(flags) or "-", s["title"]))
     print_table(rows)
+    if gone:
+        print("\ntheir reason to wait is gone:")
+        print_table(gone)
     return 0
 
 
@@ -1961,8 +2071,9 @@ def inbox_rows(folder, areas=None):
             "options": [choice[1][n] for n in sorted(choice[1])] if good else [],
             "lean": choice[2] if good else None,
             "round": bool(thread_entries(t)),
+            "priority": PRIORITY if is_priority(t) else None,
         })
-    rows.sort(key=lambda r: (r["since"], r["id"]))
+    rows.sort(key=lambda r: (r["priority"] is None, r["since"], r["id"]))
     return rows
 
 
@@ -2238,6 +2349,37 @@ def quiet_eligible(t, named):
     return named or (owner.lower() != UNASSIGNED and not is_coordinators(owner))
 
 
+def wait_events(tasks, closed, areas, task_ids):
+    """What became of the tasks that others wait for: (events, the closed tasks now known).
+    `closed` is the numbers of the tasks the name has seen done, or None when it has never looked:
+    then one event says which open tasks wait only for closed ones. After that, each open task in
+    scope that names a task not seen done before is told once. The record only grows, so a task
+    reopened, or put back by a pull, is not told again."""
+    done = {task_num(t): t for t in tasks if t.get("status") == "done" and task_num(t) is not None}
+    mine = [t for t in tasks if t.get("status") != "done" and task_num(t) is not None
+            and (t.get("area") in areas or t.get("id") in task_ids)]
+    events = []
+    if closed is None:
+        ids = [t.get("id") for t in sorted(mine, key=task_num) if closed_waits(t, done)]
+        if ids:
+            events.append({"id": "", "kind": "waited", "title": "", "area": "", "owner": "", "at": None,
+                           "text": f"{len(ids)} open task(s) wait only for closed ones: {' '.join(ids)}",
+                           "ids": ids})
+    else:
+        for t in sorted(mine, key=task_num):
+            named = [n for n in named_ids(t) if n != task_num(t)]
+            news = [n for n in named if n in done and n not in closed]
+            if not news:
+                continue
+            left = [task_id(n) for n in named if n not in done]
+            text = f"{', '.join(map(task_id, news))} done; " + \
+                (f"still not done: {', '.join(left)}" if left else "nothing else it names is open")
+            events.append({"id": t.get("id"), "kind": "waited", "title": t.get("title") or "",
+                           "area": t.get("area") or "", "owner": t.get("owner") or "", "at": None,
+                           "text": text})
+    return events, sorted(set(closed or []) | set(done))
+
+
 def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
     """The events for one pass: (events, new told, number of tasks seen for the first time and not
     reported). `tasks` are the tasks read; `told` the name's record, which is not changed.
@@ -2347,7 +2489,9 @@ def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
 def event_text(e):
     """An event as the lines a caller reads: the id and the kind first, then what it is about."""
     kind, title, text = e["kind"], e["title"], e["text"]
-    if kind == "new":
+    if kind == "waited" and not e["id"]:
+        head = f"waited: {text}"
+    elif kind == "new":
         head = f"{e['id']} new: {title} (unassigned, nobody has it yet)"
     elif kind == "thread":
         lines = text.split("\n")
@@ -2444,6 +2588,9 @@ def cmd_listen(folder, args):
     deadline = None if args.timeout is None else time.monotonic() + args.timeout
     cache = {}
     only = None if areas else {normalize_id(tid) for tid in task_ids}
+    # A listener of named tasks has read only those and what they name, so its record of closed
+    # tasks is its own: a name that starts to listen to an area starts that one afresh.
+    closed_key = "closed" if areas else "closed_named"
     key, ok, last_pass = None, True, 0.0
 
     def folder_key():
@@ -2468,6 +2615,13 @@ def cmd_listen(folder, args):
                     key = now_key
                     try:
                         ok = refresh_cache(folder, cache, only, drop_done_body=True)
+                        if only is not None:
+                            # also the tasks that the named ones wait for
+                            more = {n for e in cache.values() if e[1] is not None and task_num(e[1]) is not None
+                                    and task_id(task_num(e[1])) in task_ids for n in named_ids(e[1])} - only
+                            if more:
+                                only |= more
+                                ok = refresh_cache(folder, cache, only, drop_done_body=True) and ok
                     except OSError:
                         ok = False
                 last_pass = time.monotonic()
@@ -2483,14 +2637,25 @@ def cmd_listen(folder, args):
                     told = state.get("told", {})
                     events, new_told, first = listen_events(tasks, told, set(areas), task_ids, now,
                                                             args.quiet_after, args.unread_after)
+                    # Not judged over a board that could not be read whole: a file missed now
+                    # would read as news at the next pass.
+                    closed, waits = state.get(closed_key), []
+                    if ok:
+                        waits, now_closed = wait_events(tasks, None if closed is None else set(closed),
+                                                        set(areas), task_ids)
+                    else:
+                        now_closed = closed
+                    events = waits + events if closed is None else events + waits
                     if not existed:
                         print(f"task: first run for {name!r}: {first} task(s) in scope taken as already told, "
-                              f"{len({e['id'] for e in events})} reported", file=sys.stderr, flush=True)
+                              f"{len({e['id'] for e in events if e['id']})} reported", file=sys.stderr, flush=True)
                     for e in events:
                         print(json.dumps(e) if args.json else event_text(e), flush=True)
-                    if new_told != told or not existed:
-                        write_json(state_path, {"name": name, "listened": state.get("listened") or now_stamp(),
-                                                "told": new_told})
+                    if new_told != told or not existed or now_closed != closed:
+                        state.update(name=name, listened=state.get("listened") or now_stamp(), told=new_told)
+                        if now_closed is not None:
+                            state[closed_key] = now_closed
+                        write_json(state_path, state)
                 if events:
                     # Nothing is written to a task file: the listener only reads. (A design round's
                     # agent uses `thread wait`, which posts 'seen'.)
@@ -2569,6 +2734,9 @@ def validate_task(folder, name, ids, areas=None):
     waiting = t.get("waiting")
     if waiting is not None and waiting != OWNER:
         problems.append(f"waiting {waiting!r} is not '{OWNER}'")
+    priority = t.get("priority")
+    if priority is not None and priority != PRIORITY:
+        problems.append(f"priority {priority!r} is not '{PRIORITY}' (remove the field when it is normal)")
     parent = t.get("parent")
     if parent:
         if not ID_RE.match(parent):
@@ -2731,6 +2899,9 @@ What it prints, the task's id first:
                                                                the 'seen' of `thread wait`
   T295 thread: owner: <message>  (further lines indented)      --task: the owner's thread messages
   T366 done: <title>                                           --task: the coordinator marked it done
+  T055 waited: <title>: T044 done; still not done: T046        --area, --task: a task that this one's
+                                                               `blocked` line names is done
+  waited: 2 open task(s) wait only for closed ones: T010 T011  once, at a name's first look
 
 What NAME has been told is kept in build/task-listen/ of the main checkout (gitignored), so an event
 that came while nobody listened is printed at the next run, once; two names never share anything.
@@ -2785,6 +2956,11 @@ def main(argv=None):
     s.add_argument("result", nargs="?")
     s.add_argument("--by", default="")
 
+    s = sub.add_parser("priority", help="mark a task as critical, so it is listed first (the lead coordinator only)")
+    s.add_argument("id")
+    s.add_argument("--clear", action="store_true", help="make it normal again")
+    s.add_argument("--by", default="")
+
     for name in ("ask", "choose"):
         s = sub.add_parser(name, help="ask the owner: a question, or a choice with --option; puts the task in the inbox")
         s.add_argument("id")
@@ -2819,14 +2995,18 @@ def main(argv=None):
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
                                    "machine, with hot reload and the task's thread beside them. A web preview is the website of the "
-                                   "branch at a route (web/dev/preview-mac). A page is opened in the browser; its address "
-                                   "is kept in build/preview/targets.json of the main checkout, never in the task file.")
+                                   "branch at a route (web/dev/preview-mac). A page is opened in the same window, one on claude.ai in the browser; its address, "
+                                   "or the folder of the project on this machine that serves it, is kept in build/preview/targets.json of "
+                                   "the main checkout, never in the task file.")
     s.add_argument("id")
     s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the website")
     s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
-    s.add_argument("--route", help="the website's page to open, such as / or /docs (with --branch, instead of --entry)")
+    s.add_argument("--route", help="the page to open, such as / or /docs: the website's (with --branch, instead of --entry) or the "
+                                    "local project's (with --dev-server; / when left out)")
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
+    s.add_argument("--dev-server", metavar="FOLDER",
+                   help="a web project on this machine whose Vite server the preview runs (with --page; kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")
     s.add_argument("--print", action="store_true", help="print the target as JSON (for the preview script)")
 
@@ -2862,7 +3042,7 @@ def main(argv=None):
     s.add_argument("--json", action="store_true", help="one JSON object a line per event")
     s.add_argument("--who", action="store_true", help="list the listeners: name, what each listens to, and whether it is alive")
 
-    s = sub.add_parser("inbox", help="what waits on the owner, oldest first")
+    s = sub.add_parser("inbox", help="what waits on the owner: priority tasks first, then oldest first")
     s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
     s.add_argument("--json", action="store_true")
 
@@ -2899,7 +3079,7 @@ def main(argv=None):
         p.error(f"thread {args.action}: " + ("give the text" if args.text is None else "takes no text"))
     commands = {
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
-        "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
+        "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list, "priority": cmd_priority,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
         "reflow": cmd_reflow, "reword": cmd_reword, "preview": cmd_preview, "thread": cmd_thread,

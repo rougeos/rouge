@@ -176,9 +176,11 @@ field read gives a placeholder. What the function returns is walked, components 
 - a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
-- `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
-- `onPress`, `onLongPress` and `accessibleActions` handlers stay in JavaScript, numbered. A press on a template row, or
-  on a part of it, sends `row` with the record's key and the handler's number; the handler then
+- `when(cond, <El/>)` shows an element only for records where `cond` is truthy. One inside another
+  shows where both are, and so does a component that draws nothing for some values of a variant;
+- `onPress`, `onLongPress`, `onContextMenu` and `accessibleActions` handlers stay in JavaScript,
+  numbered. A press on a template row, or on a part of it, sends `row` with the record's key and the
+  handler's number, and for a secondary press where in the window it was; the handler then
   runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
   reads them before it returns. Everything else a handler uses, it keeps from the first render,
   since the row function runs only then: a prop, a state or a function that changes later is still
@@ -199,7 +201,7 @@ field, from what they sent before. So an app may make its items, rows and column
 
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
-a press, a held press or a named action, a component whose structure (not only its style) depends on a field, more
+a press, a held press, a secondary press or a named action, a component whose structure (not only its style) depends on a field, more
 than one field driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
 for one row of an otherwise plain list, with `reactRow` (T754):
 
@@ -241,6 +243,65 @@ eight (T872):
 - It is a prop of every element, in a list or not. The time is not a prop.
 
 Checked by `long-press.*` in the behaviour suite.
+
+### A menu for the rows
+
+A `ContextMenu` around a table takes a function for its `entries`, and calls it with the keys of the rows
+the menu is about (T1670). `CommandContextMenu` takes one for its `items`:
+
+```tsx
+<ContextMenu label="File" entries={(rows) => (rows.length === 0 ? [NEW_FOLDER] : fileEntries(rows))}
+  onAction={(value, rows) => act(value, rows)} shouldFill>
+  <Table rows={files} rowKey={(f) => f.path} … />
+</ContextMenu>
+```
+
+As a Mac's lists do (D63):
+
+| Asked for | The rows |
+| --- | --- |
+| Over a row that is not selected | That row alone. The selection stays as it is, and the row is outlined while the menu is open |
+| Over one of the selected rows | Every selected row, in the order shown |
+| Beside the rows, or in a table with none | `[]` |
+| Over the header or a disabled row | No menu, and the function is not called |
+| By the menu key or Shift F10 | The selection. The menu opens under the keyboard's row, brought into view; with nothing selected, `[]`, at the start of the rows |
+
+- With no entries, no menu opens: a function that returns `[]` for no rows has none beside them.
+- **Rows are named by their keys.** The core says which record was pressed, and where, so a list that
+  scrolled in the same frame cannot give another row. The menu closes when one of its rows goes or is
+  disabled, and does nothing more: also not what was chosen in the frame before, while the chosen row
+  blinks. `onAction` gets the keys it opened with: read the rows again before acting on them. A menu
+  that macOS shows itself stays until the person closes it, and choosing in it then does nothing.
+- Opened by the menu key or Shift F10, the menu has its first item highlighted, the first that can be, as a
+  `Menu` opened by Space has. Opened by the pointer, none.
+- The press gives the table the focus. While a cell is edited, a press on another row ends the edit, as
+  the other button's does, and opens no menu.
+- The outline is the only ring drawn while the menu is open, and the selection keeps the ink it had.
+- `Table`, `List`, `IconGrid` and `Sidebar` do this by themselves in such a menu (`useRowMenu`,
+  `packages/components/src/row-menu.ts`). In `IconGrid` a "row" is an item: the outline goes around the
+  item's own shape, and the space between items and between lines is beside them. While a name is
+  edited, its own item opens no menu; the field has its own.
+- A key is the item's identity: an app whose next folder could hold the same keys (names) gives keys
+  that differ between folders (paths), so that a menu that is open closes with the change.
+
+A `Sidebar` differs from a table in that selecting a row opens it:
+
+- A heading opens no menu, as a table's header does.
+- **A row that opens nothing** (`SidebarItem.isOpenable: false`, such as a folder on a disk that is
+  away) is drawn dimmed and never selected, and it has its menu. A disabled row (`isDisabled`) has
+  none.
+- The arrow keys, Home, End and typing stop on such a row: the focus ring goes there alone and the
+  selection stays. The menu key and Shift F10 are then about that row. The ring is on the selected
+  row again when the app selects another, when the sidebar loses the focus, and when the row opens
+  again or goes. Meanwhile, in the accent look, the selected row is drawn as without the focus.
+- The menu of any other row that is not selected is reached without a pointer by selecting the row
+  first, which opens it, as on macOS.
+- No screen reader command opens the menu yet, here or in a table: the menu key or Shift F10 does.
+
+Checked by `row-menu.*`, `row-menu-list.*`, `row-menu-grid.*` and `row-menu-sidebar.*` in the behaviour
+suite.
+
+Rows are dragged into another order with `reorder` (docs/drags.md, "Rows in another order").
 
 ### A row's place, for assistive technology
 
@@ -355,12 +416,12 @@ Nothing of the renderer appears here (spec 13, section 2).
 | prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
-| event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
+| event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1, `at` `[x, y]` | A template row's handler `action` fired for the record `key`; `at` is for a secondary press, where in the window it was; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame, which were empty slots, and how many row keys the renderer has asked for (`keys`; a scroll that changes no data adds none); `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
 A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
-[{by, cases}], on: {press: n, longPress: n, actions: [n]}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
+[{by, cases}], on: {press: n, longPress: n, context: n, actions: [n]}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
 image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
 after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of
 both sides in points, it takes the picture's own shape inside that box, so that its corners and its
@@ -381,6 +442,33 @@ where it explains a change, `kit/design/README.md`). The backend drops the enter
 each row's root element, whatever its classes ask; the elements inside a row keep their own
 motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
 `motion.template-insert-lands`.
+
+## Items side by side
+
+With `itemWidth`, a `<TemplateList>` puts its records side by side, as many to a line as fit between
+its paddings (T2395). `rowHeight` is then a line's height, with the space to the next. The room left
+over is shared evenly between the items. `IconGrid` is built on it.
+
+```tsx
+<TemplateList items={photos} keyField="id" itemWidth={128} rowHeight={136} keptKey={current} row={(p) => <Photo … />} />
+```
+
+- **The core finds how many fit**, while it lays the frame out. So the first frame, and each frame of a
+  window being resized, has every item in its place. The app does nothing for it, and no record is sent.
+- **`keptKey`** names the record that keeps its height in the view when a line comes to hold another
+  number of them: the one the keyboard is at. While that one is out of view, and without the prop, the
+  first record in view keeps its height. A list at its top stays there.
+- **`onVisibleRange(first, last, columns)`** counts records, as always, and says how many stand in a
+  line. It is told before the frame is drawn, and is there for what a key does next (Down goes `columns`
+  further). **Nothing the list draws may depend on it**: that would follow a frame late.
+- A record is still one row for everything else: a press names it, and `native.show` takes its key.
+- A list narrower than one item shows it from its start, cut at its end.
+- **For assistive technology** the list's holder is a `grid` and each item a `gridcell` with its name, and
+  no line needs an element. On Linux each cell then says its line and its place there. On macOS, where a
+  grid is read by its rows, it is told as an outline whose rows are the items.
+
+The core keeps the rows it built: 1,200 of a list, or six views of one that shows more than a sixth of that
+at once.
 
 ## Inserting at the top
 
@@ -644,7 +732,7 @@ elements scattered in memory, and on arm64 they took about 5 percent longer to d
   tables) bound to the `selected` state; arrow keys move it in the core and report it as an
   event, so moving through ten thousand rows needs no JavaScript per key.
 - **Agents:** the inspect interface can answer "row 7000" from the records without mounting it.
-- **More events:** toggle, context menu and drag carry the record key the same way as press.
+- **More events:** toggle and drag carry the record key the same way as press.
 - **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
   returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,
   a plain row function the core calls with the record: no template needed.

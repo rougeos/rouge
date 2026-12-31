@@ -61,7 +61,11 @@ fn round_trips_through_the_encoder() {
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
             Op::PresentedIn { id: 1, ask: 14 },
+            Op::Handed { ask: 15 },
+            Op::Rest,
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
+            Op::Animate { on: false },
+            Op::Animate { on: true },
             Op::Commands { root: 0, doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
         ],
@@ -151,6 +155,10 @@ fn each_windows_commands_are_kept_whole_for_the_inspect_interface() {
     // Two windows publish in one batch: each has its own, until it is gone.
     apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0],["cm",{"menus":["one"]},1],["cm",{"menus":["two"]},2]]"#);
     assert_eq!((t.commands_in(1), t.commands_in(2)), (&json!({"menus": ["one"]}), &json!({"menus": ["two"]})));
+    // One that has none any more says so.
+    apply(&mut t, r#"[["cm",null,2]]"#);
+    assert_eq!((t.commands_in(2), t.commands_kept(2).as_deref()), (&json!({"commands": []}), Some(&json!({"commands": []}))));
+    apply(&mut t, r#"[["cm",{"menus":["two"]},2]]"#);
     // One that was taken out has its own for as long as it stays on the screen.
     apply(&mut t, r#"[["d",0,1]]"#);
     assert_eq!(t.commands_in(1), &json!({"menus": ["one"]}));
@@ -193,29 +201,35 @@ fn encodes_events_as_the_interface_reads_them() {
     let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: Some(4) }), json!({"t": "menuitem", "number": 12, "root": 4}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
     // The second press of a double press carries its count; a single press does not.
     let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4, early: None }), json!({"t": "dpress", "id": 4}));
     let early = kit_core::protocol::PressMods { early: Some("focus"), ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: early }), json!({"t": "press", "id": 4, "early": "focus"}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    let pressed = Event::Row { id: 2, key: "k".into(), action: 1, mods: Default::default(), at: Some([12.5, 40.0]) };
+    assert_eq!(v(pressed), json!({"t": "row", "id": 2, "key": "k", "action": 1, "at": [12.5, 40.0]}));
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Action { id: 4, n: 1, early: None }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Password { id: 2, empty: false, same: true, expired: false }), json!({"t": "password", "id": 2, "empty": false, "same": true}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7, early: None }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
-    assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
+    assert_eq!(v(Event::Focus { id: 2, on: true, keyboard: false }), json!({"t": "focus", "id": 2, "on": true}));
+    assert_eq!(v(Event::Focus { id: 2, on: true, keyboard: true }), json!({"t": "focus", "id": 2, "on": true, "keyboard": true}));
     assert_eq!(v(Event::FocusWithin { id: 2, on: false }), json!({"t": "focuswithin", "id": 2, "on": false}));
     assert_eq!(v(Event::Selection { id: 2, start: 3, end: 9 }), json!({"t": "selection", "id": 2, "start": 3, "end": 9}));
     assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
     assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
     assert_eq!(v(Event::Size { id: 2, w: 300.0, h: 200.5 }), json!({"t": "size", "id": 2, "w": 300.0, "h": 200.5}));
-    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40, columns: None }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 5, last: 40, columns: Some(5) }), json!({"t": "range", "id": 2, "first": 5, "last": 40, "columns": 5}));
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::FocusedFirst { ask: 3, found: true }), json!({"t": "focusedfirst", "ask": 3, "found": true}));
     assert_eq!(v(Event::FocusPlace { ask: 4, rect: None, visible: None }), json!({"t": "focusplace", "ask": 4}));
@@ -225,6 +239,7 @@ fn encodes_events_as_the_interface_reads_them() {
     );
     assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
     assert_eq!(v(Event::PresentedIn { ask: 6, shown: false }), json!({"t": "presentedin", "ask": 6, "shown": false}));
+    assert_eq!(v(Event::Handed { ask: 7, handed: true }), json!({"t": "handed", "ask": 7, "handed": true}));
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
@@ -234,9 +249,11 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: true }), json!({"t": "launch", "kind": "activate", "isByPress": true}));
     assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
     assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
+    assert_eq!(v(Event::Copied { req: 2, taken: false }), json!({"t": "copied", "req": 2, "taken": false}));
     // None that is held, and nobody knows: never the same.
     assert_eq!(v(Event::HeldWindows { req: 4, windows: Some(vec![]) }), json!({"t": "heldwindows", "req": 4, "windows": []}));
     assert_eq!(v(Event::HeldWindows { req: 4, windows: None }), json!({"t": "heldwindows", "req": 4}));
@@ -245,8 +262,8 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]
@@ -289,16 +306,26 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"closeWindow"}"#).unwrap(), Request::CloseWindow { root: None });
     assert_eq!(Request::decode(r#"{"op":"closeWindow","root":7}"#).unwrap(), Request::CloseWindow { root: Some(7) });
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
-    assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
+    assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3, can_open_nothing: false });
+    let maybe = r#"{"op":"activationToken","req":3,"canOpenNothing":true}"#;
+    assert_eq!(Request::decode(maybe).unwrap(), Request::ActivationToken { req: 3, can_open_nothing: true });
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"heldWindows","req":4}"#).unwrap(), Request::HeldWindows { req: 4 });
     assert!(Request::decode(r#"{"op":"heldWindows"}"#).is_err());
+    let copies = vec![vec!["ab".to_string(), "cd".into()], vec![]];
+    assert_eq!(Request::decode(r#"{"op":"quitCopies","req":6,"copies":[["ab","cd"],[]],"within":9}"#).unwrap(), Request::QuitCopies { req: 6, copies, within: 9 });
+    for bad in [r#"{"op":"quitCopies","req":6,"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":["ab"],"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":[["ab",1]],"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":[]}"#] {
+        assert!(Request::decode(bad).is_err(), "{bad}");
+    }
     assert_eq!(
         Request::decode(r#"{"op":"cutText","req":5,"id":7,"at":[120,48.5]}"#).unwrap(),
         Request::CutText { req: 5, id: 7, at: [120.0, 48.5] }
     );
     assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
     assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into() });
+    assert!(Request::decode(r#"{"op":"copy","text":"84"}"#).is_err());
+    assert!(Request::decode(r#"{"op":"copy","req":2}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
@@ -381,4 +408,12 @@ fn decodes_a_menu_shown_by_the_system() {
     ] {
         assert!(menu(bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn a_batch_moves_when_any_change_in_it_does() {
+    let is_moving = |s: &str| decode_batch(s).unwrap().is_moving();
+    assert!(is_moving(r#"{"animate": true, "ops": [["b"]]}"#));
+    assert!(is_moving(r#"{"ops": [["b"], ["an", true], ["b"]]}"#));
+    assert!(!is_moving(r#"{"ops": [["b"]]}"#));
 }

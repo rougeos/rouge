@@ -1,5 +1,5 @@
 # The dev/TEST image's play set (task T299): apps of ours to open windows
-# with, and a strip to open them from. TEST and dev images only:
+# with, and a strip to open them from, which is not started (T2744). TEST and dev images only:
 # os/files/product-absent names this element.
 #
 #   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration), dist/app.mjs and
@@ -12,9 +12,11 @@
 #                                            T1349: apps/app-store/test/installed.mjs). Here and not in an
 #                                            element of its own: the same sources, packages and tools, and
 #                                            already a TEST element
-#   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
-#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
-#                                            reserves space (reserves = yes; T351)
+#   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (tools/tasks/fixture)
+#   /usr/share/rouge/dev/dev-strip.shell     the development strip's piece file, which reserves space
+#                                            (reserves = yes; T351). Not in shell.d, so no session
+#                                            starts it (T2744): a copy in /etc/rouge/shell.d/ brings
+#                                            it back on one computer, as G7 does
 #   /usr/lib/systemd/user/rouge-dev-apps.service
 #                                            Tasks and the demo at the start of a graphical session
 #
@@ -35,7 +37,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -90,21 +92,21 @@ config:
   - |
     set -eu
     cli=$PWD/kit/packages/cli/node/cli.mjs
-    build() { (cd "kit/apps/$1" && node "$cli" build --entry "$2" --out dist/app.mjs --css "$3"); }
-    build tasks src/main.tsx src/app.css
-    build demo src/main.tsx src/app.css
-    build dev-strip src/main.tsx src/app.css
-    build prototypes/messages main.tsx ../app.css
+    build() { (cd "$1" && node "$cli" build --entry "$2" --out dist/app.mjs --css "$3"); }
+    build tools/tasks src/main.tsx src/app.css
+    build kit/apps/demo src/main.tsx src/app.css
+    build kit/apps/dev-strip src/main.tsx src/app.css
+    build kit/apps/prototypes/messages main.tsx ../app.css
   # Every app of the list is installed (Files by apps/files.bst), and every
   # app installed here is in the list; each declares the id the opener reads.
   - |
     set -eu
-    for d in tasks demo dev-strip prototypes/messages; do
+    for d in tools/tasks kit/apps/demo kit/apps/dev-strip kit/apps/prototypes/messages; do
       node -e '
         const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
         if (!/^com\.rougeos(\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id com.rougeos.*"); process.exit(1); }
         require("fs").writeFileSync(process.argv[2], d.id + "\n");
-        console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json" "kit/apps/$d/app-id"
+        console.log(process.argv[1] + ": " + d.id);' "$d/package.json" "$d/app-id"
     done
     names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')
     [ "$names" = "demo files messages tasks " ] || { echo "apps.list names '$names'"; exit 1; }
@@ -116,25 +118,26 @@ config:
     node ../../packages/cli/node/cli.mjs shell-piece --name dev-strip --installed "%{appsdir}/dev-strip" \
       --order 90 --reserves --out ../../../dev-strip.shell
     cat ../../../dev-strip.shell
-    # The strip keeps its space from windows, and says so: the compositor
-    # holds the session's READY=1 until that space counts, so that Tasks and
-    # the demo, opened at READY, are placed above the strip (T351).
+    # Where the strip is brought back, it keeps its space from windows, and
+    # says so: the compositor holds the session's READY=1 until that space
+    # counts, so that Tasks and the demo, opened at READY, are placed above
+    # the strip (T351).
     grep -qx 'reserves = yes' ../../../dev-strip.shell
 
   install-commands:
   - |
     set -eu
-    inst() { install -Dm644 "kit/apps/$1/package.json" "%{install-root}%{appsdir}/$2/package.json"
-             install -Dm644 "kit/apps/$1/dist/app.mjs" "%{install-root}%{appsdir}/$2/dist/app.mjs"
+    inst() { install -Dm644 "$1/package.json" "%{install-root}%{appsdir}/$2/package.json"
+             install -Dm644 "$1/dist/app.mjs" "%{install-root}%{appsdir}/$2/dist/app.mjs"
              # The translations the build writes beside the bundle (T1921): none fails here.
-             install -Dm644 -t "%{install-root}%{appsdir}/$2/dist/app.locales" "kit/apps/$1/dist/app.locales/"*.json; }
-    inst tasks tasks
-    inst demo demo
-    inst dev-strip dev-strip
-    inst prototypes/messages messages
+             install -Dm644 -t "%{install-root}%{appsdir}/$2/dist/app.locales" "$1/dist/app.locales/"*.json; }
+    inst tools/tasks tasks
+    inst kit/apps/demo demo
+    inst kit/apps/dev-strip dev-strip
+    inst kit/apps/prototypes/messages messages
     # Not the strip, a piece of the desktop.
-    for a in tasks demo prototypes/messages; do
-      install -Dm644 "kit/apps/$a/app-id" "%{install-root}%{appsdir}/${a##*/}/app-id"
+    for a in tools/tasks kit/apps/demo kit/apps/prototypes/messages; do
+      install -Dm644 "$a/app-id" "%{install-root}%{appsdir}/${a##*/}/app-id"
     done
   - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
   - install -Dm644 store.mjs "%{install-root}%{prefix}/libexec/rouge-test/store.mjs"
@@ -142,10 +145,10 @@ config:
   - |
     set -eu
     install -d "%{install-root}%{datadir}/rouge/dev/tasks-sample"
-    for f in kit/apps/tasks/fixture/*; do
+    for f in tools/tasks/fixture/*; do
       [ -f "$f" ] && install -m644 "$f" "%{install-root}%{datadir}/rouge/dev/tasks-sample/"
     done
-  - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/shell.d/dev-strip.shell"
+  - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/dev/dev-strip.shell"
   - |
     set -eu
     u="%{install-root}%{prefix}/lib/systemd/user"

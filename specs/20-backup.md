@@ -52,7 +52,8 @@ Status: **Partly decided.** Decided: off-machine backup is a launch feature, as 
 | Agent environment homes (`apps/<agent-manager>/envs/<env>/`) | Yes | Part of `apps/`; the agent's own work and settings |
 | Folders the user turned history off for (VM images, datasets) | No | Same rule; shown in the folder's properties |
 | The OS image | No | Downloaded again; verified and identical for everyone |
-| Shared config (hostname, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| Shared config (name, language, keyboard, time zone, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| The answers about what an app may do (`rouge-answers`) | No | They lie in the machine area, one file a person. After a restore a reinstalled app asks again |
 | Local history itself | No | Backup keeps its own, thinned history (section 6) |
 
 ### 1.2 How a restored account gets its apps back
@@ -188,7 +189,7 @@ All three wrap the same master key ([restic design](https://restic.readthedocs.i
 
 ### 3.3 Password change
 
-1. The user changes their password in Settings (homed rewraps the folder's keyslot).
+1. The user changes their password in Settings (the account service changes the folder's key slot).
 2. In the same step, backupd computes a new password key file for each repository, using the master key it can unlock with the computer key, and stores it in `config/backup/pending/`. The password itself is never stored.
 3. At the next backup run to each destination, backupd uploads the new key file and deletes the old one.
 4. Until then, the backup at that destination still opens with the old password, and Settings says so ("Your drive backup will switch to your new password the next time it is connected").
@@ -204,7 +205,7 @@ If the user generates a new recovery key, the same rule applies: new key file co
 1. First-time setup: "Restore from a backup". Connect the drive, or enter the cloud destination (section 4).
 2. Setup lists the backups found (section 3.6) and the user picks theirs.
 3. The user types the password they had at the last backup, or their recovery key. backupd tries it against the password and recovery key slots.
-4. The account is created with the username and card from the backup. Its sign-in password is the one just typed (if the recovery key was used, setup asks for a new password). The recovery key is enrolled in the new folder if homed can import an existing one; otherwise a new one is generated and shown, and the backup's recovery slot is updated **(unverified whether homed can enroll a given recovery key)**.
+4. The account is created with the username and card from the backup. Its sign-in password is the one just typed (if the recovery key was used, setup asks for a new password). The recovery key is enrolled in the new folder if the account service can take an existing one; otherwise a new one is generated and shown, and the backup's recovery slot is updated **(unverified whether homed can enroll a given recovery key)**.
 5. A new computer key is added to the repository; the old computer's key stays and is listed in Settings as "Alice's old laptop, last backup on …", with "Forget this computer".
 6. Restore runs (section 7.4); subsequent backups continue into the same repository, so history before the move is kept.
 
@@ -312,6 +313,8 @@ Restoring is the same action as in spec 09: "Restore" (replace, after a local sn
 
 Settings, Apps, an app, "Restore data…": pick a date. backupd closes the app, takes a local snapshot of `apps/<id>/`, replaces it with the chosen version (from local history if old enough, else from backup), and starts the app. If the app has been updated since, the dialog says "This data is from version 3.2; you now have version 4.0" and offers to install the older app version too (Flatpak can deploy an older commit; [09](09-agent-safety-snapshots.md) section 6). Settings areas (`config/network`, `config/display`, …) restore the same way, per area.
 
+**Open:** whether an app is told that its data was put back. The place for a window's state (`reserved/`) is in no backup, so an old database without it looks like an app's first upgrade. For windows that does no harm: they come back as they were that day. An app must not go on by itself with work that the old data calls unfinished, such as a transfer (T2090). If one needs to know, the restore can leave a fact beside the app's record. Nothing of this is built.
+
 ### 7.3 A whole folder, or "go back to Tuesday"
 
 As in [09](09-agent-safety-snapshots.md) section 4.5, per file, after a snapshot. From the backup, this is the path after a disaster inside the folder (mass deletion found too late for local history).
@@ -395,7 +398,7 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine) wi
 
 ## 12. What must be built and what is reused
 
-**Reused:** restic (engine, repository format, S3 and local backends, `check`, `prune`); btrfs snapshots and local history (spec 09); homed for the account and recovery key; Flatpak and the store's reconciliation for app reinstall; NetworkManager's metered flag.
+**Reused:** restic (engine, repository format, S3 and local backends, `check`, `prune`); btrfs snapshots and local history (spec 09); our account service for the account and recovery key; Flatpak and the store's reconciliation for app reinstall; NetworkManager's metered flag.
 
 **Built:**
 
@@ -442,7 +445,7 @@ Questions 1 and 3 were decided on 2026-12-11 (D116), and part of question 5 (D12
 - Section 1.1 and section 9.3: add `config/backup/` (this computer's backup key and state, root-only, excluded from history and backup), alongside `config/machine/`.
 - Section 9.3: the keyring should be wrapped by a key held inside the encrypted folder, not by the sign-in password directly, so a restored keyring opens after a password change (section 3.7 here).
 - Section 10: removing a user says what happens to their backups (question 11); factory reset leaves backup drives and cloud repositories untouched; first-time setup gains "Restore from a backup".
-- Section 13 and homed notes: the recovery key also opens backups; check whether homed can enroll a given recovery key.
+- Section 13 and account service notes: the recovery key also opens backups; check whether the account service can enroll a given recovery key.
 - Section 3: shared config is not backed up (section 1.3 here).
 
 **[03-app-model.md](03-app-model.md):**
@@ -463,7 +466,7 @@ Questions 1 and 3 were decided on 2026-12-11 (D116), and part of question 5 (D12
 - Whether restic's change detection sees files in a fresh btrfs snapshot as unchanged (same inode numbers and ctimes) when mounted at a fixed path (proof step 2).
 - Hourly scan and upload times, memory use, and restore times for restic on our data (no benchmark newer than 2022 found).
 - Whether restic and rustic accept scrypt parameters large enough to match LUKS2's argon2id cost (proof step 6).
-- Whether homed can enroll a recovery key we provide.
+- Whether the account service can enroll a recovery key we provide.
 - Whether Go is available in freedesktop-sdk for building restic.
 - Whether btrfs fscrypt was merged after August 2026, and whether btrfs send protocol version 3 is now the default.
 - Whether Synology's Snapshot Replication uses `btrfs send` internally.

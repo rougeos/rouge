@@ -3,7 +3,7 @@
 // show what was never wrapped (`KIT_LANG=pseudo-long`). A change while the app runs comes later,
 // without a change at any call site.
 import type { LanguageRules, Message, Pattern } from "./messageFormat.ts";
-import { loadCatalog, wantedLanguages, type Catalog } from "./catalog.ts";
+import { loadCatalog, tagsOf, wantedLanguages, type Catalog } from "./catalog.ts";
 
 //
 // Types.
@@ -78,12 +78,14 @@ const hasHanForms = (tag: string) => ["ja", "zh", "ko"].includes(new Intl.Locale
 /**
  * The tag the text engine shapes by. A person's own files and names are in their languages whatever
  * the app's words are in, so an app that is in none of Japanese, Chinese and Korean takes the first
- * of those the person has (`LANGUAGE`, else the locale), for its forms of Han characters.
+ * of those the person has, for its forms of Han characters. The person's are the list of all they
+ * read, which the base gives each program for this alone (`PANGO_LANGUAGE`); without one, the
+ * languages of the words (`LANGUAGE`, else the locale).
  */
 function textTag(language: Language, env: Readonly<Record<string, string | undefined>>): string {
   const words = languageTag(language);
   const asked = env.KIT_LANG && env.KIT_LANG !== "pseudo-long" ? wantedLanguages(env).languages : [];
-  const person = wantedLanguages({ ...env, KIT_LANG: undefined }).languages;
+  const person = env.PANGO_LANGUAGE ? tagsOf(env.PANGO_LANGUAGE) : wantedLanguages({ ...env, KIT_LANG: undefined }).languages;
   return [words, ...asked, ...person].find(hasHanForms) ?? words;
 }
 
@@ -94,7 +96,7 @@ function choose(env: Readonly<Record<string, string | undefined>>, folder: strin
   return catalog ? of(catalog.language, rulesOf(catalog.language), catalog) : of("en", ENGLISH);
 }
 
-const environment = () => (typeof process === "undefined" ? {} : process.env);
+export const environment = (): Readonly<Record<string, string | undefined>> => (typeof process === "undefined" ? {} : process.env);
 
 let chosen: Choice | undefined;
 const listeners = new Set<(language: Language) => void>();

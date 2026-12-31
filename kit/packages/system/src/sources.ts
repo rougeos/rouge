@@ -1,9 +1,12 @@
-// The sources an app may read, one typed value each (D228, kit/system/README.md). A source names
+// The sources an app may read, one typed value each (D228, desktop/system/README.md). A source names
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { readAppMenuRows, type AppMenuRow } from "./appMenuRows.ts";
+import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
+import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -105,12 +108,22 @@ const battery: HelperSource<Battery> = { family: "power", name: "power.battery",
 /** The power family: the battery. */
 export const power = { battery } as const;
 
+const SOUND_DEVICE_KINDS = [
+  "headphones", "line-out", "speakers", "digital-output", "digital-input", "microphone", "headset-microphone", "line-in", "screen", "built-in",
+] as const;
+
+/** What a socket of the computer is, in the base system's words (os/docs/sound.md). */
+export type SoundDeviceKind = (typeof SOUND_DEVICE_KINDS)[number];
+
 /** The default sound output. Each field is undefined where the sound server does not say. */
 export interface SoundOutput {
   /** False when the server has no default output (the server runs, and says so). */
   readonly isPresent: boolean;
-  /** Its name, as the server gives it ("Speakers"). */
+  /** Its name, as the server gives it ("Speakers"): `soundDeviceName` gives the one to show. */
   readonly name: string | undefined;
+  /** As a device of the list has them. */
+  readonly kind: SoundDeviceKind | undefined;
+  readonly number: number | undefined;
   /** 0 to 1, on the scale volume controls show. */
   readonly volume: number | undefined;
   readonly isMuted: boolean | undefined;
@@ -119,11 +132,18 @@ export interface SoundOutput {
 /** What a write to the output sets: its volume (0 to 1), or its mute. */
 export type SoundOutputWrite = { readonly volume: number } | { readonly isMuted: boolean };
 
+/** What names a device. A kind that is not known here is none: the name is shown as it came. */
+const readDeviceName = (o: Record<string, unknown>): Pick<SoundDevice, "name" | "kind" | "number"> => ({
+  name: typeof o.name === "string" ? o.name : undefined,
+  kind: SOUND_DEVICE_KINDS.find((kind) => kind === o.kind),
+  number: numberOf(o.number),
+});
+
 function readSoundOutput(json: unknown): SoundOutput {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   return {
     isPresent: o.isPresent === true,
-    name: typeof o.name === "string" ? o.name : undefined,
+    ...readDeviceName(o),
     volume: numberOf(o.volume),
     isMuted: typeof o.isMuted === "boolean" ? o.isMuted : undefined,
   };
@@ -136,8 +156,62 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
   write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
 };
 
-/** The sound family: the default output. */
-export const sound = { output } as const;
+/** One output or input the sound server has. */
+export interface SoundDevice {
+  /** The server's number for it, for as long as it is there: what a write names. */
+  readonly id: number;
+  /** Its name, as the server gives it ("Speakers"); undefined where it gives none.
+   *  `soundDeviceName` gives the one to show. */
+  readonly name: string | undefined;
+  /** For a socket of the computer; undefined for what has a name of its own. */
+  readonly kind: SoundDeviceKind | undefined;
+  /** 2 for the second that would read the same, and so on; undefined for the first. It stays with the
+   *  device when another goes. `name` holds it already ("Headphones 2"). */
+  readonly number: number | undefined;
+  /** Sound goes there, or comes from there. */
+  readonly isDefault: boolean;
+}
+
+/** The outputs and inputs there are now. */
+export interface SoundDevices {
+  readonly outputs: readonly SoundDevice[];
+  readonly inputs: readonly SoundDevice[];
+}
+
+/** What a write chooses: the output or the input of that id. The session manager keeps the choice. */
+export type SoundDevicesWrite = { readonly output: number } | { readonly input: number };
+
+function readDeviceList(json: unknown): readonly SoundDevice[] {
+  return (Array.isArray(json) ? json : []).flatMap((entry) => {
+    const o = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    const id = numberOf(o.id);
+    return id === undefined ? [] : [{ id, ...readDeviceName(o), isDefault: o.isDefault === true }];
+  });
+}
+
+// Served only while watched: an app that shows no list is told of no device.
+const devices: WritableSource<SoundDevices, SoundDevicesWrite> = {
+  family: "sound",
+  name: "sound.devices",
+  isOnDemand: true,
+  read: (json) => {
+    const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+    return { outputs: readDeviceList(o.outputs), inputs: readDeviceList(o.inputs) };
+  },
+  write: (value) => ("output" in value ? { output: value.output } : { input: value.input }),
+};
+
+function readLevels(json: unknown): readonly number[] {
+  const bands: unknown = (typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {}).bands;
+  return Array.isArray(bands) ? bands.map((band) => numberOf(band) ?? 0) : [];
+}
+
+// Served only while watched: the helper records what the output plays for as long as it is.
+const levels: HelperSource<readonly number[]> = { family: "sound", name: "sound.levels.4", read: readLevels, isOnDemand: true };
+
+/** The sound family: the default output, `devices`, the outputs and inputs there are, and `levels`, what it plays now as four numbers from 0 to
+ *  1, low frequencies to high, some twenty times a second. */
+export const sound = { output, devices, levels } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
@@ -155,6 +229,9 @@ export interface NamedApp {
   readonly isSystem: boolean;
   /** Left out of a list of apps to start. It still has windows to name. */
   readonly isUnlisted: boolean;
+  /** One of ours that stays running with no window (`kit.runsWithoutWindow`): with none, it is shown
+   *  as one that does not run. */
+  readonly staysWithoutWindow: boolean;
 }
 
 /** The apps installed: ours by their declarations, every other by its desktop entry. */
@@ -186,7 +263,7 @@ function readAppNames(json: unknown): AppNames {
     names.set(id, name);
     // The helper's bits: an app's own id, an app of the image, one that is not listed.
     if (typeof kind === "number" && (kind & 1) !== 0) {
-      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0, staysWithoutWindow: (kind & 8) !== 0 });
     }
     const folder = typeof at === "number" ? folders[at] : undefined;
     if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
@@ -256,10 +333,12 @@ export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
 /** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
  *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
- *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. `pauseAll` is no press:
+ *  every player that plays is paused, whichever is shown. */
 export type MediaPlayerWrite =
   | { readonly action: MediaPlayerAction; readonly player: number }
-  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number }
+  | { readonly action: "pauseAll" };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -297,10 +376,16 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) =>
-    value.action === "seek"
-      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
-      : { action: value.action, player: value.player },
+  write: (value) => {
+    switch (value.action) {
+      case "seek":
+        return { action: value.action, player: value.player, track: value.track, seconds: value.seconds };
+      case "pauseAll":
+        return { action: value.action };
+      default:
+        return { action: value.action, player: value.player };
+    }
+  },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of
@@ -342,12 +427,100 @@ const artwork: HelperSource<MediaArtwork> = { family: "player", name: "player.ar
 /** The player family: the media player shown, and its song's picture. */
 export const player = { current, artwork } as const;
 
+/** An icon that an app asks to have in the bar, so that a person sees that it runs. */
+export interface StatusIcon {
+  /** Never given to another icon while the helper runs. */
+  readonly id: number;
+  /** The app's id, found from its sandbox and never from what it says: name the icon by it. */
+  readonly appId: string;
+  /** What the app says of the icon, on one line, bounded and with no control characters. Any words, another
+   *  app's name included: to be shown beside the app's own, never in its place. */
+  readonly title: string | undefined;
+  /** `passive`: the app has nothing to show now. `attention`: it asks to be looked at. */
+  readonly state: "active" | "attention" | "passive";
+  /** The app's picture for it; undefined where it sends none that can be drawn. */
+  readonly picture: MediaArtworkPixels | undefined;
+}
+
+export interface StatusIcons {
+  /** The oldest first. */
+  readonly icons: readonly StatusIcon[];
+  /** False for the first seconds after the desktop has come back, while an app that is not here may still
+   *  have an icon. Nothing may be decided by an icon's absence before it is true. */
+  readonly isWhole: boolean;
+}
+
+const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
+
+function readStatusIcons(json: unknown): StatusIcons {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
+  const icons = rows.flatMap((row): StatusIcon[] => {
+    const id = numberOf(row?.id);
+    const state = ICON_STATES.find((s) => s === row?.state);
+    if (id === undefined || typeof row?.app !== "string" || state === undefined) {
+      return [];
+    }
+    const picture = (row.picture ?? {}) as Record<string, unknown>;
+    return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
+  });
+  return { icons, isWhole: o.isWhole === true };
+}
+
+const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+
+/** What an app's icon has in its own menu, while that is open (`openStatusMenu`). */
+export interface StatusMenu {
+  /** Which opening it is of. */
+  readonly opening: number;
+  /** `none`: the app has no menu there, or none any more. `silent`: it did not answer in time. */
+  readonly state: "ready" | "none" | "silent";
+  /** The app's own words, bounded: at most 60 rows a menu and 300 in all. */
+  readonly rows: readonly AppMenuRow[];
+}
+
+type StatusMenuWrite = { readonly opening: number } & ({ readonly open: number } | { readonly press: number; readonly token?: string } | { readonly close: true });
+
+function readStatusMenu(json: unknown): StatusMenu | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const opening = numberOf(o.opening);
+  return opening === undefined ? undefined : { opening, state: o.state === "ready" || o.state === "silent" ? o.state : "none", rows: readAppMenuRows(o.items) };
+}
+
+const menu: WritableHelperSource<StatusMenu | undefined, StatusMenuWrite> = {
+  family: "statusIcons", name: "statusIcons.menu", read: readStatusMenu, write: (value) => value, isAbsentWithoutHelper: true,
+};
+
+/** The statusIcons family: the icons of the apps that ask for one. For the desktop's
+ *  bar alone: while it is watched, this session tells its apps that there is a place for them.
+ *  `unknown` while another program has that name. `menu` is that of the one icon whose menu is open:
+ *  `openStatusMenu` opens it. */
+export const statusIcons = { items, menu } as const;
+
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
 
-const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
+/** The starts as they are told, for what reads them beside the control groups. `onNoService`: there is
+ *  nothing to tell them. */
+function watchStarts(onRuns: (runs: readonly StartedRun[] | undefined) => void, onNoService: () => void): () => void {
+  const tell = () => {
+    const read = valueNow(runs);
+    if (read.kind === "noService") onNoService();
+    onRuns(read.kind === "value" ? read.value.runs : undefined);
+  };
+  const stop = watch(runs, tell);
+  tell();
+  return stop;
+}
+
+const running: OwnSource<readonly RunningApp[]> = {
+  family: "running", name: "apps.running",
+  observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService, undefined, undefined,
+    // Without them, every unit counts.
+    (onStarts) => watchStarts((next) => next && onStarts(next), () => onStarts(undefined))),
+};
 
 /** The brightness family: the built-in screen's light, and whether the light around the computer
  *  sets it. */
@@ -361,6 +534,12 @@ export interface AppRun {
   /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
   readonly start: string;
   readonly state: "starting" | "running" | "ending";
+  /** It is Flatpak's sandbox that runs, by the name of its unit. A start from here has a unit of its own too,
+   *  which ends with it. */
+  readonly isSandboxed: boolean;
+  /** Of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under
+   *  this id, which may be another than the start's. Absent: none was seen. */
+  readonly sandbox?: string;
 }
 
 /** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
@@ -372,6 +551,8 @@ export interface AppEnd {
   readonly how: "fault" | "exited";
   /** What it exited with, or the number of its fault's signal. */
   readonly status: number;
+  /** As of its run. */
+  readonly sandbox?: string;
 }
 
 export interface AppRuns {
@@ -380,6 +561,40 @@ export interface AppRuns {
   readonly ends: readonly AppEnd[];
 }
 
+/** Apps of this person that have work under way, which a sign-out, a restart or a shutdown would
+ *  cut short (`setUnfinishedWork`). */
+export interface SessionWork {
+  /** Each app once. Its id is found from its process, by the name of its unit: to be shown, never
+   *  trusted. Each summary is what the app says it is doing, one line, plain text; none where it says
+   *  nothing. */
+  readonly apps: readonly { readonly app: string; readonly summaries: readonly string[] }[];
+  /** A program that is no app has a line too. What it says is not passed on. */
+  readonly hasOthers: boolean;
+}
+
+function readSessionWork(json: unknown): SessionWork {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.apps) ? o.apps : []) as readonly (Record<string, unknown> | null)[];
+  const apps = rows.flatMap((row) =>
+    typeof row?.app === "string" && Array.isArray(row.summaries)
+      ? [{ app: row.app, summaries: row.summaries.filter((s): s is string => typeof s === "string") }]
+      : []);
+  return { apps, hasOthers: o.hasOthers === true };
+}
+
+const unfinishedWork: HelperSource<SessionWork> = {
+  family: "session", name: "session.unfinishedWork", read: readSessionWork, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
+// Its value is what holds the computer awake, said before the answer of a sleep that was refused
+// (`suspendComputer`).
+const sleep: WritableSource<SessionWork, true> = {
+  family: "session", name: "session.sleep", read: readSessionWork, write: (value) => value,
+};
+
+/** The session family: the work under way, and sleep. */
+export const loginSession = { unfinishedWork, sleep } as const;
+
 const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
 
 function readAppRuns(json: unknown): AppRuns {
@@ -387,22 +602,41 @@ function readAppRuns(json: unknown): AppRuns {
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
   const runs = rows(o.runs).flatMap((row): AppRun[] => {
     const state = RUN_STATES.find((s) => s === row?.state);
-    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+    if (typeof row?.id !== "string" || typeof row.start !== "string" || state === undefined) return [];
+    // What `apps.copies` reads beside it.
+    const { unit, since, pid, sandbox, waits } = row;
+    return [{
+      id: row.id, start: row.start, state, isSandboxed: typeof unit === "string" && isScope(unit),
+      ...(typeof sandbox === "string" && { sandbox }),
+      ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
+      ...(waits === true && { isWaiting: true as const }),
+    }];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
     typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
-      ? [{ id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status }]
+      ? [{
+          id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status,
+          ...(typeof row.sandbox === "string" && { sandbox: row.sandbox }),
+        }]
       : []);
   return { runs, ends };
 }
 
-/** Written to, it ends the start named (`forceQuit`). */
-const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+/** Written to, it ends the start named (`forceQuit`), or asks it to end (`askToEnd`). */
+const runs: WritableSource<AppRuns, string | { readonly start: string; readonly isGentle: true }> = {
+  family: "units", name: "apps.runs", read: readAppRuns,
+  write: (value) => (typeof value === "string" ? { end: value } : { end: value.start, gently: true }),
+};
+
+const copies: OwnSource<AppCopies> = {
+  family: "copies", name: "apps.copies",
+  observe: (onValue, onNoService) => observeCopies((onRuns) => watchStarts(onRuns, onNoService), ownPlaces(), onValue, onNoService),
+};
 
 /** The names and the icons of the apps installed, and how each start of an app goes and ended, by
  *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
  *  own process. */
-export const apps = { names, running, runs } as const;
+export const apps = { names, running, runs, copies } as const;
 
 /** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
 export type StorageReason = "busy" | "not-read" | "not-known";
@@ -490,6 +724,8 @@ export interface AppearanceSettings {
   readonly accentColor: string | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
+  /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
+  readonly isColoringOtherApps: boolean | undefined;
 }
 
 /** A write changes one setting; undefined puts it back to the default. */
@@ -497,7 +733,8 @@ export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
-  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
+  | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
 
 function readAppearance(json: unknown): AppearanceSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
@@ -506,6 +743,7 @@ function readAppearance(json: unknown): AppearanceSettings {
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+    isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
   };
 }
 
@@ -521,6 +759,176 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
 /** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
+
+/** A way to type that the person has added: a typing method (`korean`, `pinyin`), or a layout. */
+export type AddedMethod = { readonly typing: string } | { readonly layout: string; readonly variant?: string };
+
+export interface KeyboardSettings {
+  /** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+  readonly shortcutKey: "command" | "control" | undefined;
+  /** In their order. The account's own layout comes before them, always, and is not one of them. */
+  readonly methods: readonly AddedMethod[];
+  /** From the time that it is asked for until what the methods learned from the person is gone. */
+  readonly isForgettingWords: boolean;
+}
+
+/** A write changes one setting; undefined puts it back to the default. */
+export type KeyboardWrite =
+  | { readonly shortcutKey: KeyboardSettings["shortcutKey"] }
+  | { readonly methods: KeyboardSettings["methods"] | undefined }
+  | { readonly isForgettingWords: true };
+
+function readKeyboardSettings(json: unknown): KeyboardSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return {
+    shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined,
+    // (The helper passes on none that is not as it should be.)
+    methods: Array.isArray(o.methods) ? (o.methods as readonly AddedMethod[]) : [],
+    isForgettingWords: o.isForgettingWords === true,
+  };
+}
+
+const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
+  family: "keyboard",
+  name: "keyboard.settings",
+  read: readKeyboardSettings,
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
+  isAbsentWithoutHelper: true,
+};
+
+/** The keyboard family: which key is for shortcuts, and the added ways to type. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. */
+export const keyboard = { settings: keyboardSettings } as const;
+
+/** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
+ *  minutes. */
+export interface ScreenSettings {
+  readonly lockAfter: number | "never" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ScreenWrite {
+  readonly lockAfter: ScreenSettings["lockAfter"];
+}
+
+function readScreenSettings(json: unknown): ScreenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lockAfter: o.lockAfter === "never" || typeof o.lockAfter === "number" ? o.lockAfter : undefined };
+}
+
+const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
+  family: "screen",
+  name: "screen.settings",
+  read: readScreenSettings,
+  write: (value) => ({ lockAfter: value.lockAfter ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
+ *  and on a Mac. */
+export const screenLock = { settings: screenFile } as const;
+
+/** Whether the apps that were open are opened again at the next sign-in. Undefined is not set:
+ *  they are. */
+export interface ReopenSettings {
+  readonly isReopeningApps: boolean | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ReopenWrite {
+  readonly isReopeningApps: ReopenSettings["isReopeningApps"];
+}
+
+function readReopenSettings(json: unknown): ReopenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isReopeningApps: typeof o.isReopeningApps === "boolean" ? o.isReopeningApps : undefined };
+}
+
+const reopenFile: WritableSource<ReopenSettings, ReopenWrite> = {
+  family: "reopen",
+  name: "reopen.settings",
+  read: readReopenSettings,
+  write: (value) => ({ isReopeningApps: value.isReopeningApps ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The reopen family: whether the apps that were open are opened again. `noService` where there is
+ *  no helper: in a sandbox, and on a Mac. */
+export const appReopening = { settings: reopenFile } as const;
+
+/** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
+ *  Undefined is the desktop's gradient. */
+export interface WallpaperSettings {
+  readonly picture: string | undefined;
+}
+
+/** The picture to take, by its path from the root: text, or the path's bytes where they are not
+ *  UTF-8. The desktop keeps a copy, so the file can be moved or removed afterwards. Undefined is
+ *  the gradient. */
+export interface WallpaperWrite {
+  readonly picture: string | Uint8Array | undefined;
+}
+
+/** Why a picture is not taken: the `detail` of a refused write. The wallpaper there was stays. */
+export type WallpaperRefusal =
+  /** Nothing is at that path. */
+  | "notFound"
+  /** A folder, or something else that is no file. */
+  | "notAFile"
+  /** It may not be read, or could not be to its end. */
+  | "notReadable"
+  /** The disk has no room for the copy. */
+  | "noSpace"
+  /** The file, or the picture in it, is over the limits of the desktop's decoder. */
+  | "tooLarge"
+  /** Not a kind of picture that is taken. */
+  | "unsupported"
+  | "damaged"
+  /** It took too long to decode. */
+  | "outOfTime";
+
+function readWallpaper(json: unknown): WallpaperSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { picture: typeof o.picture === "string" ? o.picture : undefined };
+}
+
+const wallpaperSettings: WritableSource<WallpaperSettings, WallpaperWrite> = {
+  family: "wallpaper",
+  name: "wallpaper.settings",
+  read: readWallpaper,
+  write: ({ picture }) => ({ picture: picture instanceof Uint8Array ? [...picture] : picture ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The wallpaper family: the picture behind everything. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. A write is `done` once the copy is made and is the choice, which takes as
+ *  long as the file takes to be read; a later one ends it, `superseded`. */
+export const wallpaper = { settings: wallpaperSettings } as const;
+
+/** Whether the desktop looks for a sign-in page after joining a network. */
+export interface NetworkSettings {
+  readonly isSignInCheckOn: boolean;
+}
+
+export type NetworkSettingsWrite = NetworkSettings;
+
+// With no choice made it is on. A choice that cannot be read is not a value at all: the helper says
+// `unknown`.
+function readNetworkSettings(json: unknown): NetworkSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isSignInCheckOn: o.isSignInCheckOn !== false };
+}
+
+/** The person's choice about sign-in pages: what a network itself says is `network`. Ask a network
+ *  only on a `value` that is on; `unknown` also means that the choice cannot be read. `noService`
+ *  where there is no helper: in a sandbox, and on a Mac. */
+export const networkSettings: WritableSource<NetworkSettings, NetworkSettingsWrite> = {
+  family: "network",
+  name: "network.settings",
+  read: readNetworkSettings,
+  write: (value) => ({ isSignInCheckOn: value.isSignInCheckOn }),
+  isAbsentWithoutHelper: true,
+};
 
 /** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
  *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was

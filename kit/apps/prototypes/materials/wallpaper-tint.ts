@@ -12,7 +12,7 @@
 // Oklab: the chrome's grey becomes a grey leaning to the wallpaper, as light or as dark as before,
 // so text keeps its contrast. macOS mixes its sample with a grey, which moves the lightness too (a
 // white wallpaper makes dark windows lighter); that is left out here on purpose (the note says why).
-import { contrast, over } from "../../../packages/components/src/accent-ink.ts";
+import { contrast, over } from "../../../packages/components/src/contrast.ts";
 import { MATERIAL_RECIPE } from "./material.ts";
 import { saturate } from "./legibility.ts";
 

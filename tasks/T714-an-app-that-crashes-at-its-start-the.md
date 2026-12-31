@@ -1,12 +1,11 @@
 ---
 id: T714
 title: An app that crashes at its start: the launch is answered at once
-status: in-progress
-owner: t486-app-lifetime
+status: done
+owner: t714-kept-app
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
-blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
+updated: 2026-12-28T04:13Z
 ---
 
 ## Goal
@@ -19,9 +18,9 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
 
 ## Done when
 
-- [ ] An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
-- [ ] A kept app that crashes again and again still comes back by itself, and a press during that time starts it at once
-- [ ] The helper never holds the name when the app starts again, shown by a check with the two racing
+- [x] An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
+- [x] A kept app that crashes again and again still comes back by itself, and a press during that time starts it at once
+- [x] The helper never holds the name when the app starts again, shown by a check with the two racing
 
 ## Log
 
@@ -140,3 +139,29 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Still not shown: the real user manager and the image. That is the image's check.
 - 2026-12-23T18:34Z Nothing is left to do here: it is on main, and the apps' coordinator was told. Closing it is the coordinator's. What no run of ours can show, the real user manager and the image, comes with the image's own checks.
 - 2026-12-23T20:14Z blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
+- 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's delivery test (T2213).
+- 2026-12-27T23:33Z checked: An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
+- 2026-12-27T23:33Z unblocked
+- 2026-12-27T23:33Z On the image: a launch of an app that crashes at its start is answered with the app's name, and the app starts again once it can. A line of the base's delivery test from its sixteenth on, seen red with its fault.
+  - What is left has no check yet: an app that is kept running and crashes again and again, with a press in that time; and the helper beside the next start of the app. The manager runs the helper before it starts the app again, so the two cannot meet by design, but nothing shows it.
+  - A small piece for a later agent.
+- 2026-12-27T23:33Z assigned: kit-coordinator
+- 2026-12-28T01:18Z assigned: t714-kept-app
+- 2026-12-28T01:18Z started
+- 2026-12-28T01:19Z Items 2 and 3 (t714-kept-app). Read in systemd's source, not yet measured: a start asked for while a unit waits for its restart is run at once from systemd 257 (the image has 261); 255, the version on GitHub's runner, leaves it until the timer. So the check needs a newer manager than the runner's. The restart counter is not reset by a good run. Plan sent to the coordinator.
+- 2026-12-28T01:59Z Items 2 and 3: the check is kit/tests/ci/kept-app.sh, a new step of the unit job. Branch kit/t714-kept-app at 0371684b7.
+  - Trials on hosted arm64: clean 21 passed, 0 failed (23 s with the container's boot); the faults detached helper, no ExecStopPost, no Restart and no press each turned their lines red.
+  - Both items hold under systemd 259. Found: a good run does not clear the manager's restart count, so a later crash waits 30 s before the app comes back by itself (a press still starts it at once). Written in app-lifetime.md with a proposed fix, not built.
+  - The kit run is started.
+- 2026-12-28T02:36Z checked: A kept app that crashes again and again still comes back by itself, and a press during that time starts it at once
+- 2026-12-28T02:36Z checked: The helper never holds the name when the app starts again, shown by a check with the two racing
+- 2026-12-28T02:36Z Items 2 and 3 are shown, at 0371684b7 on kit/t714-kept-app (main merged in).
+  - Run 52206145437 passed on arm64 and x86_64: kept-app 21 passed, 0 failed on each, 23 and 22 s in the unit job.
+  - Faults in hosted trials, each turning its own lines red: the helper detached, no ExecStopPost, no Restart, no press.
+  - Left open: a good run does not clear the manager's restart count (fix proposed in app-lifetime.md, not built). A call reaching the helper after it answered the others is told NoReply, as documented.
+  - With the coordinator for landing.
+- 2026-12-28T04:13Z done
+
+## Result
+
+On main (daccc5323). An app that dies at its start says so within a second; one that is kept running comes back by itself after repeated crashes, and a press on its icon does not wait. Shown against a real service manager in the framework's checks.

@@ -9,12 +9,12 @@ fn main() {
         ["pause"] => service::run(true),
         ["thaw"] => service::thaw(),
         _ => {
-            eprintln!("usage: rouge-memory watch|pause|thaw");
+            rouge_peer::log!("usage: rouge-memory watch|pause|thaw");
             std::process::exit(2);
         }
     };
     if let Err(e) = done {
-        eprintln!("{e}");
+        rouge_peer::log!("{e}");
         std::process::exit(1);
     }
 }

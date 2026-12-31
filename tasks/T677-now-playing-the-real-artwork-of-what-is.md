@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-28T01:38Z
+blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
 ## Goal
@@ -21,7 +22,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - [x] A design accepted by the kit and OS coordinators, read by both outside readers
 - [ ] The artwork of a sandboxed player and of a web address shown in the bar, the gradient when there is none; the turn from one song to the next judged by the owner in the canvas
 - [x] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
-- [ ] Tried with a real player on the image; landed
+- [x] Tried with a real player on the image; landed
 
 ## Log
 
@@ -157,3 +158,6 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - Not run on x86_64. It waits for the coordinator, after T825 and this task's folders.
 - 2026-12-23T19:34Z checked: Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
 - 2026-12-23T19:34Z The framework's half is on main in a50d51bb6. Left: the program's unit in the image (T882), a try with a real player there, and the owner's word on the turn from one song to the next (T555).
+- 2026-12-28T01:38Z blocked: A real player on an image: the artwork's program has its unit there since the base's T882. It goes with the now playing look on the next image; the turn from one song to the next is shown to the owner with the sound menu's round (T2222).
+- 2026-12-28T01:38Z checked: Tried with a real player on the image; landed
+- 2026-12-28T01:38Z blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).

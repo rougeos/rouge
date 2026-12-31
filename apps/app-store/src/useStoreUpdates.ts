@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { appsService, current, type AppJob, type callService, type ServiceResult } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
+import { mayChangeSharedParts } from "./useStoreActions.ts";
 import { useStoreJobs, type StoreJobsSource } from "./useStoreJobs.ts";
 
 interface Request {
@@ -67,29 +68,33 @@ export const useStoreUpdates = controller(function useStoreUpdates(
   const ends = useRef(new Set<string>());
   const interruptions = useRef(0);
   const hasRefreshed = useRef(false);
+  const mayHaveInstalledApps = inventory?.apps.length !== 0 || store.isStale;
   useLayoutEffect(() => {
     if (!jobs) return;
     // An automatic update held for an open app runs later on its own.
     // During a group, one read at the end still covers all its parts.
-    const next = jobs.filter(row => finished(row) &&
-      (row.kind === "updateAll" || (row.kind === "update" && row.appId.kind === "value")));
-    if (interruptions.current !== source.interruptions ||
-        next.some(row => (row.kind === "updateAll" || !isBusy) && !ends.current.has(row.job))) {
+    const next = jobs.filter(row => finished(row) && (row.kind === "updateAll" ||
+      (row.kind === "update" && row.appId.kind === "value") || mayChangeSharedParts(row)));
+    const checkGroup = interruptions.current !== source.interruptions ||
+      next.some(row => row.kind === "updateAll" && !ends.current.has(row.job));
+    // A new install can only affect a previous offer if there was one.
+    // It cannot settle or invalidate a check for a missing group receipt.
+    if (checkGroup || (!isBusy && next.some(row =>
+      (row.kind !== "install" || mayHaveInstalledApps) && !ends.current.has(row.job)))) {
       // A still outstanding check can have sampled the group before it
       // finished. Let the new inventory start a fresh check in its place.
-      if (!receipt) {
+      if (!receipt && checkGroup) {
         verifying.current?.abort();
         verifying.current = undefined;
       }
       hasRefreshed.current = true;
       rereadLocal();
     }
-    // Changes to another app or the automatic setting do not invalidate
-    // the List we just requested. Another active group does.
+    // Another active group invalidates the List we just requested.
     if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
     ends.current = new Set(next.map(row => row.job));
-  }, [source, jobs, isBusy, rereadLocal, receipt]);
+  }, [source, jobs, isBusy, mayHaveInstalledApps, rereadLocal, receipt]);
 
   useEffect(() => {
     if (isBusy || job) {
@@ -107,8 +112,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     if (isBusy || verifying.current || (receipt && request.reading === reading)) return;
     const check = new AbortController();
     verifying.current = check;
-    void call(appsService.watch, {}, { signal: check.signal }).then(result => {
-      if (check.signal.aborted) return;
+    source.requests.freshWatch(call, check.signal, result => {
       verifying.current = undefined;
       if (result.kind !== "done" || result.value.jobs.some(isActiveGroup)) return;
       const live = current(source);
@@ -147,10 +151,10 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       }
     });
   }
-  const updateAll = isBusy || request?.isPending ? undefined : () => start();
-  const updateNow = running?.by === "itself" && isInterruptible(running) && !request?.isPending
+  const updateAll = !store.canManage || isBusy || request?.isPending ? undefined : () => start();
+  const updateNow = store.canManage && running?.by === "itself" && isInterruptible(running) && !request?.isPending
     ? () => start(running.job) : undefined;
-  const cancel = job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
+  const cancel = store.canManage && job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
     isInterruptible(job) ? () => {
       const signal = take();
       if (!signal) return;

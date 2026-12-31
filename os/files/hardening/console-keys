@@ -1,0 +1,11 @@
+#!/bin/sh
+# The text console's own switch keys are off, except on a development image
+# (task T1980). Run after every load of the console's keymap
+# (50-rouge-console-keys.conf).
+set -eu
+# The development account keeps them, from where rouge-dev puts its rule.
+[ ! -e /etc/polkit-1/rules.d/05-rouge-dev-front.rules ] || exit 0
+map=$(dumpkeys -f)
+printf '%s\n' "$map" |
+  sed 's/\<\(Console_[0-9]*\|Incr_Console\|Decr_Console\|Last_Console\)\>/VoidSymbol/g' |
+  loadkeys -q

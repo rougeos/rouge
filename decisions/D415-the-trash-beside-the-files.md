@@ -53,7 +53,7 @@ The system can go back to its previous version ([D185](D185-after-going-back-the
 
 - The person's volume is mounted twice while they are signed in, and a sign-out has one more thing to take away.
 - An app that is given all of `/home` reaches the Trash, as it reaches every home. The default rules give this to no app.
-- A desktop toolkit's own "move to trash" does not find this Trash. A sandboxed app's request to discard a file still fails, as before; serving it is open (Q179).
+- A desktop toolkit's own "move to trash" does not find this Trash. A sandboxed app's request to discard a file still fails, as before; serving it is approved ([D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md)) and not built.
 - When an account is moved, its files keep their contents, names and dates, but not the numbers by which programs recognize them. A program that remembered a file by its number may ask for it again.
 - Other volumes, such as a USB disk, have no Trash yet.
 

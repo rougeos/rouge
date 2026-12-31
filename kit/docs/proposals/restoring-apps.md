@@ -35,6 +35,10 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 
 What was in a window is the app's own, in its database.
 
+**Only a window that a person has seen comes back** (T2165): at least 50 by 50 points of it, once, on a screen and
+not behind another window or the lock. One that came back and was not looked at since comes back again, until it is
+looked at or closed; so a window that an app puts in its place, under its name and large enough, counts for it.
+
 - **One small file in the person's own folder,** in the state folder. The compositor alone writes it. The folder is
   locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
 - **It holds app ids, session ids, names and numbers.** Never a title or a path.
@@ -570,10 +574,24 @@ what comes meanwhile. An app's side of it is in [app-structure.md](../app-struct
 - **Until this step is there nobody starts the apps.** What was open waits for 2 minutes after a sign-in and is offered
   from then on, for 7 days, to nobody. An app that the person opens finds its windows' places as before.
 
-### What step 5 built: the starts
+### What step 5 built
 
-The offer, the setting and the box are not built. The desktop's program starts what is listed
-(`apps/shell/src/restoreStarts.ts`, `test/apps_again.py`).
+The offer is a notification of the desktop's (kind `appsLeft`,
+`desktop/apps/shell-notices`): in memory alone, two counts and no app's id, with Open and Not Now; clearing it
+says no too. The desktop's program starts what is listed
+(`desktop/apps/shell/src/restoreStarts.ts`, `test/apps_again.py`).
+
+**The setting** is "Open Apps Again When You Sign In", in Settings under General, on by default. It is in
+`~/config/desktop/reopen.json` (`reopen.settings`, desktop/system/README.md); the desktop's program
+tells the compositor wherever it has another (`tellReopening.ts`), so the compositor's record
+has it at the next sign-in. A sign-in with Shift held is apart from it.
+
+**The box** is "Open Them Again When You Sign In", in the question before a restart, a shutdown or a
+sign-out, where the desktop asks one: where work is unfinished. It is ticked each time an end is
+chosen, and is not there while the setting is off. Its answer is said (`end`) as the compositor is told
+to close the windows, not at the press: a word is kept for 45 s until the end is heard of, and the work
+may be waited for far longer. Where no question is asked, at the locked screen, and in a question that
+only says why nothing can be done, nothing is said, and what was open comes back.
 
 - **Each app is started once, with no press.** `started` is said as its unit runs, or as the start
   answers. `failed` is said when it could not be started, or a start of it ended. The program cannot

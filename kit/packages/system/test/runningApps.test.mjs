@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { apps, current, watch } from "../src/index.ts";
-import { observeRunningApps } from "../src/runningApps.ts";
+import { observeRunningApps } from "@rouge-kit/system/testing";
+import { observeRunningApps as observeWithStarts } from "../src/runningApps.ts";
 
 const PAUSE_MS = 50;
 const top = realpathSync(mkdtempSync(join(tmpdir(), "kit-running-apps-test-")));
@@ -72,7 +73,7 @@ function slice() {
 /** Each value from `root`, until the test ends. */
 function observing(t, root, pauseMs = PAUSE_MS) {
   const seen = [];
-  const stop = observeRunningApps((value) => seen.push(value), () => seen.push("noService"), root, pauseMs);
+  const stop = observeRunningApps((value) => seen.push(value), () => seen.push("noService"), { folder: root, interval: pauseMs });
   t.after(stop);
   const next = async (what, is) => {
     await until(() => seen.length > 0 && is(seen.at(-1)), `${what}; last ${JSON.stringify(seen.at(-1))}`);
@@ -80,6 +81,12 @@ function observing(t, root, pauseMs = PAUSE_MS) {
   };
   return { seen, stop, next };
 }
+
+test("the testing reader requires its own folder and interval", () => {
+  const read = (options) => observeRunningApps(assert.fail, assert.fail, options);
+  assert.throws(() => read({ interval: PAUSE_MS }), TypeError);
+  assert.throws(() => read({ folder: top }), TypeError);
+});
 
 /** How many of the test's files this process holds open, those of a unit that ended among them. */
 const held = () => readdirSync("/proc/self/fd").filter((fd) => {
@@ -165,6 +172,44 @@ test("an app of two units is their sum; one left, none, and the same id again", 
   s.start("app-com.example.Film@one.service", 9_000_000, 1);
   await next("its second start", (v) => v.length === 2);
   assert.equal(seen.slice(from).find((v) => v.length === 2)[0].cpu, undefined, "nothing to count from in a new life");
+});
+
+test("a unit that waits is not counted, and no unit before the starts are told", async (t) => {
+  const s = slice();
+  const first = "app-com.example.Film@1.service", second = "app-com.example.Film@2.service", notes = "app-com.example.Notes@3.service";
+  s.start(first, 1000, 10);
+  s.start(second, 1000, 500);
+  let tell;
+  let isStopped = false;
+  const seen = [], values = [];
+  const stop = observeWithStarts((value) => { values.push(value); seen.push(value.map((app) => [app.id, app.memory])); }, () => seen.push("noService"), s.root, 20,
+    (onStarts) => {
+      tell = onStarts;
+      return () => (isStopped = true);
+    });
+  t.after(stop);
+  const next = (what, want) => until(() => JSON.stringify(seen.at(-1)) === JSON.stringify(want), `${what}; last ${JSON.stringify(seen.at(-1))}`);
+  await sleep(150);
+  assert.deepEqual(seen, [], "nothing until the starts are told");
+
+  tell([{ unit: first }, { unit: second, isWaiting: true }]);
+  await next("the one that runs", [["com.example.Film", 33]]);
+  tell([{ unit: first }, { unit: second }]);
+  await next("both, once it has started", [["com.example.Film", 556]]);
+  tell([{ unit: first, isWaiting: true }, { unit: second, isWaiting: true }]);
+  await next("no app at all", []);
+
+  // One that the starts do not tell of is counted from its second reading.
+  s.start(notes, 1, 1);
+  await next("an untold unit", [["com.example.Notes", 24]]);
+  const firstTold = values.flat().find((app) => app.id === "com.example.Notes");
+  assert.notEqual(firstTold.cpu, undefined, "not at its first reading, which has nothing to count from");
+
+  // Where nothing tells the starts, every unit counts.
+  tell(undefined);
+  await next("all of them", [["com.example.Film", 556], ["com.example.Notes", 24]]);
+  stop();
+  assert.ok(isStopped);
 });
 
 test("a unit that ends and starts again between two readings is counted from nothing", async (t) => {
@@ -257,6 +302,8 @@ test("in an app's one bundled file, as the build makes it", async () => {
   const s = slice();
   s.start("app-com.example.Notes.service", 1, 1);
   const entry = join(top, "entry.ts");
+  // Without it the build takes the nearest folder above that has one for the app, up to the root of the disk.
+  writeFileSync(join(top, "package.json"), "{}");
   const source = fileURLToPath(new URL("../src/runningApps.ts", import.meta.url));
   writeFileSync(entry, `import { observeRunningApps } from ${JSON.stringify(source)};
     const stop = observeRunningApps((value) => { console.log(JSON.stringify(value)); stop(); clearTimeout(late); }, () => console.log("no service"), ${JSON.stringify(s.root)});

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Writes an H.265 film again with each entry point of its slices' headers in 32 bits, the most that
+the format allows. The pictures stay the same. The numbers are small, so the headers then hold long
+runs of zeros, and in them the bytes that keep a header from looking like a start code. No public
+conformance film has one there, and no encoder that we know writes one.
+
+Usage: widen-entries FILM NEW_FILM (it asks FFmpeg where each header's entries are)
+"""
+import re
+import subprocess
+import sys
+
+FIELD = re.compile(r"^\[trace_headers @ \S+\] (\d+)\s+(\S+)\s+([01]+) = ")
+
+
+def headers(path):
+    """Of each slice: where its entries' width stands, the entries, and where its data starts.
+    In bits, without the added bytes."""
+    said = subprocess.run(
+        ["ffmpeg", "-v", "info", "-f", "hevc", "-i", path, "-c", "copy", "-bsf:v", "trace_headers", "-f", "null", "-"],
+        capture_output=True, text=True, errors="replace", check=True,
+    ).stderr
+    found = []
+    for line in said.splitlines():
+        if line.endswith("Slice Segment Header"):
+            found.append([None, [], None])
+        elif found and (field := FIELD.match(line)):
+            at, name, bits = int(field[1]), field[2], field[3]
+            if name == "offset_len_minus1":
+                found[-1][0] = at
+            elif name.startswith("entry_point_offset_minus1"):
+                found[-1][1].append(int(bits, 2))
+            elif name == "alignment_bit_equal_to_one":
+                found[-1][2] = at // 8 * 8 + 8
+    return found
+
+
+def units(film):
+    ends = [it.start() for it in re.finditer(b"\0\0\1", film)] + [len(film)]
+    return [film[start + 3:end] for start, end in zip(ends, ends[1:])]
+
+
+def widened(unit, header):
+    at, entries, data = header
+    if at is None:
+        return unit
+    # The data keeps its added bytes: the entries count them.
+    head, raw, zeros = bytearray(), 0, 0
+    while len(head) < data // 8:
+        if zeros >= 2 and unit[raw] == 3:
+            zeros = 0
+        else:
+            zeros = zeros + 1 if unit[raw] == 0 else 0
+            head.append(unit[raw])
+        raw += 1
+    bits = "".join(f"{it:08b}" for it in head)[:at]
+    bits += "00000100000" + "".join(f"{it:032b}" for it in entries) + "1"  # ue(31), entries, end
+    bits += "0" * (-len(bits) % 8)
+    out, zeros = bytearray(), 0
+    for byte in int(bits, 2).to_bytes(len(bits) // 8, "big"):
+        if zeros >= 2 and byte <= 3:
+            out.append(3)
+            zeros = 0
+        out.append(byte)
+        zeros = zeros + 1 if byte == 0 else 0
+    return bytes(out) + unit[raw:]
+
+
+film = open(sys.argv[1], "rb").read()
+left = headers(sys.argv[1])
+with open(sys.argv[2], "wb") as out:
+    for unit in units(film):
+        # FFmpeg names no other unit a slice than those below 32.
+        out.write(b"\0\0\1" + (widened(unit, left.pop(0)) if (unit[0] >> 1 & 63) < 32 else unit))
+assert not left, "FFmpeg saw other slices than we did"

@@ -1,12 +1,12 @@
 """The three Cargo workspaces stay apart (T570): kit's (Cargo.lock), the compositor's
-(desktop/compositor/Cargo.lock) and the system helper's (system/Cargo.lock) hold no path
+(desktop/compositor/Cargo.lock) and the system helper's (../desktop/system/Cargo.lock) hold no path
 dependency in common, and zbus and Tokio are not in kit's: no app's process holds them. The helper
 is where they are for an app; the compositor has them for one thing, to hear from the login service
-that the machine stops, on a thread of its own (login.rs; T426). Run from kit/ by the unit job's
+that the machine stops, on a thread of its own (login.rs; T426). Run from kit/ by the unit-rust job's
 cargo-lock stage. One PASS or FAIL line."""
 import tomllib, sys
 
-LOCKS = {"kit": "Cargo.lock", "compositor": "../desktop/compositor/Cargo.lock", "system": "system/Cargo.lock"}
+LOCKS = {"kit": "Cargo.lock", "compositor": "../desktop/compositor/Cargo.lock", "system": "../desktop/system/Cargo.lock"}
 packages = {k: tomllib.load(open(p, "rb"))["package"] for k, p in LOCKS.items()}
 own = {k: {p["name"] for p in ps if "source" not in p} for k, ps in packages.items()}
 names = {k: {p["name"] for p in ps} for k, ps in packages.items()}

@@ -10,8 +10,8 @@ card's time.
 
     python3 -I test/frame-cost.py [--only SCENE,...] [--json FILE] [--elements]
         on a headless compositor of its own, at 2560x1600 and 5120x2880 at 2 (`scroll` also at
-        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --bins
-        --examples`. The times of a runner with no graphics card say nothing of a card.
+        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --features
+        test-hooks --bins --examples`. The times of a runner with no graphics card say nothing of a card.
 
     python3 -I test/frame-cost.py --read SECONDS [--only SCENE,...] [--json FILE] [--elements]
         against the running session ($XDG_RUNTIME_DIR, $WAYLAND_DISPLAY), whose compositor has
@@ -38,6 +38,8 @@ _spec.loader.exec_module(hc)
 CTRL, LOGO = 29, 125
 RADIUS = 18
 SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag", "edge", "two-screens")
+# In a headless compositor alone: a second screen is added there, and the edge is the session's own program's.
+HEADLESS = ("edge", "two-screens")
 # A material window's frame round its opaque middle, in points: left, top, right, bottom.
 FRAME = (200, 52, 12, 12)
 # The surface beside the desktop's edge, and how far in that goes (edge.rs, T1731).
@@ -322,8 +324,7 @@ def running(target, names, seconds, elements):
     print(f"The materials' kept pictures and a drag are as in the session: nothing here sets how a material is blurred, "
           f"and no input is sent.\nThe compositor's commit: {commit}", flush=True)
     out = {}
-    # (A second screen is added in a headless compositor alone, and the edge is the session's own program's.)
-    for name in [n for n in names if n not in ("two-screens", "edge")]:
+    for name in names:
         scene = Scene(target, dict(os.environ), ctl)
         title = f"{name}, {info['size'][0]}x{info['size'][1]} at {info['scale']}, running"
         try:
@@ -347,7 +348,11 @@ def main():
     ap.add_argument("--json", help="all that was read, written there")
     ap.add_argument("--elements", action="store_true", help="each element of the last frame too")
     a = ap.parse_args()
-    names = [n for n in SCENES if not a.only or n in a.only.split(",")]
+    names = [n for n in SCENES if not a.read or n not in HEADLESS]
+    if a.only:
+        only = a.only.split(",")
+        hc.only_known(only, names, "scene to read here")
+        names = [n for n in names if n in only]
     got = running(a.target, names, a.read, a.elements) if a.read else headless(a.target, names, 2.0, a.elements)
     if a.json:
         with open(a.json, "w") as f:

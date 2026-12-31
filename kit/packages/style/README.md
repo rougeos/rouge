@@ -87,6 +87,12 @@ Among the cases:
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `whitespace-normal` wraps between words, and a word longer than its line between its
   characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
+  `text-balance` on a wrapped text makes its lines about equally long; `text-pretty` fills the lines
+  and keeps the last one from being a short word alone; `text-wrap` takes either back. Neither takes
+  more lines than the text has without it. Balanced is for a title or a sentence: a text of more than
+  six lines, a text that is cut and a monospaced one stay as they were. A balanced text with a
+  `max-w-*` of its own is as wide as its longest line, and so is a box around it (`tooltipPanel.tsx`;
+  T1602);
   `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
   `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
@@ -99,12 +105,12 @@ Among the cases:
   horizontal bar's start and end, `scroll-bar-inset-y-*` and `-x-*` at both ends of one bar,
   `scroll-bar-inset-*` at all four; `scroll-bar-edge-*` moves the bars further in from the edges
   they run along. Spacing values or `[7.5px]`. The room is measured from the element's edge
-  (T176): without rounded corners of its own, a content inset or a written inset at an end, the
-  thumb reaches that end. The thumb runs, is sized and shrinks past an end between the insets, and a click on the track
-  still pages by the list's height. A scrolling element with rounded corners clears them
-  without being told (at an end, the larger of its inset and the corner's clearance,
-  `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
-  written count. Corners drawn by a frame around it are not its own: set the inset for those.
+  (T176). It is rarely needed: a scrolling element keeps its bar clear of its own rounded corners,
+  of those of any box around it and of the window's, and follows its padding where something lies
+  over that, with nothing written (T2336; `kit/docs/scrolling.md`, "Insets"). The thumb runs, is
+  sized and shrinks past an end between the insets, and a click on the track still pages by the
+  list's height. A written inset is never less than a corner's clearance;
+  `scroll-bar-corners-none` turns the corners off, so only the insets written count.
 - `bounce-always-y`, `bounce-always-x` and `bounce-always` (ours): a scrolling element whose
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
@@ -253,12 +259,11 @@ What a system does not have:
 | Kind | macOS | Rouge's desktop |
 | --- | --- | --- |
 | `context-menu` | its own | its own |
-| `vertical-text` | its own | the arrow (not in our set) |
 | `help`, `progress`, `wait` | the arrow (macOS offers them only privately, and we use no private interface) | its own |
-| `move` | the open hand | the arrow (not in our set) |
-| `cell` | the crosshair | the arrow (not in our set) |
+| `move` | the open hand | its own |
+| `cell` | the crosshair | its own |
 | `nesw-resize`, `nwse-resize` | its own from macOS 15, the crosshair before | its own |
-| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | the arrow (not in our set) |
+| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | their own |
 | `col-resize`, `row-resize` | their own | the arrows of `ew-resize` and `ns-resize` |
 
 Another Wayland compositor shows its own theme's picture for each shape the app asks for. The
@@ -293,5 +298,5 @@ package, and how to check the copy against upstream.
 
 ## Tests
 
-`npm test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
+`yarn test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
 tests (including the wrong-variant errors).

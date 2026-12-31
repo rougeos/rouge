@@ -7,20 +7,44 @@ Its last check is the App Store's own controller (T1349), one script that
 kit/play.bst puts into the TEST image.
 """
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
 import fg
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+
 ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker", "Lost", "Speaks"))
+# The app that the test's own list has settings for, and one it has none for.
+SET, PLAIN = "org.rouge.Test.Jobs.Set", "org.rouge.Test.Jobs.Plain"
+SETTINGS = "/usr/share/rouge/flatpak/settings"
+RECORDED = "org.rouge.Test.Jobs.Record"
+# Each entry of an app's folder: its kind, mode and owner, whether it is a
+# subvolume of its own, and whether it is marked no-copy-on-write.
+LAYOUT = r"""
+import fcntl, os, stat, struct, sys
+for name in sorted(os.listdir(sys.argv[1])):
+    path = os.path.join(sys.argv[1], name)
+    st, is_marked = os.lstat(path), False
+    if stat.S_ISDIR(st.st_mode):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        is_marked = bool(struct.unpack("i", fcntl.ioctl(fd, 0x80086601, bytes(4)))[0] & 0x800000)
+    print(name, stat.filemode(st.st_mode), st.st_uid, st.st_ino == 256, is_marked)
+"""
 RUNTIME = "org.rouge.Test.Platform"
 # The Store's script (apps/app-store/test/installed.mjs), its app, and the one
 # line it ends with when all went as it must.
 TRIAL, TRIED = "/usr/libexec/rouge-test/store.mjs", "org.rouge.Test.Jobs.Store"
 MATCHED = {"result": "matched", "install": 1, "update": 1, "remove": 1, "jobs": 3}
 UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
+# Where downloading and installing run (T2605): a slice that the memory guard
+# does not walk (os/memory-guard), so nothing there is paused or offered.
+INSTALLS = "rougeinstall.slice"
 STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
 # Follows a job until it is at one of the steps: its row, the steps it was
 # seen at, and the whole list then.
@@ -125,6 +149,9 @@ for id; do
   printf '[Application]\nname=%s\nruntime=%s/%s/1\nsdk=%s/%s/1\ncommand=bash\n' $id $p $arch $p $arch > "$d/metadata"
   printf '[Desktop Entry]\nType=Application\nName=%s\nExec=bash\nMimeType=text/x-as-jobs;\n' "$id" > "$d/export/share/applications/$id.desktop"
   case $id in
+  *.Record)
+    mkdir -p "$d/files/share/app-info/xmls"
+    printf '<components version="0.8" origin="x"><component type="desktop-application"><id>%s</id><name>The Record</name><summary>x</summary></component></components>' "$id" | gzip > "$d/files/share/app-info/xmls/$id.xml.gz" ;;
   *.One) printf '[D-BUS Service]\nName=%s\nExec=/usr/bin/true\n' "$id" > "$d/export/share/dbus-1/services/$id.service" ;;
   *.Maker)
     printf '\n[Extra Data]\nname=maker\nchecksum=%s\nsize=300000\nuri=http://127.0.0.1:%s/maker\n' "$(sha256sum "$repo/maker" | cut -d' ' -f1)" "$port" >> "$d/metadata"
@@ -134,11 +161,15 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
+# Long enough to be looked at from outside, for where it runs. The runtime has
+# no sleep.
+SECONDS=0; while ((SECONDS < 4)); do :; done
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
     printf '\n[Extension %s.Locale]\ndirectory=share/locale\nautodelete=true\nlocale-subset=true\n' $id >> "$d/metadata"; mkdir -p "$d/files/share/locale"
-    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l/files/en" "$l/files/de"; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l"/files/{en,de,fr,it}; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    echo Bonjour > "$l/files/fr/x"; echo Ciao > "$l/files/it/x"
     printf '[Runtime]\nname=%s.Locale\n\n[ExtensionOf]\nref=app/%s/%s/stable\n' $id $id $arch > "$l/metadata"
     flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$l" stable > /dev/null ;;
   esac
@@ -147,12 +178,153 @@ done
 flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
 chmod -R a+rX "$repo"
 """
+# A source of its own with nothing but a runtime, served beside the test's.
+ELSEWHERE = r"""
+key=$1/gnupg runtime=$2 repo=$1/repo/elsewhere dir=$3
+sign=(--gpg-sign="$(gpg --homedir "$key" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$key")
+mkdir -p "$dir/files/share"; echo here > "$dir/files/share/here"
+printf '[Runtime]\nname=%s\n' "$runtime" > "$dir/metadata"
+flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$dir" 1 > /dev/null
+flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
+chmod -R a+rX "$repo"
+"""
+
+
+def settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work):
+    """A first install writes the app's settings (D446), in the unit that puts
+    apps in place and behind its locks: a list of the test's own, laid over the
+    image's. Leaves nothing installed."""
+    user, home = s.user, f"/home/{s.user}"
+    line, file = "--of-the-test", f"{home}/apps/{SET}/config/set.conf"
+    with open(f"{work}/settings", "w") as f:
+        f.write(f"{SET} any set.conf - {line}\n")
+    os.chmod(f"{work}/settings", 0o644)
+    mounted = fg.sh(f"mount --bind {work}/settings {SETTINGS}")
+
+    def read():
+        return fg.sh(f"cat {file}")[1].splitlines()
+
+    def layout(app):
+        return fg.as_user(user, f"python3 -I {work}/layout {home}/apps/{app}")[1].splitlines()
+
+    def remove(app):
+        return do("Remove", {"id": app, "installations": guard(apps().get(app, {}))})["row"].get("step")
+
+    try:
+        published = publish(1, SET, PLAIN)
+        fg.as_user(user, f"rm -rf {home}/apps/{SET} {home}/apps/{PLAIN}")
+        ends = [do("Install", install(app))["row"].get("step") for app in (SET, PLAIN)]
+        written, owner = read(), fg.sh(f"stat -c '%U %a %F' {file}")[1]
+        seen = starts(SET, "while read -r l; do echo \"$l\"; done < \"$XDG_CONFIG_HOME/set.conf\"")[1].splitlines()
+        starts(PLAIN)
+        ours, theirs = layout(SET), layout(PLAIN)
+        note("a first install writes the app's settings, which are the person's and the app's own, in a folder like any other app's",
+             mounted[0] == 0 and published[0] == 0 and ends == ["done", "done"] and written[-1:] == [line] and owner == f"{user} 600 regular file"
+             and seen[-len(written):] == written and ours == theirs and any(x.startswith("reserved d") and x.endswith("True True") for x in ours)
+             and fg.sh(f"test -e {home}/apps/{PLAIN}/config/set.conf")[0] == 1, (mounted, published, ends, written, owner, seen, ours, theirs))
+
+        fg.as_user(user, f"echo mine > {file}")
+        published = publish(2, SET)
+        end = do("Update", {"id": SET})["row"]
+        note("an update leaves the person's settings as they are", published[0] == 0 and end.get("step") == "done" and end.get("changed") is True
+             and read() == ["mine"], (published, end, read()))
+
+        ends = [remove(SET), do("Install", install(SET))["row"].get("step")]
+        note("an app that is removed and installed again finds its settings as they were", ends == ["done", "done"] and read() == ["mine"], (ends, read()))
+        ends = [remove(SET), remove(PLAIN)]
+        fg.as_user(user, f"rm -rf {home}/apps/{SET} {home}/apps/{PLAIN}")
+    finally:
+        fg.sh(f"umount {SETTINGS}")
+    s.restart()
+
+
+def records_of_apps(s, note, publish, do, install, apps, guard, starts):
+    """The record of an installed app, ~/apps/<id>/app.toml (T770). Leaves
+    nothing installed."""
+    user, home = s.user, f"/home/{s.user}"
+    folder = f"{home}/apps/{RECORDED}"
+    file = f"{folder}/app.toml"
+
+    def record():
+        return fg.sh(f"cat {file}")[1]
+
+    def identifiers():
+        return re.findall(r'^installation = "([0-9a-f]{32})"$', record(), re.M)
+
+    def kept():
+        return {a["id"]: a for a in s.one("List")[0].get("kept", [])}
+
+    def remove():
+        return do("Remove", {"id": RECORDED, "installations": guard(apps().get(RECORDED, {}))})["row"].get("step")
+
+    def read():
+        return s.one("Read", {"id": RECORDED})
+
+    published = publish(1, RECORDED)
+    fg.as_user(user, f"rm -rf {folder}")
+    end = do("Install", install(RECORDED))["row"].get("step")
+    first, listed = record(), apps().get(RECORDED, {})
+    was = identifiers()
+    note("an installed app has its record, with the identifier that List gives", published[0] == 0 and end == "done"
+         and f'id = "{RECORDED}"' in first and 'state = "installed"' in first and len(was) == 1 and listed.get("installation") == was[0]
+         and listed.get("has_data") == "no", (published, end, first, listed))
+
+    paths = f"{file} $XDG_DATA_HOME/../app.toml"
+    tried = starts(RECORDED, f"for f in {paths}; do [ -e $f ] && echo seen $f; done; for f in {paths}; do echo forged > $f; done 2> /dev/null; echo done")[1]
+    note("an app can neither read nor change its own record", tried.splitlines() == ["done"] and record() == first, (tried, record()))
+
+    published = publish(2, RECORDED)
+    end = do("Update", {"id": RECORDED})["row"].get("step")
+    note("an update keeps the identifier", published[0] == 0 and end == "done" and identifiers() == was, (published, end, record()))
+
+    fg.as_user(user, f"mkdir -p {folder}/data; echo mine > {folder}/data/mine")
+    answer = read()
+    note("Read says of the one app that it has data", answer[0].get("app", {}).get("has_data") == "yes" and "kept" not in answer[0]
+         and (answer[0].get("image_apps"), answer[0].get("kept_apps")) == ("known", "known") and answer[0].get("open_mark"), answer)
+    # Open all through its removal, for a minute at the most.
+    fg.as_user(user, f"systemd-run --user --quiet --collect --unit=as-recorded flatpak run --command=bash {RECORDED} -c 'SECONDS=0; while ((SECONDS < 60)); do :; done'")
+    is_open = guest_lib.wait_for(lambda: apps().get(RECORDED, {}).get("running"), lambda on: on is True, 30)
+    end = remove()
+    gone, listed = record(), kept().get(RECORDED, {})
+    still = read()[0].get("kept", {}).get("running"), listed.get("running")
+    fg.as_user(user, "systemctl --user stop as-recorded")
+    closed = guest_lib.wait_for(lambda: kept().get(RECORDED, {}).get("running"), lambda on: on is False, 30)
+    note("a removed app that is still open is said to be running, until it closes", is_open and end == "done" and still == (True, True) and closed,
+         (str(is_open), end, still, str(closed)))
+    note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
+         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") == "The Record" and listed.get("has_data") == "yes" and read()[0].get("kept", {}).get("has_data") == "yes" and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
+
+    end = do("Install", install(RECORDED))["row"].get("step")
+    again = identifiers()
+    note("installed again it has a new identifier and is kept no longer", end == "done" and len(again) == 1 and again != was and RECORDED not in kept(), (end, record()))
+
+    # What a power cut leaves of a removal: the record says removed, and the
+    # program is there. The next start of the service finishes it.
+    fg.sh(f"sed -i 's/^state = \"installed\"$/state = \"removed\"/' {file}")
+    s.restart()
+    cut = guest_lib.wait_for(lambda: (RECORDED in apps(), RECORDED in kept()), lambda found: found == (False, True), 30)
+    note("a removal that was cut is finished at the next start", cut and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (cut.state, record()))
+
+    # One from before there were records.
+    end = do("Install", install(RECORDED))["row"].get("step")
+    fg.sh(f"rm -rf {file} {home}/config/flatpak/rouge-records/index.json")
+    s.restart()
+    # A call starts the service.
+    made = guest_lib.wait_for(lambda: (apps(), record())[1], lambda text: 'state = "installed"' in text, 30)
+    note("an app that was installed before there were records gets one at the start, its data as it was", end == "done" and made
+         and apps().get(RECORDED, {}).get("installation") in identifiers() and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, made.state))
+    end = remove()
+    fg.as_user(user, f"rm -rf {folder}")
+    answer, listed = read(), kept()
+    note("a kept app whose folder the person deleted is gone at once", end == "done" and RECORDED not in listed
+         and (answer[1] or "").endswith(".UnknownApp"), (end, answer, listed))
+    s.restart()
 
 
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
-    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS)):
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT), ("elsewhere", ELSEWHERE)):
         with open(f"{work}/{name}", "w") as f:
             f.write(text)
 
@@ -209,6 +381,9 @@ def changes(s, note, evidence, source, repo, work, port):
     kept = s.one("Settings", keep="settings")
     note("the setting for updates outlives the service", off == kept == ({"updates": "off"}, None), (off, kept))
 
+    settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work)
+    records_of_apps(s, note, publish, do, install, apps, guard, starts)
+
     made = publish(1, ONE, TWO, MAKER)
     # As in a new account: no app of it has brought a bus service, so the bus
     # does not look for one until it is told.
@@ -231,12 +406,17 @@ def changes(s, note, evidence, source, repo, work, port):
 
     # The maker's script runs in the second half.
     fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
-    maker, seen = do("Install", install(MAKER)), starts(MAKER, "echo \"$(</app/extra/seen)\"")
+    job = begin("Install", install(MAKER))
+    follow(job, "installing", "done", "failed")
+    second = guest_lib.wait_for(lambda: fg.sh(f"for p in $(pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --place'); do cat /proc/$p/cgroup; done")[1], bool, 15)
+    maker, seen = follow(job), starts(MAKER, "echo \"$(</app/extra/seen)\"")
     fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
     costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
     words = seen[1].splitlines()
     note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
          and "a file of the person's" not in words, (maker, seen))
+    mine = f"/user@{s.uid}.service/{INSTALLS}/"
+    note("an app is put in place in the slice for installing", f"{mine}rouge-apps-place@" in second.state, second.state)
 
     # The source falls silent. In the middle of that first half: a terminal
     # installs and removes, which must not take away the lock that is held. It
@@ -271,6 +451,11 @@ def changes(s, note, evidence, source, repo, work, port):
     follow(job, "preparing", "downloading")
     time.sleep(2)
     running, start = halves(), time.time()
+    stands = fg.sh("; ".join(f"cat /proc/{pid}/cgroup /proc/{pid}/oom_score_adj" for pid in running))[1].split()
+    top = f"/sys/fs/cgroup/user.slice/user-{s.uid}.slice/user@{s.uid}.service/{INSTALLS}"
+    limits = fg.sh(f"cat {top}/cpu.weight {top}/memory.high {top}/memory.max")[1].split()
+    note("an app is downloaded in the slice for installing, with its limits", len(running) == 1 and len(stands) == 2
+         and f"{mine}rouge-apps-pull@" in stands[0] and stands[1] == "500" and limits[:1] == ["100"] and len(limits) == 3 and "max" not in limits, (running, stands, limits))
     said = s.one("Cancel", {"job": job}, keep="cancel")
     end = follow(job)
     took = time.time() - start
@@ -279,16 +464,22 @@ def changes(s, note, evidence, source, repo, work, port):
          and took < 10 and not set(running) & set(left) and TWO not in apps(), (running, said, end, round(took, 1), left))
     job = begin("Install", two)
     follow(job, "preparing", "downloading")
-    time.sleep(2)
+    started = guest_lib.wait_for(halves, lambda pids: len(pids) == 1)
+    time.sleep(2)  # for the kill to fall in the download; nothing is judged on it
     running = halves()
     fg.sh(f"kill -9 {s.show('MainPID')}")
-    time.sleep(3)
-    left = halves()
-    shown = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+
+    def cut():
+        jobs = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+        return halves(), jobs, [(j.get("job"), j.get("step"), j.get("error")) for j in jobs]
+
+    # Short: a half that outlives the service may end by itself later.
+    after_kill = guest_lib.wait_for(cut, lambda c: not set(running) & set(c[0]) and c[2] == [(job, "failed", "Interrupted")], 15)
+    left, shown, _ = after_kill.state
     web("CONT")
     end = do("Install", two)
-    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and not set(running) & set(left)
-         and [(j["job"], j["step"], j.get("error")) for j in shown] == [(job, "failed", "Interrupted")] and is_done(end), (running, left, shown, end))
+    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and after_kill and is_done(end),
+         (str(started), running, left, shown, after_kill.seconds, end))
 
     # An update while the app is open: two apps have something newer, and the
     # open one goes on as it was.
@@ -359,9 +550,9 @@ def changes(s, note, evidence, source, repo, work, port):
                              f"find {home}/config -path '*flatpak/db*' -name as-jobs; [ -e {home}/config/xdg/mimeapps.list ] && echo has-defaults; "
                              f"printf '[Default Applications]\\ntext/x-as-jobs={ONE}.desktop;{TWO}.desktop;\\n' > {home}/config/xdg/mimeapps.list")
     had = allowed(ONE)
-    # A word that is none of the three, and an id that is none, first.
+    # A word that is none of its own, and an id that is none, first.
     errands = [fg.as_user(user, f"python3 -I {work}/say {s.folder}/bus '{m}'")[1] for m in ('"Quit"', '{"Forget":"--all"}', f'{{"Forget":"{ONE} --all"}}')]
-    note("the bus unit does three errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
+    note("the bus unit does its own errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
     end = do("Remove", {"id": ONE, "installations": guard(apps()[ONE])}, keep="remove")
     files = fg.sh(f"cat {home}/apps/{ONE}/data/mine; ls {home}/apps/{ONE}; cat {home}/config/xdg/mimeapps.list")[1].splitlines()
     note("a removed app is gone with its permissions, and its data is there", is_done(end, kind="remove") and end["steps"][-2:] == ["removing", "done"] and ONE not in apps()
@@ -422,10 +613,32 @@ def changes(s, note, evidence, source, repo, work, port):
     end, took = follow(job), round(time.time() - begun, 1)
     note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
          and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
-    flathub("127.0.0.1 dl.flathub.org")
+
+    # Flathub still says nothing, and a source that comes after it in the
+    # order has the runtime: that one is asked after a few seconds (T1987).
+    later = f"{source}-later"
+
+    def elsewhere(runtime):
+        return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
+
+    # It is added before it has the runtime: a source that the account saw to
+    # have it is asked first, and flathub would not be waited for at all.
+    made_before = elsewhere("org.rouge.Test.Other")
+    fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
+    added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")
+    there = elsewhere("org.rouge.Test.Nowhere")
+    begun = time.time()
+    end = do("Install", lost)
+    took, here = round(time.time() - begun, 1), fg.as_user(user, "flatpak list --user --columns=application,origin")[1].split("\n")
+    note("a silent source is passed over for a later one that has the runtime", made_before[0] == 0 and added[0] == 0 and there[0] == 0 and is_done(end) and 4 < took < 30
+         and f"org.rouge.Test.Nowhere\t{later}" in here and f"{LOST}\t{source}" in here, (made_before, added, there, took, end, here))
+    do("Remove", {"id": LOST, "installations": guard(apps().get(LOST, {}))})
+    fg.as_user(user, f"flatpak remote-delete --user --force {later}")
+    fg.sh(f"rm {work}/remotes/{later}.flatpakrepo")
+    flathub("127.0.0.1 dl.flathub.org dl.flatport.org")
     fg.sh("ip link delete as-nowhere")
     begun, end = time.time(), do("Install", lost)
-    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end, needs_route=True)
 
     # A language is added: no new build, and yet something to fetch.
     def spoken():

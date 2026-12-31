@@ -16,6 +16,10 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
 - `....table`, `....list`: a table's column with `cut: "middle"` and a list with
   `titleCut="middle"` draw the two revisions differently, and two names that differ only in their
   extension.
+- `....words.NAME` (test/app/truncateWords.tsx, T1603): a name over two lines has the first line of
+  the whole name, broken at its words (or between letters, where there are none to break at:
+  Chinese, one long word), and the cut on the second, with as much before it as fits. Names in
+  English, Korean and Chinese, and one long word.
 - `tm.a11y.*`: the whole name stays the accessible name: of the text, the table's cell and the
   list's row.
 - `tm.tip.*`: resting on a cut name in the table or the list shows the whole of it in a tooltip,
@@ -41,6 +45,11 @@ ONE, TWO = (f"North coast survey 2026 rev {i}.pdf" for i in (1, 2))
 NAMES = ("one", "two", "marks", "hebrew")
 KEPT = range(8, 32)
 BOX_PT = 150
+WORD_NAMES = ("rental", "remote", "korean", "chinese", "long")
+WORD_KEPT = range(1, 13)
+WORD_TEXTS = ("Rental agreement, signed copy.pdf", "Remote Connection Manager", "계약서 사본 최종 검토 결과 보고 rev 12.pdf",
+              "季度销售报告最终审核版本内容汇总 rev 12.pdf", "Electroencephalographyresultsarchive.pdf")
+WORD_BOX_PT = 96
 
 
 def picture(a, id, look):
@@ -65,6 +74,51 @@ def halves(pic):
 def is_inked(pic):
     ground = pic[2][0][0]
     return any(max(abs(px[i] - ground[i]) for i in range(3)) > 60 for row in pic[2] for px in row)
+
+
+def part_of(pic, top, rows):
+    w, _, all_rows = pic[:3]
+    return (w, rows, all_rows[top:top + rows])
+
+
+def words():
+    """A long name over two lines, in its own window."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "truncateWords.mjs"), size="1000x760")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        tree = a.tree()
+        most = {}
+        for name in WORD_NAMES:
+            wide = {k: find(tree, f"tmw-{name}-{k}-w")["bounds"][2] for k in WORD_KEPT}
+            most[name] = max((k for k in WORD_KEPT if wide[k] <= WORD_BOX_PT), default=None)
+            check(f"tm.words.{name}.judged", most[name] not in (None, WORD_KEPT[-1]), {"kept": most[name], "widths": [round(wide[k], 1) for k in WORD_KEPT]})
+        for dark in (False, True):
+            look = "dark" if dark else "light"
+            a.inspect.call("appearance", dark=dark)
+            a.inspect.idle(5)
+            time.sleep(0.3)
+            a.inspect.snapshot(os.path.join(LOGS, f"words-{look}.png"))
+            for name in WORD_NAMES:
+                cut, whole, first = (picture(a, f"tmw-{name}{end}", look) for end in ("", "-whole", "-first"))
+                line = picture(a, f"tmw-{name}-{most[name] or 1}", look)
+                # A box is a padding, its lines and a padding: of one line in `line`, two in `cut`.
+                pad = round(cut[1] * 4 / find(a.tree(), f"tmw-{name}")["bounds"][3])
+                tall = line[1] - 2 * pad
+                off = {
+                    "written_first": differing(part_of(first, pad, tall), part_of(whole, pad, tall)),
+                    "first": differing(part_of(cut, pad, tall), part_of(whole, pad, tall)),
+                    "second": differing(part_of(cut, pad + tall, tall), part_of(line, pad, tall)),
+                }
+                check(f"tm.{look}.words.{name}", cut[1] == whole[1] == 2 * tall + 2 * pad and set(off.values()) == {0},
+                      {"kept": most[name], "pixels_differing": off, "heights": [cut[1], whole[1], line[1]]})
+        # A cut is in what is drawn alone: the tree has each name whole.
+        said = json.dumps(a.tree(), ensure_ascii=False)
+        check("tm.a11y.words", all(n in said for n in WORD_TEXTS), [n for n in WORD_TEXTS if n not in said])
+    finally:
+        a.stop()
 
 
 def says(tree, id, want):
@@ -157,6 +211,7 @@ def main():
                 check(f"tm.{look}.{what}", min(apart) > 0, {"revision, extension": apart})
     finally:
         a.stop()
+    words()
     sys.exit(len(failures))
 
 

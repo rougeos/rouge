@@ -83,6 +83,26 @@ impl Peer for Real {
     }
 }
 
+/// The user whose session is in front on a seat; None where it is not known.
+pub fn front(seat: &str) -> Option<u32> {
+    in_front(seat).map(|(_, uid)| uid)
+}
+
+/// That session's number too.
+pub fn in_front(seat: &str) -> Option<(String, u32)> {
+    let logind = logind()?;
+    let seat = std::ffi::CString::new(seat).ok()?;
+    let (mut session, mut uid): (*mut c_char, libc::uid_t) = (std::ptr::null_mut(), 0);
+    // SAFETY: the symbol has the type of sd-login.h; the string it gives is
+    // ours to free.
+    unsafe {
+        let r = (logind.active)(seat.as_ptr(), &mut session, &mut uid);
+        let id = (r >= 0 && !session.is_null()).then(|| CStr::from_ptr(session).to_str().map(String::from));
+        libc::free(session.cast());
+        Some((id?.ok()?, uid))
+    }
+}
+
 /// Load libsystemd now, not at the first caller: for a service that locks its
 /// memory, or that would say at its start that it cannot answer anyone.
 pub fn load() -> bool {
@@ -95,6 +115,7 @@ struct Logind {
     uid: unsafe extern "C" fn(*const c_char, *mut libc::uid_t) -> c_int,
     leader: unsafe extern "C" fn(*const c_char, *mut libc::pid_t) -> c_int,
     state: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> c_int,
+    active: unsafe extern "C" fn(*const c_char, *mut *mut c_char, *mut libc::uid_t) -> c_int,
 }
 
 fn logind() -> Option<&'static Logind> {
@@ -102,7 +123,7 @@ fn logind() -> Option<&'static Logind> {
     L.get_or_init(|| {
         let l = load_logind();
         if l.is_none() {
-            eprintln!("libsystemd's session calls cannot be loaded: every caller that must lead a session is refused");
+            log!("libsystemd's session calls cannot be loaded: every caller that must lead a session is refused");
         }
         l
     })
@@ -123,6 +144,7 @@ fn load_logind() -> Option<Logind> {
             uid: std::mem::transmute::<*mut c_void, _>(sym(c"sd_session_get_uid")?),
             leader: std::mem::transmute::<*mut c_void, _>(sym(c"sd_session_get_leader")?),
             state: std::mem::transmute::<*mut c_void, _>(sym(c"sd_session_get_state")?),
+            active: std::mem::transmute::<*mut c_void, _>(sym(c"sd_seat_get_active")?),
         })
     }
 }

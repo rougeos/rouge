@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:14Z
+updated: 2026-12-28T04:46Z
 blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
 ---
 
@@ -44,3 +44,4 @@ The details are with the coordinators of OS and Kit.
 - 2026-12-26T17:08Z c0d984fbb read and accepted: the second patch with its addition, and the third. All three wait on a local branch for the owner's answer on telling the project.
 - 2026-12-26T23:22Z Carried over to 1.22.2 on a second local branch (base/portal-front-1222, on top of base/portal-1222), and checked on this Mac. Not pushed.
 - 2026-12-27T00:14Z On 1.22.2 the local branch is ready (base/portal-front-1222). It waits with the first for the owner's answer.
+- 2026-12-28T04:46Z The text is written.

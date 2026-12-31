@@ -680,10 +680,23 @@ after: it ends with status 0, the reason on its standard error only.
     and later, 30 s at most (`RestartSteps=5`, `RestartMaxDelaySec=30s`);
   - a click does not wait for that: it has the unit started at once. Measured by the base system on
     the lab machine, in a unit with these values: six clean stops and starts, 39 to 49 ms each; six
-    crashes, each followed by a click, 32 to 36 ms each; left alone, one start every 30 s at most;
+    crashes, each followed by a click, 32 to 36 ms each; left alone, one start every 30 s at most.
+    This takes systemd 257 or later (the image has 261): 255 leaves the start until the timer;
+  - **a good run does not bring the waits back to the short one** (measured in the check below,
+    systemd 259). The manager counts its restarts until the unit has been stopped, or
+    `reset-failed`: a kept app that crashed five times on Monday and runs well since waits 30 s after
+    one crash on Friday, unless it was closed or the person signed out in between. A click still
+    starts it at once, so what a person sees is a kept app that stays away for up to half a minute by
+    itself. **Proposed, not built:** a kept app that has been up for some minutes tells the manager
+    `RESTART_RESET=1` (systemd 258 or later; `NotifyAccess=main` in its unit);
   - an app that is not restarted is started only by a call or by hand, so nothing repeats by itself.
     How often a client whose calls are refused can have it started is bounded by the time a refused
     start stays (`QUIET_FOR`, [opens.md](opens.md)).
+- `kit/tests/ci/kept-app.sh` shows the two rules above and the helper beside the next start, in a
+  real user manager and on a real session bus: a kept app that dies ten times comes back by itself; a
+  press in a 30 s wait has it running within 2 s (about 0.1 s measured); the helper is gone before the
+  next start begins. A call that reaches the helper after it has answered the others is told
+  `NoReply` as the helper ends (seen in the check, within a few milliseconds of the answers).
 - A start that ends before the app owns its name is told to those who wait for it (T714,
   2026-12-23). The bus does not learn of such an end from the user manager, and held the call for
   its 120 s. So the unit runs `kit-react did-not-start` each time it stops (`ExecStopPost=`): it

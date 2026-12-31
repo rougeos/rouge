@@ -23,7 +23,7 @@ fn decodes_what_the_compiler_emits() {
     assert_eq!(s.enter, Some(Transition::SlideUp));
     assert_eq!(s.fill.unwrap().resolve(true), Color { r: 0x3a, g: 0x33, b: 0x66, a: 0xff });
     assert_eq!(s.hover.as_ref().unwrap().fill.unwrap().resolve(false), Color::rgb(0xeef0f4));
-    assert_eq!(s.motion, Some(Motion { duration: 0.2, bounce: 0.0, bezier: None }));
+    assert_eq!(s.motion, Some(Motion { duration: 0.2, bounce: 0.0, bezier: None, travel: false }));
     assert_eq!(s.shadow.as_ref().unwrap()[0].color.resolve(false).a, 0x1a);
     assert_eq!(s.grad.as_ref().unwrap().stops[1].1.resolve(false), Color { r: 0, g: 0, b: 255, a: 0x80 });
     assert_eq!(s.loop_.as_ref().unwrap().kind, LoopKind::Slide);
@@ -47,6 +47,18 @@ fn decodes_the_truncation_modes() {
     assert_eq!(a.truncate, Some(Truncate::Middle));
     a.merge(&style(json!({"truncate": true})));
     assert_eq!(a.truncate, Some(Truncate::Ellipsis));
+}
+
+#[test]
+fn decodes_where_a_text_breaks_its_lines() {
+    let mut a = style(json!({"wrap_text": true, "wrap_style": "balance"}));
+    assert_eq!((a.wrap_text, a.wrap_style), (Some(true), Some(WrapStyle::Balance)));
+    a.merge(&style(json!({"wrap_style": "pretty"})));
+    assert_eq!(a.wrap_style, Some(WrapStyle::Pretty));
+    // `text-wrap` takes it back.
+    a.merge(&style(json!({"wrap_style": "auto"})));
+    assert_eq!(a.wrap_style, Some(WrapStyle::Auto));
+    assert!(serde_json::from_value::<Style>(json!({"wrap_style": "stable"})).is_err());
 }
 
 #[test]
@@ -330,4 +342,15 @@ fn an_element_may_name_its_appearance() {
     assert_eq!((r.fill.unwrap().resolve(outer.dark), r.opacity), (Color::rgb(0x121212), Some(0.5)));
     // The appearance is part of the cache's bucket, so a named subtree is rebuilt, not reused.
     assert_ne!(window(false).bucket(), outer.bucket());
+}
+
+/// What a backend draws is merged into an empty style first (`overrides.rs`): a field left out of
+/// the merge is never drawn (T1677).
+#[test]
+fn a_merge_keeps_flex_auto() {
+    let mut s = Style::default();
+    s.merge(&style(json!({"grow": 1, "shrink": 1, "basisAuto": true})));
+    assert_eq!(s.basis_auto, Some(true));
+    s.merge(&style(json!({"grow": 1, "shrink": 1, "basisAuto": false})));
+    assert_eq!(s.basis_auto, Some(false));
 }

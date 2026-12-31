@@ -9,7 +9,7 @@
 // `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
 import { interfaceLine } from "@rouge-kit/cli/interface-line";
-import { compileCatalogs, packagesOf, writeCatalogs } from "@rouge-kit/cli/catalogs";
+import { codeMessages, compileCatalogs, languagesOf, packagesOf, writeCatalogs } from "@rouge-kit/cli/catalogs";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -18,6 +18,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { entriesModule } from "./discover.mjs";
+import { hasCatalog, localeEnv } from "./options.mjs";
 import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "./socket-folder.mjs";
 import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
 
@@ -66,8 +67,20 @@ async function bundleCanvas(folders, outfile) {
   });
   // The translations of the packages shown, as an app's build writes them (KIT_LANG picks one).
   const inputs = Object.keys(r.metafile.inputs).filter((path) => !path.includes(":")).map((path) => resolve(path));
-  writeCatalogs(outfile, compileCatalogs({ app: APP, packages: packagesOf(inputs) }));
-  return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length };
+  const packages = packagesOf(inputs);
+  const catalogs = compileCatalogs({ app: APP, packages });
+  writeCatalogs(outfile, catalogs);
+  return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length, shown: packagesOf(entryInputs(r.metafile.inputs)), languages: Object.keys(catalogs) };
+}
+
+/** The files the entries are made of: what they import, and what that imports. The canvas's own
+ *  window is in the bundle too, and draws nothing of a picture. */
+function entryInputs(inputs) {
+  const reached = new Set([`canvas:${VIRTUAL}`]);
+  for (const path of reached) {
+    for (const { path: next } of inputs[path]?.imports ?? []) reached.add(next);
+  }
+  return [...reached].filter((path) => !path.includes(":")).map((path) => resolve(path));
 }
 
 /** `import text from "./file?raw"`: the file's text as a string, as Vite gives it in dev mode
@@ -140,11 +153,12 @@ function findNode(n, id) {
   return null;
 }
 
-async function info(sock) {
-  const tree = await call(sock, { op: "tree" });
+function infoIn(tree) {
   const n = findNode(tree, "snap-info");
   return n?.label ? JSON.parse(n.label) : null;
 }
+
+const info = async (sock) => infoIn(await call(sock, { op: "tree" }));
 
 async function waitFor(sock, pred, ms, what) {
   const end = Date.now() + ms;
@@ -157,16 +171,47 @@ async function waitFor(sock, pred, ms, what) {
   throw new Error(`timed out waiting for ${what}${last ? ` (last: ${JSON.stringify(last).slice(0, 200)})` : ""}`);
 }
 
+/** How long an entry has to be ready, its own pictures with it. */
+const READY_MS = 10000;
+
 /** Waits for the window to settle; an entry that loops never does, so a timeout is not fatal. */
 async function settle(sock, s) {
   try { await call(sock, { op: "idle", timeout: s }, (s + 5) * 1000); return true; } catch { return false; }
+}
+
+/** Pictures the entry in the window, and gives the tree and the page's word (`now`) from after it. Where
+ *  pictures of the entry's own (`renderPicture`) were due at `before` or have been asked for since, they are
+ *  waited for, to the time `end`, and it is pictured again. */
+async function picture(sock, path, before, end) {
+  for (;;) {
+    const isIdle = await settle(sock, 3);
+    await call(sock, { op: "snapshot", path, id: "canvas-frame" });
+    const tree = await call(sock, { op: "tree" });
+    const now = infoIn(tree) ?? before;
+    const isWhole = !before.picturesDue && !now.picturesDue && now.picturesAsked === before.picturesAsked;
+    if (isWhole || now.error || Date.now() >= end) return { isIdle, isWhole, tree, now };
+    before = await waitFor(sock, (x) => !x.picturesDue || x.error, end - Date.now(), "the entry's own pictures").catch(() => now);
+  }
+}
+
+// ------------------------------------------------------------------ the languages
+
+/** For each language asked for, the packages shown whose texts are drawn in English all the same.
+ *  Throws for a language that has no catalog at all. */
+function checkLocales(locales, { shown, languages }) {
+  const missing = locales.filter((tag) => !hasCatalog(tag, languages));
+  if (missing.length) throw new Error(`--locale: no catalog for ${missing.join(", ")} in what is shown; there is ${["en", ...languages].join(", ")}`);
+  const withTexts = shown.filter((dir) => codeMessages(dir).size);
+  return locales.map((locale) => ({ locale, inEnglish: withTexts.filter((dir) => !hasCatalog(locale, languagesOf(dir))).map((dir) => relative(dirname(KIT), dir)) }));
 }
 
 // ------------------------------------------------------------------ the run
 
 const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
-export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false, onePerFile = false }) {
+/** `locales`: the languages to draw in, one after the other (options.mjs), each picture named with
+ *  its own; `now`: the time of the run, for what reads it (src/fake.ts `runNow`); without them the caller's environment is what the canvas reads. */
+export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false, onePerFile = false, locales, now }) {
   // Pictures to compare and measure: only with the framework's fonts, named in the index.
   const problem = fontsProblem("kit-canvas snapshot");
   if (problem) throw new Error(problem);
@@ -181,6 +226,18 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const bundle = join(work, "canvas.mjs");
   const b = await bundleCanvas(folders, bundle);
   log(`bundled the canvas and its entries in ${b.ms} ms`);
+  let languages;
+  try {
+    languages = locales && checkLocales(locales, b);
+  } catch (e) {
+    removeSocketFolder(sockets);
+    if (!keep) rmSync(work, { recursive: true, force: true });
+    log(`error: ${e.message}`);
+    return { failed: 1, error: e.message };
+  }
+  for (const { locale, inEnglish } of languages ?? []) {
+    if (inEnglish.length) log(`${locale}: drawn in English, for want of translations: ${inEnglish.join(", ")}`);
+  }
 
   const session = startSession(work, sockets, scale);
   // The compositor runs in its own process group and the canvas is a separate process: neither
@@ -204,57 +261,73 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const mac = process.platform === "darwin";
   const headless = mac ? ["--", "--realtime", "--scale", String(scale)] : [];
   const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
-  app = spawn(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
-    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: onePerFile ? "1" : "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let appLog = "";
-  app.stderr.on("data", (d) => { appLog += d; });
   const results = [];
-  let fileErrors = [];
+  const fileErrors = [];
+  const used = new Set();
+  let appLog = "";
   let failure = null;
-  try {
+  let tStart = 0;
+  /** A canvas of its own for each language: an app's language is chosen as it starts. */
+  const draw = async (locale) => {
+    rmSync(sock, { force: true });
+    appLog = "";
+    const env = { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: onePerFile ? "1" : "", KIT_CANVAS_NOW: now ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) };
+    app = spawn(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
+      env: locale ? localeEnv(locale, env) : env,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const ended = new Promise((r) => app.once("exit", r));
+    app.stderr.on("data", (d) => { appLog += d; });
     for (let i = 0; i < 200 && !existsSync(sock) && !inspectFault(appLog, sock) && app.exitCode === null; i++) await sleep(50);
     const fault = inspectFault(appLog, sock);
     if (fault) throw new Error(fault);
     if (!existsSync(sock)) throw new Error("the canvas did not open its inspect socket");
     let cur = await waitFor(sock, (x) => x.loaded, timeout * 1000, "the entries to load");
-    fileErrors = cur.fileErrors ?? [];
-    const tStart = performance.now();
-    const used = new Set();
+    // The same files in every language: told once.
+    if (!fileErrors.length) fileErrors.push(...(cur.fileErrors ?? []));
+    tStart ||= performance.now();
     while (!cur.done) {
       const te = performance.now();
-      cur = await waitFor(sock, (x) => x.ready || x.error || x.done, 10000, `the fixture of ${cur.id}`).catch(() => cur);
-      let name = `${slug(cur.group)}--${slug(cur.title)}`;
+      const end = Date.now() + READY_MS;
+      cur = await waitFor(sock, (x) => x.ready || x.error || x.done, READY_MS, `the fixture of ${cur.id}`).catch(() => cur);
+      let name = `${slug(cur.group)}--${slug(cur.title)}${locale ? `.${locale}` : ""}`;
       while (used.has(name)) name += "-";
       used.add(name);
       const shots = {};
-      let idle = true;
+      let idle = true, isWhole = true, last = cur;
       for (const mode of ["light", "dark"]) {
         await call(sock, { op: "appearance", dark: mode === "dark" });
-        idle = (await settle(sock, 3)) && idle;
         const file = `${name}.${mode}.png`;
-        await call(sock, { op: "snapshot", path: join(out, file), id: "canvas-frame" });
+        const taken = await picture(sock, join(out, file), last, end);
+        idle &&= taken.isIdle;
+        isWhole &&= taken.isWhole;
+        last = taken.now;
         shots[mode] = file;
         // The frame's accessibility tree with bounds, so checks can measure elements in the picture.
         if (mode === "light") {
-          const frame = findNode(await call(sock, { op: "tree" }), "canvas-frame");
+          const frame = findNode(taken.tree, "canvas-frame");
           if (frame) writeFileSync(join(out, `${name}.tree.json`), JSON.stringify(frame));
         }
       }
-      const after = await info(sock);
-      const error = after?.error || (!cur.ready && !cur.error ? "its fixture never became ready" : cur.error) || null;
-      results.push({ id: cur.id, title: cur.title, group: cur.group, file: cur.file, size: cur.size, light: shots.light, dark: shots.dark, error, settled: idle, ms: Math.round(performance.now() - te) });
-      log(`${error ? "FAIL" : "ok  "} ${cur.group} / ${cur.title} (${Math.round(performance.now() - te)} ms${idle ? "" : ", still moving"})${error ? `: ${error.split("\n")[0]}` : ""}`);
+      const error = last.error || cur.error || (!last.ready ? "its fixture never became ready" : isWhole ? null : `the pictures it draws itself were not all there after ${READY_MS / 1000} s`);
+      results.push({ id: cur.id, title: cur.title, group: cur.group, ...(locale ? { locale } : {}), file: cur.file, size: cur.size, light: shots.light, dark: shots.dark, error, settled: idle, ms: Math.round(performance.now() - te) });
+      log(`${error ? "FAIL" : "ok  "} ${cur.group} / ${cur.title}${locale ? ` [${locale}]` : ""} (${Math.round(performance.now() - te)} ms${idle ? "" : ", still moving"})${error ? `: ${error.split("\n")[0]}` : ""}`);
       const index = cur.index;
       await call(sock, { op: "act", id: "snap-next" });
       cur = await waitFor(sock, (x) => x.index !== index, 10000, "the next entry");
     }
+    app.kill("SIGTERM");
+    await Promise.race([ended, sleep(2000)]);
+  };
+  try {
+    for (const locale of locales ?? [undefined]) await draw(locale);
     const perEntry = results.length ? Math.round((performance.now() - tStart) / results.length) : 0;
     const summary = {
       folders: folders.map((f) => relative(process.cwd(), f) || "."),
       scale,
       fonts,
+      ...(languages ? { locales: languages } : {}),
+      ...(now ? { now } : {}),
       entries: results.length,
       failed: results.filter((r) => r.error).length + fileErrors.length,
       msTotal: Math.round(performance.now() - t0),
@@ -267,6 +340,11 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     writeFileSync(join(out, "index.html"), contactSheet(summary));
     log(`${results.length} entries, ${summary.failed} failed, ${perEntry} ms per entry (light and dark), ${(summary.msTotal / 1000).toFixed(1)} s in all; ${join(out, "index.html")}`);
     for (const e of fileErrors) log(`FAIL ${e.file}: ${e.message}`);
+    // A run that drew nothing is no proof of anything.
+    if (!results.length && !fileErrors.length) {
+      log(`FAIL no entry was drawn: none in ${summary.folders.join(", ")}${only ? ` matches ${only}` : ""}`);
+      return { ...summary, failed: 1 };
+    }
     return summary;
   } catch (e) {
     failure = e;
@@ -275,7 +353,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     return { failed: 1, error: e.message };
   } finally {
     for (const s of signals) process.off(s, onSignal);
-    app.kill("SIGTERM");
+    app?.kill("SIGTERM");
     await sleep(200);
     session.stop();
     removeSocketFolder(sockets);
@@ -299,7 +377,7 @@ h1{font-size:16px;margin:0 0 4px}h2{font-size:13px;color:#6b6b6b;margin:28px 0 8
   let group = null;
   for (const r of s.results) {
     if (r.group !== group) { group = r.group; html += `<h2>${esc(group)}</h2>`; }
-    html += `<div class="e"><span class="t">${esc(r.title)}</span> <span class="m">${esc(r.file)} · ${r.size.join("×")}</span>`;
+    html += `<div class="e"><span class="t">${esc(r.title)}</span> <span class="m">${r.locale ? `${esc(r.locale)} · ` : ""}${esc(r.file)} · ${r.size.join("×")}</span>`;
     if (r.error) html += `<div class="err">${esc(r.error)}</div>`;
     html += `<div class="p"><img src="${esc(r.light)}" alt="light"><img src="${esc(r.dark)}" alt="dark"></div></div>`;
   }

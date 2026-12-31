@@ -2,14 +2,12 @@
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RUN_DIR: &str = "/run/rouge/accounts";
 /// The service's socket, root-only.
 pub const SOCKET: &str = "/run/rouge/accounts/socket";
-const ASK_DIR: &str = "/run/systemd/ask-password";
 
 pub struct Out {
     pub code: i32,
@@ -27,52 +25,11 @@ impl Out {
 /// inherited), and kill it after `timeout`. Its time counts under its name
 /// (`slow::timed`), so that is one written in the code.
 pub fn run(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
-    run_opts(prog, args, env, timeout, false)
+    crate::slow::timed(prog, || run_now(prog, args, env, timeout))
 }
 
-/// As `run`; with `no_prompt`, the program runs in a mount namespace of its
-/// own, without /home, where the password agents' directory is a read-only,
-/// empty tmpfs, so a request to ask for a password fails at once instead of
-/// waiting for an answer that never comes (homectl asks there after an authentication
-/// error, whatever --no-ask-password says).
-pub fn run_opts(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
-    crate::slow::timed(prog, || run_now(prog, args, env, timeout, no_prompt))
-}
-
-fn run_now(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
+fn run_now(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
     let mut cmd = Command::new(program(prog)?);
-    if no_prompt {
-        let _ = std::fs::create_dir_all(ASK_DIR);
-        // SAFETY: only async-signal-safe system calls between fork and exec.
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::unshare(libc::CLONE_NEWNS) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                let root = b"/\0";
-                if libc::mount(std::ptr::null(), root.as_ptr().cast(), std::ptr::null(),
-                               libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                // The new namespace starts with a copy of every mount,
-                // the users' folders included; a copy held here would keep
-                // a folder's file system busy while homed closes it.
-                let home = b"/home\0";
-                if libc::umount2(home.as_ptr().cast(), libc::MNT_DETACH) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                let src = b"rouge-no-prompt\0";
-                let dir = b"/run/systemd/ask-password\0";
-                let fs = b"tmpfs\0";
-                if libc::mount(src.as_ptr().cast(), dir.as_ptr().cast(), fs.as_ptr().cast(),
-                               libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
-                               std::ptr::null()) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -164,13 +121,6 @@ pub fn write_line(to: &mut impl Write, line: &str) {
     let _ = to.write_all(format!("{line}\n").as_bytes());
 }
 
-/// Record that the root of `user`'s folder is being opened or closed for
-/// writing. The timestamp is CLOCK_REALTIME in nanoseconds.
-#[cfg(feature = "homed")]
-pub fn window(user: &str, what: &str, op: &str) {
-    log_line("windows.log", &format!("{} {what} {user} {op}", now_ns()));
-}
-
 pub fn valid_name(name: &str) -> bool {
     let b = name.as_bytes();
     !b.is_empty()
@@ -232,9 +182,49 @@ pub fn stdout_is_journal() -> bool {
     dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
 }
 
+/// `f` with `uid` as the effective user and group of one thread of its own,
+/// with no other groups: the kernel keeps credentials by thread, so the other
+/// tests stay root. For root tests.
+#[cfg(test)]
+pub(crate) fn as_user<T: Send>(uid: u32, f: impl FnOnce() -> T + Send) -> T {
+    // To the calls below this number means "unchanged": `f` would run as root.
+    assert_ne!(uid, u32::MAX, "no user has this ID");
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            // The system calls themselves: libc's change every thread. The
+            // groups first, while the thread may still change them.
+            let (keep, id) = (-1 as libc::c_long, uid as libc::c_long);
+            let done = |r: libc::c_long, what: &str| assert_eq!(r, 0, "{what} {uid}: {}", std::io::Error::last_os_error());
+            // SAFETY: an empty list and integer arguments; the changes end
+            // with the thread.
+            unsafe {
+                done(libc::syscall(libc::SYS_setgroups, 0 as libc::c_long, std::ptr::null::<libc::gid_t>()), "setgroups");
+                done(libc::syscall(libc::SYS_setresgid, keep, id, keep), "setresgid");
+                done(libc::syscall(libc::SYS_setresuid, keep, id, keep), "setresuid");
+            }
+            f()
+        })
+        .join()
+        .unwrap()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A root test that acts as someone must keep nothing of root's: a folder
+    // or a socket open to root's group would answer it otherwise.
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn as_user_keeps_nothing_of_root() {
+        // SAFETY: no arguments, or none that is written to.
+        let ids = || unsafe { (libc::geteuid(), libc::getegid(), libc::getgroups(0, std::ptr::null_mut())) };
+        let before = ids();
+        assert_eq!(as_user(1000, ids), (1000, 1000, 0));
+        assert!(std::panic::catch_unwind(|| as_user(u32::MAX, ids)).is_err(), "no user: not run as root");
+        assert_eq!(ids(), before, "the other threads stay as they were");
+    }
 
     #[test]
     fn entries_written_at_once_never_share_a_line() {

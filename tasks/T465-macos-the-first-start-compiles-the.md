@@ -1,12 +1,11 @@
 ---
 id: T465
 title: macOS: the first start compiles the shaders at run time (5 to 7 s), the precompiled libraries being stale
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:05Z
-blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
+updated: 2026-12-27T21:33Z
 ---
 
 ## Goal
@@ -78,3 +77,8 @@ Find what regenerating them takes without running the renderer's own tests (whic
 - 2026-12-24T02:04Z The OS coordinator has read 4f636862c and has no objection. Told both coordinators that the macOS jobs download Node in every run, where the container does so only when its image is made.
 - 2026-12-24T05:05Z checked: Checked by the coordinator and on main.
 - 2026-12-24T05:05Z The check of a first start and the Node we ship on the macOS jobs are on main in 8a88c71bd and a861e74b5. The new libraries come with the renderer's move (T385).
+- 2026-12-27T21:33Z done
+
+## Result
+
+Measured, and written into the steps of the renderer's move (kit/patches/rune/README.md): the libraries are made anew with it in January (T385).

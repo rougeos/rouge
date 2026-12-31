@@ -4,15 +4,17 @@
 // covered whole.
 //
 // Each line of the feed that has the focus is the whole state: with no `attention` in it, no window
-// asks. An app id is what the window's client says it is: shown, and nothing decided from it.
+// asks. An app's name is looked up by its id, as the menu bar does it; an id with no name is shown
+// whole. A program in no sandbox gives its id itself: it is shown, and nothing decided from it.
 import { Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { controller, log, shellFeed } from "@rouge-kit/react";
+import { apps, useSystemValue } from "@rouge-kit/system";
 import { useEffect, useState } from "react";
 
 export interface AskingAppsController {
-  /** The apps' ids; empty when none asks, or when the strip was given no feed. */
-  readonly ids: readonly string[];
+  /** Empty when none asks, or when the strip was given no feed. */
+  readonly names: readonly string[];
 }
 
 let ids: readonly string[] = [];
@@ -28,7 +30,7 @@ function publish(next: readonly string[]): void {
 function askingIn(line: string): readonly string[] | undefined {
   try {
     const said = JSON.parse(line) as { focus?: unknown; attention?: readonly { app_id: string }[] };
-    return said.focus === undefined ? undefined : (said.attention ?? []).map(app => app.app_id || "an app with no name");
+    return said.focus === undefined ? undefined : (said.attention ?? []).map(app => app.app_id);
   } catch (e) {
     log(`[dev-strip] a line of the compositor's feed is skipped: ${(e as Error).message}`);
     return undefined;
@@ -55,6 +57,7 @@ function openFeed(): void {
 
 export const useAskingApps = controller(function useAskingApps(): AskingAppsController {
   const [shown, setShown] = useState(ids);
+  const installed = useSystemValue(apps.names);
 
   useEffect(() => {
     openFeed();
@@ -63,5 +66,6 @@ export const useAskingApps = controller(function useAskingApps(): AskingAppsCont
     return () => void listeners.delete(setShown);
   }, []);
 
-  return { ids: shown };
+  const known = installed.kind === "value" ? installed.value.names : undefined;
+  return { names: shown.map(id => known?.get(id) ?? (id || "an app with no name")) };
 });

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as React from "react";
 import { act, create as render } from "react-test-renderer";
+import { Password } from "../../react/src/password.ts";
 import { current, watch } from "../src/family.ts";
 import { networkAt } from "../src/network.ts";
 import { followNetworkState, readNetworkState } from "../src/networkState.ts";
@@ -78,14 +79,26 @@ test("every state of the examples is read", () => {
   });
   assert.deepEqual(readNetworkState(JSON.stringify(stateOf("state-wifi-joined-joining-another"))).wifi, {
     isOn: true, heldOffBy: undefined,
-    joined: { name: { text: "Home", bytes: "SG9tZQ==" }, security: "password", bars: 3, savedId: "7f3a90c2" },
+    joined: { name: { text: "Home", bytes: "SG9tZQ==" }, security: "password", bars: 3, savedId: "7f3a90c2", addresses: [] },
     joining: { name: { text: "Work", bytes: "V29yaw==" }, security: "password", savedId: "c41d07be", isAsked: true },
   });
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-wifi-held-off"))).wifi.heldOffBy, "switch");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-sign-in"))).internet, "signIn");
+  assert.equal(readNetworkState(JSON.stringify({ ...stateOf("state-sign-in"), sign_in_open: "http://203.0.113.7/" })).signInPage, "http://203.0.113.7/");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-no-internet"))).internet, "noInternet");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-metered"))).isMetered, true);
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-not-kept"))).isKept, false);
+});
+
+test("the addresses of the joined network are read in their order, and an older service says none", () => {
+  const state = stateOf("state-wifi-joined");
+  const read = (joined) => readNetworkState(JSON.stringify({ ...state, wifi: { ...state.wifi, joined } })).wifi.joined.addresses;
+  const { addresses: _, ...older } = state.wifi.joined;
+  const both = ["192.0.2.17", "2001:db8::17"];
+  assert.deepEqual(read(older), []);
+  assert.deepEqual(read({ ...older, addresses: [] }), []);
+  assert.deepEqual(read({ ...older, addresses: both }), both);
+  assert.throws(() => read({ ...older, addresses: [17] }));
 });
 
 test("a field or a word that is not known is passed over; another version is not a state", () => {
@@ -99,6 +112,30 @@ test("a field or a word that is not known is passed over; another version is not
   assert.equal(read.wifi.heldOffBy, "other");
   assert.equal(read.wifi.joined.security, "other");
   assert.throws(() => readNetworkState(JSON.stringify({ ...state, version: 2 })));
+});
+
+// Before the tests that mock the timers: a mocked `setTimeout` stays behind them.
+test("a service that closes what waits for five seconds is shown again by itself, and a press is sent once", async (t) => {
+  let backAt = 0;
+  const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (performance.now() < backAt ? call.close() : void serve()) });
+  t.mock.method(process.stderr, "write", () => true);
+  backAt = performance.now() + 5000;
+  const { kind } = follow(t, fake.network);
+  const menu = view(t, fake.network);
+  assert.deepEqual(await fake.network.setWifi(true), { kind: "notKnown" });
+  await until(() => menu.now().kind === "ended", "the end");
+  assert.deepEqual(menu.now(), { kind: "ended", reason: "lost" });
+  const giveUp = performance.now() + 20_000;
+  while (menu.now().kind !== "list") {
+    assert.ok(performance.now() < giveUp, "the list by itself");
+    assert.notEqual(menu.now().kind, "asking", "the end stays told between the tries");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(kind(), "value");
+  const calls = fake.calls();
+  assert.equal(calls.filter((method) => method === "SetWifi").length, 1);
+  // 0, 1, 3 and 7 s: with a pause, not one try after another.
+  assert.equal(calls.filter((method) => method === "Look").length, 4);
 });
 
 test("the state follows the file, and no file is not known", async (t) => {
@@ -119,6 +156,42 @@ test("the state follows the file, and no file is not known", async (t) => {
     await fake.setState(text);
     await until(() => state.kind() === "unknown", what);
   }
+});
+
+test("the connection says how the computer is on a network, and never which", async (t) => {
+  const fake = await start(t, { state: stateOf("state-wifi-joined") });
+  const seen = [];
+  t.after(watch(fake.network.connection, () => seen.push(current(fake.network.connection).value)));
+  await until(() => seen.length === 1);
+  const joined = stateOf("state-wifi-joined");
+  const cases = [
+    [{ ...joined, cable: "joined" }, { kind: "cable" }],
+    [{ ...joined, wifi: { on: false } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: { on: true } }, { kind: "none" }],
+    [{ ...joined, wifi: { on: true, held_off_by: "switch", joined: joined.wifi.joined } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: undefined }, { kind: "noDevice" }],
+  ];
+  assert.deepEqual(seen, [{ kind: "wifi", bars: joined.wifi.joined.bars }]);
+  for (const [state, want] of cases) {
+    seen.length = 0;
+    await fake.setState(state);
+    await until(() => seen.length === 1, want.kind);
+    assert.deepEqual(seen, [want]);
+  }
+});
+
+test("the state as it is now is read from the file, whoever watches it, and the saved ones are asked for", async (t) => {
+  const fake = await start(t, { seen: [HOME, CAFE], onCall: (call, serve) => (call.method === "ListSaved" && saved ? call.answer(saved) : void serve()) });
+  let saved;
+  await fake.setState(undefined);
+  assert.equal(await fake.network.stateNow(), undefined);
+  await fake.setState(stateOf("state-wifi-joined"));
+  assert.deepEqual(await fake.network.stateNow(), readNetworkState(JSON.stringify(stateOf("state-wifi-joined"))));
+  assert.deepEqual(await fake.network.saved(), [{ savedId: HOME.network, security: "password", isJoinedByItself: true }]);
+  saved = EXAMPLES["list-saved-done"].answer.parameters;
+  assert.deepEqual((await fake.network.saved()).map((one) => [one.savedId, one.security, one.isJoinedByItself]), [["7f3a90c2", "password", true], ["c41d07be", "password", false], ["5e0c9a17", "enterprise", true]]);
+  await fake.end();
+  assert.equal(await fake.network.saved(), undefined);
 });
 
 test("no folder is no service, and a folder that comes, goes or is replaced is followed", async (t) => {
@@ -172,6 +245,16 @@ test("what is sent is what the examples send", async (t) => {
   assert.deepEqual(calls, ["join-open", "join-saved", "leave", "set-wifi-on", "set-wifi-off", "look"].map((name) => EXAMPLES[name].request));
 });
 
+test("a saved network is joined by its id alone", async (t) => {
+  const calls = [];
+  const { network } = await start(t, { onCall: (call) => {
+    calls.push({ method: `com.rougeos.Network.${call.method}`, parameters: call.parameters });
+    call.answer({ network: "7f3a90c2" });
+  } });
+  assert.equal((await network.joinSaved("7f3a90c2")).kind, "done");
+  assert.deepEqual(calls, [EXAMPLES["join-saved"].request]);
+});
+
 test("a join that needs a password, or cannot be made, sends nothing", async (t) => {
   const fake = await start(t);
   const { join: joinIt } = fake.network;
@@ -183,6 +266,78 @@ test("a join that needs a password, or cannot be made, sends nothing", async (t)
   // A password given all the same goes nowhere.
   assert.deepEqual(await joinIt({ ...target(unsaved), password: "c2VjcmV0c2VjcmV0" }), { kind: "needsPassword" });
   assert.deepEqual(fake.calls(), []);
+});
+
+/** The native part's sender of a call with a password, as `answer` has it: what it was given is kept. */
+function sender(answer) {
+  const sent = [];
+  return {
+    sent,
+    send: async (method, parameters) => {
+      sent.push([method, parameters]);
+      return { clear: () => {}, ...(await answer()) };
+    },
+  };
+}
+
+test("a join with a password goes to the sender of such calls and nowhere else, whatever it answers", async (t) => {
+  const fake = await start(t);
+  const password = new Password();
+  const unsaved = { ...HOME, network: undefined };
+  for (const [answer, result] of [
+    [{ reason: "noPassword" }, { kind: "needsPassword" }],
+    [{ reason: "tooLong" }, { kind: "unavailable", reason: "notSent" }],
+    [{ errno: 2 }, { kind: "unavailable", reason: "noService" }],
+  ]) {
+    const passwords = sender(() => answer);
+    const { joinWithPassword } = networkAt({ file: fake.file, socket: fake.socket }, passwords);
+    assert.deepEqual(await joinWithPassword(target(unsaved), password), result);
+    assert.deepEqual(await joinWithPassword(target(WORK), password), result);
+    assert.deepEqual(passwords.sent, [
+      ["com.rougeos.Network.Join", { name: HOME.name.bytes, security: "password", password }],
+      ["com.rougeos.Network.JoinSaved", { network: WORK.network, password }],
+    ]);
+  }
+  // Nothing went the ordinary way, where the saved password would have been used in the typed one's place.
+  assert.deepEqual(fake.calls(), []);
+});
+
+test("a join with a password sends nothing for a network that takes none, or cannot be joined", async (t) => {
+  const fake = await start(t);
+  const passwords = sender(() => ({ reason: "noPassword" }));
+  const { joinWithPassword } = networkAt({ file: fake.file, socket: fake.socket }, passwords);
+  assert.deepEqual(await joinWithPassword(target(CAFE), new Password()), { kind: "refused", reason: "value" });
+  assert.deepEqual(await joinWithPassword(target(SCHOOL), new Password()), { kind: "refused", reason: "unsupported" });
+  assert.deepEqual(await joinWithPassword(target(PRINTER), new Password()), { kind: "refused", reason: "unsupported" });
+  assert.deepEqual([passwords.sent, fake.calls()], [[], []]);
+});
+
+test("a join with a password says whether the password was kept, and why it did not join", async (t) => {
+  let end = (call) => call.answer({ network: "7f3a90c2", password_saved: false });
+  const fake = await start(t, { onCall: (call) => end(call) });
+  const join = () => fake.network.joinWithPassword(target({ ...HOME, network: undefined }), new Password());
+  assert.deepEqual(await join(), { kind: "done", isSaved: false });
+  end = (call) => call.answer({ password_saved: true });
+  assert.deepEqual(await join(), { kind: "done", isSaved: true });
+  end = fails("NotJoined", "wrong_password");
+  assert.deepEqual(await join(), { kind: "notJoined", reason: "wrongPassword" });
+});
+
+test("a join with a password is waited for 90 s", async (t) => {
+  const passwords = sender(() => new Promise(() => {}));
+  const fake = await start(t);
+  const { joinWithPassword } = networkAt({ file: fake.file, socket: fake.socket }, passwords);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  let result;
+  void joinWithPassword(target(WORK), new Password()).then((it) => { result = it; });
+  await until(() => passwords.sent.length === 1);
+  mock.timers.tick(89_999);
+  await new Promise(setImmediate);
+  assert.equal(result, undefined);
+  mock.timers.tick(1);
+  await until(() => result !== undefined);
+  assert.deepEqual(result, { kind: "notKnown" });
 });
 
 test("done is told when the state shows it", async (t) => {
@@ -261,7 +416,7 @@ test("an end during a reading ends the wait for it", async (t) => {
   t.after(() => { fs.open = open; });
   const fake = await start(t);
   let told = 0;
-  const followed = followNetworkState(fake.file, () => told++, () => {}, () => {});
+  const followed = followNetworkState(fake.file, (state) => state, () => told++, () => {}, () => {});
   t.after(followed.end);
   await until(() => told === 1, "the first reading");
   // Watches made by the first reading may bring one more: held too, it would be the one in the way.
@@ -399,7 +554,7 @@ test("a view that closes as the first answer comes ends the look", async (t) => 
   assert.deepEqual(fake.network.nearby.current(), { kind: "asking" });
 });
 
-test("a look that ends says why, and asks again only when asked", async (t) => {
+test("a look that ends says why, and asks again when asked", async (t) => {
   let end;
   const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (end ? end(call) : void serve()) });
   const list = view(t, fake.network);
@@ -409,8 +564,6 @@ test("a look that ends says why, and asks again only when asked", async (t) => {
   await until(() => list.now().kind === "ended");
   assert.deepEqual(list.now(), { kind: "ended", reason: "lost" });
   await fake.start();
-  for (let n = 0; n < 200; n++) await new Promise(setImmediate);
-  assert.equal(fake.calls().length, 1);
   fake.network.nearby.askAgain();
   fake.network.nearby.askAgain();
   await until(() => list.now().kind === "list", "the list again");
@@ -477,4 +630,33 @@ test("the hook looks for as long as a view is on screen", async (t) => {
   await act(async () => tree.unmount());
   await until(() => fake.lookers() === 0, "the look to end");
   assert.deepEqual(fake.calls(), ["Look"]);
+});
+
+test("a view that stops showing the list stops the look, and showing it again asks once", async (t) => {
+  let end;
+  const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (end ? end(call) : void serve()) });
+  const shown = {};
+  const View = ({ isLooking }) => {
+    shown.nearby = useNearbyNetworks(fake.network, isLooking).nearby;
+    return null;
+  };
+  const view = (isLooking) => React.createElement(View, { isLooking });
+  let tree;
+  await act(async () => { tree = render(view(false)); });
+  assert.deepEqual(fake.calls(), []);
+  assert.equal(shown.nearby.kind, "asking");
+  end = fails("Unavailable", "off");
+  await act(async () => tree.update(view(true)));
+  await act(() => until(() => shown.nearby.kind === "ended", "the end"));
+  // Drawn again, it does not ask again by itself.
+  await act(async () => tree.update(view(true)));
+  assert.equal(fake.calls().length, 1);
+  end = undefined;
+  await act(async () => tree.update(view(false)));
+  await act(async () => tree.update(view(true)));
+  await act(() => until(() => shown.nearby.kind === "list", "the list"));
+  assert.deepEqual(fake.calls(), ["Look", "Look"]);
+  await act(async () => tree.update(view(false)));
+  await until(() => fake.lookers() === 0, "the look to end");
+  await act(async () => tree.unmount());
 });

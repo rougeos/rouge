@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -96,7 +96,7 @@ config:
       const ext = out.imports.filter(i => i.external && !i.path.startsWith("node:") && i.path !== "./build.mjs");
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
-  # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
+  # The desktop's program (desktop/apps/shell, T809, order 20): its parts in one
   # process, the menu bar, the launcher's panel and the Control Center (T1732).
   # Its piece is made from its own declaration
   # by kit's command, for where it is installed; the compositor runs the
@@ -110,23 +110,40 @@ config:
   # `launcher = ` (T972: which of its surfaces the compositor itself shows at
   # Command-Space; without the line the key opens nothing), its `area = `
   # (T1731: the surface of the Control Center, without which the clock opens
-  # nothing), its `restores = yes` (T1806: the compositor tells it which apps
+  # nothing), its `menu = ` (T2200: kit.menuSurface menu-bar, the bar's own
+  # surface, which the compositor gives the keyboard at Control-Escape), its `switcher = ` (T2208:
+  # kit.switcherSurface switcher, the row of the open apps while Command-Tab is held; without the
+  # line the key switches unseen), its `dock = ` (T2390: kit.dockSurface dock, the surface that shows
+  # the person's windows; without the line the dock knows none), its `words = ` (T1922: kit.wordsSurface words, the
+  # surface of the words that a typing method offers; without the line a typing method shows none), its `questions = ` (T1734: kit.questionSurface question, what an app
+  # may do, asked at its first start; without the line a question cannot be answered), its `memory = ` (T2487: kit.memorySurface memory, what to end when memory runs out;
+  # without the line nobody is asked), its `banners = ` (T2431: kit.bannerSurface banners, where
+  # Control-Command-N goes when no question stands; without the line that key does nothing), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
-  # bar keeping its band from windows; and `awake = yes` (T868:
+  # bar and the dock keeping their bands from windows, and `zones = ` (T780:
+  # kit.reservingSurfaces menu-bar and dock, both of which the session's start
+  # waits for); `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
-  # without it no app can). The lines are checked.
+  # without it no app can); `apps = yes` (T662: kit.readsAppStates, how each app
+  # is, for the dock); `app_menus = yes` (T741: kit.showsAppMenus, where the menus of the app in front
+  # are, for the launcher; without it the launcher finds apps alone); `may_lock = yes` (kit.locksScreen, Lock Screen in the
+  # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
+  # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
-    cd kit/apps/shell
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+    cd desktop/apps/shell
+    node ../../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   - |
     set -eu
-    cd kit/apps/shell
-    node ../../packages/cli/node/cli.mjs shell-piece --name shell --installed "%{appsdir}/shell" \
+    cd desktop/apps/shell
+    node ../../../kit/packages/cli/node/cli.mjs shell-piece --name shell --installed "%{appsdir}/shell" \
       --order 20 --reserves --out ../../../shell.shell
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
-                "area = com.rougeos.Shell.column" "awake = yes"; do
+                "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
+                "dock = com.rougeos.Shell.dock" "words = com.rougeos.Shell.words" \
+                "questions = com.rougeos.Shell.question" "memory = com.rougeos.Shell.memory" "banners = com.rougeos.Shell.banners" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
+                "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
@@ -135,9 +152,9 @@ config:
   install-commands:
   - install -Dm755 os-launcher/kit-react "%{install-root}%{bindir}/kit-react"
   - install -Dm644 kit-react.mjs "%{install-root}%{kitdir}/kit-react.mjs"
-  - install -Dm644 kit/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
-  - install -Dm644 kit/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
-  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" kit/apps/shell/dist/app.locales/*.json
+  - install -Dm644 desktop/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
+  - install -Dm644 desktop/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" desktop/apps/shell/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 shell.shell "%{install-root}%{datadir}/rouge/shell.d/shell.shell"
@@ -146,7 +163,7 @@ config:
   # a bundle of ours: nothing else from outside our tree is there), and the
   # desktop program's bundle holds Lucide's icons (kit/packages/icons; also
   # the play set's, kit/play.bst, which installs no copy of its own).
-  # Our own LICENSE is kit/node-host.bst's, in the same folder.
+  # Our own LICENSE files are kit/node-host.bst's, in the same folder.
   - |
     set -eu
     install -Dm644 kit/packages/style/vendor/tiwi/LICENSE "%{install-root}%{licensedir}/tiwi/LICENSE"

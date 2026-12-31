@@ -2,12 +2,14 @@
 id: T1690
 title: Files — Add and remove sidebar favorites
 status: in-progress
-owner: Files actions agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T12:55Z
-blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.
+updated: 2026-12-31T01:07Z
+blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.
+waiting: the owner
 parent: T658
+preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
 ---
 
 ## Goal
@@ -24,6 +26,17 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T12:52Z owner: - We won't do this with a button, but instead with a context menu. Both to add and remove.
   - We will need re-ordering support. Let's make sure we build dnd support at the kit level.
 - 2026-12-27T12:53Z agent, state: I’ll remove the star and use context menus for both actions. I’ll check Kit’s drag and drop support for reordering the sidebar.
+- 2026-12-27T20:54Z agent, iteration 2: Right-click Downloads in the sidebar and choose Remove from Favorites. Then right-click Downloads in the Home list and choose Add to Favorites. Only the temporary shortcuts change.
+  - In An unavailable favorite, try removing Vault and adding Maps from Atlas. Dragging to reorder comes separately with Kit.
+  - your turn: Is it clear which folder the menu acts on, even when another row is selected?
+- 2026-12-28T10:21Z owner: I understand almost nothing of what you wrote.
+- 2026-12-28T12:46Z agent: Should the right-click menu say “Add Desktop to Favorites” or just “Add to Favorites”?
+  - In the Files preview, Documents is already selected. Right-click the Desktop folder in the list on the right. A yellow outline appears around Desktop while Documents stays highlighted.
+  - The shorter label relies on that outline. Including the folder name makes the menu longer but tells you exactly which shortcut you’re adding.
+- 2026-12-31T01:00Z agent, state: I’ll put the dragging you approved in T2060 into the Files preview. Home can move anywhere in Favorites and will always stay in the list. The menu will only add or remove shortcuts.
+- 2026-12-31T01:07Z agent, iteration 3: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
+  - Close the old preview and press Open Preview. In the list on the right, right-click Desktop. The yellow outline shows which folder you’re adding while Documents stays selected. The longer label would name that folder in the menu too.
+  - You can also drag Home below Downloads in Favorites on the left. Home can move anywhere and always stays in the list. Only sample shortcuts change.
 
 ## Done when
 
@@ -53,3 +66,57 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
   - Remove the star from the design. Adding or removing a favorite via the context menu must act on the target even when another row is selected.
 - 2026-12-27T12:55Z preview cleared
 - 2026-12-27T12:55Z blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.
+- 2026-12-27T20:41Z Kit is working on T2060 in two parts. A context menu for a single target comes first. Drag reordering follows its own design review.
+  - Confirmed Home stays fixed and unavailable shortcuts remain removable. Asked about the end of the section, changed targets and keyboard use. The Table menu can already take Add to Favorites.
+- 2026-12-27T20:42Z T2193 stages Add to Favorites on a folder in List. Kit will send the sidebar menu interface and work branch for T2060. Keep the star preview withdrawn.
+- 2026-12-27T20:42Z Kit proposes ContextMenu around Sidebar with the pressed item key, and isOpenable set to false for an unavailable shortcut. The row keeps keyboard focus and its menu without opening a folder.
+  - Use the existing unavailable label. Wait for kit/t2060-row-menu before integrating this part.
+- 2026-12-27T20:48Z unblocked: Kit has the row menu in 465f1ecf6. Combine it with the List menu in a local design branch. Drag reordering still needs T2060 step two.
+- 2026-12-27T20:48Z assigned: apps-store-writer
+- 2026-12-27T20:48Z Apps reviewed the first T2193 designs. Documents stays selected in Home. The narrow sidebar shows A/Trips/Maps, B/Trips/Maps and Maps (Trips).
+  - Use the proposed T2060 controls for the second iteration. Try Add and Remove together on temporary shortcuts before including drag reordering.
+- 2026-12-27T20:49Z started
+- 2026-12-27T20:49Z Combining the signed T2193 List menu with the new T2060 Sidebar menu on a separate design branch. The sample will keep Home fixed and offer removal for an unavailable shortcut. Drag reordering stays with Kit.
+- 2026-12-27T20:51Z The Files type check passed. Both offscreen entries with T2060 at 465f1ecf6 stop in the Sidebar row template. Kit reports that only one prop may depend on a field ($tone, $ring). I am checking the component source and reporting this to Apps.
+- 2026-12-27T20:52Z The two entries and independent menu presets are ready for a new Sidebar build. The editable shortcuts are in memory. Home stays outside that collection, and the unavailable Vault uses isOpenable plus a translated badge and badge label. Kept the failed drawings for Kit.
+- 2026-12-27T20:52Z blocked: Waiting for Kit T2060 to repair the Sidebar row template so both menu examples can draw.
+- 2026-12-27T20:53Z unblocked: Kit 3888a8edf has the correction for the two row styles. Redrawing both entries.
+- 2026-12-27T20:53Z With Kit 3888a8edf the strict Files type check and both canvas entries now pass. Inspected light and dark at 980 and 680 points. The Vault label and Unavailable badge fit together, and the two Maps shortcuts show enough parents to distinguish them.
+  - Additional offscreen presets show the separate Add and Remove menus, restoring Downloads and Atlas open without its shortcut. These are static drawings with generated data.
+- 2026-12-27T20:54Z Signed local 7232eae84 on kit/t1690-favorite-menus above Kit 3888a8edf. Sent both entries and the menu drawings for Apps review.
+  - In Add and remove favorites, remove Downloads in the sidebar, then add Desktop or restore Downloads from Home. In An unavailable favorite, Vault offers removal without opening, and Maps can become Atlas/Maps.
+  - The examples use generated data and temporary shortcuts. No interaction checks, persistence or reordering yet. Preview registration and owner review remain with Apps.
+- 2026-12-27T20:54Z I reviewed the signed Files change 7232eae84 above Sidebar 3888a8edf. Both light and dark drawings matched an independent render at 980 and 680 points.
+  - In the menu examples, the outline follows Downloads while Home and Documents keep their selection. Vault still has a removal menu. The Maps entries show just enough parent names to tell them apart. These are staged states. Input and saved changes await review.
+- 2026-12-27T20:54Z preview: canvas kit/t1690-favorite-menus: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-27T20:54Z blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
+- 2026-12-27T20:55Z The menu example uses sample names on disk. T2194 will check the translated standard folders separately. Kit recorded the remaining screen reader command gap in T2060. The menu key and Shift F10 are the proposed keyboard path.
+- 2026-12-27T21:03Z Kit is tracking the screen reader menu command in T2195. The T1974 badge review now includes the case without a trailing button. The full German status still hides the name at 160 points.
+  - The T2194 translated comparison is separate. Both menu entries in iteration 2 remain unchanged.
+- 2026-12-27T22:16Z The Kit row menu proposed for desktop 46 matches the second preview. An unavailable folder can take keyboard focus and offer Remove from Favorites while the selected folder stays open.
+  - The preview already supplies the row key and unavailable badge. Drag ordering and the screen reader command remain separate. The owner review still comes first.
+- 2026-12-27T23:56Z Kit 96456b415 landed the sidebar row menu and isOpenable. I checked the component and menu against the reviewed example. An unavailable folder can keep its Remove action without taking the selection. Drag ordering and the screen reader command remain separate.
+- 2026-12-28T02:43Z The T2193 List example at d7b8312b6 is part of this review. Recheck the clicked folder by key and distinguish removal of a shortcut from removal of the folder. Owner review, Kit integration and installed verification remain here.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T12:46Z unblocked: Clarifying the menu question from iteration 2. No design change requested yet.
+- 2026-12-28T12:46Z The owner, 28 December 2026
+  - “I understand almost nothing of what you wrote.”
+  - I checked the preview and the two menu drawings. The earlier instructions mixed several examples together. A fresh reader understood the revised question about Desktop and Documents on the first reading. The preview has not changed.
+- 2026-12-28T12:46Z blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.
+- 2026-12-31T01:00Z unblocked: The owner approved dragging in Kit T2060 and wants Home movable. Show this in the same preview as the context menus.
+- 2026-12-31T01:00Z started: Combine the current shared sidebar and the two Files Favorites samples. Preserve the open question about menu wording.
+- 2026-12-31T01:00Z The owner, 2026-12-30, in T2060
+  - “Yes that works for the dnd. Not sure we need up/down in menu.”
+  - “We should also let you move Home. Just won’t let you remove it.”
+  - Kit is providing keyboard reordering separately. Use the shared drag behavior. Leave Move Up and Move Down out of the context menu.
+- 2026-12-31T01:02Z The current Kit sidebar supports moving a favorite by its key, including to the end. The native module matches the new branch.
+  - Files now has a shared menu for rename. I am adding the two shortcut actions to the current browser and keeping all edits in the sample data.
+- 2026-12-31T01:04Z Both Files examples draw at 1× and 2× in light and dark. The Files type check and whitespace check passed.
+  - Home uses the same movable rows as the other favorites, but the menu and the sample writer both exclude Home from removal. Vault stays dimmed, with room for its status at 680 points.
+- 2026-12-31T01:05Z The offscreen examples use the Sidebar reorder callback to put Home last, Home before Vault and Downloads above Home. The open folder and selected item stay put, and Home has no Remove action.
+  - The List menu outlines Desktop while Documents stays selected. A separate example restores Downloads from Home. The narrow window shows the removal menu for Vault and distinguishes A/Trips/Maps, B/Trips/Maps and Atlas/Maps.
+  - These are drawings over temporary data. Input, persistence and account changes still await design approval.
+- 2026-12-31T01:07Z preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-31T01:07Z I checked both previews at 39a3ae4ac3 and the examples with Home last, the menu on Desktop and the three Maps folders. Only the sample shortcuts change.
+  - The reorder examples used Kit’s callback. Pointer, keyboard and saved order checks still follow design approval.
+- 2026-12-31T01:07Z blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.

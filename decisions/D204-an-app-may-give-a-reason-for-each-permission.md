@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D450]
 refines: [D143]
 specs:
   - specs/03-app-model.md

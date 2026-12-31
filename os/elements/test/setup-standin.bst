@@ -1,7 +1,7 @@
 # TEST IMAGE ONLY (task T1757): a stand-in for the first start's setup, at the
 # path where the real program will be (os/docs/setup.md). It goes when that
 # program is in the image.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

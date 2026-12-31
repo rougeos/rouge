@@ -1,0 +1,4 @@
+# The lines of os/elements/delivery/app-store-catalog-reader.bst alone, in the form of ../../index,
+# so that a line for another program does not build this one again (T1730). None: each of its
+# compiled crates brings its own license text. A crate that does not stops the build and gets its
+# line here.

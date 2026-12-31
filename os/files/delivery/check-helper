@@ -1,0 +1,60 @@
+#!/bin/bash
+# Whether an app's own compiled program (its helper, T2067) can start on the stock Freedesktop
+# Platform (os/docs/app-delivery.md):
+#
+#   bash check-helper PROGRAM LIBRARIES GLIBC
+#
+# LIBRARIES is os/files/delivery/platform-libraries: each library PROGRAM links by name is in it,
+# or is the loader. GLIBC is the Platform's glibc ("2.44"): PROGRAM needs no symbol of a newer one.
+# Prints what it found. Refuses, exit 1, with a line for each fault. A sandbox of a build has no
+# sed or grep: bash, coreutils and binutils' readelf only.
+set -euo pipefail
+
+[ $# -eq 3 ] || { echo "check-helper PROGRAM LIBRARIES GLIBC"; exit 1; }
+program=$1 libraries=$2 limit=$3
+[[ $limit =~ ^[0-9]+\.[0-9]+$ ]] || { echo "check-helper: '$limit' is not a glibc version"; exit 1; }
+
+known=" "
+while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < "$libraries"
+
+# Taken whole first: a readelf that fails must not leave an empty list that passes.
+dynamic=$(readelf --dynamic --wide "$program")
+versions=$(readelf --version-info --wide "$program")
+
+bad=0 links="" newest=0.0
+fault() { echo "check-helper: ${program##*/} $*"; bad=1; }
+
+while IFS= read -r line; do
+  case "$line" in *'(NEEDED)'*) ;; *) continue ;; esac
+  n=${line##*\[}; n=${n%\]*}
+  links="$links $n"
+  case "$n" in ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) continue ;; esac
+  case "$known" in *" $n "*) ;; *) fault "links $n, which is not in platform-libraries" ;; esac
+done <<<"$dynamic"
+
+newer() { # A B: whether version A is newer than B
+  local -a a b
+  local i
+  IFS=. read -ra a <<<"$1"; IFS=. read -ra b <<<"$2"
+  for i in 0 1 2; do
+    [ "${a[i]:-0}" -eq "${b[i]:-0}" ] || { [ "${a[i]:-0}" -gt "${b[i]:-0}" ]; return; }
+  done
+  return 1
+}
+
+while IFS= read -r line; do
+  case "$line" in *'Name: GLIBC_'*) ;; *) continue ;; esac
+  v=${line#*Name: GLIBC_}; v=${v%% *}
+  # A mark that the loader understands packed relocations, since 2.36.
+  [ "$v" != ABI_DT_RELR ] || v=2.36
+  [[ $v =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { fault "needs GLIBC_$v, which this check does not know"; continue; }
+  ! newer "$v" "$newest" || newest=$v
+done <<<"$versions"
+! newer "$newest" "$limit" || fault "needs a symbol of glibc $newest; the Platform has $limit"
+
+# Every program of ours links glibc: none found means the file was not read.
+case " $links " in *" libc.so.6 "*) ;; *) fault "links no libc.so.6" ;; esac
+[ "$newest" != 0.0 ] || fault "names no glibc version"
+
+[ "$bad" -eq 0 ] || exit 1
+echo "check-helper: ${program##*/} links$links; its newest glibc symbol is $newest (the Platform has $limit)"

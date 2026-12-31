@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T07:09Z
+updated: 2026-12-28T16:13Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
@@ -25,6 +25,7 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - C: both get shorter
   - In each, the button stays inside the row. Look at the sidebars of 160 and 200 points, that is where they differ.
   - your turn: A, B or C?
+- 2026-12-27T21:04Z agent: The entry has one more example, the last row of each sidebar: Vault unavailable with no button, as Files draws it once removal is in the menu. The question is unchanged.
 
 ## Done when
 
@@ -44,3 +45,17 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-27T06:44Z preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
 - 2026-12-27T06:44Z Round posted (iteration 1). The coordinator's pick is B: in A a narrow sidebar is full of pieces of a word, and a long name is cut to 80 pt where there is room. After the pick: the word for a screen reader is bound in the core, with a check seen red.
 - 2026-12-27T07:09Z Merged main (the 38th's fade) into the branch, f34689dd4, pushed. One conflict in sidebar.tsx, the name's style; no run, as the coordinator said. Waiting for the owner's answer to iteration 1.
+- 2026-12-27T21:01Z T2194 with the updated T1690 menus removes the minus button from the example. Vault and the German status fit together at 200 points. At 160 points the status still crowds out the name, even without a button. Korean and English show only its beginning.
+  - The narrow sidebar still needs a way to recognize the folder. The owner’s requested removal action now lives in the context menu.
+- 2026-12-27T21:04Z Added a row with no button that cannot be opened (c73379f66, hosted job gh-52171008902).
+  - B holds there: at 160 pt the word is left out and Vault shows whole, in en, de and ko; at 200 pt the German and Korean sidebars show how it looks when the word fits.
+  - A reader: the word stays as the row's own text in the drawn tree. A real screen reader was not tried.
+  - Main now has SidebarItem.badgeLabel (T2038), which puts the word in the row's name. After the pick, use it instead of a new core binding.
+- 2026-12-27T21:04Z Settled with kit-coordinator: after the pick, a word badge without badgeLabel is put in the row's name too, since it may not be drawn. Counts stay as they are. Main is merged at the verification, not before.
+- 2026-12-28T14:06Z t2060-lists: on kit/t2060-lists with the lean B (a word is left out unless it fits whole), now alone in sidebar.tsx's Middle style; the word is in the row's name without badgeLabel too. The other two forms are not brought over. A row that expands keeps its chevron beside its name (the round's drawing would have clipped it). Hosted run to come. The question stays open.
+- 2026-12-28T14:41Z t2060-lists: gh-52311841795: sidebar-badge clean, 3 of 4 faults red for their line, the fourth (digits) only in the spoken name; its row now has a long name. Rerun gh-52317673950.
+- 2026-12-28T15:26Z Trial tree found the long badge's entry too short and the clipped word measured. 931a5a008: stage 784; a word row's line box is a declared viewport (a group); the picture checks skip what it hides. Run gh-52325815935 pending.
+- 2026-12-28T15:35Z gh-52325815935 (931a5a008) green: clippy, snapshots 155/155 at both scales, sidebar parts 94/0; the long badge's pictures looked at. Head 78f369911 (a comment) given to the Kit coordinator.
+- 2026-12-28T15:44Z For the 64th: 7de3de5e3 hides a word badge from a screen reader; the extra group and viewport of 931a5a008 are gone with it. Run gh-52328931695.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:13Z gh-52332533840 (857765c15) green; with aria-hidden taken off the word, sidebar-badge.not-read alone goes red on all six word rows.

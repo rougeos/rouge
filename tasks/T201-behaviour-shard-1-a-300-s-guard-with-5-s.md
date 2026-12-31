@@ -1,12 +1,11 @@
 ---
 id: T201
 title: Behaviour shard 1: a 300 s guard with 5 s of margin fails main
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T02:06Z
-blocked: the coordinator: no agent is at work on it. Only its last item is open; the shards were re-cut since (T359), so it is to be closed or re-measured at the next performance review
+updated: 2026-12-27T21:44Z
 ---
 
 ## Goal
@@ -30,3 +29,8 @@ The guard is there to stop a hang, not to budget the checks. Raise it, and say w
 - 2026-12-18T19:42Z checked: The guard is raised; a run on main passes with it
 - 2026-12-18T19:42Z Main's run 50367476540 (on 6c78c4d1, with the guard at 900 s) passed, both architectures. Left for the weekly performance review: where the 295 s of that run go.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Only its last item is open; the shards were re-cut since (T359), so it is to be closed or re-measured at the next performance review
+- 2026-12-27T21:44Z done
+
+## Result
+
+The guard is raised and main passes. The time question of item 2 is overtaken: the framework's checks are cut into ten shards of equal length now, with every step's time printed (T2140).

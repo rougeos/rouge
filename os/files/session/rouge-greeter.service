@@ -1,0 +1,54 @@
+# A person's session (task T1306): the sign-in screen, on terminal 1. Started by
+# rouge-screen (never at boot by itself). The unit is meant for the product
+# image (T074).
+[Unit]
+Description=Sign-in screen
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service getty@tty1.service rouge-computer.service
+Conflicts=getty@tty1.service
+# It is started again, at once and then in pauses that grow to 10 s. One that
+# ends 8 times within 5 minutes, ready or not, gives way to the text login.
+StartLimitIntervalSec=300
+StartLimitBurst=8
+OnFailure=rouge-screen@-failed.service
+
+[Service]
+User=rouge-greeter
+PAMName=rouge-greeter
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rouge-greeter
+RuntimeDirectory=rouge-greeter
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/rouge-greeter XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+# The computer's own language, once it has one, as it was last chosen when this
+# starts (os/docs/computer-answers.md). Not from locale.conf, which may set more.
+EnvironmentFile=-/run/rouge-computer/language.env
+CapabilityBoundingSet=
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+Type=notify
+NotifyAccess=main
+# In a session of this class the compositor lists the people and signs one in
+# (T2326). Its plain cover comes first and does all of it: the chosen person's
+# sign-in name and the password's field. Of the pieces in the shell's folders it
+# starts here only the program that draws the locked screen (lock = yes), as
+# this user and under the limits above. That program draws the approved look
+# over the cover (T2398). It is told how much is typed, never what; where it is
+# not in the image, late or gone, the cover is what is seen.
+ExecStart=/usr/libexec/rouge-compositor --start locked --cursor-theme /usr/share/icons/rouge
+# Sound that the compositor asked for does not outlive it (T2650). 849 is this user's number.
+# A manager that does not answer holds the screen back 2 s at most, 3 s if the call will not end.
+# Where the call does not get through, a unit of its own makes it later (rouge-voice-over@.service).
+ExecStopPost=-+/usr/bin/sh -c '/usr/bin/timeout -k 1 2 /usr/bin/setpriv --reuid=849 --regid=849 --clear-groups /usr/bin/env XDG_RUNTIME_DIR=/run/user/849 /usr/bin/systemctl --user --no-block stop rouge-voice.target || /usr/bin/systemctl start --no-block rouge-voice-over@849.service'
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10
+# A compositor with no graphics card yet waits up to 10 s for one (T1511).
+TimeoutStartSec=20
+TimeoutStartFailureMode=kill
+TimeoutStopSec=5

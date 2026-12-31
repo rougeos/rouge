@@ -122,6 +122,7 @@ let nextWindow = 0;
 export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | "acceptLabel" | "parent" | "isModal"> {
   readonly kind: "open" | "save";
   readonly allowsSeveral: boolean;
+  readonly hasDestinationHint: boolean;
   readonly check: { readonly kind: "checking" } | Exclude<PinResult, { kind: "pinned" | "superseded" }> | undefined;
   readonly dialog: Omit<Request, "dispose" | "result">;
   /** Use as the Window key. Kit can reuse the request id before unmount. */
@@ -130,7 +131,7 @@ export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | 
   readonly presented: () => void;
 }
 
-export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>>) {
+export function fileRequestServer(session: Session) {
   const files = fileRequests(session);
   const pending = new Map<string, { signal: AbortSignal; isWaitingForPerson: boolean }>();
   const listeners = new Set<() => void>();
@@ -159,7 +160,8 @@ export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>
     async choose(request, turn) {
       const { id, kind, folder, app, title, acceptLabel, parent, isModal } = request;
       if (turn.signal.aborted) return { kind: "canceled" };
-      if (pending.get(id)?.signal.aborted === false || kind === "saveSeveral"
+      if (pending.get(id)?.signal.aborted === false || (kind !== "save" && kind !== "open")
+        || ("access" in request && request.access !== undefined)
         || (kind === "open" && request.picks !== "files")) {
         throw new Error("Unsupported file request");
       }
@@ -222,6 +224,7 @@ export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>
         if (dialog) {
           chooser = {
             id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal, check: undefined,
+            hasDestinationHint: kind === "save" && (folder !== undefined || request.file !== undefined),
             windowKey: ++nextWindow,
             dialog: {
               ...dialog,

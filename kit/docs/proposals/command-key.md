@@ -1,203 +1,244 @@
-# Command is the key for shortcuts on our desktop (T1796)
+# Command or Control, as the person chooses (T1796, D257)
 
-**Status:** our own apps take Command; that was settled with D63 and is being built (step 2 below).
-Two choices are the owner's ([below](#the-two-questions)): which key it is on a PC's keyboard, and
-what apps of other makers get. Neither changes what our apps see.
+**Decided** ([D257](../../../decisions/D257-command-or-control-for-shortcuts.md)): the key for
+shortcuts is Command or Control, one choice of the person's for the whole desktop. Command on a PC's
+keyboard is the Windows key, so the earlier proposal to use the key beside the space bar, with a
+swap, fell away.
 
-## Where we stand
+**Built:** Command in our own apps ([commands.md](../commands.md), "The platforms") and the choice,
+which they follow while they run (steps 1 to 3, on main); Alt-F4 and the start by the keyboard (step 4);
+Command in apps of other makers (step 5, but the web view).
 
-Our design says that on our desktop the key for shortcuts is Command, as on a Mac
-([D63](../../../decisions/D063-the-classic-macos-guidelines-are-the-ux-reference.md), [commands.md](../commands.md),
-"The platforms"). It is not built. Read in the source:
+**Answered (the owner, 2026-12-28, T1796):** a new computer starts by its keyboard and the setup asks
+nothing; with Command chosen, apps of other makers get Command by translation; a flag of the app's own
+says that it follows the choice itself; no list of exceptions and no setting for now; our own Terminal
+always takes Control-C and Control-V for copy and paste, Control-C only with a selection (Apps').
 
-- `currentPlatform` (`packages/commands/src/notation.ts`) knows a Mac and "other", so an app of ours
-  writes "Ctrl+C".
-- The renderer's "command" flag (`Mods::cmd`) is Control on Linux (`mods_from_keys`), so that app
-  also copies with Control-C.
-- Until it is built, Command with a letter types the letter: with text selected in a field,
-  Command-C replaces the text with "c" (seen, under our compositor).
-- The desktop's own shortcuts already are Command's, with the Windows (logo) key: Command-Space,
-  Control-Command-Q (`desktop/compositor/src/launcher.rs`, `lock.rs`).
+## The switch
 
-## 1. Which key it is
+**One word, `command` or `control`,** kept and told like the appearance.
 
-On a Mac's keyboard Command lies beside the space bar. On a PC's keyboard Alt lies there, and the
-Windows key one further out.
-
-- Someone from a Mac has the thumb beside the space bar. On a PC keyboard macOS takes the Windows key
-  for Command by default, and offers to change it.
-- Someone from Windows copies with Control and the little finger. Either choice is new to them.
-- A keyboard does not say where its keys are. It says which key was pressed, a maker's number and a
-  name. On a Mac's keyboard there is nothing to decide. Some keyboards of other makers are built like
-  a Mac's and cannot be told apart for certain.
-
-**Proposal.** Command is the key beside the space bar on every keyboard. On a PC keyboard the
-compositor swaps left Alt and the left Windows key, keyboard by keyboard. Settings has one switch per
-keyboard, for a keyboard that is guessed wrong and for people who want the Windows key. Right Alt is
-never swapped: many layouts type with it (AltGr).
-
-Windows-period opens the emoji picker on a PC keyboard (the owner, T876). That key is taken as it is
-printed, before the swap, so it stays the Windows key and the period.
-
-**What it costs.** The swap in the compositor, with the picker's key taken before it, the switch in
-Settings, and a list of which keyboards are Apple's (by maker number).
-
-**Against it.** The keycap says "Alt" and the key is Command. Command is on the left only on a PC
-keyboard with AltGr. Alt-Tab and Alt-F4 habits from Windows move one key out.
-
-What may differ by keyboard: which physical key, and nothing else. What never differs: what
-Command-C does, what the screen writes, and that Control-C is the terminal's.
-
-## 2. Our own apps
-
-**One fact, told once.** The session already sets `XDG_CURRENT_DESKTOP=Rouge`
-([34-session.md](../../../specs/34-session.md)). Our core reads it once, tells the renderer, and tells
-JavaScript. Nothing else guesses. On any other Linux, Control stays.
-
-What takes the word today, and what has to change:
-
-| What | Today (read in source) | Change |
-| --- | --- | --- |
-| Commands, menus, the list of shortcuts | `currentPlatform` reads `process.platform` | Ours: the Mac's entries and notation. Our code. The one other user of the function, the cursors' canvas page, asks about the system and keeps its own test |
-| A key as the app hears it | `cmd` is Control; the logo key is not sent to the app at all | Renderer patch |
-| Text fields | The renderer has a Mac's set of keys and can be told to use it, window by window (`Runtime::set_key_platform`) | Tell it to on our desktop. Tried: told so, the field copies, cuts, selects all and undoes with the logo key, goes to a line's ends with Command-arrows, and takes Control-A, E and K, with no patch. A command letter that does nothing types nothing (read). A Cyrillic letter with Command does not copy without the patch (tried) |
-| Clicks in lists and tables | Add to the selection with `cmd` | Follows the patch |
-| Canvas and pictures (zoom with the wheel) | Take Control or `cmd` | None |
-
-**The patch to the renderer** (at our pin, `ed9fbb936`): one switch for the whole program, "Command
-is the logo key", that four places consult: `mods_from_keys` (which makes `cmd`), `held` (which folds
-it for chords), `Shortcut::from_physical_key`, and `KeyPlatform::current`. All key paths of a Linux
-window (ordinary, popup, layer surface) go through the first. Built since, for our own apps: it became
-two patches, in the pin from 2026-12-26 and on [the list of our patches](../../patches/rune/README.md)
-like the others.
-
-**Which apps are ours** has to be known to the compositor too, once it translates for the others
-(section 3): our framework says so to it. How is not designed.
-
-**Against the Mac's whole set.** In our fields Control-A and Control-E then go to the ends of a line,
-as on a Mac, and Control-A no longer selects all. Someone from Windows meets that too.
-
-## 3. Apps of other makers
-
-GTK, Qt, Electron, old X11 programs and browsers know only Control.
-
-| Choice | Command-C in them | Cost and risk |
-| --- | --- | --- |
-| A. Leave them | Types the letter "c" today, over any selected text (tried). The desktop should at least keep the key from them | Small. Two habits on one desktop |
-| B. Copy, cut and paste only | Works | Small. The compositor sends Control-Insert, Shift-Insert and Control-X, as Omarchy does ([its bindings](https://github.com/omacom/omarchy/blob/master/default/hypr/bindings/clipboard.conf)). Command-A, -Z, -S, -T, -W still do nothing |
-| C. Every Command combination (advised) | Works, as do save, undo, new tab | More work, and the rules below |
-
-**Rules for C.**
-
-- **The combination is translated, not the key.** The app is given Control at the moment a letter,
-  digit or click comes with Command held, and gets it back when that is let go. Giving Control for as
-  long as Command is down goes wrong when the window changes meanwhile: the next window is told that
-  Control is held (tried).
-- **Copy and paste go as Control-Insert and Shift-Insert.** They copy and paste in text fields, and
-  where a terminal sits inside an app (an editor) they do not interrupt the running program, as
-  Control-C would. Not tried in such an app.
-- **Terminal programs** of other makers (their desktop file says `TerminalEmulator`) get nothing
-  but copy and paste.
-- **The desktop's own shortcuts** are taken first and are never translated.
-- **Control stays Control.** Pressing it does what it did.
-- **Games** that use the logo key alone still get it: only combinations are translated. A game that
-  binds a combination with it loses that.
-- **Text typed for an app** (an input method, an agent's typing) is not translated. An agent that
-  presses keys is treated as a person.
-- **Layouts without Latin letters**: the app gets Control with whatever the key types, and its
-  toolkit finds the Latin letter as it does for a real Control. Not tried (T1797).
-- **A remote desktop or virtual machine window** receives Control. Right for a Windows or Linux guest,
-  wrong for a Mac one: the window's app needs an exception.
-- **A list of exceptions** per app, in Settings, for what we guess wrong.
-
-**Against C.** The compositor changes what a person pressed, and there will be apps where the guess is
-wrong. A browser's web page sees Control, so a site's help says "Ctrl". Their menus still write
-"Ctrl+C" whatever we do. Others who do this (Kinto, Toshy) keep per-app tables and keyboard tables,
-and maintain them for ever.
-
-## 4. Terminals and dev environments
-
-Control-C stays the terminal's. Command-C copies, Command-V pastes. In our own Terminal this needs
-nothing special: Command and Control arrive as two keys. A dev environment's graphical apps are apps
-of other makers (section 3).
-
-## 5. What the screen writes
-
-**Proposal.** ⌘ ⌥ ⌃ ⇧ everywhere on our desktop, on any keyboard, as a Mac does with a PC keyboard:
-menus, buttons' hints, the list of shortcuts, Settings. Settings' keyboard page says in words which
-key is Command on the keyboard at hand. `Meta` in a shortcut table means Command there.
-
-**Against it.** No PC keycap has ⌘. The alternative, writing "Alt+C" on a PC keyboard, makes text
-change with the keyboard plugged in.
-
-## 6. The checks
-
-Counted in the Python suites under `kit/`, `apps/` and `desktop/`: **98** key presses or clicks
-written with Control, in **14** files. 45 are Control-Home and Control-End, mostly to put a caret
-somewhere for a picture.
-
-- They run under sway, which is "another Linux". They stay as they are and go on proving that
-  Control works there.
-- Our desktop gets its own small part, under our compositor with the fact set: copy, paste, cut, undo,
-  select all, a menu's and a button's written shortcut, a click that adds a row, and Control-C not
-  copying. No suite is written twice.
-- Where one check must run both ways, the helper takes `mod+c` and presses the key of the run.
-- The unit tests of the command package already name their platform and do not change.
-- The translation for other makers' apps is checked in the compositor's own check, with a GTK window.
-
-## 7. Others' work
-
-| Work | What it means for it |
+| | Proposal |
 | --- | --- |
-| T741, the list of shortcuts and the launcher's commands | The shell formats what apps send ("Shift+Mod+N"), so it follows the same fact |
-| T1774, the keyboard's layout | The swap is by key and per keyboard, so it does not touch the layout or its options |
-| T1797, layouts without Latin letters | The patched renderer finds the Latin letter for Command as it does for Control today (read) |
-| T1613, agents | Agents name commands, not keys, where they can |
-| T1656, the web view | A web page inside our app knows only Control: the view translates as section 3 does |
-| The apps' shortcut tables | On our desktop the `mac` entry holds, not the default. Each table is read once when this lands |
+| Kept | `~/config/desktop/keyboard.json`, `{ "shortcutKey": "control" }`. Absent: what a new computer starts with. A file of its own, since it is no matter of looks |
+| Written by | Settings, through a `keyboard` family of the framework's helper, as `appearance` is |
+| Told to apps | `rouge-portal`, as a namespace of our own in the settings portal, so a sandboxed app has it too. To be tried: that the portal's front end passes it on |
+| Read by the compositor | The file itself, watched as the layout's is: it starts before the portal |
+| `XDG_CURRENT_DESKTOP` | Still says that the desktop is ours. Elsewhere the word is not asked for and Control stays |
 
-## What was tried
+**Who follows, and how it hears a change:**
 
-All on 2026-12-26, in hosted jobs. Branch `kit/t1796-command-key-trial`, which never lands.
+| Who | At a change |
+| --- | --- |
+| The native module | Follows the portal's signal. Turns the renderer's switch, sets each window's and surface's set of keys, draws again, tells JavaScript |
+| Command registries | The platform is no longer fixed when a registry is made: it reads its tables again. Conflicts are looked for in both forms at once, so that a switch cannot throw |
+| `Shortcut`, menus, hints | Draw again. A rule for apps: a shortcut's text is made while drawing, never kept |
+| Text fields, clicks that add to a selection | Nothing of their own: the renderer |
+| The global menu bar, the launcher, the list of shortcuts | Shell pieces, so as apps |
+| The compositor | The picker's key below, and the translation for others' apps if that is chosen |
 
-- **A field of the renderer on Linux, told to use the Mac's set of keys** (36 cases, events made as
-  the Linux host makes them, run 52011017222): as in section 2.
-- **A field of ours as built, under our compositor** (run 52011404282): with text selected, Command-C
-  left "c" in its place, Command-V "v".
-- **A GTK 4 entry and a Qt 6 line edit, under our compositor** (run 52011928576). The test input
-  pressed what a translating compositor would send; the compositor itself was not changed.
-  - Command-A and Command-C typed "a" and "c".
-  - Control-A, Control-Insert and Shift-Insert selected, copied and pasted.
-  - By combination (Command let go, Control and the key, Command down again): select all, copy and
-    paste worked in both, and the extra presses of Command did nothing visible.
-  - With the whole key given as Control and held while the keyboard moved to another window, that
-    window was told Control is held. By combination it was told nothing wrong.
+At its start an app asks the portal once, with a short limit, so that the first picture is right. A
+late answer is a change like any other. The cost at the start is to be measured.
 
-Not tried: a browser, Electron, an X11 app, a terminal, a layout without Latin letters, a click with
-Command, a real keyboard.
+**The renderer** (our patch, in the pin). `set_command_is_logo()` takes no argument and cannot be
+taken back. It becomes `set_command_is_logo(bool)`. Read in its source: the keys held, chords and
+shortcuts ask the switch each time; each window's set of keys is kept and has a setter
+(`Runtime::set_key_platform`). Its own menu bar and sidebar take a default when they are made, and we
+use neither. A change comes from a click, with no key held. Not tried.
 
-## Steps, each able to land
+## What Control means in our own apps
 
-1. The fact, and `currentPlatform` following it. *Being built, needs no answer.*
-2. The renderer patch and the text fields, with the small part of checks: our apps are done, and
-   Command-C no longer replaces selected text with "c". *Being built, needs no answer.*
-3. The compositor's swap for PC keyboards, and the switch in Settings.
-4. The translation for other apps (if chosen), terminals first as the exception, then the list of
-   exceptions.
-5. The web view.
+The same as on any other Linux, which the framework has and our suites check. No third set.
 
-## The two questions
+| | With Control | Proposal |
+| --- | --- | --- |
+| Fields | Control-A selects all; Home and End go to a line's ends; Control with arrows or Backspace goes by a word; no Control-E or -K of a Mac's | Take it: it is what "as they are used to" means |
+| Redo | Shift-Control-Z and Control-Y | Both |
+| Back and Forward | Alt-Left and -Right, and Control-[ and -] | As is |
+| Quit, Close | Control-Q, Control-W | As is |
+| Settings, Hide, Minimize | No key | As is. The menus have them |
+| Alt-F4 | Nothing answers it on our desktop | The compositor closes the window, only with Control chosen: a hand from Windows expects it |
+| Edit menu, a field's own menu | The same entries, written "Ctrl" | As is |
+| Click in a list | Control adds a row | As is |
+| A terminal | Control-C stops the program; copy is Shift-Control-C | For our Terminal |
+| Files and Preview | Their tables follow `Mod` (Control-Up is the enclosing folder) | Apps' to judge |
 
-**1. On an ordinary PC keyboard, which key should do what Command does on a Mac?**
+## The desktop's own shortcuts
 
-- The key right next to the space bar, where your thumb is on a Mac (it says "Alt"). *Advised.*
-- The key with the Windows logo, one further out, as a Mac does by itself with such a keyboard.
+**One set for both, on the Windows key (the Command key).** With Control chosen they never meet an
+app's. With Command chosen they are a Mac's.
 
-Either way a switch in Settings gives the other.
+| Shortcut | State | With Control | With Command |
+| --- | --- | --- | --- |
+| Launcher, Windows-Space | built | free. On Windows it changes the layout | Command-Space, as on a Mac |
+| Lock, Control-Windows-Q | built | free. Windows-L is not added | a Mac's |
+| Desktops, Control-Windows-arrows | built | Windows's own keys | a Mac's |
+| Move or resize a window, Control-Windows-drag | built | free | a Mac's |
+| Virtual terminals (Control-Alt-F keys), volume and brightness keys | built | the same | the same |
+| Emoji, Control-Windows-Space and the Globe key | T876 | free | a Mac's |
+| Emoji, Windows-period | T876 | opens the picker | **gives way:** it is Command-period, Cancel |
+| List of shortcuts, Windows-? | T741 | free | a Mac's Command-? |
+| App switcher | not built | Alt-Tab and Windows-Tab | Command-Tab |
+| Screenshots, the Print key and Shift-Windows-3, 4, 5 | T065 | free | a Mac's |
 
-**2. In apps made by others (a browser, for instance), what should Command do?**
+**The rule behind it:** a habit from Windows (Windows-period, Alt-F4, Alt-Tab, and Shift-Windows-S if
+wanted) answers only with Control chosen. With Command the Windows key is Command, and what it means
+on a Mac comes first. None of our apps binds Command-period today.
 
-- The same as on a Mac: copy, paste, save, undo and the rest. The desktop passes them on in the form
-  the app understands. Terminals keep Control-C to stop a program. *Advised.*
-- Only copy, cut and paste.
-- Nothing: those apps keep Control.
+## What the screen writes
+
+With Command: ⌘ ⌥ ⌃ ⇧, on any keyboard. With Control: "Ctrl+C". The desktop's own shortcuts then
+name the Windows key "Win", not "Super" as the notation does today.
+
+## Apps of other makers (step 5)
+
+With Control chosen they get nothing: they work as on Windows. All that follows is for Command chosen
+(5a and 5b: `desktop/compositor/src/translate.rs`).
+
+### Which apps
+
+The compositor translates for an app only when it knows all of this. In any doubt, the app gets the
+keys as they are typed.
+
+| The window is of | Translated |
+| --- | --- |
+| A Flatpak app (its sandbox gave its id, `sandbox.rs`), with no flag | yes |
+| The same, with the flag | no |
+| The same, its metadata not read yet, not readable or not there | no |
+| A sandbox of another kind, or a program in none: ours, the image's, one run from a terminal | no |
+| A shell piece, the lock | no |
+
+- **Several windows** are one app: the answer is the app's, and popups follow their window.
+- **X11 apps** come through their app's own security context (x11-apps.md), so they are a Flatpak app
+  like any other. Not tried.
+- A program in no sandbox of another maker gets no Command. That is the price of "in doubt, not": nothing
+  says who it is, or that it is not one of ours.
+
+### The flag
+
+```ini
+[X-Rouge]
+follows-shortcut-key=true
+```
+
+- In the app's Flatpak metadata, written by the app's manifest
+  (`--metadata=X-Rouge=follows-shortcut-key=true` in `finish-args`; not tried). Our framework's
+  packaging writes it for every app built with it (`kit/packages/cli/node/package.mjs`).
+- The compositor reads `app/<id>/current/active/metadata` under Flatpak's folders, in the order that says
+  which entry an id means (installed, then the person's). On a thread of its own, as `keyboard.json` is:
+  once when the app's first window comes, and again for a context it has not seen.
+- The flag can only take the translation away, so an app that claims it gains nothing.
+- **The answer stays for a run.** An app updated while it runs, from without the flag to with it (or
+  back), is translated as before until it has ended and started again.
+- **An app with the flag hears a change of the choice by the portal** (`com.rougeos.desktop.keyboard`,
+  `shortcut-key`), not by the keys it gets.
+- **A terminal** is known by `Categories=TerminalEmulator` in its installed entry, read at the same
+  moment.
+
+### What is translated
+
+The desktop's own shortcuts are taken first, as today. Control and Option stay as typed.
+
+| With Command | An app gets | A terminal of another maker gets |
+| --- | --- | --- |
+| C, V | Control | Control-Shift |
+| Other letters and digits, and Shift with them | Control | as typed |
+| `-` `=` `,` `.` `/` `[` `]`, Return | Control | as typed |
+| A click or a scroll | Control | as typed |
+| Tab, `` ` ``, Space, arrows, Backspace, Delete, Home, End, Page keys, Escape, F keys, media keys | as typed | as typed |
+
+- A letter is the key's, on a layout without Latin letters too (`layout::letter_of`).
+- Arrows and Backspace stay out: Command-Left on a Mac is the line's start, Control-Left a word. A later
+  table may map them.
+- **Copy, cut and paste** are Control-C, X and V, and in a terminal Control-Shift-C and V (the trial
+  below). Control-Insert, Shift-Delete and Shift-Insert are never sent.
+- **The cost:** in a terminal inside another program (Kate's pane) Command-C interrupts what runs, as
+  Control-C does there.
+
+### The trial: copy, cut and paste (5c, 2026-12-28)
+
+Each program under our compositor without a screen, keys through its test input, the clipboard read and
+set by our probe. American layout; "all three" is copy, cut and paste.
+
+| Program | Control-C, X, V | Control-Insert, Shift-Delete, Shift-Insert | Control-Shift-C, X, V |
+| --- | --- | --- | --- |
+| GTK 3, GTK 4, Qt 6 text fields | all three | all three | nothing |
+| Kate's editor | all three | all three | nothing |
+| Firefox, Chromium: a text field and an editable block | all three | all three | nothing; what was typed after did not reach the field |
+| Electron: the same two | all three | all three | paste only |
+| A page with a `keydown` handler of its own (Firefox, Chromium, Electron) | the handler gets them | the handler gets no C, X or V; the browser's own copy, cut and paste happen | the handler gets them |
+| Konsole | C interrupts; V sends a byte to the program | copy and paste | copy and paste |
+| Xfce Terminal (VTE) | the same | copies; Shift-Insert pastes the picked text, not the clipboard | copy and paste |
+| foot | the same | Control-Insert goes to the program; Shift-Insert pastes the picked text | copy and paste |
+| Kate's terminal pane | the same | Control-Insert goes to the program; Shift-Insert pastes nothing | paste; copy was not seen (cause not found) |
+
+- **The Insert pairs** did nothing else in a text field (no overwrite mode). In terminals they send
+  bytes to the program or paste the picked text. Shift-Delete was not tried in a file manager, where by
+  convention it deletes for good.
+- **A page with its own handler** listens for Control, since the platform it reads says Linux. So
+  Control is what reaches it.
+- **A Russian layout alone:** Control-C and Control-A did nothing in GTK, Qt and Firefox, and typed a
+  letter in Konsole, also when Control itself was pressed. Chromium copied. Our own apps go by the
+  key's place (T1797).
+  - Those programs read the keyboard's layout themselves, so the keymap that they get has the American
+    layout too (T2376; `src/layout.rs`), for each layout without Latin letters. With it copy, cut, paste
+    and select all work with a Russian layout in GTK 3, GTK 4, Qt 6, Firefox, Chromium and Kate, and copy
+    and paste in foot and Konsole, with Control and with Command; what is typed is Russian. So they do in
+    GTK 3, Qt 6 and Firefox as X11 programs, with Control. foot, GTK 4, Qt 6 and Firefox were tried with
+    Greek and Hebrew too. In Xfce's terminal paste works; its copy was not judged, as the trial picked
+    an empty text there, with the American layout too.
+  - The American one is the first of the two. With the person's first, foot found no shortcut: its
+    Control-Shift-C interrupted the program that ran.
+- **Not tried:** VS Code; X11 programs with Command; Electron with a Russian layout; a real keyboard.
+
+### What the app sees of the keys held
+
+- While Command is down over a translated app, the modifiers it is told say Control in Command's place.
+  So a click and a scroll with it are Control's, with nothing made up.
+- Before a key that stays as typed, it is told the true modifiers, and Control again after that key is up.
+- The Command key itself arrives as the key it is.
+- At each change of the keyboard's focus the modifiers are told by the new window's rule, a key held
+  included. An app that loses the focus is left with nothing held.
+- A terminal is told the true modifiers but for the two keys of the table.
+- A release goes as its press went, also if the choice or the focus changes between.
+
+### Passwords and the lock
+
+- At the lock every key is the password's before any of this (`KeyFate::Locked`): nothing is translated.
+- Typing a password uses no Command, so no character of it changes.
+- **What cannot be held today:** the compositor does not know which field of another maker's app is a
+  password's; it offers no text input yet (text-insert.md). So Command-V would paste there, as Control-V
+  does with Control chosen. To withhold that, translation would wait for text input, and then only in
+  toolkits that say a field's kind.
+
+### In parts
+
+| Part | What | Checked by |
+| --- | --- | --- |
+| 5a | Who is translated: identity, the flag, the terminal, the thread | unit tests; the headless check with a sandboxed client |
+| 5b | The table and the modifiers | a client that reports each key and mask it got, with each row and each "no" seen to fail |
+| 5c | Real programs (done, above); an X11 app and a real keyboard | the trial, then the image |
+
+## Step 4, and the start
+
+- **Alt-F4** closes the window with the keyboard, only with Control chosen.
+- **The emoji keys' rule** (Windows-period only with Control chosen) goes to T876, which builds the key.
+- **The start by the keyboard:** with no `keyboard.json`, a Mac's keyboard (by its maker's number) means
+  Command and any other Control. The compositor writes the file once, at the first session on a screen
+  (`src/shortcut_key.rs`), so every other reader stays as it is. It asks the keyboards there at that
+  moment: one that comes later changes nothing. An account from before has no file either, and is
+  given one the same way.
+
+## Steps, each able to land alone
+
+| Step | Size | Alone |
+| --- | --- | --- |
+| 1. The renderer's switch goes both ways | small: a few lines and a pin | changes nothing |
+| 2. The file, the helper's family, the portal's namespace | medium: three programs and their checks | nothing reads it |
+| 3. Apps and shell pieces follow it, at the start and at a change | medium to large: the native module, registries, `Shortcut`, menus | absent still means Command until the owner says |
+| 4. The compositor: Alt-F4 with Control; the start by the keyboard (the emoji keys' rule is T876's) | small | |
+| 5. Translation for others' apps; then the web view (T1656) | large | |
+
+**The settings page (Apps').** One control on the Keyboard page, "Shortcut key": Command (⌘) or
+Control, with a line that names the key on the keyboard at hand. It reads and writes the `keyboard`
+family, and takes effect at once, with nothing restarted. The setup asks nothing.

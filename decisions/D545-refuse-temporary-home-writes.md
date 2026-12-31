@@ -1,11 +1,11 @@
 ---
 id: D545
 title: Start by refusing writes at the top of a temporary Home
-status: decided
+status: superseded
 date: 2026-12-27
 decided_by: owner
 supersedes: []
-superseded_by: []
+superseded_by: [D448]
 refined_by: []
 refines: []
 specs:
@@ -16,7 +16,7 @@ specs:
 
 Start with the top of a sandboxed app’s temporary Home read-only. Preserve the existing writable folders and the limits on access to the person’s files.
 
-**Status** — Decided as a starting point on 27 December 2026 by the owner in T1082. The owner requested a compatibility study before settling what to ship.
+**Status** — Superseded on 27 December 2026 by [D448](D448-every-app-has-a-home-of-its-own.md), after the study and before it was built. Decided as a starting point the same day by the owner in T1082. The owner requested a compatibility study before settling what to ship.
 
 ## Context
 

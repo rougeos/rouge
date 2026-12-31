@@ -3,12 +3,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::style::{
-    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate, WrapStyle,
     Transition,
 };
 use kit_core::motion::Presence;
 use kit_core::theme;
-use rune::{Anim, Easing, El, LoopSpec, Spring};
+use rune::{Anim, Beat, Easing, El, LoopSpec, Sequence, Spring};
 
 /// Whether the view being built reduces motion: [`apply`] is not handed the context that says so.
 static REDUCED: AtomicBool = AtomicBool::new(false);
@@ -18,10 +18,22 @@ pub fn set_reduced_motion(on: bool) {
     REDUCED.store(on, Ordering::Relaxed);
 }
 
+pub fn is_motion_reduced() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
+
+/// `loop-blink` (a chosen menu row, T1592): unseen, and at 50 ms seen, in one step; it holds there.
+const BLINK: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0),
+    Beat::new(0.0499).opacity(0.0),
+    Beat::new(0.05).opacity(1.0).easing(Easing::LINEAR),
+    Beat::new(0.1).opacity(1.0),
+];
+
 /// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
 /// seconds, which the renderer is told to keep playing.
 pub fn turn(period: f64) -> LoopSpec {
-    if REDUCED.load(Ordering::Relaxed) {
+    if is_motion_reduced() {
         LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
     } else {
         LoopSpec::rotation(period)
@@ -295,6 +307,10 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(v) = s.grow {
         e = e.grow(v)
     }
+    // After `grow`, which starts from nothing.
+    if s.basis_auto == Some(true) {
+        e = e.flex_basis_auto()
+    }
     if let Some(v) = s.shrink {
         e = e.shrink_by(v)
     }
@@ -483,6 +499,8 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
             LoopKind::Spin => LoopSpec::rotation(l.period),
             LoopKind::Turn => turn(l.period),
             LoopKind::Pulse => LoopSpec::opacity(l.period, 0.0, 0.5, 1.0),
+            // Counted from the frame that adds it, as no `Cycle` is.
+            LoopKind::Blink => LoopSpec::sequence(Sequence::new(BLINK)).essential(true),
             LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
             // Rune's slide travel is in fractions of the element's own size, as ours is.
             LoopKind::Bounce => LoopSpec::slide(l.period, [0.0, 0.0], [0.0, -0.25]),
@@ -618,6 +636,11 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if s.wrap_text == Some(true) {
         e = e.wrap_anywhere()
     }
+    e = match s.wrap_style {
+        Some(WrapStyle::Balance) => e.wrap_balanced(),
+        Some(WrapStyle::Pretty) => e.wrap_pretty(),
+        Some(WrapStyle::Auto) | None => e,
+    };
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
         // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
@@ -831,5 +854,126 @@ mod text_edge_tests {
         }
         assert_right("right to left", |e| e.child(field(NAME)));
         assert_left("Latin", |e| e.child(field("abc")));
+    }
+}
+
+/// A box that wraps, in a row that wraps (T1677): with `flex-auto` it takes a line of its own when
+/// its content does not fit beside what is there.
+#[cfg(test)]
+mod basis_auto_tests {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use kit_core::style::Style;
+    use rune::{App, AppSpec, Cx, Direction, El, Env, RendererKind, col, row, text};
+    use serde_json::{Value, json};
+
+    #[derive(Clone)]
+    struct Subject {
+        direction: Direction,
+        group: Value,
+        children: Vec<El2>,
+    }
+
+    /// A child of the box: a view of a width, or a text.
+    #[derive(Clone, Copy)]
+    enum El2 {
+        View(f32),
+        Text(&'static str),
+    }
+
+    fn styled(e: El, v: Value) -> El {
+        super::apply(e, &serde_json::from_value::<Style>(v).unwrap(), false)
+    }
+
+    fn view(s: &Subject, _: &mut Cx<Subject>) -> El {
+        let mut group = styled(row(), s.group.clone()).test_id("group");
+        for (child, id) in s.children.iter().zip(["second", "third"]) {
+            group = group.child(match *child {
+                El2::View(w) => styled(row(), json!({"w": w, "h": 24})).test_id(id),
+                El2::Text(t) => row().child(text(t.to_string())).test_id(id),
+            });
+        }
+        let outer = styled(row(), json!({"wrap": true, "gap": 8, "w": 350}))
+            .test_id("outer")
+            .child(styled(row(), json!({"w": 208, "h": 24})).test_id("first"))
+            .child(group);
+        col().w_full().h_full().dir(s.direction).child(outer)
+    }
+
+    /// Where each element stands: x from the outer row's left edge, y from its top, width.
+    fn places(direction: Direction, group: Value, children: &[El2]) -> HashMap<String, [f32; 3]> {
+        let subject = Subject { direction, group, children: children.to_vec() };
+        rune::credentials::scoped_headless(|| {
+            let init = || Subject { direction: Direction::Ltr, group: json!({}), children: Vec::new() };
+            let spec = AppSpec::<Subject>::new("basis", (600.0, 400.0), init, view);
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((600.0, 400.0), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.update(move |s, _| *s = subject);
+            rt.frame(0.0);
+            rt.frame(0.1);
+            let found = Rc::new(RefCell::new(HashMap::new()));
+            let into = found.clone();
+            rt.update(move |_, tx| {
+                tx.read_elements(move |_: &mut Subject, elements, _| {
+                    for e in elements {
+                        if let Some(id) = &e.test_id {
+                            into.borrow_mut().insert(id.clone(), e.rect);
+                        }
+                    }
+                });
+            });
+            rt.frame(0.2);
+            rt.frame(0.3);
+            let at = found.borrow();
+            let [x, y, ..] = at["outer"];
+            at.iter().map(|(id, r)| (id.clone(), [r[0] - x, r[1] - y, r[2]])).collect()
+        })
+    }
+
+    fn group(is_auto: bool) -> Value {
+        json!({"dir": "row", "wrap": true, "gap": 8, "grow": 1, "shrink": 1, "basisAuto": is_auto})
+    }
+
+    const PAIR: [El2; 2] = [El2::View(93.0), El2::View(110.0)];
+
+    #[test]
+    fn it_takes_a_line_of_its_own() {
+        let at = places(Direction::Ltr, group(true), &PAIR);
+        assert_eq!(at["group"], [0.0, 32.0, 350.0], "{at:?}");
+        assert_eq!((at["second"][1], at["third"][1], at["third"][0]), (32.0, 32.0, 101.0), "{at:?}");
+        // `grow` alone: beside the first, as wide as what is left, its children one above the other.
+        let at = places(Direction::Ltr, group(false), &PAIR);
+        assert_eq!(at["group"], [216.0, 0.0, 134.0], "{at:?}");
+        assert_eq!(at["third"][1], 32.0, "{at:?}");
+    }
+
+    #[test]
+    fn it_stays_beside_when_it_fits() {
+        let at = places(Direction::Ltr, group(true), &[El2::View(40.0), El2::View(40.0)]);
+        assert_eq!(at["group"], [216.0, 0.0, 134.0], "{at:?}");
+    }
+
+    #[test]
+    fn it_wraps_inside_when_it_does_not_fit_alone() {
+        let at = places(Direction::Ltr, group(true), &[El2::View(200.0), El2::View(210.0)]);
+        assert_eq!(at["group"], [0.0, 32.0, 350.0], "{at:?}");
+        assert_eq!((at["second"][1], at["third"][1]), (32.0, 64.0), "{at:?}");
+    }
+
+    #[test]
+    fn texts_count_at_their_width() {
+        let at = places(Direction::Ltr, group(true), &[El2::Text("Cancel this for now"), El2::Text("Open just this once")]);
+        assert!(at["second"][2] + at["third"][2] > 134.0, "no font, nothing judged: {at:?}");
+        assert_eq!(at["group"], [0.0, 32.0, 350.0], "{at:?}");
+        assert_eq!((at["second"][1], at["third"][1]), (32.0, 32.0), "{at:?}");
+    }
+
+    #[test]
+    fn right_to_left_it_is_mirrored() {
+        let at = places(Direction::Rtl, group(true), &PAIR);
+        assert_eq!(at["first"], [142.0, 0.0, 208.0], "{at:?}");
+        assert_eq!((at["second"], at["third"]), ([257.0, 32.0, 93.0], [139.0, 32.0, 110.0]), "{at:?}");
     }
 }

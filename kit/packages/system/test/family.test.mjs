@@ -34,14 +34,17 @@ writeFileSync(planFile, JSON.stringify({
   silent: { lines: [first("silent"), value("silent", "value", { n: 7 })], then: "wait",
     answer: { result: "unknown", detail: "the session manager's tool did not answer in 2 s" } },
   garbled: { lines: [first("garbled"), value("garbled", "value", { n: 7 })], then: "wait", answer: { result: "perhaps" } },
-  demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait" },
+  demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait",
+    unwatchedLines: [{ source: "demand.extra", state: "value", value: { n: 81 } }, value("demand", "value", { n: 9 })] },
   player: { lines: [first("player"), { source: "player.current", state: "value",
     value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
   units: { lines: [first("units"), { source: "apps.runs", state: "value", value: { runs: [], ends: [] } }], then: "wait" },
+  session: { lines: [first("session"), { source: "session.unfinishedWork", state: "value",
+    value: { apps: [{ app: "org.example.One", summaries: ["Copying", 3] }, { app: 4 }, null], hasOthers: true } }], then: "wait" },
   apps: { lines: [first("apps"), { source: "apps.names", state: "value", value: { apps: [["org.example.One", "One", 1]], iconFolders: [] } }], then: "wait" },
 }));
 
-const { watch: watchSource, apps, current, forceQuit, write, player } = await import("../src/index.ts");
+const { watch: watchSource, apps, askToEnd, current, forceQuit, write, player, loginSession, suspendComputer } = await import("../src/index.ts");
 // Every watch ends with its test, a failed one too, so that no test runs beside another's helper.
 const stops = new Set();
 const watch = (...of) => {
@@ -80,6 +83,28 @@ test("a start of an app is ended with nothing else watching, and the helper goes
   assert.deepEqual([starts("units"), ends("units")], [1, 1]);
   plan("units", { lines: [first("units")], then: "wait", answer: { result: "refused", detail: "it does not end" } });
   assert.deepEqual(await forceQuit("a1"), { kind: "refused", detail: "it does not end" });
+  await askToEnd("a1");
+  assert.match(readFileSync(logFile, "utf8"), /^units write {"end":"a1","gently":true}$/m);
+});
+
+test("work under way is served while it is watched, and sleep is one write", async () => {
+  assert.deepEqual(await suspendComputer(), { kind: "done" });
+  assert.match(readFileSync(logFile, "utf8"), /^session write true$/m);
+  await until(() => ends("session") === 1, "the helper's end");
+  assert.doesNotMatch(readFileSync(logFile, "utf8"), /^session watch .*unfinishedWork/m, "sleep alone has nothing read");
+  watch(loginSession.unfinishedWork, () => {});
+  await until(() => current(loginSession.unfinishedWork).kind === "value", "the work");
+  assert.deepEqual(current(loginSession.unfinishedWork).value, { apps: [{ app: "org.example.One", summaries: ["Copying"] }], hasOthers: true });
+  // The stand-in's value comes with its start, before it reads what it is asked to watch.
+  await until(() => /^session watch \["session.unfinishedWork"\]$/m.test(readFileSync(logFile, "utf8")), "the watch in the helper's log");
+  assert.deepEqual(await suspendComputer(), { kind: "done" });
+});
+
+test("a refused sleep says what holds it", async () => {
+  plan("session", { lines: [first("session"), { source: "session.sleep", state: "value", value: { apps: [{ app: "org.example.One", summaries: [] }], hasOthers: false } }],
+    then: "wait", answer: { result: "refused", detail: "it is held" } });
+  // Its value comes with the helper's start here, and the real one's before its answer.
+  assert.deepEqual(await suspendComputer(), { kind: "refused", apps: [{ app: "org.example.One", summaries: [] }], hasOthers: false });
 });
 
 test("a value, the same object until it changes; the last watch's end closes the helper", async () => {
@@ -213,10 +238,10 @@ test("an answer that cannot be read is not known, never unsent", async () => {
   stop();
 });
 
-test("where the helper is looked for: the variable, beside the native module, kit/system's build", async () => {
+test("where the helper is looked for: the variable, beside the native module, desktop/system's build", async () => {
   const { helperCandidates } = await import("../src/family.ts");
   const kit = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const build = join(kit, "system/target/release/kit-system");
+  const build = join(kit, "../desktop/system/target/release/kit-system");
   assert.deepEqual(helperCandidates({ KIT_SYSTEM_HELPER: "/a/kit-system", KIT_ADDON: "/b/addon/kit_node_host.node" }),
     ["/a/kit-system", "/b/addon/kit-system", build]);
   assert.deepEqual(helperCandidates({}), [build]);
@@ -278,6 +303,9 @@ test("a source served on demand: the helper is told when it is watched, and when
   assert.deepEqual(current(plain), { kind: "value", value: { n: 8 } });
   await until(() => told().length === 2, "the helper to be told again");
   assert.deepEqual(told()[1], []);
+  // The helper had a line of it on its way as it heard that, and then one of the plain source.
+  await until(() => current(plain).value?.n === 9, "what it says after that");
+  assert.deepEqual(current(extra), { kind: "unknown" }, "nor what comes once nobody watches it");
   stopPlain();
   await until(() => ended("demand"), "the helper to end");
   // Watched from the start: told as soon as the helper is started.

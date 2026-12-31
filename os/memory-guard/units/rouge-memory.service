@@ -1,12 +1,12 @@
-# The memory guard (spec 32 section 2.2; task T1308). As shipped it only
-# watches, and writes to the journal when it would pause apps: it has no
+# The memory guard (spec 32 section 2.2; task T1308). By this file alone it
+# only watches, and writes to the journal when it would pause apps: it has no
 # capability, writes nowhere but its list's folder and listens on nothing.
-# Pausing is off by the one word after the program's name below; what turns
-# it on, and the rights it then needs, is in
-# /usr/share/rouge/memory-pausing/ (os/memory-guard/README.md).
+# The word that turns pausing on, its sockets and the rights it then needs are
+# in rouge-memory.service.d/60-rouge-pausing.conf, in the images that have the
+# desktop (os/memory-guard/README.md).
 #
 # It runs as root, not as a user of its own: pausing means writing files of
-# people's control groups and speaking to their service managers.
+# people's control groups.
 [Unit]
 Description=Memory guard
 After=dev-zram0.swap
@@ -20,20 +20,19 @@ ExecStart=/usr/libexec/rouge-memory/rouge-memory watch
 ExecStopPost=/usr/libexec/rouge-memory/rouge-memory thaw
 Restart=on-failure
 RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5
 # The list of what is paused: in memory, kept while the service restarts.
 RuntimeDirectory=rouge-memory
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 # It has to run when there is no memory: the kernel's last resort takes it
-# late, and with pausing on all of its memory is locked.
+# late.
 OOMScoreAdjust=-900
-LimitMEMLOCK=infinity
 MemoryMax=64M
 MemorySwapMax=0
-# Its loop, the thread that pushes memory out, and one for each person whose
-# manager has something to be told (so that one that does not answer holds up
-# that person only): room for many people signed in at once.
-TasksMax=64
+# Its loop and the thread that pushes memory out, with room.
+TasksMax=8
 UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=

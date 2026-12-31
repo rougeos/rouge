@@ -3,7 +3,7 @@
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
 import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
-import { openFile, type OpenFile } from "./openFile.ts";
+import { openedFolder, type Folder } from "./folder.ts";
 
 export interface CreateFolderOptions {
   /** Its permissions, less what the process's mask takes away: 0o777, as for `mkdir`, or 0o700 for the
@@ -14,7 +14,7 @@ export interface CreateFolderOptions {
 /** How it ended. Nothing was made after any answer but `created` and `unproven`. */
 export type CreateFolderResult =
   /** `folder` is open, for the caller to close. */
-  | { readonly kind: "created"; readonly folder: OpenFile }
+  | { readonly kind: "created"; readonly folder: Folder }
   /** An item has the name: a file, a folder (an empty one too) or a link. */
   | { readonly kind: "exists" }
   /** The folder was made and may still be there, but it is not shown to be the one that has the name:
@@ -22,12 +22,13 @@ export type CreateFolderResult =
   | { readonly kind: "unproven"; readonly reason: "otherItem" }
   /** The same, since the system refused to open the folder: its code, such as `EMFILE`. */
   | { readonly kind: "unproven"; readonly reason: "failed"; readonly code: string }
-  /** Nothing proves an item in this directory (`identifyEntries`), or the system is not Linux. */
+  /** Nothing can be held in this directory (`holdEntries`), or the system is not Linux. */
   | { readonly kind: "unsupported" }
   /** The volume is full, or the person's share of it. */
   | { readonly kind: "noSpace" }
-  /** The name is not one entry's name: refused before any call. */
-  | { readonly kind: "invalidName" }
+  /** The name is not one entry's name: refused before any call. With `reason`, it is one that the
+   *  disk does not take. */
+  | { readonly kind: "invalidName"; readonly reason?: "fileSystem" }
   /** The system refused to make it for another reason: its code, such as `EACCES`. */
   | { readonly kind: "failed"; readonly code: string };
 
@@ -58,7 +59,7 @@ export async function createFolder(
   }
   const answer = await host.createFolder(fd, bytes, mode);
   if (!("kind" in answer)) {
-    return { kind: "created", folder: openFile(answer, "createFolder") };
+    return { kind: "created", folder: openedFolder(answer, "createFolder") };
   }
   switch (answer.kind) {
     case "failed":
@@ -67,6 +68,8 @@ export async function createFolder(
       return answer.errno === undefined
         ? { kind: "unproven", reason: "otherItem" }
         : { kind: "unproven", reason: "failed", code: getSystemErrorName(-answer.errno) };
+    case "invalidName":
+      return { kind: answer.kind, ...(answer.reason && { reason: answer.reason }) };
     default:
       return { kind: answer.kind };
   }

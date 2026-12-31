@@ -33,6 +33,9 @@ ID = "com.rougeos.test.FirstRows"
 KIT_SECTION = {"id": ID, "size": [600, 400], "runsWithoutWindow": True}
 # The record's bound (first_rows.rs).
 FRAMES = 60
+# Frames drawn for `off` after the app's own: how many a start takes is the machine's affair, and on a
+# slow one they are no more than the framework asks about anyway.
+MORE = 6
 # A request for a presentation's word, in the client's log of the protocol.
 ASKED = re.compile(r"wp_presentation[@#]\d+\.feedback\(")
 
@@ -132,11 +135,15 @@ def off(work, painter, session):
             # Past the app's one change.
             wait_for(lambda: '"rows-new-000"' in json.dumps(a.tree()), 20, 0.02)
             a.inspect.idle(5)
+            for i in range(MORE):
+                a.inspect.act("again")
+                wait_for(lambda: f"Again {i + 1}" in json.dumps(a.tree()), 5, 0.02)
+                a.inspect.idle(5)
             asked["with" if is_on else "without"] = len(ASKED.findall(open(a.err_path, errors="replace").read()))
             drawn = len(lines(record)) if is_on else drawn
         finally:
             a.stop()
-    check(f"first-rows.off.{painter}", 0 < drawn <= asked["with"] and asked["without"] < drawn, {**asked, "frames recorded": drawn})
+    check(f"first-rows.off.{painter}", MORE < drawn <= asked["with"] and asked["without"] < drawn, {**asked, "frames recorded": drawn})
 
 
 def main():

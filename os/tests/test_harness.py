@@ -7,7 +7,9 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import ast
 import contextlib
+import glob
 import importlib.machinery
 import importlib.util
 import json
@@ -15,7 +17,9 @@ import os
 import pty
 import pwd
 import re
+import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -42,6 +46,48 @@ sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own f
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
 upd = load("updates_host", "updates.py")
+
+
+class TaskManagersTwoRows(unittest.TestCase):
+    """G7's comparison of Task Manager's two rows with the two units (T853)."""
+
+    UNITS = [(20.0, 80e6), (20.0, 148e6)]
+    SMALL = ("t/a", "org.a · 10:15 AM 20.0% 80 MB")
+    LARGE = ("t/b", "org.a · 10:15 AM 19.5% 147.6 MB")
+
+    def judged(self, rows, units=UNITS):
+        return load("integrity_play", "integrity_play.py").g7_two_launches(rows, units)
+
+    def test_right_in_both_orders(self):
+        self.assertTrue(self.judged([self.SMALL, self.LARGE]))
+        self.assertTrue(self.judged([self.LARGE, self.SMALL]))
+        self.assertTrue(self.judged([self.SMALL, self.LARGE], self.UNITS[::-1]))
+
+    def test_red(self):
+        self.assertFalse(self.judged([self.SMALL, ("t/b", self.SMALL[1])]), "two equal rows")
+        self.assertFalse(self.judged([self.SMALL, self.SMALL]), "a row twice")
+        self.assertFalse(self.judged([self.SMALL, self.LARGE], self.UNITS[:1]), "a unit is missing")
+        self.assertFalse(self.judged([self.SMALL]), "a row is missing")
+        self.assertFalse(self.judged([self.SMALL, ("t/b", "org.a · — 20.0% 148 MB")]), "no start time")
+
+
+class NamesOfTheHarness(unittest.TestCase):
+    """A test that names a variable like a function it calls (`record`) loses
+    its verdict at its end, after twenty minutes of a machine."""
+
+    def test_no_test_hides_a_function_that_it_calls(self):
+        for file in sorted(glob.glob(os.path.join(HERE, "integrity*.py")) + glob.glob(os.path.join(HERE, "accounts*.py"))):
+            with open(file) as f:
+                tree = ast.parse(f.read())
+            for fn in tree.body:
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                names = [n for n in ast.walk(fn) if isinstance(n, ast.Name)]
+                made = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+                text = {n.targets[0].id for n in ast.walk(fn) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                        and isinstance(n.value, (ast.Constant, ast.JoinedStr, ast.List, ast.Dict, ast.Tuple))}
+                called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+                self.assertEqual(sorted(made & text & called), [], f"{os.path.basename(file)}: {fn.name}")
 
 
 class Replies(unittest.TestCase):
@@ -111,6 +157,163 @@ class ShellVM(vmtest.VM):
         os.close(self.fd)
 
 
+class FullJobs(unittest.TestCase):
+    """The full test's jobs are smaller than its parts (task T2270): together
+    they still run every count, and the verdict wants each job's line."""
+
+    def test_the_jobs_together_run_the_full_counts(self):
+        # Spec 04 section 14.1 and spec 26 section 12.
+        self.assertEqual(host.FULL, {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100,
+                                     "F_power": 10, "P_power": 300, "P_kill": 350})
+        for name, shares in host.FULL_SHARES.items():
+            self.assertEqual(sum(shares), host.FULL[host.SHARED_COUNT[name]], name)
+        # F empties the records at every second restart, and half its power
+        # cuts follow such a restart: in each job too.
+        self.assertFalse([n for n in host.FULL_SHARES["F"] + host.FULL_SHARES["F_power"] if n % 2])
+        self.assertEqual(host.table_faults(), [])
+
+    def test_the_verdict_wants_a_line_of_every_job(self):
+        stress = {name for kind, name in host.wanted("full") if kind == "stress"}
+        jobs = {f"{name}-{j + 1}" for name, shares in host.FULL_SHARES.items() if name != "F_power"
+                for j in range(len(shares))}
+        self.assertEqual(stress, jobs | {"B-restart", "C", "D", "E"})
+        ids = {name for kind, name in host.wanted("full") if kind == "id"}
+        self.assertEqual(ids, {i for p in host.TABLE for i in p.ids})
+
+
+@contextlib.contextmanager
+def everywhere(**names):
+    """Replaces names in every file of the tests that has them: what a part
+    reads may be in another file than the table's."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    # load() does not put the table's own file in sys.modules.
+    modules = [host] + [m for m in list(sys.modules.values())
+                        if os.path.dirname(getattr(m, "__file__", None) or "") == here and m.__name__ != __name__]
+    # COUNTS has no value until main() gives it one.
+    patches = [unittest.mock.patch.object(m, n, v, create=n == "COUNTS") for m in modules
+               for n, v in names.items() if hasattr(m, n) or (n == "COUNTS" and hasattr(m, "A"))]
+    for p in patches:
+        p.start()
+    try:
+        yield
+    finally:
+        for p in reversed(patches):
+            p.stop()
+
+
+class Rows(unittest.TestCase):
+    """Every row of the table gets as far as its first machine, with the
+    counts of the run it belongs to (T2270: two rows passed a part a name
+    where it takes a job's number, and only a run would have said so)."""
+
+    class Started(BaseException):
+        """Raised in place of a machine. No part's own handler takes it."""
+
+    def test_every_row_reaches_its_first_machine(self):
+        def stop(*args, **kwargs):
+            raise self.Started
+
+        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1", arch="x86_64")
+        self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
+        for part in host.TABLE:
+            for short, job in ((True, part.short), (False, part.full)):
+                if not job:
+                    continue
+                args.short = short
+                counts = host.SHORT if short else host.FULL
+                with self.subTest(part=part.name, short=short), \
+                        everywhere(A=args, COUNTS=counts, new_box=stop, Box=stop), \
+                        self.assertRaises(self.Started):
+                    part.run()
+
+
+class VariableStore(unittest.TestCase):
+    """The firmware's variable store is tidied before a machine's 31st start
+    (T2270)."""
+
+    @staticmethod
+    def entry(state, data):
+        name = "X\0".encode("utf-16-le")
+        head = bytearray(60)
+        head[:3] = b"\xaa\x55" + bytes([state])
+        head[36:44] = len(name).to_bytes(4, "little") + len(data).to_bytes(4, "little")
+        return bytes(head) + name + data
+
+    def test_the_live_entries_stay_byte_for_byte(self):
+        head = bytearray(0x48)
+        head[0x28:0x2C], head[0x30:0x32] = b"_FVH", b"\x48\x00"
+        head += bytes.fromhex("782cf3aa7b949a43a1802e144ec37792") + (4096).to_bytes(4, "little") + bytes(8)
+        live, moved = self.entry(0x3F, b"abc"), self.entry(0x3E, b"de")
+        body = b""
+        for e in (self.entry(0x3C, b"old"), live, self.entry(0x3D, b"gone"), moved):
+            body += e + b"\xff" * (-len(e) % 4)
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(bytes(head) + body + b"\xff" * (4096 - 28 - len(body)) + b"behind the store")
+        self.addCleanup(os.unlink, f.name)
+        host.vmtest.tidy_vars(f.name)
+        with open(f.name, "rb") as g:
+            after = g.read()
+        kept = live + b"\xff" * (-len(live) % 4) + moved
+        self.assertEqual(after, bytes(head) + kept + b"\xff" * (4096 - 28 - len(kept)) + b"behind the store")
+
+    def test_a_machine_is_tidied_before_every_thirtieth_start_more(self):
+        tidied = []
+        box = host.Box.__new__(host.Box)
+        box.starts, box.boots, box.boot_seconds, box.vars = 0, 0, [], "vars"
+        box.vm, box.times = unittest.mock.MagicMock(), unittest.mock.Mock()
+        box.vm.return_value.login.return_value = 1.0
+        with unittest.mock.patch.object(sys.modules["vmtest"], "tidy_vars", lambda p: tidied.append(box.starts)), \
+                everywhere(A=unittest.mock.Mock()):
+            for _ in range(91):
+                box.boot(prepare=False)
+        self.assertEqual(tidied, [30, 60, 90])
+
+
+class Pushes(unittest.TestCase):
+    """A file sent over the console arrives gzipped and is checked (T2270),
+    by both ways of pushing; the console here is a shell of this computer."""
+
+    def setUp(self):
+        self.shell = ShellVM()
+        self.addCleanup(self.shell.stop)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.box = host.Box.__new__(host.Box)
+        self.box.v = self.shell
+        # A terminal here may take lines of 1,024 bytes at most (macOS); the
+        # guest's serial console takes a push's commands whole.
+        self.shell.send("stty -icanon\n")
+        # Every byte, and more than one command's worth after gzip.
+        self.raw = bytes(range(256)) * 4 + os.urandom(12000)
+        self.src = os.path.join(self.dir.name, "src")
+        with open(self.src, "wb") as f:
+            f.write(self.raw)
+
+    def arrived(self, dst):
+        with open(dst, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertFalse(os.path.exists(dst + ".b64"))
+
+    def test_both_ways_bring_the_file(self):
+        a, b = os.path.join(self.dir.name, "a"), os.path.join(self.dir.name, "b")
+        self.box.push(self.src, a)
+        self.arrived(a)
+        integ.push_file(self.shell, self.src, b)
+        self.arrived(b)
+
+    def test_another_file_than_the_named_one_is_refused(self):
+        dst = os.path.join(self.dir.name, "c")
+        text, unpack = vmtest.packed(self.raw, dst)
+        for sent, said in ((vmtest.packed(self.raw + b"x", dst)[0], "is not what the host sent"),
+                           (text[:-400], "cannot be unpacked")):
+            with open(dst + ".b64", "w") as f:
+                f.write(sent)
+            rc, out = self.shell.run(unpack, timeout=30)
+            self.assertNotEqual(rc, 0)
+            self.assertIn(f"push: {dst} {said}", out)
+            self.assertFalse(os.path.exists(dst))
+
+
 class Answers(unittest.TestCase):
     """How a command's answer is cut out of the console (VM.run, answer)."""
 
@@ -170,7 +373,7 @@ class FactsRead(unittest.TestCase):
 
 class SongsNumber(unittest.TestCase):
     """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
-    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+    examples given with the program's own (desktop/system/artwork/src/song.rs, T677)."""
 
     def setUp(self):
         # It reads its user and app from its arguments.
@@ -210,46 +413,35 @@ class FirstFrameLines(unittest.TestCase):
         self.assertEqual(self.times(cut), {"claimed": 10.6})
 
 
-class MacVmSlots(unittest.TestCase):
-    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
+class ReadySaid(unittest.TestCase):
+    """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
 
-    def setUp(self):
-        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
-        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
-        loader.exec_module(self.m)
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        os.makedirs(os.path.join(root.name, "build", "locks"))
-        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
-        self.holders, popen = [], subprocess.Popen
+    # The two lines of run 52330790450.
+    BOUND = ("2026-12-28T16:22:28.121817Z  WARN rouge_compositor::shell: session: READY=1 at the bound (2000 ms); not waited for: "
+             "shell process `shell` (it reserves space, and no exclusive zone yet of `com.rougeos.Shell.dock`)\n")
+    SENT = "2026-12-28T16:22:28.122199Z  INFO rouge_compositor::shell: session: READY=1 sent 2001 ms after start (the bound); usable area 0,28 1280x739\n"
+    IN_TIME = "2026-12-28T16:22:27.221817Z  INFO rouge_compositor::shell: session: READY=1 sent 1104 ms after start (every shell process is in); usable area 0,28 1280x651\n"
 
-        def local(cmd, **kw):
-            # The holder's own command, without the OrbStack machine and the lock.
-            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
-            return self.holders[-1]
-        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
-                                    (self.m.subprocess, "Popen", local)):
-            p = unittest.mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(self.end_holders)
+    def test_the_dock_alone_is_written_down(self):
+        self.assertEqual(integ.ready_said(self.BOUND + self.SENT), "dock late")
+        self.assertEqual(integ.ready_said((self.BOUND + self.SENT).replace("\n", "\r\n")), "dock late")
+        self.assertEqual(integ.ready_said(self.IN_TIME + self.BOUND + self.SENT), "dock late")
 
-    def end_holders(self):
-        for h in self.holders:
-            h.kill()
-            h.wait()
-            h.stdin.close()
-            h.stdout.close()
+    def test_in_time(self):
+        self.assertEqual(integ.ready_said(self.IN_TIME), "in")
 
-    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot()
-        self.assertIsNone(first.poll())
-        self.m.release_slot(first)
-        second = self.m.hold_slot()
-        self.assertEqual(first.wait(timeout=10), 0)
-        self.assertIsNone(second.poll())
-        self.m.release_slot(second)
-        self.assertEqual(second.wait(timeout=10), 0)
+    def test_anything_else_missing_is_late(self):
+        dock = "`com.rougeos.Shell.dock`"
+        for missing in ("`com.rougeos.Shell.menu-bar`", f"`com.rougeos.Shell.menu-bar`, {dock}", f"{dock}, `com.rougeos.Shell.menu-bar`"):
+            self.assertEqual(integ.ready_said(self.BOUND.replace(dock, missing) + self.SENT), "late", missing)
+        other = "), `dev-strip` (it reserves space, and no exclusive zone yet)\n"
+        for line in (self.BOUND.replace(")\n", other), self.BOUND.replace("process `shell`", "process `dev-strip`"),
+                     self.BOUND.replace(f" of {dock}", ""), self.BOUND[:-10] + "\n"):
+            self.assertEqual(integ.ready_said(line + self.SENT), "late", line)
+
+    def test_what_is_not_said_is_late(self):
+        for said in ("", self.BOUND, self.SENT, self.BOUND + self.SENT + self.SENT):
+            self.assertEqual(integ.ready_said(said), "late", said)
 
 
 class ZonesAtTop(unittest.TestCase):
@@ -274,6 +466,48 @@ class ZonesAtTop(unittest.TestCase):
     def test_a_piece_started_again_after_the_area_was_whole(self):
         self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("dev-strip", "Exclusive(33)", "0,0 1280x767"),
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+
+
+class CoverParts(unittest.TestCase):
+    """The sign-in screen's cover (G20) on 1280x800: the middle is at 640, 400."""
+
+    def parts(self, *lit):
+        return {k: n for k, n in integ.cover_parts(lit, 1280, 800).items() if n}
+
+    def test_the_sign_the_name_and_the_field(self):
+        self.assertEqual(self.parts((640, 378), (655, 420)), {"middle": 2})
+        self.assertEqual(self.parts((598, 429), (681, 446), (430, 440)), {"name": 3})
+        self.assertEqual(self.parts((520, 456), (759, 491)), {"field": 2})
+
+    def test_what_is_none_of_the_covers(self):
+        self.assertEqual(self.parts((10, 10), (640, 520), (300, 440), (500, 470)), {"rest": 4})
+
+
+class StripIn(unittest.TestCase):
+    """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
+
+    STRIP, LINE, WALLPAPER, BLACK = (246, 246, 247), (214, 214, 216), (99, 90, 87), (0, 0, 0)
+
+    def strip(self, first, *below):
+        """The strip's top line at row `first`; `below`: the colours of the last rows, from the bottom up."""
+        def pixel(x, y):
+            if 800 - y <= len(below):
+                return below[799 - y]
+            return self.LINE if y == first else self.STRIP if first < y < first + 33 else self.WALLPAPER
+        return integ.strip_in(pixel, 800)
+
+    def test_along_the_bottom(self):
+        self.assertEqual(self.strip(767), (self.STRIP, 767))
+
+    def test_under_a_round_corner(self):
+        # Black, then the curve's soft edge.
+        self.assertEqual(self.strip(767, *[self.BLACK] * 6, (120, 120, 120), (190, 190, 190)), (self.STRIP, 767))
+
+    def test_above_the_dock(self):
+        self.assertEqual(self.strip(679, *[self.BLACK] * 6), (self.STRIP, 679))
+
+    def test_no_strip(self):
+        self.assertEqual(self.strip(900), (self.WALLPAPER, 800))
 
 
 class NoTpmWaits(unittest.TestCase):
@@ -596,6 +830,56 @@ class KernelFaults(unittest.TestCase):
         self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
                          [fault, code, trap, code])
         self.assertEqual(faults([other, code]), [])
+
+
+class CrashEvidence(unittest.TestCase):
+    """crash-guest.py's journal lines and its word on a missing stack (T2617)."""
+
+    guest = load("crash_guest", "crash-guest.py")
+
+    def test_the_last_lines_are_those_since_the_process_started(self):
+        def entry(at, words):
+            return {"__MONOTONIC_TIMESTAMP": str(at), "_PID": "7", "SYSLOG_IDENTIFIER": "rouge-compositor", "MESSAGE": words}
+        said = [entry(1, "the one before it"), *[entry(1_000_000 + n, f"line {n}") for n in range(250)],
+                entry(9_000_000, "long after")]
+        lines = self.guest.window(said, 1_000_000, 2_000_000)
+        self.assertEqual(len(lines), 200)
+        self.assertTrue(lines[0].endswith("rouge-compositor[7]: line 50"), lines[0])
+        self.assertTrue(lines[-1].endswith(": line 249"), lines[-1])
+
+    def test_a_stack_of_the_main_thread_that_says_nothing_is_none(self):
+        other = "Stack trace of thread 9:\n#0  0x1 poll (libc.so.6 + 0x1)\n"
+        empty = "Stack trace of thread 7:\n#0  0x2 n/a (n/a + 0x0)\nELF object binary architecture: AMD x86-64"
+        self.assertFalse(self.guest.has_stack(empty + "\n" + other, "7"))
+        self.assertFalse(self.guest.has_stack(other, "7"))
+        self.assertTrue(self.guest.has_stack(other, "9"))
+
+    def test_a_cut_core_is_told_with_who_cut_it(self):
+        # An ELF core of one segment of 3 MiB at 4096, and only 1 MiB of it written.
+        head = b"\x7fELF\x02\x01".ljust(32, b"\0") + struct.pack("<Q", 64)
+        head = head.ljust(54, b"\0") + struct.pack("<HH", 56, 1)
+        head = head.ljust(64, b"\0") + struct.pack("<IIQQQQQQ", 1, 6, 4096, 0, 0, 3 << 20, 3 << 20, 4096)
+        with tempfile.NamedTemporaryFile() as core:
+            core.write(head.ljust(1 << 20, b"\0"))
+            core.flush()
+            e = {"COREDUMP_PID": "7", "COREDUMP_FILENAME": core.name}
+            why = self.guest.why_no_stack(e, [])
+            self.assertIn("is cut, 1 of 3 MiB", why)
+            self.assertIn("SIGKILL", why)
+            self.assertIn("systemd-coredump cut it", self.guest.why_no_stack(e, ["Core of 7 was truncated to 1 bytes."]))
+            core.truncate(4096 + (3 << 20))
+            self.assertIn("is whole", self.guest.why_no_stack(e, []))
+        self.assertIn("no core of it is kept. Resource limits disable it for process 7",
+                      self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
+
+
+class StickLines(unittest.TestCase):
+    def test_two_answers_in_one_line_are_two(self):
+        # Image 27's run 52558406742: a line of the kernel's took the end of ours with it.
+        text = upd.without_kernel("I9 one: is said ok: shown at 1280x800[   76.558050] BTRFS info\r\n"
+                                  "[   88.568189] BTRFS info\r\nI9 killed: failed ok: [\"failed\"]\r\nI9 last FAIL: x ok: y\r\n")
+        self.assertEqual(upd.stick_lines("I9", text), [("one: is said", "ok", "shown at 1280x800"),
+                                                       ("killed: failed", "ok", '["failed"]'), ("last", "FAIL", "x ok: y")])
 
 
 if __name__ == "__main__":

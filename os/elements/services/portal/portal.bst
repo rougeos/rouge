@@ -12,9 +12,16 @@
 # notifications of apps, which the desktop fetches at its socket. No .portal file
 # lists it, so no app can reach it yet.
 #
-# With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): once at
-# the session's start it raises the text of GTK apps in the account's two
-# style files, and leaves the compositor the switch by which it scales them.
+# And web links alone (T2055, D255): a sandboxed app's link opens the person's
+# browser right after a press in that app, which the compositor is asked about.
+#
+# With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): at the
+# session's start it raises the text of GTK apps in the account's two style
+# files, and leaves the compositor the switch by which it scales them. It runs
+# again when the person changes how the system looks, for our colors in the
+# apps built on libadwaita, which are off until they ask for them (T482). It
+# writes the file of colors and fonts that Qt's and KDE's apps read (T2534).
+# The folders it may write are made for each account by rouge/presets.bst.
 # On as shipped; `off` in its unit's ExecStart= turns it off.
 #
 # TEST/dev image only (oci/test/stack.bst); os/files/product-absent keeps it
@@ -24,12 +31,16 @@
 # - rouge-portal.service, a user unit, with the link that starts it with the
 #   graphical session (os/docs/service.md, "The per-user unit"; no preset
 #   line, as for every service's unit).
-# - rouge-portal-gtk-style.service, the same way.
+# - rouge-portal-gtk-style.service, the same way, and the .path that starts it
+#   again.
 # - rouge-portal-notices.service and .socket: the link starts the socket alone
 #   with the session; the bus or the socket starts the service.
 # - the session bus's files for the two names, each of which starts its unit
 #   when it is called and not running.
-# - rouge.portal, what the front end may ask of it.
+# - rouge.portal, what the front end may ask of it: the pinned file, with the
+#   line for web links added here (AppChooser). Only with the front end's patch
+#   (rouge/xdg-desktop-portal-files.bst), which asks it for every link and takes
+#   web links alone, may the interface be named.
 #
 # And, from os/files/services/portal/, the image's rouge-portals.conf, read
 # because the session's XDG_CURRENT_DESKTOP is Rouge (spec 34): each portal is
@@ -40,8 +51,9 @@
 # Sources: desktop/portal/ lives outside os/, which is all that os/tools/bst
 # sees, so the element takes our repository at a pinned commit, then the
 # cargo-vendor source (docs/cargo-source.md), which vendors every crate of
-# desktop/portal/Cargo.lock and pins the tree by a digest. The commit is the
-# desktop's, moved with the others (os/docs/apps.md, "Moving the pin");
+# desktop/portal/Cargo.lock and pins the tree by a digest. The crate's path
+# dependencies outside it (os/peer, os/bus, kit/crates/core) come with the
+# repository. The commit is the desktop's, moved with the others (os/docs/apps.md, "Moving the pin");
 # os/tools/own-elements check holds them together.
 #
 # Licences: as rouge/compositor.bst's, every vendored crate's files under
@@ -52,10 +64,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
-  ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+  ref: c6319eb03690e1a034d7f97659631172d0ee482f242fe8afa27e86a3331d85a0
 - kind: local
   path: files/services/portal/rouge-portals.conf
   directory: image
@@ -98,13 +110,28 @@ config:
   - cargo test --release --frozen --offline --manifest-path desktop/portal/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style desktop/portal/target/release/rouge-portal-notices
-  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
+  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-gtk-style.path desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
   - ln -s ../rouge-portal.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal.service"
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"
+  - ln -s ../rouge-portal-gtk-style.path "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.path"
   - ln -s ../rouge-portal-notices.socket "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-notices.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge-notices.service
-  - install -Dm644 -t "%{install-root}%{portaldir}/portals" desktop/portal/units/rouge.portal
+  # The front end's patch is in this image, so the backend for web links is
+  # named (T2055). The shell alone: no sed. The build fails when the pinned
+  # line is another, so that this is read again.
+  - |
+    set -eu
+    was='Interfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.Inhibit;'
+    n=0
+    while IFS= read -r l || [ -n "$l" ]; do
+      case "$l" in
+        "$was") n=$((n + 1)); printf '%sorg.freedesktop.impl.portal.AppChooser;\n' "$l" ;;
+        *) printf '%s\n' "$l" ;;
+      esac
+    done < desktop/portal/units/rouge.portal > rouge.portal
+    [ "$n" = 1 ] || { echo "rouge.portal: the line of interfaces is not the one this element adds to"; exit 1; }
+    install -Dm644 -t "%{install-root}%{portaldir}/portals" rouge.portal
   - install -Dm644 -t "%{install-root}%{portaldir}" image/rouge-portals.conf
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |

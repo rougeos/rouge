@@ -32,8 +32,8 @@
               "name": "~/user",
               "level": "write"
             },
-            "from": "image",
-            "asked": false
+            "from": "app",
+            "asked": true
           }
         ],
         "refused": [
@@ -43,10 +43,20 @@
               "name": "home",
               "level": "write"
             },
-            "part": []
+            "part": [
+              {
+                "kind": "folder",
+                "name": "~/user",
+                "level": "write"
+              }
+            ]
           }
         ]
-      }
+      },
+      "first_start": false,
+      "asks": [
+        "files"
+      ]
     }
   }
 ]

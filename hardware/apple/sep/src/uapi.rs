@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Linux kernel UAPI ABI definitions for the Apple Silicon SEP `machine-secret` keeper.
 //!
 //! Every ioctl number, struct layout, size assertion, and constant matches:

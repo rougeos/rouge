@@ -1,12 +1,11 @@
 ---
 id: T131
 title: A system emoji font: existing sets compared beside Apple's, then use one or redraw
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T10:39Z
-blocked: The font is in the base system's eleventh joint branch (T1991); its full run and the landing on main are the OS coordinator's.
+updated: 2026-12-27T14:01Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -394,3 +393,9 @@ Lean: 1
   - Run 52088767782, green: a GTK program's picture shows the emoji whole and its line no taller.
   - Left: that branch's full run and its landing, which are the OS coordinator's.
 - 2026-12-27T10:39Z blocked: The font is in the base system's eleventh joint branch (T1991); its full run and the landing on main are the OS coordinator's.
+- 2026-12-27T14:01Z unblocked
+- 2026-12-27T14:01Z done
+
+## Result
+
+The emoji font is our own build of Google's open Noto set, drawn at the Mac's size (D253), and it is in the image on main since 2026-12-27 (90c7e62ba, T1991). A sandboxed app gets it too, and a line with an emoji is no taller.

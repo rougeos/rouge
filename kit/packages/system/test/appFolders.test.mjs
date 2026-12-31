@@ -19,18 +19,18 @@ let made = 0;
 function home() {
   const root = join(top, `home-${++made}`);
   for (const id of [NOTES, PICTURES]) {
-    for (const name of ["data", "cache", "tmp"]) mkdirSync(join(root, "apps", id, name), { recursive: true, mode: 0o700 });
+    for (const name of ["data", "cache", "reserved", "tmp"]) mkdirSync(join(root, "apps", id, name), { recursive: true, mode: 0o700 });
   }
   mkdirSync(join(root, "config/cache"), { recursive: true });
   mkdirSync(join(root, "config/xdg/data"), { recursive: true });
   return root;
 }
 
-const own = (root, id) => ({ data: join(root, "apps", id, "data"), cache: join(root, "apps", id, "cache"), temporary: join(root, "apps", id, "tmp") });
+const own = (root, id) => ({ data: join(root, "apps", id, "data"), cache: join(root, "apps", id, "cache"), reserved: join(root, "apps", id, "reserved"), temporary: join(root, "apps", id, "tmp") });
 
 /** This process is the app `id` from now on, told these folders. */
-function be(id, { data, cache, temporary }) {
-  const env = { KIT_APP_ID: id, XDG_DATA_HOME: data, XDG_CACHE_HOME: cache, TMPDIR: temporary };
+function be(id, { data, cache, reserved, temporary }) {
+  const env = { KIT_APP_ID: id, XDG_DATA_HOME: data, XDG_CACHE_HOME: cache, ROUGE_RESERVED_DIR: reserved, TMPDIR: temporary };
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -39,7 +39,7 @@ function be(id, { data, cache, temporary }) {
 
 const everything = (root) => readdirSync(root, { recursive: true }).sort();
 
-test("two apps each get their own three folders", () => {
+test("two apps each get their own four folders", () => {
   const root = home();
   for (const id of [NOTES, PICTURES]) {
     be(id, own(root, id));
@@ -47,7 +47,7 @@ test("two apps each get their own three folders", () => {
   }
 });
 
-test("a helper the app starts gets the same three", () => {
+test("a helper the app starts gets the same four", () => {
   const root = home();
   be(NOTES, own(root, NOTES));
   const index = new URL("../src/index.ts", import.meta.url).href;
@@ -84,16 +84,28 @@ test("a cache that is not the app's own is none, and nothing is made", () => {
   };
   for (const [what, path] of Object.entries(cases)) {
     be(NOTES, { data, cache: path, temporary });
-    assert.deepEqual(appFolders(), { data, cache: undefined, temporary }, what);
+    assert.deepEqual(appFolders(), { data, cache: undefined, reserved: undefined, temporary }, what);
   }
   assert.deepEqual(everything(root), before, "nothing was made");
+});
+
+test("the reserved folder counts by the same rule", () => {
+  const root = home();
+  const folders = own(root, NOTES);
+  const linked = join(root, "linked", NOTES, "reserved");
+  mkdirSync(join(root, "linked", NOTES), { recursive: true });
+  symlinkSync(folders.reserved, linked);
+  for (const path of [undefined, "", folders.data, own(root, PICTURES).reserved, linked, `${folders.reserved}/`]) {
+    be(NOTES, { ...folders, reserved: path });
+    assert.deepEqual(appFolders(), { ...folders, reserved: undefined }, String(path));
+  }
 });
 
 test("the person's shared data is not the app's, whatever its cache is", () => {
   const root = home();
   const { cache, temporary } = own(root, NOTES);
   be(NOTES, { data: join(root, "config/xdg/data"), cache, temporary });
-  assert.deepEqual(appFolders(), { data: undefined, cache, temporary });
+  assert.deepEqual(appFolders(), { data: undefined, cache, reserved: undefined, temporary });
 });
 
 test("a cache that goes away while the app runs is none from then on", () => {
@@ -110,7 +122,7 @@ test("an app with no id, and a development start, have none", () => {
   const root = home();
   for (const id of [undefined, "", `${NOTES}.Devel`]) {
     be(id, own(root, NOTES));
-    assert.deepEqual(appFolders(), { data: undefined, cache: undefined, temporary: own(root, NOTES).temporary }, String(id));
+    assert.deepEqual(appFolders(), { data: undefined, cache: undefined, reserved: undefined, temporary: own(root, NOTES).temporary }, String(id));
   }
 });
 
@@ -120,7 +132,7 @@ test("a folder another user owns is none", { skip: process.getuid() === 0 && "ro
   be(NOTES, folders);
   const uid = process.getuid();
   t.mock.method(process, "getuid", () => uid + 1);
-  assert.deepEqual(appFolders(), { ...folders, data: undefined, cache: undefined });
+  assert.deepEqual(appFolders(), { ...folders, data: undefined, cache: undefined, reserved: undefined });
 });
 
 test("a folder that cannot be looked at is none", { skip: process.getuid() === 0 && "root may look anywhere" }, (t) => {
@@ -129,5 +141,5 @@ test("a folder that cannot be looked at is none", { skip: process.getuid() === 0
   be(NOTES, folders);
   chmodSync(join(root, "apps"), 0);
   t.after(() => chmodSync(join(root, "apps"), 0o700));
-  assert.deepEqual(appFolders(), { ...folders, data: undefined, cache: undefined });
+  assert.deepEqual(appFolders(), { ...folders, data: undefined, cache: undefined, reserved: undefined });
 });

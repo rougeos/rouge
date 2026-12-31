@@ -83,11 +83,11 @@ if (process.argv.includes("--write")) {
     for (const k of Object.keys(ROWS)) assert.deepEqual(got[k], want[k], k);
   });
 
-  test("a part has a press and a held press, each with its own number", () => {
-    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held" })), toWire);
-    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2 }]);
-    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held"]);
-    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress and onLongPress/);
+  test("a part has a press, a held press and a secondary press, each with its own number", () => {
+    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held", onContextMenu: () => "menu" })), toWire);
+    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2, context: 3 }]);
+    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held", "menu"]);
+    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress, onLongPress and onContextMenu/);
   });
 
   test("named actions keep their names in the props and their handlers' numbers beside the press's", () => {
@@ -108,6 +108,15 @@ if (process.argv.includes("--write")) {
     assert.deepEqual(said(row(() => action(true))), [[true, undefined], [0, 1], undefined], "never offered: no field is read");
   });
 
+  test("a part inside another `when`, or shown for some values only, is shown where both hold", () => {
+    const part = h("view", { tw: { w: 2 } });
+    const shown = (row) => capture(row, toWire).root.children[0].bind.shown;
+    const inside = (own) => ({ case: { not: { f: "isOpen" } }, cases: { false: own }, else: { lit: false } });
+    assert.deepEqual(shown((r) => h("view", null, when(r.isOpen, part))), { f: "isOpen" });
+    assert.deepEqual(shown((r) => h("view", null, when(r.isOpen, when(r.hasIcon, part)))), inside({ f: "hasIcon" }));
+    const alone = shown((r) => h("view", null, h(OnlyWhenSelected, { $sel: r.sel.is(...SELS) })));
+    assert.deepEqual(shown((r) => h("view", null, when(r.isOpen, h(OnlyWhenSelected, { $sel: r.sel.is(...SELS) })))), inside(alone));
+  });
   test("a part under a variant is made once, not once per value", () => {
     // Before T075 the walk made every part again for every value of every variant above it:
     // the cursor, under the band's 2 values and the line's 10, was made 20 times.

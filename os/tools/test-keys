@@ -1,8 +1,11 @@
 #!/bin/bash
 # Generate THROWAWAY TEST keys: for Secure Boot a platform key (PK), a key
-# exchange key (KEK) and a signing key (db), each a self-signed certificate;
-# and a module-signing key, whose certificate the signing step writes into
-# the kernel (spec 21 section 6.1: each key does one job).
+# exchange key (KEK), two offline issuers (offline-1, offline-2: what the
+# firmware's db holds, D440) and the signing key of a generation, whose
+# certificate offline-1 issues (db.key, db.crt: generation 1; db2.key,
+# db2.crt: the next one, for the tests that withdraw the first); and a
+# module-signing key, whose certificate the signing step writes into the
+# kernel (spec 21 section 6.1: each key does one job).
 #
 #   os/tools/test-keys DIR
 #
@@ -14,31 +17,44 @@ set -euo pipefail
 dir="$1"
 mkdir -p "${dir}"; chmod 700 "${dir}"
 umask 077
-for k in PK KEK db; do
+for k in PK KEK; do
   openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch \
     -subj "/CN=Rouge THROWAWAY TEST ${k} - DO NOT TRUST/" \
     -keyout "${dir}/${k}.key" -out "${dir}/${k}.crt" 2>/dev/null
 done
+for k in offline-1 offline-2; do
+  openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch \
+    -subj "/CN=Rouge THROWAWAY TEST ${k} - DO NOT TRUST/" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+    -keyout "${dir}/${k}.key" -out "${dir}/${k}.crt" 2>/dev/null
+done
+printf 'extendedKeyUsage=codeSigning\n' > "${dir}/leaf.cnf"
+for k in db db2; do
+  openssl req -newkey rsa:2048 -nodes -sha256 -batch \
+    -subj "/CN=Rouge THROWAWAY TEST ${k} - DO NOT TRUST/" \
+    -keyout "${dir}/${k}.key" -out "${dir}/${k}.csr" 2>/dev/null
+  openssl x509 -req -in "${dir}/${k}.csr" -CA "${dir}/offline-1.crt" -CAkey "${dir}/offline-1.key" \
+    -set_serial "0x$(openssl rand -hex 8)" -days 30 -sha256 -extfile "${dir}/leaf.cnf" -out "${dir}/${k}.crt" 2>/dev/null
+  rm -f "${dir}/${k}.csr"
+done
+rm -f "${dir}/leaf.cnf"
 openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch \
   -subj "/CN=Rouge THROWAWAY TEST module signing - DO NOT TRUST/" \
   -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
   -keyout "${dir}/module.key" -out "${dir}/module.crt" 2>/dev/null
 openssl x509 -in "${dir}/module.crt" -outform DER -out "${dir}/module.der"
-# A second, "next" certificate for module signing and for Secure Boot db,
-# trusted alongside the first and never used to sign: the trust lists hold
-# two keys so that a key can be rotated (D121). Its private key is deleted
-# at once.
+# A second, "next" certificate for module signing, trusted alongside the
+# first and never used to sign: the trust list holds two keys so that a key
+# can be rotated (D121). Its private key is deleted at once. (Secure Boot's
+# two are the offline issuers.)
 openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch \
   -subj "/CN=Rouge THROWAWAY TEST module signing NEXT - DO NOT TRUST/" \
   -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
   -keyout "${dir}/next.key" -outform DER -out "${dir}/module-trust-next.der" 2>/dev/null
-openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch \
-  -subj "/CN=Rouge THROWAWAY TEST db NEXT - DO NOT TRUST/" \
-  -keyout "${dir}/next.key" -out "${dir}/db-trust-next.crt" 2>/dev/null
 rm -f "${dir}/next.key"
 # A random owner GUID for the firmware's key lists.
 cat /proc/sys/kernel/random/uuid > "${dir}/guid"
 chmod 644 "${dir}"/*.crt "${dir}"/*.der "${dir}/guid"
-for k in PK KEK db module; do
+for k in PK KEK offline-1 offline-2 db db2 module; do
   echo "${k}: $(openssl x509 -in "${dir}/${k}.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
 done

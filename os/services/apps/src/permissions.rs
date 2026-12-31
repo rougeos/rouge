@@ -36,11 +36,11 @@ struct Entry {
 /// image's file of what every app is given.
 pub fn of(metadata: &[u8], every: &[u8], here: Here) -> Or<Permissions> {
     let rules = |e: Error| -> &'static str {
-        eprintln!("rouge-apps: this computer's rules for apps cannot be read: {}", plain(&e));
+        rouge_peer::log!("rouge-apps: this computer's rules for apps cannot be read: {}", plain(&e));
         "rules-not-readable"
     };
     let app = |e: Error| -> &'static str {
-        eprintln!("rouge-apps: what an app asks for cannot be read: {}", plain(&e));
+        rouge_peer::log!("rouge-apps: what an app asks for cannot be read: {}", plain(&e));
         "not-readable"
     };
     if metadata.len() > METADATA_MAX {

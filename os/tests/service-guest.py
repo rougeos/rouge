@@ -4,7 +4,7 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10, SV12 and SV16. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10, SV12, SV16, SV17 and SV18. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
         after a reboot: SV8, SV15 (the room of the partition's metadata,
@@ -21,11 +21,12 @@ part SV, on the TEST image, which carries rouge-example.
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
-checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
+checks ran and held (Verdicts, os/tests/guest_lib.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
 import fcntl
+import glob
 import hashlib
 import hmac
 import json
@@ -38,6 +39,10 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+from guest_lib import Verdicts, _owner  # noqa: E402
+
 SOCKET = "/run/rouge-example/socket"
 UNIT = "rouge-example.service"
 UUNIT = "rouge-example-user.service"
@@ -47,39 +52,6 @@ ME = os.path.abspath(__file__)
 UID = 850
 NA = "org.rouge.Example.NotAllowed"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-
-class Verdicts:
-    """Mandatory checks per result: a result passes only if each was noted
-    and held."""
-
-    def __init__(self, required):
-        self.required = required
-        self.done = {tid: {} for tid in required}
-        self.ev = {tid: [] for tid in required}
-
-    def note(self, tid, key, good, line):
-        good = bool(good)
-        self.done[tid][key] = self.done[tid].get(key, True) and good
-        self.ev[tid].append(("" if good else "FAIL: ") + f"[{key}] " + str(line))
-        return good
-
-    def passed(self, tid):
-        missing = [k for k in self.required[tid] if k not in self.done[tid]]
-        if missing:
-            self.ev[tid].append(f"FAIL: checks not reached: {missing}")
-        return not missing and all(self.done[tid].values())
-
-    def results(self, order, needs=None):
-        out, ok = [], {}
-        for tid in order:
-            ok[tid] = self.passed(tid)
-            for dep in (needs or {}).get(tid, []):
-                if not ok.get(dep, False):
-                    ok[tid] = False
-                    self.ev[tid].append(f"FAIL: its control {dep} failed")
-            out.append([tid, ok[tid], "\n".join(self.ev[tid])])
-        return out
 
 
 def call(method, path=SOCKET):
@@ -395,6 +367,8 @@ def before(user, other, out_user, never_user):
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
         "SV16": ["ran", "seen", "none"],
+        "SV17": ["control", "broken", "called", "starts", "cost", "mended", "socket"],
+        "SV18": ["area"] + [f"{k}-{c}" for k in ("assert", "required") for c in ("broken", "tries", "cost", "mended", "socket")],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
@@ -573,14 +547,164 @@ def before(user, other, out_user, never_user):
     V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
+    sv17(V)
+    sv18(V)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
     sv16(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17", "SV18"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
+
+
+# SV17: how long the caller goes on, and what is allowed in that time: the
+# starts that waits of 1 to 5 s give are about 15, one a second 60.
+SV17_SECONDS = 60
+SV17_STARTS = 30
+SV17_COST = 10.0  # seconds of processor time over an idle machine's
+SV17_DROPIN = f"/run/systemd/system/{UNIT}.d/sv17.conf"
+SV17_MENDED = "/run/sv17-mended"
+
+
+def busy_seconds():
+    """The processor time all of the machine has spent, but for idling."""
+    with open("/proc/stat") as f:
+        t = [int(x) for x in f.readline().split()[1:9]]
+    return (sum(t) - t[3] - t[4]) / os.sysconf("SC_CLK_TCK")
+
+
+def sv17(V):
+    """SV17 (T2574): a service whose start fails each time is called without
+    pause, then its reason is taken away. A drop-in makes the start fail while
+    a file is absent. Only the service is touched, never its socket."""
+    def starts(mark):
+        rc, out, _ = sh(f"journalctl -b -o cat --no-pager --after-cursor='{mark}' UNIT={UNIT} "
+                        "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5", 30)
+        return len(out.splitlines()) if rc == 0 else -1
+
+    def once():
+        try:
+            r = call("Count")
+        except OSError as e:
+            return type(e).__name__, None
+        return ("closed" if r == {"closed": True} else "answered"), r
+
+    since = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+    how, r = once()
+    V.note("SV17", "control", how == "answered", f"before: {how} {r}")
+    try:
+        os.makedirs(os.path.dirname(SV17_DROPIN), exist_ok=True)
+        with open(SV17_DROPIN, "w") as f:
+            f.write(f"[Service]\nExecStartPre=/usr/bin/test -e {SV17_MENDED}\n")
+        rc1 = sh("systemctl daemon-reload")[0]
+        rc2 = sh(f"systemctl stop {UNIT}")[0]
+        V.note("SV17", "broken", rc1 == 0 and rc2 == 0, f"drop-in loaded rc={rc1}, stopped rc={rc2}")
+        idle0 = busy_seconds()
+        time.sleep(5)
+        idle = (busy_seconds() - idle0) / 5
+        mark = journal_mark()
+        got, busy0, own0, t0 = {}, busy_seconds(), time.process_time(), time.monotonic()
+        while time.monotonic() - t0 < SV17_SECONDS:
+            how, _ = once()
+            got[how] = got.get(how, 0) + 1
+        took = time.monotonic() - t0
+        busy, own = busy_seconds() - busy0, time.process_time() - own0
+        n = starts(mark) if mark else -1
+        cost = busy - own - idle * took
+        V.note("SV17", "called", sum(got.values()) > 0 and "answered" not in got, f"in {took:.0f} s the caller got {got}")
+        V.note("SV17", "starts", 2 <= n <= SV17_STARTS, f"{n} starts in {took:.0f} s (at most {SV17_STARTS})")
+        V.note("SV17", "cost", cost <= SV17_COST,
+               f"{cost:.1f} s of processor time (at most {SV17_COST}): the machine {busy:.1f} s, the caller itself "
+               f"{own:.1f} s, idle before {idle:.3f} s a second")
+        open(SV17_MENDED, "w").close()
+        t0 = time.monotonic()
+        how, r = once()
+        count = (r or {}).get("parameters", {}).get("count")
+        V.note("SV17", "mended", how == "answered" and counted(r, 0, count, "root"),
+               f"one call after the reason was gone: {how} after {time.monotonic() - t0:.1f} s {r}")
+        now = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+        V.note("SV17", "socket", since not in (None, "", "0") and now == since and prop("rouge-example.socket", "ActiveState") == "active",
+               f"the socket never stopped: active since {since} then {now}")
+    finally:
+        for path in (SV17_DROPIN, SV17_MENDED):
+            if os.path.exists(path):
+                os.unlink(path)
+        sh("systemctl daemon-reload")
+
+
+# SV18: a start that fails before the program runs. The waits of
+# rouge-start-gate@ give about one try a second.
+SV18_SECONDS = 20
+SV18_TRIES = 40
+SV18_COST = 5.0  # seconds of processor time over an idle machine's
+SV18_NEEDED = "sv18-needed.service"
+
+
+def sv18(V):
+    """SV18 (T2574): the service's start is stopped before its program, by an
+    assert and then by a required unit that fails, while the socket is called
+    without pause. The required unit is made here and paced as
+    rouge-machine-area.service is, which is looked at too: the area itself is
+    not broken under the other parts."""
+    gate = "rouge-start-gate@rouge-machine-area.service"
+    after = sh("systemctl show -p After --value rouge-machine-area.service")[1]
+    V.note("SV18", "area", gate in after.split(), f"the machine area's unit waits for {gate}: After={after.strip()}")
+    needed = f"/run/systemd/system/{SV18_NEEDED}"
+    for kind, lines in (("assert", f"AssertPathExists={SV17_MENDED}"),
+                        ("required", f"Requires={SV18_NEEDED}\nAfter={SV18_NEEDED}")):
+        since = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+        try:
+            os.makedirs(os.path.dirname(SV17_DROPIN), exist_ok=True)
+            with open(SV17_DROPIN, "w") as f:
+                f.write(f"[Unit]\n{lines}\n")
+            with open(needed, "w") as f:
+                f.write("[Unit]\nWants=rouge-start-gate@sv18-needed.service\nAfter=rouge-start-gate@sv18-needed.service\n"
+                        f"[Service]\nType=oneshot\nExecStart=/usr/bin/test -e {SV17_MENDED}\n")
+            rc1 = sh("systemctl daemon-reload")[0]
+            rc2 = sh(f"systemctl stop {UNIT} {SV18_NEEDED}")[0]
+            V.note("SV18", f"{kind}-broken", rc1 == 0 and rc2 == 0, f"drop-in loaded rc={rc1}, stopped rc={rc2}")
+            idle0 = busy_seconds()
+            time.sleep(5)
+            idle = (busy_seconds() - idle0) / 5
+            mark = journal_mark()
+            got, busy0, own0, t0 = {}, busy_seconds(), time.process_time(), time.monotonic()
+            while time.monotonic() - t0 < SV18_SECONDS:
+                try:
+                    how = "closed" if call("Count") == {"closed": True} else "answered"
+                except OSError as e:
+                    how = type(e).__name__
+                got[how] = got.get(how, 0) + 1
+            took = time.monotonic() - t0
+            cost = busy_seconds() - busy0 - (time.process_time() - own0) - idle * took
+            rc, out, _ = sh(f"journalctl -b -o cat --no-pager --after-cursor='{mark}' UNIT={UNIT}", 120)
+            n = sum(1 for line in out.splitlines() if line.startswith(("Assertion failed", "Dependency failed")))
+            n = n if mark and rc == 0 else -1
+            V.note("SV18", f"{kind}-tries", 2 <= n <= SV18_TRIES and "answered" not in got,
+                   f"{n} failed starts in {took:.0f} s (at most {SV18_TRIES}), the caller got {got}")
+            V.note("SV18", f"{kind}-cost", cost <= SV18_COST,
+                   f"{cost:.1f} s of processor time (at most {SV18_COST}), idle before {idle:.3f} s a second")
+            open(SV17_MENDED, "w").close()
+            how, r = "", None
+            t0 = time.monotonic()
+            # A try that was under way when the reason went can still close one call.
+            while how != "answered" and time.monotonic() - t0 < 10:
+                try:
+                    r = call("Count")
+                    how = "closed" if r == {"closed": True} else "answered"
+                except OSError as e:
+                    how = type(e).__name__
+            V.note("SV18", f"{kind}-mended", how == "answered",
+                   f"after the reason was gone: {how} after {time.monotonic() - t0:.1f} s {r}")
+            now = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+            V.note("SV18", f"{kind}-socket", since not in (None, "", "0") and now == since,
+                   f"the socket never stopped: active since {since} then {now}")
+        finally:
+            for path in (SV17_DROPIN, SV17_MENDED, needed):
+                if os.path.exists(path):
+                    os.unlink(path)
+            sh("systemctl daemon-reload")
 
 
 # The service's threads: the accepting one and PER_UID + TOTAL that serve
@@ -663,13 +787,6 @@ def churn(seconds):
     with os.fdopen(rd) as f:
         total = sum(int(x) for x in f.read().split())
     print(json.dumps({"connections": total}))
-
-
-def _owner(pid):
-    try:
-        return os.stat(f"/proc/{pid}").st_uid
-    except OSError:
-        return None
 
 
 APP = "org.rouge.Test.Hy-Phen"
@@ -856,7 +973,7 @@ def after(user, want_secret, want_next):
         "SV15": ["made", "time", "order", "nothing", "total", "filler", "reclaim"],
         "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
                  "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
-        "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
+        "SV14": ["bluetooth-stopped", "stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
                  "killed-exchanged", "nothing-lost-2", "stop-2", "started", "nothing-lost", "limits", "service"],
         "SV11": ["control", "stopped", "stops"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
                 + ["a-unmounted", "b-failed", "c-masked"],
@@ -940,8 +1057,13 @@ def sv15(V):
 # The size limits of the machine area's folders (os/files/machine-area, task
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
-LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
-          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+# services/ has the sum of what the image declares inside it, and 1 MiB (T2653).
+DECLARED = [m for f in glob.glob("/usr/lib/rouge/area.d/*.conf")
+            for m in re.findall(r"(?m)^services/\S+ (\d+)([KM])$", open(f).read())]
+LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB,
+          "services": MIB + sum(int(n) * (1024 if u == "K" else MIB) for n, u in DECLARED),
+          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB,
+          "shared/networkmanager-state": MIB // 4, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
 
 
@@ -995,13 +1117,14 @@ def sv13(V):
     got, read = limits_now()
     V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
     fills = []
-    # The service's own folder, by its own user; then the parents and the
-    # rest, by root, so that every byte the limits allow is taken.
-    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
-                       ("shared", None), ("crash", None)):
+    # The service's own folder first, by its own user; then every other one,
+    # by root, what is in a folder before the folder, so that every byte the
+    # limits allow is taken.
+    own = "services/rouge-example"
+    for name in [own] + [n for n in reversed(list(LIMITS)) if n != own]:
         path = f"{AREA}/{name}/sv13-fill"
         fills.append(path)
-        n, why = fill(path, user)
+        n, why = fill(path, UID if name == own else None)
         # What the parent holds already (its children's files) is in its room.
         V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
     V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
@@ -1076,8 +1199,12 @@ def sv14(V):
     folders, no quotas) gets them at its next start with nothing lost, though
     that start is killed once with a copy made and once just after the
     exchange."""
+    # rouge-bluetooth before BlueZ: it asks for BlueZ again as soon as that is
+    # gone, and BlueZ, started again, holds the area (seen).
+    rc, _, err = sh("systemctl stop rouge-bluetooth.socket rouge-bluetooth.service", 60)
+    V.note("SV14", "bluetooth-stopped", rc == 0, f"rc={rc} {err[-200:]}")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service upower.service", 120)
+                    "NetworkManager.service rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")
@@ -1148,16 +1275,20 @@ def sv11(V, control):
     # as systemd does it: a unit still running while the area is unmounted by
     # hand would make its state folder on the in-memory /var as it ends.
     _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
+    sh("systemctl stop rouge-bluetooth.socket rouge-bluetooth.service", 60)
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
-                    "rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+                    "rouge-accounts.service NetworkManager.service 'user@*.service'", 120)
     um = []
-    for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
+    for m in (AREA,):
         if os.path.ismount(m):
             um.append((m, sh(f"umount {m}")[0]))
     after = os.path.ismount(AREA)
     V.note("SV11", "stopped", mounted and rc == 0 and all(r == 0 for _, r in um) and not after and os.path.isdir(AREA),
            f"a mount point before: {mounted}; stop rc={rc} {err[-200:]}; umount {um}; a mount point after: {after}")
     before_list = sorted(os.listdir(AREA)) if os.path.isdir(AREA) else None
+    # Opening the area starts these again (its .wants), also when it fails to:
+    # they work without it, and would make folders in the one in memory.
+    sh("systemctl mask --runtime bluetooth.service rouge-bluetooth.service rouge-network.service")
 
     def show(unit, *props):
         rc, out, _ = sh(f"systemctl show {' '.join('-p ' + p for p in props)} {unit}")
@@ -1242,12 +1373,16 @@ def boxed(method):
     os.execv("/usr/bin/bwrap", [
         "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
         "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind", guest_lib.__file__, "/guest_lib.py",
+        "--ro-bind-data", str(r), "/.flatpak-info",
         "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
 
 
 def main():
     cmd = sys.argv[1]
+    # The two phases change the machine; the other calls are a caller's, one of them from a sandbox with no /sys.
+    if cmd in ("before", "after"):
+        guest_lib.test_machine_only()
     if cmd == "client":
         try:
             print(json.dumps(call(sys.argv[2])))

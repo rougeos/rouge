@@ -61,8 +61,8 @@ test("every rounded template of ours chooses continuous corners", () => {
 });
 
 // The one focus treatment (src/focus.ts): every template that styles focus writes exactly one of
-// the two shared ring strings, and no other focus style except the ones listed here.
-const { FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING } = await import("../src/focus.ts").catch(() => ({}));
+// the shared ring strings, and no other focus style except the ones listed here.
+const { FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING, ROW_MENU_RING } = await import("../src/focus.ts").catch(() => ({}));
 const FOCUS_ALLOWED = new Set([
   // The light field (fill-2 at rest) takes the field's surface when focused, under the ring.
   "focus:bg-surface-2",
@@ -72,7 +72,7 @@ const FOCUS_ALLOWED = new Set([
 const HAIRLINE_RINGS = new Set(["Frame", "Content"]);
 
 test("one focus ring for every component", () => {
-  assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING and ROW_FOCUS_RING");
+  assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING && ROW_MENU_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING and ROW_MENU_RING");
   // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING),
   // on one line or one class a line (the converted files, kit/docs/component-style.md).
   const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`).test(text);
@@ -85,13 +85,24 @@ test("one focus ring for every component", () => {
       // not a focus style.
       const ringClasses = (t.text.match(/(?<![\w:-])ring-[^\s"'`]+/g) ?? []).filter((c) => !(HAIRLINE_RINGS.has(t.name) && /^ring-(\[0\.5px\]|line-\d)$/.test(c)));
       if (!focusClasses.length && !ringClasses.length) continue;
-      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text, r));
+      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING, ROW_MENU_RING].filter((r) => has(t.text, r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
-      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows" || t.name === "Middle" || t.name === "Opening") && c === "ring-inset"));
+      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !((t.name === "Field" || t.name === "Area") && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows" || t.name === "Middle" || t.name === "Opening" || t.name === "Divider") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
     }
   }
   assert.deepEqual(bad, [], `focus styles other than the shared ring:\n${bad.join("\n")}`);
+});
+
+// A refused value has one look (T1900; components.md, "Text input"): the danger border and ring on every
+// field we draw, and the reason in the one bubble (fieldReason.tsx). A document's editor is no such field:
+// every text is a document, so it takes no `error` and none of its values is refused; it has no border to
+// color either, and its `aria-description` says the way out of the text.
+test("every field shows a refused value the same way", () => {
+  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text) && !f.name.endsWith("/documentEditor.tsx"));
+  assert.ok(drawn.length >= 3, `only ${drawn.length} fields found: ${drawn.map((f) => f.name)}`);
+  const bad = drawn.filter((f) => !/\n    invalid: `\n      border-danger\n      ring-danger\/50\n      caret-danger\n    `,/.test(f.text) || !/<FieldReason /.test(f.text) || !/aria-description=\{error\}/.test(f.text));
+  assert.deepEqual(bad.map((f) => f.name), []);
 });
 
 // One control scale (src/scale.ts): the controls take their height, radius, text and padding
@@ -99,16 +110,19 @@ test("one focus ring for every component", () => {
 const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
 // shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
-test("no element turns its focus ring off but the lists and the menus", () => {
-  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
+// And on a dialog's row of buttons, where the focus of one with no default button rests: it presses
+// nothing (T2538).
+// And a settings row's field, which shows its focus by its caret and selection (T2787).
+test("no element turns its focus ring off but the lists, the menus and a document's page", () => {
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx", "documentEditor.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
     for (const t of templates(readFileSync(f, "utf8"))) {
-      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop())) bad.push(`${relative(kit, f)}: ${t.name}`);
+      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop()) && !(f.endsWith("/dialog.tsx") && t.name === "Actions") && !(f.endsWith("/textInput.tsx") && t.name === "RowField")) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
-  assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);
+  assert.deepEqual(bad, [], `outline-none outside the lists, the menus and a document's page:\n${bad.join("\n")}`);
 });
 
 // The renderer draws a ring of its own, blue and three points wide, around an element that takes
@@ -158,7 +172,7 @@ const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/, /packages\/com
 
 test("no hover change in the components or the apps", () => {
   const bad = [];
-  for (const f of [...files(components), ...files(join(kit, "apps"))]) {
+  for (const f of [...files(components), ...["apps", "../desktop/apps", "../tools/tasks", "../tools/website-shots"].flatMap((d) => files(join(kit, d)))]) {
     if (HOVER_ALLOWED.some((r) => r.test(f))) continue;
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
       if (/(^|[\s"'`{:])(group-)?hover:/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${relative(kit, f)}:${i + 1}: ${line.trim()}`);

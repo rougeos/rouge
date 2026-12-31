@@ -1,19 +1,48 @@
 // What a menu lists, and the sizes and timings every menu shares (menuList.tsx has the behaviour
 // they come from).
 import type { Icon as IconData } from "@rouge-kit/icons";
+import type { DrawnIcon } from "./drawn-icons.ts";
 import type { ControlSize } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
+import type { AppIconFile } from "@rouge-kit/system";
 
-/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
+/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it.
+ *  An item with `isSwitchedOn` is a switch: its label heads what stands below it, a press turns it
+ *  and the menu stays open. It has no icon, shortcut, check or submenu. The system's own menu
+ *  (macOS) cannot draw one: there it is an item with a check, and a press closes the menu.
+ *  An item with `level` is a slider across the row, of which `label` is the name alone: it is never
+ *  chosen, a press or a drag on it sets the level, Left and Right move it, and the menu stays open. */
 export type MenuEntry =
   | {
     readonly value: string;
     readonly label: Text;
-    readonly icon?: IconData;
+    /** A sign, or one drawn in colors (`drawnIcons`), which the system's own menu draws none of. */
+    readonly icon?: IconData | DrawnIcon;
+    /** For an item that is an app: its icon, in the icon's place (`AppIcon`), `file` undefined for an
+     *  app with none. The system's own menu draws none. */
+    readonly app?: { readonly file: AppIconFile | undefined };
     readonly shortcut?: string;
+    /** A few faint words or a figure at the row's end, of what the row names: "Connecting…", "70%". A
+     *  switch has none, and the system's own menu (macOS) does not draw it. */
+    readonly detail?: Text;
+    /** What assistive technology says after the label, in place of `detail`: what stands beside the item
+     *  and one chooses by, as a warning above it. Not drawn. */
+    readonly description?: Text;
+    /** With `isDisabled`: a line that warns. It takes no press and is drawn at the text's full
+     *  strength, not faded as what cannot be used. */
+    readonly isWarning?: boolean;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
+    readonly isSwitchedOn?: boolean;
+    /** From 0 to 1. Its `onLevel` is told each level it is moved to. The system's own menu (macOS)
+     *  cannot draw one and leaves the row out. */
+    readonly level?: number;
+    readonly onLevel?: (level: number) => void;
     readonly isDestructive?: boolean;
+    /** Shown and chosen in this item's place while Option is held, as on a Mac: Quit, Force Quit. The
+     *  row is as wide as the wider of the two. Not for a switch, a slider or an item with a submenu,
+     *  and the system's own menu (macOS) does not draw it. */
+    readonly alternate?: { readonly value: string; readonly label: Text; readonly isDestructive?: boolean };
     readonly submenu?: MenuEntry[];
   }
   | { readonly separator: true }

@@ -35,7 +35,7 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
 
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
-    crate::trace_window("keyboard", &format!(r#""focused":{focused}"#));
+    crate::trace_window("keyboard", &format!(r#""slot":{},"focused":{focused}"#, h.slot));
     #[cfg(feature = "overlay-surfaces")]
     let to_popup = !focused && crate::popups::has_popups(h.slot);
     #[cfg(not(feature = "overlay-surfaces"))]
@@ -43,9 +43,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     if focused {
         h.focus_moved(tx);
         h.window_in_use = true;
-        if crate::shell::active() {
-            crate::shell::note_used_surface(h.slot);
-        } else {
+        if !crate::shell::active() {
             crate::windows::note_used(h.slot);
         }
     } else if !to_popup {
@@ -61,6 +59,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
         None => !focused,
     };
     crate::signals::focus(h);
+    crate::terminal::window_changed();
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::parent_focus(h, focused);
     look(h, inactive, tx);

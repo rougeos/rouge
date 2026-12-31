@@ -5,7 +5,7 @@ import { log } from "./platform.ts";
 
 /** The keys that hold a value. */
 const VALUES =
-  "dir wrap items justify self w h min_w max_w min_h max_h grow shrink aspect pt pr pb pl mt mr mb ml " +
+  "dir wrap items justify self w h min_w max_w min_h max_h grow shrink basisAuto aspect pt pr pb pl mt mr mb ml " +
   "gap abs hidden fill grad radius corners curve cornerSmoothing bw bws bc bstyle opacity shadow blur " +
   "bblur bsat rot rotateX rotateY perspective transformOrigin scale scaleX scaleY off clip ring bar_top " +
   "bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share " +
@@ -13,9 +13,9 @@ const VALUES =
   "edge_fade_e edge_fade_t edge_fade_b edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t " +
   "edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b " +
   "edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight " +
-  "lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade wrap_text lines " +
-  "select cursor caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail " +
-  "loop group ring_off";
+  "lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade wrap_text wrap_style lines " +
+  "select cursor caret ph sel motion presence enter enter_delay exit exit_delay child_exit blur_fade " +
+  "blur_trail loop arc group ring_off";
 
 /** The keys that hold a style themselves: what applies in one state, appearance or width. */
 const PARTS =

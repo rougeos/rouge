@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:38Z
+updated: 2026-12-28T04:46Z
 ---
 
 ## Goal
@@ -43,6 +43,7 @@ Our services are closed by lines in their units (no network, no file of a person
 - 2026-12-26T20:38Z checked: It runs in the image tests, and a difference that is not on a list with its reason is red
 - 2026-12-26T20:38Z checked: The differences found the first time are repaired, or on that list
 - 2026-12-26T20:38Z done
+- 2026-12-28T04:46Z the text is written
 
 ## Result
 

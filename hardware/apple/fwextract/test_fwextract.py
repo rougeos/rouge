@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Offline unit, security, and malformed-input tests for rouge-apple-fwextract."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import random
+import shlex
 import signal
 import stat
 import struct
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import uuid
 import zlib
 
 _HERE = str(Path(__file__).resolve().parent)
@@ -33,8 +35,11 @@ from apfs import (
     APFS_TYPE_SNAP_METADATA,
     APFS_TYPE_XATTR,
     APFS_VOL_ROLE_HARDWARE,
+    APFS_VOL_ROLE_NONE,
     APFS_VOL_ROLE_PREBOOT,
+    APFS_VOL_ROLE_RECOVERY,
     APFS_VOL_ROLE_SYSTEM,
+    APPLE_APFS_GPT_UUID,
     APFSContainer,
     APFSError,
     APFSFormatError,
@@ -54,7 +59,9 @@ from apfs import (
     DT_DIR,
     DT_LNK,
     DT_REG,
+    Decmpfs8Media,
     DirEntry,
+    GPT_SECTOR_SIZE,
     KEY_TYPE_SHIFT,
     MAX_CHECKPOINT_BLOCKS,
     MAX_COMPRESSED_CHUNK_BYTES,
@@ -79,6 +86,7 @@ from apfs import (
     S_IFDIR,
     S_IFLNK,
     S_IFREG,
+    SliceMedia,
     UF_COMPRESSED,
     XATTR_DATA_EMBEDDED,
     XATTR_DATA_STREAM,
@@ -87,10 +95,16 @@ from apfs import (
     fletcher64_sign,
     fletcher64_verify,
     lzvn_decode,
+    parse_gpt_single_apfs_partition,
 )
 from fwextract import (
+    ALS_CAL_RELPATH,
     APPLE_APFS_GPT_TYPE,
     APPLE_ISC_GPT_TYPE,
+    APPLE_RECOVERY_GPT_TYPE,
+    DEFAULT_ALS_CAL_SOURCE,
+    DEFAULT_ALS_MANIFEST_PATH,
+    DEFAULT_MANIFEST_PATH,
     EXIT_ERROR,
     EXIT_OK,
     EXIT_PARTIAL,
@@ -98,6 +112,7 @@ from fwextract import (
     EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     FACTORY_DATA_PATH,
+    MAX_ALS_CAL_BYTES,
     MAX_DT_NODES,
     MAX_DT_WALK_DEPTH,
     MAX_ISP_DAEMON_BYTES,
@@ -114,6 +129,7 @@ from fwextract import (
     parse_bt_filename,
     probe_device_tree,
     run_extraction,
+    stage_als_calibration,
     stage_files_atomically,
     validate_relpath,
 )
@@ -486,10 +502,15 @@ class SyntheticAPFSBuilder:
         hashed: bool = True,
         sealed: bool | None = None,
         in_snapshot_only: bool = False,
+        dir_mod_times: dict[str, int] | None = None,
     ) -> None:
         """Add a volume whose files dict maps '/a/b' -> descriptor dict."""
         if sealed is None:
             sealed = role == APFS_VOL_ROLE_SYSTEM
+        mod_times = {
+            tuple(p for p in k.strip("/").split("/") if p): v
+            for k, v in (dir_mod_times or {}).items()
+        }
         next_ino = 16
         dir_inodes: dict[tuple[str, ...], int] = {(): ROOT_DIR_INO}
         records: list[tuple[bytes, bytes]] = []
@@ -503,7 +524,7 @@ class SyntheticAPFSBuilder:
             next_ino += 1
             dir_inodes[parts] = ino
             _add_dir_rec(parent_ino, parts[-1], ino, DT_DIR)
-            _add_inode(ino, parent_ino, ino, S_IFDIR, 0, 0)
+            _add_inode(ino, parent_ino, ino, S_IFDIR, 0, 0, mod_time=mod_times.get(parts, 0))
             return ino
 
         def _add_dir_rec(parent_ino: int, entry_name: str, child_ino: int, kind: int) -> None:
@@ -516,11 +537,20 @@ class SyntheticAPFSBuilder:
             val = struct.pack("<QQH", child_ino, 0, kind)
             records.append((key, val))
 
-        def _add_inode(ino: int, parent_ino: int, priv_id: int, mode: int, bsd_flags: int, size: int) -> None:
+        def _add_inode(
+            ino: int,
+            parent_ino: int,
+            priv_id: int,
+            mode: int,
+            bsd_flags: int,
+            size: int,
+            mod_time: int = 0,
+        ) -> None:
             key = struct.pack("<Q", ino | (APFS_TYPE_INODE << KEY_TYPE_SHIFT))
             val = bytearray(92)
             struct.pack_into("<Q", val, 0, parent_ino)
             struct.pack_into("<Q", val, 8, priv_id)
+            struct.pack_into("<Q", val, 24, mod_time)
             struct.pack_into("<I", val, 68, bsd_flags)
             struct.pack_into("<H", val, 80, mode)
             if size > 0:
@@ -579,7 +609,13 @@ class SyntheticAPFSBuilder:
             comp = spec.get("compress")
             crypto_id = spec.get("crypto_id", 0)
 
-            if comp == "lzvn_rsrc":
+            if comp == "raw_decmpfs":
+                _add_inode(ino, parent_ino, ino, S_IFREG, UF_COMPRESSED, 0)
+                if "decmpfs" in spec:
+                    _add_xattr(ino, "com.apple.decmpfs", spec["decmpfs"], as_stream=False)
+                if "rsrc" in spec:
+                    _add_xattr(ino, "com.apple.ResourceFork", spec["rsrc"], as_stream=True)
+            elif comp == "lzvn_rsrc":
                 decmpfs, rsrc = make_decmpfs_type8(data, raw_chunk_indices=spec.get("raw_chunks"))
                 _add_inode(ino, parent_ino, ino, S_IFREG, UF_COMPRESSED, 0)
                 _add_xattr(ino, "com.apple.decmpfs", decmpfs, as_stream=False)
@@ -5764,6 +5800,1556 @@ class TestSubsystemFaultIsolation(unittest.TestCase):
             self.assertEqual(isc2, [dev_root / "nvme0n1p1"])
             self.assertEqual(others2, [])
             self.assertLess(elapsed, 0.5)
+
+
+class TestALSCalibrationStaging(unittest.TestCase):
+    """Tests for T474 Phase 2 (--stage-als-cal / stage_als_calibration)."""
+
+    def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        cli = _load_cli_module()
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", out_buf), mock.patch.object(sys, "stderr", err_buf):
+            rc = cli.main(argv)
+        return rc, out_buf.getvalue(), err_buf.getvalue()
+
+    def _seed_existing_firmware(self, out_dir: Path) -> dict[Path, bytes]:
+        files = {
+            out_dir / "brcm" / "brcmfmac4378b1-pcie.apple,boarda.bin": b"WIFI-BIN-DATA",
+            out_dir / "brcm" / "brcmbt4378b1-apple,boarda.ptb": b"BT-PTB-DATA",
+            out_dir / "apple" / "mesacal-dev1.bin": b"TOUCHID-CAL-DATA",
+            out_dir / "apple" / "isp_1820_01XX.dat": b"ISP-SETFILE-DATA",
+        }
+        for path, payload in files.items():
+            path.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+            path.write_bytes(payload)
+        return files
+
+    def test_constants_and_apfs_allowlist_still_rejects_als_cal(self) -> None:
+        self.assertEqual(
+            DEFAULT_ALS_CAL_SOURCE,
+            Path("/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin"),
+        )
+        self.assertEqual(
+            DEFAULT_ALS_MANIFEST_PATH,
+            Path("/run/rouge-apple-firmware/manifest-als.json"),
+        )
+        self.assertEqual(ALS_CAL_RELPATH, "apple/aop-als-cal.bin")
+        self.assertEqual(MAX_ALS_CAL_BYTES, 65536)
+        with self.assertRaises(ExtractError):
+            validate_relpath(ALS_CAL_RELPATH)
+
+    def test_absent_source_skips_cleanly_and_clears_stale_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            core_manifest = root / "manifest.json"
+            core_manifest.write_text('{"status": "core"}\n', encoding="utf-8")
+            als_manifest = root / "manifest-als.json"
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+
+            # Missing leaf in existing parent directory.
+            area_dir = root / "area"
+            area_dir.mkdir()
+            missing_src = area_dir / "aop-als-cal.bin"
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--json",
+                    "--als-cal-source", str(missing_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            data = json.loads(out)
+            self.assertEqual(data["status"], "skipped")
+            self.assertEqual(data["exit_code"], EXIT_OK)
+            self.assertEqual(data["staged"], [])
+            self.assertFalse(als_manifest.exists(), "stale manifest-als.json must be removed")
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertEqual(core_manifest.read_text(encoding="utf-8"), '{"status": "core"}\n')
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # Missing parent directory also skips cleanly and supports human output.
+            als_manifest.write_text('{"status": "stale2"}\n', encoding="utf-8")
+            rc2, out2, err2 = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(root / "nonexistent-area" / "aop-als-cal.bin"),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc2, EXIT_OK, f"stderr={err2}")
+            self.assertEqual(err2, "")
+            self.assertIn("skipped", out2)
+            self.assertFalse(als_manifest.exists())
+
+    def test_valid_file_stages_atomically_and_preserves_other_subsystems(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            core_manifest = root / "manifest.json"
+            core_manifest.write_text('{"status": "core"}\n', encoding="utf-8")
+            als_manifest = root / "manifest-als.json"
+
+            # Plant stale temporary dot-files to verify cleanup preserves real files.
+            stale_tmp_file = out_dir / "apple" / ".aop-als-cal.bin.999.deadbeef0123.tmp"
+            stale_tmp_file.write_bytes(b"stale")
+            stale_tmp_manifest = root / ".manifest-als.json.999.deadbeef0123.tmp"
+            stale_tmp_manifest.write_bytes(b"{}")
+
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            payload = b"SYNTHETIC-ALS-CAL-" + bytes(range(256))
+            src.write_bytes(payload)
+            expected_sha = hashlib.sha256(payload).hexdigest()
+
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--json",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            res = json.loads(out)
+            self.assertEqual(res["status"], "ok")
+            self.assertEqual(res["exit_code"], EXIT_OK)
+            self.assertEqual(res["path"], ALS_CAL_RELPATH)
+            self.assertEqual(res["size"], len(payload))
+            self.assertEqual(res["mode"], "0644")
+            self.assertEqual(res["sha256"], expected_sha)
+            self.assertEqual(len(res["staged"]), 1)
+            self.assertEqual(res["staged"][0]["sha256"], expected_sha)
+
+            target = out_dir / ALS_CAL_RELPATH
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(stat.S_IMODE(os.lstat(target).st_mode), 0o644)
+
+            self.assertTrue(als_manifest.is_file())
+            self.assertEqual(stat.S_IMODE(os.lstat(als_manifest).st_mode), 0o644)
+            mdata = json.loads(als_manifest.read_text(encoding="utf-8"))
+            self.assertEqual(mdata["status"], "ok")
+            self.assertEqual(mdata["sha256"], expected_sha)
+            self.assertEqual(mdata["size"], len(payload))
+            self.assertEqual(mdata["mode"], "0644")
+
+            self.assertFalse(stale_tmp_file.exists())
+            self.assertFalse(stale_tmp_manifest.exists())
+            self.assertEqual(core_manifest.read_text(encoding="utf-8"), '{"status": "core"}\n')
+            for path, old_bytes in existing.items():
+                self.assertEqual(path.read_bytes(), old_bytes)
+
+            # Exact MAX_ALS_CAL_BYTES (65536 bytes) boundary also succeeds and updates cleanly.
+            max_payload = b"\x5a" * MAX_ALS_CAL_BYTES
+            src.write_bytes(max_payload)
+            rc_max, out_max, err_max = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_max, EXIT_OK, f"stderr={err_max}")
+            self.assertEqual(err_max, "")
+            self.assertIn(ALS_CAL_RELPATH, out_max)
+            self.assertEqual(target.read_bytes(), max_payload)
+            for path, old_bytes in existing.items():
+                self.assertEqual(path.read_bytes(), old_bytes)
+
+    def test_symlink_source_and_parent_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            real_file = area_dir / "real.bin"
+            real_file.write_bytes(b"real-als-payload")
+
+            # (a) Leaf symlink to regular file.
+            leaf_link = area_dir / "aop-als-cal.bin"
+            os.symlink(real_file, leaf_link)
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=leaf_link,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            rc, _, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(leaf_link),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_ERROR)
+            self.assertIn("symlink", err.lower())
+
+            # (b) Dangling leaf symlink must be refused, NOT treated as missing/skipped.
+            dangling_link = area_dir / "dangling-als.bin"
+            os.symlink(area_dir / "does-not-exist.bin", dangling_link)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=dangling_link,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # (c) Symlink parent directory must be refused.
+            parent_link = root / "area-link"
+            os.symlink(area_dir, parent_link)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=parent_link / "real.bin",
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # Pre-existing subsystem files remain untouched.
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+    def test_directory_fifo_empty_and_oversized_sources_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+
+            # (a) Directory source.
+            dir_src = area_dir / "als-dir"
+            dir_src.mkdir()
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=dir_src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            self.assertFalse(als_manifest.exists())
+
+            # (b) FIFO source (must not block, must refuse as non-regular).
+            fifo_src = area_dir / "als.fifo"
+            os.mkfifo(fifo_src)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=fifo_src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # (c) Empty (0-byte) source.
+            empty_src = area_dir / "empty.bin"
+            empty_src.write_bytes(b"")
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            rc_empty, _, err_empty = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(empty_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_empty, EXIT_ERROR)
+            self.assertIn("empty", err_empty.lower())
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            # (d) Oversized (65537-byte) source.
+            oversized_src = area_dir / "oversized.bin"
+            oversized_src.write_bytes(b"\xab" * (MAX_ALS_CAL_BYTES + 1))
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            rc_big, _, err_big = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(oversized_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_big, EXIT_ERROR)
+            self.assertIn("exceeds", err_big.lower())
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+    def test_sealed_firmware_shadow_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            src.write_bytes(b"VALID-ALS-CAL-BYTES")
+
+            for suffix in ("", ".zst", ".xz"):
+                sealed = root / f"sealed_{suffix.lstrip('.') or 'raw'}"
+                shadow = sealed / f"{ALS_CAL_RELPATH}{suffix}"
+                shadow.parent.mkdir(parents=True, exist_ok=True)
+                shadow.write_bytes(b"sealed")
+                als_manifest = root / f"manifest_{suffix.lstrip('.') or 'raw'}.json"
+                with self.assertRaises(ExtractError, msg=f"suffix={suffix!r} should be refused"):
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=sealed,
+                    )
+                self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+                self.assertFalse(als_manifest.exists())
+
+    def test_dry_run_validates_and_reports_sha256_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "fresh" / "firmware"
+            als_manifest = root / "fresh" / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            payload = b"DRY-RUN-ALS-PAYLOAD-1234"
+            src.write_bytes(payload)
+            expected_sha = hashlib.sha256(payload).hexdigest()
+
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--dry-run",
+                    "--json",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            data = json.loads(out)
+            self.assertEqual(data["status"], "dry_run")
+            self.assertTrue(data["dry_run"])
+            self.assertEqual(data["exit_code"], EXIT_OK)
+            self.assertEqual(data["sha256"], expected_sha)
+            self.assertEqual(data["size"], len(payload))
+            self.assertEqual(data["mode"], "0644")
+            self.assertEqual(data["staged"][0]["path"], ALS_CAL_RELPATH)
+            self.assertFalse((root / "fresh").exists(), "--dry-run must not create any directories or files")
+
+            # Human output also prints cleanly without writing.
+            rc2, out2, err2 = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--dry-run",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc2, EXIT_OK, f"stderr={err2}")
+            self.assertEqual(err2, "")
+            self.assertIn("dry-run", out2)
+            self.assertIn(expected_sha[:12], out2)
+            self.assertFalse((root / "fresh").exists())
+
+    def test_cli_mutual_exclusions_and_manifest_defaults(self) -> None:
+        cli = _load_cli_module()
+        self.assertEqual(cli.parse_args([]).manifest, str(DEFAULT_MANIFEST_PATH))
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal"]).manifest,
+            str(DEFAULT_ALS_MANIFEST_PATH),
+        )
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal", "--manifest", "/tmp/custom-als.json"]).manifest,
+            "/tmp/custom-als.json",
+        )
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal", "--manifest", ""]).manifest,
+            "",
+        )
+
+        for bad_argv in (
+            ["--stage-als-cal", "--only", "isp"],
+            ["--stage-als-cal", "--exclude", "isp"],
+            ["--stage-als-cal", "--isc-image", "/dev/null"],
+            ["--stage-als-cal", "--macos-image", "/dev/null"],
+            ["--stage-als-cal", "--check"],
+        ):
+            rc, _, err = self._run_cli(bad_argv)
+            self.assertEqual(rc, EXIT_USAGE, f"argv={bad_argv!r} returned {rc}, expected {EXIT_USAGE}")
+            self.assertIn("--stage-als-cal", err)
+
+    def test_write_and_manifest_errors_cleanup_without_touching_other_subsystems(self) -> None:
+        import errno as _errno
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            src.write_bytes(b"ALS-WRITE-FAILURE-TEST")
+
+            # (a) Write error on temp ALS file cleans up temp files and stale manifest.
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            real_write = sys.modules["fwextract"]._write_all_fd
+            call_count = 0
+
+            def fail_second_write(fd: int, data: bytes | bytearray) -> None:
+                nonlocal call_count
+                call_count += 1
+                if call_count == 2:
+                    raise OSError(_errno.ENOSPC, "No space left on device")
+                real_write(fd, data)
+
+            with mock.patch("fwextract._write_all_fd", side_effect=fail_second_write):
+                with self.assertRaises(OSError) as ctx:
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=root / "sealed",
+                    )
+                self.assertEqual(ctx.exception.errno, _errno.ENOSPC)
+
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertFalse(als_manifest.exists())
+            apple_tmps = [p.name for p in (out_dir / "apple").iterdir() if p.name.startswith(".")]
+            root_tmps = [p.name for p in root.iterdir() if p.name.startswith(".manifest-als")]
+            self.assertEqual(apple_tmps, [])
+            self.assertEqual(root_tmps, [])
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # (b) Manifest replace failure removes installed ALS file and stale manifest
+            # without touching any other subsystem's files.
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            real_replace = os.replace
+            replace_calls = 0
+
+            def fail_manifest_replace(src_p: Path, dst_p: Path) -> None:
+                nonlocal replace_calls
+                replace_calls += 1
+                if replace_calls == 2:
+                    raise OSError(_errno.EIO, "simulated manifest replace failure")
+                real_replace(src_p, dst_p)
+
+            with mock.patch("fwextract.os.replace", side_effect=fail_manifest_replace):
+                with self.assertRaises(OSError):
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=root / "sealed",
+                    )
+
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertFalse(als_manifest.exists())
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # (c) Symlink target at apple/aop-als-cal.bin is refused.
+            os.symlink("/etc/hosts", out_dir / ALS_CAL_RELPATH)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+
+def make_synthetic_gpt_image(
+    apfs_payload: bytes,
+    *,
+    part_type_uuid: uuid.UUID = APPLE_APFS_GPT_UUID,
+    extra_partitions: list[tuple[uuid.UUID, int, int]] | None = None,
+    corrupt_hdr_crc: bool = False,
+    corrupt_array_crc: bool = False,
+    truncate_tail_bytes: int = 0,
+    extra_part_sectors: int = 0,
+) -> bytes:
+    """Wrap an APFS container image in a valid 512-byte-sector GPT disk image."""
+    sector = GPT_SECTOR_SIZE
+    first_lba = 40  # 20 KiB, 4 KiB-aligned
+    payload_sectors = (len(apfs_payload) + sector - 1) // sector
+    last_lba = first_lba + payload_sectors + extra_part_sectors - 1
+    first_usable = 34
+    last_usable = last_lba + 64
+    total_sectors = last_usable + 34
+
+    num_entries = 128
+    entry_size = 128
+    part_array = bytearray(num_entries * entry_size)
+
+    def write_entry(idx: int, ptype: uuid.UUID, start: int, end: int) -> None:
+        base = idx * entry_size
+        part_array[base : base + 16] = ptype.bytes_le
+        part_array[base + 16 : base + 32] = uuid.UUID(int=idx + 1).bytes_le
+        struct.pack_into("<QQQ", part_array, base + 32, start, end, 0)
+
+    write_entry(0, part_type_uuid, first_lba, last_lba)
+    for idx, (ptype, start, end) in enumerate(extra_partitions or [], start=1):
+        write_entry(idx, ptype, start, end)
+
+    array_crc = zlib.crc32(part_array) & 0xFFFFFFFF
+    if corrupt_array_crc:
+        array_crc ^= 0x12345678
+
+    hdr = bytearray(sector)
+    hdr[0:8] = b"EFI PART"
+    struct.pack_into(
+        "<IIIIQQQQ",
+        hdr,
+        8,
+        0x00010000,
+        92,
+        0,
+        0,
+        1,
+        total_sectors - 1,
+        first_usable,
+        last_usable,
+    )
+    hdr[56:72] = uuid.UUID("11111111-2222-3333-4444-555555555555").bytes_le
+    struct.pack_into("<QIII", hdr, 72, 2, num_entries, entry_size, array_crc)
+    hdr_crc = zlib.crc32(hdr[:92]) & 0xFFFFFFFF
+    if corrupt_hdr_crc:
+        hdr_crc ^= 0xDEADBEEF
+    struct.pack_into("<I", hdr, 16, hdr_crc)
+
+    disk_len = (first_lba + payload_sectors) * sector
+    disk = bytearray(disk_len)
+    disk[sector : 2 * sector] = hdr
+    disk[2 * sector : 2 * sector + len(part_array)] = part_array
+    disk[first_lba * sector : first_lba * sector + len(apfs_payload)] = apfs_payload
+    if truncate_tail_bytes > 0:
+        return bytes(disk[:-truncate_tail_bytes])
+    return bytes(disk)
+
+
+class TestRecoveryOfflineFirmwareExtraction(unittest.TestCase):
+    """Tests for T474 Phase 3a: offline RecoveryOS firmware extraction."""
+
+    PREBOOT_UUID = "A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
+    REC_UUID = "12345678-90AB-CDEF-1234-567890ABCDEF"
+    HASH_OLD = "00112233445566778899aabbccddeeff"
+    HASH_NEW = "ffeeddccbbaa99887766554433221100"
+    WIFI_DIR = "/usr/share/firmware/wifi/C-4378__s-B1/"
+    BT_DIR = "/usr/share/firmware/bluetooth/"
+
+    @staticmethod
+    def _make_isp_daemon(magic: int = 0x18200103, raw_size: int = 0x442C, fill: int = 0x4B) -> bytes:
+        hdr = struct.pack(">8I", magic, 0x1, 0, 0, 0x01000000, 0x00010000, 0, 0x3C00000)
+        setfile = hdr + bytes([fill]) * (raw_size - len(hdr))
+        pad = bytes((0x1000 - (len(setfile) % 0x1000)) % 0x1000)
+        return bytes(0x1000) + setfile + pad
+
+    def _make_dt(
+        self,
+        root: Path,
+        *,
+        include_touchid: bool = True,
+        include_isp: bool = True,
+    ) -> Path:
+        dt = root / "dt"
+        (dt / "chosen").mkdir(parents=True)
+        (dt / "compatible").write_bytes(b"apple,boarda\x00apple,t8103\x00apple,arm-platform\x00")
+        (dt / "chosen" / "apfs-preboot-uuid").write_bytes(self.PREBOOT_UUID.encode("ascii") + b"\x00")
+        wifi = dt / "soc" / "pcie" / "wifi@0,0"
+        wifi.mkdir(parents=True)
+        (wifi / "brcm,board-type").write_bytes(b"apple,boarda\x00")
+        bt = dt / "soc" / "pcie" / "bluetooth@0,1"
+        bt.mkdir(parents=True)
+        (bt / "brcm,board-type").write_bytes(b"apple,boarda\x00")
+        if include_touchid:
+            sep = dt / "soc" / "sep"
+            sep.mkdir(parents=True)
+            (sep / "firmware-name").write_bytes(b"apple/mesacal-dev1.bin\x00")
+        if include_isp:
+            isp = dt / "soc" / "isp"
+            isp.mkdir(parents=True)
+            (isp / "compatible").write_bytes(b"apple,t8103-isp\x00apple,isp\x00")
+        return dt
+
+    def _make_isc(self) -> bytes:
+        im4m = make_synthetic_im4m()
+        trust = b"TRUST" * 8
+        comb = make_synthetic_comb(b"FSCl", b"TOUCHID-CAL", im4m, trust)
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="Preboot",
+            role=APFS_VOL_ROLE_PREBOOT,
+            files={f"/{self.PREBOOT_UUID}/marker": {"data": b"1"}},
+        )
+        b.add_volume(
+            name="Hardware",
+            role=APFS_VOL_ROLE_HARDWARE,
+            files={f"{FACTORY_PREFIX}FSCl-0001": {"data": comb}},
+        )
+        return b.build()
+
+    def _make_system_apfs(
+        self,
+        *,
+        wifi_data: bytes = b"MACOS-WIFI" * 16,
+        bt_data: bytes = b"MACOS-BT" * 16,
+        isp_magic: int = 0x18200103,
+        isp_raw_size: int = 0x442C,
+        isp_fill: int = 0x22,
+        role: int = APFS_VOL_ROLE_SYSTEM,
+        sealed: bool = True,
+        vol_name: str = "Macintosh HD",
+        extra_files: dict[str, dict] | None = None,
+    ) -> bytes:
+        files: dict[str, dict] = {
+            self.WIFI_DIR + "boarda.trx": {"data": wifi_data, "compress": "lzvn_rsrc"},
+            self.BT_DIR + "BCM4378B1_001_macOS_boarda_OS_MUR.bin": {"data": bt_data},
+            "/usr/sbin/appleh13camerad": {
+                "data": self._make_isp_daemon(isp_magic, isp_raw_size, isp_fill),
+                "compress": "lzvn_rsrc",
+            },
+        }
+        if extra_files:
+            files.update(extra_files)
+        b = SyntheticAPFSBuilder()
+        b.add_volume(name=vol_name, role=role, files=files, sealed=sealed)
+        return b.build()
+
+    def _make_recovery_container(
+        self,
+        *,
+        basesystem_apfs: bytes | None = None,
+        dmg_bytes: bytes | None = None,
+        rec_uuid: str | None = None,
+        hash_dir: str | None = None,
+        active_text: str | None = None,
+        extra_files: dict[str, dict] | None = None,
+        dir_mod_times: dict[str, int] | None = None,
+        dmg_spec_override: dict | None = None,
+    ) -> bytes:
+        uid = rec_uuid or self.REC_UUID
+        hdir = hash_dir or self.HASH_NEW
+        if dmg_bytes is None:
+            inner = basesystem_apfs if basesystem_apfs is not None else self._make_system_apfs(
+                wifi_data=b"RECOVERY-WIFI" * 16,
+                bt_data=b"RECOVERY-BT" * 16,
+                isp_magic=0x87200103,
+                isp_raw_size=0x36AC,
+                isp_fill=0x77,
+                vol_name="macOS Base System",
+            )
+            dmg_bytes = make_synthetic_gpt_image(inner)
+        files: dict[str, dict] = {
+            f"/{uid}/boot/{hdir}/usr/standalone/firmware/arm64eBaseSystem.dmg": (
+                dmg_spec_override
+                if dmg_spec_override is not None
+                else {"data": dmg_bytes, "compress": "lzvn_rsrc"}
+            ),
+        }
+        if active_text is not None:
+            files[f"/{uid}/boot/active"] = {"data": active_text.encode("ascii")}
+        if extra_files:
+            files.update(extra_files)
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="RecoveryOS",
+            role=APFS_VOL_ROLE_RECOVERY,
+            files=files,
+            sealed=False,
+            dir_mod_times=dir_mod_times,
+        )
+        return b.build()
+
+    def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        cli = _load_cli_module()
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", out_buf), mock.patch.object(sys, "stderr", err_buf):
+            rc = cli.main(argv)
+        return rc, out_buf.getvalue(), err_buf.getvalue()
+
+    def test_auto_prefers_macos_over_recovery_and_never_mixes(self) -> None:
+        macos_img = self._make_system_apfs(
+            wifi_data=b"MACOS-WIFI" * 16,
+            bt_data=b"MACOS-BT" * 16,
+            isp_magic=0x18200103,
+            isp_raw_size=0x442C,
+            isp_fill=0x21,
+        )
+        rec_img = self._make_recovery_container()
+        isc_img = self._make_isc()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            out_dir = root / "fw"
+            manifest = root / "manifest.json"
+            p_isc, p_mac, p_rec = root / "nvme0n1p1", root / "nvme0n1p2", root / "nvme0n1p3"
+            p_isc.write_bytes(isc_img)
+            p_mac.write_bytes(macos_img)
+            p_rec.write_bytes(rec_img)
+
+            opened_paths: list[str] = []
+
+            def spy_open(path: str, require_block: bool = False) -> ReadOnlyFileMedia:
+                opened_paths.append(path)
+                return ReadOnlyFileMedia(path, require_block=False)
+
+            with (
+                mock.patch(
+                    "fwextract.discover_internal_nvme_partitions",
+                    return_value=([p_isc], [p_mac], [p_rec]),
+                ),
+                mock.patch("fwextract.ReadOnlyFileMedia", side_effect=spy_open),
+            ):
+                rep = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_dir,
+                    manifest_path=manifest,
+                    sealed_firmware_dir=None,
+                    source="auto",
+                )
+
+            self.assertEqual(rep.exit_code, EXIT_OK)
+            self.assertEqual(rep.selected_source, "macos")
+            self.assertNotIn(str(p_rec), opened_paths, "auto must not open Recovery when macOS exists")
+            self.assertEqual(
+                (out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"MACOS-WIFI" * 16,
+            )
+            self.assertEqual(
+                (out_dir / "brcm/brcmbt4378b1-apple,boarda-m.bin").read_bytes(),
+                b"MACOS-BT" * 16,
+            )
+            self.assertTrue((out_dir / "apple/isp_1820_01XX.dat").is_file())
+            self.assertFalse((out_dir / "apple/isp_8720_01XX.dat").exists())
+            self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
+            mdata = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(mdata["source_policy"], "auto")
+            self.assertEqual(mdata["selected_source"], "macos")
+
+    def test_auto_uses_recovery_when_no_macos_including_with_unsealed_boot_stub(self) -> None:
+        stub = SyntheticAPFSBuilder()
+        stub.add_volume(
+            name="StubBoot",
+            role=APFS_VOL_ROLE_SYSTEM,
+            files={"/boot/stub.bin": {"data": b"STUB"}},
+            sealed=False,
+        )
+        stub_img = stub.build()
+        rec_img = self._make_recovery_container()
+        isc_img = self._make_isc()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            out_dir = root / "fw"
+            core_manifest = root / "manifest.json"
+            isp_manifest = root / "manifest-isp.json"
+            p_isc, p_stub, p_rec = root / "nvme0n1p1", root / "nvme0n1p2", root / "nvme0n1p3"
+            p_isc.write_bytes(isc_img)
+            p_stub.write_bytes(stub_img)
+            p_rec.write_bytes(rec_img)
+
+            # 1. Core service run (--exclude isp).
+            with (
+                mock.patch(
+                    "fwextract.discover_internal_nvme_partitions",
+                    return_value=([p_isc], [p_stub], [p_rec]),
+                ),
+                mock.patch(
+                    "fwextract.ReadOnlyFileMedia",
+                    lambda p, require_block: ReadOnlyFileMedia(p, require_block=False),
+                ),
+            ):
+                rep_core = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_dir,
+                    manifest_path=core_manifest,
+                    sealed_firmware_dir=None,
+                    selected_subsystems=("wifi", "bluetooth", "touchid"),
+                    merge_output=False,
+                    source="auto",
+                )
+
+            self.assertEqual(rep_core.exit_code, EXIT_OK)
+            self.assertEqual(rep_core.selected_source, "recovery")
+            self.assertEqual(rep_core.subsystems["wifi"].status, "extracted")
+            self.assertEqual(rep_core.subsystems["bluetooth"].status, "extracted")
+            self.assertEqual(rep_core.subsystems["touchid"].status, "extracted")
+            self.assertEqual(rep_core.subsystems["isp"].status, "skipped")
+            self.assertEqual(
+                (out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"RECOVERY-WIFI" * 16,
+            )
+            self.assertEqual(
+                (out_dir / "brcm/brcmbt4378b1-apple,boarda-m.bin").read_bytes(),
+                b"RECOVERY-BT" * 16,
+            )
+            self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
+            self.assertFalse((out_dir / "apple/isp_8720_01XX.dat").exists())
+
+            # 2. Camera ISP service run (--only isp, merge_output=True).
+            with (
+                mock.patch(
+                    "fwextract.discover_internal_nvme_partitions",
+                    return_value=([p_isc], [p_stub], [p_rec]),
+                ),
+                mock.patch(
+                    "fwextract.ReadOnlyFileMedia",
+                    lambda p, require_block: ReadOnlyFileMedia(p, require_block=False),
+                ),
+            ):
+                rep_isp = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_dir,
+                    manifest_path=isp_manifest,
+                    sealed_firmware_dir=None,
+                    selected_subsystems=("isp",),
+                    merge_output=True,
+                    source="auto",
+                )
+
+            self.assertEqual(rep_isp.exit_code, EXIT_OK)
+            self.assertEqual(rep_isp.selected_source, "recovery")
+            self.assertEqual(rep_isp.subsystems["isp"].status, "extracted")
+            self.assertTrue((out_dir / "apple/isp_8720_01XX.dat").is_file())
+            # Core files remain intact after ISP merge.
+            self.assertEqual(
+                (out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"RECOVERY-WIFI" * 16,
+            )
+
+    def test_source_recovery_and_source_macos_policies(self) -> None:
+        macos_img = self._make_system_apfs(
+            wifi_data=b"MACOS-WIFI" * 16,
+            bt_data=b"MACOS-BT" * 16,
+            isp_magic=0x18200103,
+            isp_raw_size=0x442C,
+        )
+        rec_img = self._make_recovery_container()
+        isc_img = self._make_isc()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            out_dir = root / "fw"
+            p_isc, p_mac, p_rec = root / "nvme0n1p1", root / "nvme0n1p2", root / "nvme0n1p3"
+            p_isc.write_bytes(isc_img)
+            p_mac.write_bytes(macos_img)
+            p_rec.write_bytes(rec_img)
+
+            # --source recovery extracts from Recovery even when macOS is present.
+            with (
+                mock.patch(
+                    "fwextract.discover_internal_nvme_partitions",
+                    return_value=([p_isc], [p_mac], [p_rec]),
+                ),
+                mock.patch(
+                    "fwextract.ReadOnlyFileMedia",
+                    lambda p, require_block: ReadOnlyFileMedia(p, require_block=False),
+                ),
+            ):
+                rep = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_dir,
+                    manifest_path=None,
+                    sealed_firmware_dir=None,
+                    source="recovery",
+                )
+
+            self.assertEqual(rep.exit_code, EXIT_OK)
+            self.assertEqual(rep.selected_source, "recovery")
+            self.assertEqual(
+                (out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"RECOVERY-WIFI" * 16,
+            )
+            self.assertEqual(
+                (out_dir / "brcm/brcmbt4378b1-apple,boarda-m.bin").read_bytes(),
+                b"RECOVERY-BT" * 16,
+            )
+            self.assertTrue((out_dir / "apple/isp_8720_01XX.dat").is_file())
+            self.assertFalse((out_dir / "apple/isp_1820_01XX.dat").exists())
+
+            # --source macos refuses to fall back to Recovery when macOS is absent.
+            out_macos = root / "fw_macos"
+            with (
+                mock.patch(
+                    "fwextract.discover_internal_nvme_partitions",
+                    return_value=([], [], [p_rec]),
+                ),
+                mock.patch(
+                    "fwextract.ReadOnlyFileMedia",
+                    lambda p, require_block: ReadOnlyFileMedia(p, require_block=False),
+                ),
+            ):
+                rep_macos = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_macos,
+                    manifest_path=None,
+                    sealed_firmware_dir=None,
+                    selected_subsystems=("wifi", "bluetooth", "isp"),
+                    source="macos",
+                )
+            self.assertEqual(rep_macos.exit_code, EXIT_ERROR)
+            self.assertIsNone(rep_macos.selected_source)
+            self.assertFalse(out_macos.exists())
+
+    def test_recovery_boot_active_and_newest_hash_selection(self) -> None:
+        dmg_old = make_synthetic_gpt_image(
+            self._make_system_apfs(wifi_data=b"OLD-HASH-WIFI" * 8, bt_data=b"OLD-BT" * 8)
+        )
+        dmg_new = make_synthetic_gpt_image(
+            self._make_system_apfs(wifi_data=b"NEW-HASH-WIFI" * 8, bt_data=b"NEW-BT" * 8)
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root, include_touchid=False, include_isp=False)
+
+            # (a) /<UUID>/boot/active explicitly selects HASH_OLD even when HASH_NEW is newer.
+            rec_active = self._make_recovery_container(
+                dmg_bytes=dmg_new,
+                hash_dir=self.HASH_NEW,
+                active_text=f"{self.HASH_OLD}\n",
+                extra_files={
+                    f"/{self.REC_UUID}/boot/{self.HASH_OLD}/usr/standalone/firmware/arm64eBaseSystem.dmg": {
+                        "data": dmg_old,
+                        "compress": "lzvn_rsrc",
+                    }
+                },
+                dir_mod_times={
+                    f"/{self.REC_UUID}/boot/{self.HASH_OLD}": 1000,
+                    f"/{self.REC_UUID}/boot/{self.HASH_NEW}": 9000,
+                },
+            )
+            rep_a = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw_a",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_active),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+            )
+            self.assertEqual(rep_a.exit_code, EXIT_OK)
+            self.assertEqual(
+                (root / "fw_a/brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"OLD-HASH-WIFI" * 8,
+            )
+
+            # (b) /<UUID>/boot/active pointing to missing hash fails closed (no fallback).
+            rec_bad_active = self._make_recovery_container(
+                dmg_bytes=dmg_new,
+                hash_dir=self.HASH_NEW,
+                active_text="deadbeefdeadbeefdeadbeefdeadbeef\n",
+            )
+            rep_b = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw_b",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_bad_active),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+            )
+            self.assertEqual(rep_b.exit_code, EXIT_ERROR)
+            self.assertFalse((root / "fw_b").exists())
+
+            # (c) Without active, selects the newest hash directory by APFS inode mod_time.
+            rec_mtime = self._make_recovery_container(
+                dmg_bytes=dmg_old,
+                hash_dir=self.HASH_OLD,
+                extra_files={
+                    f"/{self.REC_UUID}/boot/{self.HASH_NEW}/usr/standalone/firmware/arm64eBaseSystem.dmg": {
+                        "data": dmg_new,
+                        "compress": "lzvn_rsrc",
+                    },
+                    f"/{self.REC_UUID}/boot/aaaa1111bbbb2222/stale.txt": {"data": b"no-dmg"},
+                },
+                dir_mod_times={
+                    f"/{self.REC_UUID}/boot/{self.HASH_OLD}": 5000,
+                    f"/{self.REC_UUID}/boot/{self.HASH_NEW}": 2000,
+                },
+            )
+            rep_c = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw_c",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_mtime),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+            )
+            self.assertEqual(rep_c.exit_code, EXIT_OK)
+            self.assertEqual(
+                (root / "fw_c/brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"OLD-HASH-WIFI" * 8,
+            )
+
+            # (d) Multiple /<UUID>/boot directories fail closed as ambiguous.
+            rec_two_uuids = self._make_recovery_container(
+                dmg_bytes=dmg_new,
+                extra_files={
+                    "/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/boot/0123456789abcdef/usr/standalone/firmware/arm64eBaseSystem.dmg": {
+                        "data": dmg_old,
+                        "compress": "lzvn_rsrc",
+                    }
+                },
+            )
+            rep_d = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw_d",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_two_uuids),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+            )
+            self.assertEqual(rep_d.exit_code, EXIT_ERROR)
+            self.assertIn("ambiguous", rep_d.subsystems["wifi"].detail.lower())
+
+    def test_recovery_basesystem_role_none_and_trailing_zero_padding(self) -> None:
+        inner_apfs = self._make_system_apfs(
+            wifi_data=b"PAD-WIFI" * 16,
+            bt_data=b"PAD-BT" * 16,
+            role=APFS_VOL_ROLE_NONE,
+            sealed=True,
+            vol_name="macOS Base System",
+        )
+        # GPT partition extends 16 sectors (8 KiB) past uncompressed DMG end.
+        dmg_bytes = make_synthetic_gpt_image(inner_apfs, extra_part_sectors=16)
+        part_off, part_len = parse_gpt_single_apfs_partition(BytesMedia(dmg_bytes))
+        self.assertGreater(part_off + part_len, len(dmg_bytes))
+
+        # SliceMedia zero-pads ONLY past uncompressed_size up to GPT partition end,
+        # and refuses any read past the GPT partition end.
+        sl = SliceMedia(
+            BytesMedia(dmg_bytes),
+            part_off,
+            part_len,
+            allow_trailing_zeros=True,
+            max_trailing_zeros=65536,
+        )
+        self.assertEqual(sl.read_at(len(inner_apfs), 4096), b"\x00" * 4096)
+        with self.assertRaises(APFSRefusal) as ctx:
+            sl.read_at(part_len, 1)
+        self.assertEqual(ctx.exception.code, "io")
+
+        rec_img = self._make_recovery_container(dmg_bytes=dmg_bytes)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root, include_touchid=False, include_isp=False)
+            rep = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_img),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+            )
+            self.assertEqual(rep.exit_code, EXIT_OK)
+            self.assertEqual(
+                (root / "fw/brcm/brcmfmac4378b1-pcie.apple,boarda.bin").read_bytes(),
+                b"PAD-WIFI" * 16,
+            )
+
+    def test_unsealed_inner_basesystem_refused_fail_closed(self) -> None:
+        for role in (APFS_VOL_ROLE_SYSTEM, APFS_VOL_ROLE_NONE):
+            unsealed_inner = self._make_system_apfs(
+                wifi_data=b"UNSEALED-WIFI" * 16,
+                bt_data=b"UNSEALED-BT" * 16,
+                role=role,
+                sealed=False,
+            )
+            rec_img = self._make_recovery_container(basesystem_apfs=unsealed_inner)
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                dt = self._make_dt(root, include_touchid=False, include_isp=False)
+                out_dir = root / "fw"
+                rep = run_extraction(
+                    dt_root=dt,
+                    output_dir=out_dir,
+                    manifest_path=None,
+                    sealed_firmware_dir=None,
+                    recovery_media=BytesMedia(rec_img),
+                    selected_subsystems=("wifi", "bluetooth"),
+                    source="recovery",
+                )
+                self.assertEqual(rep.exit_code, EXIT_ERROR, f"unsealed role={role} must fail")
+                self.assertIn("unsealed", rep.subsystems["wifi"].detail.lower())
+                self.assertFalse(out_dir.exists())
+
+    def test_decmpfs8_and_gpt_adversarial_malformed_inputs_refused(self) -> None:
+        payload = b"A" * 131072
+        good_dec, good_rsrc = make_decmpfs_type8(payload)
+
+        # 1. Bad decmpfs magic.
+        bad_magic = struct.pack("<IIQ", 0xDEADBEEF, DECMPFS_TYPE_LZVN_RSRC, len(payload))
+        with self.assertRaises(APFSRefusal) as c1:
+            Decmpfs8Media(bad_magic, BytesMedia(good_rsrc))
+        self.assertEqual(c1.exception.code, "malformed")
+
+        # 2. Wrong compression method (zlib type 4 instead of LZVN type 8).
+        wrong_type = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_RSRC, len(payload))
+        with self.assertRaises(APFSRefusal) as c2:
+            Decmpfs8Media(wrong_type, BytesMedia(good_rsrc))
+        self.assertEqual(c2.exception.code, "unsupported")
+
+        # 3. Non-monotonic chunk table offsets.
+        bad_nonmono = struct.pack("<III", 12, 30, 20) + b"\x06" * 40
+        with self.assertRaises(APFSRefusal) as c3:
+            Decmpfs8Media(good_dec, BytesMedia(bad_nonmono))
+        self.assertEqual(c3.exception.code, "malformed")
+
+        # 4. Out-of-bounds chunk offset past resource fork.
+        bad_oob = struct.pack("<III", 12, 20, 999999) + b"\x06" * 40
+        with self.assertRaises(APFSRefusal) as c4:
+            Decmpfs8Media(good_dec, BytesMedia(bad_oob))
+        self.assertEqual(c4.exception.code, "malformed")
+
+        # 5. Truncated resource fork.
+        with self.assertRaises(APFSRefusal) as c5:
+            Decmpfs8Media(good_dec, BytesMedia(b"\x0c\x00\x00"))
+        self.assertEqual(c5.exception.code, "malformed")
+
+        # 6. Oversized uncompressed raw chunk (> 65536 bytes).
+        dec_one = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_LZVN_RSRC, DECMPFS_CHUNK_SIZE)
+        oversized_raw = b"\x06" + (b"Z" * (DECMPFS_CHUNK_SIZE + 1))
+        rsrc_over_raw = struct.pack("<II", 8, 8 + len(oversized_raw)) + oversized_raw
+        m_over_raw = Decmpfs8Media(dec_one, BytesMedia(rsrc_over_raw))
+        with self.assertRaises(APFSRefusal) as c6:
+            m_over_raw.read_at(0, 16)
+        self.assertEqual(c6.exception.code, "too_large")
+
+        # 7. Oversized LZVN decoded chunk (> 65536 bytes).
+        oversized_lzvn = lzvn_encode_synthetic(b"Q" * (DECMPFS_CHUNK_SIZE + 16))
+        rsrc_over_lzvn = struct.pack("<II", 8, 8 + len(oversized_lzvn)) + oversized_lzvn
+        m_over_lzvn = Decmpfs8Media(dec_one, BytesMedia(rsrc_over_lzvn))
+        with self.assertRaises(APFSRefusal) as c7:
+            m_over_lzvn.read_at(0, 16)
+        self.assertEqual(c7.exception.code, "too_large")
+
+        # 8. Oversized chunk table refused by max_table_bytes.
+        with self.assertRaises(APFSRefusal) as c8:
+            Decmpfs8Media(good_dec, BytesMedia(good_rsrc), max_table_bytes=8)
+        self.assertEqual(c8.exception.code, "too_large")
+
+        # 9. Malformed GPT cases: bad signature, bad header CRC, bad array CRC, missing APFS, duplicate APFS.
+        inner = self._make_system_apfs()
+        bad_sig = bytearray(make_synthetic_gpt_image(inner))
+        bad_sig[GPT_SECTOR_SIZE : GPT_SECTOR_SIZE + 8] = b"BAD PART"
+        with self.assertRaises(APFSRefusal) as g1:
+            parse_gpt_single_apfs_partition(BytesMedia(bytes(bad_sig)))
+        self.assertEqual(g1.exception.code, "malformed")
+
+        with self.assertRaises(APFSRefusal) as g2:
+            parse_gpt_single_apfs_partition(
+                BytesMedia(make_synthetic_gpt_image(inner, corrupt_hdr_crc=True))
+            )
+        self.assertEqual(g2.exception.code, "malformed")
+
+        with self.assertRaises(APFSRefusal) as g3:
+            parse_gpt_single_apfs_partition(
+                BytesMedia(make_synthetic_gpt_image(inner, corrupt_array_crc=True))
+            )
+        self.assertEqual(g3.exception.code, "malformed")
+
+        linux_uuid = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
+        with self.assertRaises(APFSRefusal) as g4:
+            parse_gpt_single_apfs_partition(
+                BytesMedia(make_synthetic_gpt_image(inner, part_type_uuid=linux_uuid))
+            )
+        self.assertEqual(g4.exception.code, "absent")
+
+        with self.assertRaises(APFSRefusal) as g5:
+            parse_gpt_single_apfs_partition(
+                BytesMedia(
+                    make_synthetic_gpt_image(
+                        inner,
+                        extra_partitions=[(APPLE_APFS_GPT_UUID, 40, 56)],
+                    )
+                )
+            )
+        self.assertEqual(g5.exception.code, "ambiguous")
+
+    def test_recovery_budget_exhaustion_and_lru_cache_cap(self) -> None:
+        # 6 distinct 64 KiB chunks = 384 KiB.
+        chunks = [bytes([i + 1]) * DECMPFS_CHUNK_SIZE for i in range(6)]
+        raw_img = b"".join(chunks)
+        dec, rsrc = make_decmpfs_type8(raw_img)
+
+        # (a) Chunk-count budget exhaustion fails closed.
+        b_chunks = RunBudget(max_decompressed_chunks=2)
+        m1 = Decmpfs8Media(dec, BytesMedia(rsrc), budget=b_chunks)
+        self.assertEqual(m1.read_at(0, 4), b"\x01" * 4)
+        self.assertEqual(m1.read_at(DECMPFS_CHUNK_SIZE, 4), b"\x02" * 4)
+        # Re-reading chunk 0 hits cache and charges nothing new.
+        self.assertEqual(m1.read_at(16, 4), b"\x01" * 4)
+        self.assertEqual(b_chunks.decompressed_chunks, 2)
+        with self.assertRaises(APFSRefusal) as c_chunk:
+            m1.read_at(2 * DECMPFS_CHUNK_SIZE, 4)
+        self.assertEqual(c_chunk.exception.code, "budget_exceeded")
+
+        # (b) Unpacked-byte budget exhaustion fails closed.
+        b_bytes = RunBudget(max_bytes_inflated=DECMPFS_CHUNK_SIZE)
+        m2 = Decmpfs8Media(dec, BytesMedia(rsrc), budget=b_bytes)
+        self.assertEqual(m2.read_at(0, 4), b"\x01" * 4)
+        with self.assertRaises(APFSRefusal) as c_bytes:
+            m2.read_at(DECMPFS_CHUNK_SIZE, 4)
+        self.assertEqual(c_bytes.exception.code, "budget_exceeded")
+
+        # (c) LRU cache respects its byte cap and evicts least-recently-used chunks.
+        b_lru = RunBudget()
+        m3 = Decmpfs8Media(dec, BytesMedia(rsrc), budget=b_lru, max_cache_bytes=2 * DECMPFS_CHUNK_SIZE)
+        for i in range(6):
+            self.assertEqual(m3.read_at(i * DECMPFS_CHUNK_SIZE, 4), bytes([i + 1]) * 4)
+            self.assertLessEqual(m3._cache_bytes, 2 * DECMPFS_CHUNK_SIZE)
+        self.assertEqual(list(m3._cache.keys()), [4, 5])
+
+        # (d) End-to-end Recovery extraction fails closed on tight chunk budget.
+        rec_img = self._make_recovery_container()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root, include_touchid=False, include_isp=False)
+            rep = run_extraction(
+                dt_root=dt,
+                output_dir=root / "fw",
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                recovery_media=BytesMedia(rec_img),
+                selected_subsystems=("wifi", "bluetooth"),
+                source="recovery",
+                budget=RunBudget(max_decompressed_chunks=1),
+            )
+            self.assertEqual(rep.exit_code, EXIT_ERROR)
+            self.assertIn("budget_exceeded", rep.subsystems["wifi"].detail)
+            self.assertFalse((root / "fw").exists())
+
+    def test_udev_discovery_rules_and_cli_source_flags(self) -> None:
+        # 1. Verify udev rule in repository grants 0440 to Recovery partition GUID strictly on nvme-apple GPT.
+        repo_root = Path(__file__).resolve().parents[3]
+        rules_file = repo_root / "os/files/variants/apple/udev/70-rouge-apple.rules"
+        rules_lines = [
+            line.strip()
+            for line in rules_file.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        rec_rules = [line for line in rules_lines if APPLE_RECOVERY_GPT_TYPE in line]
+        self.assertEqual(len(rec_rules), 1, rec_rules)
+        for required_tok in (
+            'SUBSYSTEM=="block"',
+            'DRIVERS=="nvme-apple"',
+            'ENV{DEVTYPE}=="partition"',
+            'ENV{ID_PART_TABLE_TYPE}=="gpt"',
+            'GROUP:="rouge-apple-fwextract"',
+            'MODE:="0440"',
+        ):
+            self.assertIn(required_tok, rec_rules[0])
+
+        # 2. Verify discover_internal_nvme_partitions separates ISC, APFS, and Recovery.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sysr, devr, udevr = root / "sys", root / "dev", root / "udev"
+            drv = sysr / "bus/platform/drivers/nvme-apple"
+            drv.mkdir(parents=True)
+            ctrl = sysr / "devices/platform/soc/ans"
+            ctrl.mkdir(parents=True)
+            os.symlink(drv, ctrl / "driver")
+            (sysr / "class/block").mkdir(parents=True)
+            devr.mkdir()
+            udevr.mkdir()
+
+            for name, minor, gpt_type in (
+                ("nvme0n1p1", 1, APPLE_ISC_GPT_TYPE),
+                ("nvme0n1p2", 2, APPLE_APFS_GPT_TYPE),
+                ("nvme0n1p3", 3, APPLE_RECOVERY_GPT_TYPE),
+                ("nvme0n1p4", 4, "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+            ):
+                node = ctrl / "nvme0n1" / name
+                node.mkdir(parents=True)
+                (node / "partition").write_text(f"{minor}\n")
+                (node / "dev").write_text(f"259:{minor}\n")
+                (node / "uevent").write_text(f"MAJOR=259\nMINOR={minor}\nDEVNAME={name}\n")
+                os.symlink(node, sysr / "class/block" / name)
+                (devr / name).write_bytes(b"")
+                (udevr / f"b259:{minor}").write_text(
+                    f"E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE={gpt_type}\n"
+                )
+
+            isc2, apfs2 = discover_internal_nvme_partitions(
+                sys_root=sysr, dev_root=devr, udev_data_root=udevr
+            )
+            self.assertEqual([p.name for p in isc2], ["nvme0n1p1"])
+            self.assertEqual([p.name for p in apfs2], ["nvme0n1p2"])
+
+            isc3, apfs3, rec3 = discover_internal_nvme_partitions(
+                sys_root=sysr, dev_root=devr, udev_data_root=udevr, include_recovery=True
+            )
+            self.assertEqual([p.name for p in isc3], ["nvme0n1p1"])
+            self.assertEqual([p.name for p in apfs3], ["nvme0n1p2"])
+            self.assertEqual([p.name for p in rec3], ["nvme0n1p3"])
+
+            # 3. Verify CLI --source recovery and --recovery-image + mutual-exclusion errors.
+            dt = self._make_dt(root, include_touchid=False, include_isp=True)
+            rec_path = root / "recovery.img"
+            rec_path.write_bytes(self._make_recovery_container())
+            rc, out, err = self._run_cli(
+                [
+                    "--source", "recovery",
+                    "--recovery-image", str(rec_path),
+                    "--dt-root", str(dt),
+                    "--output-dir", str(root / "cli_fw"),
+                    "--manifest", str(root / "cli_manifest.json"),
+                    "--sealed-firmware-dir", str(root / "empty_sealed"),
+                    "--only", "wifi,bluetooth,isp",
+                    "--json",
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            payload = json.loads(out)
+            self.assertEqual(payload["source_policy"], "recovery")
+            self.assertEqual(payload["selected_source"], "recovery")
+            self.assertEqual(payload["subsystems"]["wifi"]["status"], "extracted")
+            self.assertEqual(payload["subsystems"]["bluetooth"]["status"], "extracted")
+            self.assertEqual(payload["subsystems"]["isp"]["status"], "extracted")
+
+            for bad_argv in (
+                ["--source", "macos", "--recovery-image", str(rec_path)],
+                ["--source", "recovery", "--macos-image", str(rec_path)],
+                ["--stage-als-cal", "--source", "recovery"],
+                ["--stage-als-cal", "--recovery-image", str(rec_path)],
+            ):
+                rc_bad, _, _ = self._run_cli(bad_argv)
+                self.assertEqual(rc_bad, EXIT_USAGE, f"argv={bad_argv!r}")
+
+
+class TestSystemdFwextractOrdering(unittest.TestCase):
+    """Ensure every non-dry-run fwextract systemd unit is mutually ordered (T2805)."""
+
+    @staticmethod
+    def _parse_unit(text: str) -> dict[str, dict[str, list[str]]]:
+        sections: dict[str, dict[str, list[str]]] = {}
+        current_section: str | None = None
+        pending = ""
+        for raw_line in text.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith(("#", ";")):
+                continue
+            if pending:
+                line = pending + " " + stripped
+                pending = ""
+            else:
+                line = stripped
+            if line.endswith("\\"):
+                pending = line[:-1].rstrip()
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                current_section = line[1:-1].strip()
+                sections.setdefault(current_section, {})
+                continue
+            if current_section is None or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            entries = sections[current_section].setdefault(key, [])
+            if value == "":
+                entries.clear()
+            else:
+                entries.append(value)
+        return sections
+
+    @staticmethod
+    def _is_non_dry_run_fwextract_exec(cmd: str) -> bool:
+        tokens = shlex.split(cmd)
+        if not tokens:
+            return False
+        exe = tokens[0].lstrip("-@+!:")
+        args = tokens[1:]
+        exe_name = Path(exe).name
+        is_fwextract = exe_name in ("fwextract", "rouge-apple-fwextract.py")
+        if not is_fwextract and exe_name.startswith("python"):
+            for arg in args:
+                if arg.startswith("-"):
+                    continue
+                if Path(arg).name in ("fwextract", "rouge-apple-fwextract.py"):
+                    is_fwextract = True
+                break
+        if not is_fwextract:
+            return False
+        return "--dry-run" not in args
+
+    @classmethod
+    def _verify_total_order(
+        cls,
+        unit_texts: dict[str, str],
+    ) -> tuple[list[str], dict[str, dict[str, list[str]]]]:
+        parsed: dict[str, dict[str, dict[str, list[str]]]] = {
+            name: cls._parse_unit(text) for name, text in unit_texts.items()
+        }
+        fw_units: list[str] = []
+        edges: dict[str, set[str]] = {name: set() for name in parsed}
+
+        for name, sections in sorted(parsed.items()):
+            unit_sec = sections.get("Unit", {})
+            for after_line in unit_sec.get("After", []):
+                for dep in after_line.split():
+                    edges.setdefault(dep, set()).add(name)
+            for before_line in unit_sec.get("Before", []):
+                for target in before_line.split():
+                    edges.setdefault(name, set()).add(target)
+
+            service_sec = sections.get("Service", {})
+            if any(
+                cls._is_non_dry_run_fwextract_exec(cmd)
+                for cmd in service_sec.get("ExecStart", [])
+            ):
+                fw_units.append(name)
+
+        reachable: dict[str, set[str]] = {}
+        for start in edges:
+            seen: set[str] = set()
+            stack = list(edges.get(start, ()))
+            while stack:
+                node = stack.pop()
+                if node in seen:
+                    continue
+                seen.add(node)
+                stack.extend(edges.get(node, ()))
+            reachable[start] = seen
+
+        cycles = [node for node, reach in sorted(reachable.items()) if node in reach]
+        if cycles:
+            raise AssertionError(f"ordering cycle involving systemd units: {cycles}")
+
+        unordered: list[tuple[str, str]] = []
+        for idx, left in enumerate(fw_units):
+            for right in fw_units[idx + 1 :]:
+                left_before_right = right in reachable.get(left, set())
+                right_before_left = left in reachable.get(right, set())
+                if left_before_right == right_before_left:
+                    unordered.append((left, right))
+        if unordered:
+            raise AssertionError(
+                "non-dry-run fwextract units lack a mutual After=/Before= ordering: "
+                + ", ".join(f"{a} <-> {b}" for a, b in unordered)
+            )
+
+        ordered = sorted(
+            fw_units,
+            key=lambda u: sum(1 for other in fw_units if other != u and u in reachable.get(other, set())),
+        )
+        return ordered, {name: sections.get("Unit", {}) for name, sections in parsed.items()}
+
+    def test_all_non_dry_run_fwextract_units_are_totally_ordered(self) -> None:
+        unit_dir = Path(__file__).resolve().parents[3] / "os" / "files" / "variants" / "apple" / "systemd"
+        if not unit_dir.is_dir():
+            self.skipTest("systemd unit directory not present in isolated scratch copy")
+
+        unit_texts = {
+            path.name: path.read_text(encoding="utf-8")
+            for path in sorted(unit_dir.glob("*.service"))
+        }
+        ordered, unit_sections = self._verify_total_order(unit_texts)
+        expected = (
+            "rouge-apple-fwextract.service",
+            "rouge-apple-fwextract-isp.service",
+            "rouge-apple-fwextract-als.service",
+        )
+        self.assertTrue(set(expected).issubset(ordered), ordered)
+        self.assertLess(ordered.index(expected[0]), ordered.index(expected[1]))
+        self.assertLess(ordered.index(expected[1]), ordered.index(expected[2]))
+
+        # ALS staging must be order-only relative to ISP extraction (never Requires=/Wants=).
+        als_unit = unit_sections["rouge-apple-fwextract-als.service"]
+        als_requires = {tok for line in als_unit.get("Requires", []) for tok in line.split()}
+        als_wants = {tok for line in als_unit.get("Wants", []) for tok in line.split()}
+        self.assertNotIn("rouge-apple-fwextract-isp.service", als_requires)
+        self.assertNotIn("rouge-apple-fwextract-isp.service", als_wants)
+
+    def test_ordering_checker_rejects_unordered_and_cyclic_units(self) -> None:
+        base = "[Unit]\nAfter=local-fs.target\n[Service]\nExecStart=/usr/libexec/rouge/variants/apple/fwextract\n"
+        peer = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        unordered_als = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --stage-als-cal\n"
+        )
+        dry_run = (
+            "[Unit]\nAfter=local-fs.target\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --dry-run\n"
+        )
+
+        with self.assertRaisesRegex(AssertionError, "lack a mutual After=/Before= ordering"):
+            self._verify_total_order({"a.service": base, "b.service": peer, "c.service": unordered_als})
+
+        # --dry-run units do not take the staging lock and are exempt.
+        ordered, _ = self._verify_total_order({"a.service": base, "b.service": peer, "dry.service": dry_run})
+        self.assertEqual(ordered, ["a.service", "b.service"])
+
+        # Transitive Before= ordering satisfies the total-order invariant.
+        ordered_before = (
+            "[Unit]\nBefore=c.service\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        ordered, _ = self._verify_total_order(
+            {"a.service": base, "b.service": ordered_before, "c.service": unordered_als}
+        )
+        self.assertEqual(ordered, ["a.service", "b.service", "c.service"])
+
+        # Cycles must fail closed.
+        cyc_a = (
+            "[Unit]\nAfter=b.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract\n"
+        )
+        cyc_b = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        with self.assertRaisesRegex(AssertionError, "ordering cycle"):
+            self._verify_total_order({"a.service": cyc_a, "b.service": cyc_b})
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ impl Raised {
     fn has(self, toolkit: Toolkit) -> bool {
         match toolkit {
             Toolkit::Gtk4 => self.gtk4,
-            Toolkit::Gtk3 => self.gtk3,
+            Toolkit::Gtk3 | Toolkit::Wx => self.gtk3,
             _ => false,
         }
     }
@@ -281,20 +281,21 @@ pub struct Placed {
 
 impl Placed {
     /// A window whose geometry's corner is at `at` (global), with that corner
-    /// at `corner` of its surfaces (the app's points), on an output at `out`.
-    pub fn new(at: Point<i32, Logical>, corner: Point<i32, Logical>, out: Point<i32, Logical>, scale: f64, k: f64) -> Self {
+    /// at `corner` of its surfaces (the app's points), on an output at `out`; `rest`: what it is
+    /// drawn from there (meet.rs).
+    pub fn new(at: Point<i32, Logical>, corner: Point<i32, Logical>, out: Point<i32, Logical>, scale: f64, k: f64, rest: Point<i32, Physical>) -> Self {
         if k == 1.0 {
             let anchor = at - corner;
-            let px = (anchor - out).to_physical_precise_round(scale);
+            let px = (anchor - out).to_physical_precise_round(scale) + rest;
             return Placed { k, scale, surfaces: px, anchor, anchor_px: px };
         }
         let px = |at: i32, corner: i32, out: i32| ((at as f64 - out as f64 - corner as f64 * k) * scale).round() as i32;
         Placed {
             k,
             scale: scale * k,
-            surfaces: (px(at.x, corner.x, out.x), px(at.y, corner.y, out.y)).into(),
+            surfaces: Point::from((px(at.x, corner.x, out.x), px(at.y, corner.y, out.y))) + rest,
             anchor: at,
-            anchor_px: (at - out).to_physical_precise_round(scale),
+            anchor_px: (at - out).to_physical_precise_round(scale) + rest,
         }
     }
 }
@@ -421,7 +422,13 @@ fn div(p: Point<f64, Logical>, k: f64) -> Point<f64, Logical> {
 /// content as far on the screen as any other's. The wheel's steps (`v120`)
 /// are counts: the app's own step, drawn smaller.
 fn axis_own(frame: AxisFrame, k: f64) -> AxisFrame {
-    AxisFrame { axis: (frame.axis.0 / k, frame.axis.1 / k), ..frame }
+    AxisFrame { axis: (distance_own(frame.axis.0, k), distance_own(frame.axis.1, k)), ..frame }
+}
+
+/// To the nearest 256th, as the protocol cuts what is behind one: a step that
+/// is whole in the app's points (`Toolkit::steps`) stays whole.
+fn distance_own(v: f64, k: f64) -> f64 {
+    if k == 1.0 { v } else { (v / k * 256.0).round() / 256.0 }
 }
 
 /// Events with nothing to convert, which a client behind is never spared
@@ -619,7 +626,7 @@ mod tests {
         assert_eq!(rect_holding(r, (3, 4).into(), 1.0), r);
         assert_eq!(own_area(r, 1.0), r);
         for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
-            let p = Placed::new((101, 57).into(), (23, 21).into(), (0, 0).into(), scale, 1.0);
+            let p = Placed::new((101, 57).into(), (23, 21).into(), (0, 0).into(), scale, 1.0, (0, 0).into());
             let px: Point<i32, Physical> = Point::<i32, Logical>::from((78, 36)).to_physical_precise_round(scale);
             assert_eq!((p.surfaces, p.anchor, p.anchor_px, p.scale), (px, (78, 36).into(), px, scale));
         }
@@ -667,13 +674,33 @@ mod tests {
         assert!((0..=1).contains(&(own.size.w - g.size.w)));
     }
 
+    /// A slow finger, counted as the app does: the protocol cuts to 256ths,
+    /// GTK 3 divides by 10, wxWidgets keeps whole 120ths.
+    #[test]
+    fn a_slow_scroll_is_not_lost_in_wxwidgets_at_any_scale() {
+        for factor in [1.0, SCALED] {
+            for scale in [1.0, 1.25, 1.5, 1.6, 1.75, 2.0, 3.0] {
+                let k = fitted(factor, scale);
+                for by in [0.01, 0.05, 0.19, 0.3, 1.0] {
+                    let (mut rest, mut units) = (crate::scroll::Rest::default(), 0);
+                    for _ in 0..500 {
+                        let own = distance_own(rest.step(1, by, Toolkit::Wx.steps() / k), k);
+                        units += (120.0 * (f64::from((own * 256.0) as i32) / 256.0 / 10.0)) as i32;
+                    }
+                    let short = 500.0 * by / k * 12.0 - f64::from(units);
+                    assert!((-0.001..3.001).contains(&short), "shown at {k}, {by} a movement: {short} of {units} units short");
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_switch_names_the_toolkits_that_are_scaled() {
-        let all = [Toolkit::Unknown, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
+        let all = [Toolkit::Unknown, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
         let scaled = |text: &str| all.into_iter().filter(|t| Raised::of(text).has(*t)).collect::<Vec<_>>();
-        assert_eq!(scaled("gtk-3.0\ngtk-4.0\n"), [Toolkit::Gtk4, Toolkit::Gtk3]);
+        assert_eq!(scaled("gtk-3.0\ngtk-4.0\n"), [Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx]);
         assert_eq!(scaled("gtk-4.0\n"), [Toolkit::Gtk4]);
-        assert_eq!(scaled("gtk-3.0"), [Toolkit::Gtk3]);
+        assert_eq!(scaled("gtk-3.0"), [Toolkit::Gtk3, Toolkit::Wx]);
         for none in ["", "gtk-4.0.old\n", "gtk-4.0 gtk-3.0\n", "GTK-4.0\n", "firefox\nqt\n"] {
             assert_eq!(scaled(none), [], "{none:?}");
         }
@@ -695,9 +722,12 @@ mod tests {
 
     #[test]
     fn a_scaled_window_is_placed_by_its_geometry() {
-        let p = Placed::new((100, 50).into(), (23, 21).into(), (0, 0).into(), 2.0, 0.75);
+        let p = Placed::new((100, 50).into(), (23, 21).into(), (0, 0).into(), 2.0, 0.75, (0, 0).into());
         assert_eq!((p.anchor, p.anchor_px), ((100, 50).into(), (200, 100).into()));
         // 200 - 23 * 1.5 = 165.5, 100 - 21 * 1.5 = 68.5.
         assert_eq!((p.surfaces, p.scale), ((166, 69).into(), 1.5));
+        // What it is drawn from there goes for all of it.
+        let moved = Placed::new((100, 50).into(), (23, 21).into(), (0, 0).into(), 2.0, 0.75, (1, -1).into());
+        assert_eq!((moved.anchor, moved.anchor_px, moved.surfaces), ((100, 50).into(), (201, 99).into(), (167, 68).into()));
     }
 }

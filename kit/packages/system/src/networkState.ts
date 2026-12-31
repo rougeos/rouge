@@ -6,8 +6,8 @@
 // no network".
 //
 // The file says which networks are near the computer: nothing of it is ever written to a log.
-import { countOf, fieldsOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
-import { followStateFile, type FollowedState } from "./stateFile.ts";
+import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { followStateFile, readStateOnce, type FollowedState, type StateFile, type StateReading } from "./stateFile.ts";
 
 export type { FollowedState };
 
@@ -31,6 +31,10 @@ export interface JoinedNetwork {
   readonly bars: NetworkBars;
   /** Of a saved one: what stays with it until it is forgotten. */
   readonly savedId: string | undefined;
+  /** The addresses the computer has on it now, as plain text: IPv4 first, then IPv6, and none that works on
+   *  this network's own link alone. Empty for a moment while there is none, and with an older service. They
+   *  say where the computer is: show them, never log them. */
+  readonly addresses: readonly string[];
 }
 
 export interface JoiningNetwork {
@@ -53,6 +57,8 @@ export interface WifiState {
 /** `unknown`: joined, and nobody has checked further, which is drawn as an ordinary connection. */
 export type Internet = "offline" | "unknown" | "signIn" | "noInternet" | "online";
 
+/** `joining` can stay for good, where something is at the other end and nobody gives out addresses: never drawn
+ *  as a wait that ends. */
 export type CableState = "none" | "unplugged" | "joining" | "joined" | "notKnown";
 
 export interface NetworkState {
@@ -99,7 +105,10 @@ export function readBars(v: unknown): NetworkBars {
 
 function readJoined(v: unknown): JoinedNetwork {
   const o = fieldsOf(v);
-  return { name: readName(o.name), security: readSecurity(o.security), bars: readBars(o.bars), savedId: optional(o.network, textOf) };
+  return {
+    name: readName(o.name), security: readSecurity(o.security), bars: readBars(o.bars), savedId: optional(o.network, textOf),
+    addresses: optional(o.addresses, (addresses) => listOf(addresses, textOf)) ?? [],
+  };
 }
 
 function readJoining(v: unknown): JoiningNetwork {
@@ -125,7 +134,7 @@ export function readNetworkState(text: string): NetworkState {
   const cable = textOf(o.cable);
   return {
     internet: Object.hasOwn(INTERNET, internet) ? INTERNET[internet] : "unknown",
-    signInPage: optional(o.sign_in_page, textOf),
+    signInPage: optional(o.sign_in_open, textOf),
     isKept: truthOf(o.kept),
     isMetered: optional(o.metered, truthOf),
     savedRevision: countOf(o.saved),
@@ -134,9 +143,36 @@ export function readNetworkState(text: string): NetworkState {
   };
 }
 
-/** Calls `onValue` with the state once it is read, and with each new one. */
-export function followNetworkState(
-  file: string, onValue: (value: NetworkState) => void, onNoService: () => void, onUnknown: () => void,
-): FollowedState {
-  return followStateFile({ file, maxBytes: MAX_FILE, read: readNetworkState }, onValue, onNoService, onUnknown);
+/** How the computer is connected, for a screen that anybody can read: never to which network. */
+export type NetworkConnection =
+  | { readonly kind: "cable" }
+  | { readonly kind: "wifi"; readonly bars: NetworkBars }
+  | { readonly kind: "none" }
+  /** Turned off, or held off by something else. */
+  | { readonly kind: "wifiOff" }
+  /** No Wi-Fi device, and nothing on a cable. */
+  | { readonly kind: "noDevice" };
+
+export function connectionOf({ cable, wifi }: NetworkState): NetworkConnection {
+  if (cable === "joined") return { kind: "cable" };
+  if (wifi === undefined) return { kind: "noDevice" };
+  if (!wifi.isOn || wifi.heldOffBy !== undefined) return { kind: "wifiOff" };
+  return wifi.joined ? { kind: "wifi", bars: wifi.joined.bars } : { kind: "none" };
 }
+
+/** The computer is on no network, by cable or Wi-Fi, and on its way to none by Wi-Fi. */
+export const isUnconnected = ({ cable, wifi }: NetworkState): boolean =>
+  cable !== "joined" && wifi?.joined === undefined && wifi?.joining === undefined;
+
+const stateFile = <T>(file: string, of: (state: NetworkState) => T): StateFile<T> => ({ file, maxBytes: MAX_FILE, read: (text) => of(readNetworkState(text)) });
+
+/** Calls `onValue` with what `of` takes from the state once it is read, and with each new one. Nothing else of the
+ *  file is kept. */
+export function followNetworkState<T>(
+  file: string, of: (state: NetworkState) => T, onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void,
+): FollowedState {
+  return followStateFile(stateFile(file, of), onValue, onNoService, onUnknown);
+}
+
+/** The state as the file says it now. */
+export const readNetworkStateOnce = (file: string): Promise<StateReading<NetworkState>> => readStateOnce(stateFile(file, (state) => state));

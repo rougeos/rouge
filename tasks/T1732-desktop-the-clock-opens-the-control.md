@@ -5,7 +5,8 @@ status: in-progress
 owner: t1732-column
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:09Z
+updated: 2026-12-28T02:38Z
+blocked: Built and on main. Left is one look at it on a published image: the base's fifteenth carries it.
 parent: T1599
 ---
 
@@ -54,3 +55,4 @@ The page: kit/docs/proposals/notifications-and-controls.md, sections 1, 7 and 9.
   - Left: the owner sees it on the real system, once an image has this version.
 - 2026-12-26T22:05Z Nothing to do here: part 2 is accepted and in the thirty-first build's tree (kit/joint-ii-1); waiting for its whole runs (51995198648 kit, 51995202719 desktop) to be read.
 - 2026-12-26T22:09Z On main since the thirty-first build (186cef199); its runs were read green the same evening. The entry before this one is out of date. Left: the last item, on an image.
+- 2026-12-28T02:38Z blocked: Built and on main. Left is one look at it on a published image: the base's fifteenth carries it.

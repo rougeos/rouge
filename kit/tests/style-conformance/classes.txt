@@ -237,6 +237,10 @@ truncate-middle truncate
 truncate-middle truncate-fade
 truncate-middle text-clip
 truncate-middle line-clamp-2
+whitespace-normal text-balance
+whitespace-normal text-pretty
+text-balance text-wrap
+text-balance text-xs text-pretty
 edge-fade-4
 edge-fade-e-6
 edge-fade-s-[12px]
@@ -544,3 +548,11 @@ spring-smooth md:duration-300
 spring-smooth enter-fade exit-fade duration-200 ease-in
 transition ease-overshoot md:duration-300
 transition duration-300 md:ease-overshoot
+
+# --- values made of parts (T1908, T2348)
+border-2 dark:border-l-4
+rounded-lg dark:rounded-t-none
+transition duration-300 dark:ease-in-out
+transition sm:duration-500 dark:ease-in-out
+absolute sm:left-2 md:top-2
+sm:border-l-2 dark:border-t-2

@@ -32,7 +32,7 @@ switch animation, I like it as-is."
 | Purpose | For | Class | Spring (bounce 0) | Under reduced motion |
 | --- | --- | --- | --- | --- |
 | **Appear** | something appearing or leaving in place: a popover, a menu that animates, a tooltip, a banner's content; a fade with a small scale (4%) from where it comes from | `enter-standard`, `exit-standard`, each with `-blur` for a blur (below); `motion-appear`, `motion-appear-out` for a change of something that stays | 0.25 s in, 0.2 s out | a fade at its place, no scale, no blur |
-| **Move** | a panel, sheet or column travelling across the screen; travel, no fade | `motion-move`, `motion-move-out` | 0.4 s in, 0.3 s back | a fade at its destination, no travel |
+| **Move** | a panel, sheet or column travelling across the screen; travel, no fade | `motion-move`, `motion-move-out` | 0.4 s in, 0.3 s back | no travel: it fades in at its new place; out of sight, it is gone at once ([below](#reduced-motion-and-travel)) |
 | **Resize** | something changing size or place within a layout, and what it pushes (which follows on the same class) | `motion-resize` | 0.3 s both ways | lands at once |
 | **State** | a change in place: a color, a check, a selection (the switch excepted) | `motion-state` | 0.2 s both ways | the color fades; a thumb lands at once |
 | **Follow** | the release of something under the finger, from the speed the gesture had | `motion-follow` | 0.3 s | follows the finger as before; the release has no bounce |
@@ -43,8 +43,35 @@ a motion is 90% of its way at about 0.62 times the duration and at rest at about
 (Appear: 155 ms and 368 ms).
 
 Under reduced motion the renderer applies the rule itself: travel, scale, shape and blur land at
-once; opacity, color and entrances take a fade of at most 180 ms on ease-in-out. An app cannot yet
-know that reduced motion is on (design/motion.md, section 4).
+once; opacity, color and entrances take a fade of at most 180 ms on ease-in-out.
+
+### Reduced motion and travel
+
+The renderer starts no fade for what it lands, so for Move the framework does (T1724). An element on
+`motion-move` or `motion-move-out` whose place changes is at the new one at once, the old picture
+gone, and its opacity rises there from nothing to its own in 180 ms.
+
+- **Its place** is its own `top-*`, `left-*` and the other insets, and its `translate-*`. One that
+  is moved only by a neighbor's layout, or whose margin or size changes, lands at once with no fade.
+- **Out of sight** it is simply gone: the fade is at the new place, where nothing is seen.
+- **A place that goes on changing** fades once, at its first change, and is then seen to follow. It
+  fades again after it has been still for 180 ms.
+- **While it enters** (`enter-*`), a change of place adds no second fade.
+- **A drag** follows the pointer as before, and so does everything a finger moves.
+- **Switched on while something moves**, that movement goes to its end; the setting holds for every
+  movement that begins after.
+- No other purpose does this: Resize lands at once, and State is as above.
+
+Say the class on the element in every state that it travels between: one that gets `motion-move`
+only with its new place fades only if it moved on a spring of its own before.
+
+### Knowing that it is on
+
+`useIsMotionReduced()` (`@rouge-kit/react`) is true while the person has Reduce Motion on, on Linux
+and on macOS, and the component renders again when it changes. Most apps never need it: the classes
+above and the components follow the setting themselves. It is for motion that uses none of them,
+computed frame by frame or timed by a timer: a picture that pans by itself, a page that scrolls on
+its own.
 
 ## Writing it
 
@@ -240,7 +267,8 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Menu, context menu, menu bar's menu, select's list | `menuList.tsx` | opens at once; leaves in 0.2 s (was no motion, D70) | on the set: Appear, its way out alone |
 | Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
 | Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
-| Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
+| Sidebar disclosure, segmented control, checkbox, radio, buttons | the components | no motion (D62) | State or Resize, if ever |
+| A slider's knob and fill, when the app or a key changes the value; the Control Center's level bars | `slider.tsx`, `levelBar.tsx` | 0.2 s; under the pointer, at a release and at a press on the track they land at once (T2763; the owner, 2026-12-29: "When slider controls change value programmatically (like when using keys to change volume) they should animate.") | on the set: State |
 
 ### The shell and the prototypes
 
@@ -250,15 +278,16 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The notification column's content | the same | 0.25 s in, 40 ms behind the edge, 0.2 s out, with a blur (was on the edge's spring, 60 ms behind) | on the set: Appear; the delay and the blur the owner's (T203) |
 | Banners, and the notices of the column on black | `notificationBanners.tsx`, `notificationCard.tsx`, `notificationCenter.tsx` | 0.25 s in, 0.2 s out, with a blur; what they push 0.3 s (was no motion) | on the set: Appear, Resize |
 | The side panel's center (a candidate not taken), quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
-| The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
+| The overlay pill in the shell's bar; its content | `desktop/apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
 | The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition`, 0.15 s with no bounce (it was written on `spring-smooth`, 0.5 s, which T614 found overridden) | Resize, Appear |
 | The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | 0.3 s, no bounce (was `spring-settle`); the core's default entrance and exit, with blur | on the set: Resize; Appear |
 | The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
 | The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |
-| The lock screen leaving at sign-in; the desktop behind it | `lockScreen.tsx`, `lockScreen.canvas.tsx` | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | listed by the coordinator as settled; not changed here |
+| The lock screen leaving at sign-in; the desktop behind it | `packages/lock-look` (`leavingScreen.tsx`, `desktopTransition.tsx`) | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | listed by the coordinator as settled; not changed here |
 | Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | the standard Appear, from 96% and transparent; reduced motion a fade in 0.15 s | settled (D254, T1116) |
+| The icon at a minimized window's small picture | `desktop/compositor` (`to_dock.rs`), `desktop/apps/shell-dock` (`windowPicture.tsx`) | the standard Appear, from when the window is 2.5 times its place in the dock; on the way back it goes at once with its item | on the set: Appear (the owner: "only at the end, when the window is already pretty small", T1941) |
 | A screen's row of desktops | `desktop/compositor` (`row.rs`) | 0.3 s, no bounce, from the place and the speed it has; with reduced motion a fade in place, 0.18 s | on the set: Follow |

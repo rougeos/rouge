@@ -5,29 +5,35 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
-import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom, ZoomTarget } from "./elements.ts";
+import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
+import { answerQuitCopies } from "./quitCopies.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
-import { handling, type Input } from "./mayConfirm.ts";
+import { endRun, noteWindows } from "./runs.ts";
+import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
+import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
-import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
+import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
+import { elementOf, surfaceOf, type Surface, hasShellSurfaces } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
-import type { WindowSize } from "./window.tsx";
+import type { ContentHeightSize, WindowSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", terminal: "terminal", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -35,6 +41,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** Lets go of the recovery key that it shows (recoveryKey.ts). */
+  releaseKey?: () => void;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
   /** The password it asks for, the first it was given, and what that one's handle has it do (password.ts). */
@@ -208,12 +216,57 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
   });
 }
 
+const handedAnswers = new Map<number, (isHanded: boolean) => void>();
+
+/** A no of the renderer's is asked again after this pause, for this long from the first ask: less than
+ *  the second the compositor waits for the locked screen (docs/shell-surfaces.md). */
+const HANDED_AGAIN_MS = 30;
+const HANDED_WITHIN_MS = 400;
+
+/**
+ * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
+ * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
+ * server may show the picture later, or not at all. For a program that tells it on another line that a
+ * picture is there to be shown.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
+ * With nothing left to change it is answered as soon as that is known.
+ *
+ * The renderer can say no of a surface that is there and draws, for one while it still waits for the
+ * display server's word to draw again. So a no is asked again here, with a pause, until the answer is
+ * yes or 400 ms have gone by since the first ask. `isHanded` is false when it is still no then: a
+ * surface that cannot be drawn, or one that went. An app with no surface, or one that is taken down,
+ * is told no at once.
+ */
+export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
+  const { mounted } = thread;
+  if (mounted?.down !== "no") return Promise.resolve({ isHanded: false });
+  return new Promise((resolve) => {
+    // As in `presentedIn`: the question goes in the batch of what this turn changed.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      const since = performance.now();
+      const isTakenDown = () => thread.mounted !== mounted || mounted.down !== "no" || !hasShellSurfaces();
+      const ask = () => {
+        handedAnswers.set(++lastAsk, (isHanded) => {
+          if (isHanded || isTakenDown() || performance.now() - since + HANDED_AGAIN_MS > HANDED_WITHIN_MS) return resolve({ isHanded });
+          setTimeout(() => (isTakenDown() ? resolve({ isHanded: false }) : ask()), HANDED_AGAIN_MS);
+        });
+        ops.push(["hd", lastAsk]);
+        scheduleFlush();
+      };
+      ask();
+    });
+  });
+}
+
 // ------------------------------------------------------------------ motion
 // Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
 // element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
 // kinds of commit land at once instead: the first one (the app appearing), the commits of a hot
 // reload (a remounted tree must not replay its entrances), and the rows a virtual list renders
 // while it scrolls (they must not fly in).
+// Commits of both kinds can go out in one batch: the batch says how its first one lands, and an
+// `an` op where that changes.
 
 let committed = false;
 let instantDepth = 0;
@@ -221,14 +274,48 @@ let instantDepth = 0;
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
  * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
+ * What was changed before it is not of `fn`, and moves as it would have.
  */
 export function instantly<T>(fn: () => T): T {
+  if (instantDepth === 0) commitWaiting();
   instantDepth++;
   try {
     return reconciler.flushSyncFromReconciler(fn);
   } finally {
     instantDepth--;
   }
+}
+
+/**
+ * Runs `fn` for a picture that is to stand as it is then. What `fn` changed is there at once, as with
+ * `instantly`, and what earlier changes set moving is at its end too: what was on its way out is gone. In
+ * everything the program draws, also when `fn` changes nothing.
+ *
+ * Which of the two: `instantly` for a change that is seen and should not move; `atRest` only for one of the
+ * desktop's own surfaces as it is covered or put to rest. The display server asks that one for no more frames,
+ * so what is half way then stays half way, and is the first thing that is seen again.
+ */
+export function atRest<T>(fn: () => T): T {
+  const result = instantly(fn);
+  if (thread.mounted?.down === "no") {
+    ops.push(["rs"]);
+    scheduleFlush();
+  }
+  return result;
+}
+
+// The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
+// the synchronous, the continuous and the default one.
+const RENDERED_WITH_SYNC = 2 | 8 | 32;
+
+/** Commits the changes that wait for React, on their own: rendered with those of `instantly` they would
+ *  be one commit with it, and land at once too. A default update is rendered in a task of its own, or
+ *  with a synchronous one, which rendering the same element again is. */
+function commitWaiting() {
+  const app = thread.mounted;
+  if (!app || app.reconciler !== reconciler || !((app.root as { pendingLanes: number }).pendingLanes & RENDERED_WITH_SYNC)) return;
+  reconciler.updateContainerSync(app.element, app.root, null, null);
+  reconciler.flushSyncWork();
 }
 
 // Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
@@ -263,8 +350,11 @@ const tracer = () => (trace ??= { ranges: [], rows: [] });
 // One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
 // batch, at the end of the task. A layout effect that sets state (measure, then update) makes
 // React commit a second time before the task ends; sent as it came, the first commit could be
-// drawn without the second. A batch animates only if every commit in it does.
+// drawn without the second. Each commit in it keeps its own mark (above, "motion").
+/** Whether the first commit of the batch being collected moves; undefined: it has none yet. */
 let pendingAnimate: boolean | undefined;
+/** The same of the last commit in it. */
+let lastAnimate = false;
 // The latest drag input handled since the last batch: the next batch names it (`input`), with
 // when it arrived here, when its handler returned and when the batch was sent, so the backend
 // can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
@@ -281,10 +371,12 @@ let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: 
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
 const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
-function commitDone() {
+/** A commit begins: its changes follow those that the batch has already. */
+function commitBegins() {
   const animate = committed && instantDepth === 0;
-  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
-  scheduleFlush();
+  if (pendingAnimate === undefined || ops.length === 0) pendingAnimate = animate;
+  else if (animate !== lastAnimate) ops.push(["an", animate]);
+  lastAnimate = animate;
 }
 function scheduleFlush() {
   if (flushQueued) return;
@@ -441,6 +533,10 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  const byContent = (w.size as ContentHeightSize | undefined)?.height === "content" ? (w.size as ContentHeightSize).width : undefined;
+  // Its width is checked like any other; the height stands in for one.
+  const width = byContent === undefined ? undefined : goodSize("size", { width: byContent, height: 1 }, "it is not used")?.width;
+  const size = byContent === undefined ? goodSize("size", w.size as WindowSize | undefined, "it is not used") : undefined;
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -449,13 +545,17 @@ function wireWindow(w: Props): Props {
     ...(w.isClosable === false && { closable: false }),
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
+    ...(size && { size: [size.width, size.height] }),
+    ...(width !== undefined && { size_content: width }),
+    ...((size || width !== undefined) && w.shouldAnimateResize && { should_animate_resize: true }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
-    ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
+    ...((content || width !== undefined) && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
     ...(min && { min_size: [min.width, min.height] }),
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
     ...(w.isRestorable === false && { restorable: false }),
+    ...(w.isHiddenFromCaptures && { hidden_from_captures: true }),
   };
 }
 
@@ -463,7 +563,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, size_content: _byContent, should_animate_resize: _motion, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -640,7 +740,14 @@ export function releaseWindow(claim: WindowClaim) {
   scheduleFlush();
 }
 
+/** The windows that are open, for a crash of this run (runs.ts): one the person has pressed to close
+ *  is not, even while the app is still asked about it. */
+function noteOpenWindows() {
+  noteWindows([...thread.windows].flatMap((c) => (c.isOpen && !c.isTold && c.id != null ? [c.id] : [])));
+}
+
 function syncWindow() {
+  noteOpenWindows();
   if (process.env.NODE_ENV !== "production" && !saidLoose && loose.size && [...thread.windows].filter((c) => c.isOpen).length > 1) {
     log("[react] an element at the top of the tree is in no <Window>, and the app has several: it is drawn in the first (docs/app-structure.md, \"Several windows\")");
     saidLoose = true;
@@ -691,6 +798,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (dropped) traceWindow("dropped", { launches: dropped });
   if (hold === "asked" && claim) {
     claim.isTold = true;
+    noteOpenWindows();
     claim.told();
     return;
   }
@@ -699,6 +807,8 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (claim) {
     claim.isOpen = false;
     claim.isClosed = true;
+    // Before the app's code hears of the close.
+    noteOpenWindows();
   }
   if (keepsProcess && ![...thread.windows].some((c) => c.isOpen)) {
     thread.windowShown = false;
@@ -759,7 +869,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144], ["onLongPress", 524288],
+  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -780,6 +890,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
   if (p["aria-description"] != null) w.description = String(p["aria-description"]);
+  if (p.assistiveRefusal != null) w.assistive_refusal = { with_keyboard: String(p.assistiveRefusal.withKeyboard), without: String(p.assistiveRefusal.without) };
   const checked = p["aria-checked"] ?? p.checked;
   if (checked === "mixed") { w.checked = true; w.mixed = true; }
   else if (checked != null) w.checked = !!checked;
@@ -796,6 +907,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p["aria-hidden"]) w.assistive_hidden = true;
   if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
@@ -818,15 +930,22 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
+  if (p.needsWindowControls) w.needs_window_controls = true;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
+  // (`WindowPicturePlace`'s alone, windowPicture.ts: no app's type has it.)
+  if (p.windowPicture) w.window_picture = p.windowPicture;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isWindowFit) w.is_window_fit = true;
+  if (p.isWindowFitRoom) w.is_window_fit_room = true;
+  if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
   }
+  if (type === "text" && p.recoveryKey) Object.assign(w, p.recoveryKey.wire());
   if (p.slot != null) w.slot = String(p.slot);
   if (type === "input") {
     if (p.placeholder != null) w.placeholder = String(p.placeholder);
@@ -835,8 +954,11 @@ export function toWire(type: string, p: Props, share = false): Props {
       w.password = wirePassword(p.password);
       w.secure = true;
     }
+    if (p.revealed) w.revealed = true;
     if (p.multiline) w.multiline = true;
+    if (p.document) w.document = true;
     if (p.returnSubmits) w.return_submits = true;
+    if (p.insertsTab) w.inserts_tab = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
@@ -853,16 +975,22 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
+  if (p.offer) w.offer = p.offer;
+  if (p.takes) w.takes = p.takes;
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
     if (p.countedField) w.counted = String(p.countedField);
+    if (p.itemWidth) w.item_width = p.itemWidth;
+    if (p.keptKey != null) w.kept_key = p.keptKey;
+    if (p.reorder) w.reorder = p.reorder;
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.vertical) w.vertical = true;
   if (p.panning === "free") w.panning = "free";
+  if (p.zoomable) w.zoomable = p.zoomable;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
@@ -1041,6 +1169,23 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+interface MenuItemListener {
+  readonly hear: (number: number) => void;
+  readonly surface: Surface | undefined;
+}
+const menuItemListeners = new Set<MenuItemListener>();
+
+/** Listen to the items of the menu bar that are run from outside the app, each by the number that it
+ *  was published with; returns the function that stops listening. `surface`: as `addKeyListener`'s, the
+ *  one whose menus they are. `CommandWindow` hears them (@rouge-kit/commands). */
+export function addMenuItemListener(hear: (number: number) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  menuItemListeners.add(listener);
+  return () => {
+    menuItemListeners.delete(listener);
+  };
+}
+
 /** What a window tells of itself. */
 export interface WindowSignal {
   /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
@@ -1105,24 +1250,61 @@ function hearWindowSignal(root: number, signal: WindowSignal) {
 const held = new Map<string, any>();
 let heldTurn = false;
 
+/** What waits for the next frame drawn (`native.afterDrawn`). */
+let waiting: (() => void) | undefined;
+const DRAWN_WITHIN_MS = 50;
+/** A ping that came while something waited: answered once that is done, so that the input it came
+ *  from is unanswered until then, and what is pressed or typed meanwhile stays held (busy.rs, the
+ *  input hold), then arrives after it. */
+let owedPong: number | undefined;
+
+function runWaiting() {
+  const run = waiting;
+  waiting = undefined;
+  try {
+    run?.();
+  } finally {
+    // Once, whatever came of it: an input never answered stays held.
+    const seq = owedPong;
+    owedPong = undefined;
+    // After the batch of what ran, which is queued by now (scheduleFlush).
+    if (seq !== undefined) queueMicrotask(() => host.pong?.(seq));
+  }
+}
+
 function mergeKey(m: any): string | null {
   if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
   return null;
 }
 
+/** A ping that came while events were held: it says that they are handled, so it is answered once
+ *  what their handlers set is committed. */
+let heldPing: any;
+/** What the held events' handlers set is not committed yet: React does that in a turn it has asked
+ *  for, which what is asked for after it follows. */
+let isCommitting = false;
+
 function deliverHeld() {
   if (!held.size) return;
   const ms = [...held.values()];
   held.clear();
+  const ping = heldPing;
+  heldPing = undefined;
   for (const m of ms) handle(m);
+  isCommitting = true;
+  // Asked from a microtask: React asks for its turn from one that the handlers queued.
+  queueMicrotask(() => nextTurn(() => {
+    isCommitting = false;
+    if (ping) handle(ping);
+  }));
 }
 
 function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track" || m.t === "drag") m.received = clock();
+  if (m.t === "track" || m.t === "drag" || m.t === "reorder") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -1134,12 +1316,17 @@ function dispatch(json: string) {
     }
     return;
   }
-  // A ping is answered at once: what is held is delivered in this same turn, so the app has
-  // reached it (docs/threads.md, "Busy state"); delivering it first would hold the answer, and
-  // the pings that come while the app is behind would undo the merging. A frame's presentation
-  // and an error concern no handler.
+  // A ping does not deliver what is held: that would undo the merging for the pings that come
+  // while the app is behind. It is answered with it, a turn later, and after the commit (T2448):
+  // answered at once, `idle` took a window that had yet to draw at its size for one at rest. A
+  // frame's presentation and an error concern no handler.
+  if (m.t === "ping" && held.size) return void (heldPing = m);
+  if (m.t === "ping" && isCommitting) return void queueMicrotask(() => nextTurn(() => handle(m)));
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
-  handling(inputOf(m), () => handle(m, true));
+  const input = inputOf(m);
+  // What waits for a frame is done before what the person did next is heard.
+  if (input || m.t === "dismiss" || (m.t === "track" && m.phase === "down")) runWaiting();
+  handling(input, () => handle(m, true));
 }
 
 /** What a person presses, and so may confirm with. */
@@ -1153,9 +1340,10 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early };
+  const began = m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat };
+  if (top?.type !== "window") return { early: m.early, began };
   const id = top.props.window?.id;
-  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
+  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}`, began };
 }
 
 /** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
@@ -1179,6 +1367,11 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "handed") {
+    handedAnswers.get(m.ask)?.(m.handed);
+    handedAnswers.delete(m.ask);
+    return;
+  }
   if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
@@ -1186,7 +1379,7 @@ function handle(m: any, traced = false) {
     return;
   }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
-  if (m.t === "ping") return host.pong?.(m.seq);
+  if (m.t === "ping") return waiting ? void (owedPong = m.seq) : host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.hold);
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
@@ -1194,8 +1387,13 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
+  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy, m.answers);
+  if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
+  if (m.t === "commandkey") return commandLogoChanged();
+  if (m.t === "accent") return accentChanged();
+  if (m.t === "motionreduced") return setMotionReduced(m.on);
   if (m.t === "edits") {
     const node = nodes.get(m.id);
     return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
@@ -1229,6 +1427,7 @@ function handle(m: any, traced = false) {
     holdRelease();
     thread.windowClosed = true;
     traceWindow("closing", { reason: m.reason });
+    endRun();
     return runClosing(m.reason, () => host.closingDone?.());
   }
   if (m.t === "error") {
@@ -1240,7 +1439,7 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key" || m.t === "navigate") {
+  if (m.t === "key" || m.t === "navigate" || m.t === "menuitem") {
     // Of a window that the app has taken away, and that is still on the screen for the next one's first
     // frame: no one's.
     if (m.root !== undefined && !surfaceOf(m.root)) return;
@@ -1251,9 +1450,12 @@ function handle(m: any, traced = false) {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
         hearKey(e, surfaceOf(m.root));
-      } else {
+      } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
+      } else {
+        const surface = surfaceOf(m.root);
+        for (const l of [...menuItemListeners]) if (isFor(l.surface, surface)) l.hear(m.number);
       }
       if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {
@@ -1284,7 +1486,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1294,10 +1496,10 @@ function handle(m: any, traced = false) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
-      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isActivating: !!m.activating }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
@@ -1321,7 +1523,7 @@ function handle(m: any, traced = false) {
         break;
       case "password": if (node.passwordField) hearPassword(node.passwordField, m); break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
-      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
+      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node, isFromKeyboard: !!m.keyboard }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
       case "selection": p.onSelectionChange?.({ start: m.start, end: m.end }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
@@ -1331,20 +1533,26 @@ function handle(m: any, traced = false) {
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
       case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "drop": p.onDrop?.({ files: m.files && sentPaths(m.files), text: m.text }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
+      case "altkey": p.onAltKey?.(!!m.held); break;
       case "track":
-        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);
         break;
       case "drag":
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "reorder":
+        p.onReorder?.(m.key, m.before ?? null);
+        answerInput(m);
+        break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
-        instantly(() => p.onRange?.(m.first, m.last));
+        instantly(() => p.onRange?.(m.first, m.last, m.columns ?? 1));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without
@@ -1356,6 +1564,7 @@ function handle(m: any, traced = false) {
         flush(true);
         break;
       }
+      case "zoomed": p.onZoomSettled?.({ zoom: m.zoom, scale: m.scale, visible: m.visible, center: m.center }); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
@@ -1599,6 +1808,13 @@ function forget(n: Instance) {
   if (nodes.size === 0) armRelease();
 }
 
+/** `node` shows the recovery key of `props`, in place of the one it had. */
+function holdKey(node: HostNode, props: Props) {
+  const release = node.releaseKey;
+  node.releaseKey = (props.recoveryKey as RecoveryKey | undefined)?.hold();
+  release?.();
+}
+
 /** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
  *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
 export const hostConfig: any = {
@@ -1622,13 +1838,14 @@ export const hostConfig: any = {
     if (child instanceof HostNode) child.parent = parent;
     parent.firstChildren.push(child);
   },
-  finalizeInitialChildren: () => false,
-  commitMount: () => {},
+  finalizeInitialChildren: (_node: Instance, type: string, props: Props) => type === "text" && props.recoveryKey !== undefined,
+  commitMount: (node: HostNode, _type: string, props: Props) => holdKey(node, props),
   shouldSetTextContent: (type: string, props: Props) => type === "text" && isTextContent(props.children),
   getRootHostContext: () => ({}),
   getChildHostContext: (ctx: object) => ctx,
   getPublicInstance: (i: Instance) => i,
   prepareForCommit: () => {
+    commitBegins();
     commitStart = performance.now();
     stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
@@ -1637,7 +1854,7 @@ export const hostConfig: any = {
     return null;
   },
   resetAfterCommit: () => {
-    commitDone();
+    scheduleFlush();
     for (const f of thread.afterCommit.splice(0)) queueMicrotask(f);
     thread.hasCommitted = true;
     // After the commit's layout effects: a `<Window>` of this commit has claimed the close, or
@@ -1690,6 +1907,8 @@ export const hostConfig: any = {
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
     if (node.passwordField) leavePasswordField(node.passwordField);
+    // What showed a recovery key has left the tree.
+    node.releaseKey?.();
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1698,8 +1917,9 @@ export const hostConfig: any = {
     node.text = text;
     ops.push(["t", node.id, text]);
   },
-  commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+  commitUpdate(node: HostNode, type: string, prev: Props, next: Props) {
     if (type === "image") holdBytes(bytesOf(next));
+    if (type === "text" && prev.recoveryKey !== next.recoveryKey) holdKey(node, next);
     const wire = withAskedSize(node, toWire(type, next, true));
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
@@ -1806,6 +2026,8 @@ export function render(element: ReactNode) {
     reportThreadEnd();
     // Events go to the load of this module that holds the window (the thread's, above).
     host.connect((json) => thread.dispatch?.(json));
+  // A change that came before anything listened was not told.
+  commandLogoChanged();
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
     // script falls back to follow it. Sent before the first commit, and again on each change.
     // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
@@ -1852,6 +2074,8 @@ export function render(element: ReactNode) {
       },
       reloading() {
         this.hasRetried = false;
+        // A recovery key asked for by the code that is going is wiped.
+        forgetRecoveryKeys();
         return () => {
           if (this.down !== "no") retry(this);
         };
@@ -1907,6 +2131,9 @@ function outOfStep(message: string) {
 // app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
+  // The program that draws the locked screen: it has nothing on the screen any more, and says that to
+  // nobody. The compositor starts it again.
+  if (shellLock() !== undefined) host.exitNow?.(1);
   const mounted = thread.mounted;
   if (!(globalThis as any).__kitDevMode) {
     if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
@@ -1936,7 +2163,7 @@ function retry(mounted: Mounted) {
  * (displayScale.ts). `isRead`: the batch is only read, never sent to the backend (the painter's
  * shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly isRead?: boolean } = {}): string {
+export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly accent?: string; readonly isRead?: boolean } = {}): string {
   // Inside another root's render or commit (an effect), React defers this root's work, and the
   // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
   if (reconciler.isAlreadyRendering()) {
@@ -1949,7 +2176,8 @@ export function batchOf(element: ReactNode, options: { readonly scale?: number; 
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
-    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, element), root, null, null);
+    const tree = createElement(PictureAccent.Provider, { value: options.accent }, element);
+    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, tree), root, null, null);
     reconciler.flushSyncWork();
     const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
     // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the
@@ -2044,6 +2272,10 @@ export const native = {
    *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
    *  with changes nothing, and a disabled field ignores them all. */
   edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
+  /** Puts plain text on the clipboard. It is for the answer to a press or a key: the system may
+   *  refuse it at any other time. Resolves with whether the text was taken, so that "Copied" is
+   *  said only then. */
+  copy: (text: string): Promise<boolean> => askCopy(text),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its
@@ -2056,11 +2288,19 @@ export const native = {
    *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
    *  commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
+  /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
+  zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
+   *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
+  zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
    *  travels with the commit that added the element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Says words to a screen reader, in the window of this element, whether or not anything there has the
+   *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */
+  say: (n: HostNode, words: string) => { ops.push(["sa", n.id, words]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
@@ -2073,6 +2313,31 @@ export const native = {
    *  it, and the part in view. `undefined` when nothing in the element has the focus. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
     new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+  /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
+   *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
+   *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,
+   *  it finds it done). Called in the handler of a press or a key, what
+   *  `run` does is still that input's. One waits at a time: a second runs the first at once. */
+  afterDrawn: (n: HostNode, run: () => void) => {
+    runWaiting();
+    const input = currentInput();
+    const mine = () => handling(input, () => {
+      const prev = currentPriority;
+      currentPriority = DiscreteEventPriority;
+      try {
+        run();
+      } catch (e) {
+        log("[react] handler error", (e as Error)?.stack ?? e);
+      } finally {
+        currentPriority = prev;
+      }
+      reconciler.flushSyncWork();
+    });
+    waiting = mine;
+    const due = () => { if (waiting === mine) runWaiting(); };
+    void native.focusPlace(n).then(due);
+    setTimeout(due, DRAWN_WITHIN_MS);
+  },
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */

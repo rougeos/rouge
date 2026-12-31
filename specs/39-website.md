@@ -20,7 +20,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 - **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
 - **Framework:** TanStack Start + TanStack Router on Vite and React 19.
 - **Styling & interactive primitives:** Tailwind CSS v4 + Tiwi (`tiwi`) + **Base UI (`@base-ui/react`)** for accessible interactive primitives (buttons, menus, popovers, dialogs, tabs, tooltips, collapsibles), wrapped in our own narrow typed component interfaces styled with `tiwi(BaseUI...)` following the repository's `// Props.`, `// Style.`, `// Component.` structure ([kit/docs/component-style.md](../kit/docs/component-style.md), matching the pattern of the reference app) with no class strings in JSX.
-- **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
+- **Workspace isolation ([D567](../decisions/D567-yarn-package-manager.md)).** The website and its Electron preview runtime have separate Yarn lockfiles under `web/`. Both use the website’s vendored Yarn in `node_modules` mode, outside the root workspace. The web workflow checks both immutable installs for warnings and exact dependency versions. Vite+ manages Node through `web/.node-version`, checks formatting, lint and types, and runs the TypeScript tests with Vitest.
 - **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
 
 ## 3. Visual, editorial, and motion direction (decided 2026-12-26)
@@ -52,20 +52,44 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
   - The owner, 2026-12-26: "For the public RFD portal: we'll make sure to cleanup each and present them in a way that's easily digestible by an external audience. Not just the internal text as-is."
   - `decisions/D*.md` remains strictly read-only (owned by each area coordinator and validated by `tools/decisions`).
   - `web/` layers an editorial curation system (`T1669`) on top: per-record visibility (`featured` / `public` / `internal`, keeping internal operational records such as GitHub billing plans, agent delegation, and raw process logs off the public portal by default), a scannable **At a Glance / TL;DR** header card, cleaned-up prose stripped of internal task IDs (`T###`), orchestrator jargon, and "reference app" phrasing, transparent links to the raw git records, and build-time source-hash drift detection whenever a decision is refined or superseded.
-- **Branded signature features and matching icons (`T1675`, owner picks 2026-12-27):**
-  - The owner, 2026-12-26: "Also: we can brand more parts of the system. Just like Apple does with TimeMachine/Spotlight/Airdrop/etc. That gives them more personality, and matching icons."
-  - **Approved names (2026-12-27):** **Cosmos** (standalone browser, `D69`), **Rewind** (snapshots & encrypted backup, `D38`/`D100`/`D116`), **Launcher** (plain, no branding for now, `D99`/`D174`), **Peek** (instant file preview, `D168`/`D508`), **Keystone** (verified boot, encryption & sandboxing, `D102`/`D120`/`D184`), **Workbench** (container dev environments, `D400`/`D409`/`D420`), **Agents** (plain for the app for now, `D6`/`D512`), **Keyring** (synchronized passwords & autofill, `D148`/`D196`), and **Tether** (cross-device / Apple ecosystem bridge, `T1663`).
-  - **Not a Rouge brand name:** "SkyDive" in `D89` was an external reference placeholder only (owner, 2026-12-27: *"Skydive is an OpenAI name. I called it that so that we know what we're trying to match, but we'll need a different name."*) — never use it in public copy or UI; its original replacement name and per-locale translation rule are being finalized in `T1675` alongside icon briefs coordinated with `kit-coordinator` (`kit/design/`) and `apps-coordinator`.
 - **Honest pre-release discipline:**
   - Never publish vaporware claims or unverified hardware metrics.
   - Respect cross-area disclosure rules: no unpublished test-PC GPU or laptop timing/power numbers before OS clearance; no open security issues before fixes land on `main`; no Apple wire-protocol or MMIO notes (`D195`); no other makers' icons, assets, or comparison UI screenshots; distinguish planned app roles (`D537`, `Q536`) from shipped features.
+
+### Feature names and icons
+
+The owner chose the names in T1675 and the language rule in [D600](../decisions/D600-feature-names-across-languages.md). Use the same labels on the desktop, in Settings, in the guide and on the website. Translate the surrounding sentence in every case.
+
+The owner on December 26, 2026
+
+> Also: we can brand more parts of the system. Just like Apple does with TimeMachine/Spotlight/Airdrop/etc. That gives them more personality, and matching icons.
+
+| English name | What it means | In other languages | Icon brief for review in T2374 |
+| --- | --- | --- | --- |
+| Cosmos | Standalone browser (D69) | Keep in English | Use the app icon |
+| Rewind | File history and encrypted backup (D38, D100, D116) | Keep in English | Two separate backward arrows cut into a coral disc |
+| Keystone | Verified startup, encryption and sandboxing (D102, D120, D184) | Keep in English | A central stone supporting an indigo arch |
+| Tether | Sharing and continuity across devices (T1663) | Keep in English | Two ends of a link joined by a short bar |
+| Launcher | App grid and search (D99, D174) | Translate | Keep the existing treatment |
+| Agents | App for managing agents (D6, D512) | Translate | Keep the app icon |
+| Keyring | Synchronized passwords and autofill (D148, D196) | Translate | A key with a large loop, distinct from the Passwords app icon |
+| Peek | Instant file preview (D168, D508) | Translate | Two eyes looking over a window sill |
+| Workbench | Development environments in containers (D400, D409, D420) | Translate | A trestle bench with a low crossbar |
+
+**Artwork under review.** T2374 compares the six new drawings at website and Settings sizes. Kit and Apps agreed on one SVG per feature under `kit/design/feature-icons/` once approved. Keep the filename stable and supply localized labels and accessible names outside the SVG.
+
+**Name still open.** The focused agent mode (D89) will have its own English name in every language. Q600 and T2828 cover that choice. Keep “SkyDive” out of interface and marketing copy.
+
+The owner on December 27, 2026
+
+> Skydive is an OpenAI name. I called it that so that we know what we're trying to match, but we'll need a different name.
 
 ## 4. One-click design-round preview workflow
 
 The owner, 2026-12-26: "When you want feedback on something, send a task to my inbox with a direct link that opens the local server and everything needed for me to see. We'll just need a system so that I don't have thousands of local servers running. Maybe a mix local-server + electron so that it opens a window with the website and on window close it closes the server too or something. The important thing is that I can quickly launch a preview without having to do any manual action, in the right worktree, and just provide feedback from there. Look at how we do it for desktop components."
 
 - Mirrors [kit/docs/design-rounds.md](../kit/docs/design-rounds.md) and [14-task-board.md](14-task-board.md):
-  - Task field: `preview: web <branch>: <route>` (implemented in `tools/task` and `kit/apps/tasks` under `T1651`).
+  - Task field: `preview: web <branch>: <route>` (implemented in `tools/task` and `tools/tasks` under `T1651`).
   - Launcher: `web/dev/preview-mac --task ID` (`T1650`), started directly by the Tasks app's **Open Preview** button.
   - Resolves the branch's worktree via `git worktree list`, starts its Vite / TanStack Start dev server on a free ephemeral `127.0.0.1` port inside a managed process group, opens a dedicated Electron window (`web/dev/preview-app/`, kept outside `web/package.json` with `ELECTRON_CACHE` and `userData` inside `build/`), and shows the live HMR site beside the task's `## Thread` feedback panel (plus desktop/mobile viewport presets and Light/Dark switch).
   - Closing the window — or force-killing it — terminates the entire dev server process group and updates `build/preview/<ID>/status.json` so zero local servers ever leak.
@@ -81,7 +105,7 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Density:** Scale 2 (Retina) source renders, compressed to web-ready formats (WebP/PNG) with explicit pixel dimensions in a generated TypeScript manifest for zero layout shift.
 
 ### Agreed architecture (coordinated with `kit-coordinator` and `apps-coordinator`, 2026-12-26)
-1. **Marketing canvas entries (`kit/apps/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot kit/apps/website-shots`. Starting targets: `Files` and `Preview`.
+1. **Marketing canvas entries (`tools/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot tools/website-shots`. Starting targets: `Files` and `Preview`.
 2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2`, emitting exact light and dark PNGs plus a JSON summary. Asset paths include `<locale>` from day one (`en` first, falling back to `en` where a locale shot is absent); full `--locale` rendering is tracked in `T1655` once stage 4 translation catalogs land under `T165`.
 3. **Web asset pipeline (`web/scripts/sync-shots`):** Converts rendered PNGs to optimized web assets (WebP + fallback PNG where needed) under `web/public/shots/<locale>/<id>.<light|dark>.webp` (or imported assets), writes a typed `web/src/shots/manifest.ts` (dimensions, alt text keys, light/dark paths per locale), and renders via a shared `<ProductShot />` Tiwi component that swaps light/dark and locale cleanly.
 4. **Regeneration cadence:** One command regenerates all website shots whenever visual changes land in `kit/` or `apps/`, keeping the website permanently in sync with the real OS look.
@@ -92,7 +116,7 @@ The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be th
 
 - **First standalone sub-sites (`T1663`):**
   - **Cosmos:** Our standalone Chromium-based browser (Arc-style and Chrome-style layouts, cross-platform for Rouge, macOS, and Windows per `D69`).
-  - **Apple ecosystem support:** Standalone compatibility app/package (final product name and trademark-safe copy reviewed before public launch).
+  - **Tether:** Cross-device sharing and continuity. Review the standalone package name and compatibility wording before public launch.
   - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
 - **Shared family identity, distinct product accent:**
   - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
@@ -125,8 +149,8 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
   - Decision/question number range `D600`–`D699` / `Q600`–`Q699` reserved in [open-questions.md](open-questions.md).
 - **Kit (`kit-coordinator`):**
   - Source visual tokens from `kit/design/theme.css` and `kit/design/tokens.md` without drifting.
-  - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `kit/apps/tasks`.
-  - Canvas screenshot tooling: dedicated marketing canvas entry location (`kit/apps/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
+  - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `tools/tasks`.
+  - Canvas screenshot tooling: dedicated marketing canvas entry location (`tools/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.

@@ -1,11 +1,11 @@
 ---
 id: T664
 title: Kit — A file dialog parented to another app with Quick Look inside
-status: in-progress
+status: done
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
+updated: 2026-12-28T01:37Z
 parent: T659
 ---
 
@@ -96,3 +96,9 @@ Please advise how Kit can present wide content attached to the requesting window
   - One effect beyond the dialogs, told to the coordinator: the same count decides whether a program was started for the last press. Letters and then a quick Escape count there now too, as Return does. No change asked for in the code; a sentence in activation.md would say it.
 - 2026-12-24T02:26Z checked: Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
 - 2026-12-24T02:26Z Giving the keyboard back to a dialog ends no press: 8285d4150.
+- 2026-12-28T01:37Z done
+
+## Result
+
+The three points are on main; the last, that giving the keyboard back to a dialog ends no press, is 8285d4150.
+Which windows of an app that is not ours may stand above another's is not ruled yet. It is a question of its own, asked when a case needs it.

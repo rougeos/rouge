@@ -626,15 +626,24 @@ def killed(user):
         os.kill(victim[0], signal.SIGKILL)
     CHECKS["the server's two programs are gone after the satellite is killed"] = bool(until(lambda: not servers_of("C"), 10))
     path = x_socket(user.runtime, *APPS["C"][:2])
-    try:
-        X(path)
-        answer = "a server answered"
-    except OSError as e:
-        answer = str(e)
-    gone_socket = bool(until(lambda: not os.path.exists(path), 10))
+    # A connection made before the manager has seen the server's end waits at
+    # the socket and is dropped with it (FlushPending=): only the next one
+    # meets the limit of one server and closes the socket. So it is tried
+    # until then, and no try may get a server.
+    answers_c = []
+
+    def closed():
+        try:
+            X(path)
+            answers_c.append("a server answered")
+        except OSError as e:
+            answers_c.append(str(e))
+        return not os.path.exists(path)
+    gone_socket = bool(until(closed, 10))
+    answer = "a server answered" if "a server answered" in answers_c else ", ".join(dict.fromkeys(answers_c))
     time.sleep(1)
     SEEN["a new connection after the server was killed"] = {
-        "answer": answer, "units": units_of(user, "C"), "journal": journal("C")}
+        "answer": answer, "tries": len(answers_c), "units": units_of(user, "C"), "journal": journal("C")}
     CHECKS["a new connection gets no second server"] = answer != "a server answered" and servers_of("C") == []
     CHECKS["the killed server's socket is gone"] = gone_socket
     answers = False

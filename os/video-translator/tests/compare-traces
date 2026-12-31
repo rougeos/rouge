@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Compares what two programs gave the kernel's virtual decoder for the same
+film (tests/virtual-decoder).
+
+Both must mean the same; they need not write the same. What is only form is in
+each format's own function. A field that may differ is in MAY_DIFFER, with the
+reason.
+
+Usage: compare-traces FORMAT OURS THEIRS [first]
+With "first", only the first slice of each picture: the virtual decoder traces
+no more of a request that holds them all.
+OPEN_FIELD in the environment names one more field that may differ in this film.
+Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
+"""
+import ast
+import collections
+import os
+import re
+import sys
+
+NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which the player keeps"
+KEPT = "GStreamer leaves out some pictures that this one does not use; we name all that the player lists"
+NOT_LOOKED_UP = "libva does not carry it. Given: 0. The sequence goes with each picture and is not looked up"
+DEFAULT_COUNT = ("libva carries each slice's count only, so the default is known from a slice that states "
+                 "none of its own. Given: 0 where every slice states one, and then it is not used")
+ORDER_CYCLE = ("libva does not carry how order count type 1 works out; the order counts come worked out, in "
+               "the decode parameters. Given: 0. Only a decoder can show that it does not need them")
+# Of these, ours may only be 0, as what is not known.
+NOT_GIVEN = {
+    "num_ref_idx_l0_default_active_minus1", "num_ref_idx_l1_default_active_minus1",
+    "num_ref_frames_in_pic_order_cnt_cycle", "offset_for_ref_frame", "offset_for_non_ref_pic",
+    "offset_for_top_to_bottom_field",
+}
+MAY_DIFFER = {
+    "hevc": {
+        "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
+        "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
+        "sps_max_sub_layers_minus1": "libva does not carry it. Given: 0. Every layer in time is decoded, whatever it says",
+        "video_parameter_set_id": NOT_LOOKED_UP,
+        "seq_parameter_set_id": NOT_LOOKED_UP,
+        "sps_max_dec_pic_buffering_minus1": "GStreamer gives the lowest layer's, we the highest's: all layers are decoded",
+        "num_active_dpb_entries": KEPT,
+        "kept for later": KEPT,
+    },
+    "h264": {
+        "level_idc": "libva does not carry it. Given: the least level for the size and the references",
+        "constraint_set_flags": "libva does not carry them. Given: what makes the profile Constrained Baseline",
+        "seq_parameter_set_id": NOT_LOOKED_UP,
+        "num_ref_idx_l0_default_active_minus1": DEFAULT_COUNT,
+        "num_ref_idx_l1_default_active_minus1": DEFAULT_COUNT,
+        "num_ref_frames_in_pic_order_cnt_cycle": ORDER_CYCLE,
+        "offset_for_ref_frame": ORDER_CYCLE,
+        "offset_for_non_ref_pic": ORDER_CYCLE,
+        "offset_for_top_to_bottom_field": ORDER_CYCLE,
+        ("v4l2_ctrl_h264_decode_params", "flags"): "the kernel's page does not say what makes a picture a P "
+        "or a B one. Given: by all its slices; GStreamer says neither where the first slice is an I slice",
+    },
+}
+# Of these, ours may only be more than theirs.
+AT_LEAST = {"sps_max_dec_pic_buffering_minus1", "num_active_dpb_entries", "kept for later"}
+OPEN = "the two read the kernel's page differently, and only a decoder can show who is right (README.md)"
+HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
+FIELD = re.compile(r"^\s*([\w\[\]\.]+)[ :=]+(.*?)\s*$")
+
+
+def events(path):
+    """Each event as its name and its fields, in order. A field may go on over several lines,
+    between braces."""
+    found, open_field = [], None
+    for line in open(path, errors="replace"):
+        head = HEAD.match(line)
+        if head:
+            found.append((head[1], {}))
+            line, open_field = head[2], None
+        if not found:
+            continue
+        fields = found[-1][1]
+        if open_field:
+            fields[open_field] += " " + line.strip()
+        elif field := FIELD.match(line):
+            fields[field[1]] = field[2]
+            open_field = field[1]
+        if open_field and fields[open_field].count("{") <= fields[open_field].count("}"):
+            open_field = None
+    return found
+
+
+def requests(path):
+    """The events of each request: a request starts with its sequence."""
+    found = []
+    for name, fields in events(path):
+        if name.endswith("_sps"):
+            found.append([])
+        if found:
+            found[-1].append((name, fields))
+    return found
+
+
+def numbers(text):
+    return [int(it, 0) for it in re.findall(r"-?0x[0-9a-fA-F]+|-?\d+", text)]
+
+
+def hevc_joins(request):
+    """Whether a request holds a later slice of the picture before it."""
+    slices = [fields for name, fields in request if name.endswith("_slice_params")]
+    return bool(slices) and slices[0].get("slice_segment_addr", "0") != "0"
+
+
+def hevc_meaning(picture):
+    """Each picture's list of earlier ones may be in any order, so an index into it becomes the
+    order count of the picture it stands for, and what lies behind a list's end is left out."""
+    known = [fields for name, fields in picture if name.endswith("dpb_entry")]
+    order = [int(it.get("pic_order_cnt_val", "0"), 0) for it in known]
+    decode = next((fields for name, fields in picture if name.endswith("decode_params")), {})
+    active = int(decode.get("num_active_dpb_entries", "0"), 0)
+
+    def shown(indexes):
+        return [order[it] if it < min(active, len(order)) else f"none ({it})" for it in indexes]
+
+    out = []
+    for name, fields in picture:
+        if name.endswith("dpb_entry"):
+            continue
+        values = {}
+        for field, value in fields.items():
+            if field.startswith("poc_"):
+                value = shown(numbers(value)[: int(decode.get("num_" + field, "0"), 0)])
+            elif field.startswith("ref_idx_l"):
+                # 0 is B, 1 is P, 2 is I.
+                lists = {"0": 2, "1": 1}.get(fields.get("slice_type"), 0)
+                last = int(fields.get(f"num_{field[:10]}_active_minus1", "0"), 0)
+                value = shown(numbers(value)[: last + 1]) if int(field[9]) < lists else "not in use"
+            elif re.fullmatch("num_ref_idx_l[01]_active_minus1", field):
+                lists = {"0": 2, "1": 1}.get(fields.get("slice_type"), 0)
+                value = value if int(field[13]) < lists else "not in use"
+            elif name.endswith("_pps") and field == "flags" and "TILES_ENABLED" in value:
+                # libva gives each tile's size, never that they follow from the count. The sizes are
+                # compared, so this says nothing more.
+                value = "|".join(it for it in value.split("|") if it != "UNIFORM_SPACING")
+            values[field] = value
+        out.append((name, values))
+    # Those that this picture uses, and those that only wait for a later one.
+    used = set()
+    for field, value in decode.items():
+        if field.startswith("poc_"):
+            used.update(numbers(value)[: int(decode.get("num_" + field, "0"), 0)])
+    entries = [[], []]
+    for at, it in enumerate(known[:active]):
+        entries[at in used].append((it.get("pic_order_cnt_val"), it.get("flags"), it.get("field_pic")))
+    kept, now = (sorted(it, key=str) for it in entries)
+    return out + [("the earlier pictures", {"used now": now, "kept for later": kept})]
+
+
+def h264_joins(request):
+    """Whether a request holds a later slice of the picture before it."""
+    slices = [fields for name, fields in request if name.endswith("_slice_params")]
+    return bool(slices) and slices[0].get("first_mb_in_slice", "0") != "0"
+
+
+def h264_meaning(picture):
+    """The earlier pictures may be listed in any order and under any name, so they become a set,
+    and an index into them the picture it stands for. Order counts are only ever held against each
+    other, so each becomes its distance from this picture's (FFmpeg counts from 65536). What the
+    decoder does not take is left out: a list's end, the 8x8 lists of 4:4:4 films, and weights
+    where the slice has none (V4L2_H264_CTRL_PRED_WEIGHTS_REQUIRED)."""
+    decode = next((fields for name, fields in picture if name.endswith("decode_params")), {})
+    now = int(decode.get("top_field_order_cnt", "0"), 0)
+    pps = next((fields for name, fields in picture if name.endswith("_pps")), {})
+
+    def known(text):
+        """One entry of the earlier pictures, by what names it in the film."""
+        found = re.search(r"pic_num (\d+) frame_num (\d+) fields (\S*) top_field_order_cnt (-?\d+) "
+                          r"bottom_field_order_cnt (-?\d+) flags ?(\S*)", text)
+        if not found or "VALID" not in found[6]:
+            return None
+        return (int(found[2]), int(found[1]), int(found[4]) - now, int(found[5]) - now, found[3], found[6])
+
+    entries = [known(text) for name, fields in picture if name.endswith("dpb_entry") for text in fields.values()]
+    out, slice_params = [], {}
+    for name, fields in picture:
+        kind = slice_params.get("slice_type")
+        if name.endswith("dpb_entry"):
+            continue
+        if name.endswith("slice_params"):
+            slice_params = fields
+        elif found := re.search(r"ref_pic_list([01])$", name):
+            used = {"P": 1, "SP": 1, "B": 2}.get(kind, 0)
+            count = int(slice_params.get(f"num_ref_idx_l{found[1]}_active_minus1", "0"), 0) + 1
+            values = {}
+            for place, text in fields.items():
+                if int(found[1]) < used and int(place.strip("[]")) < count:
+                    half, index = re.search(r"fields (\S*) index (\d+)", text).groups()
+                    index = int(index)
+                    there = entries[index][:3] if index < len(entries) and entries[index] else f"none ({index})"
+                    values[place] = (half, there)
+            fields = values
+        elif name.endswith("pred_weights"):
+            flags = pps.get("flags", "").split("|")
+            if not (kind in ("P", "SP") and "WEIGHTED_PRED" in flags
+                    or kind == "B" and pps.get("weighted_bipred_idc") == "1"):
+                fields = {}
+        elif name.endswith("scaling_matrix"):
+            fields = dict(fields)
+            lists = fields.get("scaling_list_8x8", "").strip("{ }").split()
+            fields["scaling_list_8x8"] = " ".join(lists[:128])
+        elif name.endswith("decode_params"):
+            fields = dict(fields)
+            for field in ("top_field_order_cnt", "bottom_field_order_cnt"):
+                fields[field] = int(fields.get(field, "0"), 0) - now
+        out.append((name, fields))
+    return out + [("the earlier pictures", {"all": sorted(it for it in entries if it)})]
+
+
+# For each format: whether a request joins the picture before it, and what a request means.
+FORMATS = {"hevc": (hevc_joins, hevc_meaning), "h264": (h264_joins, h264_meaning)}
+
+
+def pictures(path, format):
+    """Each picture as (event, its place among those of its name, field) -> value. A program may
+    hand over a picture whole or slice by slice: what every slice repeats is kept once."""
+    joins, meaning = FORMATS[format]
+    found = []
+    for request in requests(path):
+        is_joined = bool(found) and joins(request)
+        if not is_joined:
+            found.append(({}, collections.Counter()))
+        picture, places = found[-1]
+        for name, fields in meaning(request):
+            if is_joined and not re.search("slice|weight|entry_point", name):
+                continue
+            for field, value in fields.items():
+                if "timestamp" not in field:
+                    picture[name, places[name], field] = str(value)
+            places[name] += 1
+    return [picture for picture, _ in found]
+
+
+def is_reason_true(format, event, field, one, other):
+    """Whether the reason in MAY_DIFFER fits these two values."""
+    if format == "h264" and field in NOT_GIVEN:
+        return one is not None and not any(numbers(one))
+    if format == "h264" and field == "flags" and event.endswith("decode_params"):
+        ours, theirs = ({it for it in (text or "").split("|") if it} for text in (one, other))
+        kinds = {"PFRAME", "BFRAME"}
+        return not theirs & kinds and len(ours & kinds) == 1 and ours - kinds == theirs
+    if field not in AT_LEAST:
+        return True
+    if one is None or other is None:
+        return False
+    one, other = ast.literal_eval(one), ast.literal_eval(other)
+    if isinstance(one, list):
+        return not collections.Counter(other) - collections.Counter(one)
+    return one >= other
+
+
+def main(format, ours, theirs, *only):
+    ours, theirs = pictures(ours, format), pictures(theirs, format)
+    if only:
+        first = lambda picture: {key: value for key, value in picture.items() if key[1] == 0}
+        ours, theirs = [first(it) for it in ours], [first(it) for it in theirs]
+    if only and format == "h264":
+        # Picture by picture, H.264's decoder takes nothing of a slice: it reads the headers itself.
+        whole = lambda picture: {key: value for key, value in picture.items()
+                                 if not re.search("slice_params|pred_weights|ref_pic_list", key[0])}
+        ours, theirs = [whole(it) for it in ours], [whole(it) for it in theirs]
+    print(f"pictures: {len(ours)} of ours, {len(theirs)} of theirs")
+    if not ours or len(ours) != len(theirs):
+        return 1
+    compared, different = collections.Counter(), collections.defaultdict(list)
+    for at, (one, other) in enumerate(zip(ours, theirs)):
+        for key in sorted(one.keys() | other.keys()):
+            name = (key[0], key[2])
+            compared[name] += 1
+            if one.get(key) != other.get(key):
+                different[name].append((at, one.get(key), other.get(key)))
+    print(f"fields: {len(compared)}, compared {sum(compared.values())} times")
+    wrong = 0
+    for (event, field), cases in sorted(different.items()):
+        reason = MAY_DIFFER[format].get((event, field)) or MAY_DIFFER[format].get(field) or (field == os.environ.get("OPEN_FIELD") and OPEN) or None
+        if unfit := [it for it in cases if not is_reason_true(format, event, field, *it[1:])]:
+            reason, cases = None, unfit
+        wrong += reason is None
+        at, one, other = cases[0]
+        print(f"{'may differ' if reason else 'DIFFERENT'}: {event} {field}, {len(cases)} times")
+        print(f"    {reason}" if reason else f"    picture {at}: ours {str(one)[:900]}\n    theirs {str(other)[:900]}")
+    print("the same" if not wrong else f"{wrong} fields differ")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (4, 5) or sys.argv[1] not in FORMATS:
+        sys.exit(__doc__)
+    sys.exit(main(*sys.argv[1:]))

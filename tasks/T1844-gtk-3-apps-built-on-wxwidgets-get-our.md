@@ -1,13 +1,11 @@
 ---
 id: T1844
 title: GTK 3 apps built on wxWidgets get our larger text, but not the smaller window
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T16:40Z
 parent: T482
 preview: page Lists in GTK apps
 ---
@@ -36,6 +34,10 @@ Shall we add the line?
 2. No, leave GTK's lists as they are
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T13:58Z option 1: Yes, add it
 
 ## Done when
 
@@ -81,3 +83,54 @@ Lean: 1
   - The line that would cure the cut-off lists is not in it. It changes how every GTK 3 app looks, so it is the owner's choice.
 - 2026-12-27T00:54Z asked: Some GTK 3 apps, such as the audio editor Tenacity, give their drop-down lists a fixed height. Our larger letters do not fit in it, so the text is cut off at the bottom. One more line in the style file we give to GTK 3 apps cures it. It also makes ordinary lists in all GTK 3 apps 2 points lower, which puts them level with the buttons beside them. Open Preview shows both, before and after. Shall we add the line? (1: Yes, add it; 2: No, leave GTK's lists as they are)
 - 2026-12-27T01:31Z On main (bdbc2b254). What is left is the question in the inbox, one line of style for drop-down lists.
+- 2026-12-27T13:58Z answered: option 1 (Yes, add it)
+- 2026-12-27T14:00Z started
+- 2026-12-27T14:00Z The owner's answer of 13:58Z is option 1, "Yes, add it": the line that keeps drop-down lists uncut goes into the style file of GTK 3 apps.
+  - Begun on kit/t1844-list-line, from main.
+  - Its check is to fail without the line, on a list held at a fixed height and on an ordinary list beside a button.
+  - Looked at as well: lists with pictures in them and lists with two lines. If one looks worse, the work stops there and the coordinator is told.
+- 2026-12-27T14:02Z Read in GTK 3's source: an opened list hangs below the closed one in the style tree (gtk_window_set_attached_to, 3.24.51). So the line as it was worded, 'combobox cellview', also reaches the rows of the opened list.
+  - The pictures of opened lists were taken without the line, so nobody has seen that yet.
+  - The next job measures it, beside a wording that reaches the closed list alone: 'combobox button cellview'.
+- 2026-12-27T14:03Z The rule and its check are on kit/t1844-list-line (7b1b426c6), not run yet.
+  - Two hosted jobs run a trial of them: gh-52119849824 on arm64 and gh-52119820615 on x86_64, from kit/t1844-list-trial, which never lands.
+  - They run the check with the rule, without it and with the wider wording, then draw lists with words, pictures of three sizes, two lines, an app's own tight look, and lists held low.
+  - On arm64 also Tenacity, GIMP and Inkscape, without the rule and with it.
+- 2026-12-27T14:11Z The check ran for the first time, on arm64 (gh-52119849824) and x86_64 (gh-52119820615), with the same result. It is not green yet, and shows two things that the pictures did not:
+  - The line as it was worded also lowers the rows of opened lists, from 34 to 28. With 'combobox button cellview' they stay at 34, and the closed list gets the same. That wording is used.
+  - In a list held at 25, letters that go below the line (g, p, y) are still partly cut: 'Hxgpy' shows 9 of its 18 rows of pixels without the line and 15 with it. The words in the earlier pictures have no such letters, so 'whole' was said too early.
+  - The pictures of many kinds of lists were not taken: the trial's script stopped at a wrong path. The next one takes them, and compares larger values.
+- 2026-12-27T14:25Z Real apps with the line (hosted job gh-52120859748, arm64, scale 2): nothing looks worse in GIMP, Inkscape or Tenacity.
+  - GIMP's lists have a tight look of their own. They come out level with the rows around them.
+  - Inkscape's list with a picture keeps its room around the picture.
+  - Tenacity holds its lists at 27, Aegisub at about 25. GNOME's own text size also cuts the tails of letters in such a list (measured: 9 of 15 rows of pixels shown at 25).
+  - For all rows at a height of 25 it takes 9 px in all, 4 above and 5 below, instead of 6. What that does to large pictures and two lines is still to be seen.
+  - A fault found beside it: GIMP is not recognized as GTK 3, so it has the larger text at full size, a third too large.
+- 2026-12-27T14:29Z kit/t1844-list-line is at 0497e5e23: the rule with 3 px, for the closed list only; its unit test; its check, now also in the workflow's portal job; the page.
+  - Running: the check on arm64 (gh-52122889825) and x86_64 (gh-52122897790), each also against a program without the rule and one with the wider wording; the desktop workflow (52122901365).
+  - Many kinds of lists were looked at (gh-52121805251, x86_64, scale 2). With words, pictures of 16, 24 and 32, and two lines, nothing looks worse: the list ends as high as a button with the same in it, or up to 6 lower.
+  - Opened lists are as they were.
+  - One case is tighter: an app that takes away all the room around its lists itself. There a picture of 24 touches both edges. No app like that has been seen; GIMP, whose lists are tight, looks right.
+  - 4 above and 5 below would show the tails of letters whole in the lowest lists, but makes that case worse. So it stays at 3.
+- 2026-12-27T14:34Z The check is green on arm64 (gh-52122889825) and x86_64 (gh-52122897790), with the same numbers on both. It fails, as it should, on a program without the rule and on one with the wider wording.
+  - With the rule, lists held at 25 and 27 show their words whole down to the line. Of what goes below it, 3 rows of pixels are lost at 25 and 1 at 27.
+  - The desktop workflow (52122901365) is still running.
+  - Not handed in: whether the one tighter case is acceptable is asked of the coordinator first.
+- 2026-12-27T14:34Z blocked: the coordinator's word on the one tighter case (a picture of 24 in an app that leaves no room around its lists); the branch is finished
+- 2026-12-27T14:35Z started
+- 2026-12-27T14:35Z The coordinator's word on the tighter case (14:34Z): yes, the line is taken as it is, 3 above and 3 below, for the closed list only. The coordinator tells the owner about the ends of g, p and y.
+  - The page says the two limits in one line each now (6cacdf45b, only the page). It is pushed when the desktop workflow on 0497e5e23 has ended.
+  - GIMP's text is a task of its own, T2091.
+- 2026-12-27T14:52Z Handed in for the forty-second version: kit/t1844-list-line at b6434a292.
+  - The desktop workflow (52122901365, arm64) is green in every job, on 0497e5e23. The commit after it changes the page only.
+  - Two lines in it are unjudged, both of the file dialogs. The kit workflow runs those; they are not of this change.
+  - The new check takes 5 seconds there, and has the same numbers with GTK 3.24.41 as with 3.24.52.
+  - Not seen: a real screen, the image.
+- 2026-12-27T14:52Z blocked: the coordinator's landing
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): apps built on wxWidgets are recognized as GTK 3, and the drop-down lists of GTK 3 apps show their words whole with our larger text (the owner's answer of 2026-12-27).
+
+Known: in the lowest lists the tails of g, p and y still lose one to three rows of pixels.

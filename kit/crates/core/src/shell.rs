@@ -125,6 +125,14 @@ pub struct ShellSurface {
     /// The display it is on; none: the main display.
     #[serde(default)]
     pub display: Option<String>,
+    /// It is on that display or nowhere: while there is none of that name it is not shown, and not
+    /// on the main one (T2218: the locked screen has a picture for each, and one surface a display).
+    #[serde(default, rename = "needsDisplay")]
+    pub needs_display: bool,
+    /// Every pixel of it is covered from its first picture on: nothing behind it is ever seen through
+    /// it, and the display server is told so (T2220).
+    #[serde(default)]
+    pub opaque: bool,
 }
 
 /// Which of a surface's axes the display decides; the others are its content's.

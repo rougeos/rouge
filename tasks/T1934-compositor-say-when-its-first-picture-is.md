@@ -1,12 +1,11 @@
 ---
 id: T1934
 title: Compositor: say when its first picture is on the screen, for the sign-in that waits for it
-status: in-progress
+status: done
 owner: t1934-shown
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:07Z
-blocked: Its last item needs an image with this desktop version (67e6c0310): the setup's test G26 signs a person in with the desktop's own word. The base pins it next.
+updated: 2026-12-27T14:15Z
 parent: T1276
 ---
 
@@ -26,7 +25,7 @@ The place that writes "the first frame after the session's return is on the scre
 
 - [x] The compositor says shown N after its first frame each time it comes to the front, and after its first frame when it starts in front
 - [x] A check sees N go up over two switches between two sessions, and sees no word while the session is behind
-- [ ] On an image, the setup's test G26 signs a person in with the desktop's own word
+- [x] On an image, the setup's test G26 signs a person in with the desktop's own word
 
 ## Log
 
@@ -42,3 +41,9 @@ The place that writes "the first frame after the session's return is on the scre
 - 2026-12-27T05:42Z blocked: Its last item needs an image with this desktop version (67e6c0310): the setup's test G26 signs a person in with the desktop's own word. The base pins it next.
 - 2026-12-27T06:07Z checked: The compositor says shown N after its first frame each time it comes to the front, and after its first frame when it starts in front
 - 2026-12-27T06:07Z On main (3eecc0e78): the check in the scanout job sees the word at a start in front and over two switches. What is left is the setup's test on an image: the thirty-seventh is being put into one (T1966).
+- 2026-12-27T14:15Z checked: On an image, the setup's test G26 signs a person in with the desktop's own word
+- 2026-12-27T14:15Z done
+
+## Result
+
+The desktop says when its first picture is on the screen, each time it comes to the front. On an image a person signs in and the computer ends the sign-in on that word (T1966, G26).

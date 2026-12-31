@@ -1,12 +1,13 @@
 //! What is installed, what an app of a source is, and what may be asked for.
 
-use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
+use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{changed, reserved, rules};
+use crate::data::{self, Has};
+use crate::{bus, changed, framework, languages, links, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
-use crate::open::{self, Running};
-use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
+use crate::open::{self, Running, Took};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,9 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// How long all the sources together may take to say what they have.
 const ALL_SOURCES: Duration = Duration::from_secs(100);
+/// How long one source is waited for, when a runtime is looked for, before the
+/// next is asked beside it.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// The installation that comes with the system (T515), the only one read beside
 /// the account's. Flatpak's own list of them is not asked (T1142): a setting
 /// can change it, and /var/lib/flatpak is always in it, where we install
@@ -26,28 +30,50 @@ const IMAGE: &str = "/usr/share/rouge/flatpak/core";
 pub struct Apps {
     /// The account's installation.
     pub account: PathBuf,
+    /// The person's home, which has the apps' folders (records.rs).
+    pub home: PathBuf,
     /// The image's.
     pub image: PathBuf,
     pub folders: Folders,
-    /// The socket of rouge-apps-rules.
+    /// Where an entry is looked for by its name (`links::data_folders`).
+    pub data: Vec<PathBuf>,
+    /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
+    pub bus: PathBuf,
+    /// The second half's, which also says what apps have data (data.rs).
+    pub place: PathBuf,
     /// rouge-apps-names.
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
     pub reserved: PathBuf,
+    /// The list of the settings an app gets at its first install.
+    pub settings: PathBuf,
+    /// Where the graphics cards are told of.
+    pub cards: PathBuf,
+    /// The accounts' file for this person, with their languages.
+    pub person: PathBuf,
     /// The service's own state folder; empty in the units that have none.
     pub state: PathBuf,
 }
 
 impl Apps {
-    pub fn of_account(account: PathBuf, rules: PathBuf) -> Apps {
+    /// `sockets`: the folder of those of the units beside the service.
+    pub fn of_account(account: PathBuf, sockets: &Path) -> Apps {
         Apps {
             account,
+            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
             image: IMAGE.into(),
             folders: Folders::of_image(),
-            rules,
+            data: links::data_folders(std::env::var_os("XDG_DATA_DIRS")),
+            rules: sockets.join("rules"),
+            bus: sockets.join("bus"),
+            place: sockets.join("place"),
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
+            settings: settings::LIST.into(),
+            cards: settings::CARDS.into(),
+            // SAFETY: a call with no memory of ours, which cannot fail.
+            person: Path::new(languages::ACCOUNTS).join(format!("{}.json", unsafe { libc::getuid() })),
             state: PathBuf::new(),
         }
     }
@@ -71,7 +97,7 @@ impl Apps {
             Err(e) => Err(e.to_string()),
         };
         installed.map_err(|why| {
-            eprintln!("rouge-apps: the image's apps are left out: {why}");
+            rouge_peer::log!("rouge-apps: the image's apps are left out: {why}");
             "not-known"
         })
     }
@@ -103,7 +129,17 @@ impl Apps {
     /// The installations of these branches, as `List` gives them. One that has
     /// none is there by its branch, which no caller can name.
     pub fn installations(&self, branches: &[&Installed]) -> BTreeSet<String> {
-        branches.iter().map(|i| install_of(&self.folder(&i.piece)).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
+        let records = records::copy(&self.account).unwrap_or_default();
+        branches.iter().map(|i| self.identified(&records, i).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
+    }
+
+    /// An install of a branch of the account, and when it was made: by the
+    /// identifier of its record, or while it has none by Flatpak's mark.
+    fn identified(&self, records: &records::All, app: &Installed) -> Or<(String, u64)> {
+        let (mark, born) = install_of(&self.folder(&app.piece))?;
+        let branches = records.get(&app.piece.id).into_iter().flat_map(|r| &r.branches);
+        let known = branches.into_iter().find(|b| b.branch == app.piece.branch && b.flatpak == mark);
+        Ok((known.map_or(mark, |b| b.installation.clone()), born))
     }
 
     /// What is installed and has more at its source, as the source answered the
@@ -111,14 +147,28 @@ impl Apps {
     pub fn newer<'a>(&self, installation: &Installation, account: &'a [Installed]) -> Newer<'a> {
         let languages = languages(installation);
         let known = sources::of_image(&self.folders).into_iter().filter(|s| self.source(&s.name).is_ok());
-        let offers: Vec<(String, HashMap<Piece, String>)> =
-            known.filter_map(|s| Some((installation.offered(&s.name, false).ok()?.into_iter().map(|o| (o.piece, o.commit)).collect(), s.name))).map(|(all, name)| (name, all)).collect();
-        let has_newer = |i: &&Installed| offers.iter().any(|(name, all)| *name == i.source && has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true));
+        let offers: Vec<(Source, HashMap<Piece, String>)> =
+            known.filter_map(|s| Some((installation.offered(&s.name, false).ok()?.into_iter().map(|o| (o.piece, o.commit)).collect(), s))).map(|(all, s)| (s, all)).collect();
+        let has_newer = |i: &&Installed| offers.iter().any(|(s, all)| s.name == i.source && has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true));
+        let may_give = |i: &Installed| offers.iter().any(|(s, _)| s.name == i.source && s.may_give(&i.piece, apps_from(&s.name, account)));
+        let taken = self.taken_from_apps_only(account);
+        let (held, rest): (Vec<_>, Vec<_>) = account.iter().filter(has_newer).partition(|i| taken.contains(&&i.piece));
+        // Flatpak brings the newer build of such a part along with the runtime
+        // that declares it, where that one's source has it too, and the whole
+        // of an update would end there.
+        let would_bring = |i: &Installed| {
+            let uses = Uses::of(i).ok()?;
+            let has = |p: &Piece| offers.iter().any(|(s, all)| s.name == i.source && all.contains_key(p));
+            held.iter().find(|h| uses.takes(&h.piece, &h.source) && has(&h.piece))
+        };
         let mut newer = Newer { apps: BTreeMap::new(), shared: Vec::new() };
-        for i in account.iter().filter(has_newer) {
+        for i in rest.into_iter().filter(|i| may_give(i)) {
             match account.iter().find(|app| i.translates(app)).or(Some(i).filter(|i| i.piece.kind == Kind::App)) {
                 Some(app) => drop(newer.apps.insert(app.piece.id.clone(), app.source.clone())),
-                None => newer.shared.push(i),
+                None => match would_bring(i) {
+                    Some(part) => rouge_peer::log!("rouge-apps: {} is not updated: it would bring {}, from a source that gives apps only: remove that first", i.piece, part.piece),
+                    None => newer.shared.push(i),
+                },
             }
         }
         newer
@@ -132,7 +182,7 @@ impl Apps {
         let mut asked: Vec<String> = account.iter().map(|i| i.source.clone()).collect();
         asked.sort();
         asked.dedup();
-        asked.retain(|name| self.source(name).inspect_err(|e| eprintln!("rouge-apps: {} is not asked: {e:?}", name.escape_debug())).is_ok());
+        asked.retain(|name| self.source(name).inspect_err(|e| rouge_peer::log!("rouge-apps: {} is not asked: {e:?}", name.escape_debug())).is_ok());
         let (say, heard) = mpsc::channel();
         for name in &asked {
             let (say, name, account) = (say.clone(), name.clone(), self.account.clone());
@@ -159,6 +209,22 @@ impl Apps {
         let installation = self.open()?;
         let Newer { apps, shared } = self.newer(&installation, &account);
         Ok((apps.into_iter().collect(), shared.iter().map(|i| i.piece.id.clone()).collect()))
+    }
+
+    /// Has Flatpak fetch these languages besides those of the session, and no
+    /// longer the ones that were asked for `before`. Those that the person set
+    /// stay. Gives the ones that are now there by this.
+    pub fn speak(&self, before: &[String], now: &[String]) -> Result<Vec<String>, Reason> {
+        let because = |e| failed("the languages to fetch", &e);
+        let installation = self.open()?;
+        let set = installation.extra_languages().map_err(because)?;
+        let theirs: Vec<String> = set.iter().filter(|l| !before.contains(l)).cloned().collect();
+        let ours: Vec<String> = now.iter().filter(|l| !theirs.contains(l)).cloned().collect();
+        let all = [theirs, ours.clone()].concat();
+        if all != set {
+            installation.set_extra_languages(&all).map_err(because)?;
+        }
+        Ok(ours)
     }
 
     /// Whether a change can be asked for, from what the machine knows, and the
@@ -199,11 +265,73 @@ impl Apps {
 
     /// Whether an app, or a part of one, may have this id from a source.
     pub fn may_come(&self, id: &str, source: &Source) -> Result<(), Reason> {
-        match reserved::is_kept(&self.reserved, id, source.our_url.is_some()) {
+        match reserved::is_kept(&self.reserved, id, source.is_ours) {
             Ok(false) => Ok(()),
             Ok(true) => Err(Reason::Reserved),
             Err(_) => Err(Reason::Failed),
         }
+    }
+
+    /// Whether a plan keeps to what a source may give that gives apps only: its
+    /// own apps and what belongs to them, and nothing that an app runs on or
+    /// that another source's apps would use. So what comes is asked about what
+    /// is here, and what is here about what comes. What uses such a part already,
+    /// which takes the `flatpak` command, is updated all the same until there is
+    /// a newer one of the part.
+    pub fn may_come_together(&self, plan: &[Operation], account: &[Installed]) -> Result<(), Reason> {
+        let sources = sources::of_image(&self.folders);
+        let coming: Vec<&Operation> = plan.iter().filter(|o| o.act != Act::Remove).collect();
+        let new: Vec<_> = coming.iter().map(|o| (&o.piece, &o.source)).filter(|(p, from)| is_part_of_apps_only(&sources, p, from)).collect();
+        let old: Vec<_> = account.iter().map(|i| (&i.piece, &i.source)).filter(|(p, from)| is_part_of_apps_only(&sources, p, from) && !new.iter().any(|(n, _)| n == p)).collect();
+        if new.is_empty() && old.is_empty() {
+            return Ok(());
+        }
+        let here = self.uses(account)?;
+        let mut come = Vec::new();
+        for o in &coming {
+            let uses = o.metadata.as_ref().and_then(|m| Uses::read(&o.piece, &o.source, m).ok()).ok_or_else(|| {
+                rouge_peer::log!("rouge-apps: what {} says of itself cannot be read", o.piece);
+                Reason::Failed
+            })?;
+            come.push(uses);
+        }
+        let is_own = |p: &Piece, from: &str| {
+            let own = coming.iter().filter(|o| o.piece.kind == Kind::App && o.source == from).map(|o| o.piece.id.as_str()).chain(apps_from(from, account));
+            sources.iter().find(|s| s.name == from).is_some_and(|s| s.may_give(p, own))
+        };
+        let by = |all: &'_ [Uses], p: &Piece, from: &str| -> Vec<Piece> { all.iter().filter(|u| u.takes(p, from)).map(|u| u.piece.clone()).collect() };
+        let is_wrong = |p: &Piece, from: &str| !is_own(p, from) || !by(&here, p, from).is_empty() || !by(&come, p, from).is_empty();
+        let is_taken_anew = |p: &Piece, from: &str| {
+            let before = by(&here, p, from);
+            by(&come, p, from).iter().any(|u| !before.contains(u))
+        };
+        let wrong = new.iter().find(|(p, from)| is_wrong(p, from)).or_else(|| old.iter().find(|(p, from)| is_taken_anew(p, from)));
+        let Some((piece, _)) = wrong else { return Ok(()) };
+        let first = if account.iter().any(|i| i.piece == **piece) { ": remove it first" } else { "" };
+        rouge_peer::log!("rouge-apps: {piece} is from a source that gives apps only. It is no part of one of its apps, or an app would run on it, or something from another source would use it{first}");
+        Err(Reason::Failed)
+    }
+
+    /// Of what is here, the parts from a source that gives apps only which
+    /// something uses that it may not give them to. All of them while that
+    /// cannot be told.
+    fn taken_from_apps_only<'a>(&self, account: &'a [Installed]) -> Vec<&'a Piece> {
+        let sources = sources::of_image(&self.folders);
+        let mut parts: Vec<_> = account.iter().filter(|i| is_part_of_apps_only(&sources, &i.piece, &i.source)).collect();
+        if !parts.is_empty() {
+            if let Ok(here) = self.uses(account) {
+                parts.retain(|i| here.iter().any(|u| u.takes(&i.piece, &i.source)));
+            }
+        }
+        parts.into_iter().map(|i| &i.piece).collect()
+    }
+
+    /// What everything here uses, the image's too. One that does not say it in
+    /// a form that can be read is passed over: it cannot run either.
+    fn uses(&self, account: &[Installed]) -> Result<Vec<Uses>, Reason> {
+        let image = self.in_image().map_err(|_| Reason::Failed)?;
+        let of = |i: &Installed| Uses::of(i).inspect_err(|e| rouge_peer::log!("rouge-apps: what {} says of itself cannot be read: {}", i.piece, plain(e))).ok();
+        Ok(account.iter().chain(&image).filter_map(of).collect())
     }
 
     /// The build with this commit of an app's branch, wherever its folder is:
@@ -215,14 +343,16 @@ impl Apps {
     }
 
     /// The builds of an app that are open, the newest first, and whether one of
-    /// them is not the one that is installed.
-    fn open_builds(&self, app: &Installed, running: &[Running], installed: &dyn Fn(&str) -> Option<String>) -> (Vec<Open>, Or<bool>) {
+    /// them is not the one that is installed, or started with another build of
+    /// an extension of its own than the one installed (`part`).
+    fn open_builds(&self, app: &Installed, running: &[Running], installed: &dyn Fn(&str) -> Option<String>, part: &dyn Fn(&Took) -> Option<String>) -> (Vec<Open>, Or<bool>) {
         let mut open: Vec<Open> = Vec::new();
         let (mut has_other, mut is_known) = (false, true);
         for r in running.iter().filter(|r| r.id == app.piece.id) {
             let commit = if r.commit.is_empty() { Err("not-known") } else { Ok(r.commit.clone()) };
             is_known &= commit.is_ok();
             has_other |= commit.as_ref().is_ok_and(|c| installed(&r.branch).as_ref() != Some(c));
+            has_other |= r.took.iter().any(|t| part(t).is_some_and(|now| now != t.commit));
             if let Some(same) = open.iter_mut().find(|o| o.commit == commit) {
                 same.count += 1;
                 continue;
@@ -247,10 +377,36 @@ impl Apps {
         let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
         let remote = remotes.into_iter().find(|r| r.name == name && !r.is_disabled).ok_or(Reason::SourceOff)?;
         sources::check(&source, &self.account).map_err(|why| {
-            eprintln!("rouge-apps: the source {name} is not used: {why}");
+            rouge_peer::log!("rouge-apps: the source {name} is not used: {why}");
             Reason::BadSignature
         })?;
         Ok((source, remote))
+    }
+
+    /// Which installed apps declare a kind of link (D473): each app once, the
+    /// account's copy before the image's, by what its installed build exports.
+    /// It fails when the image's apps cannot be read: a second app that
+    /// declares the kind could be one of them.
+    pub fn links(&self, scheme: &str) -> Result<LinksAnswer, Reason> {
+        let answer = |kind, apps| Ok(LinksAnswer { scheme: scheme.into(), kind, apps });
+        if links::is_system(scheme) {
+            return answer(KindOf::System, Vec::new());
+        }
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        let (ours, theirs) = (current(&account), current(&image));
+        let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
+        let claimant = |id: &str| {
+            let (app, place) = ours.get(id).map_or_else(|| (theirs[id], Place::Image), |app| (*app, Place::Account));
+            let installation = if place == Place::Account { &self.account } else { &self.image };
+            let build = installation.join(app.piece.to_string()).join(&app.commit);
+            let entries = links::declaring(&build, id, scheme, &self.data)?;
+            let installation = match place {
+                Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
+                Place::Image => Err("not-recorded"),
+            };
+            Ok((!entries.is_empty()).then(|| links::claimant(id, app.name.as_deref(), &app.source, place, installation, entries)))
+        };
+        answer(KindOf::App, links::gather(ids, claimant)?)
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {
@@ -260,6 +416,23 @@ impl Apps {
     /// `list`, with something done between the look for the marks and the
     /// reading of what they are of: a change then, in a test.
     pub fn list_and(&self, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
+        self.listed(None, meanwhile)
+    }
+
+    /// One app, read now: installed, or removed with its data kept.
+    pub fn read(&self, id: &str) -> Result<ReadAnswer, Reason> {
+        let mut all = self.listed(Some(id), &|| {})?;
+        let (app, kept) = (all.apps.pop(), all.kept.pop());
+        match (&app, &kept) {
+            // The system's may have it, or the kept ones, and they cannot be read.
+            (None, None) if all.image_apps != "known" || all.kept_apps != "known" => Err(Reason::Failed),
+            (None, None) => Err(Reason::UnknownApp),
+            _ => Ok(ReadAnswer { app, kept, image_apps: all.image_apps, kept_apps: all.kept_apps, open_mark: all.open_mark }),
+        }
+    }
+
+    /// `List`, of all apps or of the one that is named.
+    fn listed(&self, only: Option<&str>, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
         // Before anything is read: a change while this reads gives a mark that
         // is older than the answer, and the reader asks again.
         let known = sources::of_image(&self.folders);
@@ -280,7 +453,7 @@ impl Apps {
                         Ok(all) => Ok(all.into_iter().map(|o| (o.piece, o.commit)).collect()),
                         Err(e) if is_never_asked(&e) => Err("never-asked"),
                         Err(e) => {
-                            eprintln!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
+                            rouge_peer::log!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
                             Err("not-known")
                         }
                     },
@@ -290,10 +463,16 @@ impl Apps {
             .collect();
         let languages = languages(&installation);
         let translation = |app: &Installed| account.iter().find(|i| i.translates(app));
+        // Whether an extension that the app declares (the web engine, say) has
+        // something newer at the source that it came from.
+        let has_newer_part = |app: &Installed| {
+            declared_of(app, &account).any(|i| offers.get(i.source.as_str()).and_then(|o| o.as_ref().ok()).is_some_and(|all| has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true)))
+        };
         let update = |app: &Installed, place: Place, in_image: bool| -> Or<bool> {
             let offers = offers.get(app.source.as_str()).ok_or("unknown-source")?.as_ref().map_err(|why| *why)?;
             let commit = offers.get(&app.piece).ok_or("not-offered")?;
             match (*commit == app.commit, in_image || image.is_err()) {
+                (true, _) if place == Place::Account && has_newer_part(app) => Ok(true),
                 (true, _) => translation(app).filter(|_| place == Place::Account).map_or(Ok(false), |i| has_more(i, offers.get(&i.piece), languages.as_deref())),
                 (false, false) => Ok(true),
                 // Another build, and nothing yet that says which is newer.
@@ -301,14 +480,20 @@ impl Apps {
             }
         };
 
+        let copy = records::copy(&self.account);
+        let kept_apps = if copy.is_ok() { "known" } else { "not-known" };
+        let records = copy.unwrap_or_default();
         // One reading for the mark and for what is said of each app.
         let running = open::now();
         let open_mark = running.as_deref().map(open::mark).map_err(|why| *why);
         let running = running.unwrap_or_default();
         let (ours, theirs) = (current(&account), current(image.as_deref().unwrap_or_default()));
         let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
-        let apps = ids
-            .into_iter()
+        let is_asked = |id: &str| only.is_none_or(|one| one == id);
+        let mut apps: Vec<App> = ids
+            .iter()
+            .copied()
+            .filter(|id| is_asked(id))
             .map(|id| {
                 let (app, place) = match ours.get(id) {
                     Some(app) => (*app, Place::Account),
@@ -321,8 +506,13 @@ impl Apps {
                     let find = |all: &[Installed]| all.iter().find(|i| i.piece.kind == Kind::App && i.piece.id == id && i.piece.branch == branch).map(|i| i.commit.clone());
                     find(&account).or_else(|| find(image.as_deref().unwrap_or_default()))
                 };
-                let (open, restart) = self.open_builds(app, &running, &installed);
-                let made = |i: &Installed| install_of(&self.folder(&i.piece));
+                // Of an extension, the account's copy is the one that is mounted.
+                let part = |t: &Took| {
+                    let find = |all: &[Installed]| all.iter().find(|i| i.piece.kind == Kind::Runtime && i.piece.id == t.id && i.piece.branch == t.branch).map(|i| i.commit.clone());
+                    find(&account).or_else(|| find(image.as_deref().unwrap_or_default()))
+                };
+                let (open, restart) = self.open_builds(app, &running, &installed, &part);
+                let made = |i: &Installed| self.identified(&records, i);
                 let (date, install) = match place {
                     Place::Account => (Build::read(&self.folder(&app.piece).join(&app.commit)).map(|b| b.date).ok_or("not-given"), made(app)),
                     // Not true in the image yet (T515).
@@ -347,6 +537,7 @@ impl Apps {
                     open,
                     // Nothing seen is not nothing open.
                     restart: if open_mark.is_err() { Err("not-known") } else { restart },
+                    has_data: "not-known",
                 }
             })
             .collect();
@@ -358,14 +549,35 @@ impl Apps {
             .map(|(s, seen)| SourceState {
                 name: s.name.clone(),
                 title: s.title.clone(),
-                ours: s.our_url.is_some(),
+                ours: s.is_ours,
                 is_on: on(&s.name).is_some(),
                 branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(|r| catalogue(r, seen.catalogue)).ok_or("never-fetched"),
+                fetch: seen.fetch,
                 mark: seen.mark,
             })
             .collect();
-        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
+        // The service's own home, where the folders of the apps are.
+        let mut kept = records::kept(&records, &self.home, &ids);
+        kept.retain(|k| is_asked(&k.id));
+        let asked = apps.iter().map(|a| a.id.clone()).chain(kept.iter().map(|k| k.id.clone())).collect();
+        let data = data::ask(&self.place, asked);
+        let has_data = |id: &str| match data.get(id) {
+            Some(Has::Yes) => "yes",
+            Some(Has::No | Has::NoFolder) => "no",
+            Some(Has::NotKnown) | None => "not-known",
+        };
+        apps.iter_mut().for_each(|a| a.has_data = has_data(&a.id));
+        // One whose folder the person deleted is gone.
+        kept.retain(|k| data.get(&k.id) != Some(&Has::NoFolder));
+        kept.iter_mut().for_each(|k| {
+            k.has_data = has_data(&k.id);
+            // An old build may stay open after its program is gone.
+            k.running = running.iter().any(|r| r.id == k.id);
+        });
+        let kept_left_out = kept.len().saturating_sub(records::KEPT_MAX) as u64;
+        kept.truncate(records::KEPT_MAX);
+        Ok(ListAnswer { apps, kept, kept_left_out, kept_apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {
@@ -415,7 +627,7 @@ impl Apps {
         let mut brings = Vec::new();
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {
-            has_runtime = bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
+            has_runtime = !source.is_apps_only && bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
                 || self.in_another(&installation, &source.name, runtime, &|_| {}, &mut |name, all| bring(&installation, name, all, runtime, true, &is_here, &mut brings))?.is_some();
         }
         bring(&installation, &source.name, &offered, &app.piece, false, &is_here, &mut brings)?;
@@ -425,12 +637,15 @@ impl Apps {
             (Some(true), _) => Ok(Can::AlreadyInstalled),
             (Some(false), _) => Ok(Can::OtherSource),
             (None, Err(why)) => Err(*why),
-            (None, Ok(_)) => reserved::is_kept(&self.reserved, id, source.our_url.is_some()).map(|is_kept| match (is_kept, has_runtime) {
+            (None, Ok(_)) => reserved::is_kept(&self.reserved, id, source.is_ours).map(|is_kept| match (is_kept, has_runtime) {
                 (true, _) => Can::Reserved,
                 (false, false) => Can::NoRuntime,
                 (false, true) => Can::Yes,
             }),
         };
+        let (declares, permissions) = if metadata.is_empty() { (Err("not-given"), Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new()) };
+        // Look has no first start to say whether this image asks at all.
+        let asked = self.folders.asked();
         Ok(Ok(LookAnswer {
             id: id.into(),
             source: source.name.clone(),
@@ -443,14 +658,21 @@ impl Apps {
             disk: app.disk(),
             brings,
             can,
-            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata) },
+            permissions,
+            asks: declares.map(|words| words.into_iter().filter(|word| asked.contains(word)).collect()),
         }))
     }
 
     /// Looks for a runtime in the sources other than the app's own: the one
-    /// where `has_it` finds it. `on_ask` hears of each before it is asked. One
-    /// that fails has nothing to do with the app as long as another has the
-    /// runtime; when none has, its failure is the answer.
+    /// where `has_it` finds it. One that gives apps only is not asked. `on_ask`
+    /// hears of the one that is waited for. One that fails has nothing to do
+    /// with the app as long as another has the runtime; when none has, its
+    /// failure is the answer.
+    ///
+    /// They are asked in order, the next one when the last has answered or
+    /// after `PATIENCE`. One that is late still counts when it answers, and
+    /// the first that has the runtime is taken, so a slow one can lose to a
+    /// later one (T1987). The answer "none has it" waits for all.
     pub fn in_another(
         &self,
         installation: &Installation,
@@ -460,48 +682,171 @@ impl Apps {
         has_it: &mut HasIt,
     ) -> Result<Option<String>, Error> {
         // First those that had it when they were last asked: a silent source
-        // takes all the time there is, and need not be asked at all. They
-        // are asked again all the same. What comes with the runtime needs
-        // the source, and there the library takes one that fails for one
-        // that has nothing (flatpak_dir_get_remote_state_optional).
+        // need not be waited for at all. They are asked again all the same.
+        // What comes with the runtime needs the source, and there the library
+        // takes one that fails for one that has nothing
+        // (flatpak_dir_get_remote_state_optional).
         let had_it = |name: &str| installation.offered(name, false).is_ok_and(|all| all.iter().any(|o| o.piece == *runtime));
         let mut others = sources::of_image(&self.folders);
-        others.retain(|o| o.name != own && self.source(&o.name).is_ok());
+        others.retain(|o| o.name != own && !o.is_apps_only && self.source(&o.name).is_ok());
         others.sort_by_cached_key(|o| !had_it(&o.name));
-        let mut failure = None;
-        for other in others {
+        // A thread for each: nothing ends the library's wait for a source
+        // that says nothing, so it is left behind, and ends with the process.
+        let (say, heard) = mpsc::channel();
+        let (mut open, mut failure) = (Vec::new(), None);
+        for (at, other) in others.iter().enumerate() {
             on_ask(&other.name);
-            match installation.offered(&other.name, true).and_then(|all| has_it(&other.name, &all)) {
-                Ok(true) => return Ok(Some(other.name)),
-                Ok(false) => {}
-                Err(e) => {
-                    eprintln!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
-                    failure.get_or_insert(e);
+            let (say, name, account) = (say.clone(), other.name.clone(), self.account.clone());
+            std::thread::spawn(move || {
+                let result = Installation::at(&account).and_then(|i| i.offered(&name, true)).map(drop);
+                let _ = say.send((at, result));
+            });
+            open.push(at);
+            let is_last = at + 1 == others.len();
+            let end = Instant::now() + PATIENCE;
+            // The last one: all that are still open, however long.
+            while if is_last { !open.is_empty() } else { open.contains(&at) } {
+                let got = if is_last {
+                    if !open.contains(&at) {
+                        on_ask(&others[open[0]].name);
+                    }
+                    heard.recv().ok()
+                } else {
+                    heard.recv_timeout(end.saturating_duration_since(Instant::now())).ok()
+                };
+                let Some((who, said)) = got else { break };
+                open.retain(|o| *o != who);
+                let name = &others[who].name;
+                // Asked again on this handle, for what comes with it.
+                match said.and_then(|()| installation.offered(name, true)).and_then(|all| has_it(name, &all)) {
+                    Ok(true) => return Ok(Some(name.clone())),
+                    Ok(false) => {}
+                    Err(e) => {
+                        rouge_peer::log!("rouge-apps: {name} could not be asked for {runtime}: {}", plain(&e));
+                        failure.get_or_insert(e);
+                    }
                 }
             }
         }
         failure.map_or(Ok(None), Err)
     }
 
-    pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
+    /// The words that the person allowed the installed app. None: they were not
+    /// asked about this install yet, and what was said before is no answer, as
+    /// at a start. An image that asks about nothing has no first question.
+    fn allowed(&self, id: &str, place: Place) -> Or<Option<Vec<String>>> {
+        if !self.folders.asks() {
+            return Ok(Some(Vec::new()));
+        }
+        let said = bus::allowed(&self.bus, id).map_err(|e| {
+            rouge_peer::log!("rouge-apps: what the person allowed {id} is not known: {e}");
+            "answers-not-readable"
+        })?;
+        let is_this = said.installation.is_some() && said.installation == self.installation(id, place);
+        Ok(is_this.then_some(said.words))
+    }
+
+    /// Which install of an app this is, as Flatpak tells it to rouge-answers
+    /// (patch 0014): of the app's folder, whatever its branches.
+    fn installation(&self, id: &str, place: Place) -> Option<String> {
+        let base = if place == Place::Account { &self.account } else { &self.image };
+        let folder = base.join("app").join(id);
+        let is_there = folder.symlink_metadata().is_ok();
+        is_there.then(|| install_of(&folder).map_or("none".into(), |(name, _)| name))
+    }
+
+    /// The copy of an installed app that runs.
+    fn installed<'a>(id: &str, account: &'a [Installed], image: &'a Or<Vec<Installed>>) -> Result<(&'a Installed, Place), Reason> {
+        match (current(account).get(id), current(image.as_deref().unwrap_or_default()).get(id)) {
+            (Some(app), _) => Ok((app, Place::Account)),
+            (None, Some(app)) => Ok((app, Place::Image)),
+            (None, None) if image.is_err() => Err(Reason::Failed),
+            (None, None) => Err(Reason::UnknownApp),
+        }
+    }
+
+    /// Who an installed app is from. Whatever is not known makes it one that
+    /// nobody confirmed.
+    pub fn about(&self, id: &str) -> Result<AboutAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
-        let (app, place) = match (current(&account).get(id), current(image.as_deref().unwrap_or_default()).get(id)) {
-            (Some(app), _) => (*app, Place::Account),
-            (None, Some(app)) => (*app, Place::Image),
-            (None, None) if image.is_err() => return Err(Reason::Failed),
-            (None, None) => return Err(Reason::UnknownApp),
+        let (app, place) = Self::installed(id, &account, &image)?;
+        let is_confirmed = sources::is_confirmed(&self.folders, &app.source, id);
+        let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None });
+        let source = sources::of_image(&self.folders).into_iter().find(|s| s.name == app.source).or_else(by_name);
+        // The account's setting of it is still the image's. One that is off
+        // says as much of what came from it before.
+        let checked = source.as_ref().filter(|s| {
+            sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
+        });
+        let (listed, maker, publisher, is_packaged_by_source) = match checked {
+            // The image's own folder holds what its build put there and nothing
+            // else, whatever the build called the source.
+            _ if place == Place::Image => (None, Maker::Ours, None, None),
+            Some(s) if s.is_ours => (None, Maker::Ours, None, None),
+            Some(s) => {
+                let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
+                let catalogue = remotes.iter().find(|r| r.name == s.name).and_then(|r| self.own_catalogue(s, r));
+                let listed = catalogue.map_or(Listed::none("no-catalogue"), |folder| names::ask(&self.helper, &folder, id));
+                let build = app.piece.to_string();
+                // The mark that a maker verified the app, and the address with
+                // it, may be the app's own word in the list of a source that
+                // passes on what packages say: where the image confirms one app
+                // of such a source, neither is taken. A source that the image
+                // confirms as a whole is relied on to take these words out of
+                // every package and to sign its list, so its mark is its own:
+                // without it, the source made the package itself.
+                let is_packaged_by_source = listed.has_mark(&build).filter(|_| s.is_confirmed && !is_confirmed).map(|has| !has);
+                let (name, maker, publisher) = listed.maker(&build);
+                let is_confirmed = is_confirmed || s.is_confirmed;
+                let publisher = publisher.filter(|_| !is_confirmed || is_packaged_by_source == Some(false));
+                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher, is_packaged_by_source)
+            }
+            None => (None, Maker::NotConfirmed, None, None),
         };
-        let access = app.metadata().map_err(|e| {
-            eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
+        let is_listed = listed.is_some();
+        Ok(AboutAnswer {
+            id: id.into(),
+            name: listed.or_else(|| app.name.as_deref().and_then(names::clean)).ok_or("not-given"),
+            is_listed,
+            source: app.source.clone(),
+            title: source.as_ref().and_then(|s| names::clean(&s.title)).ok_or("unknown-source"),
+            maker,
+            publisher,
+            is_packaged_by_source,
+            running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
+            // What cannot be read gives none, as an app that has none.
+            reasons: app.metadata().map(|m| reasons::of(&m, &languages::read_by_person(&self.person))).unwrap_or_default(),
+        })
+    }
+
+    /// `is_bare`: what the app gets before any answer of the person's, and
+    /// nothing of whether they were asked.
+    pub fn access(&self, id: &str, is_bare: bool) -> Result<AccessAnswer, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let (app, place) = Self::installed(id, &account, &image)?;
+        let metadata = app.metadata().map_err(|e| {
+            rouge_peer::log!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
+        let allowed = if is_bare { Ok(None) } else { self.allowed(id, place) };
+        let (asks, gets) = match metadata {
+            Ok(metadata) => {
+                let words = allowed.clone().ok().flatten().unwrap_or_default();
+                let (asks, gets) = rules::ask_both(&self.rules, id, metadata, words);
+                // Not known without the answers.
+                (asks, allowed.clone().and(gets))
+            }
+            Err(why) => (Err(why), Err(why)),
+        };
         Ok(AccessAnswer {
             id: id.into(),
             place,
             source: app.source.clone(),
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
-            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata)),
+            access: gets,
+            first_start: if is_bare { Err("not-for-you") } else { allowed.map(|words| words.is_none()) },
+            asks,
         })
     }
 
@@ -532,7 +877,7 @@ impl Apps {
             match why {
                 Some(e) => unanswered(&format!("Refresh {source}"), &e),
                 None => {
-                    eprintln!("rouge-apps: Refresh {source}: it publishes no catalogue");
+                    rouge_peer::log!("rouge-apps: Refresh {source}: it publishes no catalogue");
                     Reason::NoCatalogue
                 }
             }
@@ -568,10 +913,55 @@ pub fn has_more(i: &Installed, offered: Option<&String>, languages: Option<&[Str
     }
 }
 
+/// What something uses that others can give: the runtime that an app names, and
+/// the names of all extensions that it declares.
+struct Uses {
+    piece: Piece,
+    source: String,
+    runtime: Option<Piece>,
+    extensions: Vec<String>,
+}
+
+impl Uses {
+    fn read(piece: &Piece, source: &str, metadata: &KeyFile) -> Result<Uses, Error> {
+        let runtime = metadata.value("Application", "runtime").ok().and_then(|r| Piece::runtime(&r));
+        Ok(Uses { piece: piece.clone(), source: source.into(), runtime, extensions: framework::extensions(metadata)? })
+    }
+
+    fn of(i: &Installed) -> Result<Uses, Error> {
+        Uses::read(&i.piece, &i.source, &KeyFile::read(&i.metadata()?)?)
+    }
+
+    /// Whether a source that gives apps only may not give it this: the runtime
+    /// that it runs on, wherever the app is from, or, for something from another
+    /// source, an extension of a name that it declares, or below one.
+    fn takes(&self, piece: &Piece, from: &str) -> bool {
+        let is_extension = |name: &String| piece.id.strip_prefix(name.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
+        self.runtime.as_ref() == Some(piece) || self.source != from && self.extensions.iter().any(is_extension)
+    }
+}
+
+/// Whether this is no app, and from a source that gives apps only.
+fn is_part_of_apps_only(sources: &[Source], piece: &Piece, from: &str) -> bool {
+    piece.kind == Kind::Runtime && sources.iter().any(|s| s.name == from && s.is_apps_only)
+}
+
+/// The ids of the installed apps that came from a source.
+fn apps_from<'a>(source: &'a str, account: &'a [Installed]) -> impl Iterator<Item = &'a str> {
+    account.iter().filter(move |i| i.piece.kind == Kind::App && i.source == source).map(|i| i.piece.id.as_str())
+}
+
+/// What is installed of the extensions that an app declares.
+fn declared_of<'a>(app: &Installed, all: &'a [Installed]) -> impl Iterator<Item = &'a Installed> {
+    let metadata = app.metadata().ok().and_then(|m| KeyFile::read(&m).ok());
+    let declared = metadata.and_then(|m| framework::declared(&m, &flatpak::arch())).unwrap_or_default();
+    all.iter().filter(move |i| declared.contains(&i.piece))
+}
+
 /// The person's languages. None when they cannot be read, which stops nothing
 /// else.
 pub fn languages(installation: &Installation) -> Option<Vec<String>> {
-    installation.languages().inspect_err(|e| eprintln!("rouge-apps: the account's languages cannot be read: {}", plain(e))).ok()
+    installation.languages().inspect_err(|e| rouge_peer::log!("rouge-apps: the account's languages cannot be read: {}", plain(e))).ok()
 }
 
 /// An install of a branch, told from any other of the same, and when it was
@@ -579,7 +969,7 @@ pub fn languages(installation: &Installation) -> Option<Vec<String>> {
 /// updates, and takes it away with the app. So its number and its birth say
 /// which one this is, also for an install from a terminal, and nothing has to
 /// be written down.
-fn install_of(folder: &Path) -> Or<(String, u64)> {
+pub fn install_of(folder: &Path) -> Or<(String, u64)> {
     let of = || {
         let folder = std::fs::symlink_metadata(folder).ok()?;
         let born = folder.created().ok()?.duration_since(UNIX_EPOCH).ok()?;
@@ -672,12 +1062,12 @@ pub fn plain(e: &Error) -> String {
 }
 
 fn failed(what: &str, e: &Error) -> Reason {
-    eprintln!("rouge-apps: {what}: {}", plain(e));
+    rouge_peer::log!("rouge-apps: {what}: {}", plain(e));
     Reason::Failed
 }
 
 fn unanswered(what: &str, e: &Error) -> Reason {
     let reason = reason(e, is_offline);
-    eprintln!("rouge-apps: {what}: {reason:?}: {}", plain(e));
+    rouge_peer::log!("rouge-apps: {what}: {reason:?}: {}", plain(e));
     reason
 }

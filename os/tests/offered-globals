@@ -9,6 +9,8 @@ rouge-offered-globals 1
 # who      all       every program, an app in a sandbox included
 #          programs  every program but an app in a sandbox
 #          shell     the shell's own pieces only
+#          portal    the desktop's portal service alone, known by its unit
+#          task-manager  the image's Task Manager alone, known by its unit
 # ruled    the decision that says so (decisions/); "open" while the question
 #          is asked; "not ruled" where the owner has not ruled, with the
 #          task that added it.
@@ -29,7 +31,7 @@ zwp_linux_dmabuf_v1                     | all      | D190              | optiona
 
 xdg_activation_v1                       | all      | D240              | always   | 1
 wl_data_device_manager                  | all      | D247              | always   | 3
-rouge_material_manager_v1               | all      | D240              | always   | 2
+rouge_material_manager_v1               | all      | D240              | always   | 3
 zwp_pointer_gestures_v1                 | all      | D240              | always   | 3
 wp_presentation                         | all      | D240              | always   | 2
 wl_output                               | all      | D240              | always   | 4
@@ -40,11 +42,16 @@ wp_cursor_shape_manager_v1              | all      | D240              | always 
 zxdg_decoration_manager_v1              | all      | D240              | always   | 2
 org_kde_kwin_server_decoration_manager  | all      | D240              | always   | 1
 rouge_window_shape_manager_v1           | all      | D240              | always   | 4
+rouge_capture_manager_v1                | all      | not ruled (T1139) | always   | 1
 xdg_session_manager_v1                  | all      | D242              | always   | 1
 xdg_wm_dialog_v1                        | all      | D246              | always   | 1
 zxdg_exporter_v2                        | all      | D246              | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
-rouge_popup_exit_manager_v1             | all      | D244              | always   | 1
+rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
+
+# Offered only once a person has added a typing method (none can be added yet),
+# and only to a program whose toolkit was tried with it.
+zwp_text_input_manager_v3               | all      | D469              | optional | 2
 
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
@@ -52,7 +59,18 @@ zxdg_importer_v2                        | programs | not ruled (T664)  | always 
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
 rouge_restore_manager_v1                | programs | D242              | always   | 2
+# Where on the session's bus a window's menus are. An app in a sandbox is not
+# offered it until the owner has ruled on that (D184).
+org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always   | 2
+
+# The portal service asks whether the person has just pressed something in an
+# app, before it opens that app's web link (T2055).
+rouge_press_manager_v1                  | portal   | D255              | always   | 1
+# Task Manager asks running copies of apps to quit (T1151).
+rouge_quit_manager_v1                   | task-manager | D541          | always   | 1
 
 zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
 rouge_painter_manager_v1                | shell    | not ruled         | always   | -
+# Where the dock has the pictures of the minimized windows.
+rouge_window_pictures_manager_v1        | shell    | not ruled (T2393) | always   | -
 ext_idle_notifier_v1                    | shell    | D184              | always   | -

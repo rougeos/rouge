@@ -3,6 +3,7 @@
 // strokes). Mod is Command on macOS and Ctrl elsewhere. The notation itself is the commands
 // package's (notation.ts), the one the shortcut table is written in.
 import type { FC } from "react";
+import { useIsCommandLogo } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { currentPlatform, formatShortcut, shortcutKeys, type Platform } from "@rouge-kit/commands";
 
@@ -65,7 +66,9 @@ const CapLabel = tiwi.text`
 
 /** A shortcut as key caps or text. The caps are hidden from assistive technology; the group carries the formatted shortcut. */
 export const Shortcut: FC<ShortcutProps> = props => {
-  const { shortcut, form = "caps", platform = currentPlatform() } = props;
+  const { shortcut, form = "caps", platform: fixedPlatform } = props;
+  useIsCommandLogo();
+  const platform = fixedPlatform ?? currentPlatform();
   const label = formatShortcut(shortcut, platform);
 
   if (form === "text") {

@@ -1,0 +1,375 @@
+#!/bin/bash
+# Whether this computer's video decoder gives the right pictures through the translator. Each film
+# is decoded twice, by the processor and by the decoder, and the two checksums of every picture
+# must be the same. A film that FFmpeg's own decoder gets wrong is held against the checksum that was
+# published with it (the folder's file `films/published`).
+#
+#   ./run       in the folder that tests/pack made: nothing to install or build
+#
+# Of the kernel's video files it opens two only: those of the kernel driver that the folder's file
+# `decoder` names. It finds them by what /sys says, which opens none of them: another may be a
+# camera. The translator is told those two (VIDEO_TRANSLATOR_FILES) and looks at no other.
+#
+# The plainest film goes first and alone. The rest is tried only if the decoder answered and the
+# kernel said nothing of a fault. Then one film of each format is opened ten times in a row, two films
+# are played at once, and films are ended in the middle; after that a film must still play whole.
+# With KILL=1 the player is also killed in the middle, last of all: that is the roughest on the kernel's
+# driver, so only when somebody is there who can start the computer again. It writes only into the folder's `results`, and leaves out this
+# computer's name, the account's name and the folder's path. It needs no root, but the right to
+# open the decoder's files. Exit status: 0 when every film passed.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+out=$here/results
+rm -rf "$out"
+mkdir -p "$out" || exit 2
+
+export LIBVA_DRIVERS_PATH=$here/driver LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
+ours=("$here"/lib/ld-linux-*.so.* --library-path "$here/lib")
+ffmpeg() { timeout -k 5 120 "${ours[@]}" "$here/bin/ffmpeg" -nostdin -hide_banner -y "$@"; }
+awk() { "${ours[@]}" "$here/bin/awk" "$@"; }
+hardware=(-hwaccel vaapi -hwaccel_output_format vaapi)
+# Every picture once, in the size that it has: a film may change its size.
+as_is=(-fps_mode passthrough -noautoscale)
+# And whole, without what the film cuts off at its sides: FFmpeg cuts a decoder's pictures otherwise
+# than its own (README.md, "What players were seen to do").
+uncut=(-apply_cropping 0)
+
+# What is said and kept names neither the computer nor its owner.
+machine=$(uname -n)
+person=${SUDO_USER:-$(id -un)}
+[ "$person" != root ] || person=
+clean() {
+    awk -v here="$here" -v machine="$machine" -v person="$person" '
+        function without(what, with,   at, out) {
+            if (length(what) < 3) return
+            while ((at = index($0, what)) > 0) {
+                out = out substr($0, 1, at - 1) with
+                $0 = substr($0, at + length(what))
+            }
+            $0 = out $0
+        }
+        tolower($0) ~ /serial|[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]/ { next }
+        { without(here, "."); without(machine, "MACHINE"); without(person, "PERSON"); print; fflush() }'
+}
+clean_file() { [ ! -f "$1" ] || { clean <"$1" >"$1.clean" && mv "$1.clean" "$1"; }; }
+
+# The kernel's messages, if this account may read them.
+kernel() { dmesg 2>/dev/null || journalctl -k -b -o cat --no-pager -q 2>/dev/null; }
+faults() { kernel | grep -c 'BUG:\|Oops\|Unable to handle\|SError\|general protection fault[:,]\|Internal error\|blocked for more than'; }
+
+# sums FILE: one checksum a picture
+sums() { grep -v '^#' "$1" 2>/dev/null | awk '{ print $NF }'; }
+seconds() { sed -n 's/.*bench: utime=\([0-9.]*\)s.*rtime=\([0-9.]*\)s.*/\1 s of processor time in \2 s/p' "$1" | tail -1; }
+
+passed=0 failed=0 refused=0 got=0 reason=
+right() { # FILM PIXELS: what the processor makes of it, once
+    [ -s "$out/$1.right" ] || ffmpeg -v info -benchmark "${uncut[@]}" -i "$here/films/$1" -pix_fmt "$2" "${as_is[@]}" \
+        -f framemd5 "$out/$1.right" >"$out/$1.processor.log" 2>&1
+    clean_file "$out/$1.processor.log"
+}
+ours() { # FILM PIXELS NAME ARGUMENTS...: the same by the decoder, into NAME.ours and NAME.decoder.log
+    local film=$1 pixels=$2 name=$3
+    shift 3
+    ffmpeg -v verbose -benchmark -hwaccel_device "$card" "${hardware[@]}" "${uncut[@]}" -i "$here/films/$film" \
+        -vf "hwdownload,format=$pixels" "${as_is[@]}" "$@" -f framemd5 "$out/$name.ours" >"$out/$name.decoder.log" 2>&1
+}
+# The numbers of the pictures that differ, of as many as the decoder gave.
+wrong() { # FILM NAME
+    paste -d' ' <(sums "$out/$1.right") <(sums "$out/$2.ours") | head -n "${3:-1000000}" |
+        awk '$1 != $2 { print NR - 1 }'
+}
+# published FILM PIXELS: whether the decoder's pictures have the checksum that was published with the
+# film. It is of all pictures in one, as they are shown, brightness and both colours one after another.
+published() {
+    local planes=yuv420p
+    [ "$2" != p010le ] || planes=yuv420p10le
+    ffmpeg -v error -hwaccel_device "$card" "${hardware[@]}" -i "$here/films/$1" \
+        -vf "hwdownload,format=$2,format=$planes" "${as_is[@]}" -f md5 "$out/$1.md5" 2>/dev/null
+    grep -qx "$1 $(sed 's/^MD5=//' "$out/$1.md5")" "$here/films/published"
+}
+# watch NAME STATUS: sets `reason` if nothing more should be tried.
+watch() {
+    if [ "$2" = 124 ] || [ "$2" = 137 ]; then
+        reason="$1 came to no end."
+    elif grep -q 'does not answer' "$out/$1.decoder.log"; then
+        reason="The decoder stopped answering at $1."
+    fi
+    [ "$(faults)" -le "$before" ] || reason="The kernel spoke of a fault at $1."
+    clean_file "$out/$1.decoder.log"
+}
+verdict() { # NAME WHAT_WAS_WRONG [WHAT_IS_RIGHT]
+    if [ -z "$2" ] && [ -z "$reason" ]; then
+        echo "   PASSED: ${3:-every picture is the same}"
+        passed=$((passed + 1))
+    else
+        echo "   FAILED: ${2:-$reason}"
+        failed=$((failed + 1))
+    fi
+}
+
+# try FILM PIXELS WHAT: one film, whole.
+try() {
+    local film=$1 pixels=$2 status=0 all differ said= good=
+    echo
+    echo "== $film: $3"
+    right "$film" "$pixels"
+    ours "$film" "$pixels" "$film" || status=$?
+    all=$(sums "$out/$film.right" | wc -l)
+    got=$(sums "$out/$film.ours" | wc -l)
+    differ=$(wrong "$film" "$film")
+    echo "   processor: $all pictures, $(seconds "$out/$film.processor.log")"
+    echo "   decoder:   $got pictures, $(seconds "$out/$film.decoder.log")"
+    watch "$film" $status
+    if [ "$got" = 0 ] && [ -z "$reason" ] && ! grep -q 'video-translator: open for' "$out/$film.decoder.log"; then
+        echo "   NOT TAKEN: refused before the first picture, so a player goes on with the processor"
+        refused=$((refused + 1))
+        return
+    fi
+    if grep -q "^$film " "$here/films/published" 2>/dev/null; then
+        echo "   FFmpeg's own decoder gets this film wrong: the judge is the checksum published with it"
+        differ= good="the pictures have the published checksum"
+        [ "$got" = 0 ] || [ -n "$reason" ] || published "$film" "$pixels" ||
+            said="the pictures do not have the published checksum (exit $status)"
+    fi
+    if [ "$got" = 0 ]; then
+        said="no picture from the decoder (exit $status)"
+    elif [ -n "$differ" ]; then
+        said="$(wc -w <<<"$differ") of $all pictures differ, the first is number $(head -1 <<<"$differ") (exit $status)"
+    elif [ -z "$said" ] && { [ "$got" != "$all" ] || [ $status != 0 ]; }; then
+        said="the pictures are right, but not the end (exit $status)"
+    fi
+    verdict "$film" "$said" "$good"
+    if [ -n "$said" ]; then
+        if [ -n "$differ" ] && [ "$got" != 0 ] && [ -z "$reason" ]; then
+            # The first wrong picture, and what it should be.
+            local pick
+            pick="select=eq(n\\,$(head -1 <<<"$differ"))"
+            ffmpeg -v error "${uncut[@]}" -i "$here/films/$film" -vf "$pick" -frames:v 1 "$out/$film.right.png" 2>/dev/null
+            ffmpeg -v error -hwaccel_device "$card" "${hardware[@]}" "${uncut[@]}" -i "$here/films/$film" \
+                -vf "hwdownload,format=$pixels,$pick" -frames:v 1 "$out/$film.ours.png" 2>/dev/null
+        fi
+        grep -a 'video-translator: \|rror' "$out/$film.decoder.log" | sort | uniq -c | sort -rn | head -12 | cut -c1-240
+    fi
+}
+
+# whole FILM PIXELS NAME: played as NAME; says what was wrong, if anything was.
+whole() {
+    local status=0
+    ours "$1" "$2" "$3" || status=$?
+    watch "$3" $status
+    if [ $status != 0 ] || [ "$(sums "$out/$1.right")" != "$(sums "$out/$3.ours")" ]; then
+        echo "$3: exit $status, $(sums "$out/$3.ours" | wc -l) pictures, wrong: $(wrong "$1" "$3" | wc -l)"
+    fi
+}
+
+# beside FILM PIXELS: with this driver and with another build of it, five times each. Only to know: it
+# is no part, and changes no verdict.
+beside() {
+    local which round now last like
+    echo
+    echo "== $1 with this driver and with another build of it, five times each (to know, not a part)"
+    right "$1" "$2"
+    for which in driver driver-other; do
+        last=
+        for round in 1 2 3 4 5; do
+            LIBVA_DRIVERS_PATH=$here/$which ours "$1" "$2" "$1-$which-$round" || true
+            watch "$1-$which-$round" 0
+            [ -z "$reason" ] || return
+            now=$(sums "$out/$1-$which-$round.ours")
+            like='the first time'
+            [ $round = 1 ] || like='every picture as the time before'
+            [ $round = 1 ] || [ "$now" = "$last" ] || like='NOT as the time before'
+            last=$now
+            wrong "$1" "$1-$which-$round" >"$out/said"
+            echo "   $which $round: $(sums "$out/$1-$which-$round.ours" | wc -l) pictures, $(wc -l <"$out/said") wrong, $like: $(head -40 "$out/said" | tr '\n' ' ')"
+        done
+    done
+}
+
+again() { # FILM PIXELS
+    local round said=
+    echo
+    echo "== $1, opened ten times in a row"
+    right "$1" "$2"
+    for round in 1 2 3 4 5 6 7 8 9 10; do
+        whole "$1" "$2" "$1-$round" >"$out/said"
+        # `watch` ran in this shell, so `reason` is known here.
+        said=$(cat "$out/said")
+        [ -z "$said$reason" ] || break
+    done
+    verdict "$1" "$said"
+}
+
+both() { # FILM PIXELS FILM PIXELS (the same one, if there is one format only)
+    local round said= one two
+    echo
+    echo "== $1 and $3 at once, three times over"
+    right "$1" "$2"
+    right "$3" "$4"
+    for round in 1 2 3; do
+        ours "$1" "$2" "$1-one-$round" & one=$!
+        ours "$3" "$4" "$3-two-$round" & two=$!
+        wait $one || said="$1 ends with $?. "
+        wait $two || said="$said$3 ends with $?. "
+        [ "$(sums "$out/$1.right")" = "$(sums "$out/$1-one-$round.ours")" ] || said="$said$1 differs. "
+        [ "$(sums "$out/$3.right")" = "$(sums "$out/$3-two-$round.ours")" ] || said="$said$3 differs. "
+        watch "$1-one-$round" 0
+        watch "$3-two-$round" 0
+        [ -z "$said$reason" ] || break
+    done
+    verdict "$1 and $3" "$said"
+}
+
+ended() { # FILM PIXELS HOW
+    local round status said= count player name long
+    echo
+    echo "== $1, ended in the middle: $3"
+    right "$1" "$2"
+    for round in 1 2 3 4 5; do
+        status=0
+        if [ "$3" = "the player stops" ]; then
+            name=$1-ended-$round
+            ours "$1" "$2" "$name" -frames:v $((round * 7)) || status=$?
+            watch "$name" $status
+            count=$(sums "$out/$name.ours" | wc -l)
+            [ $status = 0 ] && [ "$count" = $((round * 7)) ] || said="exit $status with $count pictures of $((round * 7))"
+            [ -z "$(wrong "$1" "$name" "$count")" ] || said="wrong pictures before the end"
+        else
+            # The film forty times over, and the player is killed long before its end, a little later
+            # each time.
+            name=$1-killed-$round
+            long=concat:$(printf "$here/films/$1|%.0s" {1..40})
+            "${ours[@]}" "$here/bin/ffmpeg" -nostdin -v verbose -y -hwaccel_device "$card" "${hardware[@]}" \
+                -i "${long%|}" -vf "hwdownload,format=$2" -f null - >"$out/$name.decoder.log" 2>&1 &
+            player=$!
+            disown $player
+            sleep "0.$((round + 2))"
+            kill -KILL $player 2>/dev/null || said="it ended before it was killed"
+            # It is gone when the kernel has closed the decoder. No `wait`, which might have no end.
+            for ((count = 0; count < 100; count++)); do
+                [ -e "/proc/$player" ] || break
+                sleep 0.1
+            done
+            watch "$name" 0
+            [ ! -e "/proc/$player" ] || reason="The killed player does not go away ($name)."
+        fi
+        [ -z "$said$reason" ] || break
+    done
+    if [ -z "$said$reason" ]; then
+        sleep 1
+        whole "$1" "$2" "$1-after" >"$out/said"
+        said=$(cat "$out/said")
+        [ -z "$said" ] || said="after it, $said"
+    fi
+    verdict "$1" "$said"
+}
+
+stop() {
+    echo
+    echo "VERDICT: not tried. $1"
+    exit 2
+}
+
+main() {
+    echo "== this computer"
+    echo "kernel $(uname -r), $(uname -m), $(date -u +%Y-%m-%dT%H:%MZ)"
+    local it node about driver named wanted
+    card=
+    for it in /dev/dri/renderD*; do
+        [ ! -r "$it" ] || [ ! -w "$it" ] || { card=$it; break; }
+    done
+    wanted=$(cat "$here/decoder")
+    local count=0 videos=() medias=()
+    for it in /dev/video* /dev/media*; do
+        [ -c "$it" ] || continue
+        count=$((count + 1))
+        node=${it##*/}
+        case $node in
+        video*) about=/sys/class/video4linux/$node ;;
+        *) about=/sys/bus/media/devices/$node ;;
+        esac
+        # Its own name, and that of the kernel driver of the device that it belongs to.
+        named=$(cat "$about/name" "$about/model" 2>/dev/null)
+        driver=$(readlink "$about/device/driver" || readlink "$about/../driver")
+        driver=${driver##*/}
+        echo "$it: ${named:-no name} [${driver:-driver not known}]"
+        grep -qi "\(^\|[^a-z0-9]\)$wanted\([^a-z0-9]\|$\)" <<<"$named $driver" || continue
+        case $node in video*) videos+=("$it") ;; *) medias+=("$it") ;; esac
+    done
+    [ $count -gt 0 ] || stop "No /dev/video or /dev/media: the decoder's kernel driver is not there."
+    [ ${#videos[@]} = 1 ] && [ ${#medias[@]} = 1 ] ||
+        stop "Of the decoder's driver ($wanted) there should be one video and one media file. There are: ${videos[*]:-no video file}, ${medias[*]:-no media file}. Nothing was opened."
+    echo "taken: ${videos[0]} and ${medias[0]}. No other video file is opened."
+    export VIDEO_TRANSLATOR_FILES=${videos[0]}:${medias[0]}
+    for it in "${videos[0]}" "${medias[0]}"; do
+        [ -r "$it" ] && [ -w "$it" ] || stop "This account may not open $it. Try again with sudo."
+    done
+    [ -n "$card" ] || stop "No graphics card's file in /dev/dri that this account may open."
+    if [ -n "$(kernel | head -1)" ]; then
+        echo "the kernel's messages can be read"
+    else
+        echo "the kernel's messages are closed to this account: a fault there would not be seen (sudo shows them)"
+    fi
+    before=$(faults)
+
+    # Opens the decoder and asks what it takes, and decodes nothing.
+    ffmpeg -v verbose -init_hw_device "vaapi=it:$card" -f lavfi -i color=size=64x64 -frames:v 1 -f null - \
+        >"$out/opening.log" 2>&1
+    clean_file "$out/opening.log"
+    grep -a 'video-translator: ' "$out/opening.log" || true
+    grep -aq 'profiles and depths \[(' "$out/opening.log" || stop "The translator found no decoder that it can use (results/opening.log)."
+
+    local film pixels what is_first=1 firsts=()
+    while read -r film pixels what <&3; do
+        try "$film" "$pixels" "$what"
+        if [ $is_first = 1 ] && [ -z "$reason" ] && [ "$got" = 0 ]; then
+            reason="The plainest film gave no picture."
+        fi
+        is_first=0
+        case $film in plain.*) firsts+=("$film" "$pixels") ;; esac
+        [ -z "$reason" ] || break
+    done 3<"$here/films/list"
+
+    # The film named "plain" of each format, in the order from harmless to rough.
+    local at how
+    for ((at = 0; at < ${#firsts[@]}; at += 2)); do
+        [ -n "$reason" ] || again "${firsts[at]}" "${firsts[at + 1]}"
+    done
+    [ -n "$reason" ] || both "${firsts[@]:0:2}" "${firsts[@]: -2}"
+    for how in "the player stops" "the player is killed"; do
+        if [ "$how" = "the player is killed" ] && [ "${KILL:-0}" != 1 ]; then
+            echo
+            echo "== the player killed in the middle: left out (KILL=1 ./run does it too)"
+            continue
+        fi
+        for ((at = 0; at < ${#firsts[@]}; at += 2)); do
+            [ -n "$reason" ] || ended "${firsts[at]}" "${firsts[at + 1]}" "$how"
+        done
+    done
+    while read -r film pixels what <&3; do
+        [ -z "$reason" ] && [ -d "$here/driver-other" ] || break
+        ! grep -qx "$film" "$here/films/beside" || beside "$film" "$pixels"
+    done 3<"$here/films/list"
+    # What is right needs no keeping.
+    [ $failed != 0 ] || rm -f "$out"/*.right "$out"/*.ours
+    rm -f "$out/said"
+
+    echo
+    echo "== the kernel's last lines about the decoder"
+    # Not the line with which the kernel was started: it names disks and addresses.
+    kernel | grep -av 'ommand line' |
+        grep -aw "$wanted\|v4l2\|vb2\|BUG\|Oops\|Unable to handle\|SError\|fault" | tail -20 | cut -c1-200
+    echo
+    if [ -n "$reason" ]; then
+        echo "VERDICT: stopped. $reason $passed parts passed, the others were not tried. Please send back the folder results."
+        exit 1
+    elif [ $failed = 0 ] && [ $passed -gt 0 ]; then
+        echo "VERDICT: passed, all $passed parts.$([ $refused = 0 ] || echo " $refused films are not for this decoder.")"
+    else
+        echo "VERDICT: $failed of $((passed + failed)) parts failed. Please send back the folder results."
+        exit 1
+    fi
+}
+
+main 2>&1 | clean | tee "$out/results.txt"
+exit "${PIPESTATUS[0]}"

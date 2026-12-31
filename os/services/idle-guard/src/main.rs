@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-idle-guard`: orders the idle sleep (spec 22 section 12, D166, D430).
 //! logind's own idle action is off; where this program is not running, nobody
 //! orders a sleep.
@@ -18,6 +18,7 @@
 //! It also answers who reads and sets the two times (com.rougeos.Sleep,
 //! varlink.rs), on threads of their own that do nothing for 1 and 2.
 
+mod choice;
 mod rule;
 mod varlink;
 
@@ -90,6 +91,15 @@ impl Properties {
     }
 }
 
+/// One property of the manager, asked by itself and never with all the others:
+/// to answer for all of them logind reads the EFI partition (the list of boot
+/// entries) each time, which wakes /boot and holds logind while a disk is slow
+/// (task T2027).
+async fn manager<T: TryFrom<OwnedValue>>(bus: &Connection, name: &str) -> Result<T> {
+    let value: OwnedValue = call(bus, PATH, PROPERTIES, "Get", &(MANAGER, name)).await?.body().deserialize()?;
+    T::try_from(value).map_err(|_| format!("logind does not say {name}").into())
+}
+
 async fn sessions(bus: &Connection) -> Result<Vec<Session>> {
     type Listed = (String, u32, String, String, OwnedObjectPath);
     let listed: Vec<Listed> = call(bus, PATH, MANAGER, "ListSessions", &()).await?.body().deserialize()?;
@@ -128,7 +138,7 @@ fn ready() {
     };
     let sent = address.and_then(|a| UnixDatagram::unbound()?.send_to_addr(b"READY=1", &a));
     if let Err(e) = sent {
-        eprintln!("rouge-idle-guard: systemd is not told: {e}");
+        rouge_peer::log!("rouge-idle-guard: systemd is not told: {e}");
     }
 }
 
@@ -176,7 +186,7 @@ impl Guard {
         let (times, fault) = Times::read(Path::new(SETTINGS), Path::new(DEFAULTS));
         if fault != self.fault {
             if let Some(fault) = &fault {
-                eprintln!("rouge-idle-guard: never, the saved times are not used: {fault}");
+                rouge_peer::log!("rouge-idle-guard: never, the saved times are not used: {fault}");
             }
             self.fault = fault;
         }
@@ -187,8 +197,7 @@ impl Guard {
         // The sessions first and logind's own word last, the newest there is.
         let sessions = sessions(&self.bus).await;
         let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"))?;
-        let mut manager = Properties::of(&self.bus, PATH, MANAGER).await?;
-        let wait: u64 = manager.take("IdleActionUSec")?;
+        let wait: u64 = manager(&self.bus, "IdleActionUSec").await?;
         let time = times.in_force(on_battery);
         let line = rule::line(time, wait);
         publish(Path::new(WAIT), &line)?;
@@ -198,11 +207,11 @@ impl Guard {
             self.quiet = None;
         }
         let sessions = sessions?;
-        let hint: bool = manager.take("IdleHint")?;
-        let since: u64 = manager.take("IdleSinceHintMonotonic")?;
-        let strong: String = manager.take("BlockInhibited")?;
-        let weak: String = manager.take("BlockWeakInhibited")?;
-        let preparing: bool = manager.take("PreparingForSleep")?;
+        let hint: bool = manager(&self.bus, "IdleHint").await?;
+        let since: u64 = manager(&self.bus, "IdleSinceHintMonotonic").await?;
+        let strong: String = manager(&self.bus, "BlockInhibited").await?;
+        let weak: String = manager(&self.bus, "BlockWeakInhibited").await?;
+        let preparing: bool = manager(&self.bus, "PreparingForSleep").await?;
 
         // Somebody has been there since the wake. An inhibitor of idle makes
         // the hint false by itself, and says nothing of anybody.
@@ -233,7 +242,7 @@ impl Guard {
     /// An order that came to nothing.
     fn came_to_nothing(&mut self, what: &str) {
         if self.tries == 0 {
-            eprintln!("rouge-idle-guard: no sleep: {what}");
+            rouge_peer::log!("rouge-idle-guard: no sleep: {what}");
         }
         self.held_until = monotonic() + backoff(self.tries);
         self.tries += 1;
@@ -250,7 +259,7 @@ impl Guard {
             return Ok(());
         }
         if let Err(e) = publish(Path::new(WHY), why) {
-            eprintln!("rouge-idle-guard: the record is not told why: {e}");
+            rouge_peer::log!("rouge-idle-guard: the record is not told why: {e}");
         }
         match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
             Ok(_) => {
@@ -282,7 +291,7 @@ impl Guard {
                 self.quiet = None;
                 if monotonic() >= self.retry_at {
                     if self.misreads == 0 {
-                        eprintln!("rouge-idle-guard: no sleep: {e}");
+                        rouge_peer::log!("rouge-idle-guard: no sleep: {e}");
                     }
                     self.retry_at = monotonic() + backoff(self.misreads);
                     self.misreads += 1;
@@ -411,14 +420,17 @@ async fn listen(bus: &Connection) -> Result<Signals> {
     Ok(signals.ok_or("no rules")?)
 }
 
-async fn run(listener: UnixListener) -> Result<()> {
+async fn run(listeners: Vec<UnixListener>) -> Result<()> {
     // First: a reload that comes before this handler would end the process.
     let mut hup = signal(SignalKind::hangup())?;
     let mut term = signal(SignalKind::terminate())?;
 
     let set = Arc::new(tokio::sync::Notify::new());
     let shared = Arc::new(Shared::new(Path::new(SETTINGS), Path::new(DEFAULTS), set.clone()));
-    varlink::serve(listener, shared.clone())?;
+    let Ok([sleep, choice]) = <[UnixListener; 2]>::try_from(listeners) else {
+        return Err("not the two sockets".into());
+    };
+    varlink::serve(sleep, choice, shared.clone())?;
 
     let bus = Connection::system().await?;
     let listening = Connection::system().await?;
@@ -473,24 +485,24 @@ async fn run(listener: UnixListener) -> Result<()> {
 
 fn main() -> ExitCode {
     // First, while there is one thread: it changes the environment.
-    let listener = match rouge_peer::listen_activated() {
-        Ok(listener) => listener,
+    let listeners = match rouge_peer::listen_activated_named(&["sleep", "choice"]) {
+        Ok(listeners) => listeners,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             return ExitCode::FAILURE;
         }
     };
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run(listener)) {
+    match runtime.block_on(run(listeners)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             ExitCode::FAILURE
         }
     }

@@ -31,6 +31,7 @@ globalThis.__kitHost = {
   apply(json) { ops.push(...JSON.parse(json).ops); },
   request() { return "null"; },
   dropBytes() {},
+  passwordCallWait: () => 1,
   async callWithPasswords(...call) { ops.push(["call", ...call]); return { reason: "noPassword" }; },
 };
 const { render, Password, usePassword, passwordCalls } = await import(pathToFileURL(join(dir, "password.mjs")).href);
@@ -109,10 +110,10 @@ test("a call names each password's field, after what was done to it in the same 
   app.again.clear();
   assert.equal((await answer).reason, "noPassword");
   const names = [{ id: app.nextId, key: nextKey }, { id: app.againId, key: againKey }];
-  assert.deepEqual(await sent(), [["cp", app.nextId], ["cp", app.againId], ["call", "a.B.C", '{"revision":7}', { new_password: names }]]);
+  assert.deepEqual(await sent(), [["cp", app.nextId], ["cp", app.againId], ["call", "a.B.C", '{"revision":7}', { new_password: names }, 1]]);
   // Its own is the first, and then the one that it repeats.
   await passwordCalls.send("a.B.C", { password: app.again });
-  assert.deepEqual(await sent(), [["call", "a.B.C", "{}", { password: names.toReversed() }]]);
+  assert.deepEqual(await sent(), [["call", "a.B.C", "{}", { password: names.toReversed() }, 1]]);
 });
 
 test("a call is what it was given, whatever its caller makes of the object since", async () => {
@@ -128,6 +129,15 @@ test("a call is what it was given, whatever its caller makes of the object since
 test("a password that is given as a text goes on as one, for the native part to refuse", async () => {
   await passwordCalls.send("a.B.C", { password: "typed", new_password: app.again });
   assert.deepEqual((await sent()).map((o) => o.slice(0, 3)), [["call", "a.B.C", '{"password":"typed"}']]);
+});
+
+test("given up before it is sent, nothing is", async () => {
+  await sent();
+  const stop = new AbortController();
+  const answer = passwordCalls.send("a.B.C", { password: app.next }, stop.signal);
+  stop.abort();
+  await answer;
+  assert.deepEqual((await sent()).filter((op) => op[0] === "call"), []);
 });
 
 test("a native module that is older says so, and nothing is sent", async () => {

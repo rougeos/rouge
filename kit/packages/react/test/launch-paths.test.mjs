@@ -33,13 +33,15 @@ test("a path that is text is a string, and one that is not is its bytes, in thei
   // One that waits for the first handler, and one that comes after.
   send(JSON.stringify({ t: "launch", kind: "open", paths: ["/a/\uFFFD.png", { bytes: "2f636166e9" }, "/b"] }));
   const stop = onLaunch((launch) => got.push(launch));
-  send(JSON.stringify({ t: "launch", kind: "open", paths: ["/c"] }));
+  send(JSON.stringify({ t: "launch", kind: "open", paths: ["/c"], isInNewWindow: true }));
   send(JSON.stringify({ t: "launch", kind: "activate" }));
+  send(JSON.stringify({ t: "launch", kind: "activate", isByPress: true }));
   stop();
   assert.deepEqual(got, [
     { kind: "open", paths: ["/a/\uFFFD.png", Buffer.from([0x2f, 0x63, 0x61, 0x66, 0xe9]), "/b"] },
-    { kind: "open", paths: ["/c"] },
-    { kind: "activate" },
+    { kind: "open", paths: ["/c"], isInNewWindow: true },
+    { kind: "activate", isByPress: false },
+    { kind: "activate", isByPress: true },
   ]);
   assert.ok(Buffer.isBuffer(got[0].paths[1]));
 });

@@ -1,12 +1,11 @@
 ---
 id: T656
 title: Apps: kit-app package, from an app's folder to what its package is built from
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:47Z
-blocked: The base system's side builds its sample app with this step in place of its stand-in, after the next pin of the desktop's elements (T245), and opens it on the image. Everything on the framework's side is on main, the three-part rule for our own ids included.
+updated: 2026-12-27T21:33Z
 ---
 
 ## Goal
@@ -19,7 +18,7 @@ It turns an app's folder into what the package is built from: the manifest, the 
 
 ## Done when
 
-- [ ] The form of what the step writes is agreed with the base system's coordinator, in the proposal, before it is built `kit-app package` writes it for the template app and for one real app, and a check compares it with the declaration The base system's side builds a package from it with a test key, installs it on the image, and the app opens
+- [x] The form of what the step writes is agreed with the base system's coordinator, in the proposal, before it is built `kit-app package` writes it for the template app and for one real app, and a check compares it with the declaration The base system's side builds a package from it with a test key, installs it on the image, and the app opens
 
 ## Log
 
@@ -84,3 +83,9 @@ It turns an app's folder into what the package is built from: the manifest, the 
 - 2026-12-23T09:07Z Our own ids are held to three parts by the packaging step, on the task's branch at 1e916a4d4.
   - Another author's longer id is packaged. The new test fails without the rule.
 - 2026-12-23T10:47Z blocked: The base system's side builds its sample app with this step in place of its stand-in, after the next pin of the desktop's elements (T245), and opens it on the image. Everything on the framework's side is on main, the three-part rule for our own ids included.
+- 2026-12-27T21:33Z checked: The form of what the step writes is agreed with the base system's coordinator, in the proposal, before it is built `kit-app package` writes it for the template app and for one real app, and a check compares it with the declaration The base system's side builds a package from it with a test key, installs it on the image, and the app opens
+- 2026-12-27T21:33Z done
+
+## Result
+
+An app's folder becomes what its package is built from with one command, `kit-react package` (96fd350e4). The base builds our sample app with it, signs it with a test key, installs it on the image and opens it. On the image: base run 52153791241 on main, read in its log. DL1 to DL5 pass.

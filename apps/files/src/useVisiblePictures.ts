@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import type { PictureRequest, readPicture } from "@rouge-kit/pictures";
 import { controller } from "@rouge-kit/react";
-import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import type { FolderPictures } from "./useFolder.ts";
 import { visiblePictures, type ThumbnailStore } from "./visiblePictures.ts";
 
 export interface Thumbnails {
@@ -16,12 +17,13 @@ interface VisibleRows {
 }
 
 export const useVisiblePictures = controller(function useVisiblePictures(
-  cache: Pick<FolderCache, "readThumbnail"> | undefined,
+  source: FolderPictures | undefined,
   thumbnails: Thumbnails,
   path: string | undefined,
   byName: ReadonlyMap<string, FolderEntry>,
 ) {
   const { snapshot, size: { width, height }, read } = thumbnails;
+  const cache = source && "readThumbnail" in source ? source : undefined;
   const isOpen = path !== undefined && cache !== undefined;
   // A table can report during its first layout, before our own effect.
   // Give each open request its own rows, including any late callbacks.

@@ -1,12 +1,11 @@
 ---
 id: T2019
 title: Preview — Keep a slow image resize from delaying a second document
-status: in-progress
+status: done
 owner: Preview reader agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:40Z
-blocked: Waiting for Kit to include c6734c28a in its next combined run. Check the results for Preview on both Linux targets and the files on main before closing.
+updated: 2026-12-27T14:15Z
 parent: T103
 ---
 
@@ -20,7 +19,7 @@ Use generated documents and delayed reads. Preserve the limit of two simultaneou
 
 - [x] Run the existing window controller with a held read, one or more resize requests and an independent reader. Measure which requests start, which files close and which images are released.
 - [x] If the second reader is delayed, compare a small change with the original. Check both close orders, cancellation and repeated requests without opening a window.
-- [ ] Review the comparison and identify which cases the deployed launcher can reach. Route a demonstrated correction through Kit’s checks.
+- [x] Review the comparison and identify which cases the deployed launcher can reach. Route a demonstrated correction through Kit’s checks.
 
 ## Log
 
@@ -44,3 +43,12 @@ Use generated documents and delayed reads. Preserve the limit of two simultaneou
   - The real hook used generated files and simulated decoder and pixel storage. No launcher or visible window ran. Replay and patch are under build/t2019-fix.
 - 2026-12-27T09:40Z checked: If the second reader is delayed, compare a small change with the original. Check both close orders, cancellation and repeated requests without opening a window.
 - 2026-12-27T09:40Z blocked: Waiting for Kit to include c6734c28a in its next combined run. Check the results for Preview on both Linux targets and the files on main before closing.
+- 2026-12-27T10:39Z Kit confirmed this change and T2025 are together for the forty-first combined check. The previous run is waiting on T1633.
+- 2026-12-27T14:14Z unblocked: Kit landed build 41 in d1042e094. Checking the unit results for 52116604929 and the files from the tested commits.
+- 2026-12-27T14:15Z Both Linux unit logs from run 52116604929 show the held resize letting the next document start. The Preview files at c27acef22 match main at d1042e094 and the correction in 1a45bcd02. Preview uses fit when given a window close handler. No installed entry point exercises two live windows yet.
+- 2026-12-27T14:15Z checked: Review the comparison and identify which cases the deployed launcher can reach. Route a demonstrated correction through Kit’s checks.
+- 2026-12-27T14:15Z done
+
+## Result
+
+Landed in 1a45bcd02. Preview keeps a read slot available for a second document while a resize waits for its own file to close. The controller check passed on Linux arm64 and x86_64. An installed multiwindow check needs the viewer launcher.

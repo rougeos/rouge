@@ -3,9 +3,111 @@
 //! callers leave.
 
 use crate::wire::{Reason, Step};
-use std::collections::HashMap;
+use rouge_peer::state;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
+
+/// A catalogue that is older than this is fetched by the service itself.
+pub const OLD: Duration = Duration::from_secs(24 * 3600);
+/// How long a source is left alone after it was tried, however that ended.
+pub const PAUSE: Duration = Duration::from_secs(5 * 60);
+/// In the state folder: why each source's catalogue is not there yet, for
+/// `List`'s `catalogue_fetch` and the mark of the sources. The service writes
+/// it, the processes that answer read it.
+const NOTE: &str = "fetches";
+const NOTE_MAX: usize = 4096;
+
+/// The words by the source's name.
+pub fn words(state: &Path) -> BTreeMap<String, String> {
+    if state.as_os_str().is_empty() {
+        return BTreeMap::new();
+    }
+    let note = state::load(state, NOTE, NOTE_MAX).ok().flatten();
+    note.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// How the last fetch of each source went, for as long as the service runs.
+pub struct Fetches {
+    state: PathBuf,
+    /// The words, and of each source when it was last tried and why that did
+    /// not work, if it did not.
+    all: Mutex<(BTreeMap<String, String>, HashMap<String, (Instant, Option<Reason>)>)>,
+    /// The sources that a call has asked for and that have not ended.
+    asked: Mutex<HashSet<String>>,
+}
+
+impl Fetches {
+    pub fn new(state: PathBuf) -> Fetches {
+        let fetches = Fetches { state, all: Mutex::default(), asked: Mutex::default() };
+        fetches.write(&BTreeMap::new());
+        fetches
+    }
+
+    fn write(&self, words: &BTreeMap<String, String>) {
+        let saved = serde_json::to_vec(words).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, NOTE, &b, NOTE_MAX).map_err(|e| e.to_string()));
+        if let Err(e) = saved {
+            rouge_peer::log!("rouge-apps: how the fetches went is not written down: {e}");
+        }
+    }
+
+    /// Says of a source `fetching`, `offline`, `failed` or `metered`; None:
+    /// nothing is to be said.
+    pub fn say(&self, source: &str, word: Option<&str>) {
+        self.put(&mut lock(&self.all).0, source, word);
+    }
+
+    fn put(&self, words: &mut BTreeMap<String, String>, source: &str, word: Option<&str>) {
+        let changed = match word {
+            Some(word) => words.insert(source.into(), word.into()).as_deref() != Some(word),
+            None => words.remove(source).is_some(),
+        };
+        if changed {
+            self.write(words);
+        }
+    }
+
+    /// A call asks for the source: it is fetched also where nothing is
+    /// fetched unasked.
+    pub fn ask(&self, source: &str) {
+        lock(&self.asked).insert(source.into());
+    }
+
+    pub fn is_asked(&self, source: &str) -> bool {
+        lock(&self.asked).contains(source)
+    }
+
+    /// The one place that notes an attempt, whatever its end.
+    pub fn ended(&self, source: &str, end: &Result<bool, Reason>) {
+        lock(&self.asked).remove(source);
+        let why = end.as_ref().err().copied();
+        let mut all = lock(&self.all);
+        all.1.insert(source.into(), (Instant::now(), why));
+        self.put(&mut all.0, source, why.map(|why| if why == Reason::Offline { "offline" } else { "failed" }));
+    }
+
+    /// Why the last attempt of a source failed, or None for one that worked,
+    /// while the source is left alone after it.
+    pub fn lately(&self, source: &str) -> Option<Option<Reason>> {
+        lock(&self.all).1.get(source).filter(|(when, _)| when.elapsed() < PAUSE).map(|(_, why)| *why)
+    }
+
+    /// As if the pause were over.
+    #[cfg(test)]
+    pub fn forget(&self) {
+        lock(&self.all).1.clear();
+    }
+}
+
+/// How long ago the source's catalogue was last fetched; None: the one here is
+/// not this source's, or there is none.
+pub fn age(account: &Path, source: &str, is_its: bool) -> Option<Duration> {
+    let asked = account.join("appstream").join(source).join(crate::flatpak::arch()).join(".timestamp");
+    let asked = std::fs::metadata(asked).ok()?.modified().ok()?;
+    // One from the future is from a clock that was wrong.
+    SystemTime::now().duration_since(asked).ok().filter(|_| is_its)
+}
 
 /// Where a refresh is: at a step (the last is Done), or failed.
 pub type Now = Result<Step, Reason>;
@@ -62,7 +164,22 @@ impl Refreshes {
     /// The refresh of a source that is under way, or a new one. `work` gets
     /// what to call with each percent, and says whether the catalogue is
     /// another one.
+    #[cfg(test)]
     pub fn join<W>(self: &Arc<Self>, source: &str, work: W) -> Result<Arc<Job>, std::io::Error>
+    where
+        W: FnOnce(&dyn Fn(u32)) -> Result<bool, Reason> + Send + 'static,
+    {
+        self.join_telling(source, || {}, work)
+    }
+
+    /// Whether a source's refresh runs or waits for its turn.
+    pub fn is_under_way(&self, source: &str) -> bool {
+        lock(&self.queue).jobs.contains_key(source)
+    }
+
+    /// `on_new` is run for a job that is made here, before its work begins: what
+    /// it says is never of a job that has ended.
+    pub fn join_telling<W>(self: &Arc<Self>, source: &str, on_new: impl FnOnce(), work: W) -> Result<Arc<Job>, std::io::Error>
     where
         W: FnOnce(&dyn Fn(u32)) -> Result<bool, Reason> + Send + 'static,
     {
@@ -70,6 +187,7 @@ impl Refreshes {
         if let Some(job) = queue.jobs.get(source) {
             return Ok(job.clone());
         }
+        on_new();
         let number = queue.given;
         let first = if number == queue.serving { Step::Asking } else { Step::Waiting };
         let job = Arc::new(Job { now: Mutex::new(Ok(first)), changed: Condvar::new() });

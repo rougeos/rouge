@@ -1,13 +1,11 @@
 ---
 id: T1910
 title: Apps: how many would break without a Home of their own, measured
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T05:49Z
 parent: T1071
 ---
 
@@ -61,6 +59,18 @@ Lean: a Home of its own from the start.
 3. Keep refusing for every app
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T05:21Z option 1: A Home of its own for every app, from the start (Recommended); I don't understand the browser issue. Why wouldn't it download to ~/Downloads?
+
+## Thread
+
+- 2026-12-28T05:24Z agent: Thank you. Every app gets a Home of its own, from the start. That is recorded, and the work on it begins now.
+  - About the browser: you are right, and since yesterday's image it does save to ~/Downloads.
+  - What went wrong: an app never sees your real Home, only a pretend one. The browser asked where Downloads is, got no answer, and made a Downloads folder inside the pretend Home. That one was in memory, so the file was gone when the browser closed.
+  - What changed (T1958): an app that may use your Downloads is now told where it is. On the test PC, Chromium from the store saved a 3 MB file in your real Downloads. It was still there after the browser was closed.
+  - What the new Home adds: if an app may not use your Downloads and still saves something by itself, the file is kept in that app's own folder instead of being lost.
 
 ## Done when
 
@@ -128,3 +138,12 @@ Lean: 1
 - 2026-12-27T05:21Z checked: Measured on x86_64, with the most used free apps: which start, which open a window, and which write outside their own folders, with each of the three Homes
 - 2026-12-27T05:21Z checked: A page of at most one screen for the owner, with the numbers, a recommendation and what each way costs
 - 2026-12-27T05:21Z asked: Should each app get a small Home folder of its own, from the start? You asked how many apps break when an app may not write in its stand-in Home, and what that means for the apps that write to "~/.myapp". Both are measured now. How it works. An app in the sandbox never sees your real Home. It gets a stand-in. Today the stand-in is in memory and gone when the app closes. The strict way you chose to start with makes it refuse. The other way keeps it on the disk, in the app's own folder. What was tried. The 150 most used free apps, each started twice with each kind of Home. 141 show a window and can be compared. - With a Home that refuses, 5 of the 141 stop working: GIMP, Thunderbird ESR, Arduino IDE, Logseq and Faugus Launcher. A sixth, calibre, goes on only after you pick another folder. - With a Home of their own, none stops. - Today, 3 of them forget their settings at every close. - 17 of the 141 make hidden folders in the Home. 115 write nothing there beyond the folders they already declare and keep. One example. With a Home that refuses, GIMP shows "User installation failed!" and a Quit button. With a Home of its own it opens, and it remembers its settings. What a Home of its own costs: - A document that an app saves there is kept, but it lies in that app's folder and not in your Documents. Files shows it there, also after the app was removed. - If you remove an app together with its data, those documents go too. The question before it has to say so. - Very little disk: under 2 MB for 140 of the apps together, and 415 MB for Arduino IDE. What refusing costs: about 1 app in 28 looks broken, and people would blame the system. Its good side: a document can never end up in a place where you don't look. In both ways the app sees nothing of your real files, and "~/.myapp" never lands in your real Home. How far to trust it: nothing was clicked or typed in the apps, so these are the least that break. 22 of the 141 stopped at a first question of their own, or at something the test machine lacks. Also found on the way: a file downloaded with a browser from the store is lost when the browser closes. That is a fault of ours, whichever way you choose, and its repair is already in work (T1958). Lean: a Home of its own from the start. (1: A Home of its own for every app, from the start (Recommended); 2: Keep refusing, and give a Home of its own only to the apps known to need it, from a list we keep; 3: Keep refusing for every app)
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:21Z answered: option 1 (A Home of its own for every app, from the start (Recommended)); I don't understand the browser issue. Why wouldn't it download to ~/Downloads?
+- 2026-12-28T05:23Z priority: cleared
+- 2026-12-28T05:49Z done
+
+## Result
+
+The owner chose on 2026-12-28 (05:21Z): a Home of its own for every app, from the start.
+It is decision D448. T2297 builds it.

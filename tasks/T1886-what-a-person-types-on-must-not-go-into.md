@@ -1,11 +1,11 @@
 ---
 id: T1886
 title: What a person types on must not go into the next field when a form is being sent
-status: in-progress
+status: done
 owner: t1886-focus-stays
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:29Z
+updated: 2026-12-27T14:15Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The same is wanted for every element that can have the keyboard. For fields it w
 
 ## Done when
 
-- [ ] Decide from the platform guidelines and from what the renderer does today where the keyboard goes when the element that has it is disabled, and write it on the page about focus.
-- [ ] Letters typed on after a field was disabled reach no other field, no button and no shortcut of the window. A second press of Space or Return after a button was disabled presses no other button. A check shows both, seen red.
-- [ ] Tab goes on from the disabled element's place, and an element that is enabled again has the keyboard as before.
+- [x] Decide from the platform guidelines and from what the renderer does today where the keyboard goes when the element that has it is disabled, and write it on the page about focus.
+- [x] Letters typed on after a field was disabled reach no other field, no button and no shortcut of the window. A second press of Space or Return after a button was disabled presses no other button. A check shows both, seen red.
+- [x] Tab goes on from the disabled element's place, and an element that is enabled again has the keyboard as before.
 
 ## Log
 
@@ -59,3 +59,12 @@ The same is wanted for every element that can have the keyboard. For fields it w
   - Nothing checks this on macOS yet; there the same code runs, seen only by the general suite.
   - Whether text that is still being composed stays drawn in a field that is switched off was not looked at. Nothing of it goes in.
   - Function keys are swallowed too; only Escape, Tab and keys with Command or Control pass.
+- 2026-12-27T14:09Z Accepted at e825920f7 and joined into the forty-first version (kit-coordinator). Nothing left to do here; waiting for the word that it is on main, then the worktree is removed.
+- 2026-12-27T14:15Z checked: Decide from the platform guidelines and from what the renderer does today where the keyboard goes when the element that has it is disabled, and write it on the page about focus.
+- 2026-12-27T14:15Z checked: Letters typed on after a field was disabled reach no other field, no button and no shortcut of the window. A second press of Space or Return after a button was disabled presses no other button. A check shows both, seen red.
+- 2026-12-27T14:15Z checked: Tab goes on from the disabled element's place, and an element that is enabled again has the keyboard as before.
+- 2026-12-27T14:15Z done
+
+## Result
+
+On main in the forty-first version (d1042e094): what is switched off while it has the keyboard keeps it. What a person types on goes nowhere, Tab goes on from there, and once it is switched on again it has the keyboard as before. The rule is in kit/docs/protocol.md. No check of its own on macOS yet.

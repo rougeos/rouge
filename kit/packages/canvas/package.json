@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "What canvas entry files import (entries, the variants grid, fake data helpers), and the kit-canvas command that shows them, with hot reload, or renders them to images headless",
   "exports": {
     ".": "./src/index.ts",
@@ -18,10 +19,10 @@
     "test": "node --test test/"
   },
   "dependencies": {
-    "@rouge-kit/cli": "*",
-    "@rouge-kit/inspect": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/cli": "workspace:*",
+    "@rouge-kit/inspect": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   }
 }

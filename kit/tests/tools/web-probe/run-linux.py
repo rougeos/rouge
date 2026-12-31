@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Runs web-probe on Linux under our own compositor with no screen. Runs without root.
 
-From a checkout, where the engine's environment (CEF_PATH, KIT_CEF_DIR, KIT_WEB_HELPER) is the
-caller's (crates/web-cef):
+From a checkout, where KIT_WEB_ENGINE names the engine's program (crates/web-cef):
 
     python3 -I tests/tools/web-probe/run-linux.py check --compositor BIN --probe BIN --out DIR
+    python3 -I tests/tools/web-probe/run-linux.py scales --compositor BIN --probe BIN --out DIR
     python3 -I tests/tools/web-probe/run-linux.py memory --compositor BIN --probe BIN --out DIR
 
 `check` says which of the probe's measurements came out, and ends with `PASS: 0 failed` or
-`FAIL: n failed`. `memory` prints the memory of 1, 5 and 30 pages.
+`FAIL: n failed`. `scales` does the same for the pictures and the input at each screen scale.
+`memory` prints the memory of 1, 5 and 30 pages.
 
 From a reading pack (PACK.md), on a machine with a graphics card:
 
     python3 -I run-linux.py reading
 
-It writes one text file, web-view-reading.txt. It ends what it started.
+It writes one text file, web-view-reading.txt, and ends what it started.
 """
 import argparse
 import os
@@ -31,6 +32,8 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The engine asks no server for anything of its own.
 QUIET = "--disable-component-update --disable-background-networking"
+# As root the engine shows no page unless it is asked for open ones.
+QUIET += " --no-sandbox" if os.geteuid() == 0 else ""
 # (name, the pattern a good run's output holds)
 CHECKS = (
     ("the first page drew a first frame", r"^cold first frame: Some\("),
@@ -132,8 +135,7 @@ def run(compositor, probe, mode, out, env, size="1920x1200", scale="1", renderer
 
 
 def check(a):
-    env = dict(os.environ, KIT_WEB_DEBUG="1")
-    text = run(a.compositor, a.probe, "measure", a.out, env)
+    text = run(a.compositor, a.probe, "measure", a.out, dict(os.environ))
     print(text)
     failed = [name for name, pattern in CHECKS if not re.search(pattern, text, re.M)]
     picture = os.path.join(a.out, "chart-screen.png")
@@ -147,6 +149,22 @@ def check(a):
         print("FAIL:", name)
     total = len(CHECKS) + 2
     print(f"{total - len(failed)} of {total} passed")
+    print("PASS: 0 failed" if not failed else f"FAIL: {len(failed)} failed")
+    return 1 if failed else 0
+
+
+def scales(a):
+    env = dict(os.environ)
+    # A screen that holds the probe's window at scale 2.
+    text = run(a.compositor, a.probe, "scales", a.out, env, size="2800x2000")
+    print(text)
+    lines = re.findall(r"^(PASS|FAIL) (scales\.\S+?):", text, re.M)
+    failed = [name for kind, name in lines if kind == "FAIL"]
+    # 1 for the load, 3 for each of 8 looks at a view, 3 for each of 3 scales with presses.
+    if len(lines) != 34 or not re.search(r"^probe exit status: 0$", text, re.M):
+        failed.append(f"the probe ran to its end with its 34 checks (it printed {len(lines)})")
+    for name in failed:
+        print("FAIL:", name)
     print("PASS: 0 failed" if not failed else f"FAIL: {len(failed)} failed")
     return 1 if failed else 0
 
@@ -165,6 +183,7 @@ def reading(a):
     report = open(os.path.join(os.getcwd(), "web-view-reading.txt"), "w")
 
     def say(text):
+        text = re.sub(r" \(GPU: .*\)", "", text)  # which card it is, is the machine's own business
         print(text, flush=True)
         report.write(text + "\n")
         report.flush()
@@ -180,8 +199,7 @@ def reading(a):
 
     # Libraries the system lacks are taken from the pack, and no other: the system's own stay.
     extra = tempfile.mkdtemp(prefix="wp-lib-")
-    env = dict(os.environ, KIT_CEF_DIR=cef, KIT_WEB_HELPER=os.path.join(bin, "kit-web-helper"))
-    env["LD_LIBRARY_PATH"] = f"{extra}:{cef}"
+    env = dict(os.environ, KIT_WEB_ENGINE=os.path.join(cef, "kit-web-engine"), LD_LIBRARY_PATH=extra)
     files = [os.path.join(cef, "libcef.so"), *(os.path.join(bin, n) for n in ("web-probe", "rouge-compositor"))]
     while True:
         missing, errors = set(), set()
@@ -229,7 +247,7 @@ def reading(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["check", "memory", "reading"])
+    ap.add_argument("what", choices=["check", "scales", "memory", "reading"])
     ap.add_argument("--compositor")
     ap.add_argument("--probe")
     ap.add_argument("--out")
@@ -241,7 +259,7 @@ def main():
     if a.what == "reading":
         sys.exit(reading(a))
     a.compositor, a.probe, a.out = os.path.abspath(a.compositor), os.path.abspath(a.probe), os.path.abspath(a.out)
-    sys.exit(check(a) if a.what == "check" else memory(a))
+    sys.exit({"check": check, "scales": scales, "memory": memory}[a.what](a))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,25 @@
+{
+  "name": "@rouge-kit/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
+  "description": "Web pages in an app: an element that shows one, drawn by an engine in a program of its own",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/cli": "workspace:*"
+  }
+}

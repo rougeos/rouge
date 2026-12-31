@@ -25,7 +25,7 @@ It lives in a package of its own, `@rouge-kit/web` (today `WebView` is in `@roug
 | --- | --- |
 | `openWebPage(options)` | Makes a page that lives until `close()`. For tabs. |
 | `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. For one page in a screen. |
-| `useWebState(page)` | The page's state, redrawn on change. |
+| `useWebState(page)` | The page's state, redrawn on change. `page.state` is the same for code that is not a component. |
 | `<WebView page={page} label={…}/>` | Shows the page. Placed, clipped, rounded and animated like any element; T1660 finds no limit on that **[code, T1660]**. |
 | `privateProfile()`, `profile(name)` | Where a page's cookies and storage are (section 3). |
 | `fakeWebPage(state)` | A page with made-up state and a still picture, for the canvas and tests. No engine runs. |
@@ -53,7 +53,7 @@ interface WebState {
 }
 ```
 
-Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (an opaque record of its history, to open it again after a restart, D501).
+Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (a record of its history, to open it again after a restart, 2.5).
 
 **The address bar** shows the committed address. It shows a pending one only when the person asked for it (`go`), or the tab is new and empty. Otherwise a link to a slow site would put that site's name over another's content. `isFromPerson` is true for what `go` asked, as it was asked (a redirect does not change it), and false for what the page started.
 
@@ -230,18 +230,33 @@ The tabs live in the app's own store, not in the tree, so that side tabs and top
 
 ```ts
 // useTabs.ts (part)
-const open = (page: WebPage) => {
-  tabs.add(page);
+// Every tab has handlers of its own, also one that a page opened.
+const handlersOf = (tab: TabId): WebPageHandlers => ({
+  onNewPage: offer => {
+    const opened = tabs.reserve({ openedBy: tab, profile: offer.profile });
+    tabs.show(opened, offer.accept(handlersOf(opened)));
+  },
+  onDownload: downloads.start,             // download.save(), .cancel(), .state
+  onVisit: visit => history.add(tab, visit),   // every document committed, none merged away
+  onClosed: () => tabs.remove(tab),        // by itself or by close(), once
+});
+const openAddress = (address: string) => {
+  const tab = tabs.reserve({ profile: profiles.current });
+  tabs.show(tab, openWebPage({ profile: profiles.current, address, ...handlersOf(tab) }));
 };
-const openAddress = (address: string) =>
-  open(openWebPage({
-    profile: profile("default"),
-    address,
-    onNewPage: open,                       // already made, with its opener; not calling close() keeps it
-    onDownload: downloads.start,           // download.save(), .cancel(), .state
-    onVisit: history.add,                  // every document committed, none merged away
-  }));
 ```
+
+**A page that another page opens** (`window.open`, a link for a new tab) comes to `onNewPage` as an offer, not as a page. (Apps asked for it, T2086: handlers that are set when a page is made come too late for one that exists already.)
+
+- `offer.accept(handlers)` gives the page. Its handlers are there before anything of it is told: the first visit, a download, and a page that it opens itself, which is offered to its own `onNewPage`.
+- `offer.decline()`, or a handler that returns without having accepted, closes the page. So does having no `onNewPage`. An offer is answered once; a later `accept` or `decline` is an error in development and does nothing in a release.
+- `offer.profile` is the opener's profile, and the page has it for its life. `accept` takes no other. What the person has selected meanwhile plays no part.
+- The opener may be closed before the offer is handled: the offer stands, and the page goes on without its opener, as on the web.
+- `offer.address` says what is opened, and `offer.isFromPress` whether a press asked for it. A browser declines the ones that no press asked for (pop-ups) and says so.
+- Until it is answered the page is held by the framework: it may load, nothing it does is lost, and nothing of it is shown.
+- What was held is told after the handler has returned, in the order it happened: visits, downloads, and offers of pages that it opened. So a tab is in the app's store before anything arrives for it.
+- **The page closed itself before it was accepted.** (A page often opens another one only to start a download.) `accept` works as always. What was held is told, then `onClosed`, once, and the tab goes the way it goes for any page that closes itself. `page.state` is the state as it is now, for code that is not a component: its `life` is `closed` already when `accept` returns, so an app can leave such a tab out of sight.
+- The page is let go of when it is closed, whoever closed it. `close()` on a closed one does nothing, so nobody has to know who was first.
 
 ```tsx
 // browserTab.tsx
@@ -335,7 +350,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
           {state.found ? <Text><Tr>{state.found.at} of {state.found.count}</Tr></Text> : null}
         </Row>
       ) : null}
-      {state.question ? <PageQuestion question={state.question} /> : null}
+      {state.question ? <PageQuestion key={state.question.number} question={state.question} /> : null}
       {state.life === "crashed" || state.error ? (
         <Failure>
           <Text>{state.error ? <Tr>The page did not load.</Tr> : <Tr>The page stopped working.</Tr>}</Text>
@@ -356,6 +371,117 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 - **A sleeping tab** needs no code here: showing it wakes it.
 - **A hidden tab** keeps its question until someone looks. A tab asking is marked in the list.
 
+### 2.4 A question, and how it ends (T2184)
+
+Asked for by Apps, 2026-12-27. **Today no question reaches an app:** every one is refused in the engine, and `<WebView>` tells nothing of it. What exists is the numbers on the line between the framework and the engine ([web-view.md](../web-view.md#the-line)). The rest of this section is a proposal.
+
+```ts
+interface WebState {                              // added to section 1
+  readonly document: number;                      // another number for each document committed, also at the same address
+  readonly question?: WebQuestion;                // the one that has waited longest
+  readonly questionsWaiting: number;              // with that one; at most 8 a page, the engine's side refuses the ninth
+}
+interface WebQuestion {                           // what is the same for every kind
+  readonly number: number;                        // never used twice while the app runs, by no page
+  readonly document: number;
+  readonly origin: string;
+  answer(answer: …): Promise<"counted" | "tooLate">;
+}
+// a handler of the page, beside onVisit
+onQuestionEnded: (question: number, how: "answered" | "withdrawn" | "newDocument" | "closed" | "engineGone") => void;
+```
+
+**A question is one asking, not its words.** The same site asking for the same thing again is another question with another number. So an identical replacement is told apart by its number, never by its text.
+
+| What happens | `document` | The question | `onQuestionEnded` |
+| --- | --- | --- | --- |
+| The page takes it back | the same | goes; the next that waits takes its place | `withdrawn` |
+| The page takes it back and asks the same again | the same | another number | `withdrawn`, for the old one |
+| A reload, or a link to the same address, is committed | another | goes, with all that wait | `newDocument`, for each |
+| A load is on its way (`pending`) | the same | stays: the document on screen still asks it | |
+| That load is stopped, or fails before it is committed | the same | stays. Read `state.question`: the page may have changed its mind meanwhile | |
+| The page changes its own address (a step inside one document) | the same | stays | |
+| The page or its tab is closed | | goes | `closed`, before `onClosed` |
+| The engine ends | the same | goes | `engineGone` |
+
+- **State is one picture.** There is no moment at which a new document's address stands beside the old one's question.
+- **`answer` says whether it counted.** `counted`: the engine took it while the page was still asking. `tooLate`: it changed nothing; the question had ended, or was answered already. So a second press is `tooLate` too, and so is one that was on its way as the tab closed. An app remembers an answer ("always allow") when it reads `counted`, not at the press.
+- **A tab that is opened again** from a saved address is another page. Its questions have other numbers, and nothing of the old tab's can answer them.
+
+**A press that began on the old question.** Give the element the question's number as its key:
+
+```tsx
+{state.question ? <PageQuestion key={state.question.number} question={state.question} /> : null}
+```
+
+Without the key React keeps the button and gives it the new question's handler, so a press that goes down on the old one and up on the new one answers the new one. With it the old button goes, and its press with it. The dialogs that `<WebView>` draws itself do the same.
+
+**A hidden page** goes on, and may ask. Its question waits, with no end of its own, until somebody looks or the page takes it back. It is in `page.state` like any other, so a list of tabs can mark it, also for a profile that is not on the screen. Going back to the page tells nothing by itself: draw what `state.question` says then. A swipe that is taken back answers nothing, as it calls nothing.
+
+**Which one is shown.** The one that has waited longest, and one at a time. A dialog that holds the page is behind an earlier permission, not over it: a page could otherwise cover a question it asked with another.
+
+**What needs a trial in the engine:**
+
+- That each kind says when it was taken back. The embedded framework's public headers (read 2026-12-28) tell it for its general permission prompt, and for a page's dialogs all at once. For the camera and the microphone they have no such call, so today only a new document or a closing could end that question.
+- Whether a hidden page's dialog waits, or the engine answers it by itself.
+- The time between the page taking a question back and `state` saying so. A press in that time has to read `tooLate`.
+- The key above, with real input: a press that goes down on the old button, the question replaced, and the release on the new one (a check of ours, no engine needed). A press names the element it went down on, so it should reach nobody; that is read in the code, not tried.
+
+**Open, for the look of it:** whether a button of a question takes a press in its first half second. A page chooses the moment it asks, and could put the button under a press that is already on its way.
+
+### 2.5 A page that is kept, and opened again (T2228, D501)
+
+Asked for by Apps, 2026-12-27. **Nothing of this exists.** A `<WebView>` that is taken away takes its page along, with its history and what was typed (seen by Apps in the real engine). That a page lives without its view is the first version's (section 8); the record is the second's.
+
+```ts
+interface WebVisit { readonly number: number; readonly address: string; readonly title: string }   // one entry of the page's history: an address opened twice is two, going Back is the first one again
+interface WebRecord {                             // plain data: an app writes it to its database as it is
+  readonly profile: string;                       // the profile's own id, made with its folder: not its name
+  readonly address: string;                       // of the visit it was taken at, readable without the engine
+  readonly title: string;
+  readonly history: string;                       // the engine's, opaque; may be too old one day
+}
+page.keep(): Promise<{ kind: "kept"; visit: number; record: WebRecord } | { kind: "nothing"; why: "closed" | "engineGone" | "private" | "noVisit" }>;
+openWebPage({ profile, record, ...handlers });    // `record` or `address`, never both
+recordFits(record, profile): "whole" | "addressOnly" | "otherProfile";
+```
+
+**What a record holds:** the visit on the screen, what is behind and before it with the place among them, and how far each was scrolled. It is taken at a committed visit, and `visit` says which, so an app knows what it has.
+
+- **A load on its way is not in it.** After a restart the committed visit is back and the other is not asked for again. An app that wants to offer it saves `state.pending.address` itself, where `isFromPerson` is true.
+- **A visit that sent a form** is shown again without sending it. Where the site cannot do that, the page asks first (a question, 2.4).
+- **A private page gives none.**
+
+**Saving it.** Ask after each `onVisit`, Back and Forward included. Which save is newer is the app's to count, one count a tab, taken before the ask:
+
+```ts
+const save = async (tab: Tab): Promise<void> => {
+  const turn = ++tab.saves;                       // starts from the row's `saved` when the tab comes back
+  const kept = await tab.page.keep();
+  if (kept.kind === "kept") {
+    db.run("UPDATE tabs SET record = ?, saved = ? WHERE id = ? AND saved < ?", [kept.record, turn, tab.id, turn]);
+  }
+};
+```
+
+- **A visit's number does not say it.** A, then B, then Back is at A again, with A's number: the save of B may arrive last, and must not win. Two saves of A, with a scroll between them, have one number too. The numbers hold while the page lives; a page that is opened from a record has new ones.
+- **After a restart** the tab keeps its row, its `id` and its count, and goes on from there. A tab that was closed and is opened anew is another row, with another `id`.
+- A record that arrives after Close finds no row and changes nothing. One that a later one has overtaken changes nothing either. When the engine has gone, the record written before still holds.
+
+**Opening it.**
+
+- The page is there at once with the record's address, title and history, and **asleep**: nothing is loaded before it is shown. Fifty tabs cost one page.
+- Shown, it loads its visit once. That commit is told by `onVisit` with `isReopened: true`, so a browser does not write it into its history a second time. Nobody calls `go` for it.
+- Back and Forward then lead where they led, each loading when it is reached.
+
+| `recordFits` | What it means | What opening does |
+| --- | --- | --- |
+| `whole` | | as above |
+| `addressOnly` | the engine cannot read the history any more | opens the address in its own profile, with nothing behind or before; `state.isHistoryLost` is true, so that the browser can say it |
+| `otherProfile` | the profile is gone, or this is another one; one made anew under the same name is another | nothing: no page is made, no address asked for. It is an error to try |
+
+**What needs a trial, and what stands in the way today.** The embedded framework lets an app read a page's visits, and has no call to give them back (its public headers, read 2026-12-28). So until the engine is our own embedding, every record would be `addressOnly`. The trial then has to show: that a history comes back in the same profile after the app has ended, also when it was killed; that a stopped or pending load is not in it; that one address visited twice gives two visits; what a newer engine says of an older record; and what of a form's text is in it. That last one is to be decided before it is built: the record lies in the app's own data.
+
 ## 3. Everything a page can ask
 
 "Proof" is the first proof on macOS **[code]**. Who: **E** engine, **F** framework, **A** app. "1" is needed in the first version; "2" before people use the browser daily; "3" later.
@@ -365,7 +491,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Go, back, forward, reload, stop | yes | E, F | page methods, `state` | 1 |
 | Refuse a navigation; leave the allowed sites | no | F | `stays`, `outside`, `endsAt`; a list the framework checks, not a callback | 1 |
 | Links to other programs (`mailto:`) | no | F, A | a question; an ordinary app opens them on a press | 2 |
-| New window or tab | loads in the same view | E, A | `onNewPage(page)`, made already, keeps its opener; no handler closes it | 1 |
+| New window or tab | loads in the same view | E, A | `onNewPage(offer)`: `accept(handlers)` or `decline()`; it keeps its opener and its opener's profile; no handler closes it (2.3) | 1 |
 | Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question`; names the site; never holds the person; can be silenced after the second | 1 |
 | Choose a file, a folder | no | F | the system's file dialog (D239); nothing to write | 1 (one file), 2 |
 | Download | no | E, A | `onDownload`; no handler refuses it, and the page's person is told | 2 (refuse with a notice in 1) |
@@ -416,7 +542,7 @@ A profile is one person's web identity: cookies, site storage, cache, site permi
 | The browser needs more | Many named profiles side by side in one window; list and delete them; clear by kind and time; site permissions listed and revoked; import; extensions per profile. |
 | What lives outside a profile | The browser's history, bookmarks, open tabs and sync: its own database, ours to design. |
 
-A page's profile is fixed when it is made. Passwords and passkeys belong to the system's keychain once it exists (Q180).
+A page's profile is fixed when it is made; a page opened by another has its opener's. Passwords and passkeys belong to the system's keychain once it exists (Q180).
 
 ## 5. How an app and a page talk
 

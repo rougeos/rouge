@@ -1,0 +1,22 @@
+From 09ea2f389d89b5edf4330a102eb4736e8a789fdb Mon Sep 17 00:00:00 2001
+Date: Mon, 28 Dec 2026 22:48:40 -0800
+Subject: [PATCH] text: the debug check of a text's parts counts the balanced
+ lines
+
+---
+ crates/rune-runtime/src/runtime/motion/live_check.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/crates/rune-runtime/src/runtime/motion/live_check.rs b/crates/rune-runtime/src/runtime/motion/live_check.rs
+index 516b9024e..ccb47018b 100644
+--- a/crates/rune-runtime/src/runtime/motion/live_check.rs
++++ b/crates/rune-runtime/src/runtime/motion/live_check.rs
+@@ -657,7 +657,7 @@ impl NodePrint {
+             return Some(Difference { path: self.path.clone(), what: "text", values: Some((snippet_str(a, ca), snippet_str(b, cb))) });
+         }
+         type TextPart = (&'static str, fn(&TextSpec) -> u64, Option<fn(&TextSpec) -> String>);
+-        let parts: [TextPart; 35] = [
++        let parts: [TextPart; 36] = [
+             ("text colour", |t| key(|h| rgba(t.color).hash(h)), Some(|t| colour(t.color))),
+             ("text style", |t| key(|h| bits(&[t.style.size, t.style.weight]).hash(h)), Some(|t| format!("{:.1}pt weight {}", t.style.size, t.style.weight))),
+             ("text indent", |t| u64::from(if t.cold.text_indent == 0.0 { 0 } else { t.cold.text_indent.to_bits() }), Some(|t| format!("{:.1}pt", t.cold.text_indent))),

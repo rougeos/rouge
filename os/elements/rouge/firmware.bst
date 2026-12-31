@@ -51,6 +51,13 @@ build-depends:
       - filename: variants/apple/kernel.bst
         config:
           location: /kernel
+    # A Mac's radios take the files read from its own macOS partition
+    # (rouge-apple-fwextract), and the Mac's image, which is published, holds
+    # none of their maker's (D186, task T1877; os/tools/mac-firmware-check).
+    config:
+      commands:
+        (>):
+        - rm -rf "%{install-root}%{indep-libdir}/firmware/brcm" "%{install-root}%{indep-libdir}/firmware/cypress"
 
 variables:
   firmware-notes: '%{datadir}/rouge/firmware'

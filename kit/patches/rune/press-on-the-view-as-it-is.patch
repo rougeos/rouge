@@ -1,0 +1,215 @@
+Subject: [PATCH] input: a press is judged against the view as it is, not as it
+ was drawn
+
+A button or a finger could go down on what a change not yet drawn had already taken away: a
+cover laid over a window or surface while something is open in another stayed until the next
+frame, and took the press.
+
+Before a press is handled, the window or surface pressed takes what is queued for it and, where
+its view has changed since it was built, builds and lays it out, drawing nothing. A window's
+presses come through the event loop, a layer surface's from its own connection. Keys, moves, the
+wheel and releases are as before, and a press held for the app's answer does this when it is let
+through.
+---
+ crates/rune-host/src/input/hold.rs            |  9 +++++++
+ crates/rune-host/src/overlay/any_host.rs      |  6 +++++
+ crates/rune-host/src/overlay/draw/mod.rs      |  4 +++
+ crates/rune-host/src/overlay/input/wake.rs    | 25 ++++++++++++++++++-
+ crates/rune-host/src/window/handler.rs        |  4 +++
+ crates/rune-host/src/window/host/any_host.rs  |  1 +
+ .../rune-host/src/window/host/events/mod.rs   | 23 ++++++++++++++++-
+ crates/rune-host/src/window/wake.rs           |  3 +++
+ crates/rune-runtime/src/runtime/frame.rs      |  6 +++++
+ 9 files changed, 79 insertions(+), 2 deletions(-)
+
+diff --git a/crates/rune-host/src/input/hold.rs b/crates/rune-host/src/input/hold.rs
+index 73c534f4..d222de6c 100644
+--- a/crates/rune-host/src/input/hold.rs
++++ b/crates/rune-host/src/input/hold.rs
+@@ -136,6 +136,15 @@ fn kind(ev: &WindowEvent) -> Option<HoldInput> {
+     }
+ }
+ 
++/// A button or a finger going down: what it lands on is decided now.
++pub(crate) fn is_press(ev: &WindowEvent) -> bool {
++    match ev {
++        WindowEvent::MouseInput { state, .. } => *state == winit::event::ElementState::Pressed,
++        WindowEvent::Touch(t) => t.phase == TouchPhase::Started,
++        _ => false,
++    }
++}
++
+ /// Input, which keeps its order behind a held input (the pointer's movement behind a held pointer
+ /// input only, `is_pointer_motion`); the rest never waits.
+ fn is_input(ev: &WindowEvent) -> bool {
+diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
+index 5f81fbe2..523f8764 100644
+--- a/crates/rune-host/src/overlay/any_host.rs
++++ b/crates/rune-host/src/overlay/any_host.rs
+@@ -284,6 +284,12 @@ impl AnyHost for OverlayHost {
+         }
+     }
+ 
++    fn draw_before_press(&mut self, _event_loop: &ActiveEventLoop) {
++        if !self.core.shared.is_closed() {
++            self.core.draw_before_press(&mut *self.app);
++        }
++    }
++
+     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: WakeEvent) {
+         let staged = self.staged_requests.take();
+         if matches!(event, WakeEvent::App(_)) && staged.is_none() {
+diff --git a/crates/rune-host/src/overlay/draw/mod.rs b/crates/rune-host/src/overlay/draw/mod.rs
+index 557830f4..31acce48 100644
+--- a/crates/rune-host/src/overlay/draw/mod.rs
++++ b/crates/rune-host/src/overlay/draw/mod.rs
+@@ -108,6 +108,10 @@ impl OverlayCore {
+         let _input = (!matches!(input, Input::Focus(_))
+             && !(matches!(input, Input::Ime(_)) && !self.options.keys.takes_keys()))
+             .then(crate::input::time::arrived_now);
++        // A press lands on the view as it is, not as it was last drawn.
++        if matches!(input, Input::Button(true) | Input::Secondary(true) | Input::ExtraButton(_, true)) {
++            self.draw_before_press(app);
++        }
+         match input {
+             Input::Move(x, y) => {
+                 self.native_surface_move(app, x, y);
+diff --git a/crates/rune-host/src/overlay/input/wake.rs b/crates/rune-host/src/overlay/input/wake.rs
+index e139e869..5c62443a 100644
+--- a/crates/rune-host/src/overlay/input/wake.rs
++++ b/crates/rune-host/src/overlay/input/wake.rs
+@@ -90,11 +90,34 @@ impl OverlayCore {
+         if !app.rt().has_input_waiting() {
+             return false;
+         }
++        self.run_undrawn_step(app, false)
++    }
++
++    /// `AnyHost::draw_before_press` for a surface.
++    pub(crate) fn draw_before_press(&mut self, app: &mut dyn OverlayApp) {
++        if self.closed || !self.presence.shown() {
++            return;
++        }
++        if app.has_updates() {
++            self.apply_wake(app, false);
++        }
++        if !self.closed && self.presence.shown() && app.rt().view_behind() && self.run_undrawn_step(app, true)
++            && let Some(w) = self.live_window()
++        {
++            w.request_redraw();
++        }
++    }
++
++    /// A step that draws nothing, the input's (`layout`: the view's and the layout's), and what a
++    /// drawn frame would have done after it.
++    fn run_undrawn_step(&mut self, app: &mut dyn OverlayApp, layout: bool) -> bool {
+         let now = crate::time::now();
+         let compositing = app.compositor_animating();
+         let can_hold = self.can_hold_frame(app, now);
+         let _ = app.rt_mut().take_hold_frame();
+-        if !app.immediate_input_step(true, &mut self.clock, now, compositing) {
++        if layout {
++            app.driver(|rt, drv| { rt.layout_undrawn(drv); });
++        } else if !app.immediate_input_step(true, &mut self.clock, now, compositing) {
+             return false;
+         }
+         let asked_hold = app.rt_mut().take_hold_frame();
+diff --git a/crates/rune-host/src/window/handler.rs b/crates/rune-host/src/window/handler.rs
+index 2d4f8e5d..621717aa 100644
+--- a/crates/rune-host/src/window/handler.rs
++++ b/crates/rune-host/src/window/handler.rs
+@@ -501,6 +501,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
+                 && let Some(host) = owner_slot.and_then(|s| this.hosts.get_mut(s)).and_then(Option::as_mut)
+             {
+                 let _input = crate::input::time::arrived(&event);
++                // A press lands on the view as it is, not as it was last drawn.
++                if crate::input::hold::is_press(&event) {
++                    host.draw_before_press(event_loop);
++                }
+                 host.window_event(event_loop, id, event);
+             }
+             let post_wake = if !was_app_dragging
+diff --git a/crates/rune-host/src/window/host/any_host.rs b/crates/rune-host/src/window/host/any_host.rs
+index f4ea8b01..56636959 100644
+--- a/crates/rune-host/src/window/host/any_host.rs
++++ b/crates/rune-host/src/window/host/any_host.rs
+@@ -141,6 +141,7 @@ impl AnyHost for Host {
+     fn save_dev_state(&mut self) -> Option<Vec<u8>> { self.in_turn(|h| h.app.save_dev_state()) }
+     fn as_inspect_host(&mut self) -> Option<&mut Host> { Some(self) }
+     fn as_inspect_host_ref(&self) -> Option<&Host> { Some(self) }
++    fn draw_before_press(&mut self, event_loop: &ActiveEventLoop) { Host::draw_before_press(self, event_loop); }
+     fn has_pending_overlays(&self) -> bool {
+         crate::overlay::runtime_hooks::has_pending_overlays(&self.shared)
+     }
+diff --git a/crates/rune-host/src/window/host/events/mod.rs b/crates/rune-host/src/window/host/events/mod.rs
+index 87b0a8eb..b2e7763c 100644
+--- a/crates/rune-host/src/window/host/events/mod.rs
++++ b/crates/rune-host/src/window/host/events/mod.rs
+@@ -107,11 +107,32 @@ impl Host {
+         if !self.app.rt().has_input_waiting() {
+             return false;
+         }
++        self.run_undrawn_step(event_loop, false)
++    }
++
++    /// `AnyHost::draw_before_press` for a window.
++    pub(crate) fn draw_before_press(&mut self, event_loop: &ActiveEventLoop) {
++        if self.poll_gpu_loss() || !self.started || self.life.finished() {
++            return;
++        }
++        self.apply_pending_in_turn(event_loop);
++        if !self.life.finished() && self.app.rt().view_behind() && self.run_undrawn_step(event_loop, true)
++            && let Some(l) = self.win.as_ref()
++        {
++            l.request_redraw();
++        }
++    }
++
++    /// A step that draws nothing, the input's (`layout`: the view's and the layout's), and what a
++    /// drawn frame would have done after it.
++    fn run_undrawn_step(&mut self, event_loop: &ActiveEventLoop, layout: bool) -> bool {
+         let now = crate::time::now();
+         let compositing = self.app.compositor_animating();
+         let can_hold = self.can_hold_frame(compositing, now);
+         let _ = self.app.rt_mut().take_hold_frame();
+-        if !self.app.immediate_input_step(true, &mut self.clock, now, compositing) {
++        if layout {
++            self.app.layout_undrawn();
++        } else if !self.app.immediate_input_step(true, &mut self.clock, now, compositing) {
+             return false;
+         }
+         let asked_hold = self.app.rt_mut().take_hold_frame();
+diff --git a/crates/rune-host/src/window/wake.rs b/crates/rune-host/src/window/wake.rs
+index 17cc8dca..c99acd01 100644
+--- a/crates/rune-host/src/window/wake.rs
++++ b/crates/rune-host/src/window/wake.rs
+@@ -223,6 +223,9 @@ use super::*;
+     /// Direct shared access to a native window `Host` for `--inspect-socket` (overlays return `None`).
+     #[cfg_attr(not(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks")), allow(dead_code))]
+     fn as_inspect_host_ref(&self) -> Option<&Host> { None }
++    /// Takes what is queued and, where the view has changed since it was built, builds and lays it
++    /// out, drawing nothing: the press that follows is judged against it.
++    fn draw_before_press(&mut self, _event_loop: &ActiveEventLoop) {}
+     /// Direct mutable access to a live [`OverlayHost`] for `--inspect-socket` (windows return `None`).
+     #[cfg(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks"))]
+     fn as_inspect_overlay(&mut self) -> Option<&mut crate::overlay::OverlayHost> { None }
+diff --git a/crates/rune-runtime/src/runtime/frame.rs b/crates/rune-runtime/src/runtime/frame.rs
+index a6dbdb4d..6e91b44b 100644
+--- a/crates/rune-runtime/src/runtime/frame.rs
++++ b/crates/rune-runtime/src/runtime/frame.rs
+@@ -110,6 +110,12 @@ impl RuntimeCore {
+             || self.commit.retained.has_pending_live()
+     }
+ 
++    /// Whether what was built and laid out is not the view as it is now: what a press is judged
++    /// against is behind.
++    #[doc(hidden)] pub fn view_behind(&self) -> bool {
++        self.commit.commits > 0 && (self.needs_commit() || self.commit.relayout || self.mounts_pending())
++    }
++
+     /// Whether uncommitted app-state changes may make the retained `RowSource` stale.
+     #[inline]
+     #[doc(hidden)] pub fn prefix_hydration_state_untrusted(&self) -> bool {
+-- 
+2.98.0
+

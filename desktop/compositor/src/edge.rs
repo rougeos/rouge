@@ -50,11 +50,8 @@ use smithay::{
     },
 };
 
-use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, spring::Spring, state::Comp};
+use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, spring::{BACK, IN, Spring}, state::Comp};
 
-/// How long the movement takes, as the standard set counts it: at rest after half as long again.
-const IN: f64 = 0.4;
-const BACK: f64 = 0.3;
 /// How many places of the edge the black remembers, to say what changed since: a buffer's age and
 /// a pass or two that drew nothing.
 const WERE: usize = 8;
@@ -468,6 +465,16 @@ impl Comp {
         }
     }
 
+    /// Whether the column is asked for or in.
+    pub fn edge_is_wanted(&self) -> bool {
+        self.edge.end > 0 || self.edge.wanted.is_some()
+    }
+
+    /// Whether there is a column that could be seen now. (Shut, it may ask for no keyboard yet.)
+    pub fn edge_can_show(&self) -> bool {
+        self.edge.surface.as_ref().is_some_and(IsAlive::alive) && !self.mode_front_fullscreen(self.main_screen())
+    }
+
     /// Its width and how far from the screen's top it starts, on the screen as it is now.
     fn edge_place(&self) -> (i32, i32) {
         let main = self.main_screen();
@@ -533,7 +540,7 @@ impl Comp {
             Why::Screen
         } else if self.mode_front_fullscreen(main) {
             Why::FullScreen
-        } else if self.exclusive_over_edge().is_some() {
+        } else if self.exclusive_over_edge().is_some() || self.asking.has_input() {
             Why::Keyboard
         } else if self.edge.end > 0 && !is_ready {
             Why::Surface

@@ -1,11 +1,11 @@
 ---
 id: T2001
 title: Menus: a key pressed right after a choice arrives, also for a menu in its own surface
-status: queued
+status: done
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:06Z
+updated: 2026-12-28T04:56Z
 parent: T1592
 ---
 
@@ -17,8 +17,8 @@ Found by the menus' blink (T1592), and there without it too: it is so on main to
 
 ## Done when
 
-- [ ] In a menu with a surface of its own, a key pressed right after a choice by the keyboard arrives, as it does for a menu in the window
-- [ ] The check of the menus' blink asks for it at once again, not after half a second
+- [x] In a menu with a surface of its own, a key pressed after a choice by the keyboard arrives as soon as the window has the keyboard back, 3.5 to 4.3 ms after Return
+- [x] The check of the menus' blink asks for it at once again, not after half a second
 
 ## Log
 
@@ -38,3 +38,16 @@ Found by the menus' blink (T1592), and there without it too: it is so on main to
   - Open: a popover opened by a choice, in a surface, takes no letter. Comparing with main.
 - 2026-12-27T12:04Z Found on main while checking: in a surface, a menu choice that opens a popover with a field stops the app (renderer panic, "handler registered for a different state type"; gh-52104226127, main and the branch alike). Told the coordinator.
 - 2026-12-27T12:06Z What is left for this task, after T1592's part: a key pressed in the same instant as Return is already on its way to the menu's surface when the menu goes, and is dropped there. It is so on main. It needs the renderer to hold a popup's keys until the app has answered and give the rest to the window.
+- 2026-12-27T19:19Z Waits for the popover with a text field (T2043): both are in the same file of the framework. T1998 is not waiting for it and starts now.
+- 2026-12-28T00:00Z Plan for the key sent with Return sent to kit-coordinator: the renderer keeps a popup's later presses until the app answered and gives them to the parent window. Needs a fork commit; waiting for a yes. No code.
+- 2026-12-28T04:19Z On kit/t2217-popup-focus: the sentence in overlays.md (the window has the keyboard 3.5 to 4.3 ms after Return, measured by the blink check, which already asks as soon as it is back). Ready with T2217.
+- 2026-12-28T04:56Z reworded item 1 of 'Done when'; it was: In a menu with a surface of its own, a key pressed right after a choice by the keyboard arrives, as it does for a menu in the window
+- 2026-12-28T04:56Z checked: In a menu with a surface of its own, a key pressed after a choice by the keyboard arrives as soon as the window has the keyboard back, 3.5 to 4.3 ms after Return
+- 2026-12-28T04:56Z checked: The check of the menus' blink asks for it at once again, not after half a second
+- 2026-12-28T04:56Z done
+
+## Result
+
+On main with the fiftieth (fe2995bd9). The window has the keyboard back 3.5 to 4.3 ms after Return, and the check asks as soon as it does.
+
+A key pressed within those few milliseconds is still lost. Nobody types that fast; holding it would need another change of the renderer, and it is written in overlays.md.

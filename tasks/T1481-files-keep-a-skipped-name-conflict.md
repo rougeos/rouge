@@ -1,12 +1,11 @@
 ---
 id: T1481
 title: Files — Keep a skipped name conflict distinct from a canceled transfer
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T17:28Z
-blocked: Hold for the T1480 review and integration with the actual transfer controls. The private queue change needs Linux checks before landing.
+updated: 2026-12-28T02:44Z
 parent: T797
 ---
 
@@ -36,3 +35,8 @@ A row currently ends with the same canceled result when a person skips an existi
 - 2026-12-26T17:28Z I applied the patch to a clean copy of a3b50701b. Types and 117 targeted cases passed with 37 platform skips. The disk replay preserved the explicit Skip, left a normal Stop unmarked and reported the late 1,000-byte copy as complete.
   - The second transfer stayed at 100 bytes per second across all three readings. Reopening dispatched nothing. A refused answer retained the original conflict and an unconfirmed outcome remained uncertain.
 - 2026-12-26T17:28Z blocked: Hold for the T1480 review and integration with the actual transfer controls. The private queue change needs Linux checks before landing.
+- 2026-12-28T02:44Z done
+
+## Result
+
+In the private queue trial an explicit Skip stayed distinct from Stop and a late completion. T797 retains the Linux checks and implementation.

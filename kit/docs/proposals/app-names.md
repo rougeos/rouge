@@ -1,12 +1,12 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
 **State: built** (T613, 2026-12-23). How it works now is in
-[system/README.md](../../system/README.md), "`apps`".
+[desktop/system/README.md](../../../desktop/system/README.md), "`apps`".
 
 The kit coordinator accepted it as the direction on 2026-12-23, with the rulings of section 8.
 Section 10 says what was built otherwise than written here, and gives the numbers section 9 asks for.
 Step 1 of T613 named every app the image ships in the bar's own table
-(`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
+(`desktop/apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 
 **How claims are marked.**
 - **(R)** read in our files at the commit this was written on.
@@ -82,7 +82,7 @@ These rules follow the Desktop Entry Specification and the XDG Base Directory Sp
 
 ## 3. Who reads it, and when
 
-**The reader is the system helper,** `kit/system/helper`, with a family `apps` beside `power`,
+**The reader is the system helper,** `desktop/system/helper`, with a family `apps` beside `power`,
 `sound` and `player` **(R)**. The bar reads its value as `useSystemValue(apps.names)` in a
 controller of its own.
 
@@ -169,6 +169,9 @@ client's `x.y.Files` read exactly like our Files, and an id is at least true.
 
 ### 5.3 What would make it stronger (not in this step)
 
+**Built since (T2065).** The feed gives a sandboxed window's app id as its sandbox gave it, in place of
+the window's claim. What sections 5.1 and 5.2 say of a window's claim holds for programs in no sandbox.
+
 The compositor could know which Flatpak app a connection belongs to through
 `wp_security_context_v1`, set by Flatpak for every sandboxed app **(D)**. Our compositor does not
 offer it today **(R)** (`desktop/docs/proposals/other-toolkits-size.md`).
@@ -213,7 +216,7 @@ window claims (the coordinator's ruling, section 8). Until then the rule of sect
   
   The canvas fakes the controller, and the bar's check drives it as today through the feed's
   focus.
-- **The helper's own checks** run in `kit/system/tests`, over a folder made for the check and set
+- **The helper's own checks** run in `desktop/system/tests`, over a folder made for the check and set
   as `XDG_DATA_HOME` and `XDG_DATA_DIRS`, with a stand-in for `/usr/lib/rouge/apps` (an
   environment variable the helper reads only in its tests). They cover:
   - finding an entry by its file's name;
@@ -275,11 +278,16 @@ What was built otherwise than written above:
 - **Flatpak's folders are found with no variable.** The compositor starts the bar without
   `XDG_DATA_DIRS`, so the list the session has never reaches it. What starts an app has the same rule,
   from the same file (`crates/core/src/app_folders.rs`, T1284), so a listed app can be started.
+- **The order of the folders is ours, not the specification's (T2164):** the image's, then those of the
+  installed apps (`XDG_DATA_DIRS` and Flatpak's), then the person's own. Apps come from Software here, so
+  an id's entry is the one of its installation. An entry of the person's own folder is used where no other
+  folder has its id; it neither renames an installed app nor removes it. The same rule, from the same
+  file, gives the name, the icon, the list and the program that is started.
 - **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.
 
-**Measured** on 2026-12-23 by `kit/system/tests/apps.py` on a hosted runner (aarch64, the
+**Measured** on 2026-12-23 by `desktop/system/tests/apps.py` on a hosted runner (aarch64, the
 workflow's unit job, run 51361166153):
 
 | What | Time | Memory |

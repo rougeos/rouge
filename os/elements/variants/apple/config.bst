@@ -1,7 +1,7 @@
-# Small configuration files of the Apple Silicon hardware variant: modprobe
-# policy for apple-sep, udev rules for PCIe runtime PM / SEP / audio sensors,
-# bootc kargs additions, and dracut initramfs driver drop-in.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# Small static configuration files of the Apple Silicon hardware variant:
+# modprobe, udev, bootc kargs, dracut, systemd units, sysusers, machine-area
+# limits, audio-dsp/WirePlumber/UCM2 audio profiles, and power profiles.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: import
 
 sources:
@@ -24,11 +24,11 @@ sources:
   path: files/variants/apple/sysusers
   directory: usr/lib/sysusers.d
 - kind: local
+  path: files/variants/apple/area.d
+  directory: usr/lib/rouge/area.d
+- kind: local
   path: files/variants/apple/audio-dsp
   directory: usr/share/rouge/variants/apple/audio-dsp
-- kind: local
-  path: files/variants/apple/pipewire
-  directory: usr/share/pipewire/pipewire.conf.d
 - kind: local
   path: files/variants/apple/wireplumber
   directory: usr/share/wireplumber/wireplumber.conf.d

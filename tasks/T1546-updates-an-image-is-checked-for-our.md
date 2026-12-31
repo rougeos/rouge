@@ -5,7 +5,7 @@ status: done
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-27T01:56Z
+updated: 2026-12-28T04:38Z
 parent: T214
 ---
 
@@ -128,6 +128,7 @@ Lean: 1
   - The release run signed the image with the TEST key, moved the name, replaced the release files and deleted nothing.
 - 2026-12-27T01:55Z checked: Releases sign the image and what names its version, with the TEST key until the real one exists
 - 2026-12-27T01:56Z done
+- 2026-12-28T04:38Z The spare key's files need not be saved by the owner any more: both keys are replaced by T2294, whose layout is D440's.
 
 ## Result
 

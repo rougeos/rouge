@@ -1,0 +1,53 @@
+#!/bin/sh
+# A person's session (spec 34; task T1980): the terminal of
+# rouge-session@USER.service, as root. ExecStartPre=: session-terminal USER.
+#
+# The unit does not start on a terminal that another person's session or a text
+# login holds: two on one terminal would take each other's screen and keys.
+# Then rouge-terminal@N holds it, before the login service gives its file to the
+# person, and goes on holding it after the session. Where the terminal's last
+# session was another person's, the holder is started anew: its end hangs the
+# terminal up, which ends whatever of theirs still has it open.
+set -u
+user=$1
+mine=${XDG_VTNR:-8}
+case "$mine" in
+  [89] | [1-5][0-9] | 6[0-2]) ;;
+  *) echo "session-terminal: $mine is no terminal for a session"; exit 1 ;;
+esac
+live=--state=active,activating,reloading,refreshing,deactivating,maintenance
+
+# Whether another person's live session is on this terminal. 2: not known.
+held_by_another() {
+  units=$(systemctl list-units "$live" --no-legend --plain 'rouge-session@*.service') || return 2
+  while read -r unit _; do
+    [ -n "$unit" ] || continue
+    other=${unit#rouge-session@}
+    other=${other%.service}
+    [ "$other" != "$user" ] || continue
+    vt=8
+    { read -r line <"/run/rouge-session/$other.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
+    [ "$vt" != "$mine" ] || { echo "session-terminal: terminal $mine is held by the session of $other"; return 0; }
+  done <<END
+$units
+END
+  return 1
+}
+
+held_by_another
+[ $? = 1 ] || exit 1
+login=$(systemctl list-units "$live" --no-legend --plain "getty@tty$mine.service" "autovt@tty$mine.service") || exit 1
+[ -z "$login" ] || { echo "session-terminal: terminal $mine has a text login"; exit 1; }
+
+# Who had the terminal last, in this start of the computer.
+note=/run/rouge-terminal.$mine
+last=
+{ read -r last <"$note"; } 2>/dev/null
+verb=start
+[ -z "$last" ] || [ "$last" = "$user" ] || verb=restart
+chown root:tty "/dev/tty$mine" || { echo "session-terminal: terminal $mine is not root's"; exit 1; }
+# Type=exec: when this returns, the terminal is taken. One that somebody else
+# has as theirs is refused.
+timeout -k 1 5 systemctl "$verb" "rouge-terminal@$mine.service" ||
+  { echo "session-terminal: terminal $mine could not be taken"; exit 1; }
+(umask 077; echo "$user" >"$note")

@@ -5,9 +5,9 @@ status: in-progress
 owner: web audience agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T04:51Z
+updated: 2026-12-27T22:13Z
 waiting: the owner
-preview: web branding/t1665-audience-pages: /for/developers
+preview: web branding/t1665-audience-v2: /for/developers
 ---
 
 ## Goal
@@ -82,6 +82,14 @@ Questions for Sign-Off:
   - /for/windows-switchers — interactive 4-moment hero (Updates, Go back, Full screen, Offline) over a day/night alpine lake scene, calm restart/rollback, clean app removal, five ground rules, and plain-English TPM 2.0 guidance.
   - Stage 2 (/for/organizations for schools and less-technical organizations, and /for/families) stays unlinked until OS decisions T1898 and T1899 settle.
   - Verified desktop (1440x900) and mobile (390x844) in both light and dark modes with zero horizontal overflow, plus all 40 interactive states and all 5 web/ checks. Let us know what feels right and what you want adjusted!
+- 2026-12-27T22:13Z agent, iteration 2: Rebuilt all three Wave 1 audience landing pages (/for/developers, /for/apple-fans, /for/windows-switchers) to the same studio bar as Home v2 and /cosmos, with confident present-tense storytelling, route-scoped CSS, modular i18n, and three rounds of desktop and mobile visual verification.
+  - What changed in this round:
+  - Shared quiet audience switcher bar under the upgraded 52px SiteHeader (with automatic obsidian header transition across each page’s dark chapter), zero rainbow icon tiles, and hairline 3x2 fact matrices.
+  - /for/developers (Go ahead. Run it.): side-by-side Workbench isolation terminals, obsidian Rewind timeline restoring uncommitted migrations/, Workbench removal sheet (Cancel default), interactive Agent permissions (Don’t Allow / Don’t Send defaults + 7-tool MCP explainer), and a subgrid BuildStream reproducibility ledger using ten verified cache keys from main repro.yml runs.
+  - /for/apple-fans (Bring your muscle memory.): transparent Files capture paired with a genuine window-control-free Peek Quick Look panel and fixed-position Space key (0px movement across desktop, tablet, and mobile), Apartment lease Peek, horizontal inertial Photo Wall (2026 to 2014), obsidian Rewind toast slider, and clean device-neutral Tether invitation handoff.
+  - /for/windows-switchers (Keep the PC. Change the view.): interactive Launcher hero with six finished Kit app icons (Files, Mail, Calendar, Cosmos, Notes, Settings), equal-weight Join / Continue Offline setup sheet, obsidian Friday-to-Monday laptop lid spreadsheet with zero invented battery figures, Quiet Update + rollback demo, generic Red Page escape + Scanner permissions card, and calm #your-pc security-chip note.
+  - Note on placeholder art: the Photo Wall landscapes, the illustrated 2014 figure, and Dad’s portrait in the Tether scene are placeholder art for this round. The portrait is AI-generated, not a real person, and is the same image used on Home. All will be replaced with licensed photography before launch.
+  - Open Preview on this task (starts on /for/developers, and you can switch directly to From a Mac and From Windows from the top switcher) to review light, dark, desktop, and mobile, and leave any notes here.
 
 ## Done when
 
@@ -124,3 +132,10 @@ Questions for Sign-Off:
 - 2026-12-27T04:48Z Stage 1 is committed on branding/t1665-audience-pages at df515c620. The signed commit is local and the worktree is clean.
   - The coordinator has the remaining review, push and preview steps. Stage 2 has no public links.
 - 2026-12-27T04:51Z preview: web branding/t1665-audience-pages: /for/developers
+- 2026-12-27T05:35Z Recorded os-coordinator (#12997, T1954) hold for future Wave 2 /for/gaming copy: no app gets 32-bit syscalls yet and no Steam game starts today (64-bit included, because Steam's launch helper is 32-bit). Zero public claims promising Steam or 'your Windows games'.
+- 2026-12-27T15:34Z Started v2 studio upgrade for Wave 1 audience landing pages (/for/developers, /for/apple-fans, /for/windows-switchers).
+  - Locked present-tense storytelling copy script (approved T1675 feature names, zero systems jargon on consumer pages, zero unverified claims) and drafting the Principal Art Director studio blueprint.
+- 2026-12-27T22:13Z preview: web branding/t1665-audience-v2: /for/developers
+- 2026-12-27T22:13Z Completed full v2 studio rebuild of all three Wave 1 audience landing pages (/for/developers, /for/apple-fans, /for/windows-switchers) on branding/t1665-audience-v2 (commits 3b94872bf, fc66e3da1, 43f89bc0c), branched off T1645 Home v2 (c60a1c508).
+  - Passed three rounds of independent desktop (1440/1024 light/dark) and mobile (390/320 2x) visual critiques (9.2/10 and 9.3/10 Ship) with zero console errors, zero 404s, and zero horizontal overflow.
+  - GitHub Actions web.yml green on run 52179430668 (25s).

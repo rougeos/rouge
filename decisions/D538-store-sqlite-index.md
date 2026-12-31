@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D557]
 refines: []
 specs:
   - specs/17-first-party-apps.md
@@ -37,8 +37,8 @@ A local index takes space and can be stale. Keep listings tied to their source, 
 
 ## Relationship to earlier decisions
 
-This applies the existing reactive data model to catalog search. It changes no installation permissions.
+This applies the existing reactive data model to catalog search. It changes no installation permissions. [D557](D557-software-streaming-reader.md) subsequently settled the reader.
 
 ## Specifications
 
-See [Browsing the Store](../specs/17-first-party-apps.md#browsing-the-store) and [Reactive data](../specs/10-reactive-data.md).
+See [Browsing Software](../specs/17-first-party-apps.md#browsing-software) and [Reactive data](../specs/10-reactive-data.md).

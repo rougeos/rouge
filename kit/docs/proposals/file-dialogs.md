@@ -282,6 +282,8 @@ export interface PinnedChoice {
   that is no longer the one held, or with another request's.
 - **"Cannot tell" is not "changed"** (the kit coordinator, 2026-12-23). FAT, exFAT, network folders and FUSE prove
   no item. There the choice goes on, as elsewhere in Files; stopping would refuse every file on a USB stick.
+  An item that Files holds open (`holdEntries`, T2137) is compared too, and on FAT and exFAT a file that was
+  replaced is `changed` then; a hold that was let go of is `folderUnavailable`.
   Whether a name is there needs no proof, so `identifyEntries` says `missing` on every disk (the same): a new name
   can be saved there, and one that is gone, or that something took, is `changed`.
 - **What nothing proved when it was shown, and is proved now, is `changed`** (the same): another disk was put there,

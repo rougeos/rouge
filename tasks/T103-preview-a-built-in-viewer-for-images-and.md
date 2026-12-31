@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-27T10:13Z
-blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
+updated: 2026-12-31T01:21Z
+blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
 ---
 
 ## Goal
@@ -123,3 +123,13 @@ Lean: 1
 - 2026-12-27T09:51Z blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
 - 2026-12-27T10:13Z T2023 compared 720 and 864 point page limits for the design trial. Try the same Letter page upright and sideways, then a short work area. Keep the margins outside the measured paper area so they stay fixed when Kit fits the window.
   - Use a timely first page size once. Keep later pages and changes in display density separate from the opening size. Check a late answer and a restored placement too. The packaged helper still rejects PDF in T701.
+- 2026-12-28T02:43Z Use the T1417 packaging candidate with T2020 and T2022 for the installed check. Open two documents at distinct scales with the real T844 read grant, close either one and reopen after the last closes. T643 and T701 remain prerequisites.
+- 2026-12-28T07:40Z Preview reopens a document for each new page or resize. For the T2305 disk trial, keep access to the selected document between reads. Try two documents in one app, close one and read another page of the second.
+  - Check that quitting releases both holds. Losing the drive must never silently reopen a different document with the same name. The installed grant still needs T844.
+- 2026-12-29T19:10Z T701 closed after the file access trial. The framework extension delivered image decoding in T1017. Packaged PDF support now has its own task, T2646. The installed Preview trial still needs two documents and a read-only grant.
+- 2026-12-29T19:10Z blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
+- 2026-12-30T22:33Z The owner approved the T643 zoom interaction. The real viewer passed live motion checks on both processors with generated pages in T1120. The trial host added a title bar above the toolbar. Check the installed launcher opens with unified controls and no second title bar.
+- 2026-12-30T22:33Z blocked: Waiting for installed read access in T844, packaged PDF checks in T2646 and first-page sizing in T643. Open two documents on the installed desktop and close either without disturbing the other.
+- 2026-12-31T01:21Z The packaged reader in T2646 opened a PDF, stopped work when cancelled and opened a second document on both Linux architectures. The real Preview launcher and its read-only file access still need T844.
+  - Kit is tracking the second decoding of page one in T2830. In T643 the updated thumbnail control passed on both architectures and awaits desktop 83.
+- 2026-12-31T01:21Z blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.

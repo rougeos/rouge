@@ -5,8 +5,8 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:34Z
-blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
+updated: 2026-12-27T21:40Z
+blocked: The owner's trial on the laptop, and the stop time measured there. The code is on main (3f53d06b).
 ---
 
 ## Goal
@@ -126,3 +126,4 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - Desktop: four parts with 0 failed, 95 unit tests, 60 hold lines.
   - Both outside readers read it before the merge, in two rounds.
   - Left: the time from fingers down to the stop measured on the laptop, and the owner's try there. Both need the laptop's system to carry the next desktop pin, since the framework's side is in the image.
+- 2026-12-27T21:40Z blocked: The owner's trial on the laptop, and the stop time measured there. The code is on main (3f53d06b).

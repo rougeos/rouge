@@ -270,6 +270,11 @@ const BoxFrame = tiwi(Row)`
   text-primary
 `;
 
+// What grows on each side of a text that its bar centers, or before one at its end.
+const BarSide = tiwi.view`
+  grow
+`;
+
 const Centered = tiwi(Column)`
   items-center
   gap-2
@@ -546,6 +551,24 @@ const AlignDemo: FC<DemoProps> = props => {
             </BoxFrame>
           </Box>
         ))}
+      </Boxes>
+      <DemoCaption>In a bar, its box as wide as the text: a title keeps its center, a value its end</DemoCaption>
+      <Boxes>
+        <Box>
+          <BoxName>center</BoxName>
+          <BoxFrame>
+            <BarSide />
+            <CrossFade align="center" duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} testID="cf-bar-center">{TITLES[index]}</CrossFade>
+            <BarSide />
+          </BoxFrame>
+        </Box>
+        <Box>
+          <BoxName>end</BoxName>
+          <BoxFrame>
+            <BarSide />
+            <CrossFade align="end" duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} testID="cf-bar-end">{TITLES[index]}</CrossFade>
+          </BoxFrame>
+        </Box>
       </Boxes>
       <Controls>
         <Button testID="cf-align-next" onPress={next}>Next Title</Button>

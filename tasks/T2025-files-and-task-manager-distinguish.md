@@ -1,12 +1,11 @@
 ---
 id: T2025
 title: Files and Task Manager — Distinguish partial app lists from complete ones
-status: in-progress
+status: done
 owner: Apps integration agents
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:23Z
-blocked: Waiting for Kit to include 4d07a73a6 in its next combined run. Check both Linux unit logs and confirm both files on main.
+updated: 2026-12-27T14:15Z
 parent: T118
 ---
 
@@ -43,3 +42,11 @@ Use the current reader with generated data. Check a partial list, the first whol
   - The signed local commit 4d07a73a6 on kit/t2025-lists changes only the two tests. I verified the signature and sent it to Kit for the next combined run. The controllers and design previews are unchanged.
 - 2026-12-27T10:23Z checked: Review both existing controllers and the updated fixtures independently. Reproduce the checks and route any changes for the combined run.
 - 2026-12-27T10:23Z blocked: Waiting for Kit to include 4d07a73a6 in its next combined run. Check both Linux unit logs and confirm both files on main.
+- 2026-12-27T10:39Z Kit reviewed 4d07a73a6 and confirmed it is in the forty-first group with T2019. A separate launch check in the previous run is still being repeated.
+- 2026-12-27T14:14Z unblocked: Kit landed build 41 in d1042e094. Checking the unit results for 52116604929 and the files from the tested commits.
+- 2026-12-27T14:15Z Read the successful Linux arm64 and x86_64 unit logs for 52116604929. Both have the partial list removing old actions before the same ID returns, a confirmed removal needing a fresh inventory, and late labels across exit and restart. The three app trees at c27acef22 match d1042e094.
+- 2026-12-27T14:15Z done
+
+## Result
+
+Landed the fixtures in b6afb6a30. Files retires actions when a partial result loses an app. Task Manager keeps a running app visible under its ID until a name returns. The controller checks passed on both Linux targets.

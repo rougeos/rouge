@@ -81,6 +81,23 @@ pub fn has_flatpak_mark(list: &[u8]) -> Option<bool> {
     Some(found)
 }
 
+/// The mount's number in a descriptor's `/proc/self/fdinfo`.
+pub fn mount_of(fdinfo: &[u8]) -> Option<&[u8]> {
+    fdinfo.split(|b| *b == b'\n').find_map(|l| l.strip_prefix(b"mnt_id:\t"))
+}
+
+/// The filesystem's type in the line of the mount `id` of a mount list.
+pub fn mount_type<'a>(list: &'a [u8], id: &[u8]) -> Option<&'a [u8]> {
+    list.split(|b| *b == b'\n').find_map(|line| {
+        let mut fields = line.split(|b| *b == b' ');
+        if fields.next()? != id {
+            return None;
+        }
+        fields.find(|f| *f == b"-")?;
+        fields.next()
+    })
+}
+
 /// A mount list's `\ooo` escapes (a space, a tab, a newline, a backslash)
 /// decoded; None for a malformed one.
 fn unescape_octal(field: &[u8]) -> Option<Vec<u8>> {
@@ -111,6 +128,16 @@ fn slice_uid(seg: &str) -> Option<u32> {
     n.parse().ok()
 }
 
+/// Another program's words or a person's, fit to be shown in a line of ours: no
+/// control character, none that turns the direction of writing, and `most`
+/// characters.
+pub fn clean(s: &str, most: usize) -> String {
+    let turns = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}');
+    let shown = s.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !turns(*c));
+    let s: String = shown.skip_while(|c| c.is_whitespace()).take(most).collect();
+    s.trim_end().into()
+}
+
 /// The kind of a caller of user ID `uid` whose control group is `path`.
 pub fn classify(path: &str, uid: u32) -> Result<Kind, Refused> {
     let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -120,8 +147,9 @@ pub fn classify(path: &str, uid: u32) -> Result<Kind, Refused> {
     match segs.first().copied() {
         Some("user.slice") => {
             let owner = segs.get(1).and_then(|s| slice_uid(s)).ok_or_else(|| refuse("a user slice with no user"))?;
-            // A scope with a Flatpak name anywhere makes it a sandbox: the
-            // name can only take rights away, so a forged one costs nothing.
+            // A scope with a Flatpak name anywhere makes it a sandbox: here the
+            // name can only take rights away. Who shows or takes it as the
+            // app's own says what a forged one is worth (accounts, reauth.rs).
             if let Some(seg) = segs.iter().find(|s| s.starts_with("app-flatpak-")) {
                 let app_id = flatpak_app(seg).ok_or_else(|| refuse("a Flatpak scope with no valid app id"))?;
                 if owner != uid {

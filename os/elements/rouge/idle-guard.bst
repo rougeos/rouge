@@ -17,7 +17,7 @@ sources:
   directory: files
 - kind: cargo-vendor
   manifest: services/idle-guard/Cargo.toml
-  ref: 3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da
+  ref: 5c7963170a24b34fb079d194ee47852435e227911c0519b5bd1fade94ba27ff1
 - kind: local
   path: files/license-texts/collect
   directory: license-texts
@@ -57,15 +57,17 @@ config:
   - cargo test --release --frozen --offline --manifest-path services/idle-guard/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/idle-guard/target/release/rouge-idle-guard
-  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-guard.socket
+  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-guard.socket files/rouge-start-choice.socket
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants" "%{install-root}%{unitdir}/rouge-machine-area.service.wants"
   - ln -s ../rouge-idle-guard.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-idle-guard.service"
   - ln -s ../rouge-idle-guard.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-idle-guard.service"
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-idle-guard.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-idle-guard.socket"
+  - ln -s ../rouge-start-choice.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-start-choice.socket"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/82-rouge-idle-guard.rules
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" files/50-rouge-idle-sleep.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/rouge/idle-times.d" files/50-rouge.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/tmpfiles.d" files/rouge-idle-guard.conf
   # The licence of every crate in Cargo.lock, as rouge/power-modes.bst does.
   - install -Dm644 services/idle-guard/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |

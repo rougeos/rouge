@@ -1,12 +1,11 @@
 ---
 id: T1416
 title: Files — Keep copy and move warnings clear while other transfers run
-status: in-progress
+status: done
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:34Z
-blocked: Waiting for the T797 design review before native transfer checks or integration.
+updated: 2026-12-28T02:44Z
 parent: T797
 ---
 
@@ -39,3 +38,8 @@ Preserve the two live speeds, each window’s subtotal and the existing four exa
   - Posted iteration 5 on T797. These are examples only.
 - 2026-12-24T11:34Z checked: Review the localized warnings and transfer speeds in both appearances, and carry the feedback into T797. No live operations, native checks or integration before design approval.
 - 2026-12-24T11:34Z blocked: Waiting for the T797 design review before native transfer checks or integration.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The sample kept the requested copy and move paths, separate speeds and grouped totals visible. T797 retains review and integration.

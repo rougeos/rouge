@@ -1,11 +1,11 @@
 ---
 id: T2024
 title: Title bar: a title uses the free room of a narrow window before it is cut
-status: in-progress
+status: done
 owner: t2024-narrow-title
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:14Z
+updated: 2026-12-27T14:15Z
 parent: T828
 ---
 
@@ -39,3 +39,8 @@ Seen by the base team on the image with the thirty-ninth version.
 - 2026-12-27T12:13Z Frame half handed in at ae29ae4fc: title-room 16/0, faults seen red, wide frames unchanged, canvas looked at. Waiting for kit-coordinator's full workflow and landing.
 - 2026-12-27T12:13Z checked: The same in the compositor's title bar for other makers' windows and in the library's own window frame
 - 2026-12-27T12:14Z Both halves are read and joined into the forty-first version. The picture of a window 160 wide shows the whole "Emoji" where "En" stood, in light and dark.
+- 2026-12-27T14:15Z done
+
+## Result
+
+On main in the forty-first version (d1042e094): in a narrow window a title that does not fit centered stands right after the window's buttons and uses the room up to the edge, in our own windows and in the bar the desktop draws for others.

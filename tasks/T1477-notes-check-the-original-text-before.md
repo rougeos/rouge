@@ -1,12 +1,11 @@
 ---
 id: T1477
 title: Notes — Check the original text before retrying a rejected save
-status: in-progress
+status: done
 owner: Notes data agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:40Z
-blocked: Reviewed locally. Keep with the Notes work for T496 and T978 until window integration, Linux checks and landing. No separate recovery location has been chosen.
+updated: 2026-12-28T02:44Z
 parent: T978
 ---
 
@@ -34,3 +33,8 @@ In T1476 ordinary edits incremented the revision. A generated replacement that r
 - 2026-12-24T13:40Z I verified the signature of 2d1d37c0d and compared the complete diff with the reviewed patch. Only a retained draft supplies the extra original to the conditional update.
   - My rerun passed scoped types, structure and 27 controller tests. The reopened results for 26 generated disk cases matched the recorded output.
 - 2026-12-24T13:40Z blocked: Reviewed locally. Keep with the Notes work for T496 and T978 until window integration, Linux checks and landing. No separate recovery location has been chosen.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The private controller trial protected a competing edit and preserved Save a Copy. T978 retains the patch, window checks and landing with T496.

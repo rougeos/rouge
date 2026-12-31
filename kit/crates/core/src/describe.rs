@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::overrides::Overrides;
 use crate::style::{
-    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign, Truncate,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign, Truncate, WrapStyle,
 };
 use crate::tree::Tree;
 use crate::{NodeId, ROOT};
@@ -96,6 +96,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
         if let Some(x) = v {
             put(k, json!(x));
         }
+    }
+    if s.basis_auto == Some(true) {
+        put("basisAuto", json!(true));
     }
     if let Some(p) = four([s.pt, s.pr, s.pb, s.pl]) {
         put("padding", p);
@@ -187,6 +190,13 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(x) = s.truncate_fade {
         put("truncateFade", json!(x));
     }
+    if let Some(w) = s.wrap_style {
+        put("wrapStyle", json!(match w {
+            WrapStyle::Auto => "auto",
+            WrapStyle::Balance => "balance",
+            WrapStyle::Pretty => "pretty",
+        }));
+    }
     if let Some(a) = s.align {
         put("textAlign", json!(match a {
             TextAlign::Center => "center",
@@ -212,6 +222,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
     }
+    if let Some(d) = s.exit_delay {
+        put("exitDelay", json!(d));
+    }
     if let Some(t) = s.child_exit {
         put("childExit", json!(format!("{t:?}")));
     }
@@ -224,6 +237,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(t) = s.blur_trail {
         put("blurTrail", json!(t));
+    }
+    if let Some(a) = s.arc {
+        put("arc", json!(a));
     }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));

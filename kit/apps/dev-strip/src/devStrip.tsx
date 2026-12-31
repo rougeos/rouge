@@ -53,7 +53,7 @@ const Asking = tiwi.text`
 
 export const DevStrip: FC = () => {
   const { apps, listProblem, open } = useDevApps();
-  const { ids } = useAskingApps();
+  const { names } = useAskingApps();
 
   return (
     <ShellSurface name="dev-strip" level="aboveWindows" edge="bottom" isSpaceReserved thickness={THICKNESS} keyboard="never">
@@ -65,7 +65,7 @@ export const DevStrip: FC = () => {
           </Button>
         ))}
         {listProblem !== undefined && <Caption>No list of apps: {listProblem}</Caption>}
-        {ids.length > 0 && <Asking testID="asking">Asking for attention: {ids.join(", ")}</Asking>}
+        {names.length > 0 && <Asking testID="asking">Asking for attention: {names.join(", ")}</Asking>}
       </Strip>
     </ShellSurface>
   );

@@ -44,8 +44,8 @@ await build({
   plugins: [{
     name: "navigation",
     setup(b) {
-      b.onResolve({ filter: /^(navigation-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
-        path === "navigation-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
+      b.onResolve({ filter: /^(navigation-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
+        path === "navigation-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
@@ -57,10 +57,12 @@ await build({
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
+          export const FileDialogs = () => null;
           export const isWindowlessStart = () => false;
           export const render = element => host.render(element);
           export const log = () => {};
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);
