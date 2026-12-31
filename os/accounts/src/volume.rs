@@ -23,7 +23,7 @@ use crate::steps::Res;
 use crate::sys::{self, Beneath};
 use std::collections::HashSet;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::time::{Duration, Instant};
@@ -221,6 +221,11 @@ const DEEPEST: u32 = 64;
 /// The most subvolumes of one folder that are carried over: each is a snapshot
 /// of its own, at a sign-in that waits.
 const MOST: usize = 1000;
+/// The most names at a folder's top that are moved: each is a rename, at a
+/// sign-in that waits.
+const MOST_NAMES: usize = 100_000;
+/// The room for a path, its end included, in an answer of `lookup`.
+const PATH_ROOM: usize = 4080;
 
 /// What a new or moved volume gets beside `files`, which must be there: the
 /// Trash, the top's owner and mode, and last the mark.
@@ -334,7 +339,7 @@ fn remove_subvolume(dir: &OwnedFd, name: &[u8], depth: u32) -> Res<()> {
     drop(it);
     // struct btrfs_ioctl_vol_args: fd, name.
     let mut a = vec![0u8; 4096];
-    a.get_mut(8..8 + name.len()).ok_or("a name too long")?.copy_from_slice(name);
+    put_name(&mut a, 8, name)?;
     ioctl(dir, BTRFS_IOC_SNAP_DESTROY, a.as_mut_ptr()).map_err(|e| format!("destroying a subvolume: {e}"))
 }
 
@@ -389,6 +394,7 @@ fn arrange(
         return Err("the folder is immutable or takes additions only".into());
     }
     count_subvolumes(old, 0, &mut 0)?;
+    count_names(old, most_names())?;
     let rouge = dir_beneath(root, "rouge")?;
     // SAFETY: a valid name in an open directory.
     if unsafe { libc::mkdirat(rouge.as_raw_fd(), c"move".as_ptr(), 0o700) } != 0 {
@@ -404,12 +410,7 @@ fn arrange(
 
     // What says how the folder itself is treated is taken off the top before
     // anything is made in it, so that nothing made there inherits it.
-    let mut attributes = Vec::new();
-    for name in xattr_names(&new)? {
-        if let Some(value) = xattr(&new, &name)? {
-            attributes.push((name, value));
-        }
-    }
+    let attributes = values(&new, xattr_names(&new)?)?;
     let flags = inode_flags(&new)?;
     for (name, _) in &attributes {
         // SAFETY: an open directory and a valid name.
@@ -463,6 +464,51 @@ fn arrange(
     rename(&work, c"user", home, c"user", libc::RENAME_EXCHANGE).map_err(|e| format!("exchanging the two: {e}"))
 }
 
+fn most_names() -> usize {
+    #[cfg(test)]
+    if let Some(few) = tests::FEW_NAMES.get() {
+        return few;
+    }
+    MOST_NAMES
+}
+
+/// A look alone at the names in `dir`: no more than `most`. Its access time
+/// stays.
+fn count_names(dir: &OwnedFd, most: usize) -> Res<()> {
+    let wrong = |e: std::io::Error| format!("reading the folder: {e}");
+    let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOATIME;
+    let again = sys::open_beneath(dir.as_raw_fd(), ".", flags, Beneath::SameMount).map_err(wrong)?;
+    // SAFETY: a directory's descriptor, which the stream owns from here.
+    let stream = unsafe { libc::fdopendir(again.as_raw_fd()) };
+    if stream.is_null() {
+        return Err(wrong(std::io::Error::last_os_error()));
+    }
+    let _ = again.into_raw_fd();
+    let mut names = 0usize;
+    let counted = loop {
+        // SAFETY: the errno of this thread; an open stream.
+        let entry = unsafe {
+            *libc::__errno_location() = 0;
+            libc::readdir(stream)
+        };
+        if entry.is_null() {
+            let e = std::io::Error::last_os_error();
+            break if e.raw_os_error() == Some(0) { Ok(()) } else { Err(wrong(e)) };
+        }
+        // SAFETY: a name that ends, in the entry just read.
+        let name = unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) };
+        if !matches!(name.to_bytes(), b"." | b"..") {
+            names += 1;
+            if names > most {
+                break Err(format!("more than {most} names at the folder's top"));
+            }
+        }
+    };
+    // SAFETY: the stream opened above, closed once.
+    unsafe { libc::closedir(stream) };
+    counted
+}
+
 fn too_deep() -> String {
     format!("more than {DEEPEST} subvolumes one inside another")
 }
@@ -479,8 +525,18 @@ fn count_subvolumes(of: &OwnedFd, depth: u32, count: &mut usize) -> Res<()> {
         return Err(too_deep());
     }
     for path in &nested {
+        // In the copy it is under `files/`, and its path must still fit what
+        // btrfs answers with, or the copy could not be removed.
+        let dir = path.iter().rposition(|b| *b == b'/').map_or(0, |i| i + 1);
+        if depth == 0 && dir + "files/".len() >= PATH_ROOM {
+            return Err("a subvolume too deep in folders".into());
+        }
         let (from, name) = parent(of, path)?;
-        count_subvolumes(&subvolume(&from, name.as_bytes())?, depth + 1, count)?;
+        let it = subvolume(&from, name.as_bytes())?;
+        if inode_flags(&it)? & (FS_IMMUTABLE_FL | FS_APPEND_FL) != 0 {
+            return Err("a subvolume is immutable or takes additions only".into());
+        }
+        count_subvolumes(&it, depth + 1, count)?;
     }
     Ok(())
 }
@@ -562,6 +618,18 @@ fn xattr_names(fd: &OwnedFd) -> Res<Vec<CString>> {
     Ok(list[..n as usize].split(|b| *b == 0).filter_map(|n| CString::new(n).ok()).filter(|n| !n.is_empty()).collect())
 }
 
+/// The values of the attributes `names`, which were listed: one that is not
+/// there when read is an error, not passed over.
+fn values(fd: &OwnedFd, names: Vec<CString>) -> Res<Vec<(CString, Vec<u8>)>> {
+    names
+        .into_iter()
+        .map(|name| match xattr(fd, &name)? {
+            Some(value) => Ok((name, value)),
+            None => Err(format!("an attribute of the folder, {name:?}, was listed and is not there")),
+        })
+        .collect()
+}
+
 fn xattr(fd: &OwnedFd, name: &CStr) -> Res<Option<Vec<u8>>> {
     let mut value = vec![0u8; 64 << 10];
     // SAFETY: an open descriptor, a valid name, a buffer of the size given.
@@ -619,13 +687,21 @@ fn ioctl(fd: &OwnedFd, request: libc::c_ulong, arg: *mut u8) -> std::io::Result<
     }
 }
 
+/// `name` put into a request's buffer at `at`; the last byte stays 0.
+fn put_name(a: &mut [u8], at: usize, name: &[u8]) -> Res<()> {
+    let end = a.len().saturating_sub(1);
+    let to = a[..end].get_mut(at..at + name.len()).ok_or("a name too long")?;
+    to.copy_from_slice(name);
+    Ok(())
+}
+
 /// A snapshot of the subvolume `of`, named `name` in `dir`.
 fn snapshot(of: &OwnedFd, dir: &OwnedFd, name: &[u8], read_only: bool) -> Res<()> {
     // struct btrfs_ioctl_vol_args_v2: fd, transid, flags, 4 unused, name.
     let mut a = vec![0u8; 4096];
     a[..8].copy_from_slice(&i64::from(of.as_raw_fd()).to_ne_bytes());
     a[16..24].copy_from_slice(&(if read_only { BTRFS_SUBVOL_RDONLY } else { 0 }).to_ne_bytes());
-    a.get_mut(56..56 + name.len()).ok_or("a name too long")?.copy_from_slice(name);
+    put_name(&mut a, 56, name)?;
     ioctl(dir, BTRFS_IOC_SNAP_CREATE_V2, a.as_mut_ptr()).map_err(|e| format!("a snapshot: {e}"))
 }
 
@@ -648,8 +724,32 @@ fn lookup(dir: &OwnedFd, of: u64, ino: u64) -> Res<(u64, Vec<u8>)> {
     a[..8].copy_from_slice(&of.to_ne_bytes());
     a[8..16].copy_from_slice(&ino.to_ne_bytes());
     ioctl(dir, BTRFS_IOC_INO_LOOKUP, a.as_mut_ptr()).map_err(|e| format!("a subvolume: {e}"))?;
-    let id = u64::from_ne_bytes(std::array::from_fn(|i| a[i]));
-    Ok((id, a[16..].iter().copied().take_while(|b| *b != 0).collect()))
+    looked_up(&a)
+}
+
+/// The number and the path in an answer of `lookup`.
+fn looked_up(a: &[u8]) -> Res<(u64, Vec<u8>)> {
+    let wrong = || "a subvolume: an answer not as it should be".to_string();
+    let id = u64::from_ne_bytes(a.get(..8).and_then(|b| b.try_into().ok()).ok_or_else(wrong)?);
+    let path = a.get(16..).ok_or_else(wrong)?;
+    let end = path.iter().position(|b| *b == 0).ok_or_else(wrong)?;
+    Ok((id, path[..end].to_vec()))
+}
+
+/// Whether `path` is what names the directory `dirid` of a subvolume: empty
+/// for its top, otherwise names each followed by "/".
+fn is_directory_path(dirid: u64, path: &[u8]) -> Res<()> {
+    let right = if dirid == SUBVOLUME_INO {
+        path.is_empty()
+    } else {
+        path.strip_suffix(b"/")
+            .is_some_and(|names| names.split(|b| *b == b'/').all(|n| !matches!(n, b"" | b"." | b"..") && n.len() <= 255))
+    };
+    if right {
+        Ok(())
+    } else {
+        Err("the folder's subvolumes: not a directory's path".into())
+    }
 }
 
 /// The paths, within the subvolume `of`, of the subvolumes directly in it:
@@ -674,10 +774,11 @@ fn subvolumes_in(of: &OwnedFd) -> Res<Vec<Vec<u8>>> {
         if found == 0 {
             return Ok(out);
         }
-        let (refs, next) = root_refs(&a[104..], found, from)?;
+        let (refs, next) = root_refs(&a[104..], found, id, from)?;
         from = next;
         for (dirid, name) in refs {
             let mut path = lookup(of, id, dirid)?.1;
+            is_directory_path(dirid, &path)?;
             path.extend_from_slice(name);
             out.push(path);
         }
@@ -692,19 +793,23 @@ fn subvolumes_in(of: &OwnedFd) -> Res<Vec<Vec<u8>>> {
 /// Anything not as it should be is an error: a subvolume passed over would go
 /// with the old volume.
 #[allow(clippy::type_complexity)]
-fn root_refs(items: &[u8], found: u32, mut from: u64) -> Res<(Vec<(u64, &[u8])>, u64)> {
+fn root_refs(items: &[u8], found: u32, id: u64, mut from: u64) -> Res<(Vec<(u64, &[u8])>, u64)> {
     let wrong = |what: &str| format!("the folder's subvolumes: {what}");
     let mut refs = Vec::new();
     let mut at = 0usize;
     for _ in 0..found {
         // The header: transid, objectid, offset, type, length.
         let head = items.get(at..).and_then(|rest| rest.get(..32)).ok_or_else(|| wrong("a short answer"))?;
+        let of = u64::from_ne_bytes(std::array::from_fn(|i| head[8 + i]));
         let child = u64::from_ne_bytes(std::array::from_fn(|i| head[16 + i]));
         let kind = u32::from_ne_bytes(std::array::from_fn(|i| head[24 + i]));
         let len = u32::from_ne_bytes(std::array::from_fn(|i| head[28 + i])) as usize;
         let end = (at + 32).checked_add(len).ok_or_else(|| wrong("a short answer"))?;
         let item = items.get(at + 32..end).ok_or_else(|| wrong("a short answer"))?;
         at = end;
+        if of != id {
+            return Err(wrong("of another subvolume"));
+        }
         if child < from {
             return Err(wrong("out of order"));
         }
@@ -778,6 +883,11 @@ mod tests {
     use super::*;
 
     const UID: u32 = 4711;
+
+    thread_local! {
+        /// A smaller limit of names than `MOST_NAMES`, for one test's thread.
+        pub(super) static FEW_NAMES: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    }
 
     fn sh(script: &str) -> String {
         let o = std::process::Command::new("/bin/sh").args(["-ec", script]).output().unwrap();
@@ -1168,6 +1278,92 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
         assert!(v.marked() && t.elapsed() < Duration::from_secs(10));
     }
 
+    // A subvolume in a directory whose path is `length` bytes, its "/" included.
+    const DEEP: &str = r#"
+import fcntl, os, sys
+os.chdir(sys.argv[1]); left = int(sys.argv[3])
+while left:
+    n = min(left - 1, 255 if left > 300 else left - 1)
+    os.mkdir("d" * n); os.chdir("d" * n); left -= n + 1
+fcntl.ioctl(os.open(".", os.O_RDONLY), 0x5000940e, bytearray(bytes(8) + b"s".ljust(4088, b"\0")))
+"#;
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_path_with_no_room_for_files_leaves_the_folder_as_it_was() {
+        for (length, moved) in [(PATH_ROOM - 7, true), (PATH_ROOM - 6, false)] {
+            let v = Volume::new("move-long", 300);
+            python(&v, &DEEP.replace("int(sys.argv[3])", &length.to_string()), &v.user());
+            move_old(&v.top, "u", UID, UID, None, &no_step);
+            assert_eq!(v.marked(), moved, "{length}");
+            assert!(!v.left(), "{length}");
+            assert!(moved || v.untouched(), "{length}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_subvolume_that_cannot_be_changed_leaves_the_folder_as_it_was() {
+        for (at, flag) in [("a", "i"), ("a", "a"), ("a/b", "i"), ("a/b", "a")] {
+            let v = Volume::new("move-fixed", 300);
+            sh(&format!("cd {} && btrfs -q subvolume create a && btrfs -q subvolume create a/b && chattr +{flag} {at}", v.user()));
+            move_old(&v.top, "u", UID, UID, None, &no_step);
+            assert!(v.untouched(), "{at} +{flag}");
+            sh(&format!("cd {} && chattr -{flag} {at}", v.user()));
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn more_names_than_are_moved_leave_the_folder_as_it_was() {
+        let v = Volume::new("move-crowded", 300);
+        sh(&format!("cd {} && touch a b c d && touch -a -d @1000 .", v.user()));
+        let read = || sh(&format!("stat -c %X {}", v.user()));
+        FEW_NAMES.set(Some(3));
+        move_old(&v.top, "u", UID, UID, None, &no_step);
+        assert!(v.untouched());
+        assert_eq!(read(), "1000\n");
+        FEW_NAMES.set(Some(4));
+        move_old(&v.top, "u", UID, UID, None, &no_step);
+        assert!(v.marked());
+        FEW_NAMES.set(None);
+    }
+
+    #[test]
+    fn an_attribute_listed_and_not_there_is_an_error() {
+        let dir = sys::open_dir_read(crate::store::temp_dir("move-listed").to_str().unwrap()).unwrap();
+        assert!(values(&dir, vec![c"trusted.rouge.none".to_owned()]).unwrap_err().contains("is not there"));
+        assert!(values(&dir, Vec::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_name_leaves_the_end_of_its_buffer() {
+        for at in [8, 56] {
+            let mut a = vec![0u8; 4096];
+            put_name(&mut a, at, &vec![b'n'; 4095 - at]).unwrap();
+            assert_eq!(a[4095], 0);
+            assert!(put_name(&mut a, at, &vec![b'n'; 4096 - at]).is_err());
+        }
+    }
+
+    #[test]
+    fn a_looked_up_path_is_a_directory_s() {
+        let answer = |path: &[u8]| {
+            let mut a = [300u64.to_ne_bytes(), 256u64.to_ne_bytes()].concat();
+            a.extend_from_slice(path);
+            a
+        };
+        assert_eq!(looked_up(&answer(b"a/\0\0")).unwrap(), (300, b"a/".to_vec()));
+        assert!(looked_up(&answer(b"a/")).is_err(), "no end");
+        is_directory_path(SUBVOLUME_INO, b"").unwrap();
+        is_directory_path(257, b"a/b\nc/").unwrap();
+        assert!(is_directory_path(SUBVOLUME_INO, b"a/").is_err());
+        let long = [&[b'n'; 256][..], b"/"].concat();
+        for path in [&b""[..], b"a", b"/", b"/a/", b"a//", b"./", b"a/../", &long] {
+            assert!(is_directory_path(257, path).is_err(), "{path:?}");
+        }
+    }
+
     // Answers of a tree search, made up.
     fn answer(refs: &[(u64, u32, u32, &[u8])]) -> Vec<u8> {
         let mut a = Vec::new();
@@ -1197,7 +1393,7 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
     fn references_are_read_as_btrfs_writes_them() {
         let (a, b) = (named(b"a", 1), named(b"b\nb", 3));
         let two = [one(300, &a), one(301, &b)].concat();
-        let (refs, next) = root_refs(&two, 2, 300).unwrap();
+        let (refs, next) = root_refs(&two, 2, 5, 300).unwrap();
         assert_eq!(refs, [(7, &b"a"[..]), (7, &b"b\nb"[..])]);
         assert_eq!(next, 302);
     }
@@ -1222,9 +1418,10 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
             wrong.push(("a name", one(300, &named(name, name.len() as u16))));
         }
         for (what, bytes) in &wrong {
-            assert!(root_refs(bytes, 1, 300).is_err(), "{what}: {bytes:?}");
+            assert!(root_refs(bytes, 1, 5, 300).is_err(), "{what}: {bytes:?}");
         }
-        assert!(root_refs(&good, 2, 300).is_err(), "more said than there are");
+        assert!(root_refs(&good, 2, 5, 300).is_err(), "more said than there are");
+        assert!(root_refs(&good, 1, 6, 300).is_err(), "of another subvolume");
     }
 
     // What the move costs: printed, and held to a generous end.
