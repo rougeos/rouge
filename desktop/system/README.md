@@ -113,10 +113,11 @@ the accent, contrast, motion). The file, its keys and what each says are in the
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
-  `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
+  `accentFollowsWallpaper`, `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
   cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
 - **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
   Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+  `accentColor` and `accentFollowsWallpaper` are the two that change more than their own key, below.
 - **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
   it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
   `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
@@ -133,6 +134,34 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+#### The accent that follows the wallpaper
+
+`accentFollowsWallpaper`: absent is nobody has chosen, which does what `false` does.
+
+- **While it is `true`**, each picture chosen, by any app, gives `accentColor` its color. The wallpaper
+  family does it: both files are written under one hold of the folder's lock, and each new file is
+  whole on the disk before either takes its place. On a full disk neither changes. Once the wallpaper's
+  file is in its place the picture is chosen: an accent that cannot follow then is put right later. Where
+  `appearance.json` cannot be read, the picture is chosen and the accent stays.
+- **Turning it on** matches the picture there is, in the same write. **Turning it off** keeps the color.
+- **A write of `accentColor`** sets it to `false` in the same write: also of the color there is, and of
+  the default.
+- **A picture's color** is the one in the file beside it where that is understood: the picture's whole
+  name with `.json` behind it, `{"version":1,"accent":"#rrggbb"}`, 4 KiB at most, not a link. Else
+  the nearest, in hue, of our six accents (`#f0b100`, `#00c950`, `#00bba7`, `#2b7fff`, `#8e51ff`,
+  `#fb2c36`) to the picture's main color. That color is clear where the pixels within 60 degrees of
+  hue of each other are at least 15% of the picture and 60% of its colored pixels; colored is an
+  OKLab chroma of 0.04 and a lightness over 0.2. A gray picture, a black and white one, or one of
+  many colors has none, and the accent stays. So does it with the gradient.
+- **The color is kept** in `wallpaper.json` with the copy's name (`accent`), so the file beside the
+  picture is read once, when the picture is chosen. A picture chosen before this has none kept:
+  turning following on draws the copy small and reads it.
+- **`accentMatchedTo`**, in `appearance.json`, is the helper's own note of the copy that the accent
+  was matched to. Where a writer was ended between the two files, the next helper of either family
+  sees that another copy is the wallpaper, and puts the accent right.
+- **An older image** keeps these keys (writes keep what they do not know) and acts on none: a color
+  chosen there does not turn following off, and it stays until the next picture is chosen.
+
 ### `wallpaper`
 
 One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
@@ -140,9 +169,11 @@ One source, `wallpaper.settings`: the picture behind everything, `~/config/deskt
 `~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
 ([its README](../compositor/README.md)).
 
-- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **The value** has `picture`, the copy's path, to show it, and `choice`: `"picture"`, or `"gradient"`
+  where the person has chosen it. Nobody has chosen with `{}`: there is no file.
 - **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
-  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+  an array of its bytes where they are not UTF-8, or `null` for the gradient, which makes the file if
+  there is none.
 - **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
   for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
   Where the file system can share the blocks of two files, it costs nothing. The copy before it is

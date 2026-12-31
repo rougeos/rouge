@@ -2,7 +2,7 @@
 // on a socket of its own in a temporary folder and answers each call as the test says, whole or cut
 // anywhere. A canvas entry needs none of it: it fakes the controller (D209).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -29,7 +29,7 @@ import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
-import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList } from "./sources.ts";
+import type { AppearanceSettings, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
 
 export { FAKE_CITY_LIST, fakeCities, startFakeCities } from "./citiesTesting.ts";
 export type { FakeCities, FakeCitiesOptions } from "./citiesTesting.ts";
@@ -663,21 +663,29 @@ export interface FakeComputerStart {
   /** What `computer.timeZones` says when read: a list of `FAKE_TIME_ZONES` where left out.
    *  `unknown`: no answer yet. */
   readonly timeZones?: TimeZoneList | { readonly kind: "unknown" } | { readonly kind: "noService" };
+  /** The `appearance.settings` that are set; nothing is where it is left out. */
+  readonly appearance?: Partial<AppearanceSettings>;
+  /** `wallpaper.settings`; nobody has chosen where it is left out. */
+  readonly wallpaper?: Partial<WallpaperSettings>;
+  /** The color, `#rrggbb`, of each picture by the path that is written; one that is not here has
+   *  none that is clear. */
+  readonly pictureAccents?: Readonly<Record<string, string>>;
   /** How every write ends; a name that cannot be one ends `invalid` whatever is said here. */
   readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
 }
 
 export interface FakeComputer {
   /** The writes that came, in order. */
-  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name"; readonly value: unknown }[];
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name" | "appearance" | "wallpaper"; readonly value: unknown }[];
   /** From now on: what is given is told as it stands, like a change that comes late or from
    *  elsewhere, and `result` is how the writes after it end. What is left out stays. */
   readonly set: (changes: FakeComputerStart) => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
-/** A stand-in for what the computer remembers: the app's own code reads and writes the `computer`
- *  sources as ever, from a helper that is this stand-in. Start it before the first watch of one of
+/** A stand-in for what the computer remembers, and for the look that setup asks with it: the app's
+ *  own code reads and writes the `computer`, `appearance.settings` and `wallpaper.settings` sources
+ *  as ever, from a helper that is this stand-in. Start it before the first watch of one of
  *  them, and end every watch before the next. It sets KIT_SYSTEM_HELPER, so no other helper family
  *  starts while it stands. */
 export async function startFakeComputer(start: FakeComputerStart = {}): Promise<FakeComputer> {
@@ -691,8 +699,18 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
     await rename(`${plan}.new`, plan);
   };
   await put([]);
+  /** What the appearance's and the wallpaper's stand-ins share (fakeLookHelper.mjs). */
+  const look = async (changes: FakeComputerStart, had: { appearance: object; wallpaper: object; pictureAccents: object }) => {
+    await writeFile(`${plan}.look.new`, JSON.stringify({
+      appearance: changes.appearance ?? had.appearance,
+      wallpaper: changes.wallpaper ?? had.wallpaper,
+      pictureAccents: changes.pictureAccents ?? had.pictureAccents,
+    }));
+    await rename(`${plan}.look.new`, `${plan}.look`);
+  };
+  await look(start, { appearance: {}, wallpaper: {}, pictureAccents: {} });
   const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_COMPUTER_PLAN] as const;
-  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeComputerHelper.mjs", import.meta.url));
+  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeSetupHelper.mjs", import.meta.url));
   process.env.KIT_FAKE_COMPUTER_PLAN = plan;
   return {
     writes: () => {
@@ -704,7 +722,8 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
     },
     set: async (changes) => {
       now = { ...now, ...changes };
-      await put(Object.keys(changes).filter((key) => key !== "result"));
+      if (changes.appearance ?? changes.wallpaper ?? changes.pictureAccents) await look(changes, JSON.parse(await readFile(`${plan}.look`, "utf8")));
+      await put(Object.keys(changes).filter((key) => ["keyboard", "language", "timeZone", "name", "timeZones"].includes(key)));
     },
     stop: async () => {
       for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_COMPUTER_PLAN", before[1]]] as const) {
