@@ -48,7 +48,8 @@ folder is not promised.
 The mark is the line with the value `true`. It says: **something in it may be gone: a removal of it began and did not end.** It never
 stands in the way of the removal. People empty the Trash because the disk is full, and then a folder
 must go. It is written **where the record can be written**: there is none, or it is not writable, or
-it has another hard link (then it is never written into), or there is no room for a few more bytes:
+it cannot be read, it has another hard link (then it is never written into), or there is no room for a
+few more bytes:
 the removal goes on without it.
 
 - Every answer that leaves part of a folder behind says in `isMarked` whether the record says so.
@@ -93,6 +94,8 @@ the removal goes on without it.
   the write gets the mark too.
 - **`info` that does not tell capitals apart** beside a `files` that does could give two items one
   record.
+- **Another program that holds an advisory lock on a record** keeps the removal of that item waiting
+  until it is stopped.
 - **Writes through a mapping.** A program that has a file mapped, and has written to a page before,
   can write to it again without the change time moving. The file then goes with what it wrote.
 - **A folder moved out and back** after the start has no trace that can be told from the removal's
