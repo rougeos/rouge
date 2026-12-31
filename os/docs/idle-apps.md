@@ -7,7 +7,8 @@
 As root on the computer, with the person (`dev` unless `--person`) signed in at a Wayland session that is on the screen and not locked, and these Flatpaks installed for them: Chromium, Firefox, LibreOffice, mpv, GNOME Calculator. None of them may be running, and the computer should not be used meanwhile.
 
 ```sh
-python3 -I idle-apps run                 # all four set-ups, about 40 minutes at most
+python3 -I idle-apps run                 # A to D, about 40 minutes at most
+python3 -I idle-apps run --setups B,E,F --limit-s 600   # about 33 minutes at most
 python3 -I idle-apps run --setups C      # one alone
 python3 -I idle-apps follow              # after a lost connection
 python3 -I idle-apps undo                # only if a run says it did not put everything back
@@ -21,10 +22,18 @@ The work runs in a service of the system (`idle-apps.service`), not in the SSH s
 | B | zswap (zstd, shrinker on, pool 30 % of the memory left) in front of a swap file on the btrfs disk; zram off |
 | C | B, and apps that have used under 1 % of a processor for 90 s are sent to the disk ahead (`memory.reclaim` of their group, 64 MiB steps, `swappiness=max`, held back under pressure) |
 | D | C with page-cluster 3 |
+| E | B with a small pool: about 700 MiB, so that the disk carries the load |
+| F | E, apps sent ahead as in C, and the browser's idle **pages** sent ahead too |
+
+### Why E and F are as they are (Linux 7.4, `mm/zswap.c`, `mm/vmscan.c`)
+
+Nothing writes zswap's entries out by age or on a timer. Three things do: the pool at its limit (every new page is then refused and goes to the disk itself, while a worker writes the oldest entries out, group by group, down to `accept_threshold_percent`); the shrinker, which runs only as much as memory is being reclaimed, gives every entry a second chance, holds back as many as were lately read from the disk, and scales what is left by the compression ratio (at 4 to 1, a quarter); and a group's `memory.zswap.max`. A group's `memory.zswap.writeback=0` only forbids it. So old pages go on steadily only from a pool that is full early (a `zswap.max` on every group would also do it, group by group): E sets `max_pool_percent` and leaves the shrinker on and the threshold at 90 %, since a lower one only lengthens the time in which new pages pass the pool by.
+
+In F, `memory.reclaim` alone would not ask a page's age. Every 45 s the run has the multi-generational LRU make a generation in the browser's group (`/sys/kernel/debug/lru_gen`), so that a page still in an older one was not seen in use since the next was made. It reclaims, in 16 MiB steps and held back under pressure, only as much as lies in generations left alone for 90 s; the kernel takes the oldest first and checks each page's accessed bit again. `setup` records whether `lru_gen` is on and its `min_ttl_ms`; `stop` has `pages_why` if the generations could not be read or made, and then F sent no pages.
 
 ## What it changes, and the undo
 
-Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up; the person's `screen.json` says `lockAfter: never` for the run, since a locked screen is dark and draws no frames; the scopes of the five apps may have 32768 tasks instead of the image's 4096, which a browser with a process a page reaches at about 150 pages (a drop-in in the person's runtime folder, for the run alone). The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
+Huge pages are reserved until about 7.8 GiB is left; zswap, three sysctls (swappiness, page-cluster, delay accounting), the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up; the person's `screen.json` says `lockAfter: never` for the run, since a locked screen is dark and draws no frames; the scopes of the five apps may have 32768 tasks instead of the image's 4096, which a browser with a process a page reaches at about 150 pages (a drop-in in the person's runtime folder, for the run alone). The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
 
 The state found is written to `/run/idle-apps/state.json` before the first change, and the undo runs as the service's `ExecStopPost=`, so also after an error, a kill or the run's time limit. Nothing is written that the next start reads: after a power cut only the swap file, the test profiles and the saved "no"s can be left, and `undo` removes the file and the answers (the next run the profiles).
 
@@ -36,7 +45,7 @@ In each set-up, in this order: Firefox with three pages, LibreOffice with a gene
 
 A set-up stops at the first of: memory pressure `full avg10` at 25 % or more; something ended by the kernel's killer or systemd-oomd; a fork refused by a limit on tasks (`task limit`, which says nothing about memory); an app gone; five pages in a row that do not load; its time limit; the end of the list. 25 %: healthy loads peaked at 14 to 21 % and thrashing ones at 32 to 37 % ([spec 32](../../specs/32-guarantees-base-system.md) section 2.2.2), and the guard itself calls 25 % short of memory when room is low too.
 
-The memory guard pauses nothing in any set-up: it counts no swap on the disk as room, so in B to D it would pause at 1 GiB available whatever the swap holds, and a paused app cannot be brought to the front. Where it **would** have paused is recorded and in the table ("open when the guard would pause"): in A that is where today's computer stops.
+The memory guard pauses nothing in any set-up: it counts no swap on the disk as room, so in B to F it would pause at 1 GiB available whatever the swap holds, and a paused app cannot be brought to the front. Where it **would** have paused is recorded and in the table ("open when the guard would pause"): in A that is where today's computer stops.
 
 ## Reading the result
 
@@ -44,14 +53,17 @@ The memory guard pauses nothing in any set-up: it counts no swap on the disk as 
 
 - **back**: every tenth page, the oldest page not yet visited, the middle one and the newest. `front_ms`: from asking for the tab until two frames are drawn. `scroll_ms`: through up to 30 screens, `worst_frame_ms` its longest gap. `discarded`: the browser had thrown the page away. `failed`: no answer in time.
 - **to front, oldest, up to N pages**: the set-ups compared at the same number of pages. The plain medians are over different numbers when set-ups stopped at different points.
-- **written to the disk**: all writes of the computer's disks, the browser's own cache included. In B to D `pswpout` is writes to the swap file; in A it is writes to zram, which stays in memory.
+- **written to the disk**: all writes of the computer's disks, the browser's own cache included. In B to F `pswpout` is writes to the swap file; in A it is writes to zram, which stays in memory.
+- **on the disk alone**: slots of the swap area in use, less the pages held in zswap's pool. **written to the swap area** is what passed to the disk, written back or refused by a full pool; **read from the swap area** is what had to be read from it. `open` records have all three at each opening.
+- **kswapd processor time**, **apps' system processor time**, and the **waiting** rows: the last are the kernel's delay accounting, summed over the threads of the apps' processes (those that ended are lost): in direct reclaim (compressing included), swapping in (from the pool, so decompressing, or from the disk), for a disk read (files too). Sums over threads are not the pressure's stall time; they say what it is made of. `kernel.task_delayacct` is on for the run.
+- **A first reading of B to D** (30 December): they measured compressed memory with a small overflow, not swap on a disk. At B's stop about 11 GiB were swapped, 10.4 of them still in the pool; 0.45 GiB had been written back and 1 MiB read from the disk. In C and D about 1.1 GiB of the 1.4 GiB written back went out early, with the apps sent ahead (their entries reach the disk through the shrinker, which the same `memory.reclaim` runs); 0.4 GiB was read back.
 - **stopped by time limit**: the set-up did not reach the computer's limit; its count says only how many were opened.
 
 ## What the figures do not say
 
 - Memory held back with huge pages is not a smaller computer: the kernel's watermarks are those of the whole memory, programs read the whole amount in `/proc/meminfo`, and there are all the processors.
 - zram keeps the size it has (16 GiB on a large computer; a computer with 8 GB would have about 7.8): `--zram-mib 8000` gives A that.
-- Tabs of one browser are not apps: all of Chromium's pages are in one control group, which is busy while pages open, so C and D send ahead the other apps only, not the idle pages.
+- Tabs of one browser are not apps: all of Chromium's pages are in one control group, which is busy while pages open, so C and D send ahead the other apps only, not the idle pages (F does).
 - Going back is measured for browser pages only, since a script cannot bring another app's window to the front.
 - Pages of the public web change from one day to the next: compare set-ups of one run.
 - A person pauses, types and plays video; nothing here does.

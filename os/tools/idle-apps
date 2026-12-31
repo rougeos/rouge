@@ -48,6 +48,9 @@ PROFILE = "idle-apps-test"              # a folder of this name in each app's da
 PORT = 9222
 NOT_LOADED = 5                          # this many pages in a row that do not load end a set-up
 MIB = 1 << 20
+POOL_SMALL_MIB = 700                      # zswap's pool in E and F
+LRU_GEN = "/sys/kernel/debug/lru_gen"     # the generations of each group's pages, and their ages
+AGE_EVERY_S = 45                          # a generation is made this often in F
 
 CHROMIUM = "org.chromium.Chromium"
 FIREFOX = "org.mozilla.firefox"
@@ -59,7 +62,8 @@ APPS = (CHROMIUM, FIREFOX, OFFICE, MPV, CALCULATOR)
 ACCOUNTS = "/run/rouge/accounts/socket"
 ZSWAP = "/sys/module/zswap/parameters/"
 ZSWAP_KEYS = ("enabled", "compressor", "max_pool_percent", "accept_threshold_percent", "shrinker_enabled")
-SYSCTLS = ("vm.swappiness", "vm.page-cluster")
+SYSCTLS = tuple(k for k in ("vm.swappiness", "vm.page-cluster", "kernel.task_delayacct")
+                if os.path.exists("/proc/sys/" + k.replace(".", "/")))
 GUARD_DROPIN = "/run/systemd/system/rouge-memory.service.d/60-rouge-pausing.conf"
 
 # The pages, in the order every set-up opens them: long encyclopedia articles of
@@ -830,6 +834,7 @@ class Sender(threading.Thread):
         self.seen = {}          # group -> [(when, processor microseconds)]
         self.sent = self.steps = self.stopped_for_pressure = 0
         self.idle_now = 0
+        self.cpu_s = 0.0
 
     def busy(self):
         p = pressure()
@@ -858,6 +863,7 @@ class Sender(threading.Thread):
 
     def run(self):
         while not self.stop.wait(5):
+            self.cpu_s = time.thread_time()     # what sending costs: reclaim runs in this thread
             try:
                 groups = self.idle_groups()
                 self.idle_now = len(groups)
@@ -865,6 +871,7 @@ class Sender(threading.Thread):
                     self.send(g)
             except Exception:
                 note("sender: " + traceback.format_exc(limit=1).replace("\n", " "))
+            self.cpu_s = time.thread_time()
 
     def send(self, group):
         useless = 0
@@ -890,6 +897,180 @@ class Sender(threading.Thread):
                 return
 
 
+# ---- idle pages inside one group (F) --------------------------------------------------------
+
+def generations():
+    """The multi-generational LRU's own account: {group's path: (id, [(number, age in ms, anonymous pages)])}."""
+    out, group = {}, None
+    with open(LRU_GEN) as f:
+        for line in f:
+            fields = line.split()
+            if fields[:1] == ["memcg"]:
+                group = fields[2] if len(fields) > 2 else "/"
+                out[group] = (int(fields[1]), [])
+            elif fields and fields[0].isdigit() and group:
+                out[group][1].append((int(fields[0]), int(fields[1]), int(fields[2].rstrip("x"))))
+    return out
+
+
+def untouched_bytes(gens, idle_ms):
+    """A page still in generation g was not seen in use when g + 1 was made, so it has been left
+    alone at least as long as g + 1 is old. The two youngest generations are never taken."""
+    age = {number: ms for number, ms, _ in gens}
+    newest = max(age, default=0)
+    page = os.sysconf("SC_PAGE_SIZE")
+    return sum(anon for number, _, anon in gens if number <= newest - 2 and age.get(number + 1, 0) >= idle_ms) * page
+
+
+class PageSender(Sender):
+    """The browser's pages share one group, which is never idle. A generation is made in it every
+    AGE_EVERY_S, and only as much as lies in generations left alone for idle_s is reclaimed."""
+
+    def __init__(self, person, idle_s):
+        super().__init__(person, idle_s)
+        self.aged, self.passes, self.eligible, self.why = {}, 0, 0, None
+        self.gens = []
+
+    def run(self):
+        while not self.stop.wait(5):
+            try:
+                self.turn()
+            except Exception as e:
+                self.why = f"{type(e).__name__}: {e}"[:200]
+            self.cpu_s = time.thread_time()
+
+    def turn(self):
+        kept = generations()
+        eligible, largest = 0, 0
+        for group in [g for g in self.person.groups() if CHROMIUM in g]:
+            found = kept.get(group[len("/sys/fs/cgroup"):])
+            if not found:
+                continue
+            number, gens = found
+            total = sum(anon for _, _, anon in gens)
+            if total > largest:
+                largest = total
+                self.gens = [(ms // 1000, anon * os.sysconf("SC_PAGE_SIZE") // MIB) for _, ms, anon in gens]
+            if time.monotonic() - self.aged.get(group, 0) >= AGE_EVERY_S:
+                self.aged[group] = time.monotonic()
+                try:
+                    write(LRU_GEN, f"+ {number} 0 {max(n for n, _, _ in gens)}")
+                    self.passes += 1
+                except FileExistsError:
+                    pass            # the kernel is making one itself
+                continue            # the ages have moved: read them again next turn
+            left = untouched_bytes(gens, self.idle_s * 1000)
+            eligible += left
+            self.take(group, left)
+        self.eligible = eligible // MIB
+
+    def take(self, group, left):
+        useless = 0
+        while left >= 4 * MIB and not self.stop.is_set():
+            if self.busy():
+                self.stopped_for_pressure += 1
+                return
+            step = min(16 * MIB, left)
+            try:
+                before = self.held(group)
+                try:
+                    write(group + "/memory.reclaim", f"{step} swappiness=max")
+                except BlockingIOError:
+                    pass
+                gained = before - self.held(group)
+            except OSError:
+                return
+            self.steps += 1
+            self.sent += max(gained, 0)
+            left -= step
+            useless = 0 if gained >= MIB else useless + 1
+            if useless >= 3:
+                return
+
+
+# ---- where the waiting goes -----------------------------------------------------------------
+
+class Delays:
+    """The kernel's delay accounting of the apps' processes (taskstats): the time their threads
+    waited in direct reclaim, swapping in (from the pool or the disk), on the disk, and so on."""
+    FIELDS = {"reclaim": 320, "swapin": 56, "disk": 40, "thrashing": 336, "compact": 360, "cpu_queue": 24}
+
+    def __init__(self):
+        self.s = socket.socket(16, socket.SOCK_RAW, 16)     # netlink, generic
+        self.s.settimeout(5)
+        self.s.bind((0, 0))
+        self.seq = 0
+        self.family = struct.unpack("H", self.ask(0x10, 3, 2, b"TASKSTATS\0")[1][:2])[0]
+
+    @staticmethod
+    def attributes(data):
+        out = {}
+        while len(data) >= 4:
+            length, kind = struct.unpack("HH", data[:4])
+            if length < 4:
+                break
+            out[kind & 0x3FFF] = data[4:length]
+            data = data[(length + 3) & ~3:]
+        return out
+
+    def ask(self, family, command, kind, payload):
+        attribute = struct.pack("HH", 4 + len(payload), kind) + payload
+        attribute += b"\0" * (-len(attribute) % 4)
+        body = struct.pack("BBH", command, 1, 0) + attribute
+        self.seq += 1
+        self.s.send(struct.pack("IHHII", 16 + len(body), family, 1, self.seq, 0) + body)
+        while True:
+            reply = self.s.recv(65536)
+            length, what, _, seq, _ = struct.unpack("IHHII", reply[:16])
+            if seq != self.seq:
+                continue
+            if what == 2:                       # an error, such as a process that has ended
+                raise OSError(-struct.unpack("i", reply[16:20])[0], "netlink")
+            return self.attributes(reply[20:length])
+
+    def process(self, pid):
+        stats = self.attributes(self.ask(self.family, 1, 2, struct.pack("I", pid))[5])[3]
+        return {name: struct.unpack_from("Q", stats, at)[0] for name, at in self.FIELDS.items()}
+
+
+def app_delays(delays, person):
+    """Seconds waited, summed over the processes the apps have now (an ended one's are lost)."""
+    total = dict.fromkeys(Delays.FIELDS, 0)
+    system = 0
+    for g in person.groups():
+        stat = dict(l.split() for l in read(g + "/cpu.stat", "").splitlines())
+        system += int(stat.get("system_usec", 0))
+        for where, _, _ in os.walk(g):
+            for pid in read(where + "/cgroup.procs", "").split():
+                try:
+                    for name, ns in delays.process(int(pid)).items():
+                        total[name] += ns
+                except (OSError, KeyError, struct.error):
+                    pass
+    return dict({f"wait_{k}_s": round(v / 1e9, 1) for k, v in total.items()}, apps_system_s=round(system / 1e6, 1))
+
+
+def kswapd_seconds():
+    ticks = 0
+    for pid in os.listdir("/proc"):
+        if pid.isdigit() and read(f"/proc/{pid}/comm", "").startswith("kswapd"):
+            fields = read(f"/proc/{pid}/stat", "").rpartition(")")[2].split()
+            ticks += int(fields[11]) + int(fields[12])
+    return ticks / os.sysconf("SC_CLK_TCK")
+
+
+def since_start(now, first):
+    """What moved since the set-up began, from two readings of figures()."""
+    page = os.sysconf("SC_PAGE_SIZE")
+    out = dict(swap_written_mib=(now["pswpout"] - first["pswpout"]) * page // MIB,
+               swap_read_mib=(now["pswpin"] - first["pswpin"]) * page // MIB,
+               kswapd_s=round(now["kswapd_s"] - first["kswapd_s"], 1))
+    if "zswpwb" in now:
+        out.update(written_back_mib=(now["zswpwb"] - first["zswpwb"]) * page // MIB,
+                   pool_out_mib=(now["zswpin"] - first["zswpin"]) * page // MIB)
+    return out
+
+
 # ---- one set-up -----------------------------------------------------------------------------
 
 def figures(setup, state):
@@ -897,16 +1078,20 @@ def figures(setup, state):
     out = dict(available_mib=m["MemAvailable"] // MIB, anon_mib=m["AnonPages"] // MIB,
                swap_used_mib=(m["SwapTotal"] - m["SwapFree"]) // MIB, pswpin=v.get("pswpin", 0), pswpout=v.get("pswpout", 0),
                majfault=v.get("pgmajfault", 0), disk_written_mib=disk_written() // MIB,
-               some10=p["some"]["avg10"], full10=p["full"]["avg10"], full_total_us=int(p["full"]["total"]))
+               some10=p["some"]["avg10"], full10=p["full"]["avg10"], full_total_us=int(p["full"]["total"]),
+               kswapd_s=kswapd_seconds(), pgscan_direct=v.get("pgscan_direct", 0), pgsteal_direct=v.get("pgsteal_direct", 0),
+               pgsteal_kswapd=v.get("pgsteal_kswapd", 0))
     if setup == "A":
         orig = used = 0
         for z in zram_disks():
             fields = read(f"/sys/block/{z}/mm_stat").split()
             orig, used = orig + int(fields[0]), used + int(fields[2])
-        out.update(compressed_mib=used // MIB, held_mib=orig // MIB, ratio=round(orig / used, 2) if orig > 16 * MIB else None)
+        out.update(compressed_mib=used // MIB, held_mib=orig // MIB, ratio=round(orig / used, 2) if orig > 16 * MIB else None,
+                   disk_alone_mib=0)
     else:
         pool, held = m.get("Zswap", 0), m.get("Zswapped", 0)
         out.update(compressed_mib=pool // MIB, held_mib=held // MIB, ratio=round(held / pool, 2) if held > 16 * MIB else None,
+                   disk_alone_mib=max(0, m["SwapTotal"] - m["SwapFree"] - held) // MIB,
                    zswpin=v.get("zswpin", 0), zswpout=v.get("zswpout", 0), zswpwb=v.get("zswpwb", 0))
     return out
 
@@ -915,6 +1100,8 @@ def apply_setup(setup, state, o):
     swap_to_found(state)
     write("/proc/sys/vm/swappiness", 100)
     write("/proc/sys/vm/page-cluster", 3 if setup == "D" else 0)
+    if "kernel.task_delayacct" in SYSCTLS:
+        write("/proc/sys/kernel/task_delayacct", 1)     # before the apps start: it counts from a task's start
     z = state.get("zram")
     if setup == "A":
         write(ZSWAP + "enabled", "N")
@@ -931,6 +1118,8 @@ def apply_setup(setup, state, o):
         m = meminfo()
         # zswap counts its percent against all memory, the reserved part too.
         percent = max(1, round(30 * (m["MemTotal"] - m.get("Hugetlb", 0)) / m["MemTotal"]))
+        if setup in "EF":
+            percent = max(1, round(100 * POOL_SMALL_MIB * MIB / m["MemTotal"]))
         write(ZSWAP + "compressor", "zstd")
         write(ZSWAP + "max_pool_percent", percent)
         write(ZSWAP + "shrinker_enabled", "Y")
@@ -1082,6 +1271,20 @@ class Setup:
         self.probed = set()
         self.guard_at = None
         self.cdp = None
+        self.first = self.sender = self.pager = self.delays = None
+
+    def measure(self):
+        """figures(), what moved since the start, and where the apps' threads waited."""
+        now = figures(self.name, self.state)
+        out = dict(now, **since_start(now, self.first))
+        if self.delays:
+            out.update(app_delays(self.delays, self.person))
+        if self.sender:
+            out.update(send_cpu_s=round(self.sender.cpu_s + (self.pager.cpu_s if self.pager else 0), 1))
+        if self.pager:
+            out.update(pages_sent_mib=self.pager.sent // MIB, pages_eligible_mib=self.pager.eligible,
+                       agings=self.pager.passes, pages_held_back=self.pager.stopped_for_pressure, generations=self.pager.gens)
+        return out
 
     def check(self):
         if time.time() > self.end:
@@ -1107,7 +1310,7 @@ class Setup:
 
     def opened(self, what):
         self.open.append(what)
-        record("open", setup=self.name, open=len(self.open), pages=len(self.pages), what=what, **figures(self.name, self.state))
+        record("open", setup=self.name, open=len(self.open), pages=len(self.pages), what=what, **self.measure())
         time.sleep(self.o.interval_s)
         self.check()
 
@@ -1143,15 +1346,25 @@ class Setup:
         self.since = int(time.time())
         self.end = time.time() + o.limit_s
         self.started = []
-        record("setup", setup=self.name, zswap={k: read(ZSWAP + k) for k in self.state["zswap"]}, swaps=swaps(),
+        try:
+            self.delays = Delays()
+        except (OSError, KeyError, struct.error) as e:
+            note(f"no delay accounting: {e}")
+        self.first = figures(self.name, self.state)
+        record("setup", setup=self.name, lru_gen={k: read("/sys/kernel/mm/lru_gen/" + k, "not there") for k in ("enabled", "min_ttl_ms")},
+               lockdown=read("/sys/kernel/security/lockdown", "not there"), delayacct=read("/proc/sys/kernel/task_delayacct", "not there"),
+               zswap={k: read(ZSWAP + k) for k in self.state["zswap"]}, swaps=swaps(),
                sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
-               memory_left_mib=(meminfo()["MemTotal"] - meminfo().get("Hugetlb", 0)) // MIB, **figures(self.name, self.state))
+               memory_left_mib=(meminfo()["MemTotal"] - meminfo().get("Hugetlb", 0)) // MIB, **self.first)
         sender, reason, before_pages = None, "the list ended", 0
         try:
             office = self.person.profile(OFFICE)
-            if self.name in "CD":
-                sender = Sender(self.person, o.idle_s)
+            if self.name in "CDF":
+                sender = self.sender = Sender(self.person, o.idle_s)
                 sender.start()
+            if self.name == "F":
+                self.pager = PageSender(self.person, o.idle_s)
+                self.pager.start()
             self.launch(FIREFOX, "--no-remote", "--profile", self.person.profile(FIREFOX), *FIREFOX_PAGES)
             self.launch(OFFICE, f"-env:UserInstallation=file://{office}/profile", "--norestore", "--nologo",
                         "--nofirststartwizard", office + "/report.odt", office + "/figures.ods")
@@ -1204,9 +1417,10 @@ class Setup:
                 self.probe()
             except (ConnectionError, OSError) as e:
                 note(f"the last probe failed: {e}")
-        if sender:
-            sender.stop.set()
-            sender.join(60)
+        for thread in (sender, self.pager):
+            if thread:
+                thread.stop.set()
+                thread.join(60)
         # One renderer a page: those that are there now, less those there before the first page.
         now = renderers(self.person) if self.cdp else 0
         alive = max(0, min(len(self.pages), now - before_pages)) if self.cdp else None
@@ -1219,7 +1433,7 @@ class Setup:
                seconds=round(time.time() - (self.end - o.limit_s)), guard_lines=guard_lines(self.since)[:10],
                sent_mib=sender and sender.sent // MIB, send_steps=sender and sender.steps,
                idle_groups=sender and sender.idle_now, send_held_back=sender and sender.stopped_for_pressure,
-               **figures(self.name, self.state))
+               pages_why=self.pager and self.pager.why, **self.measure())
         return reason
 
     def connect(self):
@@ -1270,12 +1484,21 @@ def table():
         row(f"scroll, {which}, ms", lambda s, w=which: backs(s, w, "scroll_ms"))
     row(f"oldest to front, up to {common} pages, ms", lambda s: backs(s, "oldest", "front_ms", common))
     row("probes with no answer", lambda s: sum(1 for l in lines if l["kind"] == "back" and l["setup"] == s and "failed" in l))
-    row("swapped in, MiB", lambda s: (stops[s]["pswpin"] - firsts[s]["pswpin"]) * os.sysconf("SC_PAGE_SIZE") // MIB)
-    row("swapped out, MiB", lambda s: (stops[s]["pswpout"] - firsts[s]["pswpout"]) * os.sysconf("SC_PAGE_SIZE") // MIB)
-    row("written to the disk, MiB", lambda s: stops[s]["disk_written_mib"] - firsts[s]["disk_written_mib"])
+    row("on the disk alone at the stop, MiB", lambda s: stops[s].get("disk_alone_mib", "-"))
+    row("written to the swap area, MiB", lambda s: stops[s]["swap_written_mib"])
+    row("of it written back from zswap", lambda s: stops[s].get("written_back_mib", "-"))
+    row("read from the swap area, MiB", lambda s: stops[s]["swap_read_mib"])
+    row("read back from zswap's pool, MiB", lambda s: stops[s].get("pool_out_mib", "-"))
+    row("all written to the disks, MiB", lambda s: stops[s]["disk_written_mib"] - firsts[s]["disk_written_mib"])
     row("compression at the stop", lambda s: stops[s]["ratio"] or "-")
     row("memory full stall, s", lambda s: round((stops[s]["full_total_us"] - firsts[s]["full_total_us"]) / 1e6, 1))
     row("sent ahead, MiB", lambda s: stops[s]["sent_mib"] if stops[s]["sent_mib"] is not None else "-")
+    row("kswapd processor time, s", lambda s: stops[s]["kswapd_s"])
+    row("apps' system processor time, s", lambda s: stops[s].get("apps_system_s", "-"))
+    for key, title in (("reclaim", "direct reclaim"), ("swapin", "swapping in"), ("disk", "a disk read"), ("compact", "compaction")):
+        row(f"app threads waiting for {title}, s", lambda s, k=key: stops[s].get(f"wait_{k}_s", "-"))
+    row("sending ahead, processor time, s", lambda s: stops[s].get("send_cpu_s", "-"))
+    row("idle pages sent ahead, MiB", lambda s: stops[s].get("pages_sent_mib", "-"))
     width = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     return "\n".join("  ".join(c.ljust(width[i]) for i, c in enumerate(r)).rstrip() for r in rows)
 
@@ -1284,7 +1507,7 @@ def table():
 
 def options(argv):
     p = argparse.ArgumentParser(prog="idle-apps")
-    p.add_argument("--setups", default="A,B,C,D")
+    p.add_argument("--setups", default="A,B,C,D", help="of A to F")
     p.add_argument("--limit-s", type=int, default=465, help="each set-up's opening time")
     p.add_argument("--leave-gib", type=float, default=7.8)
     p.add_argument("--person", default="dev")
@@ -1298,8 +1521,8 @@ def options(argv):
     p.add_argument("--stall-bound", type=float, default=25.0)
     o = p.parse_args(argv)
     o.setups = o.setups.upper().split(",")
-    if not set(o.setups) <= set("ABCD") or not all(o.setups):
-        p.error("--setups takes A, B, C and D")
+    if not set(o.setups) <= set("ABCDEF") or not all(o.setups):
+        p.error("--setups takes A, B, C, D, E and F")
     return o
 
 
@@ -1356,7 +1579,7 @@ def checks(o):
     leave = int(o.leave_gib * (1 << 30))
     if m["MemTotal"] < leave:
         raise RuntimeError("less memory than is to be left")
-    if set(o.setups) & set("BCD"):
+    if set(o.setups) - {"A"}:
         swap_home()
         if not os.path.exists(ACCOUNTS):
             raise RuntimeError("the account service's socket is not there")
@@ -1370,7 +1593,7 @@ def found(o, person):
     state = dict(person=person.name, nr_hugepages=read("/proc/sys/vm/nr_hugepages"), swaps=swaps(),
                  sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
                  zswap={k: read(ZSWAP + k) for k in ZSWAP_KEYS if os.path.exists(ZSWAP + k)},
-                 swapfile=(swap_home() + "/swapfile") if set(o.setups) & set("BCD") else "/nonexistent/swapfile",
+                 swapfile=(swap_home() + "/swapfile") if set(o.setups) - {"A"} else "/nonexistent/swapfile",
                  guard_masked_by_us=not os.path.lexists(GUARD_DROPIN),
                  guard_active=subprocess.run(["systemctl", "is-active", "--quiet", "rouge-memory.service"]).returncode == 0)
     for path, _, _ in state["swaps"]:
@@ -1418,7 +1641,7 @@ def worker(argv):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     # Held by the open connection until this process ends.
     room = None
-    if set(o.setups) & set("BCD"):
+    if set(o.setups) - {"A"}:
         room, state["swap_gib"] = take_room(o)
     screen_stays_lit(person, state["screen"])
     raise_task_limit(person, o.task_limit)
