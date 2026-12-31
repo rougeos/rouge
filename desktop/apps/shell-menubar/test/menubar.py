@@ -66,6 +66,9 @@ window, test/app/shell.tsx in the components' tests):
   says the computer has no battery, nor where there is no service;
 - what is lit of a pressed item leaves bar between it and its neighbors, and over and under (T2745);
 - every item takes a press on the top row and the lowest one, with no point between two of a row (T2768);
+- the system menu and the clock take a press as far as the screen's left and right edges, corner pixels
+  included, with the pointer pushed into the corner, at scales 1, 1.75 and 2; with another screen on
+  either side, its columns next to the bar's screen open nothing (T2768);
 - the desktops' dots fade as they come and go (T2756), read and pictured with the motions' clock slowed;
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
@@ -594,6 +597,100 @@ def full_height(bar, ours):
     check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
 
 
+def corners(bar):
+    """The first item and the last take a press as far as the screen's edges, corner pixels included,
+    and no screen beside this one does (T2768). The pointer is moved by the compositor, so that a
+    push into a corner ends where a person's would, at any scale."""
+    def screen():
+        return next(o for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] == "HEADLESS-1")
+
+    def is_open(id):
+        return "expanded" in ((find(bar.tree(), id) or {}).get("states") or [])
+
+    def until(want):
+        end = time.monotonic() + 5
+        while not want() and time.monotonic() < end:
+            time.sleep(0.05)
+        return bool(want())
+
+    def put(x, y, dx=0, dy=0):
+        sway("seat", "seat0", "cursor", "set", str(x), str(y))
+        if dx or dy:
+            sway("seat", "seat0", "cursor", "move", str(dx), str(dy))
+        time.sleep(0.2)
+
+    def press():
+        pointer("click")
+        time.sleep(0.4)
+
+    def shapes():
+        """Where the two shapes are drawn: from the left edge, and to the right one."""
+        first, last = (find(bar.tree(), f"menu-bar-{id}-shape")["bounds"] for id in ("system", "clock"))
+        return round(first[0], 1), round(screen()["rect"]["width"] - last[0] - last[2], 1)
+
+    first_scale = screen()["scale"]
+    try:
+        for scale in (1, 1.75, 2):
+            sway("output", "HEADLESS-1", "scale", str(scale))
+            width = screen()["rect"]["width"]
+            # The bar is laid out anew at the new width.
+            until(lambda: shapes() == (8, 8))
+            at = shapes()
+            missed = []
+            for name, id, move in (("top left", "menu-bar-system", (100, 10, -9999, -9999)),
+                                   ("bottom left", "menu-bar-system", (100, HEIGHT - 1, -9999, 0)),
+                                   ("top right", "menu-bar-clock", (width - 100, 10, 9999, -9999)),
+                                   ("bottom right", "menu-bar-clock", (width - 100, HEIGHT - 1, 9999, 0))):
+                put(*move)
+                press()
+                if not until(lambda: is_open(id)):
+                    missed.append(name)
+                    continue
+                press()
+                if not until(lambda: not is_open(id)):
+                    missed.append(name + " stayed open")
+            check(f"menubar.corners@{scale}", not missed and at == (8, 8), {"missed": missed, "shapes from the edges": at, "width": width})
+
+        # With a menu open, the pointer pushed into the corner brings the system menu.
+        x, y, w, h = find(bar.tree(), "menu-bar-app-menu-name")["bounds"]
+        put(int(x + w / 2), int(y + h / 2))
+        press()
+        put(int(x + w / 2), int(y + h / 2), -9999, -9999)
+        along = until(lambda: is_open("menu-bar-system"))
+        press()
+        check("menubar.corner-along-the-menus", along and until(lambda: not is_open("menu-bar-system")), {"came": along})
+
+        # A screen on each side in turn: the last column of the one on the left and the first of the one on
+        # the right are not this bar's.
+        sway("output", "HEADLESS-1", "scale", str(first_scale))
+        until(lambda: shapes() == (8, 8))
+        width = screen()["rect"]["width"]
+        sway("create_output")
+        other = next(o["name"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] != "HEADLESS-1")
+        sway("output", other, "resolution", "800x600", "scale", "1")
+        for side, place, beyond, move, id in (("left", -800, -1, (0, 0), "menu-bar-system"),
+                                              ("right", width, width, (width - 1, 0), "menu-bar-clock")):
+            sway("output", other, "pos", str(place), "0")
+            time.sleep(0.5)
+            put(beyond, 0)
+            press()
+            reached = is_open("menu-bar-system") or is_open("menu-bar-clock")
+            put(*move)
+            press()
+            own = until(lambda: is_open(id))
+            press()
+            closed = until(lambda: not is_open(id))
+            check(f"menubar.corner-beside-a-screen-on-the-{side}", not reached and own and closed,
+                  {"the other screen reached an item": reached, "this screen's corner opened": own, "and closed": closed})
+    finally:
+        for o in json.loads(sway("-t", "get_outputs", "-r")):
+            if o["name"] != "HEADLESS-1":
+                sway("output", o["name"], "unplug")
+        sway("output", "HEADLESS-1", "scale", str(first_scale))
+        put(screen()["rect"]["width"] // 2, 200)
+        until(lambda: shapes() == (8, 8))
+
+
 def row(numbers, shown):
     """The feed's word of these desktops."""
     return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
@@ -740,6 +837,7 @@ def main():
         send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
         label_once(bar, "menu-bar-app-menu-name", "Tasks")
         full_height(bar, ours)
+        corners(bar)
         send(ours, {"focus": None})
         label_once(bar, "menu-bar-app-menu-name", None)
         # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
