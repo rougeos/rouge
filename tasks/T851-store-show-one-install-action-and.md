@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:48Z
+updated: 2026-12-31T04:07Z
+blocked: Needs a signed Software package with c21330eeac on both architectures. Check the offer, first start, retained document after removal and recovery from a lost reply. T508 covers the access cards and artwork. T2851 covers bundled names.
 parent: T508
 ---
 
@@ -342,3 +343,10 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T03:17Z blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.
 - 2026-12-31T03:47Z unblocked: Desktop 83 is on main at 6d5310e686. Grouping d4ef2eb794 with Files for the Apps checks on both processors.
 - 2026-12-31T03:48Z Prepared kit/apps-short83 at e139cdc0b7 with Files T1678. Software matches the tested d4ef2eb794. The only changes are under apps/files and apps/app-store. The short checks need both sets of builds from main.
+- 2026-12-31T03:53Z At 03:53 UTC the arm64 module and both compositors were available. Waiting for the x86_64 module so the Apps trial can reuse the builds from desktop 83. OS has the timing and the Files schema change.
+- 2026-12-31T03:55Z Pushed the paired change at 03:55 UTC on kit/apps-short83 after all four artifacts appeared in 52896288187. The short run needs unit and screen results for arm64 and x86_64.
+- 2026-12-31T03:57Z Run 52897332399 selected the Apps checks and reuses the desktop 83 builds. All four jobs were running at 03:57 UTC. The installed wording still needs a later image.
+- 2026-12-31T04:06Z Run 52897332399 passed for e139cdc0b7 on arm64 and x86_64. I checked the unit and screen summaries. No failures or unjudged results. Software matches d4ef2eb794. The slower unit job took 7m48s, including 6m30s for package tests.
+- 2026-12-31T04:07Z Landed at c21330eeac on main with Files. I sent OS the revision for the first available TEST image. Full run 52898727777 queued at 04:06 UTC. Check by 04:34 UTC.
+- 2026-12-31T04:07Z blocked: Needs a signed Software package with c21330eeac on both architectures. Check the offer, first start, retained document after removal and recovery from a lost reply. T508 covers the access cards and artwork. T2851 covers bundled names.
+- 2026-12-31T04:07Z OS confirmed that image 35 will use c21330eeac after image 34 lands. The package and installed behavior remain unchecked.
