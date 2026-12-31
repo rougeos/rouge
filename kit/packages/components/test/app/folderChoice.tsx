@@ -57,7 +57,7 @@ const App: FC = () => {
   return (
     <>
       {keys.map(key => (
-        <Window key={key} title={`Window ${key}`} initialSize={{ width: 300, height: 220 }} isRestorable={false}
+        <Window key={key} id={`window-${key}`} title={`Window ${key}`} initialSize={{ width: 300, height: 220 }} isRestorable={false}
           onClose={() => setKeys(now => now.filter(other => other !== key))}>
           <WindowFrame title={`Window ${key}`} isAppWindow>
             <Page />
@@ -65,7 +65,7 @@ const App: FC = () => {
         </Window>
       ))}
       {probe && (
-        <Window key="probe" title="probe" initialSize={{ width: 200, height: 120 }} isRestorable={false}
+        <Window key="probe" id="probe" title="probe" initialSize={{ width: 200, height: 120 }} isRestorable={false}
           parent={{ handle: probe }} onClose={() => setProbe(null)}>
           <Page />
         </Window>
