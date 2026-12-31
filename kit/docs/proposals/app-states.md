@@ -258,18 +258,20 @@ How a unit is ended:
 It gives no program a new power: any program of the person's outside a sandbox can ask the manager this,
 and none inside one can. "Quit unexpectedly" does not follow, since the desktop knows that it asked.
 
-## Until there is a dock
+## The menu bar
 
-The menu bar shows it, in two places:
+As the owner settled it in three rounds (2026-12-26 to 2026-12-31). Only an app that does not answer is said there; the
+other states are the dock's.
 
-- **The app in front does not answer:** its name says so, and a press on it offers Force Quit. The name
-  takes no press today.
-- **An app with no window in front** that has been opening for 1 s, takes long, does not answer (Files, with no
-  window open), or quit unexpectedly: an item of its own beside the status items, where its coming and going
-  moves nothing. It has the app's icon and the state in words, and the same menu. With several, one item, and
-  the menu has a row for each.
-
-When the dock comes, the second goes. The look of both is a design round, in T780 or beside it.
+- **The app in front does not answer:** its name and its menus are gray and take no press, and a menu of theirs that was
+  open closes. No words. They come back as soon as it answers. ("We can just gray out the menus or something".)
+- **One button for all apps that do not answer,** before what stands at the bar's end, so that nothing else moves as it
+  comes and goes: their icons side by side, the one in front first. ("Two icons side by side, one button with a dropdown
+  with sections. The app in front also has an icon.") Its menu has a section for each: "Photos is not answering" and
+  Force Quit, which ends it at once. While the menu is open nothing in it changes its place: an app that answers again
+  or ends keeps its section, with Force Quit disabled.
+- A press on the name or a menu's title of the app in front has it asked whether it answers.
+- An app that quit by a fault is a notification (desktop/apps/shell-notices).
 
 ## How it is built
 
@@ -283,8 +285,7 @@ Each step has its checks, and each check is seen to fail once.
    it lands.
 3. **`@rouge-kit/system`, built:** how units start and end, and `forceQuit(start)`, one function by the id of a start,
    for the Task Manager too. And the app's id in the token of a launch, which needs a line in the renderer.
-4. **The desktop's program:** the hook that joins them, built (`@rouge-kit/shell-app-states`), and the bar's two places. From here an app of ours
-   that hangs before its window can be seen and ended, which is what the task asks for.
+4. **The desktop's program:** the hook that joins them (`@rouge-kit/shell-app-states`) and the menu bar's part, built.
 5. **The dock** reads the same hook (T780), built: all five states. An app that ended has a red mark at its
    icon's corner; a press on the icon opens it again.
 

@@ -7,6 +7,11 @@ and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 (T555, the design settled in T194), with its rules in `src/useCenterRules.ts` and what tells them
 of changes in `src/useBarCenter.ts`. Its checks are `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
 
+**Apps that do not answer** (T662; `kit/docs/proposals/app-states.md`, "The menu bar") have one button before what
+stands at the bar's end, with their icons side by side and a menu with a section for each (`src/stuckAppsItem.tsx`,
+`src/useStuckApps.ts`). The name and menu titles of the one in front are gray and take no press, and a menu of theirs
+that was open closes. Its check is `test/not_answering.py`, its canvas entries are in `src/stuckApps.canvas.tsx`.
+
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
 mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. It also
 shows the display's brightness and the keyboard's light after their keys: each key asks the power
