@@ -119,10 +119,11 @@ def step(hc, renderer, target, work):
         # A window of its own place and size, through the switch.
         small = opened(ctl, cenv, "toplevel 301 201 aa5533 fractional")
         before = size_of(ctl, small)
+        # (The room for windows is rounded to the nearest point, 1442x901, where the screen is rounded up.)
         got = q(ctl, cmd="set_scale", way="exact")
         o = out(ctl)
         told = hc.told_scale(big, "buffer 2 fractional 213")
-        fitted = fits(ctl, big, (0, 0, 1443, 902))
+        fitted = fits(ctl, big, (0, 0, 1442, 901))
         say(got.get("ok") and o["way"] == "exact" and o["scale_120"] == 213 and o["logical"] == [1443, 902] and "1440x900" in (o["way_note"] or "")
             and told == "buffer 2 fractional 213" and fitted,
             f"switched to the exact way, the nearest 120th and it says so: {said(ctl)}; a client told {told}, the maximized window {size_of(ctl, big)}")
@@ -142,7 +143,7 @@ def step(hc, renderer, target, work):
         # What the extra pixels cost: a whole frame drawn, the exact way at 213/120 and at the size.
         for req in ({"scale": 1.775, "way": "exact"}, {"logical": [1440, 900]}):
             q(ctl, cmd="set_scale", **req)
-            fits(ctl, big, (0, 0, 1443, 902) if "scale" in req else (0, 0, 1440, 900))
+            fits(ctl, big, (0, 0, 1442, 901) if "scale" in req else (0, 0, 1440, 900))
             q(ctl, cmd="bench", frames=5)
             ms = sorted(hc.ask(ctl, {"cmd": "bench", "frames": 30}, 120).get("ms") or [0])
             print(f"MEASURE {renderer}: 2560x1600, {said(ctl)['logical']} points the {said(ctl)['way']} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms", flush=True)
