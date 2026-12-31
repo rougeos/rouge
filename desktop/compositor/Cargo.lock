@@ -866,6 +866,7 @@ name = "rouge-compositor"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "memchr",
  "png",
  "rouge-peer",
  "rouge-touchpad-glide",

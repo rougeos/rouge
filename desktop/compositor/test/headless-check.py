@@ -563,6 +563,21 @@ class Probe:
             self.p.wait()
 
 
+# The paths by which the compositor tells GPUI (src/gpui.rs).
+GPUI_PATHS = (b"/x/crates/gpui/src/window.rs", b"/x/crates/gpui_platform_linux/src/linux.rs")
+
+
+def gpui_program(target, rt, name, paths=GPUI_PATHS):
+    """A folder to give `Probe` in place of `target`: the probe client's program with GPUI's paths after it."""
+    folder = os.path.join(rt, name)
+    os.makedirs(os.path.join(folder, "examples"))
+    program = os.path.join(folder, "examples", "probe-client")
+    shutil.copy(os.path.join(target, "examples", "probe-client"), program)
+    with open(program, "ab") as f:
+        f.write(b"".join(b"\0" + p for p in paths))
+    return folder
+
+
 def no_corners(ctl):
     """The desktop's rounded corners off (corners.rs), for a step that judges
     what a window, a layer or the wallpaper itself has in the screen's corners:
@@ -18820,7 +18835,10 @@ def toolkits(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+        for files, toolkit, factor in (((), "unknown", 1), (("kit_node_host.node",), "ours", 1),
+                                       # Ours, with what another toolkit would be told by.
+                                       (("kit_node_host.node", "libgtk-3.so.0"), "ours", 1),
+                                       (("kit_node_host.node", "libcef.so", "chrome_100_percent.pak"), "ours", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
@@ -18927,17 +18945,21 @@ def glides(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
 
     def app(mark, colour="3355aa"):
-        env = cenv
-        if mark:
+        env, of = cenv, target
+        if mark == "gpui":  # told by its program, not by a file it maps
+            of = gpui_program(target, rt, f"files{len(probes)}")
+        elif mark:
             at = os.path.join(rt, f"files{len(probes)}", mark)
             os.makedirs(os.path.dirname(at))
             with open(at, "wb") as f:
                 f.write(b"x" * 4096)
             env = dict(cenv, PROBE_MAPS=at)
-        p = Probe(target, env)
+        p = Probe(of, env)
         probes.append(p)
         p(f"toplevel 300 300 {colour}")
         p("hold")
+        if mark == "gpui":
+            wait_for(lambda: window(ctl).get("toolkit") == "gpui", 5)
         w = window(ctl)
         point(w)
         return p, w
@@ -19008,8 +19030,8 @@ def glides(renderer, target, work):
     kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
+        for mark, factor, rests in ((None, 1, True), ("kit_node_host.node", 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True), ("gpui", 3, False)):
             p, w = app(mark)
             who = w["toolkit"]
 
@@ -19020,7 +19042,7 @@ def glides(renderer, target, work):
             if who == "qt-kde":
                 check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
-            if not mark:
+            if mark in (None, "kit_node_host.node"):
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
                 p.close()
                 continue

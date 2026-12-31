@@ -446,6 +446,9 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         let group = pid.and_then(|pid| awake::group_as_it_comes(&stream, pid, &state.awake.places));
         let app_by_unit = group.as_deref().filter(|_| app.is_none()).and_then(|group| awake::app_by_unit(group, &state.awake.places));
         let unit = group.as_deref().and_then(crate::paused::unit_of).map(str::to_owned);
+        // Who it is, by what the kernel says of the connection and never by what it says of itself. A
+        // program outside any sandbox is the person (D183, D413): one that takes the unit's place is
+        // not guarded against.
         let is_portal = app.is_none() && group.as_deref().is_some_and(awake::is_portal_unit);
         let copy_unit = awake::copy_unit(app.map(Arc::as_ref), unit.as_deref());
         let start = copy_unit.as_deref().and_then(|unit| awake::start_of(unit, &state.awake.places));

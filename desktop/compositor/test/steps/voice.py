@@ -437,9 +437,12 @@ if mode == "fail" or mode == "fail-set" and verb == "set-volume":
 state = read("state", "0.60").split()
 if verb == "get-volume":
     print("Volume: loud" if mode == "nonsense" else "Volume: " + " ".join(state))
+elif verb == "inspect":
+    # A headset with its own volume unless a check says else: there the tool's figure is the position.
+    print(read("node", '    device.api = "bluez5"'))
 else:
     if verb == "set-volume":
-        state[0] = "%.2f" % (int(sys.argv[3].rstrip("%")) / 100)
+        state[0] = "%.2f" % (int(sys.argv[3][:-1]) / 100 if sys.argv[3].endswith("%") else float(sys.argv[3]))
     elif sys.argv[3] == "0":
         state = state[:1]
     else:
@@ -531,7 +534,7 @@ def volume_nobodys(hc, renderer, target, work, say):
 
             is_said, heard = says(UP, "65")
             asked = [r["args"] for r in tool.runs()]
-            say(is_said and asked == [["get-volume", sink], ["set-volume", sink, "65%"]], f"{name}: up is 5 percent more, said: {heard}, {asked}")
+            say(is_said and asked == [["get-volume", sink], ["inspect", sink], ["set-volume", sink, "65%"]], f"{name}: up is 5 percent more, said: {heard}, {asked}")
             folder = stick if is_stick else rt
             envs = {tuple(r["env"]) for r in tool.runs()}
             names = ("PIPEWIRE_RUNTIME_DIR", "XDG_RUNTIME_DIR") if is_stick else ("XDG_RUNTIME_DIR",)
@@ -558,8 +561,16 @@ def volume_nobodys(hc, renderer, target, work, say):
                 n = len(tool.runs())
                 is_said, heard = says(MUTE, after.split(".")[1])
                 asked = [r["args"][0] for r in tool.runs()[n:]]
-                say(is_said and tool_state(tool) == after and asked == ["get-volume"] + (["set-mute"] if "M" in before else []),
+                say(is_said and tool_state(tool) == after and asked == ["get-volume", "inspect"] + (["set-mute"] if "M" in before else []),
                     f"{name}: the mute key on {before} leaves it heard: {heard}, {tool_state(tool)}, {asked}")
+
+            # Any other output has macOS's curve: 0.60 of the tool's is 62 percent there, and a step is one
+            # of the position (67 percent is 0.64 of the tool's).
+            tool.write("node", "")
+            tool.write("state", "0.60")
+            is_said, heard = says(UP, "67")
+            say(is_said and tool_state(tool) == "0.64", f"{name}: up on the curve: {heard}, {tool_state(tool)}")
+            tool.write("node", '    device.api = "bluez5"')
 
             # Held: the key repeats 25 times a second, the tool takes longer than that.
             tool.write("state", "1.00")
