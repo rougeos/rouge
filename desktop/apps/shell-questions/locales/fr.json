@@ -990,37 +990,37 @@
       "state": "draft",
       "translation": "Une app veut enregistrer du son avec le micro."
     },
-    "e1AYMjbq": {
-      "source": "Allow Devices on Your Network?",
-      "where": [
-        "src/questionNotice.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "Autoriser les appareils de votre réseau ?"
-    },
-    "tX7druQ0": {
-      "source": "{$name} wants to be found by other devices on your network",
+    "v49BaObx": {
+      "source": "Allow Devices to Connect?",
       "where": [
         "src/questionNotice.tsx:131"
       ],
       "state": "draft",
-      "translation": "{$name} veut être visible des autres appareils de votre réseau"
+      "translation": "Autoriser les appareils à se connecter ?"
     },
-    "YCk1FYYV": {
-      "source": "An app wants to be found by other devices on your network.",
+    "nOScl7tF": {
+      "source": "{$name} wants to let any device on your network connect to it",
       "where": [
         "src/questionNotice.tsx:132"
       ],
       "state": "draft",
-      "translation": "Une app veut être visible des autres appareils de votre réseau."
+      "translation": "{$name} veut permettre à tout appareil de votre réseau de s’y connecter"
     },
-    "R8356mU8": {
-      "source": "Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.",
+    "UyY-I9a4": {
+      "source": "An app wants to let any device on your network connect to it.",
       "where": [
         "src/questionNotice.tsx:133"
       ],
       "state": "draft",
-      "translation": "Tout appareil du même réseau Wi-Fi ou filaire pourra alors s’y connecter. Vous pouvez modifier ce choix dans Réglages."
+      "translation": "Une app veut permettre à tout appareil de votre réseau de s’y connecter."
+    },
+    "CVcv6P10": {
+      "source": "This applies even on public Wi-Fi. You can change this in Settings.",
+      "where": [
+        "src/questionNotice.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "Cela vaut aussi sur les réseaux Wi-Fi publics. Vous pouvez modifier ce choix dans Réglages."
     },
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",

@@ -990,37 +990,37 @@
       "state": "draft",
       "translation": "Un’app vuole registrare l’audio con il microfono."
     },
-    "e1AYMjbq": {
-      "source": "Allow Devices on Your Network?",
-      "where": [
-        "src/questionNotice.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "Consentire i dispositivi della tua rete?"
-    },
-    "tX7druQ0": {
-      "source": "{$name} wants to be found by other devices on your network",
+    "v49BaObx": {
+      "source": "Allow Devices to Connect?",
       "where": [
         "src/questionNotice.tsx:131"
       ],
       "state": "draft",
-      "translation": "{$name} vuole farsi trovare dagli altri dispositivi della tua rete"
+      "translation": "Consentire ai dispositivi di connettersi?"
     },
-    "YCk1FYYV": {
-      "source": "An app wants to be found by other devices on your network.",
+    "nOScl7tF": {
+      "source": "{$name} wants to let any device on your network connect to it",
       "where": [
         "src/questionNotice.tsx:132"
       ],
       "state": "draft",
-      "translation": "Un’app vuole farsi trovare dagli altri dispositivi della tua rete."
+      "translation": "{$name} vuole consentire a qualsiasi dispositivo della tua rete di connettersi"
     },
-    "R8356mU8": {
-      "source": "Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.",
+    "UyY-I9a4": {
+      "source": "An app wants to let any device on your network connect to it.",
       "where": [
         "src/questionNotice.tsx:133"
       ],
       "state": "draft",
-      "translation": "Qualsiasi dispositivo sulla stessa rete Wi-Fi o via cavo potrà quindi connettersi. Puoi cambiarlo in Impostazioni."
+      "translation": "Un’app vuole consentire a qualsiasi dispositivo della tua rete di connettersi."
+    },
+    "CVcv6P10": {
+      "source": "This applies even on public Wi-Fi. You can change this in Settings.",
+      "where": [
+        "src/questionNotice.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "Vale anche sulle reti Wi-Fi pubbliche. Puoi cambiarlo in Impostazioni."
     },
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",

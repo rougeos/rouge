@@ -6,7 +6,7 @@ import { Tr, t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { asker, plain, quoted } from "./plainText.ts";
-import { ALONE_WORDS, type QuestionView } from "./questionFlow.ts";
+import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
@@ -31,8 +31,6 @@ interface AskedWords {
 
 interface QuestionNoticeProps {
   readonly view: QuestionView;
-  /** Another title in place of the system's: the canvas's, while the words are chosen. */
-  readonly otherTitle?: string;
   readonly onAnswer: () => void;
   readonly onRefuse: () => void;
   readonly onClose: () => void;
@@ -104,7 +102,7 @@ const Actions = tiwi(Row)`
 //
 
 export const QuestionNotice: FC<QuestionNoticeProps> = props => {
-  const { view, otherTitle, onAnswer, onRefuse, onClose } = props;
+  const { view, onAnswer, onRefuse, onClose } = props;
   const { question, reached, isFailed } = view;
   const { id, name: givenName, risks, permissions } = question;
   const { icon } = useQuestionIcon(id);
@@ -118,23 +116,25 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   const appId = name;
   const given = permissions[0]?.reason;
   const reason = given === undefined ? undefined : quoted(given);
-  const words: Readonly<Record<(typeof ALONE_WORDS)[number], AskedWords>> = {
+  // A sketch for `reached` (T2910): the flow still draws the microphone's question alone, until the
+  // owner has settled what is asked and when (questionFlow.ts, ALONE_WORDS).
+  const words: Readonly<Record<string, AskedWords>> = {
     microphone: {
       dialog: t`Allow the Microphone?`,
       title: t.string`${name} wants to record sound with the microphone`,
       spoken: t.string`An app wants to record sound with the microphone.`,
       line: undefined,
     },
-    // (The system does not know whether a network is at home: the same holds in a café.)
+    // In the words of the switch in Settings (T498). The system does not know whether a network is at
+    // home: the same holds in a café.
     reached: {
-      dialog: t`Allow Devices on Your Network?`,
-      title: t.string`${name} wants to be found by other devices on your network`,
-      spoken: t.string`An app wants to be found by other devices on your network.`,
-      line: t`Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.`,
+      dialog: t`Allow Devices to Connect?`,
+      title: t.string`${name} wants to let any device on your network connect to it`,
+      spoken: t.string`An app wants to let any device on your network connect to it.`,
+      line: t`This applies even on public Wi-Fi. You can change this in Settings.`,
     },
   };
-  // (The flow asks alone about no other word.)
-  const { dialog, title, spoken, line } = words[permissions[0]!.word as (typeof ALONE_WORDS)[number]];
+  const { dialog, title, spoken, line } = words[permissions[0]!.word]!;
   const failure = t`Not saved. Try again.`;
   // What is heard has the card's order (questionCard.tsx): the app's own words last.
   const why = given === undefined ? undefined : plain(given);
@@ -150,7 +150,7 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
     <Card isWindowMaterial role="dialog" aria-label={dialog} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       <AppIcon icon={icon} size={32} />
       <Words role="none">
-        <Title>{otherTitle ?? title}</Title>
+        <Title>{title}</Title>
         {line !== undefined ? <Line>{line}</Line> : undefined}
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}
         <RiskWarning risks={risks} isAlone isInset={false} />

@@ -988,37 +988,37 @@
       "state": "draft",
       "translation": "一个应用想用麦克风录音。"
     },
-    "e1AYMjbq": {
-      "source": "Allow Devices on Your Network?",
-      "where": [
-        "src/questionNotice.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "允许网络上的设备吗？"
-    },
-    "tX7druQ0": {
-      "source": "{$name} wants to be found by other devices on your network",
+    "v49BaObx": {
+      "source": "Allow Devices to Connect?",
       "where": [
         "src/questionNotice.tsx:131"
       ],
       "state": "draft",
-      "translation": "{$name}希望网络上的其他设备能发现它"
+      "translation": "允许设备连接吗？"
     },
-    "YCk1FYYV": {
-      "source": "An app wants to be found by other devices on your network.",
+    "nOScl7tF": {
+      "source": "{$name} wants to let any device on your network connect to it",
       "where": [
         "src/questionNotice.tsx:132"
       ],
       "state": "draft",
-      "translation": "某个应用希望网络上的其他设备能发现它。"
+      "translation": "{$name}希望允许网络上的任何设备连接到它"
     },
-    "R8356mU8": {
-      "source": "Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.",
+    "UyY-I9a4": {
+      "source": "An app wants to let any device on your network connect to it.",
       "where": [
         "src/questionNotice.tsx:133"
       ],
       "state": "draft",
-      "translation": "之后，同一 Wi-Fi 或有线网络中的任何设备都可以连接到它。你可以在“设置”中更改。"
+      "translation": "某个应用希望允许网络上的任何设备连接到它。"
+    },
+    "CVcv6P10": {
+      "source": "This applies even on public Wi-Fi. You can change this in Settings.",
+      "where": [
+        "src/questionNotice.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "即使在公共 Wi-Fi 上也是如此。你可以在“设置”中更改。"
     },
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",

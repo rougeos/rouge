@@ -989,37 +989,37 @@
       "state": "draft",
       "translation": "Eine App möchte Ton mit dem Mikrofon aufnehmen."
     },
-    "e1AYMjbq": {
-      "source": "Allow Devices on Your Network?",
-      "where": [
-        "src/questionNotice.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "Geräte in deinem Netzwerk zulassen?"
-    },
-    "tX7druQ0": {
-      "source": "{$name} wants to be found by other devices on your network",
+    "v49BaObx": {
+      "source": "Allow Devices to Connect?",
       "where": [
         "src/questionNotice.tsx:131"
       ],
       "state": "draft",
-      "translation": "{$name} möchte für andere Geräte in deinem Netzwerk sichtbar sein"
+      "translation": "Geräten das Verbinden erlauben?"
     },
-    "YCk1FYYV": {
-      "source": "An app wants to be found by other devices on your network.",
+    "nOScl7tF": {
+      "source": "{$name} wants to let any device on your network connect to it",
       "where": [
         "src/questionNotice.tsx:132"
       ],
       "state": "draft",
-      "translation": "Eine App möchte für andere Geräte in deinem Netzwerk sichtbar sein."
+      "translation": "{$name} möchte, dass sich jedes Gerät in deinem Netzwerk mit ihr verbinden darf"
     },
-    "R8356mU8": {
-      "source": "Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.",
+    "UyY-I9a4": {
+      "source": "An app wants to let any device on your network connect to it.",
       "where": [
         "src/questionNotice.tsx:133"
       ],
       "state": "draft",
-      "translation": "Dann kann sich jedes Gerät im selben WLAN oder Kabelnetzwerk mit ihr verbinden. Du kannst das in den Einstellungen ändern."
+      "translation": "Eine App möchte, dass sich jedes Gerät in deinem Netzwerk mit ihr verbinden darf."
+    },
+    "CVcv6P10": {
+      "source": "This applies even on public Wi-Fi. You can change this in Settings.",
+      "where": [
+        "src/questionNotice.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "Das gilt auch in öffentlichen WLANs. Du kannst das in den Einstellungen ändern."
     },
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",

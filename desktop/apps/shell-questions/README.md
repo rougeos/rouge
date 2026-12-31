@@ -2,24 +2,19 @@
 
 The system's questions, drawn by the desktop's one program. The head of each file in `src/` says its rules.
 
-## One thing an app wants now (`alone`)
+## `reached`: a contract proposed, not built (T2910)
 
-`com.rougeos.Permissions` puts it; `questionNotice.tsx` draws it. The interface is the service's
-([com.rougeos.Permissions.varlink](../../../os/services/permissions/com.rougeos.Permissions.varlink)); this is what the two sides hold each other to.
+The notice has words for it; the flow does not draw it yet (`questionFlow.ts`, `ALONE_WORDS`), until it is
+settled what is asked and when.
 
-**Which words this desktop draws:** [alone-words](alone-words), one a line. An image installs it with the
-desktop, and the service asks about a word that came after the microphone only where the list has it.
-Nothing else tells the service: `Watch` takes no parameter, and a service from before one refuses it.
-
-**`reached`** (other devices on the network may find the app and connect to it, D454):
-
-- The question: `Watch` says kind `alone` and one permission, `{ word: "reached", on: false, reason? }`.
-- The desktop calls `Shown` once it is drawn. Allow and Don't Allow are `Answer` with
-  `[{ word: "reached", yes }]`, counted only after half a second in sight and the compositor's word on the
-  press. Escape and closing are `Close`, which the service keeps as a no. After any of these only
-  Settings changes it.
-- Never in a `first` or `update` question: the desktop has no row for it there, so it would be kept as a no.
-- **A desktop from before the word** draws nothing for it and never calls `Shown`, so nothing is answered
-  or kept. The app stays refused and nothing waits for the question; the service puts it behind the
-  others after 10 seconds, so another question can wait that long. It is asked once a desktop draws it.
-- **A system from before it** never asks, and nothing changes.
+- **The question:** as the microphone's: `Watch` says kind `alone` and one permission,
+  `{ word: "reached", on: false, reason? }`. Allow and Don't Allow are `Answer`; closing is `Close`, which
+  the service keeps as a no.
+- **How the system knows that a desktop can draw a word:** today nothing tells it. `Watch` takes no
+  parameter and the service refuses one it does not know. The microphone's question relies on the desktop
+  and the service being of one image. So: ask `reached` only from a commit that has the desktop's half. If
+  a check in the running system is wanted, the desktop can ship a list of the words it draws alone for the
+  image to install and the service to read.
+- **A desktop that does not know a word** draws nothing and never calls `Shown`, so nothing is answered or
+  kept. The service lets the question stand, and after 10 seconds puts it behind the others, so another
+  question can wait that long. The app stays refused.
