@@ -1,4 +1,9 @@
-rouge-environment-image 1
-# The image that a new dev environment starts from (spec 43; task T2867). Which
-# one is still open: this is a proposal, named here and nowhere else.
-mcr.microsoft.com/devcontainers/base:trixie
+rouge-environment-image 2
+# The images that a new dev environment can start from, in the order to show
+# them (spec 43; tasks T2867, T2937): `ID IMAGE NAME`, and one `default ID`.
+# IMAGE has its registry and ends in a tag or `@sha256:...`. An id is lasting; a record keeps the image's name, so a change here touches no
+# environment that exists. Which one is the default is still open.
+debian mcr.microsoft.com/devcontainers/base:trixie Debian 13
+ubuntu mcr.microsoft.com/devcontainers/base:resolute Ubuntu 26.04 LTS
+fedora registry.fedoraproject.org/fedora-toolbox:45 Fedora 45
+default debian

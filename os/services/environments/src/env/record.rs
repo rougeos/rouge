@@ -17,6 +17,31 @@ pub struct Record {
     pub name: String,
     pub image: String,
     pub folders: Vec<PathBuf>,
+    /// As written: empty in a record of before. Read it with `color`.
+    #[serde(default)]
+    pub color: String,
+}
+
+/// The colors an environment can have. The words are all that is kept here: the
+/// shades are the desktop's.
+pub const COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+
+impl Record {
+    /// The environment's color. Where the record has none, or a word that is not
+    /// one of ours, one worked out from the id: the same at every read, and
+    /// nothing is written.
+    pub fn color(&self) -> &'static str {
+        let own = COLORS.iter().find(|c| **c == self.color);
+        let by_id = || &COLORS[(u64::from_str_radix(&self.id, 16).unwrap_or_default() % 8) as usize];
+        own.unwrap_or_else(by_id)
+    }
+}
+
+/// One of the colors that are not `taken`, by `random`; any, where all are.
+fn pick(taken: &[&str], random: u8) -> &'static str {
+    let free: Vec<_> = COLORS.into_iter().filter(|c| !taken.contains(c)).collect();
+    let from = if free.is_empty() { &COLORS[..] } else { &free };
+    from[usize::from(random) % from.len()]
 }
 
 /// The person whose environments these are.
@@ -109,6 +134,19 @@ impl Person {
             return Err(format!("{}: {}", path.display(), Error::last_os_error()));
         }
         Ok(folder)
+    }
+
+    /// A random color that no environment of the person has, where one is left.
+    /// Asked with the environments' folder locked.
+    pub fn new_color(&self) -> Res<&'static str> {
+        let entries = std::fs::read_dir(self.environments()).into_iter().flatten();
+        let taken: Vec<_> = entries
+            .filter_map(|e| Some(self.load(e.ok()?.file_name().to_str()?).ok()?.color()))
+            .collect();
+        let mut byte = [0];
+        std::io::Read::read_exact(&mut File::open("/dev/urandom").map_err(|e| e.to_string())?, &mut byte)
+            .map_err(|e| e.to_string())?;
+        Ok(pick(&taken, byte[0]))
     }
 
     /// Makes the folders of a new environment and writes its record.
@@ -284,6 +322,25 @@ mod tests {
         assert_eq!(dev_mode(own(r#"{"own":true}"#).as_bytes()), Some(false));
         assert_eq!(dev_mode(own(r#"{"own":false}"#).as_bytes()), None);
         assert_eq!(dev_mode(b"{"), None);
+    }
+
+    #[test]
+    fn a_record_without_a_color_has_one_by_its_id_and_a_new_one_is_free() {
+        let of = |id: &str, color: &str| {
+            let text = format!(r#"{{"id":"{id}","name":"n","image":"i","folders":[]{color}}}"#);
+            serde_json::from_str::<Record>(&text).unwrap()
+        };
+        let old = of("0123456789ab", "");
+        assert_eq!((old.color(), old.color()), (COLORS[3], COLORS[3]));
+        assert_eq!(of("0123456789ab", r#","color":"mauve""#).color(), COLORS[3]);
+        assert_eq!(of("0123456789ab", r#","color":"pink""#).color(), "pink");
+        // Another id, another color.
+        assert_ne!(of("0123456789ac", "").color(), old.color());
+        for random in 0..=255 {
+            assert_eq!(pick(&COLORS[..7], random), "pink");
+            assert!(!["red", "blue"].contains(&pick(&["red", "blue"], random)));
+        }
+        assert_eq!(pick(&COLORS, 9), "orange");
     }
 
     #[test]

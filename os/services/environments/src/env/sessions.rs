@@ -10,8 +10,8 @@
 
 use crate::frame;
 use crate::link::{self, Link};
-use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_folders, start, state};
+use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_color, set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -524,7 +524,20 @@ fn needs_dev_mode(person: &Person) -> Result<(), Value> {
     }
 }
 
-/// `Create`, `Rename`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
+/// The image that `Create` asked for, of the list: the default where `image` is
+/// left out.
+fn image_of(list: Res<Vec<image::Image>>, parameters: &Value) -> Result<Res<String>, Value> {
+    let asked = match parameters.get("image") {
+        None | Some(Value::Null) => None,
+        Some(asked) => Some(asked.as_str().ok_or_else(bad)?),
+    };
+    match list {
+        Ok(list) => image::of_list(list, asked).map(Ok).ok_or_else(|| refused("image")),
+        Err(e) => Ok(Err(e)),
+    }
+}
+
+/// `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
 fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Value> {
     // The words go to the log: the caller gets a code.
     let failed = |e: String| {
@@ -534,16 +547,23 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
     if method == "Create" {
         needs_dev_mode(person)?;
         let (name, folders) = (name_of(parameters)?, folders_of(person, parameters)?);
-        let image = image::default_image().map_err(failed)?;
+        let image = image_of(image::images(), parameters)?.map_err(failed)?;
         let id = add(person, name, image, folders).map_err(failed)?;
         return Ok(json!({ "environment": id }));
     }
-    if matches!(method, "Rename" | "SetFolders" | "Fetch") {
+    if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch") {
         needs_dev_mode(person)?;
     }
     let id = environment_of(person, parameters)?;
     match method {
         "Rename" => rename(person, id, name_of(parameters)?).map_err(failed)?,
+        "SetColor" => {
+            let color = text(parameters, "color").ok_or_else(bad)?;
+            if !COLORS.contains(&color) {
+                return Err(refused("color"));
+            }
+            set_color(person, id, color).map_err(failed)?;
+        }
         "SetFolders" => {
             let folders = folders_of(person, parameters)?;
             let running = set_folders(person, id, folders).map_err(failed)?;
@@ -569,7 +589,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         return ok(json!({ "description": DESCRIPTION }));
     }
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
-        Some(name @ ("Create" | "Rename" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
+        Some(name @ ("Create" | "Rename" | "SetColor" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
             change(person, name, parameters).map_or_else(|refusal| refusal, ok)
         }
         Some("Link") => match (text(parameters, "app"), text(parameters, "environment")) {
@@ -583,6 +603,20 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         Some("Unlink") => match text(parameters, "app") {
             Some(app) => unlink(person, app, text(parameters, "environment")),
             None => bad(),
+        },
+        Some("Images") => match image::images() {
+            Ok(images) => ok(json!({ "images": images })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Images: {e}");
+                refused("failed")
+            }
+        },
+        Some("Apps") => match link::host_apps() {
+            Ok(apps) => ok(json!({ "apps": apps })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Apps: {e}");
+                refused("failed")
+            }
         },
         Some("Links") => {
             let rows: Vec<Value> = links(person)
@@ -610,7 +644,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     let running = state(person, &r.id).is_ok_and(|s| s == "running");
                     let apps: Vec<&String> =
                         linked.iter().filter(|(_, l)| l.environments.contains(&r.id)).map(|(a, _)| a).collect();
-                    json!({"id": r.id, "name": r.name, "folders": r.folders, "image": r.image,
+                    json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
                            "setup": image::setup(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
                            "sessions": sessions_of(person, &r.id), "ended": []})

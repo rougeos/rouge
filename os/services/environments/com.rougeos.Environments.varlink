@@ -35,9 +35,14 @@ type SetupState (waiting, fetching, ready, failed)
 type SetupReason (no_network, disk_full, not_found, broken, failed)
 type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int)
 
+# color is one of: red, orange, yellow, green, teal, blue, purple, pink. The
+# shades are the reader's own. A new environment gets a random one that no other
+# has, while one is left; SetColor changes it. One made before there were colors
+# has one worked out from its id, the same at every read.
 type Environment (
   id: string,
   name: string,
+  color: string,
   folders: []string,
   state: State,
   apps: []string,
@@ -67,15 +72,28 @@ method NewSession(environment: string, name: ?string, rows: int, columns: int) -
 method EndSession(environment: string, session: string) -> ()
 
 # The calls that follow up to Fetch are for Settings and the person's own
-# programs; development mode has to be on for Create, Rename, SetFolders and
-# Fetch. A name has 1 to 64 characters and no control character. A folder is a
+# programs; development mode has to be on for Create, Rename, SetColor,
+# SetFolders and Fetch. A name has 1 to 64 characters and no control character. A folder is a
 # directory at or under ~/user, with no symbolic link, colon or line break in
 # its path. Each call is done when it is answered.
 
-# Makes the record of a new environment, of the system's one image. Nothing is
-# downloaded or started.
-method Create(name: string, folders: []string) -> (environment: string)
+# One Linux that a new environment can start from. id is short and lasting
+# (debian, ...); name is what a person reads, with its version.
+type Image (id: string, name: string, image: string, default: bool)
+
+# The list to choose from, in the order to show it, with exactly one default.
+method Images() -> (images: []Image)
+
+# Makes the record of a new environment, of the image with that id of Images; left
+# out: the default. An unknown one is Refused "image" and makes nothing. The
+# record keeps the image's full name, so a later change of the list touches no
+# environment, and an environment's image does not change. Nothing is downloaded
+# or started.
+method Create(name: string, folders: []string, image: ?string) -> (environment: string)
 method Rename(environment: string, name: string) -> ()
+# One of the words of Environment.color; another is Refused "color". Changes the
+# record alone: no session, link, folder or engine is touched.
+method SetColor(environment: string, color: string) -> ()
 # restart_needed: it runs with the folders it had until it is next started
 # (Stop). Links to the environment follow.
 method SetFolders(environment: string, folders: []string) -> (restart_needed: bool)
@@ -89,13 +107,19 @@ method Remove(environment: string) -> ()
 # Also the retry of a failed one. Nothing happens when it is fetching or ready.
 method Fetch(environment: string) -> ()
 
+# The ids of the installed apps (the image's, the system's and the person's own)
+# whose package asks to talk to org.freedesktop.Flatpak on the session bus, which
+# is how an app asks to run commands: these are the ones to offer for a link.
+# What a person's override grants is not counted. Sorted by id.
+method Apps() -> (apps: []string)
+
 # Links between apps and environments, for Settings and the desktop. A linked
 # app's host commands run in the environment linked first, and it has the
 # folders of all of them from its next start.
 #
 # The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever List,
 # Links or Requests would answer differently (Link, Answer, Unlink, a request,
-# an environment made, renamed, changed or removed, a download started or ended,
+# an environment made, renamed, recolored, changed or removed, a download started or ended,
 # a removed app where the service learns of it). Watch it; its change means:
 # read them again. The bytes of a download do not replace it.
 # AppLink.environments holds environment ids (the names are in List), in the order
@@ -160,7 +184,7 @@ method Dismiss(app: string) -> ()
 # wrote at the old size just after is read at the new one.
 method Attach(environment: string, session: string, rows: int, columns: int, sizes: ?bool) -> ()
 
-# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, busy
+# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, image, color, busy
 # (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions), folder (field: the path that
