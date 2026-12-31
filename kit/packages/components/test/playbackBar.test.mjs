@@ -236,6 +236,8 @@ test("moving, the fill takes a step when it has a pixel to go, and no render mak
   const steps = t.set.slice(1).map((s, i) => [s.v - t.set[i].v, s.at - t.set[i].at]);
   assert.ok(steps.every(([v, ms]) => v === 1 && ms >= 480 && ms <= 530), JSON.stringify(steps));
   assert.ok(t.played().bind);
+  // (The first bar would go on setting steps beside the film's.)
+  act(() => mounted.splice(0).forEach((tree) => tree.unmount()));
   const film = gliding({ length: 7200 }, { width: 300 });
   pass(30000);
   assert.ok(film.set.length <= 2, `a two hour film: ${film.set.length} steps in 30 s`);
