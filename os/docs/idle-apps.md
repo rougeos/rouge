@@ -135,3 +135,20 @@ Seconds. The "threads" figures are summed over the threads of the apps, so they 
 - Public web pages as they were that day, left idle by a script.
 - A is from another run than E.
 - E did not reach its limit, and nothing here says what comes after it. It had used 14.4 of its 16 GiB of swap: with a smaller swap area it would have stopped much sooner.
+
+### One program filling the memory (G to L), and what the guard should look at
+
+31 December, the same PC, swap as in E.
+
+| Run | Pace | Ended by | System full stall, worst 20 s | Session's | Longest frame of the probe |
+| --- | --- | --- | --- | --- | --- |
+| E, 239 apps and pages, nothing wrong | | | 22 % | 1 % | 49 ms |
+| G, H (compresses) | 150, 500 MiB/s | **our cap** `MemorySwapMax=8G`, then the kernel | 29, 37 % | 1, 2 % | 106, 263 ms |
+| I, J (random) | 150, 500 MiB/s | **our cap**, then the kernel | 22, 35 % | 1, 4 % | 144, 267 ms |
+| K | 500 MiB/s | the run, which froze it at room under 1 GiB (1 ms to frozen) | 40 % | 6 % | 132 ms |
+| L | 500 MiB/s | `systemd-oomd`, 3.2 s after that rule would have acted, with 369 MiB of swap free | 43 % | 5 % | 140 ms |
+
+- In K and L nothing but the program was ended.
+- A stall does not tell a runaway from an ordinary day here, so the proposal for the memory guard is to look at room alone: [spec 32](../../specs/32-guarantees-base-system.md) section 2.2.3 (proposed, not decided), with its figures and what is not known.
+- What these say no more than the runs above: one run each, unencrypted, a fast PC, a program of at most 500 MiB/s, and a probe that stands in for the desktop.
+
