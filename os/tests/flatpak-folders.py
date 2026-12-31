@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
-"""The person's folders given one by one (flatpak patch 0023; T2882).
+"""The person's folders given one by one (flatpak patch 0023; T2882), and what a
+linked app is given beside its folders (patch 0024; T2970).
 
     flatpak-folders.py FLATPAK [WORK]
 
@@ -28,6 +29,9 @@ ANSWERS = "/run/rouge-answers"
 # Where the accounts' list says whether a person has dev mode on, which a link
 # of an app to their folders needs (patch 0021).
 ACCOUNTS = "/run/rouge/accounts-list"
+# The image's program that is a linked app's SHELL, and where the app has it.
+SHELL_PROGRAM = "/usr/libexec/rouge-environments/linked-shell"
+SHELL_IN_APP = "/run/flatpak/environment-shell"
 GRANTS = "/var/lib/rouge/flatpak/grants"
 
 
@@ -42,6 +46,14 @@ def enter(flatpak, work):
         os.mkdir(f"{top}/{d}")
     subprocess.run(["mount", "-t", "overlay", "overlay", "-o",
                     f"lowerdir=/usr/share,upperdir={top}/upper,workdir={top}/work", "/usr/share"], check=True)
+    for d in ("upper-libexec", "work-libexec"):
+        os.mkdir(f"{top}/{d}")
+    subprocess.run(["mount", "-t", "overlay", "overlay", "-o",
+                    f"lowerdir=/usr/libexec,upperdir={top}/upper-libexec,workdir={top}/work-libexec",
+                    "/usr/libexec"], check=True)
+    os.makedirs(os.path.dirname(SHELL_PROGRAM), exist_ok=True)
+    shutil.copy(f"{HERE}/../services/environments/linked-shell", SHELL_PROGRAM)
+    os.chmod(SHELL_PROGRAM, 0o755)
     os.makedirs(CEILING, exist_ok=True)
     shutil.copy(f"{HERE}/../files/test-flatpak/ceiling", f"{CEILING}/ceiling")
     os.chmod(f"{CEILING}/ceiling", 0o644)
@@ -137,6 +149,21 @@ APPS = {
     "Beside": "xdg-download;~/user/Secret",
 }
 
+# Apps that are linked, or not, for what patch 0024 gives (T2970): all but the
+# last ask to send host commands.
+TALK = "\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n"
+EDITOR, ZED, OWN, QUIET = ("org.rouge.Shell.Editor", "dev.zed.Zed", "org.rouge.Shell.Own", "org.rouge.Shell.Quiet")
+SHELL_APPS = {EDITOR: TALK, ZED: TALK, OWN: TALK + "\n[Environment]\nSHELL=/usr/bin/packages\n", QUIET: ""}
+SHELL_PROBE = f"""
+echo "SHELL=$SHELL"
+echo "ZED=${{ZED_FLATPAK_NO_ESCAPE-unset}}"
+if [ -e {SHELL_IN_APP} ]; then
+  echo file=there
+  (echo x >> {SHELL_IN_APP}) 2>/dev/null && echo file=written
+fi
+true
+"""
+
 # What the sandbox sees of each place: nothing, to read, or to write.
 PLACES = ["", "Documents", "Documents/Zoom", "Downloads", "Projects", "Secret"]
 # A folder of its own in the mounts of the sandbox, not only in one of them.
@@ -208,6 +235,11 @@ class Machine:
                 to = f"{rt}/usr/{lib.removeprefix('/usr').lstrip('/')}"
                 os.makedirs(os.path.dirname(to), exist_ok=True)
                 shutil.copy(lib, to)
+        os.symlink("bash", f"{rt}/usr/bin/sh")
+        # A stand-in: it says the words that the app would send to the computer.
+        with open(f"{rt}/usr/bin/flatpak-spawn", "w") as f:
+            f.write('#!/bin/sh\nprintf "<%s>" spawn "$@"\n')
+        os.chmod(f"{rt}/usr/bin/flatpak-spawn", 0o755)
         with open(f"{rt}/metadata", "w") as f:
             f.write(f"[Runtime]\nname=org.rouge.Folders.Platform\nruntime=org.rouge.Folders.Platform/{arch}/1\n"
                     f"sdk=org.rouge.Folders.Platform/{arch}/1\n")
@@ -223,9 +255,17 @@ class Machine:
                 if persistent:
                     f.write(f"persistent={persistent};\n")
             self.run("build-export", repo, d, "stable")
+        for app, more in SHELL_APPS.items():
+            d = f"{self.work}/app-{app}"
+            os.makedirs(f"{d}/files")
+            os.makedirs(f"{d}/export")
+            with open(f"{d}/metadata", "w") as f:
+                f.write(f"[Application]\nname={app}\nruntime=org.rouge.Folders.Platform/{arch}/1\n"
+                        f"sdk=org.rouge.Folders.Platform/{arch}/1\ncommand=bash\n" + more)
+            self.run("build-export", repo, d, "stable")
         self.run("--user", "remote-add", "--no-gpg-verify", "test", f"file://{repo}")
         self.run("--user", "install", "-y", "test", f"org.rouge.Folders.Platform/{arch}/1",
-                 *[f"org.rouge.Folders.{n}" for n in APPS])
+                 *[f"org.rouge.Folders.{n}" for n in APPS], *SHELL_APPS)
         # The image's override for every app.
         self.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
 
@@ -238,17 +278,24 @@ class Machine:
         told = seen.pop("filesystems", "")
         return {k.lstrip("/"): v for k, v in seen.items()}, sorted(e for e in told.split(";") if e.startswith("~/user"))
 
-    def link(self, app, *folders):
+    def link(self, app, *folders, id=None, environments="0123456789ab;", refused="false", install=None):
         """The record of an app linked to these folders, as the environments'
         service writes it."""
-        ref = f"{self.work}/user/app/org.rouge.Folders.{app}"
+        id = id or f"org.rouge.Folders.{app}"
+        ref = f"{self.work}/user/app/{id}"
         ino, born = subprocess.run(["stat", "-c", "%i %.9W", ref], capture_output=True, text=True, check=True).stdout.split()
         seconds, nanoseconds = born.split(".")
-        data = f"{self.home}/apps/org.rouge.Folders.{app}"
+        data = f"{self.home}/apps/{id}"
         os.makedirs(data, exist_ok=True)
         with open(f"{data}/rouge-link", "w") as f:
-            f.write(f"[link]\ninstall={int(ino):x}-{int(seconds) * 10 ** 9 + int(nanoseconds):x}\nfolders="
+            install = install or f"{int(ino):x}-{int(seconds) * 10 ** 9 + int(nanoseconds):x}"
+            f.write(f"[link]\ninstall={install}\nenvironments={environments}\nrefused={refused}\nfolders="
                     + "".join(f"{os.path.realpath(self.home)}/user/{p}".rstrip("/") + ";" for p in folders) + "\n")
+
+    def start_any(self, app):
+        """A first start, at which the answers' service is asked."""
+        self.services.yes = []
+        self.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", app, "-c", "true")
 
     def access(self, app, path):
         return self.run("info", "--user", f"--file-access={self.home}/user/{path}", f"org.rouge.Folders.{app}").stdout.strip()
@@ -469,6 +516,73 @@ def tests(m):
     saw("a link on the way", "Inner", [zoom], {})
 
 
+def shells(m):
+    """A linked app's SHELL and what comes with it (patch 0024)."""
+    def seen(app, *args):
+        m.services.yes, m.services.asked = [], None
+        r = m.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", *args, app, "-c", SHELL_PROBE)
+        return dict(l.split("=", 1) for l in r.stdout.splitlines())
+
+    given = {"SHELL": SHELL_IN_APP, "ZED": "unset", "file": "there"}
+    plain = {"SHELL": "/bin/sh", "ZED": "unset"}
+    for app in SHELL_APPS:
+        m.start_any(app)
+        check(f"shell: {app} with no link", seen(app), plain if app != OWN else plain | {"SHELL": "/usr/bin/packages"})
+    for app in SHELL_APPS:
+        m.link(None, id=app)
+    check("shell: a linked app", seen(EDITOR), given)
+    check("shell: Zed's own switch with it", seen(ZED), given | {"ZED": "1"})
+    check("shell: the package's SHELL wins", seen(OWN), given | {"SHELL": "/usr/bin/packages"})
+    check("shell: an app that asks for no host commands", seen(QUIET), plain)
+    check("shell: the person's no to host commands", seen(EDITOR, "--no-talk-name=org.freedesktop.Flatpak"), plain)
+    check("shell: a sub-sandbox", seen(ZED, "--sandbox"), plain)
+    check("shell: the command line's SHELL wins", seen(EDITOR, "--env=SHELL=/usr/bin/mine")["SHELL"], "/usr/bin/mine")
+    check("shell: the command line's no SHELL wins", seen(EDITOR, "--unset-env=SHELL")["SHELL"] != SHELL_IN_APP, True)
+    check("shell: the command line's word of Zed's switch wins",
+          seen(ZED, "--env=ZED_FLATPAK_NO_ESCAPE=0")["ZED"], "0")
+    m.run("override", "--user", "--env=SHELL=/usr/bin/persons", EDITOR)
+    check("shell: the person's override wins", seen(EDITOR)["SHELL"], "/usr/bin/persons")
+    m.run("override", "--user", "--reset", EDITOR)
+
+    # The whole way at a terminal, and without one.
+    ours, theirs = os.openpty()
+    args = [m.flatpak, "run", "--user", "--no-a11y-bus", "--no-documents-portal", EDITOR, "-c", '"$SHELL" -c "a  b"']
+    ran = subprocess.Popen(args, env=m.env, stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
+    os.close(theirs)
+    heard = b""
+    while True:
+        try:
+            more = os.read(ours, 4096)
+        except OSError:
+            break
+        if not more:
+            break
+        heard += more
+    ran.wait(timeout=60)
+    os.close(ours)
+    check("shell: at a terminal it asks the computer, the words kept",
+          all(w in heard.decode() for w in ("<spawn><--host><--watch-bus><--env=TERM=", "<sh><-c><a  b>")), True)
+    r = m.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", EDITOR, "-c", '"$SHELL" -c "echo in-the-app"')
+    check("shell: without one it is the app's", r.stdout.strip(), "in-the-app")
+
+    for name, wrong in (("Don't Link", {"refused": "true"}), ("another install", {"install": "1-1"}),
+                        ("no environment left", {"environments": ""})):
+        m.link(None, id=ZED, **wrong)
+        check(f"shell: {name}", seen(ZED), plain)
+    m.link(None, id=ZED)
+    account = f"{ACCOUNTS}/{os.getuid()}.json"
+
+    def dev(on):
+        subprocess.run(["sudo", "-n", "tee", account], check=True, stdout=subprocess.DEVNULL,
+                       input=json.dumps({"accounts": [{"own": True, "dev_mode": on}]}), text=True)
+
+    dev(False)
+    check("shell: dev mode off", seen(ZED), plain)
+    dev(True)
+    subprocess.run(["sudo", "-n", "rm", SHELL_PROGRAM], check=True)
+    check("shell: an image without the program", seen(ZED), plain)
+
+
 PORTAL = "/usr/libexec/xdg-document-portal"
 # Asks the documents portal to give an app a file, as a file chooser does, on a
 # bus of its own. It gives no document for a file that the app sees already.
@@ -537,6 +651,7 @@ def main():
         else:
             tests(m)
             portal(m)
+            shells(m)
         sys.exit(f"{len(FAILED)} failed" if FAILED else 0)
     if sys.argv[1] == "--root":
         enter(sys.argv[2], sys.argv[3])

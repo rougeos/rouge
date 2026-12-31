@@ -23,6 +23,13 @@ A person links an app to an environment, through `com.rougeos.Environments` on t
 
 - the app's host commands run in the environment linked first, in the folder they were started from where that is one of the environment's, else in its first;
 - from its next start, the app has the environment's folders (patch 0021).
+- from its next start, the app's own terminal and tasks open in the environment, with no setting in the app ([below](#the-apps-shell)).
+
+### The app's shell
+
+At its start a linked app, one that may send host commands and whose link names an environment, is given `SHELL=/run/flatpak/environment-shell`: [linked-shell](linked-shell), a program of the image, mounted read only (our Flatpak's patch 0024). With its input and output at a terminal it runs, by `flatpak-spawn --host`, the environment's shell in the folder it was started from: `bash` where there is one, else `sh`, as a [session](#sessions) chooses, with the words as they are. Without a terminal it runs the app's own shell, because editors also run `$SHELL` to read their variables. A `SHELL` that the package, the person's override or `--env` says wins. An app with no link or with a "Don't Link", a smaller sandbox inside an app and an account with dev mode off get neither. Zed is also given `ZED_FLATPAK_NO_ESCAPE=1`: once it may run host commands it would start itself outside its sandbox, and end when that is refused. An app that is open at `Unlink` keeps its `SHELL` until it ends; its terminals are then refused.
+
+A login shell other than these two (`zsh`, `fish`) is not chosen, in a session neither: a person starts it from the shell. A program that starts `/bin/bash` by its path, or asks the account for the shell, and not `$SHELL`, stays in the app.
 
 **A host command.** The service that owns the bus name hears every app, stays shut in and runs nothing: with dev mode off it refuses, else it passes the call, its standard descriptors and the bus's descriptor of the caller's process to `rouge-env serve`, over a private socket (`commands.sock`, `src/command.rs`). It answers 4 calls of one caller and 16 of all at once, gives each command a number of its own, and tells its end once: a command whose end nobody can say is reported killed.
 
