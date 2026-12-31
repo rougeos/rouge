@@ -161,7 +161,7 @@ impl Page {
     }
 
     fn button(&self, x: f32, y: f32, down: bool) {
-        self.input(Input::Button { x, y, button: Button::Left, down, clicks: 1, mods: Mods::default() });
+        self.input(Input::Button { x, y, button: Button::Primary, down, clicks: 1, mods: Mods::default() });
     }
 }
 
