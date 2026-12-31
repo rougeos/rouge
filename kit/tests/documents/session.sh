@@ -18,14 +18,14 @@ build() {
   printf '[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer %s\nMimeType=image/png;inode/directory;\n%s\n' "$2" "$1" >"$d/files/share/applications/$app.desktop"
   flatpak build-finish "$d" --command=viewer >/dev/null
   flatpak build-export "$work/repo" "$d" >/dev/null
-  if flatpak info --user $app >/dev/null 2>&1; then
-    flatpak update --user -y --noninteractive $app >/dev/null
-  else
-    flatpak remote-add --user --no-gpg-verify local "$work/repo"
-    flatpak install --user -y --noninteractive local $app >/dev/null
-  fi
+  flatpak remote-add --user --no-gpg-verify --if-not-exists local "$work/repo"
+  # Over the installed one, whose data and documents stay: an update of an app.
+  flatpak install --user -y --noninteractive --reinstall local $app >/dev/null
+  local entry=$HOME/.local/share/flatpak/exports/share/applications/$app.desktop
   echo "== the installed entry"
-  grep -E '^(Exec|X-)' "$HOME/.local/share/flatpak/exports/share/applications/$app.desktop"
+  grep -E '^(Exec|X-)' "$entry"
+  # Flatpak keeps the line, and the one that is installed is the one that was just built.
+  [ "$(grep -c '^X-Rouge-OpensReadOnly=true' "$entry")" = "$([ -n "$1" ] && echo 1 || echo 0)" ] || { echo "FAIL: the installed entry is not the one built"; exit 1; }
 }
 
 node "$here/check.mjs" prepare
