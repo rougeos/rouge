@@ -414,6 +414,38 @@ def check_dt2(V, ann, bob):
 
     grant = f"/var/lib/rouge/flatpak/grants/{FLATPAK_APP}"
     try:
+        # Record ann's first-start answer in rouge-answers (T1733) so flatpak
+        # run does not block waiting for a desktop dialog (exit 194).
+        allow_script = (
+            "import json, os, socket, subprocess, sys\n"
+            "app = sys.argv[1]\n"
+            "folder = f\"{os.environ['FLATPAK_USER_DIR']}/app/{app}\"\n"
+            "build = os.path.realpath(f\"{folder}/current/active\")\n"
+            "ino, birth = subprocess.run(['stat', '-c', '%i %.9W', folder], "
+            "check=True, capture_output=True, text=True).stdout.split()\n"
+            "req = {'method': 'com.rougeos.Answers.Save', 'parameters': {\n"
+            "    'app': app, 'origin': 'first', 'answers': [],\n"
+            "    'asked': {'installation': f\"{int(ino):x}-{int(birth.replace('.', '')):x}\", "
+            "'commit': os.path.basename(build)}}}\n"
+            "with socket.socket(socket.AF_UNIX) as s:\n"
+            "    s.connect('/run/rouge-answers/answers')\n"
+            "    s.sendall(json.dumps(req).encode() + b'\\0')\n"
+            "    said = b''\n"
+            "    while not said.endswith(b'\\0'):\n"
+            "        more = s.recv(65536)\n"
+            "        if not more:\n"
+            "            break\n"
+            "        said += more\n"
+            "if b'\"error\"' in said or not said.endswith(b'\\0'):\n"
+            "    sys.exit(f'Answers.Save failed: {said!r}')\n"
+        )
+        rc, out, err = run_cmd([
+            "systemd-run", "-M", f"{ann}@", "--user", "--wait", "-q", "-P",
+            "python3", "-I", "-c", allow_script, FLATPAK_APP,
+        ], timeout=30)
+        if not V.note("DT2", "flatpak-allow", rc == 0, f"rc={rc} {out[-200:]} {err[-200:]}"):
+            return
+
         # By default the sandbox does not even see /run/rouge-dictation/socket.
         rc, out, err = sh(
             f"{u_cmd} flatpak run {FLATPAK_APP} -c '[ -e {SOCKET} ] && echo seen || echo hidden'",
@@ -683,6 +715,7 @@ def main():
             "system-unit",
             "flatpak-repo",
             "flatpak-install",
+            "flatpak-allow",
             "flatpak-default",
             "flatpak-refused",
             "flatpak-removed",
