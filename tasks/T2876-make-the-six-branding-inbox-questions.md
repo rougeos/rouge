@@ -1,11 +1,11 @@
 ---
 id: T2876
 title: Make the six Branding inbox questions understandable on their own
-status: in-progress
+status: done
 owner: branding-coordinator
 area: branding
 created: 2026-12-31
-updated: 2026-12-31T06:57Z
+updated: 2026-12-31T06:58Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Review the six questions waiting for the owner on December 30. A reader who has 
 
 - [x] Have a fresh reader check the five design requests and the question about the private email draft.
 - [x] Check revised wording with a fresh reader. Clarify the affected requests without changing their scope, previews or recipients.
-- [ ] Verify the inbox and report the outcome to the lead coordinator.
+- [x] Verify the inbox and report the outcome to the lead coordinator.
 
 ## Log
 
@@ -30,3 +30,14 @@ Review the six questions waiting for the owner on December 30. A reader who has 
 - 2026-12-31T06:57Z checked: Check revised wording with a fresh reader. Clarify the affected requests without changing their scope, previews or recipients.
 - 2026-12-31T06:57Z Reworded T1956 with the same three choices and added one request to each of the five design threads. The full Cosmos text is identical to the earlier proposal.
   - Compared each record and the inbox before and after. All six IDs, assignees, priorities, thread histories and preview targets are intact. No design or email changed.
+- 2026-12-31T06:58Z checked: Verify the inbox and report the outcome to the lead coordinator.
+- 2026-12-31T06:58Z Signed commit accfb7b2ba is on main. The board passed validation and the lead coordinator received the result.
+- 2026-12-31T06:58Z done
+
+## Result
+
+Clarified all six Branding requests on main in accfb7b2ba after fresh readers checked them. The homepage and Cosmos threads distinguish proposed wording from the designs in Open Preview.
+
+The guide, decisions and icon reviews now say what to try. The email decision explains the purpose and next steps. Only the owner sends the email.
+
+The same six tasks remain in the inbox. The board passed validation and a before-and-after check of the assignments, priorities, history and preview targets.
