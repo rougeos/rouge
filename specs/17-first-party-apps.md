@@ -175,11 +175,11 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 1. Welcome shares the lock screen’s top bar and accessibility controls. Offer detected language and keyboard choices where available. Show nearby Wi-Fi networks immediately, with an equally visible way to continue offline.
 2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well.
 3. Suggest a computer name. Let the person edit it here or later in Settings. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
-4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
+4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. As Personal setup opens, fade into the wallpaper with the blur used when switching profiles on the lock screen (owner, T497, December 31). Show each new wallpaper choice immediately, then use the lock screen’s transition into the desktop.
 
-Use one setup page to offer [location services](#vpn-and-location-in-settings) and ask whether to opt in to telemetry and error reporting (owner, T497, 30 December 2026). Start with Location services on (owner, T497, 30 December 2026). Leave usage data and error reports off by default (lead coordinator, 30 December 2026). Explain what the computer sends and who receives it before asking. A person can turn location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
+After the time zone, show [location services](#vpn-and-location-in-settings), sharing usage data and sending error reports on one page (owner approved T497 iteration 11 on December 31). [All three switches start on](../decisions/D576-first-setup-privacy.md) and can be turned off independently. Explain what the computer sends and who receives it before the person continues. A person can turn location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
 
-**Open.** The wording, placement and grouping of choices are under review. What reports contain, who receives them and how to protect personal data remain open ([Q129](open-questions.md), [D138](../decisions/D138-telemetry-and-error-reporting.md)).
+**Open.** Whether later accounts see Privacy before appearance is open (T2945). What reports contain, who receives them and how to protect personal data remain open ([Q129](open-questions.md), [D138](../decisions/D138-telemetry-and-error-reporting.md)).
 
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
@@ -203,11 +203,21 @@ The first PDF page fills the content area without an extra margin. Scroll throug
 
 Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).
 
-Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropdown shows the environment above the session name and has the same height as a tab. Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
+Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropdown shows the environment above the session name and has the same height as a tab. Mark the current session with a check and omit tab counts from the menu (owner, T507, December 31, 2026). Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
 
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
 
+Warn before pasting only when the text contains a line break and the program has not requested bracketed paste (owner, T507, December 31, 2026). A single command ending in a line break counts. Show the number of lines and make Cancel the default. Only Paste sends the waiting text. Drop the request if its pane or connection goes away.
+
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
+
+In Settings, Developer Mode belongs to the current administrator. Establish the signed-in account before showing Settings (owner, T2868, December 31). Put the switch in Account. Before enabling it, warn administrators to proceed only if they understand the commands they run (owner, T2868, December 31).
+
+Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. Keep the Add row at the top of the list. Use Add Environment for the dialog title and Add to confirm. Use regular controls for the name, base image, folders and buttons. Start the list with Projects. Let the person add or remove folders during creation and later in the environment’s settings. Use a full-width field in Rename. Use the same folder icons as Files and show the path beside the name. Show only the name and switch for each installed app that requests permission to run host commands. Use the system’s list of eligible apps (T2937).
+
+In the list, show counts of folders and linked apps. Give each environment its own randomly chosen, editable color on the terminal icon (owner, T2726, December 31). Show the same color in Terminal. How it appears on an app linked to several environments is open.
+
+When folders change, explain that a running environment keeps its old folders until it restarts. An open linked app gets the new folders when it reopens.
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 

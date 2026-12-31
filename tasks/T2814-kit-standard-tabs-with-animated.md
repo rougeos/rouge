@@ -5,8 +5,7 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T10:12Z
-waiting: the owner
+updated: 2026-12-31T11:44Z
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -33,6 +32,24 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-31T00:02Z agent: The cut name is repaired: a new tab's name now fades in once there is room for it. I also found that the tabs jumped sideways for a moment when you closed one and added another right after, with many tabs open; that is gone too. If the preview is open, it has both already. The two questions above still wait for you.
 - 2026-12-31T10:08Z agent: These tabs now decide something: the next system image (36) could have Terminal with them, but only if you say the design is right. If you have a minute, open the preview and answer: (1) the white shape slides to the tab you click: keep it? (2) the x shows only under the pointer: right so? Yes to both is enough.
 - 2026-12-31T10:10Z agent: You called Terminal, with these tabs, good for a v1, so they go into the next image as they are. No answer is needed for that. This round stays open for the tweaks you want to make to their look, whenever you like.
+- 2026-12-31T10:16Z owner: - The tabs shouldn't animate on window resize.
+  - The close tab button for tabs at this size should use the regular control size, not small.
+  - Non focused tabs should have a full background hover state in addition to the close button.
+  - Let's also try one option side by side where tabs have a track behind (very light).
+- 2026-12-31T10:16Z owner: (For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover).
+- 2026-12-31T10:17Z agent, state: Working on all four: no movement on resize, the regular close button, the hover with lighter text at rest, and the two versions side by side with and without a track
+- 2026-12-31T11:15Z agent, iteration 2: Your four remarks are in the preview, in two versions one above the other: A as now, B with a very light track behind the tabs.
+  - Tabs no longer glide when the window's width changes. One gap: during the half second in which a tab opens or closes, they still do.
+  - The close button has the regular control size, 24 pt (was 16).
+  - A tab that is not selected fills whole under the pointer, and its text turns normal.
+  - At rest its text already had the gray of an inactive window, so that gray is unchanged. The next lighter one is the gray of disabled text, which is much harder to read.
+  - Not checked: dragging a real window's edge on the Mac. The preview's Narrow Window switch changes the width.
+  - The first version, with its faults repaired, is on its way into image 36. This look comes after it.
+  - Your turn: A or B, and is the resting text light enough?
+- 2026-12-31T11:20Z owner: - The close button should consistent padding.
+  - Min tab size could be smaller.
+  - Let's try without the select state animation, but let's keep the new tab animation.
+- 2026-12-31T11:21Z agent, state: Working on all three: even padding round the close button, smaller tabs, and no movement when another tab is selected. A and B both stay to compare
 
 ## Done when
 
@@ -59,3 +76,21 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-31T07:03Z The words New Tab and Close Tab are translated into the seven languages, by Apps; taken onto kit/t2814-tabs (384a3938f3). The check of the translations finds none missing. The look still waits for the owner's two answers.
 - 2026-12-31T10:10Z The owner on T507, 2026-12-31 05:10 UTC, with these very tabs in Terminal's preview: 'That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.' So they go into the next image as a first version, once their checks are green. This task stays open for the tweak of the look.
 - 2026-12-31T10:12Z priority: high
+- 2026-12-31T10:15Z Before the next image: fixed Delete moving the focus before the tab had gone (and a tab's element being kept for ever), wrote a behaviour part for the tabs and pushed it (d9062094aa). Running it now on both processors.
+- 2026-12-31T10:18Z The owner in the thread, 2026-12-31 10:16Z, word for word:
+  - "- The tabs shouldn't animate on window resize.
+  - The close tab button for tabs at this size should use the regular control size, not small.
+  - Non focused tabs should have a full background hover state in addition to the close button.
+  - Let's also try one option side by side where tabs have a track behind (very light)."
+  - "(For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover)."
+- 2026-12-31T10:18Z The move on a window's resize is a small repair and goes into the first version, in a commit of its own with a check. The rest is the next round, on the preview's branch.
+- 2026-12-31T10:52Z First version: repairs found by the new part (focus lost after a dialog, a long name running out of its tab, the chosen tab out of view after narrowing, tabs gliding when the room for them changed). Running it again on both processors. The round's stills are being drawn on a hosted runner.
+- 2026-12-31T11:02Z Round 2 is on the preview's branch (009f1c97c1): no glide on a new width, the close button at the control size below the tab's, a tab under the pointer filled with primary ink, and the track beside it to compare. Stills drawn on a hosted runner. Not posted: the coordinator looks first.
+- 2026-12-31T11:12Z First version is final at f170d3311b on kit/t2814-tabs-v1: the tabs' part passes on arm64 and x86_64 (hosted runs 52952742172 and 52952749894), the default pictures are the same bytes as before, and the no-glide check is red without its repair.
+- 2026-12-31T11:15Z v1's repairs (f170d3311b) are merged into the branch for image 36 (625e50dce7). The tabs' part passed on both processors; the whole kit run 52954528971 is going.
+- 2026-12-31T11:21Z The owner, 2026-12-31 11:20Z, on iteration 2, word for word:
+  - "The close button should consistent padding."
+  - "Min tab size could be smaller."
+  - "Let's try without the select state animation, but let's keep the new tab animation."
+  - Not answered yet: A or B, and how light the resting text is.
+- 2026-12-31T11:44Z Round 3 (even padding round the close button, smaller tabs, no movement of the selection) is not ready to show: its checks failed on both processors, in the tabs' widths and in where the selection is while a tab is added or closed. Being looked into; it is posted when the checks and the pictures are right.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T10:05Z
+updated: 2026-12-31T11:39Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -182,3 +182,20 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T09:46Z t677-bar-artwork: the bar's side is written on kit/t677-bar-artwork (the bar never asked for the picture before). Its checks on the screen run next, on hosted runners.
 - 2026-12-31T09:53Z Step 2, pictures from the web, is written on kit/t677-web-artwork and built: its unit tests pass on a hosted runner. The checks against a local server and the probe are running.
 - 2026-12-31T10:05Z First run on both processors: the bar, panel and gradient work on the screen. A few checks of the check itself were wrong and are fixed; they run again.
+- 2026-12-31T10:39Z A real exchange now works on a hosted runner: the web client, confined, fetched a picture from the check's TLS server.
+  - On the way it was ended by its own filter twice (a file looked for by the TLS library, and the time zone's file), both put right. The full checks and the runs that take each rule away are going, on both processors.
+  - The text for the outside readers is ready, not sent.
+- 2026-12-31T11:04Z t677-bar-artwork: the bar now shows the picture of what plays (kit/t677-bar-artwork at 0b0c2e5f1b).
+  - It was checked on the screen on both processors (hosted trial jobs, not a kit run): all of its checks pass, and on the old sources they fail.
+  - Left: the kit run that lands it, and a look on the real computer with the two music apps.
+- 2026-12-31T11:07Z The full checks pass on both processors (hosted), and taking each rule away is seen by a test or a check, but for one break that did not build (the closing of other descriptors).
+  - A check for that one is added and runs now with the break.
+- 2026-12-31T11:09Z The bar's side is read, its pictures are looked at, and it is accepted for the 86th build: the song's own picture in the bar, under the camera housing and in the panel.
+  - Pictures that players give as web addresses come with the second step, which goes to outside readers first.
+  - Left: how it looks on the laptop, with real players.
+- 2026-12-31T11:24Z Step 2 (pictures from the web) is built and checked on both processors on kit/t677-web-artwork at a5fd5874fa: 236 checks and the unit tests pass, and each rule taken away is seen.
+  - Not shown anywhere yet: the image's kernel, certificates and resolver, and a real server.
+  - Left before it can land: the outside reading of its code (the text is ready, not sent), the full kit run, and the OS side's lines in the image.
+- 2026-12-31T11:27Z The second step, pictures that players give as web addresses, is built (a5fd5874fa) and green on both processors on hosted runners. Outside readers have it now. It comes after the 86th build, together with the base's half.
+- 2026-12-31T11:37Z First outside reading of the web part is in; going through its points against the code, with a check for each where one can be had.
+- 2026-12-31T11:39Z Two outside readers have read the second step. Neither found a way for a web page to reach the home network, or for a hostile server to get out of the confined program. Smaller repairs are being made; then it goes in together with the base's half.

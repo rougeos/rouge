@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T09:34Z
-blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
+updated: 2026-12-31T10:39Z
+blocked: Needs the installed desktop 85 Files on both processors. Test busy storage, a full disk and recovery. Keep the reserved storage move separate until its interruption and rollback checks cover T2920.
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
@@ -90,3 +90,6 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-31T09:23Z blocked: Waiting for Kit’s desktop 85 rerun and landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
 - 2026-12-31T09:34Z I read the repeated desktop run 52937036850 at c17a633701. All eight parts passed on each processor, including the x86_64 screen reader check. Kit run 52937040054 was still running arm64 checks at 09:34 UTC. Its full x86_64 checks and the landing remain.
 - 2026-12-31T09:34Z blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
+- 2026-12-31T10:39Z Files at 68952adf92 on main matches 53c8513d77 exactly. The temporary window and Retry change landed in a74b588579. Desktop 52937036850 passed on both processors. Kit is repeating an unrelated menu check in 52937040054.
+  - The older app in the image 35 rollback test refused at database open, before this fallback. T2920 covers preserving the desktop request and making folders accessible in that case.
+- 2026-12-31T10:39Z blocked: Needs the installed desktop 85 Files on both processors. Test busy storage, a full disk and recovery. Keep the reserved storage move separate until its interruption and rollback checks cover T2920.
