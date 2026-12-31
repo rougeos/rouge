@@ -1,0 +1,254 @@
+{
+  "language": "de",
+  "messages": {
+    "HUoG6y8s": {
+      "source": "Step {$number}",
+      "where": [
+        "src/main.tsx:20"
+      ],
+      "state": "translated",
+      "translation": "Schritt {$number}"
+    },
+    "Jq4085Bf": {
+      "source": "last",
+      "where": [
+        "src/main.tsx:20"
+      ],
+      "state": "translated",
+      "translation": "letzter"
+    },
+    "idD8EvGL": {
+      "source": "Saved",
+      "where": [
+        "src/main.tsx:32"
+      ],
+      "state": "translated",
+      "translation": "Gesichert"
+    },
+    "Cj2Gtdnw": {
+      "source": "Size",
+      "where": [
+        "src/main.tsx:33"
+      ],
+      "state": "translated",
+      "translation": "Größe"
+    },
+    "xVhL_N_u": {
+      "source": "Places",
+      "where": [
+        "src/main.tsx:36",
+        "src/main.tsx:140"
+      ],
+      "state": "translated",
+      "translation": "Orte"
+    },
+    "i0qMbrOo": {
+      "source": "Home",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "translated",
+      "translation": "Zuhause"
+    },
+    "GfaxEk1H": {
+      "source": "Music",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "translated",
+      "translation": "Musik"
+    },
+    "tX5yOZMI": {
+      "source": "New Folder",
+      "where": [
+        "src/main.tsx:40"
+      ],
+      "state": "translated",
+      "translation": "Neuer Ordner"
+    },
+    "J2eKUI7C": {
+      "source": "File",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "translated",
+      "translation": "Ablage"
+    },
+    "CCTop_RH": {
+      "source": "Recent",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "translated",
+      "translation": "Zuletzt benutzt"
+    },
+    "WSfN_yco": {
+      "source": "Good morning",
+      "where": [
+        "src/main.tsx:86"
+      ],
+      "state": "translated",
+      "translation": "Guten Morgen"
+    },
+    "5x-0PuFY": {
+      "source": "Welcome to your computer",
+      "where": [
+        "src/main.tsx:124"
+      ],
+      "state": "translated",
+      "translation": "Willkommen an deinem Computer"
+    },
+    "_FVDL5LM": {
+      "source": {
+        "match": [
+          "left"
+        ],
+        "one": "{$left} step left",
+        "other": "{$left} steps left"
+      },
+      "where": [
+        "src/main.tsx:125"
+      ],
+      "state": "translated",
+      "translation": {
+        "match": [
+          "left"
+        ],
+        "one": "Noch {$left} Schritt",
+        "other": "Noch {$left} Schritte"
+      }
+    },
+    "TnAuMbgC": {
+      "source": {
+        "match": [
+          "left"
+        ],
+        "one": "{$left} file waits",
+        "other": "{$left} files wait"
+      },
+      "where": [
+        "src/main.tsx:126"
+      ],
+      "state": "translated",
+      "translation": {
+        "match": [
+          "left"
+        ],
+        "one": "{$left} Datei wartet",
+        "other": "{$left} Dateien warten"
+      }
+    },
+    "9ozKUKXe": {
+      "source": "Ready to start",
+      "where": [
+        "src/main.tsx:130"
+      ],
+      "state": "translated",
+      "translation": "Alles bereit"
+    },
+    "q8yluzCa": {
+      "source": "Your name",
+      "where": [
+        "src/main.tsx:131"
+      ],
+      "state": "translated",
+      "translation": "Dein Name"
+    },
+    "3D4bTFPo": {
+      "source": "Type your name",
+      "where": [
+        "src/main.tsx:131"
+      ],
+      "state": "translated",
+      "translation": "Gib deinen Namen ein"
+    },
+    "UMCrNw9q": {
+      "source": "Computer name",
+      "where": [
+        "src/main.tsx:132"
+      ],
+      "state": "translated",
+      "translation": "Computername"
+    },
+    "6yMgR7Pb": {
+      "source": "A name for this computer",
+      "where": [
+        "src/main.tsx:132"
+      ],
+      "state": "translated",
+      "translation": "Ein Name für diesen Computer"
+    },
+    "aAIQg2Iz": {
+      "source": "Appearance",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "Erscheinungsbild"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "Hell"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "Dunkel"
+    },
+    "18JWXy4b": {
+      "source": "Keep the computer up to date",
+      "where": [
+        "src/main.tsx:134"
+      ],
+      "state": "translated",
+      "translation": "Computer aktuell halten"
+    },
+    "4NRYNRN7": {
+      "source": "One step less",
+      "where": [
+        "src/main.tsx:135"
+      ],
+      "state": "translated",
+      "translation": "Ein Schritt weniger"
+    },
+    "A9onc2s0": {
+      "source": "Steps",
+      "where": [
+        "src/main.tsx:138"
+      ],
+      "state": "translated",
+      "translation": "Schritte"
+    },
+    "r7gVMDcP": {
+      "source": "Disks",
+      "where": [
+        "src/main.tsx:139"
+      ],
+      "state": "translated",
+      "translation": "Festplatten"
+    },
+    "HXVbcLHX": {
+      "source": "Pictures",
+      "where": [
+        "src/main.tsx:141"
+      ],
+      "state": "translated",
+      "translation": "Bilder"
+    },
+    "N0q_neHT": {
+      "source": "Picture {$id}",
+      "where": [
+        "src/main.tsx:141"
+      ],
+      "state": "translated",
+      "translation": "Bild {$id}"
+    }
+  }
+}
