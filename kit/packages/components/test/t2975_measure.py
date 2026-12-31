@@ -97,6 +97,13 @@ try:
             print(f"trial {n}: t0={t0:.3f} {kind or 'ok'} rows={rows:.2f} hi={hi:.2f} differs08-13={differs} bands {path} rect={r.rect} mid={mid}", flush=True)
         if kind:
             bad[kind] = bad.get(kind, 0) + 1
+        if kind or differs or n < 2:
+            for line in open(a.err_path, errors="replace"):
+                f = line.split()
+                if "T2975" in f:
+                    at = int(f[f.index("T2975") + 1]) / 1000 - t0
+                    if -0.3 < at < 2.5:
+                        print(f"  ev {at:+.3f} {' '.join(f[f.index('T2975') + 2:])}", flush=True)
         if (kind or differs) and saved < 4 or n == 0:
             saved += n != 0
             for i, (img, t) in enumerate(zip(imgs, times)):
