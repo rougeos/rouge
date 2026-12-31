@@ -222,7 +222,13 @@ With a simulated service, arm64 and x86_64 each passed 71 tests and rendered 64 
 
 Kit accepted the computer program at `2817a27445` on the desktop 87 branch. The follow-up at `6884a8cfe6` waits for a full password confirmation or Return before announcing a mismatch. When Kit reports that the person left the field (T2973), check a shorter confirmation on both Tab and a pointer click. The screen reader should explain why Continue is disabled and stay quiet while the person is still typing.
 
-The compositor in desktop 87 can start Personal setup before showing the desktop (T2946). The signed-in program still needs its own entry. Draw gold within five seconds on every display. Only the main display gets the panel and keyboard. Keep the controls sharp while the gold background fades into the desktop wallpaper over 600 ms with 12 pt blur.
+**Personal setup after sign-in (T497, T2946).** The signed-in program at `b497ce5778` on `kit/t497-program` has its own entry and shell declaration. On each processor, 85 app tests and six structure checks passed (53011736769, 53011744487). The two bundles match their local builds byte for byte. Each has seven draft translations. Keep the shell entry off until the installed trial with OS and Kit.
+
+On the headless compositor (53013521318, 53013528545), the first frame took 239 ms on arm64 and 297 ms on x86_64. The native settings helper wrote a copy of Sunset and the matching accent before the account received the change. The desktop took input when the account stopped requiring setup. These runs used a generated account and a test decoder. Repeat with the installed picture helper and account service.
+
+In a second run on each processor (53013837965, 53013846149), Command-Escape returned input without saving or clearing the account flag. Finishing normally ended the program after the two-second fade. The software renderer showed a sharp panel over a dark background at about five seconds. At eight seconds the two pictures matched, including Sunset. Measure the gold transition on the installed system.
+
+On a fresh installation, check that the compositor shows Personal setup before the desktop. Draw gold within five seconds on every display. Only the main display gets the panel and keyboard. Keep the controls sharp while the gold background fades into the desktop wallpaper over 600 ms with 12 pt blur.
 
 Kit’s `watchDisplays` and `watchLevel` joined desktop 87 at `d133daafdd` (T2964). With a test socket the setup panel followed the main display and the menu bar’s `OverlayPill` showed volume, mute, screen brightness and keyboard light. Repeat with the signed-in program on the compositor. Check that no level appears through the lock screen, that input returns to the desktop on exit and that Command-Escape defers setup until the next sign-in.
 
