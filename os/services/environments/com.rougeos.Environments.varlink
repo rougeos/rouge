@@ -72,9 +72,19 @@ method EndSession(environment: string, session: string) -> ()
 # directory at or under ~/user, with no symbolic link, colon or line break in
 # its path. Each call is done when it is answered.
 
-# Makes the record of a new environment, of the system's one image. Nothing is
-# downloaded or started.
-method Create(name: string, folders: []string) -> (environment: string)
+# One Linux that a new environment can start from. id is short and lasting
+# (debian, ...); name is what a person reads, with its version.
+type Image (id: string, name: string, image: string, default: bool)
+
+# The list to choose from, in the order to show it, with exactly one default.
+method Images() -> (images: []Image)
+
+# Makes the record of a new environment, of the image with that id of Images; left
+# out: the default. An unknown one is Refused "image" and makes nothing. The
+# record keeps the image's full name, so a later change of the list touches no
+# environment, and an environment's image does not change. Nothing is downloaded
+# or started.
+method Create(name: string, folders: []string, image: ?string) -> (environment: string)
 method Rename(environment: string, name: string) -> ()
 # restart_needed: it runs with the folders it had until it is next started
 # (Stop). Links to the environment follow.
@@ -88,6 +98,12 @@ method Remove(environment: string) -> ()
 # Downloads the image where it is not there, and returns at once: follow List.
 # Also the retry of a failed one. Nothing happens when it is fetching or ready.
 method Fetch(environment: string) -> ()
+
+# The ids of the installed apps (the image's, the system's and the person's own)
+# whose package asks to talk to org.freedesktop.Flatpak on the session bus, which
+# is how an app asks to run commands: these are the ones to offer for a link.
+# What a person's override grants is not counted. Sorted by id.
+method Apps() -> (apps: []string)
 
 # Links between apps and environments, for Settings and the desktop. A linked
 # app's host commands run in the environment linked first, and it has the
@@ -148,7 +164,7 @@ method Dismiss(app: string) -> ()
 # (not what a full screen that was left had set, but for its private modes).
 method Attach(environment: string, session: string, rows: int, columns: int) -> ()
 
-# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, busy
+# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, image, busy
 # (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions), folder (field: the path that

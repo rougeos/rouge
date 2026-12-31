@@ -524,6 +524,19 @@ fn needs_dev_mode(person: &Person) -> Result<(), Value> {
     }
 }
 
+/// The image that `Create` asked for, of the list: the default where `image` is
+/// left out.
+fn image_of(list: Res<Vec<image::Image>>, parameters: &Value) -> Result<Res<String>, Value> {
+    let asked = match parameters.get("image") {
+        None | Some(Value::Null) => None,
+        Some(asked) => Some(asked.as_str().ok_or_else(bad)?),
+    };
+    match list {
+        Ok(list) => image::of_list(list, asked).map(Ok).ok_or_else(|| refused("image")),
+        Err(e) => Ok(Err(e)),
+    }
+}
+
 /// `Create`, `Rename`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
 fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Value> {
     // The words go to the log: the caller gets a code.
@@ -534,7 +547,7 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
     if method == "Create" {
         needs_dev_mode(person)?;
         let (name, folders) = (name_of(parameters)?, folders_of(person, parameters)?);
-        let image = image::default_image().map_err(failed)?;
+        let image = image_of(image::images(), parameters)?.map_err(failed)?;
         let id = add(person, name, image, folders).map_err(failed)?;
         return Ok(json!({ "environment": id }));
     }
@@ -583,6 +596,20 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         Some("Unlink") => match text(parameters, "app") {
             Some(app) => unlink(person, app, text(parameters, "environment")),
             None => bad(),
+        },
+        Some("Images") => match image::images() {
+            Ok(images) => ok(json!({ "images": images })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Images: {e}");
+                refused("failed")
+            }
+        },
+        Some("Apps") => match link::host_apps() {
+            Ok(apps) => ok(json!({ "apps": apps })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Apps: {e}");
+                refused("failed")
+            }
         },
         Some("Links") => {
             let rows: Vec<Value> = links(person)

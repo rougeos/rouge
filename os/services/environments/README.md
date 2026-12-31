@@ -68,7 +68,8 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 
 | Command | What it does |
 | --- | --- |
-| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id |
+| `create --name N [--image IMAGE] --folder DIR...` | Writes the record and prints the id. `IMAGE` is an id of [the list](#the-images) or the full name of any image; left out, the default |
+| `images` | JSON: the list to choose from, `id`, `name`, `image`, `default` |
 | `first` | Makes the [first environment](#the-first-environment) where it is due |
 | `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
 | `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
@@ -132,9 +133,17 @@ A main container that was made before this does not ignore it, and what was run 
 
 **Not yet:** the graphics card (its description is not in the view).
 
-## The image
+## The images
 
-A new environment made without an image's name, by `Create` or as the first one, starts from the one that the file `/usr/share/rouge-environments/image` names ([image](image)): this is the only place. **Which image it is, is not decided**; the one named is a proposal. A record keeps the name it was made with.
+The file `/usr/share/rouge-environments/image` ([image](image)) lists the images that a new environment can start from, and nothing else names one. After its header line, `rouge-environment-image 2`, a line `ID IMAGE NAME` for each, in the order to show them, and one line `default ID`. `ID` is small letters, digits and `-` and lasts; `IMAGE` is the full name with its registry, any registry, ending in a tag or pinned as `@sha256:...`; `NAME` is what a person reads, with its version. A file that is not exactly that, one of before (header 1) among them, is not read: `Images` and `Create` are then `failed`, the log says why, and the environments that exist are listed and work as before.
+
+`Images` gives the list, and `Create` takes one of its ids as `image`; left out, the default, which the [first environment](#the-first-environment) starts from too. An id that the list has not is `Refused("image")` and nothing is made. A record keeps the full name: a later change of the list touches no environment, and an environment's image does not change. **Which one is the default is not decided**; Debian is the proposal (T2867).
+
+The list, with what was tried of each image (arm64, real containers through the test's way; [spec 43](../../../specs/43-dev-environments.md), "Images"), is in the spec. The images are pulled with no account: none of the three registries publishes a limit for that.
+
+## The apps that can be linked
+
+`Apps` gives the ids of the installed apps, of every installation (the image's, the system's, the person's), whose package asks to talk to `org.freedesktop.Flatpak` on the session bus (`talk`, or `own`, which the ceiling cuts to talk): the apps to offer for a link. It is the package's own metadata (`flatpak info --show-metadata`, the install that `Link` looks at), so what a person's override grants or takes away does not change it. That is not the whole of what decides elsewhere: the bus filter (patch 0021) takes the merged permissions, so an app that only an override grants can also ask, and `Link` takes any installed app.
 
 **It is downloaded at the first use, not before** (spec 43 section 1, "Nothing runs until used"): a session asked for, or `Fetch`. Turning on development mode then costs no network, and nobody's line is used without their asking. The other side is that the first session waits. `NewSession` starts the download and says `preparing`; `List` says `waiting`, `fetching` with the bytes so far, `ready`, or `failed` and why (`no_network`, `disk_full`, `not_found`, `broken`, `failed`). The download is one call to the engine's compatibility API, in a thread of `serve`, which keeps what runs in its memory; `$XDG_RUNTIME_DIR/rouge-environments/fetch-<id>` says that one is wanted, or why it failed. A `serve` that is restarted leaves `broken`, and a retry takes up the layers already stored. The image is there only once the engine says so, and `image-ready` beside the record is written then; a running engine that does not have it takes that file away again. A record whose image never arrived has no container: nothing is half made. `Stop` ends a download. `rouge-env run`, and a linked app's command, wait for the image instead.
 
@@ -146,7 +155,7 @@ The mark that it was made is `~/config/environments/first-made`: beside the reco
 
 ## Settings' calls
 
-`Create`, `Rename`, `SetFolders`, `Stop`, `Remove` and `Fetch` ([com.rougeos.Environments.varlink](com.rougeos.Environments.varlink)) are for the person's own programs outside a sandbox, as Settings is (a program of the system, `app-com.rougeos.Settings.service`): they need no permission. The Terminal has `List`, `Sessions`, `NewSession`, `EndSession` and `Attach` and every other call is `not_allowed` to it, links included.
+`Images`, `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Fetch` and `Apps` ([com.rougeos.Environments.varlink](com.rougeos.Environments.varlink)) are for the person's own programs outside a sandbox, as Settings is (a program of the system, `app-com.rougeos.Settings.service`): they need no permission. The Terminal has `List`, `Sessions`, `NewSession`, `EndSession` and `Attach` and every other call is `not_allowed` to it, links included.
 
 ## Sessions
 
@@ -185,7 +194,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

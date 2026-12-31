@@ -13,11 +13,12 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE48; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE50; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
-in the person's network.
+in the person's network. EE49 is the list of images to choose from and EE50 the
+installed apps that ask to run commands (T2937).
 """
 import fcntl
 import glob
@@ -56,6 +57,9 @@ IMAGE = "localhost/env-test"
 NAMED = "/usr/share/rouge-environments/image"
 PORT = 5353
 FETCHED = f"127.0.0.1:{PORT}/env-test:1"
+OTHER_IMAGE = f"127.0.0.1:{PORT}/env-test:2"
+# The default is not the first: order and default are two things.
+LIST = f"rouge-environment-image 2\nother {OTHER_IMAGE} Other 2\ntest {FETCHED} Test 1\ndefault test\n"
 INSECURE = "/etc/containers/registries.conf.d/t2353.conf"
 MARK = f"{HOME}/config/environments/first-made"
 FAILED = []
@@ -158,7 +162,7 @@ def setup(built):
     ctl("daemon-reload")
     os.makedirs(TMP, mode=0o755, exist_ok=True)
     make_image(f"{TMP}/image.tar")
-    for path, text in ((NAMED, f"rouge-environment-image 1\n{FETCHED}\n"),
+    for path, text in ((NAMED, LIST),
                        (INSECURE, f'[[registry]]\nlocation = "127.0.0.1:{PORT}"\ninsecure = true\n')):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         write(path, text, uid=0)
@@ -1341,7 +1345,7 @@ def ee39():
                     ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "x"}),
                     ("SetFolders", {"environment": env, "folders": [WORK]}), ("Stop", {"environment": env}),
                     ("Remove", {"environment": env}), ("Fetch", {"environment": env}),
-                    ("Link", {"app": TERMINAL, "environment": env}), ("Links", {})))
+                    ("Link", {"app": TERMINAL, "environment": env}), ("Links", {}), ("Images", {}), ("Apps", {})))
             session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
             checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
             one = attach(env, session, command=as_terminal)
@@ -1942,28 +1946,29 @@ sys.exit(os.waitstatus_to_exitcode(status) % 256)
 """
 
 
-def installed(*apps):
+def installed(*apps, more={}, at=""):
     """These apps installed for the person, of a runtime with a shell, and
-    which install each is (as our Flatpak says it: patch 0014)."""
+    which install each is (as our Flatpak says it: patch 0014). `more` is added
+    to an app's metadata; `at` keeps a second use of this apart."""
     arch = os.uname().machine
-    rt = f"{TMP}/rt"
+    rt, repo = f"{TMP}/{at}rt", f"{TMP}/{at}repo"
     path = shutil.which("true", path="/usr/bin")
     os.makedirs(f"{rt}/usr/bin")
     shutil.copy(path, f"{rt}/usr/bin/true")
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=a.b.Platform\nruntime=a.b.Platform/{arch}/1\n")
-    steps = [["flatpak", "build-export", "--runtime", "--files=usr", f"{TMP}/repo", rt, "1"]]
+    steps = [["flatpak", "build-export", "--runtime", "--files=usr", repo, rt, "1"]]
     for app in apps:
-        d = f"{TMP}/{app}"
+        d = f"{TMP}/{at}{app}"
         os.makedirs(f"{d}/files")
         os.makedirs(f"{d}/export")
         with open(f"{d}/metadata", "w") as f:
             f.write(f"[Application]\nname={app}\nruntime=a.b.Platform/{arch}/1\nsdk=a.b.Platform/{arch}/1\n"
-                    "command=true\n")
-        steps.append(["flatpak", "build-export", f"{TMP}/repo", d, "stable"])
+                    "command=true\n" + more.get(app, ""))
+        steps.append(["flatpak", "build-export", repo, d, "stable"])
     sh(["chmod", "-R", "a+rwX", TMP])
-    steps.append(["flatpak", "remote-add", "--user", "--no-gpg-verify", "ee40", f"{TMP}/repo"])
-    steps.append(["flatpak", "install", "--user", "-y", "--noninteractive", "--no-deps", "ee40",
+    steps.append(["flatpak", "remote-add", "--user", "--no-gpg-verify", f"ee40{at}", repo])
+    steps.append(["flatpak", "install", "--user", "-y", "--noninteractive", "--no-deps", f"ee40{at}",
                   f"runtime/a.b.Platform/{arch}/1", *[f"app/{a}/{arch}/stable" for a in apps]])
     for step in steps:
         rc, out = as_user(step)
@@ -2324,6 +2329,92 @@ ThreadingHTTPServer(("127.0.0.1", port), Registry).serve_forever()
 """
 
 
+def ee49():
+    """The list of images, and what Create makes of each word."""
+    at = lambda: {e["id"]: e["image"] for e in records()}
+    images = answered("Images")["images"]
+    checks = {"the list is in the file's order, with one default": images == [
+        {"id": "other", "name": "Other 2", "image": OTHER_IMAGE, "default": False},
+        {"id": "test", "name": "Test 1", "image": FETCHED, "default": True}]}
+    before = at()
+    plain = answered("Create", name="Plain", folders=[WORK])["environment"]
+    chosen = answered("Create", name="Chosen", folders=[WORK], image="other")["environment"]
+    checks["left out, the default"] = at()[plain] == FETCHED
+    checks["with an id, that one"] = at()[chosen] == OTHER_IMAGE
+    said = ask("Create", name="No", folders=[WORK], image="nothing")
+    checks["an unknown id is refused, and nothing made"] = refusal(said) == "image" and len(at()) == len(before) + 2
+    checks["a full name is no id"] = refusal(ask("Create", name="No", folders=[WORK], image=FETCHED)) == "image"
+    listing = env_cmd("images")
+    checks["rouge-env lists them"] = listing[0] == 0 and json.loads(listing[1]) == images
+    made = [env_cmd("create", "--name", "by-command", *words, "--folder", WORK)
+            for words in ([], ["--image", "other"], ["--image", "localhost/any"])]
+    checks["rouge-env takes an id, a full name or nothing"] = (
+        [(rc, at().get(env)) for rc, env in made] == [(0, FETCHED), (0, OTHER_IMAGE), (0, "localhost/any")])
+    write(NAMED, f"rouge-environment-image 1\n{FETCHED}\n", uid=0)
+    listed_still = [e["id"] for e in answered("List")["environments"]]
+    checks["a bad file: the environments are still listed"] = set(listed_still) >= {plain, chosen}
+    checks["and no list and no new one"] = (refusal(ask("Images")) == "failed"
+        and refusal(ask("Create", name="No", folders=[WORK])) == "failed" and len(at()) == len(listed_still))
+    checks["the log says what is wrong"] = "line 1 is not" in sh(f"journalctl _UID={UID} -o cat --no-pager")[1]
+    write(NAMED, LIST, uid=0)
+    checks["a changed list changes no environment"] = at()[chosen] == OTHER_IMAGE
+    for env in [e["id"] for e in answered("List")["environments"] if e["id"] not in before]:
+        answered("Remove", environment=env)
+    check("EE49 the images to choose from: Create takes an id of the list, the default without one", checks,
+          {"images": images, "said": said, "made": made, "journal": journal("*")})
+
+
+def ee50():
+    """The installed apps whose package asks to run commands: the package's word
+    alone, of the person's installation and another."""
+    asks = "\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n"
+    user = ["x.y.Asks", "x.y.Quiet", "x.y.Granted", "x.y.Refused", "x.y.Mine"]
+    installed(*user, more={a: asks for a in ("x.y.Asks", "x.y.Refused")}, at="ee50")
+    rc, out = as_user(["flatpak", "override", "--user", "--talk-name=org.freedesktop.Flatpak", "x.y.Granted"])
+    rc2, out2 = as_user(["flatpak", "override", "--user", "--no-talk-name=org.freedesktop.Flatpak", "x.y.Refused"])
+    granted = as_user(["flatpak", "info", "--show-permissions", "x.y.Granted"])[1]
+    # Another installation, as the image's and the system's are: one app of its
+    # own, and x.y.Mine, which the person's own installation has too.
+    conf, core, repo = "/etc/flatpak/installations.d/ee50.conf", f"{TMP}/ee50core", f"{TMP}/ee50repo"
+    os.makedirs(core)
+    os.makedirs(os.path.dirname(conf), exist_ok=True)
+    try:
+        arch = os.uname().machine
+        for app in ("x.y.Theirs", "x.y.Mine"):
+            d = f"{TMP}/ee50sys{app}"
+            os.makedirs(f"{d}/files")
+            os.makedirs(f"{d}/export")
+            with open(f"{d}/metadata", "w") as f:
+                f.write(f"[Application]\nname={app}\nruntime=a.b.Platform/{arch}/1\n"
+                        f"sdk=a.b.Platform/{arch}/1\ncommand=true\n{asks}")
+            sh(["flatpak", "build-export", repo, d, "stable"])
+        with open(conf, "w") as f:
+            f.write(f"[Installation \"ee50\"]\nPath={core}\n")
+        put = sh(f"flatpak --installation=ee50 remote-add --no-gpg-verify ee file://{repo} && "
+                 f"flatpak --installation=ee50 install -y --noninteractive --no-deps ee app/x.y.Theirs/{arch}/stable "
+                 f"app/x.y.Mine/{arch}/stable && chmod -R a+rX {core}")
+        both = as_user(["flatpak", "list", "--app", "--columns=application,installation"])[1]
+        said = answered("Apps")["apps"]
+    finally:
+        os.unlink(conf)
+        # What EE40 installs has to find none of this.
+        as_user(["flatpak", "uninstall", "--user", "-y", "--noninteractive", "--delete-data", *user, "a.b.Platform"])
+        as_user(["flatpak", "remote-delete", "--user", "--force", "ee40ee50"])
+        for app in ("x.y.Granted", "x.y.Refused"):
+            as_user(["flatpak", "override", "--user", "--reset", app])
+    check("EE50 Apps lists the installed apps whose package asks, and no other", {
+        "the others are installed": put[0] == 0 and both.count("x.y.Mine") == 2,
+        "the override grants it, so the row tries something": rc == 0 and rc2 == 0 and "org.freedesktop.Flatpak=talk" in granted,
+        "asks, in the person's installation": "x.y.Asks" in said,
+        "asks, though the person's override says no": "x.y.Refused" in said,
+        "does not ask": "x.y.Quiet" not in said,
+        "granted by an override alone": "x.y.Granted" not in said,
+        "asks, in another installation": "x.y.Theirs" in said,
+        "in both, the person's own package counts": "x.y.Mine" not in said,
+        "nothing else, each once, sorted": [a for a in said if a.startswith("x.y.")] == ["x.y.Asks", "x.y.Refused", "x.y.Theirs"],
+    }, {"said": said, "installed": both, "put": put, "journal": journal("*")})
+
+
 class Registry:
     """In the person's network, where the engine reaches it at 127.0.0.1."""
 
@@ -2661,6 +2752,8 @@ def main():
         guard("EE46", ee46)
         guard("EE47", ee47)
         guard("EE48", ee48)
+        guard("EE49", ee49)
+        guard("EE50", ee50)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

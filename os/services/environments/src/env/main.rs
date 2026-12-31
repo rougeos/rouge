@@ -1,6 +1,7 @@
 //! rouge-env: one person's dev environments, by command (spec 43; task T2353).
 //!
-//!     rouge-env create --name NAME --image IMAGE --folder DIR [--folder DIR...]
+//!     rouge-env create --name NAME [--image ID|IMAGE] --folder DIR [--folder DIR...]
+//!     rouge-env images
 //!     rouge-env run ID [--] COMMAND...
 //!     rouge-env socket ID
 //!     rouge-env stop ID
@@ -487,7 +488,11 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
         }
     }
     let name = checked_name(name.ok_or("create needs --name")?)?;
-    let image = image.ok_or("create needs --image")?;
+    // An id of the list, or the full name of any image; left out, the default.
+    let image = match image {
+        None => image::default_image()?,
+        Some(word) => image::images().ok().and_then(|list| image::of_list(list, Some(&word))).unwrap_or(word),
+    };
     if image.is_empty()
         || image.starts_with('-')
         || image.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -678,6 +683,10 @@ fn command() -> Res<i32> {
         list(&Person::of(uid())?)?;
         return Ok(0);
     }
+    if verb == "images" {
+        say(&serde_json::to_string(&image::images()?).map_err(|e| e.to_string())?);
+        return Ok(0);
+    }
     if verb == "first" {
         first::watch(&Person::of(uid())?)?;
         return Ok(0);
@@ -688,7 +697,7 @@ fn command() -> Res<i32> {
     }
     let id = words
         .next()
-        .ok_or("usage: rouge-env create|run|socket|stop|list|remove|rename|folders")?;
+        .ok_or("usage: rouge-env create|images|run|socket|stop|list|remove|rename|folders")?;
     check_id(&id)?;
     match verb.as_str() {
         "engine" => return view::engine(&id),
