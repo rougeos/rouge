@@ -703,6 +703,15 @@ def places(hc, say, renderer, target, work):
         last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
         say(99 <= last[0] < 100, f"a confined pointer stops at the first edge of its region, and jumps no gap: {last}")
 
+        # The two halves joined along the top: a slanting motion meets the gap below that, and slides down its
+        # edge. It does not go round by the top.
+        a("region 0 0 100 200 200 0 100 200 100 0 100 50")
+        d.ask("test_motion", **d.at(a, 50, 20))
+        mark = a.mark()
+        d.move(200, 160)
+        last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
+        say(99 <= last[0] < 100 and abs(last[1] - 180) < 1, f"and slides from where it met the edge, not round the gap: {last}")
+
     finally:
         d.close()
 

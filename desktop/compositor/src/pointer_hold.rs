@@ -434,8 +434,8 @@ impl Comp {
         if straight == pos {
             return Some(pos);
         }
-        // Along the edge: across first, then down.
-        let across = reach(from, (pos.x, from.y).into());
+        // From there along the edge: across first, then down.
+        let across = reach(straight, (pos.x, straight.y).into());
         Some(reach(across, (across.x, pos.y).into()))
     }
 
