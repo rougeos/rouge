@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:51Z
+updated: 2026-12-31T10:52Z
 parent: T2760
 ---
 
@@ -38,6 +38,7 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
 - 2026-12-31T10:51Z checked: After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
 - 2026-12-31T10:51Z checked: Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
 - 2026-12-31T10:51Z done
+- 2026-12-31T10:52Z The first image with this repair is 36: image 35 still has the 83rd desktop build. Apps checks it there, typing at once and also choosing another window on purpose (T2760).
 
 ## Result
 

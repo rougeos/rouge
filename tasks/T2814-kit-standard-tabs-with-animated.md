@@ -5,7 +5,8 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T10:18Z
+updated: 2026-12-31T11:15Z
+waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -38,6 +39,14 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - Let's also try one option side by side where tabs have a track behind (very light).
 - 2026-12-31T10:16Z owner: (For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover).
 - 2026-12-31T10:17Z agent, state: Working on all four: no movement on resize, the regular close button, the hover with lighter text at rest, and the two versions side by side with and without a track
+- 2026-12-31T11:15Z agent, iteration 2: Your four remarks are in the preview, in two versions one above the other: A as now, B with a very light track behind the tabs.
+  - Tabs no longer glide when the window's width changes. One gap: during the half second in which a tab opens or closes, they still do.
+  - The close button has the regular control size, 24 pt (was 16).
+  - A tab that is not selected fills whole under the pointer, and its text turns normal.
+  - At rest its text already had the gray of an inactive window, so that gray is unchanged. The next lighter one is the gray of disabled text, which is much harder to read.
+  - Not checked: dragging a real window's edge on the Mac. The preview's Narrow Window switch changes the width.
+  - The first version, with its faults repaired, is on its way into image 36. This look comes after it.
+  - Your turn: A or B, and is the resting text light enough?
 
 ## Done when
 
@@ -72,3 +81,7 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - Let's also try one option side by side where tabs have a track behind (very light)."
   - "(For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover)."
 - 2026-12-31T10:18Z The move on a window's resize is a small repair and goes into the first version, in a commit of its own with a check. The rest is the next round, on the preview's branch.
+- 2026-12-31T10:52Z First version: repairs found by the new part (focus lost after a dialog, a long name running out of its tab, the chosen tab out of view after narrowing, tabs gliding when the room for them changed). Running it again on both processors. The round's stills are being drawn on a hosted runner.
+- 2026-12-31T11:02Z Round 2 is on the preview's branch (009f1c97c1): no glide on a new width, the close button at the control size below the tab's, a tab under the pointer filled with primary ink, and the track beside it to compare. Stills drawn on a hosted runner. Not posted: the coordinator looks first.
+- 2026-12-31T11:12Z First version is final at f170d3311b on kit/t2814-tabs-v1: the tabs' part passes on arm64 and x86_64 (hosted runs 52952742172 and 52952749894), the default pictures are the same bytes as before, and the no-glide check is red without its repair.
+- 2026-12-31T11:15Z v1's repairs (f170d3311b) are merged into the branch for image 36 (625e50dce7). The tabs' part passed on both processors; the whole kit run 52954528971 is going.

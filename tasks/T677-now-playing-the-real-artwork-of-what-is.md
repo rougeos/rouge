@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T10:39Z
+updated: 2026-12-31T11:09Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -185,3 +185,11 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T10:39Z A real exchange now works on a hosted runner: the web client, confined, fetched a picture from the check's TLS server.
   - On the way it was ended by its own filter twice (a file looked for by the TLS library, and the time zone's file), both put right. The full checks and the runs that take each rule away are going, on both processors.
   - The text for the outside readers is ready, not sent.
+- 2026-12-31T11:04Z t677-bar-artwork: the bar now shows the picture of what plays (kit/t677-bar-artwork at 0b0c2e5f1b).
+  - It was checked on the screen on both processors (hosted trial jobs, not a kit run): all of its checks pass, and on the old sources they fail.
+  - Left: the kit run that lands it, and a look on the real computer with the two music apps.
+- 2026-12-31T11:07Z The full checks pass on both processors (hosted), and taking each rule away is seen by a test or a check, but for one break that did not build (the closing of other descriptors).
+  - A check for that one is added and runs now with the break.
+- 2026-12-31T11:09Z The bar's side is read, its pictures are looked at, and it is accepted for the 86th build: the song's own picture in the bar, under the camera housing and in the panel.
+  - Pictures that players give as web addresses come with the second step, which goes to outside readers first.
+  - Left: how it looks on the laptop, with real players.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2915-pill-border
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:17Z
+updated: 2026-12-31T11:00Z
 parent: T555
 preview: canvas kit/t2915-pill-border: Pill edge: the options side by side; Pill edge: in motion; Pill edge: around a camera housing; Pill edge: every pill
 ---
@@ -39,3 +39,8 @@ Start with a quick Open Preview showing the expanded Now Playing pill and compan
   - Frames of the movement (option A): on the way back into the bar a faint line shows inside the black bar for about the first ten frames. Not repaired yet. Shape positions not compared with the base branch.
   - The frames were taken by starting a small app on the owner's own Mac, which opened a window and took the keyboard. That was against the rules; the processes are ended.
 - 2026-12-31T10:17Z Edge now drawn only under the bar's lower line (a clipped layer over the shape, which itself is as on the base again). Taking the frames on a hosted runner: run gh-52946582252.
+- 2026-12-31T10:58Z Frames taken on a hosted runner (run gh-52949274699), options A and B, six movements: no edge pixel on the bar in any frame (checked with a red edge).
+  - The shapes' places match the base branch within 1.4 pt during motion (sampling in wall time) and exactly at the end.
+  - Preview ready; the iteration is for the coordinator to post.
+- 2026-12-31T11:00Z Found in the enlarged frames: the edge still faded out as a shape went back (and came 100 ms late on the way out), though the bar's line already hides it.
+  - The fade is removed. The six movements are being taken again on a hosted runner, with a check that a shape under the bar always has its edge.

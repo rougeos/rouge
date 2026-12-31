@@ -5,7 +5,7 @@ status: in-progress
 owner: t2879-link-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:28Z
+updated: 2026-12-31T11:11Z
 parent: T2812
 ---
 
@@ -47,3 +47,6 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
   - A first window that has the keyboard by itself moves a waiting link on; a window of the last session takes it only where the link was pressed.
   - The portal reads the entry that is started and believes it only where Flatpak or the image wrote it.
   - The new checks were red on the head before and pass now locally. Hosted builds on both processors and the desktop run with x86_64 are going.
+- 2026-12-31T11:11Z Seven repairs done on kit/t2879-link-front at 5a02fa75bd.
+  - The desktop run with x86_64 passed (52952472044); hosted builds and tests passed on both processors.
+  - The text for one more outside reading is ready in the worktree. Not tried on the test PC. Waiting for the coordinator.

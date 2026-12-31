@@ -2,10 +2,10 @@
 id: T2925
 title: Compositor: 3-finger swipe to new desktop on M1 Air doesn't travel far enough to commit
 status: in-progress
-owner: t2925-swipe-scale
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:29Z
+updated: 2026-12-31T10:58Z
 parent: T629
 ---
 
@@ -35,3 +35,12 @@ Inspect desktop/compositor/src/swipe.rs and how libinput GestureSwipeUpdateEvent
 - 2026-12-31T10:16Z started
 - 2026-12-31T10:16Z The one number is in place and used by the swipe of three or four fingers and by the two-finger swipe at the right edge. The input library is at version 1.32.0 in our base; its source says the same as was found. Unit tests run on a hosted runner now.
 - 2026-12-31T10:29Z First full run: unit tests and clippy pass on both processors. The new check ran the whole real path on a hosted runner: the software touchpad was taken as a touchpad. It stopped on a slip in the check itself, now repaired. Running again, and a second time with the old number to see it fail.
+- 2026-12-31T10:57Z All checks pass on both processors, at the branch's last commit.
+  - Through the real input library, on a software touchpad: 40 mm in 200 ms goes to a new desktop, which stays; 20 mm of fingers counts as 20.00 mm (4.92 with the old number, and the check fails).
+  - One timing check of the several-screens step failed once and passed when run again.
+  - A swipe now needs about 33 mm if the fingers stop before lifting; a short quick flick of 10 mm is enough. The distances were left as they were.
+  - Only a hand on the laptop can tell whether that feels right.
+- 2026-12-31T10:58Z The coordinator read the last run: green on both processors, on the second attempt; the first had one timing line red in another step. The repair goes into image 36.
+  - By calculation, 30 mm of slow travel, or a flick of 10 mm, now changes the desktop.
+  - Open: how it feels on the laptop, above all whether a short flick changes the desktop by accident.
+- 2026-12-31T10:58Z assigned: kit-coordinator

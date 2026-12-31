@@ -2,10 +2,10 @@
 id: T2904
 title: Opening from Files: an app that only shows files gets them read-only
 status: in-progress
-owner: t2904-read-only-open
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:49Z
+updated: 2026-12-31T11:03Z
 parent: T625
 ---
 
@@ -21,7 +21,7 @@ To be there before Preview is in the image.
 
 ## Done when
 
-- [ ] A sandboxed app with the line gets the file through the opener and can read it, not write, remove or replace it
+- [x] A sandboxed app with the line gets the file through the opener and can read it, not write, remove or replace it
 - [x] The same app without the line can save the file
 - [x] If the document cannot be given with reading alone, nothing starts and the caller is told
 
@@ -40,3 +40,7 @@ To be there before Preview is in the image.
 - 2026-12-31T10:27Z unblocked
 - 2026-12-31T10:30Z Built the tag that the coordinator decided: kit-react package names opens-read-only in the package's metadata, and the opener and the file dialogs' backend read it from the installed entry (kit/t2904-read-only-open, ad12fcd854 and the docs after it). The real-portal check now packages its viewer with kit-react and changes nothing in the installed entry. Running on both processors, with the package and core checks.
 - 2026-12-31T10:49Z Real document portal and Flatpak, viewer packaged by kit-react, at a926ec8df5, both processors: with the tag the viewer reads and cannot write (gh-52948295554, gh-52948300774); with the tag left out of the package it writes and the check fails, as it should (gh-52949606412, gh-52949611603). Core 520 passed, clippy, portal and package checks passed; red with the tag not read or not written (gh-52948320830, gh-52948347550). Those two jobs did not run the apps' JavaScript checks, by a mistake in their command: running again (gh-52951037273, gh-52951060540).
+- 2026-12-31T11:01Z checked: A sandboxed app with the line gets the file through the opener and can read it, not write, remove or replace it
+- 2026-12-31T11:01Z The apps' and Files' JavaScript checks pass on both processors at a926ec8df5 (90 and 925 passed, one skipped each; gh-52951037273, gh-52951060540). Work pushed on kit/t2904-read-only-open; the kit and desktop workflows and the check on the image were not run.
+- 2026-12-31T11:03Z Read by the coordinator and accepted for the 86th build. Left: the build's whole runs, and once on an image: open a file from Files in an app that only shows files, and see that it can neither change it nor see the file beside it.
+- 2026-12-31T11:03Z assigned: kit-coordinator

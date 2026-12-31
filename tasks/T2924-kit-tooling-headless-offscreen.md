@@ -5,7 +5,7 @@ status: in-progress
 owner: t2924-offscreen-film
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:13Z
+updated: 2026-12-31T11:08Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Design and build a headless offscreen capture runner/API (using offscreen Metal/
 
 ## Done when
 
-- [ ] Add a headless offscreen capture mode/tool in kit/ that renders a bundle/canvas entry at a requested size, scale, and frame pace (or virtual-clock timestamps) to PNG frames/strip without opening a visible window, Dock icon, or stealing focus on macOS.
+- [x] Add a headless offscreen capture mode/tool in kit/ that renders a bundle/canvas entry at a requested size, scale, and frame pace (or virtual-clock timestamps) to PNG frames/strip without opening a visible window, Dock icon, or stealing focus on macOS.
 - [ ] Document the tool and update Kit/Apps subagent instructions so agents always use the headless capture tool (or hosted Linux capture) and never launch visible GUI windows on the owner's Mac.
-- [ ] Verify on macOS that capturing an animated entry steals zero focus, creates zero visible windows, leaves zero orphan processes, and produces accurate frames.
+- [x] Verify on macOS that capturing an animated entry steals zero focus, creates zero visible windows, leaves zero orphan processes, and produces accurate frames.
 
 ## Log
 
@@ -35,3 +35,12 @@ Design and build a headless offscreen capture runner/API (using offscreen Metal/
   - The Tasks app's Open Preview still opens. A test machine or a runner has a mark of its own.
   - Found: passing --scale 2 to start does not draw off screen, it opens a real window. Only the snapshot command's way draws off screen.
   - Next: the tool that takes pictures of a movement.
+- 2026-12-31T10:56Z The film tool works on Linux: every frame exactly where its time says, two runs the same pictures, nothing left after a kill.
+  - It draws on the renderer's off-screen host: a Linux window drawn by the software painter goes by real time and ignores the tool's clock.
+  - Now running it on a hosted Mac, with the front app, windows and Dock watched.
+- 2026-12-31T11:08Z The film tool is ready on its branch (3891e68239).
+  - On a hosted Mac (15.8.3): the front app, the windows and the Dock were the same during and after a run, nothing was left running (also after an error or a kill), and every frame was where its time says.
+  - 600 ms of film at 2x, 37 pictures: 1.2 s of filming, 3.1 s in all for the small test entry.
+  - Left for the coordinator: the sentence for AGENTS.md, a full CI run, landing.
+- 2026-12-31T11:08Z checked: Add a headless offscreen capture mode/tool in kit/ that renders a bundle/canvas entry at a requested size, scale, and frame pace (or virtual-clock timestamps) to PNG frames/strip without opening a visible window, Dock icon, or stealing focus on macOS.
+- 2026-12-31T11:08Z checked: Verify on macOS that capturing an animated entry steals zero focus, creates zero visible windows, leaves zero orphan processes, and produces accurate frames.

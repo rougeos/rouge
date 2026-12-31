@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:16Z
+updated: 2026-12-31T10:57Z
 ---
 
 ## Goal
@@ -67,3 +67,5 @@ Lean: 1
   - The USB speakers at 25% go from 36 to 22.5 dB below full. The laptop's own speakers hardly change above 25% and are louder below it. 100% stays as it is everywhere.
 - 2026-12-31T10:16Z Built and pushed (commit 0e4b6f8f22): macOS's curve on every output, over the range of the output's own control where it can be read, else 63.5 dB (what the Mac's speakers report). Position 0 stays silent.
   - Now: the checks on hosted runners, both processors.
+- 2026-12-31T10:57Z Checks so far: the compositor's run is green on both processors; the helper's tests and the real sound server pass.
+  - The framework run found old test figures (positions and the tool's figures); they are corrected and the run is repeated.

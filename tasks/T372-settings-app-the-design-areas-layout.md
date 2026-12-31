@@ -5,7 +5,8 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T10:51Z
+updated: 2026-12-31T11:09Z
+waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
@@ -264,6 +265,15 @@ Lean: 1
   - Power page is good.
   - Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page).
 - 2026-12-31T10:36Z agent, state: Your remarks are read; starting on them now
+- 2026-12-31T11:09Z agent, iteration 15: All your remarks are in. Open "Settings: tabs over a long page" first; it has a switch for two ways to keep the tabs on top.
+  - A, progressive blur: what scrolls under the tabs blurs away, with no line. It looks lighter. With a graph right behind them, the tabs' words are harder to read, as in Battery there.
+  - B, a plain translucent bar with a thin line, as in a window's title bar. Always easy to read, and cheaper to draw.
+  - Texts under rows and sections are one line now. Only File History takes two.
+  - The sidebar is the standard one, with the scroll fade. The colored icons and the gaps between groups went with it, since the standard one has neither.
+  - Agents: no spending tab. The main page has the month's total and the shared limit; what each agent spent, and its own limit, is on its own page.
+  - Wallpaper: a new one fades in, in both previews. The real wallpaper is being built (T2930). There is a plan for keeping the thumbnails.
+  - Not seen in movement yet: A beside B while scrolling. That is best judged by your hand.
+  - Your turn: A or B? I lean to A if the words stay readable enough for you. And may the colored icons go, or do you want them back?
 
 ## Done when
 
@@ -597,3 +607,10 @@ Lean: 1
   - "Power page is good."
   - "Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page)."
 - 2026-12-31T10:51Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-31T11:07Z Settings, round 15 is ready to post (branch kit/t372-settings-design, cd1ec49d07).
+  - Texts under a row or a section are one line now; only the File History note takes two. Same with trial German lines.
+  - The library's standard sidebar; its coloured tiles and gaps between groups are gone.
+  - Tabs stay over a long page, A blur or B material, switchable in the entry.
+  - Agents has no Spending tab; a short monthly summary, and each agent's own page.
+  - A new wallpaper fades in on both previews.
+  - Stills of all entries, light and dark, no failure; sidebar press, scrolling, the agent page and the fade tried on a hosted Linux runner.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2930-wallpaper-fade
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:42Z
+updated: 2026-12-31T11:12Z
 parent: T372
 ---
 
@@ -30,3 +30,5 @@ The new picture must be ready before the fade begins: a large photo takes a mome
 - 2026-12-31T10:36Z assigned: t2930-wallpaper-fade
 - 2026-12-31T10:42Z started
 - 2026-12-31T10:42Z Read how the wallpaper is drawn: the compositor draws it itself; the locked screen shows none of it today (a plain cover, then the lock program's gold), so this work changes the desktop only. Plan: the new picture waits on the card until every screen has its own, then fades in over the old one in 0.2 s (the curve of the lock-picture blur in Settings); a choice made meanwhile waits and fades in after.
+- 2026-12-31T10:55Z Built and pushed on the work branch (5962a82803 and one fix after it); the hosted arm64 run of build, unit tests, clippy and the two wallpaper checks is running.
+- 2026-12-31T11:12Z The hosted checks found a real fault: pixman drew the new picture in place of the old one during the fade (a nearly black frame). Fixed; running again.

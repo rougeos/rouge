@@ -5,7 +5,7 @@ status: in-progress
 owner: t2908-toolkit-scroll
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:44Z
+updated: 2026-12-31T11:15Z
 parent: T271
 ---
 
@@ -29,7 +29,7 @@ Scope:
 
 - [x] Separate Toolkit::Ours from Toolkit::Unknown in desktop/compositor/src/toolkit.rs and glide.rs with unit tests.
 - [ ] Research GPUI's Wayland scroll multiplier and measure Sonora's real toolkit classification, scroll distance per finger mm, and inertia source on Linux.
-- [ ] Calibrate GPUI / Sonora scroll speed and glide cleanly (with red-before-fix checks on both architectures) and verify on Linux.
+- [x] Calibrate GPUI / Sonora scroll speed and glide cleanly (with red-before-fix checks on both architectures) and verify on Linux.
 
 ## Log
 
@@ -51,3 +51,8 @@ Scope:
   - A class for GPUI is not built: no mapped file name tells it, and its factor differs by version (4.5 Sonora 0.55.2, 3.0 Zed). The choice goes to the coordinator.
 - 2026-12-31T10:44Z The coordinator decided: GPUI apps get a class of their own, told by two of GPUI's own lines inside the program file, divided by 3 and glided by the desktop. A wheel is left as it is.
   - Built. The first window waits for nothing: the program is read on the side, and the new class counts from the next stroke. Checks and measurements are running on both processors.
+- 2026-12-31T11:15Z checked: Calibrate GPUI / Sonora scroll speed and glide cleanly (with red-before-fix checks on both architectures) and verify on Linux.
+- 2026-12-31T11:15Z GPUI apps now scroll close to ours, checked on both processors. For 100 points of a finger Zed's GPUI moves 100 (300 before) and Sonora 0.55.2 moves 150 (450 before). A hard flick goes 1,041 and 1,562 (1,080 and 5,611 before; ours 1,042), with one glide, ours. A wheel is as before.
+  - The released Sonora is recognised on both. Reading the program delays no window and takes under 0.2 s for 117 MB even from a cold disk; no large non-GPUI program tried was mistaken for one.
+  - Sonora is still 1.5 times ours because of its own number; asking its makers is the owner's call, and the row is in the compositor's list of changes to report.
+  - Head 27d7634367 on kit/t2908-toolkit-scroll, for build 86. Left for the real laptop: how it feels.
