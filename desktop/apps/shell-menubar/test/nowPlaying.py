@@ -26,7 +26,7 @@ with another song the item, the artist and the level move to their places over s
 import json, os, shutil, signal, socket, subprocess, sys, tempfile, time, traceback
 
 import menubar as m
-from kitapp import App, find, pointer
+from kitapp import App, find, pointer, results_folder
 from checks import check, failures
 from shell import output_size, pixels, shown_surface
 
@@ -87,6 +87,34 @@ class Player:
     def stop(self):
         self.proc.stdin.close()
         self.proc.wait(5)
+
+
+def light(box):
+    """How much of the bar's ink is in `box`: the sum of what is lighter than the black."""
+    _, _, px = pixels(box)
+    return sum(max(px[i:i + 3]) for i in range(0, len(px), 3) if max(px[i:i + 3]) > 12)
+
+
+def way_out(bar, name, leave):
+    """The item's way out, read frame by frame with the clock of the motions slowed (T2907): after
+    `leave()` it is still drawn, fainter each time, and then is not."""
+    x, y, w, h = node(bar, "bar-now-playing-item")["bounds"]
+    box = (int(x) - 8, 0, int(w) + 16, m.HEIGHT)
+    before = light(box)
+    bar.inspect.call("motion_scale", scale=0.1, surface="menu-bar")
+    leave()
+    wait(lambda: m.label(bar, "bar-now-playing-item"), lambda l: l is None)
+    seen = []
+    for moment in range(10):
+        seen.append(light(box))
+        subprocess.run(["grim", "-g", "%d,%d %dx%d" % box, os.path.join(results_folder(), f"now-playing-{name}-{moment}.png")], timeout=10, check=True)
+        time.sleep(0.25)
+    time.sleep(3.0)
+    after = light(box)
+    bar.inspect.call("motion_scale", scale=None, surface="menu-bar")
+    on_the_way = [v for v in seen if 0.05 * before < v < 0.95 * before]
+    check(f"nowPlaying.leaves-slowly-{name}", len(on_the_way) >= 2 and after < 0.02 * before,
+          {"light before": before, "on the way": seen, "after": after})
 
 
 def player_checks():
@@ -350,7 +378,25 @@ def player_checks():
               {"a slider": gone, "the position shown": shown, "asked": asked})
         pointer("move", *away)
 
-        player.stop()
+        time.sleep(1.0)
+
+        def back():
+            player.tell(status="Playing", title="Salt", artist=["Nord"])
+            wait(label, lambda l: l == "Now Playing: Salt, Nord")
+            time.sleep(1.0)
+
+        back()
+        way_out(bar, "stopped", lambda: player.tell(status="Stopped"))
+        back()
+        way_out(bar, "crashed", lambda: player.proc.kill())
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        back()
+
+        def quits():
+            global_player = player
+            global_player.stop()
+
+        way_out(bar, "quit", quits)
         player = None
         check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
