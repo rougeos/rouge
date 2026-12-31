@@ -224,6 +224,8 @@ test("a missing saved environment never falls through to an unrelated shell", as
 test("no environments and a failed refresh are distinct, both without a shell", async t => {
   const ui = await mount(t, []);
   assert.equal(ui.has("terminal-empty"), true);
+  assert.equal(String(ui.control("text", "terminal-empty-detail").children),
+    "You need an administrator account. In Settings → General, check that Developer Mode is on for your account.");
   ui.service.list.mock.mockImplementationOnce(async () => ({ kind: "notSent" }));
   await ui.press("terminal-refresh");
   assert.equal(ui.has("terminal-empty"), false);
@@ -233,7 +235,8 @@ test("no environments and a failed refresh are distinct, both without a shell", 
     kind: "failed", parameters: { reason: "not_in_dev_mode" },
   }));
   await ui.press("terminal-refresh");
-  assert.match(String(ui.control("text", "terminal-error").children), /Developer Mode/);
+  assert.equal(String(ui.control("text", "terminal-error").children),
+    "You need an administrator account. Turn on Developer Mode for your account in Settings → General.");
   assert.equal(ui.sessions.length, 0);
   assert.equal(ui.service.create.mock.callCount(), 0);
 });
@@ -307,6 +310,7 @@ test("NewSession refused outside Developer Mode gives the Settings route, not an
     kind: "failed", parameters: { reason: "not_in_dev_mode" },
   }));
   await ui.press("terminal-new-web");
-  assert.match(String(ui.control("text", "terminal-error").children), /Developer Mode in Settings → General/);
+  assert.equal(String(ui.control("text", "terminal-error").children),
+    "You need an administrator account. Turn on Developer Mode for your account in Settings → General.");
   assert.equal(ui.sessions.length, 0);
 });

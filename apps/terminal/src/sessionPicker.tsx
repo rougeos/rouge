@@ -72,7 +72,7 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
             <SectionRow label={t`Choose a running session from the menu in the toolbar.`} isStatus />
           ) : !hasError && !environments.length ? (
             <SectionRow label={t`No development environments found.`}
-              detail={t`To set up the first environment, ask an administrator to turn on Developer Mode in Settings → General.`}
+              detail={t`You need an administrator account. In Settings → General, check that Developer Mode is on for your account.`}
               isStatus testID="terminal-empty" />
           ) : undefined}
           {environments.map(environment => {
