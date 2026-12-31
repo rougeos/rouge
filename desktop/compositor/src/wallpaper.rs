@@ -186,7 +186,10 @@ pub struct Picture {
 /// The renderer's own kind of a picture.
 pub enum Held {
     Gles(GlesTexture),
-    Pixman(PixmanTexture),
+    /// `through`: the same pixels said to have an alpha (all of it 255), for a fade. Smithay's pixman
+    /// renderer draws a picture whose format has none in place of what is under it, at any strength.
+    /// (Dropped first: it looks into `tex`'s memory.)
+    Pixman { through: PixmanTexture, tex: PixmanTexture },
 }
 
 /// A picture on its way to the renderer.
@@ -209,6 +212,10 @@ pub trait Holds: Texture + Clone {
     /// A picture whose pixels are still to come.
     fn blank(r: &mut Self::By, size: Size<i32, BufferCoords>) -> Result<Held, String>;
     fn of(held: &Held) -> Option<&Self>;
+    /// The same to be drawn over another, seen through it.
+    fn through(held: &Held) -> Option<&Self> {
+        Self::of(held)
+    }
 }
 
 impl Holds for GlesTexture {
@@ -227,13 +234,28 @@ impl Holds for PixmanTexture {
     type By = PixmanRenderer;
 
     fn blank(r: &mut PixmanRenderer, size: Size<i32, BufferCoords>) -> Result<Held, String> {
-        let image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Xrgb8888, size);
-        image.map(|image| Held::Pixman(image.into())).map_err(|e| format!("{e:?}"))
+        let image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Xrgb8888, size).map_err(|e| format!("{e:?}"))?;
+        held_by_pixman(image)
     }
 
     fn of(held: &Held) -> Option<&Self> {
-        if let Held::Pixman(tex) = held { Some(tex) } else { None }
+        if let Held::Pixman { tex, .. } = held { Some(tex) } else { None }
     }
+
+    fn through(held: &Held) -> Option<&Self> {
+        if let Held::Pixman { through, .. } = held { Some(through) } else { None }
+    }
+}
+
+/// pixman's two views of one picture's pixels (`Held::Pixman`).
+fn held_by_pixman(image: pixman::Image<'static, 'static>) -> Result<Held, String> {
+    let (w, h, stride) = (image.width(), image.height(), image.stride());
+    // SAFETY: the pointer to the image's own pixels, kept in the view that is held beside the image
+    // and dropped before it (`Held`'s order), and by no element longer than its frame. Both are only
+    // read once the picture is in; the parts are written through the image, between frames. No Rust
+    // reference to the pixels is formed.
+    let through = unsafe { pixman::Image::from_raw_mut(pixman::FormatCode::A8R8G8B8, w, h, image.data(), stride, false) }.map_err(|_| "pixman: no image".to_string())?;
+    Ok(Held::Pixman { through: through.into(), tex: image.into() })
 }
 
 impl Wallpaper {
@@ -581,9 +603,9 @@ impl<T: Holds> Kept<T> {
                 (self.of, self.tex) = (None, None);
             }
             self.stats.size = picture.size;
-            let over = match (&wallpaper.fade, &under) {
+            let over = match (&wallpaper.fade, &under, T::through(&picture.held)) {
+                (Some(fade), Some(_), Some(through)) => FullElement::seen(picture.id.clone(), r.context_id(), through.clone(), cover(picture.size, px), Rectangle::from_size(px), fade.bag.snapshot(), fade.share),
                 // (With nothing under it, it is shown whole.)
-                (Some(fade), Some(_)) => FullElement::seen(picture.id.clone(), r.context_id(), tex.clone(), cover(picture.size, px), Rectangle::from_size(px), fade.bag.snapshot(), fade.share),
                 _ => element(r, picture, tex),
             };
             return [Some(over), under];
@@ -768,7 +790,7 @@ mod tests {
         let mut wallpaper = Wallpaper::new(Source::Gradient);
         let gradient = wallpaper.ground((320, 160).into(), 1.0).even(part(0, 0, 320, 160));
         let px = picture(w, h, |x, _| if (160..480).contains(&x) { [255; 3] } else { [255, 0, 0] });
-        let held = Held::Pixman(pixman::Image::new(pixman::FormatCode::X8R8G8B8, 1, 1, false).unwrap().into());
+        let held = held_by_pixman(pixman::Image::new(pixman::FormatCode::X8R8G8B8, 1, 1, false).unwrap()).unwrap();
         let own = Picture { name: Some("it".into()), px: (320, 160).into(), size: (w as i32, h as i32), color: [0; 3], coarse: Coarse::of(&px, (w, h)), id: Id::new(), held };
         wallpaper.pictures.push(own);
         let white = |c: [f32; 3]| c.iter().all(|v| (v - 1.0).abs() < 0.001);

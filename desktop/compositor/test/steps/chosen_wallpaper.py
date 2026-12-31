@@ -550,7 +550,7 @@ def step(hc, renderer, target, work):
             late = [int(ms) for ms in re.findall(r"was shown (\d+) ms before its picture", f.read())]
         say(opened and w and not [ms for ms in late if ms > 1000], f"one that was given up for the gradient is not what the next is late by: {late} ms")
 
-    fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix, target)
+    fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, target)
 
     # 11. Nothing has given a permission to open this one.
     os.mkdir(os.path.join(rt, "credentials"), 0o700)
@@ -562,12 +562,12 @@ def step(hc, renderer, target, work):
             f"the sign-in screen reads no choice: {d.notes()}, {w}")
 
 
-def mix(a, b, share):
+def between(a, b, share):
     """What is seen of `b` over `a` at that share of it."""
     return lambda x, y, w, h: [p + (q - p) * share for p, q in zip(a(x, y, w, h), b(x, y, w, h))]
 
 
-def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix, target):
+def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, target):
     """T2930: another choice fades in over the one before."""
     W, H = hc.SIZE
     # Of another shape than the screen's own pictures, so that red and green tell the two apart too.
@@ -593,7 +593,7 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix,
         d.until(lambda w: w["loads"] == 2)
         share = half(d, blue=200, size=TALL)
         a, b = picture(40), picture(200, TALL)
-        e = off(d, mix(a, b, share)), off(d, mix(a, b, share), second)
+        e = off(d, between(a, b, share)), off(d, between(a, b, share), second)
         say(max(e)[0] <= 3, f"in the middle each screen holds both, at {share:.2f} of the new one: {e}")
         color = rgb(d.wall()["color"])
         want = tuple(p + (q - p) * share for p, q in zip(mean(a, W, H), mean(b, W, H)))
@@ -678,7 +678,7 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix,
         park(d)
         time.sleep(0.5)
         share = half(d, blue=200)
-        e = off(d, mix(gradient, picture(200), share))
+        e = off(d, between(gradient, picture(200), share))
         say(e[0] <= 3, f"from the gradient to a picture: {e}")
         held(d, None)
         d.until(lambda w: w["loads"] == 1)
@@ -686,7 +686,7 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix,
         d.write("{}")
         w = hc.wait_for(lambda: (w := d.wall())["fading"] is not None and 0.3 < w["fading"] < 0.7 and w, 5, 0.02)
         time.sleep(0.2)
-        e = off(d, mix(picture(200), gradient, w["fading"] if w else 0.5))
+        e = off(d, between(picture(200), gradient, w["fading"] if w else 0.5))
         say(w and e[0] <= 3, f"and from a picture to the gradient: {e}")
 
     with Desk("reduced", env={"ROUGE_REDUCED_MOTION": "1"}, first={"blue": 40}) as d:
