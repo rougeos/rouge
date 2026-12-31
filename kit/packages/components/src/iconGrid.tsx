@@ -692,7 +692,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
               testID={`${testID}-list`}
-              reactRow={editedItem}
+              reactRows={editedItem && [editedItem]}
               row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not() })}
             />
           </CutNames>

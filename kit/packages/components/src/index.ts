@@ -84,7 +84,7 @@ export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
-export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
+export { Table, type TableProps, type TableColumn, type TableEdit, type TableGroup, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export type { ItemEdit } from "./cellField.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";

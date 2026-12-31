@@ -66,11 +66,12 @@ export interface TemplateListProps<T extends object> {
    *  `itemWidth`), also told when only that changes: for what a key does next. What the list draws must
    *  not depend on it, since it would follow a frame late. */
   readonly onVisibleRange?: (first: number, last: number, columns: number) => void;
-  /** One record's row drawn by React in the place of the template's, for what a template cannot
-   *  express: a text field, state of its own. The record is named by its key; its row moves with it
-   *  when the items are sorted, keeps its state, and is not drawn while no item has the key. Every
-   *  other row stays the template's. */
-  readonly reactRow?: { readonly key: string; readonly content: ReactNode };
+  /** Records' rows drawn by React in the place of the template's, for what a template cannot
+   *  express: a text field, state of its own, a heading among the rows. Each names its record by its
+   *  key; its row moves with it when the items are sorted, keeps its state, and is not drawn while no
+   *  item has the key. Every other row stays the template's. For a few rows: each is mounted whether
+   *  it is in view or not. */
+  readonly reactRows?: readonly { readonly key: string; readonly content: ReactNode; readonly height?: number }[];
 }
 
 export interface TemplateListReorder<T extends object> {
@@ -93,7 +94,7 @@ export interface TemplateListReorder<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
+  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRows } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -112,13 +113,25 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
     const h = cap.current?.handlers[action];
     if (rec && h) withRecord(rec as Record<string, unknown>, () => h(at ?? { type: "press", key, ...mods }));
   }, [byKey]);
-  const reactKey = reactRow?.key;
-  const reactIndex = useMemo(() => (reactKey === undefined ? -1 : items.findIndex((it) => String((it as any)[keyField]) === reactKey)), [items, keyField, reactKey]);
+  // Where each of React's rows stands among the items.
+  const reactKeys = reactRows?.map((r) => r.key).join("\n");
+  const reactIndexes = useMemo(() => {
+    const wanted = new Set(reactRows?.map((r) => r.key));
+    const found = new Map<string, number>();
+    items.forEach((it, i) => {
+      const k = String((it as any)[keyField]);
+      if (wanted.has(k)) found.set(k, i);
+    });
+    return found;
+  }, [items, keyField, reactKeys]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight} itemWidth={itemWidth} keptKey={keptKey}
       reorder={reorder && { block: reorder.blockField, group: reorder.groupField, movable: reorder.movableField }} onReorder={reorder?.onReorder}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
-      {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
+      {reactRows?.map(({ key, content, height }) => {
+        const index = reactIndexes.get(key);
+        return index === undefined ? undefined : <view key={key} index={index} style={{ h: height ?? rowHeight, w: "full" }}>{content}</view>;
+      })}
       {reorder ? <view key="reorder-lift" slot="reorder-lift" style={{ h: rowHeight, w: "full" }}>{reorder.lift}</view> : undefined}
     </tlist>
   );

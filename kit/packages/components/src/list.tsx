@@ -1003,7 +1003,7 @@ export const List: FC<ListProps> = props => {
               style={isInSidebar ? ends : undefined}
               testID={`${testID}-list`}
               onVisibleRange={onEditRange}
-              reactRow={editedRow}
+              reactRows={editedRow && [editedRow]}
               row={(r) => drawRow(r as unknown as Rec, {
                 sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), iconInk: r.iconInk.is(...ICON_INKS), ink: r.ink.is(...ROW_INKS), isDisabled: r.sel.eq("off"), drawingWindows: r.drawingOnAccent.not().map({ true: "all", false: "inactive" }),
               })}
