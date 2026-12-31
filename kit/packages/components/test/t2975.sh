@@ -22,7 +22,7 @@ if [ ! -e "$D/root/done" ]; then
 fi
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
-(cd "$T/desktop/compositor" && cargo build --release)
+(cd "$T/desktop/compositor" && cargo build --release --features test-hooks)
 export KIT_COMPOSITOR=$(cd "$T/desktop/compositor" && cargo metadata --format-version 1 --no-deps | python3 -c "import json,sys;print(json.load(sys.stdin)['target_directory'])")/release/rouge-compositor
 fi
 cd "$kit"
