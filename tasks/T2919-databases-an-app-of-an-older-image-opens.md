@@ -5,7 +5,7 @@ status: in-progress
 owner: t2919-older-apps
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:09Z
+updated: 2026-12-31T10:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -65,3 +65,8 @@ Lean: 1
 - 2026-12-31T10:09Z The desktop's store now lives with columns it does not know (kit/t2919-older-apps at 8214a21419): it reads and writes by name, adds a column its file lacks, and leaves a file it could not write a row into, with the column named in the log.
   - Store tests 41 of 41 on a hosted arm64 runner; 8 of the new ones are red with the old store. The whole kit run on both processors is started for the dock's and the bar's parts.
   - Reading the dock's settings before the first frame now takes about 0.2 ms more on a Mac (0.15 to 0.33 ms).
+- 2026-12-31T10:13Z The page takes the OS and apps coordinators' points and is marked agreed; D282's record has the clarifying line (966e1b794b).
+  - The helper is built (d91c791ecc): LiveDb.open takes an app's steps. The kept copy is replaced only after the change went through, and notes when it was made. Unit tests on a hosted arm64 runner: live-query 131 of 131 with six new cases, one with a step that fails half way; types pass. No app uses it yet. Waiting for the run of the store's commit on both processors.
+- 2026-12-31T10:36Z Lost window after going back and forward: reproduced with the smallest repeat (a window that only refuses its launch).
+  - An app that cannot use what it keeps answers the desktop's offer as usual, so the desktop drops the windows it offered and records only the refusing window; the next start is offered nothing.
+  - Repair pushed on kit/t2919-older-apps (629cf97fe5): the kit remembers refused windows in the app's data folder for 30 days (64 at most) and offers them again. Unit test and clippy pass; the behaviour check with a compositor is running.

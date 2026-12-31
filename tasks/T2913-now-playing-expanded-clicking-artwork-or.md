@@ -5,7 +5,7 @@ status: in-progress
 owner: t2913-open-player
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:04Z
+updated: 2026-12-31T10:44Z
 parent: T555
 ---
 
@@ -31,3 +31,7 @@ Use the known playing app identity (from T825 / MPRIS player ownership) to activ
 - 2026-12-31T09:44Z started
 - 2026-12-31T09:44Z Built: in the expanded panel the picture with the title and artist is one button. It does what the app's dock icon does, through one shared press. The hosted checks come next.
 - 2026-12-31T10:04Z Hosted arm64 run: the new checks pass, and the ones for opening the app fail on the old source. Panel and pressed look seen in pictures. Now running the same on x86_64, and the dock's own checks on both.
+- 2026-12-31T10:19Z Ready for review on branch kit/t2913-open-player (b961258bfa).
+  - New checks pass on arm64 and x86_64; the ones for opening the app fail on the old source.
+  - The dock's unit tests pass on arm64 and its behaviour checks on x86_64. On arm64 the dock's behaviour checks were not judged: the job had no compositor.
+- 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.

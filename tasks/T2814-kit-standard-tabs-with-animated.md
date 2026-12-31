@@ -5,8 +5,7 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T10:12Z
-waiting: the owner
+updated: 2026-12-31T10:18Z
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -33,6 +32,12 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-31T00:02Z agent: The cut name is repaired: a new tab's name now fades in once there is room for it. I also found that the tabs jumped sideways for a moment when you closed one and added another right after, with many tabs open; that is gone too. If the preview is open, it has both already. The two questions above still wait for you.
 - 2026-12-31T10:08Z agent: These tabs now decide something: the next system image (36) could have Terminal with them, but only if you say the design is right. If you have a minute, open the preview and answer: (1) the white shape slides to the tab you click: keep it? (2) the x shows only under the pointer: right so? Yes to both is enough.
 - 2026-12-31T10:10Z agent: You called Terminal, with these tabs, good for a v1, so they go into the next image as they are. No answer is needed for that. This round stays open for the tweaks you want to make to their look, whenever you like.
+- 2026-12-31T10:16Z owner: - The tabs shouldn't animate on window resize.
+  - The close tab button for tabs at this size should use the regular control size, not small.
+  - Non focused tabs should have a full background hover state in addition to the close button.
+  - Let's also try one option side by side where tabs have a track behind (very light).
+- 2026-12-31T10:16Z owner: (For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover).
+- 2026-12-31T10:17Z agent, state: Working on all four: no movement on resize, the regular close button, the hover with lighter text at rest, and the two versions side by side with and without a track
 
 ## Done when
 
@@ -59,3 +64,11 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-31T07:03Z The words New Tab and Close Tab are translated into the seven languages, by Apps; taken onto kit/t2814-tabs (384a3938f3). The check of the translations finds none missing. The look still waits for the owner's two answers.
 - 2026-12-31T10:10Z The owner on T507, 2026-12-31 05:10 UTC, with these very tabs in Terminal's preview: 'That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.' So they go into the next image as a first version, once their checks are green. This task stays open for the tweak of the look.
 - 2026-12-31T10:12Z priority: high
+- 2026-12-31T10:15Z Before the next image: fixed Delete moving the focus before the tab had gone (and a tab's element being kept for ever), wrote a behaviour part for the tabs and pushed it (d9062094aa). Running it now on both processors.
+- 2026-12-31T10:18Z The owner in the thread, 2026-12-31 10:16Z, word for word:
+  - "- The tabs shouldn't animate on window resize.
+  - The close tab button for tabs at this size should use the regular control size, not small.
+  - Non focused tabs should have a full background hover state in addition to the close button.
+  - Let's also try one option side by side where tabs have a track behind (very light)."
+  - "(For the hover state: a non focused tab can also have lighter text, like on inactive window, and have normal text color on hover)."
+- 2026-12-31T10:18Z The move on a window's resize is a small repair and goes into the first version, in a commit of its own with a check. The rest is the next round, on the preview's branch.

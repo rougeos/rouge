@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:12Z
+updated: 2026-12-31T10:16Z
 ---
 
 ## Goal
@@ -61,3 +61,9 @@ Lean: 1
 - 2026-12-31T10:12Z answered: Told through the lead coordinator, not pressed by the owner: match the volume curve of macOS on all outputs.
 - 2026-12-31T10:12Z The owner decided (2026-12-31): every output gets macOS's volume curve, not only the USB speakers with a short range.
   - First step: read from macOS itself what each position of its slider means in decibels, only reading, on the test machine and, if that has only a virtual output, on the owner's Mac.
+- 2026-12-31T10:13Z macOS measured, only by reading. For its own speakers it spreads the slider over 63.5 dB, exactly by the curve that Apple published; for a USB output with a short range it is a straight line. No headphones or Bluetooth were connected, so these are not measured.
+  - What is built: the same rule on every output, over the range that it reports, and 63.5 dB where there is none.
+  - One difference on purpose: an output that reports a wider range is held to 63.5 dB, or its low end would be silent again.
+  - The USB speakers at 25% go from 36 to 22.5 dB below full. The laptop's own speakers hardly change above 25% and are louder below it. 100% stays as it is everywhere.
+- 2026-12-31T10:16Z Built and pushed (commit 0e4b6f8f22): macOS's curve on every output, over the range of the output's own control where it can be read, else 63.5 dB (what the Mac's speakers report). Position 0 stays silent.
+  - Now: the checks on hosted runners, both processors.

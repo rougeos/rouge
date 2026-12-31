@@ -5,9 +5,10 @@ status: in-progress
 owner: t2380-look
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T09:48Z
+updated: 2026-12-31T10:35Z
+waiting: the owner
 parent: T878
-preview: canvas kit/t2658-link-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
+preview: canvas kit/t2380-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
 ---
 
 ## Goal
@@ -43,6 +44,11 @@ Lean: 1
   - For the error state, we already have a standard tooltip, use that.
   - For too many attempts, I don't think we need the second line (1 more admin..).
 - 2026-12-31T09:48Z agent, state: Read, all three. A new version is being made, over a wallpaper.
+- 2026-12-31T10:35Z agent, iteration 1: The question is now a dialog on the translucent window material, shown over a wallpaper with windows behind it. Errors are in the standard tooltip under the field.
+  - Look at "A restart", "Incorrect password" and "Too many attempts", in light and dark.
+  - At too many attempts the line about more administrators is gone, as you asked. In the other states it still shows where there is more than one.
+  - One rare error is three lines long (not enough memory to check the password); its tooltip covers part of Cancel while it shows. I would shorten that text.
+  - Your turn: yes, or what to change?
 
 ## Done when
 
@@ -141,3 +147,11 @@ Lean: 1
 - 2026-12-31T09:48Z assigned: t2380-look
 - 2026-12-31T09:48Z The owner in the thread, 2026-12-31: "Yes. But let's make sure it's a dialog on the window transluscent material. Show me with a wallpaper. For the error state, we already have a standard tooltip, use that. For too many attempts, I don't think we need the second line (1 more admin..)."
   - So the question itself is right; three changes are made, and shown again over a wallpaper.
+- 2026-12-31T10:15Z preview: canvas kit/t2380-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
+- 2026-12-31T10:15Z The new look is on kit/t2380-look, not yet posted to the thread: kit-coordinator looks first.
+  - The card is on the window material, over a wallpaper in the preview; the compositor draws the material for this question now.
+  - Errors are in the field's own bubble. At too many attempts the line about more administrators is gone.
+- 2026-12-31T10:33Z Checked on kit/t2380-look 2f2cf62546:
+  - types, the lock program's 91 tests, the compositor's unit tests, clippy, four headless steps, and the question's part with the real program (gh-52947169066).
+  - On the headless compositor, a red window behind the question shows through the card, blurred (gh-52948042513; that run's one FAIL is from the sleep the picture script added).
+  - The iteration goes to the thread after kit-coordinator has looked.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2879-link-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:57Z
+updated: 2026-12-31T10:28Z
 parent: T2812
 ---
 
@@ -42,3 +42,8 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
 - 2026-12-31T09:44Z The repairs after the first outside readings are in (ed2e7535c8) and green. The second outside reading runs now, by three readers.
 - 2026-12-31T09:44Z An open point settled: Flatpak always writes the app's own id into its entry itself, over whatever the app put there, so an app cannot pass for another one that way.
 - 2026-12-31T09:57Z The second outside reading is in, by three readers. None found a way for another app to use this by itself. Seven repairs, most of them for rare cases in which the wrong window comes, or none: they are being made, with a check for each. It joins the 86th build after that.
+- 2026-12-31T10:28Z Second outside round: seven repairs are in on kit/t2879-link-front, merged with kit/joint-85.
+  - The window that the app names now comes also after a minimized guess of another desktop, with a token that names the app, and after a first try that failed.
+  - A first window that has the keyboard by itself moves a waiting link on; a window of the last session takes it only where the link was pressed.
+  - The portal reads the entry that is started and believes it only where Flatpak or the image wrote it.
+  - The new checks were red on the head before and pass now locally. Hosted builds on both processors and the desktop run with x86_64 are going.

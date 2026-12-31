@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:11Z
+updated: 2026-12-31T10:48Z
 waiting: the owner
 preview: canvas kit/t2870-mono-fonts: Monospace fonts; Monospace fonts side by side
 priority: high
@@ -42,6 +42,21 @@ Keep candidate font files on the preview branch only until the owner decides; if
   - Italics are not loaded in this preview.
   - My pick is JetBrains Mono: beside Inter its letters are almost exactly the same height, it has an italic, and its table lines join best. What it costs is the faint medium and semibold.
   - Your turn: which font, or which two or three to look at closer?
+- 2026-12-31T10:19Z owner: I don't think the non Fira Code preview work. A problem with not shipping the font file or something?
+- 2026-12-31T10:21Z agent, state: Looking at why the other fonts do not show
+- 2026-12-31T10:24Z agent, iteration 2: You were right: the preview drew only Fira Code, and Inter in place of the five others. The files were there, but the window took over the font list of the Tasks app that opened it. That is repaired; please close the preview if it is still open and press Open Preview again.
+  - Now each of the six is drawn in its own letters. I compared pictures with and without the fault, and they match what you saw and what you should see.
+  - "Monospace fonts side by side" is the quickest look: all six at once.
+  - My pick is still JetBrains Mono, for the reasons above.
+  - Your turn: which font, or which two or three to look at closer?
+- 2026-12-31T10:46Z owner: Does Jetbrains Mono have the same line heights as Inter? Or I guess we define that?
+- 2026-12-31T10:47Z owner: I'm surprises that geist mono doesn't have gapless tables. Is that a line height issue?
+- 2026-12-31T10:48Z agent: Both are about line height, and we define it.
+  - JetBrains Mono against Inter: by its own file it would like taller lines (1.32 times its size, Inter 1.21, Fira Code 1.23). But we never use that number: text in apps has the line height of our text styles, and Terminal has 1.35 for every font. So changing the font moves no layout.
+  - What does show is where the letters sit in their line. JetBrains Mono sits almost exactly as Inter does. Fira Code sits about 0.7 points higher at 13 points.
+  - Geist's tables: yes, that is line height. Its upright table line is 1.31 times the font's size, and our rows are 1.35, so a small gap is left between two rows. IBM Plex (1.30) and Monaspace (1.26) have the same gap. JetBrains (1.52), Fira (1.54) and Commit (1.70) are longer than the row, so they join.
+  - The right repair is for Terminal to draw table lines and blocks itself, exactly as tall as the row. Then they join in every font. I start on that now, so please do not let the tables decide.
+  - Your turn: which font?
 
 ## Done when
 
@@ -60,3 +75,4 @@ Keep candidate font files on the preview branch only until the owner decides; if
 - 2026-12-31T05:52Z checked: Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
 - 2026-12-31T05:52Z checked: Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.
 - 2026-12-31T10:11Z priority: high
+- 2026-12-31T10:24Z The owner: 'I don't think the non Fira Code preview work. A problem with not shipping the font file or something?' (2026-12-31). Cause: a preview opened from the Tasks app inherits that app's own font list, which holds only Fira Code, so the other five were drawn as Inter. Repaired in the script that opens previews, on main; shown off screen with and without the fault. The coordinator's earlier look was not through the app, so it missed this.

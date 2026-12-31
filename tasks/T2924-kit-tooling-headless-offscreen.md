@@ -1,11 +1,11 @@
 ---
 id: T2924
 title: Kit tooling: headless offscreen screenshot and animation capture on macOS (no focus-stealing windows)
-status: queued
+status: in-progress
 owner: t2924-offscreen-film
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:08Z
+updated: 2026-12-31T10:13Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ Design and build a headless offscreen capture runner/API (using offscreen Metal/
 
 - 2026-12-31T10:08Z assigned: t2924-offscreen-film
 - 2026-12-31T10:08Z The window came from an agent of the kit coordinator (T2915), against the rule in its brief. It is stopped and nothing of it runs any more. Every running agent of the kit has been told, and the rule now stands with the commands it forbids in what each agent reads first. Being built: our own start command refuses to open a window on a Mac when an agent calls it, and a tool that takes pictures of a movement at a wanted pace with no window.
+- 2026-12-31T10:13Z started
+- 2026-12-31T10:13Z First piece is pushed (fdd72a2e7c): on a Mac, a start by an agent now opens no window and says in one line what to use instead.
+  - The Tasks app's Open Preview still opens. A test machine or a runner has a mark of its own.
+  - Found: passing --scale 2 to start does not draw off screen, it opens a real window. Only the snapshot command's way draws off screen.
+  - Next: the tool that takes pictures of a movement.

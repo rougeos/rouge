@@ -5,7 +5,7 @@ status: in-progress
 owner: t2926-sidebar-again
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:19Z
+updated: 2026-12-31T10:48Z
 parent: T851
 ---
 
@@ -27,3 +27,5 @@ Give Software a way to act on an explicit press of the selected row. Preserve or
 - 2026-12-31T10:17Z assigned: t2926-sidebar-again
 - 2026-12-31T10:19Z started
 - 2026-12-31T10:19Z Built: the sidebar has a new optional handler for a press on the row that is selected already. Its check is written; next it runs on hosted runners, both processors.
+- 2026-12-31T10:38Z First hosted runs on both processors: every case of the list behaves, and the check fails without the change. Two parts of the check stopped on their own mistake (waiting for a window with a turning spinner to be still); fixed, running again.
+- 2026-12-31T10:48Z A real fault found by the check: pressing the turning spinner on the selected row counted as pressing the row. Fixed; running again on both processors, with the other sidebar checks.

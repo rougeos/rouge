@@ -2,12 +2,10 @@
 id: T372
 title: Settings app: the design (areas, layout, first screens)
 status: in-progress
-owner: Kit design agent (Settings, round 13)
+owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T06:51Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T10:43Z
 preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
 priority: high
 ---
@@ -55,6 +53,10 @@ Anything else you see goes in the thread, as before.
 2. Not all of it: I say which in the thread
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T10:35Z option 2: Not all of it: I say which in the thread
 
 ## Thread
 
@@ -254,6 +256,14 @@ Lean: 1
   - Back and Forward are joined at the start, the page's name is centered on the window, and search is at the end.
   - Back now goes through every page you visited, also from one area to another. Before, it only left a page inside an area.
   - Nothing else changed: the questions of iteration 14 stay.
+- 2026-12-31T10:33Z owner: - As a general guideline, try to make it so that post-section text and 2nd line text doesn't take more than one line unless there's a very strong reason for it (example: File history).
+  - Now that we have the correct nav up top, we can work on other standard details: we should use the standard sidebar with scrollfade and adjusted sidebar.
+  - We should also have a better solution to keep the tabs on top when scrolling a long page. Let's try maybe a progressive blur with the tabs fixed?
+  - I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs.
+- 2026-12-31T10:34Z owner: For your other questions:
+  - Power page is good.
+  - Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page).
+- 2026-12-31T10:36Z agent, state: Your remarks are read; starting on them now
 
 ## Done when
 
@@ -577,3 +587,12 @@ Lean: 1
 - 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
   - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.
 - 2026-12-31T06:51Z reworded: Three things in the Settings app wait for your word. Open Preview shows the first and the third. (1) The Power page on a computer with no battery. I added three settings there that you had not asked for: - what the power button does - whether the network can wake the computer - whether it starts by itself after a power cut Do they stay? I would keep them. (2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it. (3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use. - A: you set an account's limit right on that page - B: the page is a shorter list, and you open an account to set its limit I would take A. Anything else you see goes in the thread, as before. (1: Yes to all, and A for Spending: the three settings stay, and the small pictures are built; 2: Not all of it: I say which in the thread)
+- 2026-12-31T10:35Z answered: option 2 (Not all of it: I say which in the thread)
+- 2026-12-31T10:36Z assigned: Kit design agent (Settings, round 15)
+- 2026-12-31T10:43Z Round 15 started. main (build 85) merged into the branch. The owner, 2026-12-31T10:33Z and 10:34Z:
+  - "As a general guideline, try to make it so that post-section text and 2nd line text doesn't take more than one line unless there's a very strong reason for it (example: File history)."
+  - "Now that we have the correct nav up top, we can work on other standard details: we should use the standard sidebar with scrollfade and adjusted sidebar."
+  - "We should also have a better solution to keep the tabs on top when scrolling a long page. Let's try maybe a progressive blur with the tabs fixed?"
+  - "I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs."
+  - "Power page is good."
+  - "Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page)."

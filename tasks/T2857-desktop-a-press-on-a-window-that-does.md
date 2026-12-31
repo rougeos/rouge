@@ -5,7 +5,7 @@ status: in-progress
 owner: t2857-stuck-press
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:27Z
+updated: 2026-12-31T10:44Z
 parent: T662
 ---
 
@@ -38,3 +38,5 @@ What it needs: the compositor tells the desktop's program of such a press, and t
 - 2026-12-31T09:23Z Done and ready for review at 2a1ddaa83f. All runs ended: the compositor faults are red on x86_64 on the graphics path too. The full kit and desktop workflows have not been run on this branch.
 - 2026-12-31T09:23Z Read by the coordinator (2a1ddaa83f), and its picture looked at: the message stands over the stuck window as the owner approved it. One repair before it joins the 86th build: with two copies of an app open, Force Quit in this message ended both; it is to end only the copy whose window does not answer.
 - 2026-12-31T09:27Z After review: Force Quit of the message now ends only the copy the window is of, and there are checks for minimize and a left desktop. Head 1795893d29 (joint-85 merged). Running: hosted checks and faults on both processors, and the whole kit (52939534802) and desktop (52939549672) workflows.
+- 2026-12-31T10:42Z All runs ended at 1795893d29. Kit (52939534802) and desktop (52939549672) pass whole on both processors, no FAIL; the UNJUDGED and KNOWN lines are not of this change. The 17 compositor faults are each red on both processors, pixman and the graphics path; with the copy rule taken out the two-copies check is red on both.
+- 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
