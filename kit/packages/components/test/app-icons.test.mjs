@@ -514,7 +514,7 @@ test("an app that does not answer: our tile darkened, with a spinner", (t) => {
     return shown;
   };
   const veils = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length;
-  const turning = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.loop?.k === "spin").length;
+  const turning = (shown) => drawn(shown, "icon").filter((node) => node.props.tw?.loop !== undefined).length;
 
   image = imageOf(cover((x, y) => Math.hypot(x - 512, y - 512) <= 480));
   const answering = of(iconOf("a"), false);

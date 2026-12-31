@@ -13,6 +13,8 @@ import type { Text } from "@rouge-kit/intl";
 export interface WindowTitleProps {
   readonly title: Text;
   readonly isInactive?: boolean;
+  /** Of the text itself. */
+  readonly testID?: string;
 }
 
 //
@@ -40,8 +42,8 @@ const Title = tiwi.text`
 //
 
 export const WindowTitle: FC<WindowTitleProps> = props => {
-  const { title, isInactive } = props;
+  const { title, isInactive, testID } = props;
   const isOnMaterial = useOnMaterial();
 
-  return <Title $inactive={!isInactive ? undefined : isOnMaterial ? "material" : "chrome"}>{title}</Title>;
+  return <Title $inactive={!isInactive ? undefined : isOnMaterial ? "material" : "chrome"} testID={testID}>{title}</Title>;
 };
