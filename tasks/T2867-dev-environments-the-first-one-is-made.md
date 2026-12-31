@@ -2,12 +2,10 @@
 id: T2867
 title: Dev environments: the first one is made for the person, and Settings can make others
 status: in-progress
-owner: t-first-environment
+owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T08:15Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T13:16Z
 parent: T2353
 ---
 
@@ -19,25 +17,10 @@ Today an environment is made only with the command rouge-env, from a program out
 
 Without it a person who opens Terminal on the M1 laptop finds nothing to open. It is on the way to working there.
 
-## Choice
+## Thread
 
-Which Linux should a new development environment start with?
-
-When someone turns on development mode, Rouge makes their first environment: a container with a small Linux of its own, where Terminal opens and where they install their tools. It is downloaded once, when they first use it, about 380 MB with either choice. Both work on Intel and ARM computers.
-
-The choice decides how they install things, and which instructions they can paste as they are. Environments made later in Settings start with the same Linux.
-
-I lean to Debian, because most projects write their setup steps for Debian or Ubuntu, which share the same commands.
-
-- **If you do not answer:** the test image goes on with Debian. No product image has environments yet.
-- **Changing it later** is easy for us, but reaches only new environments. Somebody who already has one keeps its Linux until they make another. Their project folders are outside it and stay.
-- **After the download** the person updates the tools inside, as on any Linux.
-- **Our own later:** with either choice we can put together and host our own version one day, so that nobody depends on another company's server. That is work to keep up, and I would not start with it.
-
-1. Debian: tools are installed with `apt`. Git and a C compiler are already there. It is the current stable Debian, so some tools are older versions. This ready-made version for developers is made by Microsoft and comes from its server; if that server is down, a first environment has to wait. It was last renewed about six weeks ago.
-2. Fedora: tools are installed with `dnf`, in newer versions. Git is already there, a C compiler has to be installed first. It is made and hosted by the Fedora project itself, and was renewed yesterday. Setup steps written for Debian have to be adapted: another command, and sometimes other package names.
-
-Lean: 1
+- 2026-12-31T11:17Z agent, state: question withdrawn: Withdrawn: people will now choose the Linux when they make an environment, so the question is smaller and is asked again.
+- 2026-12-31T11:36Z agent, state: question withdrawn: Withdrawn: the owner leans to an Ubuntu base with Homebrew and Podman (T2939). That research ends with one question about the whole environment, so this one is not needed.
 
 ## Done when
 
@@ -67,3 +50,9 @@ Lean: 1
 - 2026-12-31T08:15Z Coordinator: the last repairs are read. The service's part is ready for image 36.
   - One change of mine: an environment can be removed on a full disk too, when the small mark beside it cannot be written.
   - Its unit tests pass; the whole engine test passed before that change. The image run of 36 shows the rest.
+- 2026-12-31T11:17Z question withdrawn: Withdrawn: people will now choose the Linux when they make an environment, so the question is smaller and is asked again.
+- 2026-12-31T11:17Z asked: Which Linux should be already selected when someone makes a development environment? A development environment is a container with a small Linux of its own. Terminal opens in it, and people install their programming tools there. You asked that people pick this Linux when they make an environment in Settings, and we are building that list now. One choice is left. The first environment is made by itself when someone turns on development mode, so nobody picks anything there. That one, and the choice already selected in Settings, needs a default. I lean to Debian, because most projects write their setup steps for Debian or Ubuntu, which share the same commands. People can then paste them as they are. - **If you do not answer:** the test image goes on with Debian. - **Changing it later** is easy, but reaches only new environments. Project folders are outside the environment and are never touched. - **The download** is about 380 MB with either, once, at the first use. (1: Debian: tools are installed with `apt`. Git and a C compiler are already there. Some tools are older versions. This version for developers is made by Microsoft and comes from its server.; 2: Fedora: tools are installed with `dnf`, in newer versions. Git is there, a C compiler has to be installed first. It is made and hosted by the Fedora project. Setup steps written for Debian have to be adapted.)
+- 2026-12-31T11:36Z question withdrawn: Withdrawn: the owner leans to an Ubuntu base with Homebrew and Podman (T2939). That research ends with one question about the whole environment, so this one is not needed.
+- 2026-12-31T11:36Z The default Linux is now part of T2939, on the owner's word of 2026-12-31. Image 36 goes on with Debian as the proposal in the test image.
+- 2026-12-31T13:16Z assigned: os-coordinator
+- 2026-12-31T13:16Z Built, read and merged into the branch of image 36. Nobody works on it now: it waits for the change of base (T1693) to reach main, and then for that image's full run.

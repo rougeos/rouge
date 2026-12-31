@@ -5,7 +5,8 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T11:44Z
+updated: 2026-12-31T13:25Z
+waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -50,6 +51,24 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - Min tab size could be smaller.
   - Let's try without the select state animation, but let's keep the new tab animation.
 - 2026-12-31T11:21Z agent, state: Working on all three: even padding round the close button, smaller tabs, and no movement when another tab is selected. A and B both stay to compare
+- 2026-12-31T12:19Z agent, iteration 3: Your three remarks are in the preview, still as A and B.
+  - The close button now has the same space above, below and beside it, 2 pt. It gets a fill of its own under the pointer.
+  - The smallest tab is 80 pt wide (was 120). A short name like Shell 1 still shows whole. About seven tabs fit in the wide window.
+  - Selecting a tab changes it at once, with no movement. A new tab still grows in, and closing one still closes up.
+  - One thing to look at: as a new tab starts to grow, it is a thin white line beside the New button for a moment.
+  - Not checked: a real window on the Mac, and long names in the smallest tabs.
+  - Your turn: A or B, and is 80 pt small enough?
+- 2026-12-31T12:19Z agent, state: Waiting for your choice: A or B
+- 2026-12-31T12:59Z owner: Let's try the small button again (for X).
+  - And let's have the same animation curve for the opacity of the button and the tab itself on hover.
+- 2026-12-31T13:00Z agent, state: Working on both: the small close button again, and one shared curve for the button and the tab on hover
+- 2026-12-31T13:25Z agent, iteration 4: The small close button is back, and hover has one animation. If the preview is still open, close it and open it again.
+  - The button is 16 points, with the same space above, below and beside it, at all three tab sizes.
+  - On hover, the tab, its text and the button fade together, in and out, in 0.2 seconds. Before, the tab changed at once and only the button faded.
+  - Selecting a tab is still instant.
+  - Not animated yet: the thin line between two tabs still goes at once when you hover beside it. Say so if it bothers you.
+  - Your turn: does the hover feel right? And two that are still open: A, as now, or B, with a track behind the tabs? And may tabs get as narrow as 80 points before the row scrolls, as they do here?
+- 2026-12-31T13:25Z agent, state: Waiting for you: the hover, A or B, and the narrowest tab
 
 ## Done when
 
@@ -94,3 +113,12 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - "Let's try without the select state animation, but let's keep the new tab animation."
   - Not answered yet: A or B, and how light the resting text is.
 - 2026-12-31T11:44Z Round 3 (even padding round the close button, smaller tabs, no movement of the selection) is not ready to show: its checks failed on both processors, in the tabs' widths and in where the selection is while a tab is added or closed. Being looked into; it is posted when the checks and the pictures are right.
+- 2026-12-31T12:18Z Round 3 is on the preview's branch (b51b4ecac1): the close button has its own shape under the pointer, 2 pt from the tab's top, bottom and start; tabs go down to 80 pt, where the close button takes the icon's place; another selection is there at once, and a new or closed tab still moves.
+  - The tabs' part passes on arm64 and x86_64. Stills and frames drawn on a hosted runner. Not posted: the coordinator looks first.
+- 2026-12-31T13:00Z The owner in the thread, 2026-12-31 12:59Z, on iteration 3, word for word:
+  - "Let's try the small button again (for X)."
+  - "And let's have the same animation curve for the opacity of the button and the tab itself on hover."
+  - Not answered yet: A or B, and whether 80 pt is small enough.
+- 2026-12-31T13:05Z Round 4 (on kit/t2814-tabs, 0d65cab6db): the close button is 16 pt again, the same space above, below and beside it at every tab size; button, tab fill and ink fade on one curve (State). Measuring on a hosted arm64 runner and running the tabs' part.
+- 2026-12-31T13:15Z Round 4, first run: fill and button follow one curve in the frames. Two faults found and repaired (418c713c91): the words and icon changed at once while the rest faded, and an unseen button was gone from the accessibility tree (now only its cross fades). Measuring again.
+- 2026-12-31T13:24Z Round 4 measured (418c713c91, hosted arm64 runs 52971263499 and 52971275367). Before: fill and words changed at once both ways, the close button came at once and left over about 0.1 s. Now all three follow one curve within 0.05, coming and going (State, 0.2 s spring; about 0.2 s under Reduce Motion as a short fade). Close button 16 pt with 6 / 4 / 2 pt around it on large / regular / small tabs. The tabs' part passes on arm64. Not posted: the coordinator looks first.

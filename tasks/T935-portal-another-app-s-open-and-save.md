@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T15:33Z
+updated: 2026-12-31T12:12Z
 blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
@@ -297,3 +297,4 @@ Lean: 1
 - 2026-12-30T11:20Z Agreed with OS for a choice with a read-only file among others: the others stay writable. The front end registers a refused file again for reading only (T2782, OS); our service then says writable when changes are allowed and at least one file can be written. Ours lands with or after T2782, never before.
 - 2026-12-30T11:24Z Kit's half is written on kit/t935-own-rights (239236252e), with its checks and the refinement of D239. Not run yet; for Build 82, with or after OS's T2782.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-31T12:12Z The dialogs come to the TEST image with image 37 (T2950). Kit's half is complete on main; read again today. Left is the trial with the real Files on an image.
