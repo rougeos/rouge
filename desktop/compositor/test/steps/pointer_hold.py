@@ -473,7 +473,6 @@ def other_ends(hc, say, renderer, target, work):
         ends("another window that opens with the keyboard", lambda a: d.client())
         ends("a dialog over it", lambda a: a("dialog 200 100"))
         ends("a menu of its own", lambda a: a("popup"))
-        ends("minimizing", lambda a: a("minimize"))
         ends("the window that goes", lambda a: a("unmap"))
         ends("a layer of the desktop that takes the keyboard", lambda a: d.piece("layer question overlay 100 100 00ff00 keyboard=exclusive"))
         d.piece("layer-destroy question")
@@ -515,7 +514,7 @@ def hangs(hc, say, renderer, target, work):
         d.lock(a)
         mark = a.mark()
         a.start("nap 2000")
-        d.chord(A)
+        d.ask("test_ping", id=a.w["id"])
         a.finish()
         say(a.wait("unlocked", mark) is not None, f"an app that stops answering loses it: {a.since(mark)}")
     finally:
@@ -530,6 +529,14 @@ def desktops_pieces(hc, say, renderer, target, work):
         d.piece(f"layer {MENU} top 0 28 444444 anchor=tlr exclusive=28 keyboard=none")
         d.piece(f"layer {DOCK} top 400 56 222222 anchor=b margin=0,0,8,0 exclusive=0 keyboard=none")
         d.piece(f"layer {COLUMN} top 300 400 555555 anchor=tbr keyboard=exclusive")
+        b = d.client()
+        d.lock(b)
+        mark = b.mark()
+        b("minimize")
+        say(b.wait("unlocked", mark) is not None and not b.is_held(), f"minimizing ends it: {b.since(mark)[-4:]}")
+        b.close()
+        d.clients.remove(b)
+
         a = d.client()
         for name, chord in (("the launcher's key", (META, SPACE)), ("the key to what waits", (CTRL, META, N)),
                             ("the menu's key", (CTRL, ESC)), ("the dock's key", (CTRL, F3))):
