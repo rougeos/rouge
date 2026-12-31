@@ -26,5 +26,5 @@ for app in desktop/apps/shell desktop/apps/shell-painter apps/files apps/notes a
 done
 (cd "$T/apps/app-store" && node "$KIT_DIR/packages/cli/node/cli.mjs" build --entry src/film.tsx --out dist/film.mjs --css src/app.css > "$KIT_JOB_FILES/build-store.log" 2>&1) || { tail -30 "$KIT_JOB_FILES/build-store.log"; exit 1; }
 cd "$T" || exit 1
-python3 film/film.py $FILM_ARGS 2>&1 | tail -60
+python3 film/film.py ${FILM_ARGS:-} 2>&1 | tail -60
 du -sh "$KIT_JOB_FILES"
