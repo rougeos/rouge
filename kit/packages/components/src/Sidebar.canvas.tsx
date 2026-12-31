@@ -7,7 +7,7 @@ import { t } from "@rouge-kit/intl";
 import {
   archive, clock, cloud, download, eject, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, plus, send, star, trash,
 } from "@rouge-kit/icons";
-import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
+import { Sidebar, SidebarBadgeFormContext, type SidebarAction, type SidebarBadgeForm, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
 import { SplitView } from "./splitView.tsx";
 import { Row } from "./row.tsx";
@@ -132,6 +132,11 @@ const BADGE_WORDS = [
   { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
 ] as const;
 const BADGE_WIDTHS = [160, 200, 240] as const;
+const BADGE_FORMS: [SidebarBadgeForm, string][] = [
+  ["a", "A: the name keeps up to 80 pt, the word fades first"],
+  ["b", "B: a word that does not fit whole is left out"],
+  ["c", "C: name and word share the room"],
+];
 
 function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
   return [{ id: "fav", title: words.title, items: [
@@ -172,6 +177,16 @@ const Sheet = tiwi.view`
 
 const Widths = tiwi(Row)`
   gap-4
+`;
+
+const Split = tiwi(Row)`
+  h-full
+`;
+
+const SidePane = tiwi.view`
+  flex
+  flex-col
+  h-full
 `;
 
 const AwayPane = tiwi.view`
@@ -436,15 +451,52 @@ export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
 export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
   <Preview>
     <Sheet>
-      {BADGE_WORDS.map(words => (
-        <Widths key={words.language}>
-          {BADGE_WIDTHS.map(width => (
-            <AwayPane key={width} style={{ w: width }}>
-              <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${words.language}-${width}`} />
-            </AwayPane>
+      {BADGE_FORMS.map(([form, title]) => (
+        <SidebarBadgeFormContext.Provider key={form} value={form}>
+          <Labeled>
+            <Caption>{title}</Caption>
+            <Widths>
+              {BADGE_WORDS.flatMap(words => BADGE_WIDTHS.map(width => (
+                <Labeled key={`${words.language}-${width}`}>
+                  <Caption>{`${words.language}, ${width} pt`}</Caption>
+                  <WindowFrame title="Vault" layout="unified" width={width + 64} height={242}>
+                    <Split>
+                      <SidePane style={{ w: width }}>
+                        <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${form}-${words.language}-${width}`} />
+                      </SidePane>
+                      <WindowContent />
+                    </Split>
+                  </WindowFrame>
+                </Labeled>
+              )))}
+            </Widths>
+          </Labeled>
+        </SidebarBadgeFormContext.Provider>
+      ))}
+      {/* The selected row with a count beside its action. */}
+      <Labeled>
+        <Caption>A count on the selected row, 160 pt</Caption>
+        <Widths>
+          {BADGE_WORDS.map(words => (
+            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={224} height={242}>
+              <Split>
+                <SidePane style={{ w: 160 }}>
+                  <Sidebar label={words.title} sections={awaySections(words)} selected="downloads" actions={REMOVE} actionsShown="always" testID={`badge-count-${words.language}`} />
+                </SidePane>
+                <WindowContent />
+              </Split>
+            </WindowFrame>
           ))}
         </Widths>
-      ))}
+      </Labeled>
+    </Sheet>
+  </Preview>
+), { group: "Components/Sidebar", size: [2960, 1560] });
+
+// T2631's rows, beside the round's entry so that it shows what was posted and nothing else.
+export const SidebarShortBadge = entry("Sidebar: a shorter badge", () => (
+  <Preview>
+    <Sheet>
       <Widths>
         {SHORT_WIDTHS.map(width => (
           <ShortPane key={width} style={{ w: width }}>
@@ -454,4 +506,4 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
       </Widths>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [700, 1036] });
+), { group: "Components/Sidebar", size: [700, 280] });

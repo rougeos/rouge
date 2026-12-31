@@ -40,7 +40,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { useKeepInView } from "./selectable.ts";
@@ -104,6 +104,11 @@ export interface SidebarAction {
 
 export type SidebarRowHeight = 24 | 28 | 32;
 
+/** What gives way where a name and a word at the row's end do not both fit (T1974). `a`: the name
+ *  keeps up to 80 pt and the word fades first. `b`: a word that does not fit whole is not drawn.
+ *  `c`: both give way in proportion. */
+export type SidebarBadgeForm = "a" | "b" | "c";
+
 type Depth = (typeof DEPTHS)[number];
 type Fit = (typeof FITS)[number];
 /** How a row is drawn: its fill and its ring, in one field, since a template lets one prop of a
@@ -130,8 +135,20 @@ interface Rec {
   hasPair: boolean;
   shortBadge: string;
   /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word;
-   *  `pair`, its own width, beside a word and its shorter one. */
+   *  `pair`, its own width, beside a word and its shorter one. Forms A and C (T1974): `floor`, all
+   *  that is left and never under its own width or 80 pt, beside a word that fades; `share`, its own
+   *  width, giving way with the word. */
   fit: Fit;
+  /** A word badge that fades to give the name room (forms A and C). */
+  isGiving: boolean;
+  /** A word badge that stays whole (form B). One prop of an element may depend on the record, and
+   *  the ink is it, so each of the two is an element of its own. */
+  isKept: boolean;
+  isFloored: boolean;
+  /** A word beside a name of its own width (forms B and C): the room between them. */
+  hasRoom: boolean;
+  /** Its opposite: a template shows an element for a field, not for its absence. */
+  isUnfloored: boolean;
   depth: Depth;
   isExpandable: boolean;
   /** For dragging rows into another order: the first-level row it moves with, its section (none for a
@@ -179,13 +196,16 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
-const FITS = ["grow", "word", "pair"] as const;
+const FITS = ["grow", "word", "pair", "floor", "share"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
 const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 const TONES = ["rest", "restKeys", "restMenu", "selected", "selectedKeys", "focused", "tint", "tintKeys", "disabled"] as const;
 // The room a menu about no row keeps from the list's start when the keyboard asks for it.
 const BLANK_INSET = 10;
+
+/** Previews only, while the owner chooses (T1974). */
+export const SidebarBadgeFormContext = createContext<SidebarBadgeForm>("b");
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
@@ -513,6 +533,14 @@ const Middle = tiwi.view`
         h-4
       `,
       pair: "h-4",
+      floor: `
+        items-center
+        h-full
+      `,
+      share: `
+        items-center
+        h-full
+      `,
     },
   }}
 `;
@@ -529,7 +557,38 @@ const Name = tiwi.view`
       grow: "grow",
       word: "shrink",
       pair: "shrink",
+      floor: "grow",
+      share: "shrink",
     },
+  }}
+`;
+
+// Form A's name (T1974). A column, so that the floor below is its own narrowest width: no `min-w-0`,
+// which would take that away. `max-w-full` lets it give way to the actions and a count.
+const FloorCell = tiwi.view`
+  flex
+  flex-col
+  grow
+  max-w-full
+  ps-0.75
+`;
+
+// The floor: a second copy of the name that is not seen, as wide as the name up to 80 pt. A cut
+// text gives the layout no narrowest width to hold.
+const Floor = tiwi.view`
+  h-0
+  max-w-[80px]
+  opacity-0
+`;
+
+// The floor gives the cell its width: the name takes that width and adds none.
+const FlooredLabel = tiwi.text`
+  w-0
+  min-w-full
+  truncate-fade
+
+  ${{
+    dim: "opacity-disabled",
   }}
 `;
 
@@ -579,13 +638,17 @@ const Strut = tiwi.view`
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
 const Badge = tiwi.text`
-  shrink-0
   ms-1.5
   me-1
   text-secondary
   inactive:text-secondary
 
   ${{
+    keeps: "shrink-0",
+    gives: `
+      min-w-0
+      truncate-fade
+    `,
     material: `
       text-secondary-material
       inactive:text-secondary-material
@@ -737,6 +800,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The accent is the mark of the keyboard: while the ring stands on another row, the selected one
   // is drawn as in a sidebar without the focus.
   const hasAccent = look === "accent" && isFocused && ringRow === null;
+  const badgeForm = useContext(SidebarBadgeFormContext);
   const cache = useRef(new Map<string, Rec>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, Rec>();
@@ -770,7 +834,13 @@ export const Sidebar: FC<SidebarProps> = props => {
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
         badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
-        fit: hasPair ? "pair" : isWord ? "word" : "grow",
+        fit: hasPair ? "pair" : !isWord ? "grow" : badgeForm === "b" ? "word" : badgeForm === "c" ? "share" : it!.children?.length ? "grow" : "floor",
+        // The chevron after the name takes room that the floor does not allow for.
+        isGiving: isWord && !hasPair && badgeForm !== "b",
+        isKept: isWord && !hasPair && badgeForm === "b",
+        hasRoom: isWord && !hasPair && badgeForm !== "a",
+        isFloored: isWord && !hasPair && badgeForm === "a" && !it!.children?.length,
+        isUnfloored: !(isWord && !hasPair && badgeForm === "a" && !it!.children?.length),
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
@@ -792,7 +862,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, badgeForm]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -992,38 +1062,47 @@ export const Sidebar: FC<SidebarProps> = props => {
                   )}
                   <Middle role="none" $fit={r.fit.is(...FITS)}>
                     {/* The chevron is with the name, so that a word that wraps leaves it in place. */}
-                    <Name role="none" $fit={r.fit.is(...FITS)}>
-                      <Label $dim={r.isShut}>{r.label}</Label>
-                      {/* After the label, before the count and the actions, so their columns line
-                          up on every row; at the row's end when it has neither. */}
-                      {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                    </Name>
-                    {when(r.hasWord, <Room role="none" />)}
+                    {when(r.isFloored, (
+                      <FloorCell role="none">
+                        <Floor role="none"><text>{r.label}</text></Floor>
+                        <FlooredLabel $dim={r.isShut}>{r.label}</FlooredLabel>
+                      </FloorCell>
+                    ))}
+                    {when(r.isUnfloored, (
+                      <Name role="none" $fit={r.fit.is(...FITS)}>
+                        <Label $dim={r.isShut}>{r.label}</Label>
+                        {/* After the label, before the count and the actions, so their columns line
+                            up on every row; at the row's end when it has neither. */}
+                        {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                      </Name>
+                    ))}
+                    {when(r.hasRoom, <Room role="none" />)}
                     {/* The row's name says the word, and here it may be clipped away: a screen reader
                         is not told of it twice. */}
-                    {when(r.hasWord, <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.isKept, <Badge aria-hidden $keeps $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.isGiving, <Badge aria-hidden $gives $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                     {when(r.hasPair, (
                       <Slot role="none">
                         <Layer role="none">
                           <Line role="none">
                             <Strut role="none" />
-                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                            <Badge aria-hidden $keeps $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
                           </Line>
                         </Layer>
                         <Layer role="none">
                           <Line role="none" $raised>
                             <Strut role="none" />
-                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                            <Badge aria-hidden $keeps $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
                           </Line>
                           <Line role="none">
                             <Strut role="none" />
-                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.shortBadge}</Badge>
+                            <Badge aria-hidden $keeps $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.shortBadge}</Badge>
                           </Line>
                         </Layer>
                       </Slot>
                     ))}
                   </Middle>
-                  {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  {when(r.hasCount, <Badge $keeps $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
