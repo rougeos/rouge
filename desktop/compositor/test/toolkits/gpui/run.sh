@@ -27,14 +27,17 @@ cd "$T/desktop/compositor" && cargo build --profile checked --locked --features 
 if [ "${1:-}" = marks ]; then
   # Large programs that are not GPUI's, from Fedora's packages, unpacked without root; Sonora's that is.
   L=$G/large; mkdir -p "$L/rpms" "$L/root" "$G/sonora"
-  dnf download -q --setopt=cachedir="$D/cache" --destdir "$L/rpms" chromium firefox nodejs22 webkitgtk6.0 libreoffice-core \
-    gimp-libs emacs-pgtk golang-bin blender-libs qt6-qtwebengine inkscape-libs >"$OUT/large.log" 2>&1
-  ls "$L/rpms" | head -40
+  # (One at a time: a name that is not there stops a whole download.)
+  for p in chromium firefox nodejs22 webkitgtk6.0 libreoffice-core emacs-pgtk golang-bin qt6-qtwebengine blender inkscape-libs; do
+    dnf download -q --setopt=cachedir="$D/cache" --destdir "$L/rpms" "$p.$(uname -m)" >>"$OUT/large.log" 2>&1 || echo "marks: no package $p"
+  done
   (cd "$L/root" && for r in "$L"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf - 2>/dev/null; done)
   a=sonora-v0.55.2-$(uname -m)-unknown-linux-gnu
   curl -sSfL -o "$G/sonora/$a" "https://github.com/sonorahq/sonora/releases/download/v0.55.2/$a"
-  files=$( { find "$L/root" -type f -size +20M; ls -S "$(rustc --print sysroot)"/lib/*.so* "$(rustc --print sysroot)"/bin/cargo 2>/dev/null | head -3
-    find /usr/bin /usr/libexec /usr/lib64 -type f -size +20M 2>/dev/null; } | head -24 | tr '\n' ':')
+  # 117 MB with no mark, to time a whole read of that much.
+  head -c 117000000 "$(ls -S "$(rustc --print sysroot)"/lib/*.so* | head -1)" >"$G/no-marks-117MB"
+  files=$( { echo "$G/no-marks-117MB"; find "$L/root" -type f -size +20M; ls -S "$(rustc --print sysroot)"/lib/*.so* "$(rustc --print sysroot)"/bin/cargo 2>/dev/null | head -3
+    find /usr/bin /usr/libexec /usr/lib64 -type f -size +20M 2>/dev/null; } | head -40 | tr '\n' ':')
   cd "$T/desktop/compositor" && ROUGE_GPUI_FILES="$G/sonora/$a:$files" cargo test --release --locked --bin rouge-compositor \
     the_marks_in_the_files_named -- --ignored --nocapture 2>&1 | grep -E "^marks|test result|error" | sed "s|$G|.|g; s|$L/root||"
   exit ${PIPESTATUS[0]}
