@@ -132,6 +132,9 @@ pub(crate) fn frame_stage(e: &rune::FrameStageEvent) {
 
 pub struct RuneSurface {
     name: String,
+    /// Moves when what is drawn here is another document, or another producer's: what was on its way to the
+    /// one before stops (surface_glide.rs).
+    pub(crate) document: AtomicU64,
     main: NativeSurface,
     popup: NativeSurface,
     /// Whose the surface is: the number of the hold that may put something on it, 0 for nobody. Held while it
@@ -162,6 +165,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                 name: name.to_string(),
                 main: NativeSurface::new(),
                 popup: NativeSurface::new(),
+                document: AtomicU64::new(0),
                 holder: Mutex::default(),
                 state: Mutex::default(),
                 is_rebuilding: Arc::default(),
@@ -359,7 +363,11 @@ impl RuneSurface {
         c.is_free_stroke(movement)
     }
 
-    fn send(&self, input: Input) {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn send(&self, input: Input) {
         let is_text = matches!(input, Input::Compose { .. } | Input::Commit { .. });
         let (client, has_given_up) = {
             let mut st = self.state.lock().unwrap();
@@ -505,6 +513,7 @@ impl RuneSurface {
     /// The surface changes hands, and nothing but the last picture stays.
     fn pass_to(&self, mut holder: MutexGuard<'_, u64>, number: u64, client: Option<Arc<dyn SurfaceClient>>) {
         *holder = number;
+        self.document.fetch_add(1, Ordering::Relaxed);
         self.popup.clear();
         // Asked with no lock of the state's: the client may own anything.
         let is_picture_only = client.as_ref().map(|c| c.is_picture_only());
@@ -642,6 +651,10 @@ impl SurfaceHold for Hold {
 
     fn clear(&self) {
         self.has(|s| s.main.clear());
+    }
+
+    fn moved_on(&self) {
+        self.has(|s| s.document.fetch_add(1, Ordering::Relaxed));
     }
 
     fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {
@@ -1230,7 +1243,7 @@ pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     }
 }
 
-fn mods(m: rune::Mods) -> ks::Mods {
+pub(crate) fn mods(m: rune::Mods) -> ks::Mods {
     ks::Mods { shift: m.shift, ctrl: m.ctrl, alt: m.alt, meta: m.logo || (cfg!(target_os = "macos") && m.cmd) }
 }
 
@@ -1434,7 +1447,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         tx.live_only();
     });
     let s5 = s.clone();
-    e = e.on_wheel_any(move |w: rune::WheelEvent, tx: &mut Tx| {
+    e = e.on_wheel(move |h: &mut Host, w: rune::WheelEvent, tx: &mut Tx| {
         let is_stroke = w.precise && !w.notch && !w.touch;
         let phase = if w.momentum {
             ks::WheelPhase::Momentum
@@ -1453,8 +1466,12 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
             s5.send(input);
             true
         };
-        if is_stroke && is_kept && !w.momentum && w.phase == rune::GesturePhase::Ended {
-            s5.lifted(w.x, w.y, mods(w.mods));
+        if is_stroke && !w.momentum {
+            if is_kept && w.phase == rune::GesturePhase::Ended {
+                s5.lifted(w.x, w.y, mods(w.mods));
+            }
+            // Where the system sends no momentum, the kit makes it.
+            crate::surface_glide::stroked(&s5, h.slot, &w, is_kept, tx);
         }
         is_kept
     });
@@ -1776,7 +1793,8 @@ mod tests {
     /// The same surface and what is around it, driven by `drive`.
     fn stroked(name: &'static str, is_free: bool, is_deaf: bool, drive: impl FnOnce(&mut rune::Runtime<Host>)) -> (Vec<String>, Vec<String>) {
         fn view(h: &Host, _: &mut rune::Cx<Host>) -> El {
-            let name = h.tree().nodes[&1].props.source.clone().unwrap();
+            // None once a test has taken the surface out of the window.
+            let Some(name) = h.tree().nodes.get(&1).and_then(|n| n.props.source.clone()) else { return el() };
             let around = el().size(200.0, 100.0).on_wheel(|_: &mut Host, w: rune::WheelEvent, _: &mut Tx| {
                 AROUND.with_borrow_mut(|a| a.push(format!("{}{:?} {} {}", if w.momentum { "glide " } else { "" }, w.phase, w.dx, w.dy)));
                 w.dx != 0.0 || w.dy != 0.0
@@ -1792,7 +1810,13 @@ mod tests {
             let batch = format!(r#"{{"ops":[["c",1,"surface",{{"source":"{name}"}}],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
             let spec = rune::AppSpec::<Host>::new("strokes", (200.0, 100.0), Host::default, view);
-            let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
+            // The momentum is the system's, but where a test says that it is ours to make.
+            crate::surface_glide::leave_to_the_system(true);
+            let app = rune::App::new(spec).poll(|h: &mut Host, now, tx: &mut Tx| {
+                crate::surface_glide::poll(h, now, tx);
+                false
+            });
+            let mut rt = app.presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
             rt.pointer_move(50.0, 50.0);
@@ -1841,6 +1865,120 @@ mod tests {
             glided(5.0, 0.0, Moved);
         });
         assert_eq!(page, ["Began 0 0", "Moved 8 0", "asked", "Ended 0 0"]);
+    }
+
+    /// A flick up over the surface, then what `after` does: what the page was given after the fingers' own
+    /// events, and whether a glide is still under way at the end.
+    #[cfg(not(target_os = "macos"))]
+    fn flicked(name: &'static str, after: impl FnOnce(&mut rune::Runtime<Host>)) -> (Vec<String>, bool) {
+        let mut is_gliding = true;
+        let (mut page, _) = stroked(name, false, true, |rt| {
+            crate::surface_glide::leave_to_the_system(false);
+            fingers(rt, Began, 0.0, 0.0, false);
+            rt.frame(0.016);
+            for (phase, dy) in [(Moved, -20.0), (Moved, -20.0), (Moved, -20.0), (Ended, 0.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+            after(rt);
+            is_gliding = crate::surface_glide::is_gliding();
+        });
+        page.drain(..5);
+        (page, is_gliding)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn frames(rt: &mut rune::Runtime<Host>, n: usize) {
+        for _ in 0..n {
+            rt.frame(0.016);
+        }
+    }
+
+    /// Where the system sends no momentum (Linux), the kit makes it: its start, one movement a frame, its end,
+    /// and no frame more.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_flick_over_a_surface_glides_where_the_system_sends_no_momentum() {
+        let (page, is_gliding) = flicked("glides-on", |rt| frames(rt, 600));
+        assert!(!is_gliding);
+        assert_eq!(page.last().map(String::as_str), Some("MomentumEnded 0 0"));
+        assert!(page[0].starts_with("MomentumBegan 0 -"), "{page:?}");
+        assert!(page[1..page.len() - 1].iter().all(|e| e.starts_with("Momentum 0 -")), "{page:?}");
+        let went: f32 = page.iter().map(|e| e.rsplit(' ').next().unwrap().parse::<f32>().unwrap()).sum();
+        assert!(went < -100.0, "{went}");
+    }
+
+    /// Each thing that ends it: what the page hears then, and that nothing comes after.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn what_stops_a_surfaces_glide() {
+        fn stopped(name: &'static str, how: impl FnOnce(&mut rune::Runtime<Host>)) {
+            let (page, is_gliding) = flicked(name, |rt| {
+                frames(rt, 5);
+                assert!(crate::surface_glide::is_gliding());
+                how(rt);
+                frames(rt, 2);
+                assert!(!crate::surface_glide::is_gliding(), "{name}");
+                frames(rt, 50);
+            });
+            assert!(!is_gliding, "{name}");
+            assert!(page.len() < 12, "{name}: {page:?}");
+            assert!(page.iter().any(|e| e == "MomentumEnded 0 0"), "{name}: {page:?}");
+        }
+        // What the window's hook calls for a new touch, a press, a key and a wheel's click (platform.rs).
+        stopped("stop-asked", |_| crate::surface_glide::stop());
+        stopped("stop-touch", |rt| fingers(rt, Began, 0.0, 0.0, false));
+        stopped("stop-another-document", |_| {
+            let s = get("stop-another-document");
+            let hold = Hold::new(s.clone(), *s.holder.lock().unwrap());
+            hold.moved_on();
+        });
+        stopped("stop-gone", |rt| rt.update(|h, _| h.program.apply(kit_core::protocol::decode_batch(r#"{"ops":[["d",0,1]]}"#).unwrap().ops)));
+    }
+
+    /// No glide: fingers that rest before they lift, a mouse wheel, a gesture the system cancelled.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn what_gives_a_surface_no_glide() {
+        let gave = |name: &'static str, is_free: bool, drive: fn(&mut rune::Runtime<Host>)| {
+            let (page, _) = stroked(name, is_free, !is_free, |rt| {
+                crate::surface_glide::leave_to_the_system(false);
+                drive(rt);
+                rt.frame(0.016);
+                assert!(!crate::surface_glide::is_gliding(), "{name}");
+                frames(rt, 10);
+            });
+            assert!(page.iter().all(|e| !e.starts_with("Momentum")), "{name}: {page:?}");
+        };
+        gave("rests", false, |rt| {
+            for (phase, dy) in [(Began, 0.0), (Moved, -20.0), (Moved, -20.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+            frames(rt, 20);
+            fingers(rt, Ended, 0.0, 0.0, false);
+        });
+        gave("wheel", false, |rt| {
+            for _ in 0..3 {
+                rt.wheel_event(rune::WheelEvent::new(0.0, -40.0).at(50.0, 50.0));
+                rt.frame(0.016);
+            }
+        });
+        // Sideways, and the page has no use for it.
+        gave("lets-go-on", true, |rt| {
+            for (phase, dx) in [(Began, 0.0), (Moved, 20.0), (Moved, 20.0), (Ended, 0.0)] {
+                fingers(rt, phase, dx, 0.0, false);
+                rt.frame(0.016);
+            }
+        });
+        // The system's own momentum stays the only one.
+        gave("systems", false, |rt| {
+            crate::surface_glide::leave_to_the_system(true);
+            for (phase, dy) in [(Began, 0.0), (Moved, -20.0), (Moved, -20.0), (Ended, 0.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+        });
     }
 
     /// Fingers that go right and then up and down, lift, and glide.

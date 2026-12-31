@@ -93,6 +93,7 @@ mod edge_fade;
 mod field_edits;
 mod scroll_record;
 pub mod surface;
+mod surface_glide;
 mod system_menus;
 mod resized;
 #[cfg(test)]

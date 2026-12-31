@@ -1372,6 +1372,7 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 
 pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
     let changed = crate::app_size::poll(h, now, tx);
+    crate::surface_glide::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
     return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
@@ -1454,6 +1455,69 @@ mod scroll_tests {
         rt.set_trackpad_momentum(true);
         rt.frame(0.0);
         rt
+    }
+
+    /// A surface's producer that adds up the momentum it is given, up and down.
+    #[cfg(not(target_os = "macos"))]
+    #[derive(Default)]
+    struct Momentum(std::sync::Mutex<f32>);
+
+    #[cfg(not(target_os = "macos"))]
+    impl kit_core::surface::SurfaceClient for Momentum {
+        fn resized(&self, _size: kit_core::surface::SurfaceSize) {}
+        fn input(&self, input: kit_core::surface::Input) {
+            use kit_core::surface::{Input, WheelPhase};
+            if let Input::Wheel { dy, phase: WheelPhase::MomentumBegan | WheelPhase::Momentum, .. } = input {
+                *self.0.lock().unwrap() += dy;
+            }
+        }
+    }
+
+    /// The glide that the kit makes for a surface goes as far as a list's does after the same stroke
+    /// (surface_glide.rs).
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_surface_glides_as_far_as_a_list_after_the_same_stroke() {
+        use kit_core::surface::SurfaceHost;
+        let client = std::sync::Arc::new(Momentum::default());
+        let _hold = crate::surface::get("beside-a-list").attach(client.clone());
+        let size = (400.0, 300.0);
+        let spec = AppSpec::<Host>::new("glides", size, Host::default, super::view);
+        let mut rt = App::new(spec).poll(super::poll).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        let batch = serde_json::json!({"ops":[
+            ["c",4,"view",{"id":"both","tw":{"flex_row":true,"w":400,"h":300}}],
+            ["c",1,"scroll",area("area", 300, false, false)], ["c",2,"view",block("content", 20000)],
+            ["c",3,"surface",{"source":"beside-a-list","tw":{"w":200,"h":300,"shrink":0}}],
+            ["a",1,2,0], ["a",4,1,0], ["a",4,3,0], ["a",0,4,0]
+        ]});
+        rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        let top = |rt: &Runtime<Host>| rt.presented("content").unwrap().0[1];
+        for (i, step) in [3.0f32, 8.0, 20.0].into_iter().enumerate() {
+            let mut went = [0.0f32; 2];
+            for (over, x) in [(0, 50.0), (1, 300.0)] {
+                let before = top(&rt);
+                *client.0.lock().unwrap() = 0.0;
+                rt.pointer_move(x, 150.0);
+                for n in 0..=6 {
+                    let (phase, dy) = match n {
+                        0 => (GesturePhase::Began, 0.0),
+                        6 => (GesturePhase::Ended, 0.0),
+                        _ => (GesturePhase::Moved, -step),
+                    };
+                    rt.wheel_event(WheelEvent::new(0.0, dy).at(x, 150.0).phase(phase).precise(true));
+                    rt.frame(0.016);
+                }
+                for _ in 0..600 {
+                    rt.frame(0.016);
+                }
+                went[over] = if over == 0 { before - top(&rt) - 5.0 * step } else { -*client.0.lock().unwrap() };
+            }
+            let [list, surface] = went;
+            println!("stroke {i}: after the lift, the list went {list} and the surface's page {surface}");
+            assert!(list > 20.0 && (surface / list - 1.0).abs() < 0.03, "stroke {i}: the list {list}, the page {surface}");
+        }
     }
 
     /// Move a finger up from `y`, hold and release, and call `look` after every frame.
