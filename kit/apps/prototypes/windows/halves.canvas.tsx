@@ -1,11 +1,10 @@
 // Windows: docking to a half (T2905), a design round: nothing of it is built in the compositor.
 // Drag a window by its title bar until the pointer is at the screen's left or right edge.
 //
-// Knobs (the switches set the same ones): look (auto, light, dark), speed (normal, slow), app (quick,
-// slow), gap (flush, gap), wait (none, short), and show, a state held for a picture.
-import { useRef, type FC } from "react";
+// The switches are the entry's own, not canvas knobs: those would stand a second time over it.
+import { useRef, useState, type FC } from "react";
 import { useViewSize, type HostNode } from "@rouge-kit/react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr } from "@rouge-kit/intl";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
@@ -64,14 +63,12 @@ const ControlName = tiwi.text`
 
 const Halves: FC<{ readonly show: HeldId | "live" }> = props => {
   const { show } = props;
-  const { look, speed, app, gap, wait, run } = useKnobs({
-    look: knob<Look>("auto", ["auto", "light", "dark"]),
-    speed: knob<Speed>("normal", ["normal", "slow"]),
-    app: knob<App>("quick", ["quick", "slow"]),
-    gap: knob<Gap>("flush", ["flush", "gap"]),
-    wait: knob<Wait>("none", ["none", "short"]),
-    run: 0,
-  });
+  const [look, setLook] = useState<Look>("auto");
+  const [speed, setSpeed] = useState<Speed>("normal");
+  const [app, setApp] = useState<App>("quick");
+  const [gap, setGap] = useState<Gap>("flush");
+  const [wait, setWait] = useState<Wait>("none");
+  const [run, setRun] = useState(0);
   const isSlow = speed === "slow";
   const room = useRef<HostNode | null>(null);
   const size = useViewSize(room);
@@ -83,30 +80,30 @@ const Halves: FC<{ readonly show: HeldId | "live" }> = props => {
       <Controls>
         <Control>
           <ControlName><Tr>Appearance</Tr></ControlName>
-          <SegmentedControl label={t`Appearance`} size="small" testID="halves-look" value={look} onChange={(v: Look) => setKnobs({ look: v })}
+          <SegmentedControl label={t`Appearance`} size="small" testID="halves-look" value={look} onChange={setLook}
             options={[{ value: "auto", label: t`Auto` }, { value: "light", label: t`Light` }, { value: "dark", label: t`Dark` }]} />
         </Control>
         <Control>
           <ControlName><Tr>Motion</Tr></ControlName>
-          <SegmentedControl label={t`Motion`} size="small" testID="halves-speed" value={speed} onChange={(v: Speed) => setKnobs({ speed: v })}
+          <SegmentedControl label={t`Motion`} size="small" testID="halves-speed" value={speed} onChange={setSpeed}
             options={[{ value: "normal", label: t`Normal` }, { value: "slow", label: t`Slow` }]} />
         </Control>
         <Control>
           <ControlName><Tr>App draws</Tr></ControlName>
-          <SegmentedControl label={t`App draws`} size="small" testID="halves-app" value={app} onChange={(v: App) => setKnobs({ app: v })}
+          <SegmentedControl label={t`App draws`} size="small" testID="halves-app" value={app} onChange={setApp}
             options={[{ value: "quick", label: t`At Once` }, { value: "slow", label: t`Late` }]} />
         </Control>
         <Control>
           <ControlName><Tr>Halves</Tr></ControlName>
-          <SegmentedControl label={t`Halves`} size="small" testID="halves-gap" value={gap} onChange={(v: Gap) => setKnobs({ gap: v })}
+          <SegmentedControl label={t`Halves`} size="small" testID="halves-gap" value={gap} onChange={setGap}
             options={[{ value: "flush", label: t`Flush` }, { value: "gap", label: t`8 pt Gap` }]} />
         </Control>
         <Control>
           <ControlName><Tr>Target shows</Tr></ControlName>
-          <SegmentedControl label={t`Target shows`} size="small" testID="halves-wait" value={wait} onChange={(v: Wait) => setKnobs({ wait: v })}
+          <SegmentedControl label={t`Target shows`} size="small" testID="halves-wait" value={wait} onChange={setWait}
             options={[{ value: "none", label: t`At Once` }, { value: "short", label: t`After 0.25 s` }]} />
         </Control>
-        <SegmentedControl label={t`Windows`} size="small" testID="halves-reset" value={"keep"} onChange={() => setKnobs({ run: run + 1 })}
+        <SegmentedControl label={t`Windows`} size="small" testID="halves-reset" value={"keep"} onChange={() => setRun(run + 1)}
           options={[{ value: "reset", label: t`Reset` }]} />
       </Controls>
       <Room role="none" ref={room}>
