@@ -211,6 +211,10 @@ export interface BaseProps {
   takes?: readonly ("files" | "text")[];
   /** Something `takes` names was let go over the element. */
   onDrop?: (dropped: Dropped) => void;
+  /** A drag from outside the window that the element would take (`takes`, with `onDrop`) came
+   *  over it (`true`), or left it (`false`): it moved away, was dropped, was ended by Escape or ended
+   *  elsewhere. To show that it would take it. Nothing is said of what is dragged before the drop. */
+  onDragOver?: (isOver: boolean) => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
    *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim

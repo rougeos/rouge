@@ -47,6 +47,12 @@ pub(crate) fn taken(mut e: El, id: NodeId, p: &Props) -> El {
             tx.live_only();
         });
     }
+    if p.listens(listen::DRAG_OVER) {
+        e = e.on_drop_hover(move |_h: &mut Host, is_over: bool, tx: &mut Tx| {
+            emit(Event::DragOver { id, is_over });
+            tx.live_only();
+        });
+    }
     if takes.contains(&Taken::Text) {
         e = e.on_drop_text(move |_h: &mut Host, text: &str, tx: &mut Tx| {
             emit(Event::Drop { id, files: Vec::new(), text: Some(text.to_string()) });

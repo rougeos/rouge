@@ -314,6 +314,8 @@ pub mod listen {
     pub const DROP: u32 = 1048576;
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
+    /// A drag that the node takes came over it, or left it ([`super::Event::DragOver`]).
+    pub const DRAG_OVER: u32 = 4194304;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -1111,6 +1113,14 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         input: u64,
+    },
+    /// A drag from outside the window that the node takes came over it, or left it: by moving off it
+    /// or out of the window, by a drop, or by the drag's end elsewhere (Escape).
+    #[serde(rename = "drag_over")]
+    DragOver {
+        id: NodeId,
+        /// Something of a kind the node takes is over it now. Nothing else is told before the drop.
+        is_over: bool,
     },
     /// Something dragged from outside the window was let go over a node that takes it (its `takes`
     /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.

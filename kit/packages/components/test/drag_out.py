@@ -92,9 +92,9 @@ class Desk:
         self.button(at, "release")
         app.inspect.idle(5)
 
-    def drag(self, source, row, to, before_release=lambda: None):
-        """The row is pressed, taken to `to` and let go; whether a drag began, as its app's
-        requests say."""
+    def begin(self, source, row):
+        """The row is pressed and taken a little way; where it was pressed, and whether a drag
+        began, as its app's requests say."""
         app, window = source
         x, y, wide, high = find(app.tree(), row)["bounds"]
         start = (int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2))
@@ -104,7 +104,11 @@ class Desk:
         for step in (6, 14, 24):
             self.move((start[0] + step, start[1]))
             time.sleep(0.1)
-        began = bool(wait_for(lambda: "start_drag(" in said(app, mark), 5))
+        return start, bool(wait_for(lambda: "start_drag(" in said(app, mark), 5))
+
+    def drag(self, source, row, to, before_release=lambda: None):
+        """The row is pressed, taken to `to` and let go; whether a drag began."""
+        start, began = self.begin(source, row)
         for step in (1, 2, 3):
             self.move((start[0] + (to[0] - start[0]) * step // 3, start[1] + (to[1] - start[1]) * step // 3))
             time.sleep(0.1)
@@ -188,7 +192,8 @@ def ours(desk, file):
     began = desk.drag(source, "things-text", point)
     now = dropped((1, 1))
     check("drag-out.text", began and now == (1, 1), {"began": began, "files_and_texts": now})
-    selections(desk, source, target, point, os.path.dirname(file))
+    comings(desk, source, target, taking)
+    selections(desk, source, target, point)
     older(desk, source)
     desk.close()
 
@@ -211,7 +216,55 @@ def said_after(app, id, word):
     raise RuntimeError(f"no {word!r} in {id}")
 
 
-def selections(desk, source, target, point, work):
+def comings(desk, source, target, taking):
+    """What takes a drag hears that one came over it, and that it left (`onDragOver`): moved off it,
+    dropped, or ended by Escape. Of a kind it does not take it hears nothing."""
+    # The upper zone takes files, the lower a text; below them is the window, which takes both.
+    files, text, window = [(taking["x"] + 60, taking["y"] + taking["height"] * n // 6) for n in (1, 3, 5)]
+
+    def told(since):
+        """What each zone heard since the log was `since` long."""
+        now = said_after(target, "over", "over")[since:]
+        return {zone: [word.split()[1] for word in now if word.split()[0] == zone] for zone in ("files", "text", "window")}
+
+    def carried(row, path, at_end):
+        """A drag of `row` over `path`, ended by `at_end`; what was told, what was dropped."""
+        since, before = len(said_after(target, "over", "over")), len(said_after(target, "got", "got"))
+        _, began = desk.begin(source, row)
+        for point in path:
+            desk.move((point[0] - 1, point[1]))
+            desk.move(point)
+            time.sleep(0.6)
+        during = told(since)
+        at_end(path[-1])
+        time.sleep(1)
+        return began, during, told(since), len(said_after(target, "got", "got")) - before
+
+    def release(at):
+        desk.button(at, "release")
+
+    def escape(at):
+        desk.ok(cmd="test_key", code=ESCAPE)
+        time.sleep(0.5)
+        desk.button(at, "release")
+
+    was, gone = ["true"], ["true", "false"]
+    began, during, after, dropped = carried("things-file", [files], release)
+    check("drag-out.over.drop", began and during == {"files": was, "text": [], "window": []}
+          and after == {"files": gone, "text": [], "window": []} and dropped == 1,
+          {"during": during, "after": after, "dropped": dropped})
+    began, during, after, dropped = carried("things-file", [files, text, NOTHING], release)
+    check("drag-out.over.leave", began and after == {"files": gone, "text": [], "window": gone} and dropped == 0,
+          {"after": after, "dropped": dropped})
+    began, during, after, dropped = carried("things-file", [files], escape)
+    check("drag-out.over.escape", began and during["files"] == was and after == {"files": gone, "text": [], "window": []} and dropped == 0,
+          {"during": during, "after": after, "dropped": dropped})
+    began, during, after, dropped = carried("things-text", [files, text, NOTHING], release)
+    check("drag-out.over.kind", began and after == {"files": [], "text": gone, "window": gone} and dropped == 0,
+          {"after": after, "dropped": dropped})
+
+
+def selections(desk, source, target, point):
     """A table's rows, a grid's items and a list's: a drag from a selected one carries every selected
     one, as they stand on the screen; from another, that one alone, and the selection stays. A press
     that does not travel is a press."""
