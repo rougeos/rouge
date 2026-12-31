@@ -1238,8 +1238,10 @@ impl Comp {
                     .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
             })
         };
-        // What lies beside the desktop's area has its own place, below.
-        let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
+        // What lies beside the desktop's area has its own place, below. A banner came by itself:
+        // while a window holds the pointer, the pointer goes through it (pointer_hold.rs).
+        let is_held = self.hold.is_held();
+        let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()) && !(is_held && self.is_banners_layer(l)));
         // The overlay layer is above everything; the top layer is above
         // windows unless the front window is fullscreen (mode.rs).
         // (Nothing but the question about the paused apps, while it is there: paused.rs.)

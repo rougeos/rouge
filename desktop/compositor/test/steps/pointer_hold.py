@@ -639,6 +639,43 @@ def places(hc, say, renderer, target, work):
         say(gone and not a.is_held(), f"a piece of the desktop's over a locked pointer takes the press with it: {a.since(mark)[-4:]}")
         a("free")
 
+        over = f"layer {BANNERS} overlay 700 500 ff0000 keyboard=none"
+
+        def banner_over():
+            d.piece(over)
+            d.piece(f"layer-draw {BANNERS} 700 500 0000ff")
+            d.ask("test_motion", **d.at(a))
+
+        def pointers():
+            return d.piece("pointer").split(" at ")[0]
+
+        d.lock(a)
+        was, mark = pointers(), a.mark()
+        banner_over()
+        d.move(30, 20)
+        d.button("press")
+        d.button("release")
+        d.ask("test_axis", source="wheel", dy=15)
+        moved, pressed, scrolled = a.wait("relative", mark, 3), len(a.since(mark, "button")), a.since(mark, "axis")
+        d.piece(f"layer-destroy {BANNERS}")
+        d.ask("test_motion", **d.at(a))
+        got = bool(moved) and pressed == 2 and bool(scrolled)
+        say(a.is_held() and not a.since(mark, "unlocked") and got and pointers() == was,
+            f"a banner that comes over a locked pointer leaves it locked, and gets nothing: movement {bool(moved)}, buttons {pressed}, scrolled {bool(scrolled)}, its own {pointers()} after {was}")
+        a("free")
+
+        d.lock(a, "confine keep")
+        was, mark = pointers(), a.mark()
+        banner_over()
+        d.move(30, 20)
+        d.button("press")
+        d.button("release")
+        got = a.since(mark, "motion")[-1:], len(a.since(mark, "button"))
+        say(a.is_held() and not a.since(mark, "unconfined") and got[0] and got[1] == 2 and pointers() == was,
+            f"a confined pointer goes under a banner: motion and buttons {got}, the banner's own {pointers()} after {was}")
+        d.piece(f"layer-destroy {BANNERS}")
+        a("free")
+
         d.lock(a)
         a("free")
         a("sub 10 10 80 80")

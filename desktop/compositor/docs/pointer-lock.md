@@ -40,9 +40,16 @@ the arrow, over that window whatever its app asks for, until that press. What en
   no key for a screenshot.
 - The press with Control and Command that takes a window out, and three fingers that swipe.
 - A menu, a dialog, a question, the lock, a pause of the session, an app that has stopped answering.
-- Another window, or a piece of the desktop's (a banner among them), over the place where a locked pointer stands.
+- Another window, or a piece of the desktop's other than a banner, over the place where a locked pointer stands.
 
 The volume, light and media keys leave it, and so do the keys that are the app's (Escape among them).
+
+**A notification's banner ends nothing.** It comes by itself, and the person did nothing. While the pointer is held,
+it goes through a banner that comes, changes or goes over it, locked or confined: presses, scrolling and movement
+reach the window, and the banner gets none of them. Before the pointer is held, a banner is as any piece of the
+desktop: under one, a lock waits. A banner is what the banners' piece shows on the surface its file names
+(`banners = …`), by that piece's own process; no app can pass for one. The column of notifications, a question, a
+menu and the lock are other things, and end it. So does the key that gives a banner the keyboard.
 
 **A soft end** keeps the press: only the pointer's place no longer fits, because a confinement's region changed, the
 window moved or shrank from under the pointer, or something lies over a confined pointer's place.
@@ -83,5 +90,10 @@ Each X11 app has its own Xwayland and `xwayland-satellite` (`docs/proposals/x11-
 source at the base's pin: it passes both interfaces on, with the region and the hint, scaled as its surfaces are.
 Xwayland uses them to make X11's pointer grab with a confinement and its warp of a hidden pointer, and tells raw
 motion from the relative pointer. To the compositor the satellite's window is an app's window, so the rules above
-hold. One thing is not known: a game whose full screen window the satellite maps as a popup would not be held. No X11
-game was tried.
+hold.
+
+What is not known, as no X11 game was tried:
+
+- A game whose full screen window the satellite maps as a popup would not be held.
+- A game through Xwayland that moves the pointer by locking it, giving a hint and destroying the lock at once. A lock
+  becomes active only at the compositor's next look, so this may move nothing. It is to be tried first on the test PC.

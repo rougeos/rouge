@@ -13,6 +13,8 @@
 //! - **A hard end** (the window lost the front, or the person used a way out) also forgets the
 //!   press: it takes a new one. A **soft end** (only the pointer's place no longer fits: a
 //!   confinement's region changed, the window moved from under it) does not.
+//! - **A banner** ends nothing: it came by itself. While a window holds the pointer, the pointer
+//!   goes through it (`surface_under`). What the person opens takes the keyboard, and ends it.
 
 use smithay::{
     backend::input::InputTime,

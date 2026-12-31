@@ -19,7 +19,7 @@
 //! - **Not now**: when the menu's key does nothing either (menu_key.rs), or with no piece that has
 //!   banners. The key then goes where keys go.
 
-use smithay::{desktop::layer_map_for_output, input::keyboard::Keycode, reexports::wayland_server::protocol::wl_surface::WlSurface};
+use smithay::{desktop::{LayerSurface, layer_map_for_output}, input::keyboard::Keycode, reexports::wayland_server::protocol::wl_surface::WlSurface};
 
 use crate::state::{Comp, has_buffer};
 
@@ -62,12 +62,16 @@ impl Comp {
         self.banners().as_ref() == Some(surface)
     }
 
+    /// Whether `layer` is one the banners' piece shows them on: the running process of the piece
+    /// whose file names it. (The column is the same program's, under the file's other name.)
+    pub(crate) fn is_banners_layer(&self, layer: &LayerSurface) -> bool {
+        self.shell.iter().position(|p| p.banners.is_some()).is_some_and(|i| crate::launcher::is_of(self, layer, i, self.shell[i].banners.as_deref()) == Some(true))
+    }
+
     fn banners(&self) -> Option<WlSurface> {
-        let i = self.shell.iter().position(|p| p.banners.is_some())?;
-        let namespace = self.shell[i].banners.as_deref();
         self.screens.ids().find_map(|s| {
             let map = layer_map_for_output(&self.screens[s].output);
-            map.layers().find(|l| crate::launcher::is_of(self, l, i, namespace) == Some(true) && has_buffer(l.wl_surface())).map(|l| l.wl_surface().clone())
+            map.layers().find(|l| self.is_banners_layer(l) && has_buffer(l.wl_surface())).map(|l| l.wl_surface().clone())
         })
     }
 
