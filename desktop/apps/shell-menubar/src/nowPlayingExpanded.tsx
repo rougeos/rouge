@@ -113,19 +113,8 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
   const [leaving, setLeaving] = useState<Face | undefined>(undefined);
   const stageRef = useRef(stage);
   stageRef.current = stage;
-  // The edge comes once the shape has started to grow, as the content does, and stays while one
-  // content takes another's place; it goes at once when the shape goes back.
   const { slow } = useContext(PillRoundContext);
   const spring: [number, number] = [NOW_PLAYING_SPRING[0] * slow, NOW_PLAYING_SPRING[1]];
-  const [isRimShown, setRimShown] = useState(isOut);
-  useEffect(() => {
-    if (!isOut) {
-      setRimShown(false);
-      return undefined;
-    }
-    const come = setTimeout(() => setRimShown(true), NOW_PLAYING_GROW.inAtMs * slow);
-    return () => clearTimeout(come);
-  }, [isOut]);
   // What the shape is, kept while it goes back; and the last change, kept while it fades.
   const face = useRef<Face>(wanted ?? "panel");
   face.current = wanted ?? face.current;
@@ -203,7 +192,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
           {content("overlay", overlayRest, lastOverlay.current)}
         </Shape>
       </Mover>
-      <BarEdge box={{ x: box.x - to.x, y: box.y - to.y, w: box.w, h: box.h }} line={-NOW_PLAYING_PANEL.gap} spring={spring} isShown={isRimShown} isPill={false} testID={`${testID}-edge`} />
+      <BarEdge box={{ x: box.x - to.x, y: box.y - to.y, w: box.w, h: box.h }} line={-NOW_PLAYING_PANEL.gap} spring={spring} isPill={false} testID={`${testID}-edge`} />
     </Hold>
   );
 };

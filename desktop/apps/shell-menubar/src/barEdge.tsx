@@ -5,8 +5,8 @@
 //
 // It is drawn only under the bar's lower line: it is a layer of its own, clipped there, over the shape
 // and moving as it does, on the same spring. So what of the shape is below the bar has its edge, on the
-// way out and on the way back, and nothing of it is ever drawn on the bar. It fades in once the shape
-// has started to grow, and out as it goes back.
+// way out and on the way back, and nothing of it is ever drawn on the bar. It does not fade: the bar's
+// line shows it as the shape comes out and hides it as the shape goes in.
 import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -41,7 +41,6 @@ interface BarEdgeProps {
   readonly line: number;
   /** The shape's spring. */
   readonly spring: [number, number];
-  readonly isShown: boolean;
   /** Whether the shape's ends are round; else its corners are the panel's. */
   readonly isPill: boolean;
   readonly testID: string;
@@ -72,15 +71,11 @@ const Line = tiwi.view`
       pill: `rounded-full`,
       panel: `rounded-[22px]`,
     },
-    edge: {
-      "hairline-in": `border-hairline border-white/20`,
-      "hairline-out": `border-hairline border-white/0`,
-      "point-in": `border border-white/20`,
-      "point-out": `border border-white/0`,
-      "faint-in": `border border-white/10`,
-      "faint-out": `border border-white/0`,
-      "none-in": ``,
-      "none-out": ``,
+    rim: {
+      hairline: `border-hairline border-white/20`,
+      point: `border border-white/20`,
+      faint: `border border-white/10`,
+      none: ``,
     },
   }}
 `;
@@ -90,13 +85,13 @@ const Line = tiwi.view`
 //
 
 export const BarEdge: FC<BarEdgeProps> = props => {
-  const { box, line, spring, isShown, isPill, testID } = props;
+  const { box, line, spring, isPill, testID } = props;
   const { rim } = useContext(PillRoundContext);
 
   return (
     <Clip role="none" style={{ abs: [-REACH, line], w: 2 * REACH, h: REACH }}>
       <Mover role="none" spring={spring} style={{ abs: [box.x + REACH, box.y - line], w: box.w, h: box.h }}>
-        <Line role="none" testID={testID} spring={spring} $corners={isPill ? "pill" : "panel"} $edge={`${rim}-${isShown ? "in" : "out"}`} />
+        <Line role="none" testID={testID} spring={spring} $corners={isPill ? "pill" : "panel"} $rim={rim} />
       </Mover>
     </Clip>
   );

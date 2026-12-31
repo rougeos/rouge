@@ -86,13 +86,6 @@ const EdgeClip = tiwi.view`
   overflow-hidden
   transition
   spring-smooth
-
-  ${{
-    shown: {
-      yes: `opacity-100`,
-      no: `opacity-0`,
-    },
-  }}
 `;
 
 const Edge = tiwi.view`
@@ -143,7 +136,7 @@ export const NowPlayingNewSong: FC<NowPlayingNewSongProps> = props => {
               <NowPlayingTitle title={nowPlaying.title} artist={nowPlaying.artist} lines="one" maxWidth={max} isDim={!nowPlaying.isPlaying} testID={`${testID}-text`} />
             </Content>
           ) : undefined}
-          <EdgeClip role="none" $shown={isShown ? "yes" : "no"} style={{ h: isShown ? drop - BAR_FILLET : 0 }}>
+          <EdgeClip role="none" style={{ h: isShown ? drop - BAR_FILLET : 0 }}>
             <Edge role="none" $line={rim} style={{ h: barHeight + drop }} />
           </EdgeClip>
         </Shape>

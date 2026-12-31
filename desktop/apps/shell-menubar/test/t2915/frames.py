@@ -128,6 +128,20 @@ for n in ("redA", "redB"):
             if here:
                 at.append(k)
         say.append(f"bar {n} {move}: red edge pixels on the bar {on} (frames {at}), under it {under}")
+# A shape that reaches under the bar has its edge there. The bar is 28 pt; a point and a half of the
+# shape under it is left for the time between the reading of its place and the picture.
+for n in ("redA", "redB"):
+    for move, _, target in MOVES:
+        out, bare = 0, []
+        for k in range(FRAMES):
+            box = drawn[(n, "gray")][move][k][target]
+            if box and box[1] + box[3] > 29.5:
+                out += 1
+                r, g, _ = frame(n, "gray", move, k).split()
+                red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 8 else 0)
+                if not red.crop((0, 56, red.width, 260)).histogram()[255]:
+                    bare.append(k)
+        say.append(f"edge {n} {move}: {out} frames with the shape under the bar, of them without an edge: {bare}")
 for n in ("none", "A", "B"):
     for move, _, target in MOVES:
         pairs = [(x[target], y[target]) for x, y in zip(drawn[(n, "gray")][move], drawn[("base", "gray")][move])]

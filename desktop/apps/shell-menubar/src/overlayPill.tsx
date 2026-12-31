@@ -136,7 +136,7 @@ export const OverlayPill: FC<OverlayPillProps> = props => {
           </Mover>
         </Shape>
       </Mover>
-      <BarEdge box={box} line={edgeTop} spring={spring} isShown={isContentShown} isPill testID={`${testID}-edge`} />
+      <BarEdge box={box} line={edgeTop} spring={spring} isPill testID={`${testID}-edge`} />
     </>
   );
 };
