@@ -345,6 +345,124 @@ test("with a user manager, a program is a service of the manager's and has nothi
   }
 });
 
+/** A Flatpak's entry as Flatpak writes it, with the program `name` in Flatpak's place. Said to be reached on
+ *  the bus too: a Flatpak never is, its files would be of no use to it there. */
+const flatpakEntry = (id, name, code, word = "\nX-Rouge-OpensReadOnly=true", kinds = KIND) => {
+  const mark = /[uU]/.test(code) ? "@@u" : "@@";
+  entry(id, `DBusActivatable=true\nExec=${program(name)} run --branch=stable --file-forwarding ${id} ${mark} ${code} @@\nX-Flatpak=${id}${word}`, kinds);
+};
+/** What the stand-in for the document portal was asked, one after the other. */
+const lent = () => (existsSync(at("documents.json")) ? readFileSync(at("documents.json"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+const documentPortal = async (...answers) => {
+  rmSync(at("documents.json"), { force: true });
+  return standIn("documents", at("documents.json"), at("doc"), ...answers);
+};
+const endDocumentPortal = async (portal) => {
+  portal.kill("SIGKILL");
+  const question = ["--session", "--print-reply=literal", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.portal.Documents"];
+  await until(() => /false\s*$/.test(execFileSync("dbus-send", question, { encoding: "utf8" })), "end of the document portal");
+};
+/** The arguments that the program `name` was started with: all before what it says of itself. */
+const argumentsOf = async (name) => {
+  const lines = await report(name);
+  const args = lines.slice(0, lines.findIndex((line) => line.startsWith("kit=")));
+  rmSync(at("bin", `${name}.report`));
+  return args;
+};
+
+test("a Flatpak that only shows files is given each to read alone, and is started with the documents' paths", options, async () => {
+  const id = "org.example.Viewer";
+  flatpakEntry(id, "viewer", "%U", undefined, `${KIND};inode/directory`);
+  const folder = at("files/shown");
+  mkdirSync(folder, { recursive: true });
+  const real = file("real.kit").toString();
+  symlinkSync(real, at("files/link.kit"));
+  const portal = await documentPortal();
+  try {
+    const paths = [file("one two.kit").toString(), at("files/link.kit"), folder];
+    const app = { id, name: id };
+    assert.deepEqual(await openFiles(paths), paths.map(() => ({ kind: "delivered", app })));
+    // The right to read and no other, a document of its own each time, and the file itself handed over open.
+    const asked = lent();
+    assert.deepEqual(asked.map((call) => [call.app, call.flags, call.permissions, call.files.map((one) => [one.to, one.leadsOnly])]), [
+      [id, 0, ["read"], [[paths[0], true]]],
+      [id, 0, ["read"], [[real, true]]],
+      [id, 8, ["read"], [[folder, true]]],
+    ]);
+    assert.deepEqual(await argumentsOf("viewer"), ["run", "--branch=stable", "--file-forwarding", id, `file://${at("doc/d1/one%20two.kit")}`, `file://${at("doc/d2/real.kit")}`, `file://${at("doc/d3/shown")}`]);
+  } finally {
+    await endDocumentPortal(portal);
+  }
+});
+
+test("a Flatpak without the word, and a program that has it outside of one, get the file as their line says", options, async () => {
+  const path = file("saved.kit").toString();
+  const portal = await documentPortal();
+  try {
+    flatpakEntry("org.example.Editor", "editor", "%f", "");
+    assert.equal((await openFile(path)).kind, "delivered");
+    assert.deepEqual(await argumentsOf("editor"), ["run", "--branch=stable", "--file-forwarding", "org.example.Editor", "@@", path, "@@"]);
+    forget("org.example.Editor");
+    entry("org.example.Program", `Exec=${program("plain")} %f\nX-Rouge-OpensReadOnly=true`);
+    assert.equal((await openFile(path)).kind, "delivered");
+    assert.deepEqual(await argumentsOf("plain"), [path]);
+    assert.deepEqual(lent(), []);
+  } finally {
+    await endDocumentPortal(portal);
+  }
+});
+
+test("a file that cannot be given to read alone is not opened", options, async () => {
+  const id = "org.example.Viewer";
+  const app = { id, name: id };
+  flatpakEntry(id, "viewer", "%F");
+  const path = file("kept.kit").toString();
+  const other = file("other.kit").toString();
+  const started = () => existsSync(at("bin/viewer.report"));
+  // Nobody there.
+  assert.deepEqual(await openFile(path), { kind: "startFailed", app });
+  for (const answer of ["refused", "none", "badId", "noMount", "silent"]) {
+    const portal = await documentPortal(answer);
+    try {
+      const began = Date.now();
+      assert.deepEqual(await openFile(path), { kind: "startFailed", app }, answer);
+      assert.ok(Date.now() - began < 15_000, `${answer}: ${Date.now() - began} ms`);
+      assert.equal(lent().length, 1, answer);
+    } finally {
+      await endDocumentPortal(portal);
+    }
+  }
+  assert.ok(!started());
+  // One that is refused keeps no other from the app, and is not among its files.
+  const portal = await documentPortal("refused");
+  try {
+    assert.deepEqual(await openFiles([path, other]), [{ kind: "startFailed", app }, { kind: "delivered", app }]);
+    assert.deepEqual(await argumentsOf("viewer"), ["run", "--branch=stable", "--file-forwarding", id, at("doc/d1/other.kit")]);
+  } finally {
+    await endDocumentPortal(portal);
+  }
+});
+
+test("with a user manager, a Flatpak that only shows files is asked for with the document's path", options, async () => {
+  const id = "org.example.Viewer";
+  flatpakEntry(id, "viewer", "%u");
+  const path = file("managed.kit").toString();
+  process.env.KIT_TEST_USER_MANAGER = "1";
+  const manager = await standIn("manager", at("asked.json"));
+  const portal = await documentPortal();
+  try {
+    assert.equal((await openFile(path)).kind, "delivered");
+    const [[, args]] = JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.ExecStartEx;
+    assert.deepEqual(args.slice(1), ["run", "--branch=stable", "--file-forwarding", id, `file://${at("doc/d1/managed.kit")}`]);
+    assert.deepEqual(lent().map((call) => call.permissions), [["read"]]);
+    await argumentsOf("viewer");
+  } finally {
+    process.env.KIT_TEST_USER_MANAGER = "0";
+    await endDocumentPortal(portal);
+    await endManager(manager);
+  }
+});
+
 test("a program opened by an app with a private /tmp is in none of that app's namespaces", options, async (t) => {
   const own = ["--user", "--map-current-user", "--mount"];
   if (spawnSync("unshare", [...own, "true"]).status !== 0) return t.skip("this machine lets no process make a namespace");

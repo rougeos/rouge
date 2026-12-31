@@ -1499,8 +1499,8 @@ type Launch =
   keeps its own checks: what a path leads to may change after this one.
 - **An app that only shows files** says so (D239, T920): `"opensReadOnly": true`, for the whole app and
   every file a person gives it, from Files or in an Open dialog. It needs no `opens`. `kit-react package`
-  and `kit-react service-files` write it into the app's desktop entry as `X-Rouge-OpensReadOnly=true`,
-  where those who give an app a file are to read it, so that an app in a sandbox gets the file for
+  and `kit-react service-files` write it where those who give an app a file read it (its desktop entry,
+  and for a Flatpak a tag, `proposals/open-file.md`), so that an app in a sandbox gets the file for
   reading alone. Without it an app may read and save what it is given. Take it out when the app learns
   to save. Both commands refuse a misspelt field. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
