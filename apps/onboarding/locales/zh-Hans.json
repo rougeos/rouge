@@ -1,0 +1,1259 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/computerSetup.tsx:122",
+        "src/personalSetup.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/computerSetup.tsx:123",
+        "src/personalSetup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "vPGmGIrd": {
+      "source": "Ethernet connected",
+      "where": [
+        "src/computerSetup.tsx:126",
+        "src/personalSetup.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "以太网已连接"
+    },
+    "-ehLO_BK": {
+      "source": "Wi-Fi connected",
+      "where": [
+        "src/computerSetup.tsx:127",
+        "src/personalSetup.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "无线局域网已连接"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/computerSetup.tsx:128",
+        "src/personalSetup.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "无线局域网已关闭"
+    },
+    "1chZaLfW": {
+      "source": "Wi-Fi disconnected",
+      "where": [
+        "src/computerSetup.tsx:129",
+        "src/personalSetup.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "无线局域网未连接"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/computerSetup.tsx:133",
+        "src/personalSetup.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "无障碍"
+    },
+    "RfMJ8M-K": {
+      "source": "Larger Text",
+      "where": [
+        "src/computerSetup.tsx:135",
+        "src/personalSetup.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "更大字体"
+    },
+    "zQK0aomO": {
+      "source": "High Contrast",
+      "where": [
+        "src/computerSetup.tsx:136",
+        "src/personalSetup.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "高对比度"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/computerSetup.tsx:137",
+        "src/personalSetup.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "减弱动态效果"
+    },
+    "5ZFvCjyG": {
+      "source": "Keyboard Layout · {$layout}",
+      "where": [
+        "src/computerSetup.tsx:152",
+        "src/personalSetup.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "键盘布局 · {$layout}"
+    },
+    "dMM--Ow9": {
+      "source": "Can’t check this computer",
+      "where": [
+        "src/computerSetup.tsx:164"
+      ],
+      "state": "draft",
+      "translation": "无法检查这台电脑"
+    },
+    "xC4OwqcU": {
+      "source": "Keep your recovery key. Setup needs to check whether the account was created.",
+      "where": [
+        "src/computerSetup.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "请保留恢复密钥。设置助理需要检查账户是否已创建。"
+    },
+    "rEJP2e_W": {
+      "source": "Setup needs to check whether this computer already has an account.",
+      "where": [
+        "src/computerSetup.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "设置前需要检查这台电脑上是否已有账户。"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/computerSetup.tsx:167",
+        "src/setupZone.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "重试"
+    },
+    "deshMy2G": {
+      "source": "Checking Account…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "正在检查账户…"
+    },
+    "Uq5tRZJJ": {
+      "source": "Signing In…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "正在登录…"
+    },
+    "6vhi7njs": {
+      "source": "This is taking longer than usual.",
+      "where": [
+        "src/computerSetup.tsx:177"
+      ],
+      "state": "draft",
+      "translation": "所需时间比平时长。"
+    },
+    "m5fHE8XC": {
+      "source": "Welcome to Rouge",
+      "where": [
+        "src/computerSetup.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "欢迎使用 Rouge"
+    },
+    "KyLZtTN3": {
+      "source": "Set up this computer, online or offline.",
+      "where": [
+        "src/computerSetup.tsx:205"
+      ],
+      "state": "draft",
+      "translation": "无论是否联网，都可以设置这台电脑。"
+    },
+    "c3b0B0iN": {
+      "source": "Get Started",
+      "where": [
+        "src/computerSetup.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "开始使用"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/computerSetup.tsx:209",
+        "src/personalSetup.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "系统"
+    },
+    "KIgKK0Jr": {
+      "source": "Waiting for your account.",
+      "where": [
+        "src/personalSetup.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "正在等待你的账户信息。"
+    },
+    "fF3RejzW": {
+      "source": "Appearance settings are unavailable.",
+      "where": [
+        "src/personalSetup.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "外观设置不可用。"
+    },
+    "LVq3RB9E": {
+      "source": "Waiting for your appearance settings.",
+      "where": [
+        "src/personalSetup.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "正在等待你的外观设置。"
+    },
+    "SkLfnC8P": {
+      "source": "Couldn’t save the wallpaper. Choose a picture again.",
+      "where": [
+        "src/personalSetup.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "无法保存墙纸。请重新选择图片。"
+    },
+    "d1qt2kwO": {
+      "source": "Couldn’t save the theme. Choose a theme again.",
+      "where": [
+        "src/personalSetup.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "无法保存主题。请重新选择主题。"
+    },
+    "0VY5qYFp": {
+      "source": "Couldn’t save the accent color. Choose again.",
+      "where": [
+        "src/personalSetup.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "无法保存强调色。请重新选择。"
+    },
+    "8j6FJBXP": {
+      "source": "This account can’t finish setup.",
+      "where": [
+        "src/personalSetup.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "此账户无法完成设置。"
+    },
+    "MVUUae6S": {
+      "source": "Couldn’t finish setup. Check your choices and try again.",
+      "where": [
+        "src/personalSetup.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "无法完成设置。请检查你的选择，然后重试。"
+    },
+    "66WDMbTv": {
+      "source": "Make Rouge yours",
+      "where": [
+        "src/personalSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "个性化 Rouge"
+    },
+    "bds_rCCx": {
+      "source": "Signed in as {$name}",
+      "where": [
+        "src/personalSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "已登录为 {$name}"
+    },
+    "7NKMYGum": {
+      "source": "Press Command-Escape to use the desktop until you sign in again.",
+      "where": [
+        "src/personalSetup.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "按下 Command-Escape 可使用桌面，直到下次登录。"
+    },
+    "JndBGWDM": {
+      "source": "Go to Desktop",
+      "where": [
+        "src/personalSetup.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "前往桌面"
+    },
+    "t6rNyMyD": {
+      "source": "Your first account",
+      "where": [
+        "src/setupAccount.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "你的第一个账户"
+    },
+    "rhExqYCN": {
+      "source": "You’ll be the administrator of this computer.",
+      "where": [
+        "src/setupAccount.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "你将成为这台电脑的管理员。"
+    },
+    "Rtp8seCu": {
+      "source": "Creating Account…",
+      "where": [
+        "src/setupAccount.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "正在创建账户…"
+    },
+    "K_F6pa7O": {
+      "source": "Saving…",
+      "where": [
+        "src/setupAccount.tsx:84",
+        "src/setupLanguage.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "正在存储…"
+    },
+    "mt5Sc_MA": {
+      "source": "The previous recovery key no longer works. Enter your password again.",
+      "where": [
+        "src/setupAccount.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "之前的恢复密钥已失效。请重新输入密码。"
+    },
+    "0W0FHKsW": {
+      "source": "Full name",
+      "where": [
+        "src/setupAccount.tsx:90",
+        "src/setupAccount.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "全名"
+    },
+    "n9V-psy_": {
+      "source": "Enter your name",
+      "where": [
+        "src/setupAccount.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "输入你的姓名"
+    },
+    "F9cvwzUZ": {
+      "source": "Account name",
+      "where": [
+        "src/setupAccount.tsx:94",
+        "src/setupAccount.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "账户名称"
+    },
+    "khEQ02Zk": {
+      "source": "Choose a username",
+      "where": [
+        "src/setupAccount.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "选取用户名"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/setupAccount.tsx:98",
+        "src/setupAccount.tsx:99",
+        "src/setupNetwork.tsx:153",
+        "src/setupNetwork.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "密码"
+    },
+    "xnWESiS9": {
+      "source": "Confirm password",
+      "where": [
+        "src/setupAccount.tsx:102",
+        "src/setupAccount.tsx:103"
+      ],
+      "state": "draft",
+      "translation": "确认密码"
+    },
+    "UMCrNw9q": {
+      "source": "Computer name",
+      "where": [
+        "src/setupAccount.tsx:107",
+        "src/setupAccount.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "电脑名称"
+    },
+    "l87fnWEE": {
+      "source": "Name this computer",
+      "where": [
+        "src/setupAccount.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "为这台电脑命名"
+    },
+    "QAEbqS2N": {
+      "source": "The passwords don’t match.",
+      "where": [
+        "src/setupAccount.tsx:113"
+      ],
+      "state": "draft",
+      "translation": "两次输入的密码不一致。"
+    },
+    "8qLY6gS1": {
+      "source": "Use letters A–Z, numbers and hyphens for the computer name.",
+      "where": [
+        "src/setupAccount.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "电脑名称请使用字母 A–Z、数字和连字符。"
+    },
+    "YAqcyfE1": {
+      "source": "Couldn’t confirm the computer name. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "无法确认电脑名称。请检查你的选择，然后重试。"
+    },
+    "5l-EsoFP": {
+      "source": "Choose another account name. Start with a lowercase letter and use lowercase letters, numbers, underscores or hyphens.",
+      "where": [
+        "src/setupAccount.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "请选取其他账户名称。名称应以小写字母开头，且只能包含小写字母、数字、下划线或连字符。"
+    },
+    "QTMpOca1": {
+      "source": "Check your full name and try again.",
+      "where": [
+        "src/setupAccount.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "请检查你的全名，然后重试。"
+    },
+    "q8pGZAr1": {
+      "source": "Choose another password.",
+      "where": [
+        "src/setupAccount.tsx:120"
+      ],
+      "state": "draft",
+      "translation": "请选取其他密码。"
+    },
+    "jwGIrXlv": {
+      "source": "There isn’t enough disk space to create the account.",
+      "where": [
+        "src/setupAccount.tsx:121"
+      ],
+      "state": "draft",
+      "translation": "磁盘空间不足，无法创建账户。"
+    },
+    "FtzrvUef": {
+      "source": "There isn’t enough memory to create the account.",
+      "where": [
+        "src/setupAccount.tsx:122"
+      ],
+      "state": "draft",
+      "translation": "内存不足，无法创建账户。"
+    },
+    "T5k7SlFW": {
+      "source": "The computer is busy. Try again in a moment.",
+      "where": [
+        "src/setupAccount.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "电脑正忙。请稍后重试。"
+    },
+    "x7Z0onXb": {
+      "source": "Couldn’t create the account. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:124"
+      ],
+      "state": "draft",
+      "translation": "无法创建账户。请检查你的选择，然后重试。"
+    },
+    "R9Khdg67": {
+      "source": "Auto",
+      "where": [
+        "src/setupAppearance.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "自动"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/setupAppearance.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "浅色"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/setupAppearance.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "深色"
+    },
+    "oNxgAm31": {
+      "source": "Sunset",
+      "where": [
+        "src/setupAppearance.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "落日"
+    },
+    "9K7x0Lds": {
+      "source": "Glacier",
+      "where": [
+        "src/setupAppearance.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "冰川"
+    },
+    "zC78EZsW": {
+      "source": "Spectrum",
+      "where": [
+        "src/setupAppearance.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "光谱"
+    },
+    "8v4JhYXY": {
+      "source": "Fog",
+      "where": [
+        "src/setupAppearance.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "雾"
+    },
+    "jnd7HNAv": {
+      "source": "Night",
+      "where": [
+        "src/setupAppearance.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "夜晚"
+    },
+    "gkbhO7Tr": {
+      "source": "Rose",
+      "where": [
+        "src/setupAppearance.tsx:151"
+      ],
+      "state": "draft",
+      "translation": "玫瑰色"
+    },
+    "4OE5SfoL": {
+      "source": "Orange",
+      "where": [
+        "src/setupAppearance.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "橙色"
+    },
+    "FYlHHUNg": {
+      "source": "Gold",
+      "where": [
+        "src/setupAppearance.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "金色"
+    },
+    "J6OYmTpa": {
+      "source": "Jade",
+      "where": [
+        "src/setupAppearance.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "翡翠色"
+    },
+    "WFIEi5w3": {
+      "source": "Teal",
+      "where": [
+        "src/setupAppearance.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "蓝绿色"
+    },
+    "Zn5crmnN": {
+      "source": "Blue",
+      "where": [
+        "src/setupAppearance.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "蓝色"
+    },
+    "aMqM2jLK": {
+      "source": "Indigo",
+      "where": [
+        "src/setupAppearance.tsx:157"
+      ],
+      "state": "draft",
+      "translation": "靛蓝色"
+    },
+    "eedtPL9X": {
+      "source": "Violet",
+      "where": [
+        "src/setupAppearance.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "紫色"
+    },
+    "qS5__Q5K": {
+      "source": "Gray",
+      "where": [
+        "src/setupAppearance.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "灰色"
+    },
+    "FEr96N5X": {
+      "source": "Theme",
+      "where": [
+        "src/setupAppearance.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "主题"
+    },
+    "iRbFMEl1": {
+      "source": "Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:183",
+        "src/setupAppearance.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "墙纸"
+    },
+    "1uJlG9zW": {
+      "source": "Accent Color",
+      "where": [
+        "src/setupAppearance.tsx:202",
+        "src/setupAppearance.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "强调色"
+    },
+    "8qjW2Mf9": {
+      "source": "Match Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "与墙纸匹配"
+    },
+    "L9vIlQa5": {
+      "source": "Language and keyboard",
+      "where": [
+        "src/setupLanguage.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "语言和键盘"
+    },
+    "0IghA0cJ": {
+      "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
+      "where": [
+        "src/setupLanguage.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "请检查为你的语言推荐的键盘。你可以稍后在“设置”中更改这两项。"
+    },
+    "vXIe7J7j": {
+      "source": "Language",
+      "where": [
+        "src/setupLanguage.tsx:94",
+        "src/setupLanguage.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "语言"
+    },
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "where": [
+        "src/setupLanguage.tsx:98",
+        "src/setupLanguage.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "键盘"
+    },
+    "9S0rlS7P": {
+      "source": "Waiting for the computer’s language and keyboard settings…",
+      "where": [
+        "src/setupLanguage.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "正在等待电脑的语言和键盘设置…"
+    },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:113",
+        "src/setupZone.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "这些设置不可用。请稍后重试。"
+    },
+    "0rYRg1Ht": {
+      "source": "The computer couldn’t save both choices. Try again.",
+      "where": [
+        "src/setupLanguage.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "电脑未能保存这两项选择。请重试。"
+    },
+    "g3__1Att": {
+      "source": "The computer refused a change. Check your choices and try again.",
+      "where": [
+        "src/setupLanguage.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "电脑拒绝了一项更改。请检查你的选择并重试。"
+    },
+    "-Y6UnnGg": {
+      "source": "Check your choices and continue again to confirm they were saved.",
+      "where": [
+        "src/setupLanguage.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "请检查你的选择，然后再次点按“继续”以确认是否已保存。"
+    },
+    "49sqqfRM": {
+      "source": "Unnamed network",
+      "where": [
+        "src/setupNetwork.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "未命名网络"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "where": [
+        "src/setupNetwork.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "{$name}（{$number}）"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "已连接"
+    },
+    "BLeanrc5": {
+      "source": "Unsupported security",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "不支持的安全性类型"
+    },
+    "8d_Q_7oH": {
+      "source": "Secured",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "已加密"
+    },
+    "xmDTKgXI": {
+      "source": "No password",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "无密码"
+    },
+    "vZCIbyDO": {
+      "source": "The password is incorrect.",
+      "where": [
+        "src/setupNetwork.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "密码不正确。"
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/setupNetwork.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "请输入密码。"
+    },
+    "qNF2bw06": {
+      "source": "Joining the network…",
+      "where": [
+        "src/setupNetwork.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "正在加入网络…"
+    },
+    "W0a3FZQy": {
+      "source": "The network service couldn’t confirm the change.",
+      "where": [
+        "src/setupNetwork.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "网络服务未能确认更改。"
+    },
+    "a18A0bWV": {
+      "source": "The network service couldn’t make the change right now.",
+      "where": [
+        "src/setupNetwork.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "网络服务暂时无法进行更改。"
+    },
+    "O3wYYYSF": {
+      "source": "The saved network changed. Choose a network again.",
+      "where": [
+        "src/setupNetwork.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "已保存的网络有变动。请重新选择网络。"
+    },
+    "4vgu_ZgG": {
+      "source": "There’s no room to save another network.",
+      "where": [
+        "src/setupNetwork.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "没有足够的空间来保存其他网络。"
+    },
+    "HlB4iJAB": {
+      "source": "Couldn’t join the network.",
+      "where": [
+        "src/setupNetwork.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "无法加入网络。"
+    },
+    "gZG_8898": {
+      "source": "The network settings couldn’t be saved.",
+      "where": [
+        "src/setupNetwork.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "无法保存网络设置。"
+    },
+    "d0ZqPida": {
+      "source": "Wi-Fi status unknown",
+      "where": [
+        "src/setupNetwork.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "无线局域网状态未知"
+    },
+    "TSUUjauy": {
+      "source": "No Wi-Fi device detected",
+      "where": [
+        "src/setupNetwork.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "未检测到无线局域网设备"
+    },
+    "nmadUixi": {
+      "source": "Wi-Fi is off.",
+      "where": [
+        "src/setupNetwork.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "无线局域网已关闭。"
+    },
+    "8p_Vi1Oe": {
+      "source": "Nearby networks unavailable",
+      "where": [
+        "src/setupNetwork.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "附近的网络不可用"
+    },
+    "Wk6UmnXk": {
+      "source": "Looking for networks…",
+      "where": [
+        "src/setupNetwork.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "正在搜索网络…"
+    },
+    "v0LIAdiA": {
+      "source": "Only the strongest signals are shown.",
+      "where": [
+        "src/setupNetwork.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "仅显示信号最强的网络。"
+    },
+    "q3emCI-R": {
+      "source": "No networks found",
+      "where": [
+        "src/setupNetwork.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "未找到网络"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/setupNetwork.tsx:105",
+        "src/setupNetwork.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "ibFuRU7U": {
+      "source": "Choose a network or continue offline.",
+      "where": [
+        "src/setupNetwork.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "选取一个网络或离线继续。"
+    },
+    "35-0QCGh": {
+      "source": "Continue Offline",
+      "where": [
+        "src/setupNetwork.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "离线继续"
+    },
+    "eYhFwym6": {
+      "source": "Check Again",
+      "where": [
+        "src/setupNetwork.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "重新检查"
+    },
+    "TZQ5Q0aM": {
+      "source": "Join Wi-Fi Network",
+      "where": [
+        "src/setupNetwork.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "加入无线局域网"
+    },
+    "2Yc57QJI": {
+      "source": "Enter the password for “{$name}”.",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "请输入“{$name}”的密码。"
+    },
+    "XSsHPG4F": {
+      "source": "Join “{$name}”?",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "要加入“{$name}”吗？"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "正在加入…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "加入"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "关闭"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/setupNetwork.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "显示密码"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/setupPanel.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "返回"
+    },
+    "xGVfLh1f": {
+      "source": "Continue",
+      "where": [
+        "src/setupPanel.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "继续"
+    },
+    "VLf30Iqz": {
+      "source": "{$region}, {$countryName}",
+      "where": [
+        "src/setupPrivacy.tsx:56",
+        "src/zonePicker.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$countryName}，{$region}"
+    },
+    "rjGI_QgD": {
+      "source": "Privacy",
+      "where": [
+        "src/setupPrivacy.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "隐私"
+    },
+    "qxkn8emV": {
+      "source": "Choose what to share. You can turn everything off.",
+      "where": [
+        "src/setupPrivacy.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "选择要共享的内容。你可以关闭所有选项。"
+    },
+    "E1WQ79pm": {
+      "source": "Location services",
+      "where": [
+        "src/setupPrivacy.tsx:74",
+        "src/setupPrivacy.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "定位服务"
+    },
+    "Bz4LU87o": {
+      "source": "Rouge sends data to its servers to estimate your location.",
+      "where": [
+        "src/setupPrivacy.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Rouge 会将数据发送到其服务器，以估算你的位置。"
+    },
+    "Q0mhdFLj": {
+      "source": "City or town",
+      "where": [
+        "src/setupPrivacy.tsx:86",
+        "src/setupPrivacy.tsx:88",
+        "src/setupPrivacy.tsx:102"
+      ],
+      "state": "draft",
+      "translation": "城市或城镇"
+    },
+    "LLAa_9-m": {
+      "source": "Optional",
+      "where": [
+        "src/setupPrivacy.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "可选"
+    },
+    "2_LO2OSf": {
+      "source": "City list unavailable",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "城市列表不可用"
+    },
+    "SBTElJTb": {
+      "source": "Searching…",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "正在搜索…"
+    },
+    "i2TbSMZW": {
+      "source": "No cities found",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "未找到城市"
+    },
+    "FoEEArZa": {
+      "source": "Type more to narrow the search",
+      "where": [
+        "src/setupPrivacy.tsx:119",
+        "src/zonePicker.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "输入更多内容以缩小搜索范围"
+    },
+    "G4Pd27KB": {
+      "source": "Share usage data",
+      "where": [
+        "src/setupPrivacy.tsx:124",
+        "src/setupPrivacy.tsx:129"
+      ],
+      "state": "draft",
+      "translation": "共享使用数据"
+    },
+    "nyLpHuHf": {
+      "source": "Help the Rouge team understand which features people use.",
+      "where": [
+        "src/setupPrivacy.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "帮助 Rouge 团队了解大家使用哪些功能。"
+    },
+    "nigH1RLr": {
+      "source": "Send error reports",
+      "where": [
+        "src/setupPrivacy.tsx:136",
+        "src/setupPrivacy.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "发送错误报告"
+    },
+    "naGzMxEJ": {
+      "source": "Help the Rouge team find and fix errors.",
+      "where": [
+        "src/setupPrivacy.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "帮助 Rouge 团队发现并修复错误。"
+    },
+    "DQOt0t9g": {
+      "source": "Save your recovery key",
+      "where": [
+        "src/setupRecovery.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "保存你的恢复密钥"
+    },
+    "pTHwpmz-": {
+      "source": "Keep a copy somewhere safe away from this computer. You’ll need it if you forget your password.",
+      "where": [
+        "src/setupRecovery.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "请在这台电脑以外的安全位置保存一份副本。忘记密码时，你会需要它。"
+    },
+    "h2SImpYH": {
+      "source": "Shown only during setup",
+      "where": [
+        "src/setupRecovery.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "仅在设置期间显示"
+    },
+    "CYbl2znU": {
+      "source": "I’ve saved my recovery key",
+      "where": [
+        "src/setupRecovery.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "我已保存恢复密钥"
+    },
+    "3wHFa5g5": {
+      "source": "Go back to account setup?",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "要返回账户设置吗？"
+    },
+    "MhjE95ZN": {
+      "source": "This recovery key will no longer work.",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "此恢复密钥将失效。"
+    },
+    "sr0UJDTQ": {
+      "source": "Go Back",
+      "where": [
+        "src/setupRecovery.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "返回"
+    },
+    "-R64jIu6": {
+      "source": "Checking time zones…",
+      "where": [
+        "src/setupZone.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "正在检查时区…"
+    },
+    "nsuX_yf3": {
+      "source": "The computer couldn’t confirm the time zone. Check your choice and try again.",
+      "where": [
+        "src/setupZone.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "电脑无法确认时区。请检查所选时区并重试。"
+    },
+    "ZLmzD4r7": {
+      "source": "Choose a time zone",
+      "where": [
+        "src/setupZone.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "选择时区"
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/zonePicker.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "推荐"
+    },
+    "Bb1WaSv8": {
+      "source": "Search cities",
+      "where": [
+        "src/zonePicker.tsx:139",
+        "src/zonePicker.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "搜索城市"
+    },
+    "Mz2JN264": {
+      "source": "Time zone",
+      "where": [
+        "src/zonePicker.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "时区"
+    },
+    "v0MvLeAe": {
+      "source": "Selected time zone · {$name}",
+      "where": [
+        "src/zonePicker.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "所选时区 · {$name}"
+    }
+  }
+}
