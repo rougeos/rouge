@@ -200,9 +200,13 @@ def run(work, bus):
         """What it says: to assistive technology, and as it is drawn."""
         tree = inspect.tree()
         of = lambda name: find(tree, name) or {}
-        drawn = "".join(texts(inspect.call("nodes"), "question"))
+        nodes = inspect.call("nodes")
+        drawn = "".join(texts(nodes, "question"))
+        # A fault is in the field's bubble, which lets presses through and so is in no accessibility tree (its
+        # words are the field's description, which the inspect tree does not have). What is none stands below.
+        fault = "".join(texts(nodes, "question-field-error"))
         return {
-            "title": of("question-panel").get("label"), "field": of("question-field").get("label"), "line": of("question-message").get("label") or of("question-field").get("description") or "",
+            "title": of("question-panel").get("label"), "field": of("question-field").get("label"), "line": of("question-message").get("label") or fault,
             "can": bool(of("question-confirm")) and "disabled" not in (of("question-confirm").get("states") or []),
             "dots": drawn.count("•"), "spoken dots": json.dumps(tree, ensure_ascii=False).count("•"), "drawn": drawn,
         }
