@@ -1,0 +1,35 @@
+Third-Party Data Notice — Rouge Apple Audio DSP Profiles
+========================================================
+
+Upstream project: AsahiLinux/speakersafetyd
+Upstream repository: https://github.com/AsahiLinux/speakersafetyd
+Upstream tag: 2.0.2
+Upstream commit: 8c519e9594b6635d8a5e134d36dcb8ab5ea4a00f
+Upstream LICENSE SHA-256: b8ccaf94cb87451dfdbc96343ef0b47cdefe83f7b71bd3b9e6c3debd544e434f
+
+Converted data provenance:
+- Source file: conf/apple/j313.conf
+  SHA-256: cb778800e3423c6c9f7ac92a90a89981a82b01b6334c797777baa53f480f2a5e
+  Status: converted by us into the `limiter.thermal_sense` Stage 2b schema
+  for `j313.json` using `os/services/audio-dsp/tools/convert_mit_profile.py`.
+
+Upstream MIT License (verbatim):
+--------------------------------
+Copyright The Asahi Linux Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

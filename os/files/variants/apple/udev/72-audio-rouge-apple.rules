@@ -16,9 +16,12 @@ SUBSYSTEM!="sound", GOTO="rouge_apple_audio_end"
 # 1. ALL hardware macaudio cards (any Apple Silicon model):
 #    - controlC*: seat user keeps uaccess for 3.5 mm headphone jack controls;
 #      rouge-audio-dsp (UID/GID 853) holds speaker protection controls.
-#    - pcmC*D0[pc] (Primary): 3.5 mm headphone jack & headset mic for seat user.
-#    - pcmC*D1p (Secondary) & pcmC*D2c (Speaker Sense): exclusive to rouge-audio-dsp.
+#    - pcmC*: default-deny ALL PCM nodes root-only first (strips uaccess on any
+#      unexpected/future speaker or sense PCM device), then explicitly allowlist:
+#      - pcmC*D0[pc] (Primary): 3.5 mm headphone jack & headset mic for seat user.
+#      - pcmC*D1p (Secondary) & pcmC*D2c (Speaker Sense): exclusive to rouge-audio-dsp.
 SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="controlC*", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*", OWNER="root", GROUP="root", MODE="0600", TAG-="uaccess"
 SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D0[pc]", OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"
 SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D1p", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
 SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D2c", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
@@ -27,7 +30,10 @@ SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D2c", OWNER:=
 #     Other Apple Silicon models never load RougeSpkLoop and stay muted.
 SUBSYSTEM=="sound", KERNEL=="card*", ATTR{id}=="AppleJ313", SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", RUN{builtin}+="kmod load snd-aloop"
 
-# 2. Virtual speaker loopback card (RougeSpkLoop, snd-aloop):
+# 2. Virtual speaker loopback card (RougeSpkLoop, strictly platform snd_aloop so
+#    no USB audio device can spoof iProduct="RougeSpkLoop").
+#    Two-step match: DRIVERS=="snd_aloop" lives on the platform parent while
+#    ATTRS{id}=="RougeSpkLoop" lives on the sound/cardN parent.
 #    - pcmC*D0p: PipeWire's virtual speaker playback sink for seat user.
 #    - controlC*: seat user keeps uaccess so alsa-lib can resolve the card and
 #      issue SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE; rouge-audio-dsp ELEM_LOCKs
@@ -35,10 +41,11 @@ SUBSYSTEM=="sound", KERNEL=="card*", ATTR{id}=="AppleJ313", SUBSYSTEMS=="platfor
 #      rouge-audio-dsp.service once RougeSpkLoop is present.
 #    - pcmC*D1c: exclusive to rouge-audio-dsp capture.
 #    - pcmC*D0c & pcmC*D1p: unused loopback half, hidden root-only.
-ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0p", OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"
-ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1c", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
-ATTRS{id}=="RougeSpkLoop", KERNEL=="controlC*", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_WANTS}+="rouge-audio-dsp.service"
-ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0c", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
-ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1p", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="snd_aloop", ENV{ROUGE_ALOOP_PLATFORM}="1"
+ENV{ROUGE_ALOOP_PLATFORM}=="1", ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0p", OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"
+ENV{ROUGE_ALOOP_PLATFORM}=="1", ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1c", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
+ENV{ROUGE_ALOOP_PLATFORM}=="1", ATTRS{id}=="RougeSpkLoop", KERNEL=="controlC*", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_WANTS}+="rouge-audio-dsp.service"
+ENV{ROUGE_ALOOP_PLATFORM}=="1", ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0c", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
+ENV{ROUGE_ALOOP_PLATFORM}=="1", ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1p", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
 
 LABEL="rouge_apple_audio_end"

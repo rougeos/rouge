@@ -18,6 +18,7 @@ pub mod json;
 pub mod limiter;
 pub mod profiles;
 pub mod protection;
+pub mod thermal_sense;
 
 #[cfg(all(
     target_os = "linux",
