@@ -88,6 +88,10 @@ wait "$one"; one=$?
 link() { timeout -k 5 150 python3 -B "$here/link.py" --compositor "$compositor" --satellite "$work/bridge" "$@"; }
 link > "$work/link.log" 2>&1 || { cat "$work/link.log"; red "the app a link goes to"; }
 link --without > "$work/link-without.log" 2>&1 || { cat "$work/link-without.log"; red "the app a link goes to, without the portal's word"; }
+# And the way back to the desktop from an app in full screen with the keyboard grabbed (way.py, T107).
+timeout -k 5 100 python3 -B "$here/way.py" --compositor "$compositor" --satellite "$work/bridge" > "$work/way.log" 2>&1 \
+  || { cat "$work/way.log"; red "the way back from an X11 app"; }
+echo "--- the way back"; cat "$work/way.log"
 echo "--- a link's app"; cat "$work/link.log"; echo "--- without the portal's word"; cat "$work/link-without.log"
 echo "--- two servers"; cat "$work/two.log"
 echo "--- one server"; cat "$work/one.log"

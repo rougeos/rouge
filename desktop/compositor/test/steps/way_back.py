@@ -439,7 +439,7 @@ def windows_and_screens(w):
 
         back(d)
         rests(hc, d.ask, True)
-        outputs = [o["output"] for o in d.ask("scale")["outputs"]]
+        outputs = [o["output"] for o in d.ask("desktops")["rows"]]
         d.ask("test_screen_remove", output=outputs[1])
         d.ask("test_screen_add", width=hc.SIZE[0], height=hc.SIZE[1])
         say(report(d.ask)["shown"] and not any(x[0] for x in away(d.windows())), f"a screen that goes and comes changes nothing of it: {away(d.windows())}")
