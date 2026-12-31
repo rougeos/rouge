@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T02:42Z
+updated: 2026-12-31T03:49Z
 blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
@@ -377,3 +377,4 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-31T02:42Z The x86_64 run 52887591660 passed the same 40 tests with one platform skip and the type check. I compared both runs at 3e83a5b1a8. All 12 images and six layout trees were byte identical across processors.
   - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
 - 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
+- 2026-12-31T03:49Z Desktop 83 has PageThumbnails, pageLayout and the version check for PDF reads. Preview at 3e83a5b1a8 also imports PageColumn. That export still needs T102 in desktop 84.

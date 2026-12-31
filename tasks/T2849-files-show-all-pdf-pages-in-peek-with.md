@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T02:39Z
-blocked: Kit will include 19c43cbb3f with T102 in desktop 84. Await the combined run and landing on main, including the fix for two quick page key presses.
+updated: 2026-12-31T03:49Z
+blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
 parent: T102
 ---
 
@@ -46,3 +46,9 @@ Kit needs the Files changes together with T102 for desktop 84. The main Files wi
   - The x86_64 runner built the missing module in 173 seconds. Its command took 216 seconds against 37 on arm64 with a matching build. I sent both results to Kit.
 - 2026-12-31T02:39Z checked: The file dialog checks cover stepping, dismissal and a pending read with the new panel. Review the Files checks on both Linux processors.
 - 2026-12-31T02:39Z blocked: Kit will include 19c43cbb3f with T102 in desktop 84. Await the combined run and landing on main, including the fix for two quick page key presses.
+- 2026-12-31T03:47Z unblocked: Kit requested the Files commit on top of d354e4cf23 for desktop 84. Checking the combined change on a separate branch.
+- 2026-12-31T03:48Z Both revisions start at c6a1505eb4. Kit changed the viewer, its test and translations. The three Files changes apply separately.
+- 2026-12-31T03:48Z Pushed signed 55cf9de90b on kit/t2849-keys. All apps match 19c43cbb3f and everything else matches parent d354e4cf23. The whitespace check passed.
+- 2026-12-31T03:49Z On 55cf9de90b, 37 dialog and Quick Look tests passed on macOS and one skipped.
+  - A scratch chooser check sent two keys before reporting any scroll. Page Down requested 701 then 1402 and reached page 3. Page Up requested 701 then 0 and reached page 1. Card.pdf stayed selected.
+- 2026-12-31T03:49Z blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
