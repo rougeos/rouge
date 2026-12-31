@@ -425,7 +425,7 @@ def checks():
             for scale in ("1", "1.75", "2"):
                 sway("output", name, "scale", scale)
                 time.sleep(1.5)
-                pointer("move", 40, 300)
+                pointer("move", *away)
                 play(square(dots))
                 time.sleep(1.5)
                 x, y, _, h = box(ITEM)
@@ -453,10 +453,16 @@ def checks():
                     if is_out:
                         x, y, w, h = box(PANEL)
                         shot("panel", look, f"{x - 60},0 {w + 120}x{y + h + 8}")
-                players.pop().stop()
-                n.wait(lambda: node(ITEM) or node(PANEL), lambda t: not t)
-                players.append(n.Player(bus, status="Playing", title="Song 92", artist=["Nord"]))
-                n.wait(lambda: node(ITEM), bool)
+                # A press holds it out until the pointer has been over it and left, which the
+                # stand-in pointer can do at scale 1 only.
+                sway("output", name, "scale", "1")
+                time.sleep(1.0)
+                if is_out:
+                    x, y, w, h = box(PANEL)
+                    pointer("move", x + w // 2, y + h // 2)
+                    time.sleep(0.5)
+                    pointer("move", *away)
+                n.wait(lambda: node(PANEL), lambda t: not t)
                 time.sleep(0.8)
         finally:
             sway("output", name, "scale", "1")
