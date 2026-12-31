@@ -64,6 +64,8 @@ await build({
   logLevel: "error",
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
+// With no native host nothing scrolls: a menu that opens asks for its row to be brought into view (T1543).
+Object.assign(m.native, { reveal: () => {}, fling: () => {} });
 
 const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined, readerTurn: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
