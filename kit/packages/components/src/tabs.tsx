@@ -10,7 +10,8 @@
 // - none of the old tabs left (another session), or tabs added and removed at once, or a new
 //   order: drawn as it is, with no motion.
 // A change that comes while another plays turns it from where it is drawn. With Reduce Motion
-// nothing moves.
+// nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
+// window made narrower or wider has each tab at its place at once.
 //
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
 // in once there is room for them, and a closed tab's are gone as it starts to close.
@@ -72,6 +73,8 @@ interface Drawn {
   readonly room?: Room;
   /** Where the row is scrolled to in the commit that brings it. */
   readonly scroll?: number;
+  /** A change of the tabs is being shown: what it moves, moves. */
+  readonly isMoving?: boolean;
   /** This commit lands with no motion: it changes what is scrolled, not what is seen. */
   readonly isLanding?: boolean;
   /** Another one for another list: its tabs are new elements, so nothing travels to them. */
@@ -372,13 +375,16 @@ export const Tabs: FC<TabsProps> = props => {
     const isWaiting = entering.length > 0 || shown.some(item => item.isGone && !item.isShrinking);
     // Room made for a tab still closing stays: taken away here, the row would jump.
     const held = isAnother || isMotionReduced ? undefined : drawn.room;
-    setDrawn({ ids, shown, entering, room: held, selected: isWaiting ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
+    setDrawn({
+      ids, shown, entering, room: held, selected: isWaiting ? drawn.selected : selected,
+      isMoving: !isAnother, list: drawn.list + (isAnother ? 1 : 0),
+    });
   }
   // A move begins once the frame before it has been drawn: a new tab's place at no width, a closed
   // tab still whole.
   const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && !item.isShrinking);
   if (isSameList && !isPending && drawn.selected !== selected) {
-    setDrawn({ ...drawn, selected });
+    setDrawn({ ...drawn, selected, isMoving: true });
   }
 
   // What moves next waits for the frame before it. Where the tabs scroll, the row is also given room
@@ -463,6 +469,15 @@ export const Tabs: FC<TabsProps> = props => {
     return () => clearTimeout(timer);
   }, [drawn.shown]);
 
+  // The motion is taken off once it has come to rest.
+  useEffect(() => {
+    if (!drawn.isMoving || isPending) {
+      return;
+    }
+    const timer = setTimeout(() => setDrawn(last => ({ ...last, isMoving: false })), CLOSED_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [drawn.isMoving, drawn.shown, drawn.entering, drawn.selected, isPending]);
+
   useLayoutEffect(() => {
     if (drawn.scroll !== undefined && scroller.current) {
       native.scrollTo(scroller.current, drawn.scroll, 0);
@@ -505,7 +520,7 @@ export const Tabs: FC<TabsProps> = props => {
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
   const look = isPending ? drawn.selected : selected;
-  const motion = isMotionReduced || drawn.isLanding ? "still" : "moving";
+  const motion = isMotionReduced || drawn.isLanding || !drawn.isMoving ? "still" : "moving";
   // Always a number: a width that was never set does not move to one.
   const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
 

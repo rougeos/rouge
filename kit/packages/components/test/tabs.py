@@ -359,6 +359,15 @@ def resize_checks(t):
         t.settle()
         t.fills(f"resize.{width}")
         t.in_view(f"resize.{width}.selected")
+    # A resize is no change of the tabs: each is at its place in the first frame it is drawn in.
+    for name, width in (("narrower", 520), ("wider", 1100), ("back", SIZE[0])):
+        old = t.places()
+        frames = t.recorded(lambda: t.resize(width))
+        new = t.places()
+        between = [[i, f[k]] for i, f in enumerate(frames) for k in f
+                   if k in new and all(abs(f[k][1] - at[k][1]) > 1.5 or abs(f[k][0] - at[k][0]) > 1.5 for at in (old, new))]
+        t.check(f"resize.no-glide.{name}", len(frames) > 0 and new != old and not between,
+                {"frames": len(frames), "between": between[:6], "old": old["t1"], "new": new["t1"]})
     t.resize(460)
     t.settle()
     t.shot("narrow")
