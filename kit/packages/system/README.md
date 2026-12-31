@@ -1169,13 +1169,62 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
   replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
   only, so a page never sees it.
-- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **The time zone:** see [the zones to choose from](#the-time-zones-to-choose-from).
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
 - **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
   fresh by then. It still proves nothing: only `kept` says saved.
-- **Not here:** the lists of languages, keyboards and zones to choose from
+- **Not here:** the lists of languages and keyboards to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### The time zones to choose from
+
+`computer.timeZones` (T2961) is what the computer itself accepts, before sign-in and after. It is read, never
+written: the choice is written to `computer.timeZone`. Never offer the runtime's own list
+(`Intl.supportedValuesOf`): under Node it has no `Etc/UTC` and says `Asia/Calcutta` for `Asia/Kolkata`.
+
+```ts
+import { computer, useSystemValue, type SystemValue, type TimeZoneList } from "@rouge-kit/system";
+
+export const useTimeZones = controller(function useTimeZones(): SystemValue<TimeZoneList> {
+  return useSystemValue(computer.timeZones);
+});
+```
+
+| What it says | Meaning |
+| --- | --- |
+| `{ kind: "unknown" }` | no answer yet |
+| `{ kind: "noService" }` | nothing to ask: no time service, no helper (a sandbox, a Mac) |
+| `{ kind: "value", value: { kind: "failed" } }` | asked, and no list came: refused, no answer in 10 s, or no zone in it |
+| `{ kind: "value", value: { kind: "listed", zones } }` | at least one identifier |
+
+- The list is asked for when something first reads it, not at a start and not again while the helper runs.
+  After `failed` or `noService`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
+- `zones` is in the system's spelling and order, about 600 of them. Older spellings are in it beside the newer
+  ones (`Asia/Calcutta` and `Asia/Kolkata`), and names that are no place (`Factory`, `Zulu`).
+- At most 2048 names of at most 128 characters each are taken. A name that has not the form of a zone's is
+  left out, alone.
+
+**UTC.** Two rules, both from [the base's document](../../../os/docs/computer-answers.md):
+
+1. Offer and send `Etc/UTC`, never `UTC`, which the service may take without writing. So `zones` leaves out
+   the bare `UTC` where it has `Etc/UTC`.
+2. `computer.timeZone` in force as `UTC` with `kept` `unanswered` is a new computer where nobody chose: ask,
+   and do not show UTC as chosen.
+
+**The name a person reads.** Keep the identifier as the value, and make the words from it only to draw them.
+`Intl` does that for most, but knows some zones by another spelling: never write back what
+`resolvedOptions().timeZone` says, and catch what it throws (it refuses `Factory`). Run under Node 26.15.1:
+
+```ts
+const words = (zone: string, style: "longGeneric" | "long") =>
+  new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")?.value;
+words("Asia/Kolkata", "longGeneric"); // "India Standard Time"; the city, "Kolkata", is the identifier's last part
+words("Etc/UTC", "long");             // "Coordinated Universal Time" ("longGeneric" says "GMT+00:00")
+```
+
+A test or a canvas entry gets a short list from `FAKE_TIME_ZONES`, and `startFakeComputer({ timeZones })` says
+any of the four (`@rouge-kit/system/testing`).
 
 ### After `unknown`
 
@@ -1904,6 +1953,71 @@ The names and texts in an answer are other people's words: plain text, in no log
 `suspendComputer()` puts the computer to sleep; `refused` says which apps hold it. It locks nothing:
 the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
 person that have work under way (`setUnfinishedWork`), read before the calls above.
+
+## Cities (`useCitySearch`, `useCity`)
+
+Who keeps location services off types a city instead (T2962). The system carries a list of about 65,000
+cities, `/usr/share/rouge-cities/cities.tsv`, and these two look in it. Nothing that is typed leaves the
+computer, and nothing of it is written to a log, an error or a file. An app calls them in a controller hook
+of its own, which a canvas entry fakes with `fakeCities`.
+
+```ts
+const search = useCitySearch(typed);
+const saved = useCity(account.place?.city);
+// To save a choice: privacy: { place: city.place }
+```
+
+| `useCitySearch(typed)` | |
+| --- | --- |
+| `idle` | nothing is typed |
+| `unknown` | the first answer is on its way |
+| `noList`, with `why` | there is no list to look in: `missing`, `version` (a form that this library does not know) or `broken` |
+| `value` | `cities`, at most 24 (`CITIES_AT_MOST`), the largest first; none is no match. `hasMore`: there are more, so ask for more letters. `isOutdated`: these are of an earlier text, and the answer is on its way |
+
+| A `City` | |
+| --- | --- |
+| `number` | its lasting number in the list |
+| `name` | in the app's language (`de`, `fr`, `es`, `pt`, `it`, `zh`, `ko`), else in English |
+| `region` | in English, `""` where the list has none |
+| `country`, `countryName` | two letters, and the name in the app's language |
+| `zone` | a time zone's name, or `undefined` where the list is not sure: the city can still be chosen, so ask for the zone |
+| `place` | `{ city, name, latitude, longitude }`: what to save, exactly (`AccountPlace`) |
+
+Show the region and the country with every name: thousands of names are there more than once.
+
+`useCity(number)` is `idle` with no number, then `unknown`, then `city`, `notInList` (a newer list no longer
+has it) or `noList`. For anything but `city`, keep and show the saved name, and replace nothing.
+
+### What finds a city
+
+- The start of its name, or of a later word of it ("Francisco"), in English, in any of the seven other
+  languages or in the country's own, whatever language the app is in.
+- Case, accents and dots do not count: "washington dc" finds "Washington D.C.". Nor does the difference
+  between `ł` and `l`, `ø` and `o`, `đ` and `d`, `ß` and `ss`.
+- A space, a hyphen, a slash, a bracket and an apostrophe count the same: "winston salem", "aix en
+  provence". A name with an apostrophe is also found written as one word: "laquila", "ndjamena".
+- A name with the word "Saint" is also found with "St": "st petersburg" finds Saint Petersburg and St.
+  Petersburg.
+- A German name with ä, ö or ü is also found with ae, oe or ue: "muenchen", "koeln", "zuerich".
+- A second part narrows, after a comma or a space: the start of a word of the region or of the country's name
+  in the app's language, or the country's two letters, and also "USA" and "UK". "Springfield Illinois",
+  "Santa Cruz, US", "Cambridge UK".
+- The cities whose name starts with all that was typed come first ("New York"), and then those that the
+  narrowed readings find, each group the largest first.
+
+A region has an English name only, and a country's name is matched in the app's language only. A person with a
+German app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten"
+or "Springfield USA"; not "München Bayern" (the list says Bavaria) or "Springfield United States". A name that
+the list does not have is not found: an old one ("Bombay"), or "Saint" for a city that it writes only "St".
+
+### When it is read
+
+The file is read at the first letter typed or the first number looked up, not when the app starts, and let go
+ten seconds after no search holds it. A search holds it while its field has text. Reading it takes a fraction
+of a second, off the app's main thread or in short turns of it; each search after that a few milliseconds.
+
+In a test, `startFakeCities()` of `@rouge-kit/system/testing` gives this process a small made list, or a text
+of the test's own, until `stop()`.
 
 ## The first account, for the setup program
 

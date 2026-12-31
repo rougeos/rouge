@@ -32,7 +32,16 @@
 // from an hour. Each keeps the width of the longest text it will show, so that the line does not
 // shift. In a window they are `text-xs`, centered, in 40 pt at least. Where the bar is too narrow to
 // leave the line 96 pt, they give way: first the room around their words, then the time after the
-// line, then the time played; a screen reader still hears them.
+// line, then the time played; the group's name still says the time.
+//
+// The layout decides that, not a measured width, so that the first frame is right. `Frame` is a row
+// that wraps, one line high, with what does not fit on a second line that it clips: the line with the
+// time played (`Start`), then the time after. `Start` holds a wrapping row of its own, stood on its
+// last line: when the line does not fit beside the time played, the line wraps below it and the time
+// played is the one above the clip. A time's box starts at its words' width and takes free room
+// first, up to its 40 pt. Every box is `ROOM` higher and lower than it shows, and the two clips as
+// much wider, so that they cut neither the place that takes a press nor its focus ring. The measured
+// width is only for telling a screen reader of a time that is not shown.
 //
 // From the moment the app says that it plays (a new position with a rate), the fill moves from where
 // it stood, before the player reports. The bar never guesses that a player plays: one that is still
@@ -84,6 +93,8 @@ const shownAt = (said: Said, length: number | undefined, now: number) =>
 
 /** The line's least width beside the times. */
 const LINE_MIN = 96;
+/** The room between the line and a time, and what the clips have around them (`gap-2`, `p-2`). */
+const ROOM = 8;
 /** A time's width in a window, where there is room, and on the dark ground under an hour. */
 const TIME_W = { app: 40, dark: 32 } as const;
 
@@ -141,7 +152,54 @@ export interface PlaybackBarProps {
 
 const Layout = tiwi(Row)`
   items-center
+`;
+
+const Frame = tiwi(Row)`
+  flex-1
+  flex-wrap
   gap-2
+  overflow-hidden
+  -mx-2
+  -my-2
+  px-2
+
+  ${{
+    app: `h-8`,
+    dark: `h-7`,
+  }}
+`;
+
+const Start = tiwi.view`
+  flex
+  flex-col
+  flex-auto
+  justify-end
+  min-w-0
+  overflow-hidden
+  -mx-2
+  px-2
+
+  ${{
+    app: `h-8`,
+    dark: `h-7`,
+  }}
+`;
+
+const Pair = tiwi(Row)`
+  flex-wrap
+  shrink-0
+  gap-2
+`;
+
+// A time's box, or the line's: all one height, so that each line of a wrapping row is that high.
+const Box = tiwi(Row)`
+  flex-auto
+  items-center
+
+  ${{
+    app: `h-8`,
+    dark: `h-7`,
+  }}
 `;
 
 // The white line's round ends are plain half circles, as the menu bar drew them; only the thicker line
@@ -205,7 +263,7 @@ const Catcher = tiwi.view`
 `;
 
 const Time = tiwi.text`
-  shrink-0
+  flex-1
   tabular-nums
 
   ${{
@@ -404,12 +462,38 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
   const isLong = longest >= 3600;
   const tight = (words: string) => (isOnDarkGround && !isLong ? TIME_W.dark : wordsW(words, textSize));
   const roomy = (words: string) => (isOnDarkGround ? tight(words) : Math.max(TIME_W.app, wordsW(words, textSize)));
-  const fits = (a: number, b: number) => room === undefined || room >= a + b + 2 * 8 + LINE_MIN;
-  const widthOf = fits(roomy(playedWords), roomy(afterWords)) ? roomy : tight;
-  const hasAfter = times !== undefined && fits(widthOf(playedWords), widthOf(afterWords));
-  const hasPlayed = times !== undefined && (hasAfter || room === undefined || room >= tight(playedWords) + 8 + LINE_MIN);
+  const playedW = tight(playedWords);
+  const afterW = tight(afterWords);
+  // What the layout leaves out, once the width is known.
+  const isAfterOut = room !== undefined && room < playedW + afterW + 2 * ROOM + LINE_MIN;
+  const isPlayedOut = room !== undefined && room < playedW + ROOM + LINE_MIN;
 
   const isBound = isGliding && bound === position;
+
+  const track = (
+    <Line ref={line} $app={!isOnDarkGround} $dark={isOnDarkGround} role={isShownOnly ? "progressbar" : "none"}
+      aria-label={isShownOnly ? label : undefined} range={isShownOnly ? range : undefined}>
+      {isKnown ? (
+        <Clip $app={!isOnDarkGround} role="none">
+          <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" testID={testID && `${testID}-played`}
+            style={{ abs: [isBound ? 0 : `${(share - 1) * 100}%`, 0] }}
+            bind={isBound ? [{ p: "x", src: step, i: [0, 1], o: [0, 1], extend: true }] : undefined} />
+        </Clip>
+      ) : undefined}
+      {isTaking ? (
+        <Catcher
+          role="slider"
+          aria-label={label}
+          range={range}
+          focusable={isFocusable}
+          style={{ abs: [-REACH.x, -REACH.y, -REACH.x, -REACH.y] }}
+          testID={testID && `${testID}-line`}
+          onTrack={onTrack}
+          onAdjust={onAdjust}
+        />
+      ) : null}
+    </Line>
+  );
 
   return (
     <Layout
@@ -420,34 +504,21 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
       style={style}
       testID={testID}
     >
-      {hasPlayed ? (
-        <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $start={isOnDarkGround} style={{ w: widthOf(playedWords) }}>{time}</Time>
-      ) : undefined}
-      <Line ref={line} $app={!isOnDarkGround} $dark={isOnDarkGround} role={isShownOnly ? "progressbar" : "none"}
-        aria-label={isShownOnly ? label : undefined} range={isShownOnly ? range : undefined}>
-        {isKnown ? (
-          <Clip $app={!isOnDarkGround} role="none">
-            <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" testID={testID && `${testID}-played`}
-              style={{ abs: [isBound ? 0 : `${(share - 1) * 100}%`, 0] }}
-              bind={isBound ? [{ p: "x", src: step, i: [0, 1], o: [0, 1], extend: true }] : undefined} />
-          </Clip>
-        ) : undefined}
-        {isTaking ? (
-          <Catcher
-            role="slider"
-            aria-label={label}
-            range={range}
-            focusable={isFocusable}
-            style={{ abs: [-REACH.x, -REACH.y, -REACH.x, -REACH.y] }}
-            testID={testID && `${testID}-line`}
-            onTrack={onTrack}
-            onAdjust={onAdjust}
-          />
-        ) : null}
-      </Line>
-      {hasAfter ? (
-        <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $end={isOnDarkGround} style={{ w: widthOf(afterWords) }}>{after}</Time>
-      ) : undefined}
+      {times ? (
+        <Frame role="none" $app={!isOnDarkGround} $dark={isOnDarkGround}>
+          <Start role="none" $app={!isOnDarkGround} $dark={isOnDarkGround} style={{ w: playedW + ROOM + LINE_MIN + 2 * ROOM }}>
+            <Pair role="none">
+              <Box role="none" $app={!isOnDarkGround} $dark={isOnDarkGround} style={{ w: playedW, max_w: roomy(playedWords), grow: 1000, shrink: 0 }}>
+                <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $start={isOnDarkGround} aria-hidden={isPlayedOut}>{time}</Time>
+              </Box>
+              <Box role="none" $app={!isOnDarkGround} $dark={isOnDarkGround} style={{ w: LINE_MIN, min_w: 0 }}>{track}</Box>
+            </Pair>
+          </Start>
+          <Box role="none" $app={!isOnDarkGround} $dark={isOnDarkGround} style={{ w: afterW, max_w: roomy(afterWords), shrink: 0 }}>
+            <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $end={isOnDarkGround} aria-hidden={isAfterOut}>{after}</Time>
+          </Box>
+        </Frame>
+      ) : track}
     </Layout>
   );
 };
