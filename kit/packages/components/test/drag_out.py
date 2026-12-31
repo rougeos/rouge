@@ -23,7 +23,8 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from kitapp import App, find  # noqa: E402
 
 DIST = os.path.join(HERE, "app", "dist")
-ESCAPE = 1  # the kernel's number of the key
+ESCAPE = 1  # the kernel's numbers of the keys
+F2 = 60
 # Outside every window on a screen of 1200 by 800, the taking window 900 by 600 in its middle.
 NOTHING = (40, 400)
 
@@ -81,6 +82,15 @@ class Desk:
 
     def button(self, point, state):
         self.ok(cmd="test_button", x=point[0], y=point[1], state=state, still=True)
+
+    def click(self, source, row):
+        app, window = source
+        x, y, wide, high = find(app.tree(), row)["bounds"]
+        at = (int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2))
+        self.move(at)
+        self.button(at, "press")
+        self.button(at, "release")
+        app.inspect.idle(5)
 
     def drag(self, source, row, to, before_release=lambda: None):
         """The row is pressed, taken to `to` and let go; whether a drag began, as its app's
@@ -141,7 +151,7 @@ def aim(taking, dragging):
 
 def ours(desk, file):
     target, taking = desk.app("dropTarget", "900x600")
-    source = desk.app("dragOut", "320x240")
+    source = desk.app("dragOut", "360x640")
     app, window = source
     point = aim(taking, window)
 
@@ -178,7 +188,128 @@ def ours(desk, file):
     began = desk.drag(source, "things-text", point)
     now = dropped((1, 1))
     check("drag-out.text", began and now == (1, 1), {"began": began, "files_and_texts": now})
+    selections(desk, source, target, point, os.path.dirname(file))
+    older(desk, source)
     desk.close()
+
+
+def said_after(app, id, word):
+    """The JSON after `word` in the element's text."""
+    def texts(node):
+        if isinstance(node, str):
+            yield node
+        elif isinstance(node, dict):
+            for v in node.values():
+                yield from texts(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from texts(v)
+
+    for text in texts(find(app.tree(), id)):
+        if text.startswith(word + " "):
+            return json.loads(text[len(word) + 1:])
+    raise RuntimeError(f"no {word!r} in {id}")
+
+
+def selections(desk, source, target, point, work):
+    """A table's rows, a grid's items and a list's: a drag from a selected one carries every selected
+    one, as they stand on the screen; from another, that one alone, and the selection stays. A press
+    that does not travel is a press."""
+    app, _ = source
+
+    def drops():
+        return said_after(target, "got", "got")
+
+    def carried(row):
+        before = len(drops())
+        began = desk.drag(source, row, point)
+        wait_for(lambda: len(drops()) > before, 5)
+        got = drops()[before:]
+        return began, [os.path.basename(f) for d in got for f in d.get("files", [])]
+
+    def selected(of):
+        return sorted(said_after(app, "state", "state")[of])
+
+    for name, prefix, letter in (("table", "table", "t"), ("grid", "grid", "g"), ("list", "files", "l")):
+        began, files = carried(f"{prefix}-a")
+        check(f"drag-out.{name}.selected", began and files == [f"{letter}-a", f"{letter}-c"] and selected(name) == ["a", "c"],
+              {"began": began, "files": files, "selected": selected(name)})
+        began, files = carried(f"{prefix}-b")
+        check(f"drag-out.{name}.unselected", began and files == [f"{letter}-b"] and selected(name) == ["a", "c"],
+              {"began": began, "files": files, "selected": selected(name)})
+        before, mark = len(drops()), os.path.getsize(app.err_path)
+        desk.click(source, f"{prefix}-b")
+        wait_for(lambda: selected(name) == ["b"], 5)
+        check(f"drag-out.{name}.press", selected(name) == ["b"] and "start_drag(" not in said(app, mark) and len(drops()) == before,
+              {"selected": selected(name)})
+
+
+def older(desk, source):
+    """What rows that are dragged out still do: a column's resize, a rename with a drag in its field,
+    a grid's press on the empty ground and a touchpad's scroll."""
+    app, window = source
+
+    def state():
+        return said_after(app, "state", "state")
+
+    def bounds(id):
+        return find(app.tree(), id)["bounds"]
+
+    mark = os.path.getsize(app.err_path)
+    x, y, wide, high = bounds("table-resize-name")
+    start = (int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2))
+    desk.move(start)
+    desk.button(start, "press")
+    for step in (10, 20, 30):
+        desk.move((start[0] + step, start[1]))
+        time.sleep(0.1)
+    desk.button((start[0] + 30, start[1]), "release")
+    wait_for(lambda: state()["width"], 5)
+    check("drag-out.older.resize", state()["width"] and "start_drag(" not in said(app, mark), {"state": state()})
+
+    desk.click(source, "table-a")
+    wait_for(lambda: state()["table"] == ["a"], 5)
+    desk.ok(cmd="test_key", code=F2)
+    renaming = bool(wait_for(lambda: state().get("renamed") == "a" and find(app.tree(), "table-edit"), 5))
+    app.inspect.idle(5)
+    mark = os.path.getsize(app.err_path)
+    x, y, wide, high = bounds("table-edit") if renaming else (0, 0, 0, 0)
+    start = (int(window["x"] + x + 8), int(window["y"] + y + high / 2))
+    desk.move(start)
+    desk.button(start, "press")
+    for step in (20, 40, 60):
+        desk.move((start[0] + step, start[1]))
+        time.sleep(0.1)
+    desk.button((start[0] + 60, start[1]), "release")
+    time.sleep(0.5)
+    check("drag-out.older.rename", renaming and state().get("renamed") == "a" and "start_drag(" not in said(app, mark),
+          {"renaming": renaming, "state": state()})
+    desk.ok(cmd="test_key", code=ESCAPE)
+    wait_for(lambda: "renamed" not in state(), 5)
+
+    x, y, wide, high = bounds("grid-d")
+    empty = bounds("grid")
+    blank = (int(window["x"] + empty[0] + empty[2] - 4), int(window["y"] + empty[1] + empty[3] - 4))
+    desk.move(blank)
+    desk.button(blank, "press")
+    desk.button(blank, "release")
+    wait_for(lambda: state()["grid"] == [], 5)
+    check("drag-out.older.empty-ground", state()["grid"] == [], {"state": state(), "grid": empty})
+
+    before = bounds("table-a")[1]
+    x, y, wide, high = bounds("table-c")
+    desk.move((int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2)))
+    mark = os.path.getsize(app.err_path)
+    for _ in range(6):
+        desk.ok(cmd="test_scroll", source="finger", dy=12)
+        time.sleep(0.02)
+    desk.ok(cmd="test_scroll", source="finger", dy=0)
+
+    def moved():
+        node = find(app.tree(), "table-a")
+        return node is None or node["bounds"][1] < before - 20
+
+    check("drag-out.older.scroll", bool(wait_for(moved, 5)) and "start_drag(" not in said(app, mark), {"before": before})
 
 
 def gtk(desk, root, file):
@@ -196,7 +327,7 @@ def gtk(desk, root, file):
         target = subprocess.Popen(["python3", os.path.join(HERE, "drag_target_gtk.py")], env=env, stdout=out, stderr=subprocess.STDOUT)
     try:
         taking = desk.opened(before)
-        source = desk.app("dragOut", "320x240")
+        source = desk.app("dragOut", "360x640")
         began = desk.drag(source, "things-file", aim(taking, source[1]))
         wait_for(lambda: f"file {file}\n" in open(heard).read(), 5)
         with open(heard) as f:
@@ -214,6 +345,10 @@ def run():
     file = os.path.join(work, "dragged.txt")
     with open(file, "w") as f:
         f.write("dragged\n")
+    for letter in "tgl":
+        for key in "abcd":
+            with open(os.path.join(work, f"{letter}-{key}"), "w") as f:
+                f.write("dragged\n")
     desk = None
     try:
         desk = Desk(work)

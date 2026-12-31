@@ -50,6 +50,7 @@ import { EmptyContent } from "./emptyContent.tsx";
 import { framedHeight, framedTops, FRAMED_ENDS, FRAMED_ROW, sectionItems } from "./list-framed.ts";
 import { ListFramedRows } from "./listFramedRows.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { isSameOffer } from "./offer.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -922,7 +923,7 @@ export const List: FC<ListProps> = props => {
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, isOutlined, ink,
         // The one the core has, when it says the same: items made anew at each render bring a new object.
-        offer: old && JSON.stringify(old.rec.offer) === JSON.stringify(it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
+        offer: old && isSameOffer(old.rec.offer, it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.

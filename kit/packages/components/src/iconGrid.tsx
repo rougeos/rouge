@@ -29,7 +29,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
-import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
+import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type Offer, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
@@ -37,6 +37,7 @@ import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
+import { isSameOffer } from "./offer.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { GRID_KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { Row } from "./row.tsx";
@@ -80,6 +81,8 @@ interface Cell {
   readonly isOutlined: boolean | undefined;
   /** It opens nothing (`isOpenable`). */
   readonly isShut: boolean;
+  /** What a drag of the item carries out of the window (`offer`). */
+  readonly offer: Offer | null;
 }
 
 /** What differs between the template and the item React draws. */
@@ -152,6 +155,9 @@ export interface IconGridProps<T> {
   readonly emptyContent?: ReactNode;
   /** As the table's: the grid takes the keyboard focus as it appears. */
   readonly shouldAutoFocus?: boolean;
+  /** What an item's drag carries out of the window, as the table's `offer`: a selected item takes
+   *  what every selected item offers, in their order here; another, its own alone. */
+  readonly offer?: (item: T) => Offer | undefined;
   /** Keep this item in view, as the table's. */
   readonly reveal?: string;
   /** What the grid shows (a folder's id), as the table's: when it changes, the grid shows its
@@ -397,7 +403,7 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, reveal, contentKey,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, offer, reveal, contentKey,
     edit, forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
@@ -523,6 +529,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     kept.current = read;
   }
   const pictures = kept.current;
+  const offers = useMemo(() => offer && items.map(offer), [items, offer]);
 
   // An item keeps its record while it, its picture and its selection are unchanged.
   const cache = useRef(new Map<string, { sources: readonly unknown[]; cell: Cell }>());
@@ -538,22 +545,24 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       // While a menu is open there is no ring but the one on the item it is about.
       const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === k || undefined;
-      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k)];
+      const offered = offers?.[i] ?? null;
       const old = cache.current.get(k);
+      const told = old && isSameOffer(old.cell.offer, offered) ? old.cell.offer : offered;
+      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k), told];
       if (old?.sources.every((v, n) => v === sources[n])) {
         next.set(k, old);
         return old.cell;
       }
       const cell: Cell = {
         key: k, title: title(item), glyph: isDrawnIcon(shape) ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
-        sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k),
+        sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k), offer: told,
       };
       next.set(k, { sources, cell });
       return cell;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
+  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, offers, drawnOf, shut]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -574,6 +583,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
             aria-disabled={r.isFaded}
             testID={`${testID}-${r.key}`}
             focusable={false}
+            offer={field ? undefined : r.offer}
             pressSelects
             $faded={r.isFaded}
             style={{ h: itemHeight }}

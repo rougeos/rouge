@@ -13,5 +13,5 @@ build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" bui
   done; }
 run() {
   [ ! -e "$kit/../build/gtk/root/done" ] || export DRAG_TOOLKITS="${DRAG_TOOLKITS:-$kit/../build/gtk}"
-  timeout 200 python3 packages/components/test/drag_out.py
+  timeout 280 python3 packages/components/test/drag_out.py
 }
