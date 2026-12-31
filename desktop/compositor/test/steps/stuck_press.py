@@ -195,7 +195,14 @@ def step(hc, renderer, target, work):
         extra = buttons(b) - had_b
         hc.check(extra == 2, f"{renderer}: the app got only the press that found it out, none of the clicks after: {extra} buttons, 2 wanted (T2857)")
 
-        # An app that answered may be asked about at once the next time.
+        # An app that answered may be asked about at once the next time, also just after a Wait.
+        freeze(b, ib)
+        click_in(ib)
+        j = (becomes(True, lambda: stuck() is not None) and stuck() or {}).get("n", 0)
+        shown(j)
+        say(question="closed", number=f"stuck-{j}")
+        gone()
+        thaw(b, ib)
         freeze(b, ib)
         click_in(ib)
         hc.check(becomes(True, lambda: stuck() is not None), f"{renderer}: stuck again, a click brings it at once: {stuck()} (T2857)")
