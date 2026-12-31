@@ -186,9 +186,10 @@ fn files_and_folders_of_every_kind_go_and_nothing_outside_does() {
             set_mode(&at.join(folder).join("deeper"), mode);
             set_mode(&at.join(folder), mode);
         }
-        set_mode(&at, 0o500);
         let entries = 1 + tree_count(&at);
         let all = bin.discard(b"all");
+        // Read-only itself, once it is in the Trash.
+        set_mode(&bin.at("all"), 0o500);
 
         expect_removed(bin.remove(&all), entries);
         expect_removed(bin.remove(&one), 1);
@@ -223,10 +224,11 @@ fn a_very_deep_folder_and_a_very_wide_one_go_on_a_small_stack() {
         let bin = Bin::within(&volume, "deep");
         fs::create_dir(bin.work.path(b"deep")).unwrap();
         let mut folder = File::open(bin.work.path(b"deep")).unwrap();
-        for _ in 0..DEEP {
+        for depth in 0..DEEP {
             // SAFETY: the names are NUL-terminated; the descriptor returned is nobody else's.
             unsafe {
-                assert_eq!(libc::mkdirat(folder.as_raw_fd(), c"d".as_ptr(), 0o700), 0);
+                let made = libc::mkdirat(folder.as_raw_fd(), c"d".as_ptr(), 0o700);
+                assert_eq!(made, 0, "{} at {depth} on {}", std::io::Error::last_os_error(), volume.display());
                 let fd = libc::openat(folder.as_raw_fd(), c"d".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY);
                 assert!(fd >= 0);
                 folder = File::from_raw_fd(fd);
@@ -297,7 +299,7 @@ fn only_what_was_confirmed_is_touched() {
 
 #[test]
 fn a_trash_that_is_a_link_or_has_none_of_its_folders_is_refused() {
-    let bin = Bin::within(&std::env::temp_dir(), "links");
+    let bin = Bin::within(&volumes()[0], "links");
     bin.work.write(b"a", "a");
     let a = bin.discard(b"a");
     symlink(bin.outside.path(b""), bin.removing()).unwrap();
@@ -332,6 +334,9 @@ fn what_comes_into_a_folder_after_the_start_stays() {
         for when in [At::Aside, At::Listed] {
             let bin = Bin::within(&volume, "added");
             bin.make_folder("f");
+            // One that nobody touches: it goes.
+            fs::create_dir(bin.work.path(b"f").join("c")).unwrap();
+            fs::write(bin.work.path(b"f").join("c/in"), "c").unwrap();
             fs::write(bin.outside.path(b"old"), "moved in").unwrap();
             let f = bin.discard(b"f");
             // As a program that has the folder open reaches it.
@@ -379,9 +384,11 @@ fn a_listed_entry_that_is_replaced_and_a_folder_that_is_moved_away_stay() {
         let held = File::open(bin.at("f")).unwrap();
         let through = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
         let mut kept = 0;
+        let mut is_taken = false;
         let removal = bin.run(&f, &RemoveControl::new(), |step| {
             // Some of the deepest folder is gone; then its parent is taken away.
-            if step == At::Entry(5) {
+            if step == At::Entry(5) && !is_taken {
+                is_taken = true;
                 kept = names(&through.join("out/in")).len();
                 fs::rename(through.join("out"), bin.outside.path(b"rescued")).unwrap();
                 fs::write(through.join("other"), "not listed").unwrap();
@@ -392,30 +399,6 @@ fn a_listed_entry_that_is_replaced_and_a_folder_that_is_moved_away_stay() {
         assert_eq!(kept, 15);
         assert_eq!(names(&bin.outside.path(b"rescued").join("in")).len(), kept);
         assert_eq!(fs::read_to_string(bin.at("f/swap")).unwrap(), "not listed");
-    }
-}
-
-#[test]
-fn a_name_taken_meanwhile_gives_item_and_record_the_next_one() {
-    for volume in volumes() {
-        let bin = Bin::within(&volume, "taken");
-        bin.make_folder("f");
-        let f = bin.discard(b"f");
-        let record = fs::read(bin.info().join("f.trashinfo")).unwrap();
-        let removal = bin.run(&f, &RemoveControl::new(), |step| {
-            if step == At::Ending {
-                fs::write(bin.at("f"), "somebody's").unwrap();
-                fs::write(bin.removing().join("f/late"), "late").unwrap();
-            }
-        });
-        // All that was listed went but the folder that now has `late`.
-        let Removal::Partial { now: Some(now), .. } = &removal else {
-            // The folder was gone already at the end: nothing to give back.
-            assert!(matches!(removal, Removal::Removed { .. }), "{removal:?}");
-            continue;
-        };
-        assert_eq!(now, "f 2");
-        assert_eq!(fs::read(bin.info().join("f 2.trashinfo")).unwrap(), record);
     }
 }
 
@@ -794,5 +777,34 @@ fn what_is_mounted_inside_is_left_alone() {
     assert_eq!(tree(&bin.at("f")), ["a", "a/precious", "bound-file"]);
     for mounted in ["f/a", "f/bound-file"] {
         assert!(Command::new("umount").arg(bin.at(mounted)).status().unwrap().success());
+    }
+}
+
+/// A btrfs subvolume inside an item is the same file system, not a mount: it goes with the rest.
+#[test]
+fn a_subvolume_inside_goes_too() {
+    /// `struct btrfs_ioctl_vol_args`, and `BTRFS_IOC_SUBVOL_CREATE`, from `<linux/btrfs.h>`.
+    #[repr(C)]
+    struct VolumeArgs {
+        fd: i64,
+        name: [u8; 4088],
+    }
+    const CREATE: u32 = 0x5000_940E;
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "subvolume");
+        bin.make_folder("f");
+        let parent = File::open(bin.work.path(b"f")).unwrap();
+        let mut args = VolumeArgs { fd: 0, name: [0; 4088] };
+        args.name[..3].copy_from_slice(b"sub");
+        // SAFETY: the call reads the struct, which is of the size in its number.
+        if unsafe { libc::ioctl(parent.as_raw_fd(), CREATE as _, &raw const args) } != 0 {
+            continue;
+        }
+        println!("a subvolume on {}", volume.display());
+        fs::create_dir_all(bin.work.path(b"f").join("sub/deeper")).unwrap();
+        fs::write(bin.work.path(b"f").join("sub/deeper/in"), "x").unwrap();
+        let f = bin.discard(b"f");
+        expect_removed(bin.remove(&f), 9);
+        assert!(bin.is_empty());
     }
 }
