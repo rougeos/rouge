@@ -1367,7 +1367,12 @@ impl Handover<'_> {
         if held.is_empty() {
             return Vec::new();
         }
-        let (kept, files): (Vec<(usize, OsString)>, Vec<(File, bool)>) = held.into_iter().map(|(i, h)| ((i, h.name), (h.file, h.is_folder))).unzip();
+        let mut kept = Vec::with_capacity(held.len());
+        let mut files = Vec::with_capacity(held.len());
+        for (i, one) in held {
+            kept.push((i, one.name));
+            files.push((one.file, one.is_folder));
+        }
         let folders = if handing.is_given_up() { Vec::new() } else { self.deliver.give_to_read(app, files, &handing) };
         let is_given_up = handing.is_given_up();
         let mut given = Vec::new();
@@ -3096,9 +3101,10 @@ mod tests {
         let file = w.put("files/x.png", "one");
         let id = file_id(&fs::metadata(&file).unwrap());
         assert_eq!(hold_open(&file, id).unwrap().map(|h| h.name), Some("x.png".into()));
-        // Another file under the same name, and a link to another.
-        let other = w.put("files/other.png", "two");
-        fs::rename(&other, &file).unwrap();
+        // Another file under the same name, and a link to another. The first stays, so that no new file
+        // gets its number.
+        fs::rename(&file, w.0.join("files/x.old")).unwrap();
+        fs::rename(w.put("files/other.png", "two"), &file).unwrap();
         assert!(hold_open(&file, id).unwrap().is_none());
         fs::remove_file(&file).unwrap();
         std::os::unix::fs::symlink(w.put("files/secret", "x"), &file).unwrap();
