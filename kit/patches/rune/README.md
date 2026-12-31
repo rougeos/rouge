@@ -3989,3 +3989,4 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Status**: proposed, not in the pin. Against `eace46eb`.
 - **Check**: `drag-own.row-out-of-view` (packages/components/test/drag_own.py) accepts no end
   today. With the patch carried it hears `dropped`, and the check should ask for that.
+  Tried built with it on Linux arm64 (2026-12-31): `dropped` was heard, and the other checks passed.
