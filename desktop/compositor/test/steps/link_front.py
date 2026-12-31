@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (36, 36)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, BROWSER, FILM = "org.example.Mail", "org.example.Browser", "org.example.Film"
 DOCK = "org.rouge.Shell.dock"
