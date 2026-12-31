@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T05:32Z
+updated: 2026-12-31T17:04Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -401,3 +401,5 @@ Lean: 1
 - 2026-12-31T05:22Z Found by the whole app run of the 84th build: a short select near a window's top, with its last value chosen, opened a row too low (gesture.select.click-stays and two more, run 52903415949). It took itself as longer than its room without knowing the window's height.
   - The host now says a window's size, and the list scrolls only when it is longer than that. The final app run judges it
 - 2026-12-31T05:32Z assigned: kit-coordinator
+- 2026-12-31T17:04Z The long menus' check failed once in a new way on x86_64 (run 52987322341): the screen's picture still changed 0.8 to 1.3 s after the pointer had left the strip. Not seen again in six repeats (52998240779), nor in build 86's whole run on both processors. The cause is not known.
+  - The check now keeps both pictures and says where they differ (in build 87).

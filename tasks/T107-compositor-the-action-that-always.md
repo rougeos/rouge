@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T16:30Z
+updated: 2026-12-31T17:37Z
 ---
 
 ## Goal
@@ -72,3 +72,12 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
   - What ends the shown desktop, besides the action itself, is a proposal that the owner sees together with the movement.
   - The developers' press with Control and Command goes in a second step (D202).
 - 2026-12-31T16:30Z Step one is built and pushed: Command-Escape and the swipe up, the movement, and its step file. First hosted runs on both renderers: most lines pass; fixing the rest of the check. Key to first moved frame: 13 to 17 ms live, 12 to 14 ms over a stopped full-screen app.
+- 2026-12-31T17:35Z Step one is green on both renderers at a0d219e4e2 (hosted runs, not a whole desktop run): step way_back 61 pass, 0 fail, 44 s each.
+  - Key to first moved frame: 12 to 16 ms live, 10 to 12 ms over a stopped full-screen app. With a stopped typing method: 1 ms.
+  - Each mechanism taken out turns the step red. X11 full screen with a grabbed keyboard passes, red without the key.
+  - Unit tests 832 pass, clippy clean, plain-check 14 pass.
+  - Movement filmed off screen (out, back, turned midway, reduced motion) and looked at.
+  - Next: step two, the Control-Command press goes.
+- 2026-12-31T17:37Z Step one read by the coordinator, with the frames of the movement (kit/t107-way-back a0d219e4e2): Command-Escape and a swipe up show the desktop and bring the windows back.
+  - Two small gaps go back to the agent: a window minimized during the way back could keep its shift, and one that opens during the slide is seen standing until the slide ends.
+  - Step two, taking the old Control-Command press out, goes on in the same branch. Meant for build 88; the owner sees the movement as a film first.

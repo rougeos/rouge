@@ -5,7 +5,7 @@ status: in-progress
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:25Z
+updated: 2026-12-31T17:05Z
 parent: T2870
 ---
 
@@ -90,3 +90,4 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
   - The memory limit is met: 0.4 MB less than main without code text, about 3 MB less with it. The first code text is drawn right in its first frame.
   - Not met: 'each file is opened only when such a character is drawn'. The two fonts behind are opened with the first code text or terminal.
   - Left: the image's own lines (sent to the OS coordinator), specs/39-website.md, and seen on an image.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
