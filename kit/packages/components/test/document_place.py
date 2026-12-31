@@ -228,16 +228,18 @@ def other_runs():
     finally:
         a.stop()
 
-    # Two documents with places, gone between: every frame of one is at the top or at its own.
-    json.dump({"long": {"selection": {"start": 0, "end": 0}, "top": {"at": at, "into": 0.5}}}, open(FILE, "w"))
+    # Two documents with places, gone between: every frame is at one place or the other, none at a top.
+    json.dump({"long": {"selection": {"start": 0, "end": 0}, "top": {"at": at, "into": 0.5}},
+               "mixed": {"selection": {"start": 0, "end": 0}, "top": {"at": 600, "into": 0.5}}}, open(FILE, "w"))
     a = start(7)
     try:
         there = scrolled(a)
-        show(a, "fresh")
+        show(a, "mixed")
+        other = scrolled(a)
         got = frames(a, "long")
         first = next((i for i, f in enumerate(got) if abs(f - there) <= 1), None)
-        ok = there > 400 and first is not None and all(f == 0 for f in got[:first]) and all(abs(f - there) <= 1 for f in got[first:])
-        check("document-place.first-frame-of-a-place", ok, {"frames": got[:6], "want": there})
+        ok = there > 400 and other > 100 and abs(other - there) > 2 and first is not None and all(abs(f - other) <= 1 for f in got[:first]) and all(abs(f - there) <= 1 for f in got[first:])
+        check("document-place.first-frame-of-a-place", ok, {"frames": got[:6], "want": there, "before": other})
     finally:
         a.stop()
 
