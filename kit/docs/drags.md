@@ -323,6 +323,44 @@ dropped. Raising the limit is a change on the renderer's fork.
 - Moving instead of copying, a drop on the window the drag came from, a given file read inside a
   sandbox.
 
+### Which drag it was
+
+A receiver learns paths and nothing about whose drag they came by. The program that offers hears of
+its own drags instead, and nobody else does (T2903):
+
+```tsx
+<Table rows={files} rowKey={(f) => f.name} columns={columns} offer={offerOf}
+  onOfferStart={(offer, drag) => began(drag, offer.files)}
+  onOfferEnd={(isDropped, drag) => ended(drag, isDropped)} />
+```
+
+`View`, `List`, `Table` and `IconGrid` take both.
+
+- `onOfferStart` gives exactly what the drag carries: the whole selection's, or the one item's that
+  was not selected. It is told before the system is asked for the drag, so before any receiver can
+  have the paths.
+- `onOfferEnd` says of the same `drag` number whether a receiver took it. Everything else is
+  canceled: Escape, let go over nothing, refused, the dragged row removed, or its list or window
+  closed. A canceled drag is never told as dropped.
+- A computer has one drag at a time. The numbers keep two that follow each other apart, also when
+  the program was busy and hears of both late. A drag from another program is not told.
+- A program that dies takes what it knew with it.
+
+A receiver that hands the paths back to the program by another road (the dock to Files) races with
+the end. **Both orders happen:** under our compositor the two were within 2 ms of each other, the end
+first as a rule and the request first when the offering program was stopped for a moment
+(`test/drag_own.py`). So the program takes a request for a drag that has begun and is not canceled:
+while it has not ended, or for a short time after it was dropped. Once, and only when the paths are
+those of exactly one such drag. A receiver that is slow in its own code sends its request late by
+that much, after the end: 5 s covers it with room.
+
+The end cannot be made to wait for the request. A Rouge window tells the system it is done as soon
+as it has read the paths, before its app hears of the drop.
+
+On macOS the same two are told. The system ends the drag (`draggingSession:endedAtPoint:operation:`)
+when the receiver's `performDragOperation:` has returned, with no operation for a canceled one; the
+request can come before or after it there too. This is from the system's interface, not measured.
+
 ### A receiver that must know it is the same file
 
 The drop gives paths, and between the drawing and the drop a path may come to name something else.
