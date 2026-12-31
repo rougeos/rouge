@@ -17,6 +17,11 @@ serves as Command.
 Choose **Open Folder** in the dock to open that folder in a new window.
 Any Files windows already open keep their place.
 
+Right-click a single folder in Home in List view or its shortcut in the
+sidebar. Choose **Add to Dock** or **Remove from Dock**. Both menus
+follow the dock. Removing a shortcut leaves the folder and Favorites
+alone. The action is hidden when the dock is unavailable.
+
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts

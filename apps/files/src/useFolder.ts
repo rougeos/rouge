@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
+import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
 
@@ -13,6 +14,7 @@ export interface FolderController {
 export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
 type FolderSource = FolderPictures & Pick<FolderCache,
   "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
+  readonly keepInDock?: typeof keepInDock;
   readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
 };
 export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);

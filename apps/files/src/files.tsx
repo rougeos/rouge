@@ -5,6 +5,7 @@ import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
+import { useDockFolders } from "./useDockFolders.ts";
 import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
@@ -57,6 +58,7 @@ export const Files: FC<FilesProps> = props => {
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
   const { snapshot } = useFolder("", FAVORITE_NAMES);
+  const { action } = useDockFolders();
   const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
   const locations = external?.disks;
   const active = external?.active;
@@ -69,12 +71,14 @@ export const Files: FC<FilesProps> = props => {
     lastVisit.current = onVisit;
   }, [onVisit]);
 
+  const favorites = useMemo(() => new Map(snapshot?.entries
+    .filter(entry => entry.kind === "directory" && FAVORITES.has(entry.name))
+    .map(entry => [entry.name, entry])), [snapshot]);
   const { sections, targets, actions } = useMemo(() => {
-    const folders = new Set(snapshot?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
         { id: "/", label: t`Home`, icon: house, actions: [] },
-        ...Array.from(FAVORITES).filter(([key]) => folders.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
+        ...Array.from(FAVORITES).filter(([key]) => favorites.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
       ],
     }];
     const targets = new Map<string, ExternalDisk>();
@@ -107,7 +111,7 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [snapshot, locations]);
+  }, [favorites, locations]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;
@@ -125,6 +129,9 @@ export const Files: FC<FilesProps> = props => {
         initialColumn={initialColumn}
         size={size}
         sections={sections}
+        favorites={favorites}
+        homeListing={snapshot}
+        dockAction={action}
         actions={actions}
         sidebarWidth={sidebar.width}
         sidebarFocus={sidebarFocus}

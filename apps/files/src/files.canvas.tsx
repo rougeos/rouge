@@ -4,9 +4,11 @@ import { Dialog, Preview } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
+import { useDockFolders } from "./useDockFolders.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
@@ -532,6 +534,30 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
 //
 
 export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+
+// Both menus share just this sample list. Downloads starts in the dock.
+const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" };
+const DOCK: readonly Fake[] = [
+  fake(useDockFolders, function usePreviewDockFolders() {
+    const [kept, setFolders] = useState<readonly DockFolder[]>([{ word: "downloads" }]);
+    return {
+      action(parent, name) {
+        const path = parent ? `${parent}/${name}` : name;
+        const isKept = isInDock(kept, STANDARD, path);
+        return {
+          isKept,
+          apply: () => setFolders(isKept ? kept.filter(folder => !isInDock([folder], STANDARD, path)) : [...kept, { path }]),
+        };
+      },
+    };
+  }),
+];
+
+export const KeepInDock = entry("Keep a folder in the dock", () => (
+  <Fakes fakes={DOCK}>
+    <SampleFiles initial={{ ...HOME, selected: ["Documents"] }} />
+  </Fakes>
+), WINDOW);
 
 export const Views = entry("Folder views", () => (
   <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} initialView="icons" />
