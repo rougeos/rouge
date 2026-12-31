@@ -1,10 +1,10 @@
 """kit-artwork against stand-in players on a private session bus (T677, step 1).
 
-    python3 tests/artwork.py TARGET_DIR [bound]
+    python3 tests/artwork.py TARGET_DIR [bound|web]
 
 TARGET_DIR holds kit-artwork, kit-system-fake-artwork, kit-system-fake-player and kit-system (cargo's
 release folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL. With `bound`,
-only the cases of a picture and the song it was read from.
+only the cases of a picture and the song it was read from; with `web`, only those of a web address.
 
 The program checked is kit-system-fake-artwork: kit-artwork's own code with a stand-in for the
 base's decoding helper, and control groups read from a file, since a check cannot put a process in
@@ -689,7 +689,9 @@ def web_cases(player, make_known):
             fds = sorted(os.listdir(f"{client}/fd"), key=int)
             kinds = [os.readlink(f"{client}/fd/{fd}").split(":")[0] for fd in fds]
             environment, folder = open(f"{client}/environ", "rb").read(), os.readlink(f"{client}/cwd")
-            ok = fds == ["0", "1", "2", "3"] and kinds == ["pipe", "pipe", "/dev/null", "socket"] and environment == b"" and folder == "/"
+            # The four it was started with, and nothing else but what curl makes to wake itself.
+            ok = fds[:4] == ["0", "1", "2", "3"] and kinds[:4] == ["pipe", "pipe", "/dev/null", "socket"] and set(kinds[4:]) <= {"anon_inode"}
+            ok = ok and environment == b"" and folder == "/"
             detail = f"{dict(zip(fds, kinds))}, environment {environment!r}, in {folder}"
         except PermissionError as error:
             detail = f"its files cannot be read: {error}"
@@ -842,6 +844,10 @@ try:
     report(is_ == ("changed", 0), "address-too-long-is-none", str(is_))
 
     # A sandboxed app's five folders.
+    if sys.argv[2:] == ["web"]:
+        service = Service()
+        web_cases(player, make_known)
+        sys.exit(1 if failed else 0)
     make_known()
     is_ = ask(player, "file:///tmp/cover.png")
     report(is_ == ("A", 1), "file-tmp", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
