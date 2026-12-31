@@ -3848,13 +3848,40 @@ def cmd_shrink_died():
         time.sleep(3)
         t0, before = time.time(), size_mib()
         main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
-        fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
+        trace, stop, marks = [], threading.Event(), {}
+
+        def sample():
+            last = None
+            while not stop.is_set():
+                p, f = os.statvfs(IMAGES), os.statvfs(home)
+                now = ((p.f_bavail * p.f_frsize) >> 20, (p.f_bfree * p.f_frsize) >> 20, size_mib(),
+                       (f.f_bavail * f.f_frsize) >> 20, shrinking(), bool(resizing()))
+                if last is None or now[4:] != last[4:] or any(abs(a - b) >= 8 for a, b in zip(now[:4], last[:4])):
+                    trace.append((round(time.time() - t0, 2),) + now)
+                    last = now
+                time.sleep(0.05)
+
+        sampler = threading.Thread(target=sample, daemon=True)
+        sampler.start()
+        marks["space_before"] = svc_space()
+        marks["usage_before"] = run(f"btrfs filesystem usage -m {IMAGES}; btrfs filesystem usage -m {home}")
+        marks["fill"] = fill_to(fillp, (marks["space_before"]["reserve"] >> 20) * 7 // 8)
+        marks["filled_at"] = round(time.time() - t0, 2)
+        marks["space_filled"] = svc_space()
+        marks["usage_filled"] = run(f"btrfs filesystem usage -m {IMAGES}; du -sm --apparent-size {fillp}; du -sm {fillp} {IMAGES}/sd* 2>&1")
         end = time.time() + 60
         while not shrinking() and time.time() < end:
             time.sleep(0.01)
+        stop.set()
+        sampler.join()
+        marks["trace"] = trace
+        marks["journal"] = run(f"journalctl -b --no-pager -o short-monotonic -u rouge-accounts --since=@{int(t0)}"
+                               " | grep -v 'WARNING: Only main thread'").splitlines()[-60:]
+        marks["ops"] = [e for e in run("cat /run/rouge/accounts/ops.log").splitlines()
+                        if '"rebalance"' in e or '"space_level"' in e][-20:]
         pid = resizing().split("\n")[0]
         d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before,
-             "running_at_kill": bool(pid) and shrinking()}
+             "running_at_kill": bool(pid) and shrinking(), "measured": marks}
         t1 = time.time()
         run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
         while resizing() and time.time() - t1 < 400:
