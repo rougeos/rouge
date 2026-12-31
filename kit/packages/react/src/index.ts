@@ -27,7 +27,7 @@ export {
 } from "./drag.ts";
 export { TemplateList, type TemplateListReorder } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
-export { log, runtimeName, heapBytes, shellFeed, shellLock, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
+export { log, runtimeName, heapBytes, shellFeed, shellLock, shellSetup, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useAccent } from "./accent.ts";

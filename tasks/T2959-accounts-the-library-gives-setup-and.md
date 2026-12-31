@@ -2,10 +2,10 @@
 id: T2959
 title: Accounts: the library gives setup and Settings the privacy answers and the personal setup still to do
 status: in-progress
-owner: t2959-privacy-answers
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:01Z
+updated: 2026-12-31T19:58Z
 parent: T2945
 ---
 
@@ -59,3 +59,7 @@ A person who changes an answer would also be told that something about their pas
 - 2026-12-31T14:19Z The service's own answer for a city while location is on is in build 87 (856353551b); the examples are the system's own lines. Both halves are to arrive in image 38.
 - 2026-12-31T14:21Z Apps checked build 87 at 856353551b against the service's own examples: 51 local checks pass, and the city's refusal is right. What is left is the check on image 38.
 - 2026-12-31T16:01Z No agent is at work on it: the library's part is finished and in build 87. It goes into one image with the base's half (T2945, T2946); closed after it is seen there.
+- 2026-12-31T17:41Z No agent is at work on it: the library's part is finished and in build 87, whose whole runs on both processors are going (kit 53009606306, desktop 53009610166). It goes into one image with the base's half; closed after it is seen there.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: seen once with the system's own service, on image 38.

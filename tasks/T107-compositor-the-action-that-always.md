@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T16:30Z
+updated: 2026-12-31T20:56Z
 ---
 
 ## Goal
@@ -72,3 +72,25 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
   - What ends the shown desktop, besides the action itself, is a proposal that the owner sees together with the movement.
   - The developers' press with Control and Command goes in a second step (D202).
 - 2026-12-31T16:30Z Step one is built and pushed: Command-Escape and the swipe up, the movement, and its step file. First hosted runs on both renderers: most lines pass; fixing the rest of the check. Key to first moved frame: 13 to 17 ms live, 12 to 14 ms over a stopped full-screen app.
+- 2026-12-31T17:35Z Step one is green on both renderers at a0d219e4e2 (hosted runs, not a whole desktop run): step way_back 61 pass, 0 fail, 44 s each.
+  - Key to first moved frame: 12 to 16 ms live, 10 to 12 ms over a stopped full-screen app. With a stopped typing method: 1 ms.
+  - Each mechanism taken out turns the step red. X11 full screen with a grabbed keyboard passes, red without the key.
+  - Unit tests 832 pass, clippy clean, plain-check 14 pass.
+  - Movement filmed off screen (out, back, turned midway, reduced motion) and looked at.
+  - Next: step two, the Control-Command press goes.
+- 2026-12-31T17:37Z Step one read by the coordinator, with the frames of the movement (kit/t107-way-back a0d219e4e2): Command-Escape and a swipe up show the desktop and bring the windows back.
+  - Two small gaps go back to the agent: a window minimized during the way back could keep its shift, and one that opens during the slide is seen standing until the slide ends.
+  - Step two, taking the old Control-Command press out, goes on in the same branch. Meant for build 88; the owner sees the movement as a film first.
+- 2026-12-31T18:42Z Step two is built: the Control-Command press is gone, the checks take out by their own command. The two gaps (a slide that stayed, a window that came during the slide) were shown red and repaired. kit/joint-87 is merged in (0d9e637b69); unit tests 833 pass, clippy and plain-check green. Whole desktop run on arm64 started.
+- 2026-12-31T19:17Z Whole desktop run on arm64 at 6d12d337e0: all green but one check in part 2 (gles, memory shares, T109: a timing of who is ended first, nothing this branch touches; the same part passed in the run before). Rerunning that job alone.
+- 2026-12-31T19:27Z Whole desktop run on arm64 at 6d12d337e0 is green (part 2 on its second attempt). The run with x86_64 too is started.
+- 2026-12-31T19:42Z Whole desktop run with x86_64 at 6d12d337e0: all x86_64 parts green. One arm64 check failed once (part 3, T426, what is told about another app's session; green on the same head in the run before). Rerunning that job alone.
+- 2026-12-31T19:51Z Step two is done and the branch is at 6d12d337e0. Whole desktop run of that head, arm64 and x86_64: green (run 53025231298; one arm64 part on its second attempt). No film with real-looking apps: no step of the compositor's check has a desk with the real menu bar and dock.
+- 2026-12-31T19:52Z Step two is read by the coordinator and accepted for build 88 (6d12d337e0): the developers' press with Control and Command is gone, and both gaps of step one are repaired, each shown red first. Whole desktop run 53025231298 green on both processors; two checks of other parts (T426, T109) were red once and green on a rerun.
+  - Next: a film with real apps, the menu bar and the dock, for the owner to judge the movement before it lands.
+- 2026-12-31T19:55Z Film for the owner: started. A desk with the real menu bar, dock and four apps is being set up on a hosted runner, on a branch of its own (kit/t107-film) that never lands.
+- 2026-12-31T20:10Z Film: the desk works on a hosted runner and take 1 is filmed. Seen in it: the windows' three round buttons do not slide with their windows; they stay at the old places until the movement ends, and are there at once on the way back. The other takes are being filmed.
+- 2026-12-31T20:56Z Film made: seven takes and a still sheet of take 1, on a desk with the real menu bar, dock and four apps; nothing is posted yet, the coordinator looks first.
+  - Seen: the movement's timing is the spring's (out 0.4 s to 99%, back 0.3 s, then a tail under a point).
+  - The windows' round buttons do not slide with their windows (they are placed by the window's resting place, not where it is drawn: decorations.rs, content_rect). To mend before the owner sees it, or to say so with the film.
+  - Over a full screen app the menu bar and the dock are there at once at the key, not with the movement.

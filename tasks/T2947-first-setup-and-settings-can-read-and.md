@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:52Z
+updated: 2026-12-31T19:58Z
 parent: T497
 ---
 
@@ -37,3 +37,5 @@ OS allows setup to use hostname1. Kit exposes the other computer defaults. Apps 
 - 2026-12-31T12:51Z Reviewed by the coordinator and accepted for build 87. It is the first piece on kit/joint-87. The four action names that Settings needs are with the OS coordinator. Left: the real services on an image, and Onboarding and Settings using it.
 - 2026-12-31T12:51Z assigned: kit-coordinator
 - 2026-12-31T12:52Z Who may change what from Settings is decided in T2960 by a rule of the base, with no password prompt: the name is for administrators, the other three wait for the owner. Apps is told.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: the real service on image 38, with setup and Settings.

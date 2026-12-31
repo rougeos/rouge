@@ -216,8 +216,16 @@ impl Comp {
         if ids.is_empty() {
             return self.quit_back(|q| matches!(q.from, From::Piece { i: of, by: its, .. } if of == i && its == by));
         }
+        // The link's order closes an app to start it again, and the press that asked for that is the
+        // start's as well: the order needs it and uses none of it (T2969). The start, which comes once
+        // the windows are gone, then has what any start from the desktop has, unless the person has
+        // pressed something else since.
+        let is_pressed = match by {
+            Asker::Link => self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c)),
+            Asker::Disk | Asker::Dock | Asker::Bar => self.feed_is_pressed(i, "apps to quit"),
+        };
         // An end that stands asks every window itself.
-        if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
+        if !is_pressed || self.closing.is_some() || self.lock.is_shut() {
             return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
         // The press may have been on a menu's row, and a dialog comes forward at once.

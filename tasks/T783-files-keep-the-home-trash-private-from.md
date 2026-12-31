@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T13:49Z
+updated: 2026-12-31T17:40Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -102,3 +102,6 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T13:49Z assigned: os-coordinator
 - 2026-12-31T13:49Z All checks on x86_64 are green now: the root tests, and the account checks with the full disk (52972986190) and the changed password (52970195111) in a second run. Merged into the branch of image 36, which runs everything on both processors.
   - Going back to the version before keeps working: it opens an account that has been moved.
+- 2026-12-31T17:40Z Correction to 13:49Z: image 36's full run has the account checks on x86_64 only, not on both processors. The root tests on real file systems are green in it (53006420490).
+  - On arm64 the same rows ran once in a virtual machine of ours. I run them again on image 36 itself, and on a kernel with 16 KiB memory pages, as the M1 Air has. That has not been tried yet with the move.
+  - The M1 Air gets image 36 only after that.

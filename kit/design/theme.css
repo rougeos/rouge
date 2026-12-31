@@ -222,11 +222,11 @@
   --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
 
   /* ------------------------------------------------------------------ type
-     Families by role (D62): Inter for the interface, Fira Code for code, drawn without
-     ligatures (an arrow stays two characters). The font files are not in the repository;
+     Families by role (D62, D492): Inter for the interface, Commit Mono for code, drawn without
+     ligatures (an arrow stays two characters). The launcher passes the font files (kit/fonts);
      the generic names after them are what a machine without them falls back to. */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Fira Code", ui-monospace, monospace;
+  --font-mono: "Commit Mono", "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
   /* The scale. The smallest step is 13 px (Tailwind's is 12). Each line is macOS's for the
@@ -243,8 +243,10 @@
   --text-xl: 20px;
   --text-xl--line-height: 24px;
 
-  /* Monospace runs one pixel smaller at the two small steps, on Fira Code's own lines (the same
-     rule as the sans). Used as `text-code-xs` and `text-code-sm`. */
+  /* Monospace runs one pixel smaller at the two small steps. Its lines are those of the first
+     monospace font, Fira Code, by the sans's rule, kept when Commit Mono took its place so that
+     no layout moved (D492; tokens.md, "Line heights"). Used as `text-code-xs` and
+     `text-code-sm`. */
   --text-code-xs: 12px;
   --text-code-xs--line-height: 15px;
   --text-code-sm: 13px;

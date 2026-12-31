@@ -72,9 +72,10 @@ async function show(t, fake) {
   return { value, kind: () => current(list).kind };
 }
 
-const EVERY = (service) => ({
+/** With the fields that the base on this branch may not have yet. */
+const EVERY = (service, more) => ({
   Change: () => service.change({
-    revision: 7, displayName: "Ann M", language: "computer", moreLanguages: [], formats: "language", keyboard: "computer",
+    revision: 7, displayName: "Ann M", language: "computer", moreLanguages: [], formats: "language", keyboard: "computer", ...more,
   }),
   SetAppDataChanges: () => service.setAppDataChanges({ id: BEN.account, revision: 3, hasAppDataChanges: true }),
   SetPassword: () => service.setPassword({ revision: 7, password, newPassword: other }),
@@ -92,7 +93,8 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
     sent.push(call);
     void serve();
   });
-  for (const [name, call] of Object.entries(EVERY(fake.service))) {
+  const more = methods.Change.parameters.fields.privacy ? { privacy: { isUsageDataOn: true }, isPersonalSetupDue: false } : {};
+  for (const [name, call] of Object.entries(EVERY(fake.service, more))) {
     await fake.setList(ADMINISTRATOR);
     // These two answer with a key to keep: what they did is after `confirm`.
     const end = await call();

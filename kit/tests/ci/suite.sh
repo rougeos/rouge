@@ -156,6 +156,7 @@ unit-rust)
   stage system "bash ../desktop/system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
+  stage mac-fonts "python3 tests/ci/mac_fonts.py" || failed=1
   ;;
 behaviour)
   setup

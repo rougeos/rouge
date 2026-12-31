@@ -1,5 +1,6 @@
-//! The address a player names its picture by: hostile text, turned into one of the two things
+//! The address a player names its picture by: hostile text, turned into one of the three things
 //! followed, or nothing.
+use crate::web::{self, Url};
 
 /// The longest address that is not the picture itself.
 const MAX_ADDRESS: usize = 4096;
@@ -16,6 +17,8 @@ pub enum Address {
     Inside(Vec<u8>),
     /// `file:`: an absolute path, as the player sees it, its escapes decoded.
     File(Vec<u8>),
+    /// `https:`, parsed.
+    Web(Url),
 }
 
 /// Longer than any address followed: no part of it needs to be read.
@@ -31,6 +34,9 @@ pub fn parse(text: &str) -> Option<Address> {
     let (scheme, rest) = text.split_once(':')?;
     if scheme.eq_ignore_ascii_case("data") {
         return inside(rest).map(Address::Inside);
+    }
+    if scheme.eq_ignore_ascii_case("https") {
+        return web::host::parse(rest).map(Address::Web);
     }
     if !scheme.eq_ignore_ascii_case("file") {
         return None;
@@ -123,10 +129,16 @@ mod tests {
         let long = format!("file:///{}", "a".repeat(MAX_ADDRESS));
         for no in [
             "", ":", "file:", "file:/tmp/a", "file:tmp/a", "file://host/tmp/a", "file://localhost/tmp/a", "file:///a?b", "file:///a#b", "file:///a%",
-            "file:///a%2", "file:///a%zz", "file:///a%00b", "file:///a\0b", "/tmp/a", "http://a/b", "https://a/b", "ftp://a/b", "resource://a", " file:///a", &long,
+            "file:///a%2", "file:///a%zz", "file:///a%00b", "file:///a\0b", "/tmp/a", "http://a.example/b", "https://a/b", "ftp://a/b", "resource://a", " file:///a", &long,
         ] {
             assert_eq!(parse(no), None, "{:?}", &no[..no.len().min(60)]);
         }
+    }
+
+    #[test]
+    fn a_web_address() {
+        assert!(matches!(parse("HTTPS://i.scdn.co/image/a"), Some(Address::Web(_))));
+        assert_eq!(parse(&format!("https://a.example/{}", "a".repeat(MAX_ADDRESS))), None);
     }
 
     #[test]

@@ -59,13 +59,24 @@ impl Process {
     /// The sandboxed app this process is, by its id and its running instance, if that is certain: it
     /// is in the scope of that instance, whose own facts, out of the app's reach, say the same.
     pub fn sandbox(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String)> {
+        self.sandbox_and_facts(group_of).map(|(app, instance, _)| (app, instance))
+    }
+
+    /// `sandbox`, with the instance's facts as they were read to know it: they are read once.
+    fn sandbox_and_facts(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String, String)> {
         self.known_by(group_of, |group| {
             let (app, instance) = scope(group)?;
             let facts = folder::instance(&instance)?;
-            let is_same_app = name_in(&small(facts.info)?).is_some_and(|name| name == app);
+            let info = small(facts.info)?;
+            let is_same_app = name_in(&info).is_some_and(|name| name == app);
             let other: i32 = small(facts.pid)?.trim().parse().ok()?;
-            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance))
+            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance, info))
         })
+    }
+
+    /// Whether this is certainly a sandboxed app whose running instance has the network.
+    pub fn has_network(&self, group_of: fn(i32) -> Option<String>) -> bool {
+        self.sandbox_and_facts(group_of).is_some_and(|(_, _, info)| has_network(&info))
     }
 
     /// The process's number, if it is the account's and still there.
@@ -164,6 +175,11 @@ pub fn is_app_id(id: &str) -> bool {
     id.len() <= 255 && id.contains('.') && id.split('.').all(is_part)
 }
 
+/// Whether an instance's facts say that it shares the network.
+fn has_network(info: &str) -> bool {
+    said(info, "[Context]", "shared").is_some_and(|shared| shared.split(';').any(|what| what == "network"))
+}
+
 /// `name` in the `[Application]` part of an instance's facts.
 fn name_in(info: &str) -> Option<&str> {
     said(info, "[Application]", "name")
@@ -245,6 +261,14 @@ mod tests {
         assert_eq!(name_in("[Instance]\nname=org.a.b\n"), None);
         assert_eq!(name_in("name=org.a.b\n[Application]\n[Context]\nname=org.c.d\n"), None);
         assert_eq!(name_in(""), None);
+    }
+
+    #[test]
+    fn the_network_only_as_the_facts_say() {
+        assert!(has_network("[Application]\nname=a.b\n\n[Context]\nshared=network;ipc;\n"));
+        for no in ["", "[Context]\nshared=ipc;\n", "[Context]\nshared=!network;\n", "[Context]\nshared=networkx;\n", "[Instance]\nshared=network;\n", "shared=network;\n"] {
+            assert!(!has_network(no), "{no:?}");
+        }
     }
 
     #[test]

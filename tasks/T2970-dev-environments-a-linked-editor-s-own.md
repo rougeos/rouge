@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T16:38Z
+updated: 2026-12-31T16:50Z
 parent: T826
 ---
 
@@ -22,9 +22,9 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 
 ## Done when
 
-- [ ] A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
+- [x] A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
 - [ ] At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
-- [ ] Without a terminal it runs the app's own shell
+- [x] Without a terminal it runs the app's own shell
 - [ ] Zed starts once linked, and its terminal opens in the environment
 - [ ] A test on an image covers a linked app, an unlinked one and dev mode off
 - [ ] VS Code and Zed from Flathub are tried on the test PC with no setting changed
@@ -32,3 +32,9 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 ## Log
 
 - 2026-12-31T16:38Z started
+- 2026-12-31T16:45Z Commit 533f75e15a on base/linked-shell (local, not pushed): SHELL for a linked app (Flatpak patch 0024), Zed's switch, tests and README.
+  - Passed: flatpak-folders.py against the patched Flatpak (linked, not linked, Don't Link, dev mode off, sub-sandbox, overrides), test_linked_shell.py, check-sources.
+  - Not yet run: the new F38 rows on an image; VS Code and Zed from Flathub on the test PC.
+- 2026-12-31T16:45Z checked: A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
+- 2026-12-31T16:45Z checked: Without a terminal it runs the app's own shell
+- 2026-12-31T16:50Z Read whole and accepted; it is in image 37's working branch. Still open: its rows on a built image, and VS Code and Zed from Flathub on the test PC with no setting changed.

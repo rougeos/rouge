@@ -1,0 +1,1259 @@
+{
+  "language": "ko",
+  "messages": {
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/computerSetup.tsx:122",
+        "src/personalSetup.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "배터리 {$level}%"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/computerSetup.tsx:123",
+        "src/personalSetup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "vPGmGIrd": {
+      "source": "Ethernet connected",
+      "where": [
+        "src/computerSetup.tsx:126",
+        "src/personalSetup.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "이더넷 연결됨"
+    },
+    "-ehLO_BK": {
+      "source": "Wi-Fi connected",
+      "where": [
+        "src/computerSetup.tsx:127",
+        "src/personalSetup.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 연결됨"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/computerSetup.tsx:128",
+        "src/personalSetup.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 꺼짐"
+    },
+    "1chZaLfW": {
+      "source": "Wi-Fi disconnected",
+      "where": [
+        "src/computerSetup.tsx:129",
+        "src/personalSetup.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 연결 안 됨"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/computerSetup.tsx:133",
+        "src/personalSetup.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "손쉬운 사용"
+    },
+    "RfMJ8M-K": {
+      "source": "Larger Text",
+      "where": [
+        "src/computerSetup.tsx:135",
+        "src/personalSetup.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "더 큰 텍스트"
+    },
+    "zQK0aomO": {
+      "source": "High Contrast",
+      "where": [
+        "src/computerSetup.tsx:136",
+        "src/personalSetup.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "고대비"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/computerSetup.tsx:137",
+        "src/personalSetup.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "동작 줄이기"
+    },
+    "5ZFvCjyG": {
+      "source": "Keyboard Layout · {$layout}",
+      "where": [
+        "src/computerSetup.tsx:152",
+        "src/personalSetup.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "키보드 레이아웃 · {$layout}"
+    },
+    "dMM--Ow9": {
+      "source": "Can’t check this computer",
+      "where": [
+        "src/computerSetup.tsx:164"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터를 확인할 수 없음"
+    },
+    "xC4OwqcU": {
+      "source": "Keep your recovery key. Setup needs to check whether the account was created.",
+      "where": [
+        "src/computerSetup.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "복구 키를 보관하십시오. 계정이 생성되었는지 확인해야 합니다."
+    },
+    "rEJP2e_W": {
+      "source": "Setup needs to check whether this computer already has an account.",
+      "where": [
+        "src/computerSetup.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "설정을 계속하려면 이 컴퓨터에 계정이 있는지 확인해야 합니다."
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/computerSetup.tsx:167",
+        "src/setupZone.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "다시 시도"
+    },
+    "deshMy2G": {
+      "source": "Checking Account…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "계정 확인 중…"
+    },
+    "Uq5tRZJJ": {
+      "source": "Signing In…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "로그인 중…"
+    },
+    "6vhi7njs": {
+      "source": "This is taking longer than usual.",
+      "where": [
+        "src/computerSetup.tsx:177"
+      ],
+      "state": "draft",
+      "translation": "평소보다 오래 걸리고 있습니다."
+    },
+    "m5fHE8XC": {
+      "source": "Welcome to Rouge",
+      "where": [
+        "src/computerSetup.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "Rouge 시작하기"
+    },
+    "KyLZtTN3": {
+      "source": "Set up this computer, online or offline.",
+      "where": [
+        "src/computerSetup.tsx:205"
+      ],
+      "state": "draft",
+      "translation": "인터넷 연결 여부와 관계없이 이 컴퓨터를 설정할 수 있습니다."
+    },
+    "c3b0B0iN": {
+      "source": "Get Started",
+      "where": [
+        "src/computerSetup.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "시작하기"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/computerSetup.tsx:209",
+        "src/personalSetup.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "시스템"
+    },
+    "KIgKK0Jr": {
+      "source": "Waiting for your account.",
+      "where": [
+        "src/personalSetup.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "계정 정보를 기다리는 중입니다."
+    },
+    "fF3RejzW": {
+      "source": "Appearance settings are unavailable.",
+      "where": [
+        "src/personalSetup.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "화면 모양 설정을 사용할 수 없습니다."
+    },
+    "LVq3RB9E": {
+      "source": "Waiting for your appearance settings.",
+      "where": [
+        "src/personalSetup.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "화면 모양 설정을 기다리는 중입니다."
+    },
+    "SkLfnC8P": {
+      "source": "Couldn’t save the wallpaper. Choose a picture again.",
+      "where": [
+        "src/personalSetup.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "배경화면을 저장하지 못했습니다. 사진을 다시 선택하세요."
+    },
+    "d1qt2kwO": {
+      "source": "Couldn’t save the theme. Choose a theme again.",
+      "where": [
+        "src/personalSetup.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "테마를 저장하지 못했습니다. 테마를 다시 선택하세요."
+    },
+    "0VY5qYFp": {
+      "source": "Couldn’t save the accent color. Choose again.",
+      "where": [
+        "src/personalSetup.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "강조 색상을 저장하지 못했습니다. 다시 선택하세요."
+    },
+    "8j6FJBXP": {
+      "source": "This account can’t finish setup.",
+      "where": [
+        "src/personalSetup.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "이 계정으로는 설정을 마칠 수 없습니다."
+    },
+    "MVUUae6S": {
+      "source": "Couldn’t finish setup. Check your choices and try again.",
+      "where": [
+        "src/personalSetup.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "설정을 마치지 못했습니다. 선택한 항목을 확인하고 다시 시도하세요."
+    },
+    "66WDMbTv": {
+      "source": "Make Rouge yours",
+      "where": [
+        "src/personalSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "나만의 Rouge 만들기"
+    },
+    "bds_rCCx": {
+      "source": "Signed in as {$name}",
+      "where": [
+        "src/personalSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "{$name}(으)로 로그인함"
+    },
+    "7NKMYGum": {
+      "source": "Press Command-Escape to use the desktop until you sign in again.",
+      "where": [
+        "src/personalSetup.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Command-Escape를 누르면 다음 로그인까지 데스크탑을 사용할 수 있습니다."
+    },
+    "JndBGWDM": {
+      "source": "Go to Desktop",
+      "where": [
+        "src/personalSetup.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "데스크탑으로 이동"
+    },
+    "t6rNyMyD": {
+      "source": "Your first account",
+      "where": [
+        "src/setupAccount.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "첫 번째 계정"
+    },
+    "rhExqYCN": {
+      "source": "You’ll be the administrator of this computer.",
+      "where": [
+        "src/setupAccount.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 관리자가 됩니다."
+    },
+    "Rtp8seCu": {
+      "source": "Creating Account…",
+      "where": [
+        "src/setupAccount.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "계정 생성 중…"
+    },
+    "K_F6pa7O": {
+      "source": "Saving…",
+      "where": [
+        "src/setupAccount.tsx:84",
+        "src/setupLanguage.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "저장 중…"
+    },
+    "mt5Sc_MA": {
+      "source": "The previous recovery key no longer works. Enter your password again.",
+      "where": [
+        "src/setupAccount.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "이전 복구 키는 더 이상 사용할 수 없습니다. 암호를 다시 입력하십시오."
+    },
+    "0W0FHKsW": {
+      "source": "Full name",
+      "where": [
+        "src/setupAccount.tsx:90",
+        "src/setupAccount.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "성명"
+    },
+    "n9V-psy_": {
+      "source": "Enter your name",
+      "where": [
+        "src/setupAccount.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "이름 입력"
+    },
+    "F9cvwzUZ": {
+      "source": "Account name",
+      "where": [
+        "src/setupAccount.tsx:94",
+        "src/setupAccount.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "계정 이름"
+    },
+    "khEQ02Zk": {
+      "source": "Choose a username",
+      "where": [
+        "src/setupAccount.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "사용자 이름 선택"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/setupAccount.tsx:98",
+        "src/setupAccount.tsx:99",
+        "src/setupNetwork.tsx:153",
+        "src/setupNetwork.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "암호"
+    },
+    "xnWESiS9": {
+      "source": "Confirm password",
+      "where": [
+        "src/setupAccount.tsx:102",
+        "src/setupAccount.tsx:103"
+      ],
+      "state": "draft",
+      "translation": "암호 확인"
+    },
+    "UMCrNw9q": {
+      "source": "Computer name",
+      "where": [
+        "src/setupAccount.tsx:107",
+        "src/setupAccount.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터 이름"
+    },
+    "l87fnWEE": {
+      "source": "Name this computer",
+      "where": [
+        "src/setupAccount.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터 이름 입력"
+    },
+    "QAEbqS2N": {
+      "source": "The passwords don’t match.",
+      "where": [
+        "src/setupAccount.tsx:113"
+      ],
+      "state": "draft",
+      "translation": "암호가 일치하지 않습니다."
+    },
+    "8qLY6gS1": {
+      "source": "Use letters A–Z, numbers and hyphens for the computer name.",
+      "where": [
+        "src/setupAccount.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터 이름에는 영문자(A~Z), 숫자 및 하이픈을 사용하십시오."
+    },
+    "YAqcyfE1": {
+      "source": "Couldn’t confirm the computer name. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터 이름을 확인할 수 없습니다. 선택한 항목을 확인한 후 다시 시도하십시오."
+    },
+    "5l-EsoFP": {
+      "source": "Choose another account name. Start with a lowercase letter and use lowercase letters, numbers, underscores or hyphens.",
+      "where": [
+        "src/setupAccount.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "다른 계정 이름을 선택하십시오. 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄 또는 하이픈만 사용하십시오."
+    },
+    "QTMpOca1": {
+      "source": "Check your full name and try again.",
+      "where": [
+        "src/setupAccount.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "성명을 확인한 후 다시 시도하십시오."
+    },
+    "q8pGZAr1": {
+      "source": "Choose another password.",
+      "where": [
+        "src/setupAccount.tsx:120"
+      ],
+      "state": "draft",
+      "translation": "다른 암호를 선택하십시오."
+    },
+    "jwGIrXlv": {
+      "source": "There isn’t enough disk space to create the account.",
+      "where": [
+        "src/setupAccount.tsx:121"
+      ],
+      "state": "draft",
+      "translation": "디스크 공간이 부족하여 계정을 생성할 수 없습니다."
+    },
+    "FtzrvUef": {
+      "source": "There isn’t enough memory to create the account.",
+      "where": [
+        "src/setupAccount.tsx:122"
+      ],
+      "state": "draft",
+      "translation": "메모리가 부족하여 계정을 생성할 수 없습니다."
+    },
+    "T5k7SlFW": {
+      "source": "The computer is busy. Try again in a moment.",
+      "where": [
+        "src/setupAccount.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터가 사용 중입니다. 잠시 후 다시 시도하십시오."
+    },
+    "x7Z0onXb": {
+      "source": "Couldn’t create the account. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:124"
+      ],
+      "state": "draft",
+      "translation": "계정을 생성할 수 없습니다. 선택한 항목을 확인한 후 다시 시도하십시오."
+    },
+    "R9Khdg67": {
+      "source": "Auto",
+      "where": [
+        "src/setupAppearance.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "자동"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/setupAppearance.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "라이트"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/setupAppearance.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "다크"
+    },
+    "oNxgAm31": {
+      "source": "Sunset",
+      "where": [
+        "src/setupAppearance.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "노을"
+    },
+    "9K7x0Lds": {
+      "source": "Glacier",
+      "where": [
+        "src/setupAppearance.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "빙하"
+    },
+    "zC78EZsW": {
+      "source": "Spectrum",
+      "where": [
+        "src/setupAppearance.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "스펙트럼"
+    },
+    "8v4JhYXY": {
+      "source": "Fog",
+      "where": [
+        "src/setupAppearance.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "안개"
+    },
+    "jnd7HNAv": {
+      "source": "Night",
+      "where": [
+        "src/setupAppearance.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "밤"
+    },
+    "gkbhO7Tr": {
+      "source": "Rose",
+      "where": [
+        "src/setupAppearance.tsx:151"
+      ],
+      "state": "draft",
+      "translation": "장미색"
+    },
+    "4OE5SfoL": {
+      "source": "Orange",
+      "where": [
+        "src/setupAppearance.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "주황색"
+    },
+    "FYlHHUNg": {
+      "source": "Gold",
+      "where": [
+        "src/setupAppearance.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "금색"
+    },
+    "J6OYmTpa": {
+      "source": "Jade",
+      "where": [
+        "src/setupAppearance.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "옥색"
+    },
+    "WFIEi5w3": {
+      "source": "Teal",
+      "where": [
+        "src/setupAppearance.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "청록색"
+    },
+    "Zn5crmnN": {
+      "source": "Blue",
+      "where": [
+        "src/setupAppearance.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "파란색"
+    },
+    "aMqM2jLK": {
+      "source": "Indigo",
+      "where": [
+        "src/setupAppearance.tsx:157"
+      ],
+      "state": "draft",
+      "translation": "남색"
+    },
+    "eedtPL9X": {
+      "source": "Violet",
+      "where": [
+        "src/setupAppearance.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "보라색"
+    },
+    "qS5__Q5K": {
+      "source": "Gray",
+      "where": [
+        "src/setupAppearance.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "회색"
+    },
+    "FEr96N5X": {
+      "source": "Theme",
+      "where": [
+        "src/setupAppearance.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "테마"
+    },
+    "iRbFMEl1": {
+      "source": "Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:183",
+        "src/setupAppearance.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "배경화면"
+    },
+    "1uJlG9zW": {
+      "source": "Accent Color",
+      "where": [
+        "src/setupAppearance.tsx:202",
+        "src/setupAppearance.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "강조 색상"
+    },
+    "8qjW2Mf9": {
+      "source": "Match Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "배경화면과 일치"
+    },
+    "L9vIlQa5": {
+      "source": "Language and keyboard",
+      "where": [
+        "src/setupLanguage.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "언어 및 키보드"
+    },
+    "0IghA0cJ": {
+      "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
+      "where": [
+        "src/setupLanguage.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "언어에 맞게 제안된 키보드를 확인하십시오. 나중에 설정에서 두 항목 모두 변경할 수 있습니다."
+    },
+    "vXIe7J7j": {
+      "source": "Language",
+      "where": [
+        "src/setupLanguage.tsx:94",
+        "src/setupLanguage.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "언어"
+    },
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "where": [
+        "src/setupLanguage.tsx:98",
+        "src/setupLanguage.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "키보드"
+    },
+    "9S0rlS7P": {
+      "source": "Waiting for the computer’s language and keyboard settings…",
+      "where": [
+        "src/setupLanguage.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터의 언어 및 키보드 설정을 기다리는 중…"
+    },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:113",
+        "src/setupZone.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "이 설정을 사용할 수 없습니다. 잠시 후 다시 시도하십시오."
+    },
+    "0rYRg1Ht": {
+      "source": "The computer couldn’t save both choices. Try again.",
+      "where": [
+        "src/setupLanguage.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터에서 두 선택 사항을 모두 저장하지 못했습니다. 다시 시도하십시오."
+    },
+    "g3__1Att": {
+      "source": "The computer refused a change. Check your choices and try again.",
+      "where": [
+        "src/setupLanguage.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터에서 변경을 거부했습니다. 선택 사항을 확인하고 다시 시도하십시오."
+    },
+    "-Y6UnnGg": {
+      "source": "Check your choices and continue again to confirm they were saved.",
+      "where": [
+        "src/setupLanguage.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "선택 사항을 확인하고 계속을 다시 눌러 저장 여부를 확인하십시오."
+    },
+    "49sqqfRM": {
+      "source": "Unnamed network",
+      "where": [
+        "src/setupNetwork.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 네트워크"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "where": [
+        "src/setupNetwork.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "연결됨"
+    },
+    "BLeanrc5": {
+      "source": "Unsupported security",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "지원되지 않는 보안 방식"
+    },
+    "8d_Q_7oH": {
+      "source": "Secured",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "보안 설정됨"
+    },
+    "xmDTKgXI": {
+      "source": "No password",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "암호 없음"
+    },
+    "vZCIbyDO": {
+      "source": "The password is incorrect.",
+      "where": [
+        "src/setupNetwork.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "암호가 올바르지 않습니다."
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/setupNetwork.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "암호를 입력하십시오."
+    },
+    "qNF2bw06": {
+      "source": "Joining the network…",
+      "where": [
+        "src/setupNetwork.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "네트워크에 연결 중…"
+    },
+    "W0a3FZQy": {
+      "source": "The network service couldn’t confirm the change.",
+      "where": [
+        "src/setupNetwork.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "네트워크 서비스에서 변경 사항을 확인하지 못했습니다."
+    },
+    "a18A0bWV": {
+      "source": "The network service couldn’t make the change right now.",
+      "where": [
+        "src/setupNetwork.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "현재 네트워크 서비스에서 변경 사항을 적용할 수 없습니다."
+    },
+    "O3wYYYSF": {
+      "source": "The saved network changed. Choose a network again.",
+      "where": [
+        "src/setupNetwork.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "저장된 네트워크가 변경되었습니다. 네트워크를 다시 선택하십시오."
+    },
+    "4vgu_ZgG": {
+      "source": "There’s no room to save another network.",
+      "where": [
+        "src/setupNetwork.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "다른 네트워크를 저장할 공간이 없습니다."
+    },
+    "HlB4iJAB": {
+      "source": "Couldn’t join the network.",
+      "where": [
+        "src/setupNetwork.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "네트워크에 연결할 수 없습니다."
+    },
+    "gZG_8898": {
+      "source": "The network settings couldn’t be saved.",
+      "where": [
+        "src/setupNetwork.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "네트워크 설정을 저장할 수 없습니다."
+    },
+    "d0ZqPida": {
+      "source": "Wi-Fi status unknown",
+      "where": [
+        "src/setupNetwork.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 상태 알 수 없음"
+    },
+    "TSUUjauy": {
+      "source": "No Wi-Fi device detected",
+      "where": [
+        "src/setupNetwork.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "감지된 Wi-Fi 기기 없음"
+    },
+    "nmadUixi": {
+      "source": "Wi-Fi is off.",
+      "where": [
+        "src/setupNetwork.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi가 꺼져 있습니다."
+    },
+    "8p_Vi1Oe": {
+      "source": "Nearby networks unavailable",
+      "where": [
+        "src/setupNetwork.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "주변 네트워크를 사용할 수 없음"
+    },
+    "Wk6UmnXk": {
+      "source": "Looking for networks…",
+      "where": [
+        "src/setupNetwork.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "네트워크 검색 중…"
+    },
+    "v0LIAdiA": {
+      "source": "Only the strongest signals are shown.",
+      "where": [
+        "src/setupNetwork.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "신호가 가장 강한 네트워크만 표시됩니다."
+    },
+    "q3emCI-R": {
+      "source": "No networks found",
+      "where": [
+        "src/setupNetwork.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "네트워크를 찾을 수 없음"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/setupNetwork.tsx:105",
+        "src/setupNetwork.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "ibFuRU7U": {
+      "source": "Choose a network or continue offline.",
+      "where": [
+        "src/setupNetwork.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "네트워크를 선택하거나 오프라인으로 계속하십시오."
+    },
+    "35-0QCGh": {
+      "source": "Continue Offline",
+      "where": [
+        "src/setupNetwork.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "오프라인으로 계속"
+    },
+    "eYhFwym6": {
+      "source": "Check Again",
+      "where": [
+        "src/setupNetwork.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "다시 확인"
+    },
+    "TZQ5Q0aM": {
+      "source": "Join Wi-Fi Network",
+      "where": [
+        "src/setupNetwork.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 네트워크에 연결"
+    },
+    "2Yc57QJI": {
+      "source": "Enter the password for “{$name}”.",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 네트워크의 암호를 입력하십시오."
+    },
+    "XSsHPG4F": {
+      "source": "Join “{$name}”?",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 네트워크에 연결하시겠습니까?"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "연결 중…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "연결"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "닫기"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "취소"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/setupNetwork.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "암호 보기"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/setupPanel.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "뒤로"
+    },
+    "xGVfLh1f": {
+      "source": "Continue",
+      "where": [
+        "src/setupPanel.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "계속"
+    },
+    "VLf30Iqz": {
+      "source": "{$region}, {$countryName}",
+      "where": [
+        "src/setupPrivacy.tsx:56",
+        "src/zonePicker.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$region}, {$countryName}"
+    },
+    "rjGI_QgD": {
+      "source": "Privacy",
+      "where": [
+        "src/setupPrivacy.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "개인정보 보호"
+    },
+    "qxkn8emV": {
+      "source": "Choose what to share. You can turn everything off.",
+      "where": [
+        "src/setupPrivacy.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "공유할 항목을 선택하십시오. 모두 끌 수 있습니다."
+    },
+    "E1WQ79pm": {
+      "source": "Location services",
+      "where": [
+        "src/setupPrivacy.tsx:74",
+        "src/setupPrivacy.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "위치 서비스"
+    },
+    "Bz4LU87o": {
+      "source": "Rouge sends data to its servers to estimate your location.",
+      "where": [
+        "src/setupPrivacy.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Rouge는 대략적인 위치를 파악하기 위해 서버에 데이터를 보냅니다."
+    },
+    "Q0mhdFLj": {
+      "source": "City or town",
+      "where": [
+        "src/setupPrivacy.tsx:86",
+        "src/setupPrivacy.tsx:88",
+        "src/setupPrivacy.tsx:102"
+      ],
+      "state": "draft",
+      "translation": "도시 또는 마을"
+    },
+    "LLAa_9-m": {
+      "source": "Optional",
+      "where": [
+        "src/setupPrivacy.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "선택 사항"
+    },
+    "2_LO2OSf": {
+      "source": "City list unavailable",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "도시 목록을 사용할 수 없습니다"
+    },
+    "SBTElJTb": {
+      "source": "Searching…",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "검색 중…"
+    },
+    "i2TbSMZW": {
+      "source": "No cities found",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "도시를 찾을 수 없습니다"
+    },
+    "FoEEArZa": {
+      "source": "Type more to narrow the search",
+      "where": [
+        "src/setupPrivacy.tsx:119",
+        "src/zonePicker.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "더 입력하여 검색 범위를 좁히세요"
+    },
+    "G4Pd27KB": {
+      "source": "Share usage data",
+      "where": [
+        "src/setupPrivacy.tsx:124",
+        "src/setupPrivacy.tsx:129"
+      ],
+      "state": "draft",
+      "translation": "사용 데이터 공유"
+    },
+    "nyLpHuHf": {
+      "source": "Help the Rouge team understand which features people use.",
+      "where": [
+        "src/setupPrivacy.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "Rouge 팀이 사람들이 어떤 기능을 사용하는지 파악하도록 돕습니다."
+    },
+    "nigH1RLr": {
+      "source": "Send error reports",
+      "where": [
+        "src/setupPrivacy.tsx:136",
+        "src/setupPrivacy.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "오류 보고서 보내기"
+    },
+    "naGzMxEJ": {
+      "source": "Help the Rouge team find and fix errors.",
+      "where": [
+        "src/setupPrivacy.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Rouge 팀이 오류를 찾아 수정하도록 돕습니다."
+    },
+    "DQOt0t9g": {
+      "source": "Save your recovery key",
+      "where": [
+        "src/setupRecovery.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "복구 키 저장"
+    },
+    "pTHwpmz-": {
+      "source": "Keep a copy somewhere safe away from this computer. You’ll need it if you forget your password.",
+      "where": [
+        "src/setupRecovery.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터와 별도로 안전한 곳에 사본을 보관하십시오. 암호를 잊어버린 경우 필요합니다."
+    },
+    "h2SImpYH": {
+      "source": "Shown only during setup",
+      "where": [
+        "src/setupRecovery.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "설정 중에만 표시됨"
+    },
+    "CYbl2znU": {
+      "source": "I’ve saved my recovery key",
+      "where": [
+        "src/setupRecovery.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "복구 키를 저장했습니다"
+    },
+    "3wHFa5g5": {
+      "source": "Go back to account setup?",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "계정 설정으로 돌아가시겠습니까?"
+    },
+    "MhjE95ZN": {
+      "source": "This recovery key will no longer work.",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "이 복구 키를 더 이상 사용할 수 없게 됩니다."
+    },
+    "sr0UJDTQ": {
+      "source": "Go Back",
+      "where": [
+        "src/setupRecovery.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "돌아가기"
+    },
+    "-R64jIu6": {
+      "source": "Checking time zones…",
+      "where": [
+        "src/setupZone.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "시간대 확인 중…"
+    },
+    "nsuX_yf3": {
+      "source": "The computer couldn’t confirm the time zone. Check your choice and try again.",
+      "where": [
+        "src/setupZone.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터에서 시간대를 확인할 수 없습니다. 선택한 시간대를 확인하고 다시 시도하세요."
+    },
+    "ZLmzD4r7": {
+      "source": "Choose a time zone",
+      "where": [
+        "src/setupZone.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "시간대 선택"
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/zonePicker.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "추천"
+    },
+    "Bb1WaSv8": {
+      "source": "Search cities",
+      "where": [
+        "src/zonePicker.tsx:139",
+        "src/zonePicker.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "도시 검색"
+    },
+    "Mz2JN264": {
+      "source": "Time zone",
+      "where": [
+        "src/zonePicker.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "시간대"
+    },
+    "v0MvLeAe": {
+      "source": "Selected time zone · {$name}",
+      "where": [
+        "src/zonePicker.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "선택한 시간대 · {$name}"
+    }
+  }
+}

@@ -9,6 +9,11 @@ have the title stay on one line (fixed)". So:
   - in a popover beside it, in a popover opened inside the dialog, and in the window's content,
     the same controls are the regular size, as before;
   - a size written on a control in a dialog wins (`size="small"`);
+  - a dialog with `size="regular"` has the regular size in all of those, its cancel, default and
+    second-choice buttons included, wide or not, with a default button or with none; one given no
+    size stays large (T2953);
+  - what opens inside either keeps its own rule: a popover's controls and a menu's rows are regular,
+    a select's list takes its trigger's size;
   - a dialog's title is one line however long: as tall as a short title's, no wider than the
     dialog's content, and the dialog's accessible name is the whole title.
 Each control's large and regular heights must differ, or the comparison would prove nothing.
@@ -45,24 +50,32 @@ def title_box(t, dialog, text):
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "dialogs.mjs"), size="1700x1000")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "dialogs.mjs"), size="3000x1300")
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         t = a.tree()
-        h = {(where, k): height(t, f"{where}-{k}") for where in ("large", "regular", "small", "window", "dialog", "popover") for k in KINDS}
+        h = {(where, k): height(t, f"{where}-{k}") for where in ("large", "regular", "small", "window", "dialog", "dr", "popover") for k in KINDS}
 
         apart = {k: [h[("large", k)], h[("regular", k)]] for k in KINDS}
         check("dialogs.sizes-differ", all(v[0] and v[1] and v[0] != v[1] for v in apart.values()), apart)
-        for where, size in (("dialog", "large"), ("popover", "regular"), ("window", "regular")):
+        for where, size in (("dialog", "large"), ("dr", "regular"), ("popover", "regular"), ("window", "regular")):
             seen = {k: [h[(where, k)], h[(size, k)]] for k in KINDS}
             check(f"dialogs.{where}-controls-{size}", all(v[0] is not None and v[0] == v[1] for v in seen.values()), seen)
-        own = [height(t, "dlf-cancel"), height(t, "dlf-confirm"), h[("large", "button")]]
-        check("dialogs.own-buttons-large", own[0] is not None and own[0] == own[1] == own[2], own)
-        inner = [height(t, "inner-field"), h[("regular", "field")]]
-        check("dialogs.popover-in-dialog-regular", inner[0] is not None and inner[0] == inner[1], inner)
+        # Each dialog's own buttons, wide with a default and narrow with none.
+        for name, dialog, size in (("own-buttons-large", "dlf", "large"), ("own-buttons-regular", "drf", "regular"),
+                                   ("no-default-large", "dln", "large"), ("no-default-regular", "drn", "regular")):
+            own = [height(t, f"{dialog}-{part}") for part in ("cancel", "confirm", "alternate")]
+            check(f"dialogs.{name}", all(v is not None and v == h[(size, "button")] for v in own), own + [h[(size, "button")]])
+        for dialog, size in (("dlf", "large"), ("drf", "regular")):
+            inner = [height(t, f"{dialog}-inner-field"), h[("regular", "field")]]
+            check(f"dialogs.popover-in-{size}-dialog-regular", inner[0] is not None and inner[0] == inner[1], inner)
+            menu = [height(t, f"{dialog}-actions-button-menu-a"), h[("regular", "button")]]
+            check(f"dialogs.menu-in-{size}-dialog-regular", menu[0] is not None and menu[0] == menu[1], menu)
+            rows = [height(t, f"{dialog}-format-list-a"), h[(size, "select")]]
+            check(f"dialogs.list-in-{size}-dialog-{size}", rows[0] is not None and rows[0] == rows[1], rows)
         explicit = [height(t, "dialog-explicit"), h[("small", "field")]]
         check("dialogs.explicit-size-wins", explicit[0] is not None and explicit[0] == explicit[1], explicit)
 

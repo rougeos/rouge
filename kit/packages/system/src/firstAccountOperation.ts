@@ -13,6 +13,63 @@
 // `{"answer":"ready"}`.
 import type { Socket } from "node:net";
 
+// The privacy answers are here, and not in a file of their own, because the trial runs this file with
+// nothing beside it (trial/program.mjs). The accounts' list and calls take them from here too.
+
+/** A city that the person chose, from the desktop's list. `city` is its number there, above 0. `name`: 1
+ *  to 128 characters, none a control character, a colon, a quote or a backslash. */
+export interface AccountPlace {
+  readonly city: number;
+  readonly name: string;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+interface Answers {
+  readonly isUsageDataOn?: boolean;
+  readonly areErrorReportsOn?: boolean;
+}
+
+/** The answers that were given: one that was not is left out, never false. With location on there is no
+ *  city, since the computer finds the place itself. */
+export type FirstAccountPrivacy =
+  | (Answers & { readonly isLocationOn: true; readonly place?: never })
+  | (Answers & { readonly isLocationOn?: false; readonly place?: AccountPlace });
+
+/** As the service takes and keeps it. */
+export interface PrivacyForService {
+  readonly location?: boolean;
+  readonly usage?: boolean;
+  readonly errors?: boolean;
+  readonly place?: AccountPlace;
+}
+
+/** A city's four fields alone, whatever else the app's own object has, or undefined for one in a form that
+ *  the service takes no city in. */
+export function placeForService({ city, name, latitude, longitude }: AccountPlace): AccountPlace | undefined {
+  const isName = typeof name === "string" && /^[^:"\\\p{Cc}\p{Cs}]+$/u.test(name) && [...name].length <= 128;
+  const isWithin = (degrees: number, most: number) => typeof degrees === "number" && Math.abs(degrees) <= most;
+  const isRight = Number.isSafeInteger(city) && city > 0 && isName && isWithin(latitude, 90) && isWithin(longitude, 180);
+  return isRight ? { city, name, latitude, longitude } : undefined;
+}
+
+/** What a call sends of `privacy`: what is named, and nothing as null. `badPlace`: the city's form is not
+ *  right. It throws at what the types rule out, with nothing of what was given in the error. */
+export function privacyForService(
+  privacy: Answers & { readonly isLocationOn?: boolean; readonly place?: AccountPlace },
+): PrivacyForService | "badPlace" {
+  const { isLocationOn: location, isUsageDataOn: usage, areErrorReportsOn: errors, place } = privacy;
+  if ([location, usage, errors].some((answer) => answer !== undefined && typeof answer !== "boolean")) {
+    throw new Error("privacy: an answer is true, false or left out");
+  }
+  if (place !== undefined && (typeof place !== "object" || place === null || location === true)) {
+    throw new Error("privacy: no city goes with this");
+  }
+  const city = place && placeForService(place);
+  if (place !== undefined && city === undefined) return "badPlace";
+  return Object.fromEntries(Object.entries({ location, usage, errors, place: city }).filter(([, value]) => value !== undefined));
+}
+
 export interface FirstAccountAnswers {
   /** The account's short name. */
   readonly user: string;
@@ -23,6 +80,9 @@ export interface FirstAccountAnswers {
   /** As the system names them: `ch` and `fr`. `variant` may be empty. */
   readonly layout: string;
   readonly variant: string;
+  /** Left out where the setup asked nothing. A system from before these answers refuses a `create` that has
+   *  any, as `request`. */
+  readonly privacy?: FirstAccountPrivacy;
 }
 
 const REFUSALS = ["user", "name", "password", "space", "memory", "request", "error"] as const;
@@ -326,6 +386,17 @@ export function firstAccountOver(connect: Connect, options: FirstAccountOptions)
     if (Buffer.byteLength(given) > MAX_PASSWORD_BYTES) return goReady({ kind: "refused", reason: "password" });
     let password: string | undefined = given;
     const { user, name, language, layout, variant } = answers;
+    let privacy: PrivacyForService | "badPlace" | undefined;
+    try {
+      privacy = answers.privacy && privacyForService(answers.privacy);
+    } catch {
+      privacy = "badPlace";
+    }
+    if (privacy === "badPlace") {
+      note("the account was not made: request");
+      return goReady({ kind: "refused", reason: "request" });
+    }
+    if (privacy && Object.keys(privacy).length === 0) privacy = undefined;
 
     /** There is no account of this creation, or it cannot be told: its connection is done with. */
     const drop = () => {
@@ -430,7 +501,7 @@ export function firstAccountOver(connect: Connect, options: FirstAccountOptions)
       }
     };
 
-    const creation = talk(connect, { op: "create", user, name, language, layout, variant }, password, onAnswer, onEnd);
+    const creation = talk(connect, { op: "create", user, name, language, layout, variant, privacy }, password, onAnswer, onEnd);
     go({
       kind: "making",
       leave: moveOfNext(() => {

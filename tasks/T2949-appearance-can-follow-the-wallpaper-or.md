@@ -1,11 +1,11 @@
 ---
 id: T2949
 title: Appearance can follow the wallpaper or keep a chosen accent
-status: in-progress
-owner: t2949-match-wallpaper
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:26Z
+updated: 2026-12-31T19:58Z
 parent: T497
 ---
 
@@ -46,3 +46,12 @@ Kit exposes the accent color and the path of a wallpaper copy. Apps needs to dis
 - 2026-12-31T15:26Z checked: Check both directions, an unchanged color, a restart and a refused write. Provide the interface and its fake for setup and Settings.
 - 2026-12-31T15:26Z Finished for landing at 66f4d29a1e. On both processors: clippy clean, 199 unit tests, 63 accent, 44 wallpaper and 104 appearance checks, no FAIL; the system package's typecheck and 713 tests, 0 fail (arm64). Those three jobs show red only because their last command was a search that found nothing.
   - Kit run 52984934040 (before the four last changes): one red, app-menus.slow in behaviour-9, a menu timing check that was green on the same code in two runs before; its x86_64 framework jobs did not run.
+- 2026-12-31T17:06Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
+- 2026-12-31T18:45Z No agent is at work on it: the piece is finished and in build 87 (538424b461), whose last whole runs on both processors are going (kit 53018120466, desktop 53018124087). Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+The accent can follow the wallpaper, and any color chosen by hand turns that off. Settings and setup are looked at with it on image 38 (T2726, T497).

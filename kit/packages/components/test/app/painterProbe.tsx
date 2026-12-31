@@ -19,6 +19,7 @@ const SCRIPT = [
   'printf "env WAYLAND_SOCKET=%s\\n" "${WAYLAND_SOCKET-unset}"',
   'printf "env ROUGE_SHELL_FEED=%s\\n" "${ROUGE_SHELL_FEED-unset}"',
   'printf "env ROUGE_SHELL_LOCK=%s\\n" "${ROUGE_SHELL_LOCK-unset}"',
+  'printf "env ROUGE_SHELL_SETUP=%s\\n" "${ROUGE_SHELL_SETUP-unset}"',
 ].join("; ");
 
 function report(when: string, then?: () => void): void {
