@@ -213,8 +213,6 @@ def run(work):
                 say("fullscreen on")
                 say(f"buffer {SCREEN[0]} {SCREEN[1]}")
                 wait_for(lambda: mode() == "fullscreen", 10)
-                # (A window that opens with no token is not given the keyboard, and may open behind: it is.)
-                ask(ctl, {"cmd": "test_focus", "id": next(w["id"] for w in windows() if w["app_id"] == app)})
                 wait_for(lambda: find(tree(), "menu-bar-leave"), 10)
                 chord()
                 named = wait_for(lambda: find(tree(), "menu-bar-app-menu-name-menu"), 5)
@@ -298,6 +296,11 @@ def run(work):
         # Its window is a program's to this compositor, which finds no unit here: the dock has no place for it.
         shown = find(tree(), "dock") is not None
         check("menu-key.and-the-dock-no-longer-says-it", shown and in_dock() is None, {"the dock is there": shown, "it says": in_dock()})
+        # A window opened with no token opens behind the others, so they go first.
+        window.stop()
+        settings.quit()
+        window = settings = None
+        wait_for(lambda: not windows(), 10)
         over_full_screen()
     except Exception as e:
         check("menu-key.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
