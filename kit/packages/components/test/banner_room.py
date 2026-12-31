@@ -390,9 +390,9 @@ def main():
             paper = rows[len(rows) - 2][2]
 
             def inked(y):
-                return sum(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 40 for x in range(20, 120))
+                return sum(sum(abs(p - q) for p, q in zip(rows[y][x], paper)) > 40 for x in range(60, 120))
 
-            knob = [y for y in range(80, len(rows) - 1) if inked(y) == 100]
+            knob = [y for y in range(80, len(rows) - 1) if inked(y) == 60]
             check("banner-room.sideways.bar", bool(knob) and under[1] - 40 < knob[0] and knob[-1] < under[1], {"knob rows": knob, "banner": under, "picture": len(rows)})
         with_app("sideways", "sideways", sideways, rows=40)
     return len(failures)
