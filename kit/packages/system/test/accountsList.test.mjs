@@ -86,11 +86,17 @@ function holdOpen(t, file) {
 
 const at = (revision) => listOfRows({ ...ANN, revision });
 
+/** The lines of the privacy answers and the personal setup (T2945), which the copy has before the base's
+ *  file does. */
+const AHEAD_OF_BASE = new Set(["list-own-privacy", "change-privacy", "change-privacy-take-the-place-away", "change-personal-setup-done",
+  "refused-value-privacy", "refused-value-place", "refused-value-personal-setup"]);
+
 test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () => {
-  // Those of the privacy answers and the personal setup are not in the copy yet: ours are among those
-  // of what is ahead, and accountsPrivacy.test.mjs reads the base's.
-  const without = (url) => readFileSync(url, "utf8").split("\n").filter((line) => !/"privacy|personal_setup|privacy_changed/.test(line)).join("\n");
-  assert.equal(without(COPY), without(OWN));
+  const own = readFileSync(OWN, "utf8");
+  // Once the base's file has them, the two are the same, line for line.
+  const has = own.includes('"privacy_changed"');
+  const copy = readFileSync(COPY, "utf8").split("\n").filter((line) => has || !line || !AHEAD_OF_BASE.has(JSON.parse(line).name));
+  assert.equal(copy.join("\n"), own);
 });
 
 test("the copy of the examples of what is ahead is the base's", { skip: !existsSync(OWN) }, (t) => {
@@ -131,7 +137,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 12);
+  assert.equal(Object.keys(NEXT_LISTS).length, 11);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
