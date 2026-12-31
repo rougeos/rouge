@@ -1,11 +1,11 @@
 ---
 id: T2962
 title: Places: the library finds a city by what is typed, for setup and Settings
-status: in-progress
-owner: t2962-city-search
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:57Z
+updated: 2026-12-31T19:58Z
 parent: T2948
 ---
 
@@ -17,10 +17,10 @@ One reader in the library serves both, so that a city is found and named the sam
 
 ## Done when
 
-- [ ] Typing the start of a city's name, in any of its languages and with or without accents, finds it, the largest first. A saved city is found again by its number.
-- [ ] Each result has the name in the app's language, the region and the country, enough to tell two Springfields apart, and exactly what the account keeps as the place.
-- [ ] A list that is missing or cannot be read is told apart from no match. Typing stays smooth: times and memory are measured and written down.
-- [ ] Apps has the names and a stand-in with a small list.
+- [x] Typing the start of a city's name, in any of its languages and with or without accents, finds it, the largest first. A saved city is found again by its number.
+- [x] Each result has the name in the app's language, the region and the country, enough to tell two Springfields apart, and exactly what the account keeps as the place.
+- [x] A list that is missing or cannot be read is told apart from no match. Typing stays smooth: times and memory are measured and written down.
+- [x] Apps has the names and a stand-in with a small list.
 
 ## Log
 
@@ -50,3 +50,14 @@ One reader in the library serves both, so that a city is found and named the sam
 - 2026-12-31T15:11Z Accepted and joined into build 87 (100e96d261). Tried again on the system's real list: 'saint denis', 'st petersburg', 'laquila', 'muenchen', 'winston salem' and 'Cambridge UK' all find the city that is meant, still in a few milliseconds. Known gaps: 'ft worth', and old names that the list does not have (Bombay).
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
 - 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z checked: Typing the start of a city's name, in any of its languages and with or without accents, finds it, the largest first. A saved city is found again by its number.
+- 2026-12-31T19:58Z checked: Each result has the name in the app's language, the region and the country, enough to tell two Springfields apart, and exactly what the account keeps as the place.
+- 2026-12-31T19:58Z checked: A list that is missing or cannot be read is told apart from no match. Typing stays smooth: times and memory are measured and written down.
+- 2026-12-31T19:58Z checked: Apps has the names and a stand-in with a small list.
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+A city is found by what people type, in its languages, in a few milliseconds. Known gaps: 'ft worth', and old names that the list does not have.

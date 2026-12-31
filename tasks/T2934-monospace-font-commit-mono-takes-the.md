@@ -2,10 +2,10 @@
 id: T2934
 title: Monospace font: Commit Mono takes the place of Fira Code
 status: in-progress
-owner: t2870-commit-mono
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:05Z
+updated: 2026-12-31T19:58Z
 parent: T2870
 ---
 
@@ -91,3 +91,7 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
   - Not met: 'each file is opened only when such a character is drawn'. The two fonts behind are opened with the first code text or terminal.
   - Left: the image's own lines (sent to the OS coordinator), specs/39-website.md, and seen on an image.
 - 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
+- 2026-12-31T18:45Z No agent is at work on it: the piece is finished and in build 87 (538424b461), whose last whole runs on both processors are going (kit 53018120466, desktop 53018124087). Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: the image's own lines (OS has the commit), then pictures from an image. The website's page of the specs now names the font.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T17:37Z
+updated: 2026-12-31T19:55Z
 ---
 
 ## Goal
@@ -81,3 +81,11 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
 - 2026-12-31T17:37Z Step one read by the coordinator, with the frames of the movement (kit/t107-way-back a0d219e4e2): Command-Escape and a swipe up show the desktop and bring the windows back.
   - Two small gaps go back to the agent: a window minimized during the way back could keep its shift, and one that opens during the slide is seen standing until the slide ends.
   - Step two, taking the old Control-Command press out, goes on in the same branch. Meant for build 88; the owner sees the movement as a film first.
+- 2026-12-31T18:42Z Step two is built: the Control-Command press is gone, the checks take out by their own command. The two gaps (a slide that stayed, a window that came during the slide) were shown red and repaired. kit/joint-87 is merged in (0d9e637b69); unit tests 833 pass, clippy and plain-check green. Whole desktop run on arm64 started.
+- 2026-12-31T19:17Z Whole desktop run on arm64 at 6d12d337e0: all green but one check in part 2 (gles, memory shares, T109: a timing of who is ended first, nothing this branch touches; the same part passed in the run before). Rerunning that job alone.
+- 2026-12-31T19:27Z Whole desktop run on arm64 at 6d12d337e0 is green (part 2 on its second attempt). The run with x86_64 too is started.
+- 2026-12-31T19:42Z Whole desktop run with x86_64 at 6d12d337e0: all x86_64 parts green. One arm64 check failed once (part 3, T426, what is told about another app's session; green on the same head in the run before). Rerunning that job alone.
+- 2026-12-31T19:51Z Step two is done and the branch is at 6d12d337e0. Whole desktop run of that head, arm64 and x86_64: green (run 53025231298; one arm64 part on its second attempt). No film with real-looking apps: no step of the compositor's check has a desk with the real menu bar and dock.
+- 2026-12-31T19:52Z Step two is read by the coordinator and accepted for build 88 (6d12d337e0): the developers' press with Control and Command is gone, and both gaps of step one are repaired, each shown red first. Whole desktop run 53025231298 green on both processors; two checks of other parts (T426, T109) were red once and green on a rerun.
+  - Next: a film with real apps, the menu bar and the dock, for the owner to judge the movement before it lands.
+- 2026-12-31T19:55Z Film for the owner: started. A desk with the real menu bar, dock and four apps is being set up on a hosted runner, on a branch of its own (kit/t107-film) that never lands.

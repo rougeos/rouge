@@ -1,11 +1,11 @@
 ---
 id: T2889
 title: Files — Remove only the confirmed item when emptying Trash
-status: in-progress
-owner: t2889-trash-remove
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:34Z
+updated: 2026-12-31T19:58Z
 parent: T2885
 ---
 
@@ -83,3 +83,11 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
 - 2026-12-31T17:34Z Read whole by the coordinator, accepted and joined into build 87 on the Mac (8112d33e80). Every point of the two outside readings is repaired or stands on the page of what it cannot promise; no third reading.
   - The time is accepted: an ordinary folder of 100,000 files takes about 3.3 s on btrfs, twice what rm -r takes, because each entry is compared with what was listed before it goes.
   - Left: the check of the volumes on x86_64, which build 87's last whole run brings; then Files' own part, Delete Immediately and Empty Trash.
+- 2026-12-31T19:14Z No agent is at work on it: the library's part is finished and in build 87 (538424b461), whose last whole runs are going (kit 53018120466, with the check of the volumes on x86_64). Files' own part follows once the owner has chosen in T2938.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+The library removes only the item that the person confirmed, follows no link, crosses no volume and finishes later what a power cut broke off. Files' own commands follow the owner's choice in T2938.

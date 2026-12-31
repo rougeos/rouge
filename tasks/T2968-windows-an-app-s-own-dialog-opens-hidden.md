@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T18:36Z
+updated: 2026-12-31T19:58Z
 parent: T826
 ---
 
@@ -39,3 +39,5 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
 - 2026-12-31T18:33Z Dock icon, a dialog's screen and closing done at 1d1085a3fd. Hosted arm64 and x86_64: green; red without the Dock rule, without its other-connection limit, and with the old screen rule. Neighbour checks and unit tests green. Keyboard goes back to the window under the dialog as it closes, and that window takes keys. Not seen on a real computer.
 - 2026-12-31T18:36Z Read whole by the coordinator, accepted and joined into build 87 (538424b461, pushed). Its last whole runs on both processors are going: kit 53018120466, desktop 53018124087.
   - Left: VS Code itself on an image with 87, with its question after a changed setting.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: VS Code from Flathub on image 38; the checks use stand-in apps.

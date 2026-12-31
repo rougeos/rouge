@@ -1,11 +1,11 @@
 ---
 id: T2957
 title: Localization: setup changes its language at once after a choice
-status: in-progress
-owner: t2957-live-language
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:57Z
+updated: 2026-12-31T19:58Z
 parent: T2946
 ---
 
@@ -23,7 +23,7 @@ Asked for by Apps for T497 and T2946.
 
 - [x] One documented call changes the language of a running program: all its text, dates, numbers and the names for assistive technology, in one frame, with the answers given so far kept.
 - [x] A check on Linux goes from English to German and to Japanese and back, and finds no text of the language before.
-- [ ] Apps knows the call, and what it must not keep in a constant.
+- [x] Apps knows the call, and what it must not keep in a constant.
 
 ## Log
 
@@ -41,3 +41,11 @@ Asked for by Apps for T497 and T2946.
 - 2026-12-31T14:37Z Read whole by the coordinator, accepted and joined into build 87 (f8cfe593e7). Not tried: a real screen reader, an open menu or dialog during the change, several windows. Apps has the list of the places that keep the old language.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
 - 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z checked: Apps knows the call, and what it must not keep in a constant.
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+A running program changes its language in one call, in one frame, and keeps the answers given so far. Apps has the call and the rule about constants, in the change note.
