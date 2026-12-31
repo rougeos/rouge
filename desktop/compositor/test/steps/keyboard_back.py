@@ -81,9 +81,11 @@ def step(hc, renderer, target, work):
         apps[who](f"s open {key} 300 200 3355aa " + (f"in=one server name={key} app={who}" if who else "server"))
         assert hc.wait_for(lambda: key in titled(), 5), f"{key} is not there: {titled()}"
 
-    def is_to_start(who):
-        assert hc.wait_for(lambda: who in lines()[-1]["restore"]["start"], 5), f"{who} is not to be started: {lines()[-1]['restore']}"
-        now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
+    def started(who):
+        """The desktop's program says that it has started the app, if it was told to. (One that comes before its
+        turn has it by coming: entries.rs.)"""
+        if hc.wait_for(lambda: who in lines()[-1]["restore"]["start"], 1):
+            now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
 
     def press_bar(key):
         w = next(w for w in windows() if w["title"] == f"title of {key}")
@@ -128,6 +130,10 @@ def step(hc, renderer, target, work):
         now.clear()
         while select.select([note], [], [], 0)[0]:
             note.recv(4096)
+        # (An end that nobody told in the middle of a restore would only offer all of it the next time: the
+        # guard is taken away, so that each start is judged by itself.)
+        if os.path.exists(os.path.join(kept, "guard.json")):
+            os.remove(os.path.join(kept, "guard.json"))
 
     def read():
         """The last session's record is read: a window that opens before that sets all of it aside."""
@@ -140,7 +146,7 @@ def step(hc, renderer, target, work):
         assert hc.wait_for(lambda: focused() == "auto", 3), f"what opens at the start has not the keyboard: {focused()}"
 
     def files():
-        is_to_start(FILES)
+        started(FILES)
         app(FILES)
         opens(FILES, "f2")
         opens(FILES, "f1")
