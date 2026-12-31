@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T01:21Z
+updated: 2026-12-31T09:07Z
 blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
 ---
 
@@ -133,3 +133,5 @@ Lean: 1
 - 2026-12-31T01:21Z The packaged reader in T2646 opened a PDF, stopped work when cancelled and opened a second document on both Linux architectures. The real Preview launcher and its read-only file access still need T844.
   - Kit is tracking the second decoding of page one in T2830. In T643 the updated thumbnail control passed on both architectures and awaits desktop 83.
 - 2026-12-31T01:21Z blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
+- 2026-12-31T09:07Z The viewer code in desktop 85 matches T643. It still needs its installed entry. The private T1417 package declares read-only access for images and does not include PDF. Keep the two-window work from T2020 and the focused-window close action from T2022 when updating it.
+  - Asked OS and Kit whether the direct Files check in T844 can run separately from enabling the Open dialog. Both routes need the installed checks.
