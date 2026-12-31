@@ -21,4 +21,6 @@ in_box -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" kit-documents bash /src/kit
 in_box kit-documents dnf -y -q install flatpak xdg-desktop-portal fuse3 shared-mime-info >/tmp/dnf.log 2>&1 || { tail -20 /tmp/dnf.log; exit 1; }
 in_box kit-documents rpm -q flatpak xdg-desktop-portal
 in_box -u ci kit-documents bash -lc 'cd /src && tools/yarn install --immutable >/tmp/yarn.log 2>&1 && kit/crates/node-host/build-addon.sh >/tmp/build.log 2>&1 || { tail -40 /tmp/yarn.log /tmp/build.log; exit 1; }'
-in_box -u ci kit-documents bash -lc 'export XDG_RUNTIME_DIR=/tmp/xrd; mkdir -m 700 -p $XDG_RUNTIME_DIR; cd /src/kit/tests/documents && dbus-run-session -- bash session.sh'
+# Where a session's runtime folder is: a sandbox has the documents under that name and no other.
+in_box kit-documents install -d -m 700 -o "$(id -u)" -g "$(id -g)" "/run/user/$(id -u)"
+in_box -u ci kit-documents bash -lc 'export XDG_RUNTIME_DIR=/run/user/$(id -u); cd /src/kit/tests/documents && dbus-run-session -- bash session.sh'

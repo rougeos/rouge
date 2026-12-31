@@ -23,6 +23,7 @@ async function open(paths, starts) {
   }
   const said = lines().filter((line) => line !== "done").sort();
   console.log(said.join("\n"));
+  if (existsSync(`${data}/paths`)) console.log("paths it was given:", [...new Set(readFileSync(`${data}/paths`, "utf8").trim().split("\n"))].join(" "));
   return said;
 }
 
