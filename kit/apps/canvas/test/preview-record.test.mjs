@@ -101,6 +101,7 @@ test("Open Preview: the branch's window opens, the record follows it, and anothe
   cpSync(TOOL, join(root, "tools/task"));
   writeFileSync(join(dev, "focus-mac"), `#!/usr/bin/env bash
 while (( $# )); do case $1 in --status) status=$2 ;; --branch) branch=$2 ;; esac; shift; done
+echo "\${KIT_WINDOW_FOR_OWNER:-unmarked}" >> "$(dirname "$status")/mark"
 nohup sleep 600 > /dev/null 2>&1 < /dev/null &
 python3 -c 'import json, sys, time; json.dump({"state": "open", "branch": sys.argv[2], "pid": int(sys.argv[3]), "since": int(time.time())}, open(sys.argv[1], "w"))' "$status" "$branch" $!
 `);
@@ -112,7 +113,7 @@ python3 -c 'import json, sys, time; json.dump({"state": "open", "branch": sys.ar
   const task = (...args) => execFileSync("python3", [join(root, "tools/task"), "--dir", join(root, "tasks"), ...args], { stdio: "ignore" });
   task("new", "A round", "--owner", "an agent", "--area", "kit", "--goal", "g");
   task("preview", "T001", "--branch", "kit/a", "--entry", "X");
-  const open = (...more) => execFileSync(join(dev, "preview-mac"), ["--task", "T001", ...more], { cwd: root, stdio: "ignore" });
+  const open = (...more) => execFileSync(join(dev, "preview-mac"), ["--task", "T001", ...more], { cwd: root, stdio: "ignore", env: { ...process.env, KIT_APP_ID: "", KIT_WINDOW_FOR_OWNER: "" } });
   const path = join(root, "build/preview/T001/status.json");
 
   // A record from before the machine started again names a program of the person's now.
@@ -136,4 +137,11 @@ python3 -c 'import json, sys, time; json.dump({"state": "open", "branch": sys.ar
   open("--close");
   await until(() => spawnSync("pgrep", ["-f", `follow ${path}`]).status === 1, "the follower to end");
   assert.throws(() => read(path), /ENOENT/);
+  // Who the window is for (T2924): run by hand, nobody is named; run by the Tasks app, the person.
+  const marks = () => readFileSync(join(root, "build/preview/T001/mark"), "utf8").trim().split("\n");
+  assert.ok(marks().every((mark) => mark === "unmarked"), `${marks()}`);
+  execFileSync(join(dev, "preview-mac"), ["--task", "T001"], { cwd: root, stdio: "ignore", env: { ...process.env, KIT_APP_ID: "com.rougeos.Tasks", KIT_WINDOW_FOR_OWNER: "" } });
+  t.after(() => { try { process.kill(read(path).pid, "SIGKILL"); } catch { /* it has ended */ } });
+  assert.equal(marks().at(-1), "1");
+  open("--close");
 });

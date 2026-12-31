@@ -80,7 +80,8 @@ const KEPT = {
   // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
   "desktop/apps/shell-menubar/src/barFillet.tsx": ["spring-smooth", "transition"],
   "desktop/apps/shell-menubar/src/nowPlaying.ts": ["bounce: 0.15"],
-  "desktop/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
+  // The flip, of the gradient and of the song's own picture (T677).
+  "desktop/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "duration-150", "ease-in-out", "ease-in-out", "transition", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],

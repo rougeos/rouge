@@ -325,7 +325,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
                     testID={`${testID}-item`}
                     onPress={onItemPress}
                   >
-                    <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
+                    <NowPlayingArtwork cover={nowPlayingCover(drawn)} song={drawn} size={hasHousing ? art : 16} />
                     {hasHousing ? (
                       <Room role="none" style={{ w: housing + 2 * gap }} />
                     ) : (

@@ -140,6 +140,7 @@ The way of working (T295): [design-rounds](kit/docs/design-rounds.md).
 - Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.
 - Do not install anything on the Mac itself without the owner's approval. Installing inside an OrbStack machine, a container or a VM is fine.
 - If something must live outside the project folder, say so in your report, with its location and size, so it can be removed later.
+- Never start an app or a canvas window on the owner's Mac (owner, 2026-12-31, T2924): look at stills with `kit/apps/canvas/dev/snapshot-mac` and at movement with `kit/apps/canvas/dev/film-mac`; what needs a real window or input runs on a hosted runner or the macOS test VM. The Tasks app's Open Preview, pressed by the owner, is the one exception.
 - Do not keep the Mac awake: no `caffeinate` or similar hold; none is needed ([why](agents/machines.md)).
 - Do not build Chromium from source on the owner's Mac (owner, 2026-12-15). Work that needs web content uses prebuilt engine binaries. If a from-source build becomes necessary, the orchestrator first proposes a plan to the owner (where it builds, how long, what it costs); the owner will provide a dedicated build machine for Chromium then.
 

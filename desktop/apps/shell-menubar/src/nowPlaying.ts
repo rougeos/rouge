@@ -3,7 +3,7 @@
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
 import { createContext } from "react";
-import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
+import { mediaPositionAt, type MediaArtworkPixels, type MediaPosition } from "@rouge-kit/system";
 
 //
 // Types.
@@ -12,6 +12,8 @@ import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 /** The player shown, as the bar draws it: never another app's text unchecked (the system's values
  *  clean it), never empty. */
 export interface NowPlaying {
+  /** The system's number of the player: another player, another number. */
+  readonly player: number | undefined;
   /** The title, or the player's own name where there is none. */
   readonly title: string;
   readonly artist: string | undefined;
@@ -32,6 +34,8 @@ export interface NowPlaying {
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;
+  /** The song's own picture; undefined until it has come, or with none. */
+  readonly picture: MediaArtworkPixels | undefined;
 }
 
 /** The presses that opened the player's app from the panel (T2913): at each the panel goes back, and
@@ -100,6 +104,10 @@ export const NOW_PLAYING_HOUSING = { art: 18, gap: 10 } as const;
 /** Under it, the new song's title: how far the shape reaches below the bar, the widest the text is,
  *  how long it stays, and how far the artwork in the bar moves down into it. */
 export const NOW_PLAYING_NEW_SONG = { drop: 26, max: 300, stayMs: 3000, away: 8 } as const;
+
+/** How long what the artwork shows stays when the next song's picture has not come yet, in
+ *  milliseconds: the picture then turns in once, and not the colors first and it after. */
+export const NOW_PLAYING_HOLD_MS = 300;
 
 /** The gradients a track can have; the first three are the prototype's. */
 export const NOW_PLAYING_COVERS = [

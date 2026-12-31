@@ -60,6 +60,7 @@ mod full_screen_bar;
 mod game;
 mod glide;
 mod globals;
+mod gpui;
 mod greet;
 mod guard;
 mod grips;
@@ -621,6 +622,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         }
         if let Some(ms) = test_hooks::parsed(Hook::ToolkitMs) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
+        }
+        if let Some(ms) = test_hooks::parsed(Hook::GpuiMs) {
+            state.toolkits.slow_gpui = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = test_hooks::parsed(Hook::AskMs) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
