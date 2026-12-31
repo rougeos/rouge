@@ -615,7 +615,7 @@ def over_the_bar(w):
         d.piece("layer bar top 800 30 224466 anchor=tlr exclusive=30")
         d.piece("layer shelf top 300 40 aaaa22 anchor=b keyboard=none exclusive=-1")
 
-        def app(line, *then):
+        def opens(d, line, *then):
             p = hc.Probe(w.target, {k: v for k, v in d.cenv.items() if k != "PROBE_CONTROL"})
             d.clients.append(p)
             p("globals")
@@ -625,27 +625,32 @@ def over_the_bar(w):
                 p(c)
             return p, next(x for x in d.windows() if x["id"] not in before)
 
+        def full_screen(d):
+            front, full = opens(d, "toplevel 300 200 33aa55")
+            d.ask("test_focus", id=full["id"])
+            # (Refused for ten seconds after a take-out, until the person presses in it.)
+            full = next(x for x in d.windows() if x["id"] == full["id"])
+            d.ask("test_click", x=full["x"] + 20, y=full["y"] + 20)
+            for line in ("fullscreen on", "frame 500", "buffer 800 600", "frame 500"):
+                front(line)
+            full = next(x for x in d.windows() if x["id"] == full["id"])
+            say(full["mode"]["mode"] == "fullscreen" and full["focused"], f"(set-up) a window is in full screen, in front: {full['mode']}")
+
         # One behind, over the dock's place.
-        _, low = app("toplevel 600 200 aa5533", "frame 300")
+        _, low = opens(d, "toplevel 600 200 aa5533", "frame 300")
         d.ask("test_focus", id=low["id"])
         low = next(x for x in d.windows() if x["id"] == low["id"])
         d.ask("test_take_out", on=True)
         d.ask("test_drag", x=low["x"] + 100, y=low["y"] + 75, to_x=190, to_y=475)
         d.ask("test_take_out", on=False)
-        front, full = app("toplevel 300 200 33aa55")
-        d.ask("test_focus", id=full["id"])
-        # (Refused for ten seconds after a take-out, until the person presses in it.)
-        full = next(x for x in d.windows() if x["id"] == full["id"])
-        d.ask("test_click", x=full["x"] + 20, y=full["y"] + 20)
-        for line in ("fullscreen on", "frame 500", "buffer 800 600", "frame 500"):
-            front(line)
-        full = next(x for x in d.windows() if x["id"] == full["id"])
-        say(full["mode"]["mode"] == "fullscreen" and full["focused"], f"(set-up) a window is in full screen, in front: {full['mode']}")
+        full_screen(d)
         d.ask("test_motion", x=2, y=300)
         time.sleep(0.5)
 
         def at(rows, x, y):
             return tuple(hc.pixel(rows, x, y))[:3]
+
+        dock_from = [270, 530]  # where the window's left edge is for the dock to lie on both sides of it
 
         def seen(rows):
             """Where the full screen window begins across, and what is at the bar's and the dock's height
@@ -654,7 +659,7 @@ def over_the_bar(w):
             if left is None or not 40 <= left <= hc.SIZE[0] - 40:
                 return left, None
             got = [(at(rows, left - 15, 15), BAR), (at(rows, left + 15, 15), WIN)]
-            if 270 <= left <= 530:
+            if dock_from[0] <= left <= dock_from[1]:
                 got += [(at(rows, left - 15, 590), DOCK_C), (at(rows, left + 15, 590), WIN)]
             return left, [(a, b) for a, b in got if not hc.close(a, b, 3)]
 
@@ -679,6 +684,12 @@ def over_the_bar(w):
         rests(hc, d.ask, False)
         say(covers(), "and back, it covers them again")
 
+        back(d)
+        midway("on its way out by the key")
+        rests(hc, d.ask, True)
+        back(d)
+        rests(hc, d.ask, False)
+
         presses = lambda: int(d.piece("pointer").split()[3])
         before = presses()
         back(d)
@@ -701,6 +712,23 @@ def over_the_bar(w):
         back(d)
         rests(hc, d.ask, False)
         say(covers(), "and at the end it covers them")
+    finally:
+        d.close()
+
+    # A dock that hides, out on the desktop: it is not taken away before the window has covered it.
+    d = w.desk("over-hiding", pieces="dock = dock\n")
+    try:
+        dock_from = [65, 735]
+        d.piece("layer bar top 800 30 224466 anchor=tlr exclusive=30")
+        d.piece("layer dock top 700 40 aaaa22 anchor=b keyboard=none")
+        full_screen(d)
+        back(d)
+        rests(hc, d.ask, True)
+        d.ask("test_motion", x=400, y=599)
+        out = hc.wait_for(lambda: at(rows_of(hc, d.ask, 0), 400, 590) == DOCK_C, 3)
+        say(out, "(set-up) the dock that hides is out on the desktop")
+        swipe(d, up=30, lift=False)
+        says("held on its way back, with a dock that hides")
     finally:
         d.close()
 
