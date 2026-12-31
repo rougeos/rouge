@@ -6,7 +6,7 @@ use kit_core::image::FailKind;
 use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
+use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods, TextTop};
 use kit_core::zoom_view::{Shown, Zoom};
 use serde_json::{Value, json};
 
@@ -359,6 +359,8 @@ pub fn events() -> Vec<Event> {
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
+        Event::TextTop { id: 7, top: Some(TextTop { at: 3, into: 1.5 }) },
+        Event::TextTop { id: 7, top: None },
         zoom("begin"),
         zoom("change"),
         zoom("end"),

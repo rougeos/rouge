@@ -1062,7 +1062,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        let scroller = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark).children(crate::place::finder(h, id, &n.key));
+        e = reports_scroll(crate::at_once::element(h, id, scroller), id, p);
         // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
         // the box itself is given, which the bar's wrapper does not take. A press on the bar
         // leaves the field its focus, caret and selection.
