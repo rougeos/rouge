@@ -589,14 +589,15 @@ def pieces_go_along(w):
         swipe(d, up=30, lift=False)
         slid = dict(report(d.ask)["slid"])
         now = rows_of(hc, d.ask)
-        for win, what in ((framed, "a window that we frame"), (own, "a window that draws its own frame")):
+        # (`reach`: how far past its edge its shadow goes.)
+        for win, what, reach in ((framed, "a window that we frame", 40), (own, "a window that draws its own frame", 1)):
             x0, y0, width, height = was[win["id"]]
             dx = slid.get(win["id"], 0)
             # (Not its round corners.)
             its = [(x, y) for y in range(y0 + 1, y0 + height - 1) for x in range(x0 + 1, x0 + width - 1)
                    if min(x - x0, x0 + width - 1 - x) > 20 or min(y - y0, y0 + height - 1 - y) > 20]
             off = [(x, y) for x, y in its if 0 <= x + dx < hc.SIZE[0] and not hc.close(hc.pixel(now, x + dx, y), hc.pixel(at_rest, x, y), 4)]
-            stays = [(x, y) for x, y in its if not x0 + dx - 1 <= x < x0 + dx + width + 1 and not hc.close(hc.pixel(now, x, y), hc.pixel(empty, x, y), 4)]
+            stays = [(x, y) for x, y in its if not x0 + dx - reach <= x < x0 + dx + width + reach and not hc.close(hc.pixel(now, x, y), hc.pixel(empty, x, y), 4)]
             say(dx and not off and not stays, f"{what} takes all of itself with it: by {dx}, {len(off)} of {len(its)} points not with it {[(p, hc.pixel(now, p[0] + dx, p[1]), hc.pixel(at_rest, *p)) for p in off[:3]]}, {len(stays)} left behind {[(p, hc.pixel(now, *p), hc.pixel(empty, *p)) for p in stays[:3]]}")
         d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
         rests(hc, d.ask, False)
@@ -631,7 +632,12 @@ def over_the_bar(w):
         d.ask("test_take_out", on=True)
         d.ask("test_drag", x=low["x"] + 100, y=low["y"] + 75, to_x=190, to_y=475)
         d.ask("test_take_out", on=False)
-        front, full = app("toplevel 300 200 33aa55", "fullscreen on", "frame 500", "buffer 800 600", "frame 500")
+        front, full = app("toplevel 300 200 33aa55")
+        d.ask("test_focus", id=full["id"])
+        for line in ("fullscreen on", "frame 500", "buffer 800 600", "frame 500"):
+            front(line)
+        full = next(x for x in d.windows() if x["id"] == full["id"])
+        say(full["mode"]["mode"] == "fullscreen" and full["focused"], f"(set-up) a window is in full screen, in front: {full['mode']}")
         d.ask("test_motion", x=2, y=300)
         time.sleep(0.5)
 
@@ -675,6 +681,7 @@ def over_the_bar(w):
         back(d)
         d.ask("test_click", x=400, y=580)
         hc.wait_for(lambda: presses() > before, 2)
+        d.ask("test_motion", x=2, y=300)
         say(presses() > before, f"the dock takes a press as the desktop is shown: {before}, then {presses()}")
         rests(hc, d.ask, True)
         rows = rows_of(hc, d.ask)
