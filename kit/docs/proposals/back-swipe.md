@@ -17,11 +17,11 @@ The mouse's two buttons are built ([commands.md](../commands.md)).
 
 ## Scroll or swipe
 
-One decision a stroke, at its first movement, and never changed. The stroke is a swipe when all of
-these hold; otherwise it scrolls as it does today.
+One decision a stroke, when it has moved 4 pt sideways or up and down, and never changed. The stroke
+is a swipe when all of these hold; otherwise it scrolls as it does today. A stroke that ends before
+4 pt swipes nothing.
 
-1. **It starts sideways.** The rule the framework has for a stroke's axis: the first movement is more
-   sideways than up or down.
+1. **It goes sideways.** Its movement since it began is more sideways than up or down.
 2. **Nothing under the pointer can move that way.** Every area there that scrolls sideways is at its
    end in that direction already. A stroke that reaches the end on its way stretches there, as now.
 3. **The command can run.** The window has an enabled Back (or Forward), as its last published
@@ -32,9 +32,26 @@ Rule 2 is AppKit's own, from its documentation: scroll events go on to swipe tra
 content "is already at the edge of the scrolled direction when the scroll gesture begins"
 ([wantsScrollEventsForSwipeTracking](https://developer.apple.com/documentation/appkit/nsresponder/wantsscrolleventsforswipetracking(on:))).
 
-**The mistake to fear is going back while scrolling down.** In the recordings of the owner's strokes,
-7 of 2,447 vertical strokes began sideways ([scrolling.md](../scrolling.md)). They would start a swipe
-under rule 1, so what counts has a rule of its own, below.
+**Until it is judged, a list waits for nothing.** While the stroke goes more up and down than
+sideways, its movement scrolls as it comes. While it goes more sideways, it is held back, and given
+to the scrolling in one step if the stroke then turns out to scroll, so that nothing is lost. When it
+turns out to be a swipe, what had already scrolled is left where it is, with no glide and no stretch.
+A sideways stroke that cannot swipe (something under the pointer has room, or the command cannot run)
+is judged at once. The travel a swipe tells the app counts from the stroke's beginning.
+
+**Why 4 pt.** The first point or two of a stroke often go another way than the rest. Of 351 sideways
+and 3,179 vertical recorded strokes, judged at the first movement 23 sideways ones were taken for
+scrolling and 10 vertical ones for a swipe; judged at 4 pt, 12 and 4, about 17 ms later. Holding every
+stroke back until then would have made 83% of vertical strokes start late; holding only while they go
+sideways delays 0.3% of them. A list moves by at most 2 pt before about 1 swipe in 28.
+
+**The mistake to fear is going back while scrolling down.** Some vertical strokes still begin
+sideways for more than 4 pt, so what counts has a rule of its own, below.
+
+**The renderer is asked for one call** (`patches/rune/proposed/wheel-declined-but-heard.md`): an
+element's wheel handler lets a movement scroll, the renderer picking what scrolls, and still hears the
+stroke. Forwarding the movement to a viewport that the element names could not pick as the renderer
+does: nested lists, a list at its end, a popup.
 
 ## When it counts
 
