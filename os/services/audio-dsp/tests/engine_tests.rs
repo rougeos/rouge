@@ -16,6 +16,7 @@ use rouge_audio_dsp::profiles::{
     match_profile, SignalPathGuardConfig, SignalPathLimiterParams, SignalPathProfile,
     J313_MODEL_BOUNDS, KERNEL_GUARD_KIND_ALSA_SIGNAL_PATH_LEASE,
 };
+use rouge_audio_dsp::protection::ProtectionConfig;
 
 const PERIOD_NS_48K_256: u64 = 5_333_333;
 
@@ -64,6 +65,7 @@ fn j313_test_profile() -> SignalPathProfile {
             dc_blocker_hz: 20,
             idle_release_ms: 500,
             dsp: None,
+            protection: None,
         },
     }
 }
@@ -1886,4 +1888,143 @@ fn test_drop_failure_on_release_propagates_err_and_prevents_next_grant() {
         b_cap.ops
     );
     assert!(!b_cap.lease_held);
+}
+
+fn j313_stage2a_optin_profile() -> SignalPathProfile {
+    let mut p = j313_test_profile();
+    p.limiter.protection = Some(ProtectionConfig {
+        excursion_hp_hz: 150,
+        rms_ceiling_cdb: -3300,
+        thermal_tau_ms: 3_000,
+        lookahead_frames: 96,
+        lookahead_release_ms: 60,
+        verifier_headroom_cdb: 50,
+        sub_hp_ceiling_cdb: -3700,
+    });
+    p
+}
+
+// Stage 2a Requirement 2: Oldest-frame 25 ms freshness rejection & lookahead zero-replay
+// on stall/release/re-prepare inside the real signal-path engine.
+#[test]
+fn test_stage2a_oldest_frame_freshness_rejection_and_lookahead_zero_replay() {
+    let profile = j313_stage2a_optin_profile();
+    let n = profile.limiter.period_frames * profile.limiter.channels;
+
+    // (a) Block #1 captured at t1 fills the 96-frame lookahead buffer with t1 frames.
+    //     Then a 26 ms stall happens BEFORE block #2 arrives at t2 = t1 + 26 ms.
+    //     Even though t2 itself is 0 ms old, oldest_frame_t_capture_ns == t1 (26 ms > 25 ms),
+    //     so the engine MUST reject block #2, revoke lease, drop capture, and ZERO lookahead!
+    //     Then block #3 (pure silence) after recovery must emit ZERO samples from block #1/#2!
+    let mut b = FakeSignalPathBackend::new(true);
+    let loud_sq: Vec<i32> = (0..n)
+        .map(|i| if ((i / 2) / 4).is_multiple_of(2) { i32::MAX } else { -i32::MAX })
+        .collect();
+    b.push_audio(loud_sq.clone(), PERIOD_NS_48K_256); // block #1 (granted & written)
+    b.push_audio(loud_sq.clone(), 26_000_000);        // block #2 (oldest frame from block #1 is 26 ms old!)
+    b.push_audio(silent_block(n), PERIOD_NS_48K_256); // block #3 (silence after release: ungranted silence skipped)
+    b.push_audio(loud_sq.clone(), PERIOD_NS_48K_256); // block #4 (fresh grant after stall: first 96 frames MUST be 0!)
+
+    let stats = run_signal_path_service(&profile, &mut b).expect("clean run");
+    // Only 2 audio blocks written (block #1 and block #4); block #2 was rejected stale!
+    // Each grant writes 4 prefill zero periods + 1 audio period (10 total written_blocks).
+    assert_eq!(stats.grants, 2, "expected revoke on stale oldest frame then fresh re-grant");
+    assert_eq!(
+        b.ops.iter().filter(|o| o.as_str() == "write_hw").count(),
+        2,
+        "stale block #2 carrying 26 ms old lookahead frames must NEVER be written to hw_pcm"
+    );
+    assert_eq!(b.written_blocks.len(), 10);
+    // Block #4 (last written block, index 9) starts fresh after reset -> first 96 frames MUST be 0!
+    assert!(
+        b.written_blocks[9][..96 * 2].iter().all(|&s| s == 0),
+        "zero-replay violation: pre-stall lookahead frames leaked into post-stall block #4!"
+    );
+
+    // (b) Explicit loopback Overrun stall after loud block #1 zeroes lookahead buffer:
+    //     when block #2 (pure impulse at frame 200, zeros before) starts after recovery,
+    //     the first 96 frames MUST be exact digital zeros (zero replay of block #1!).
+    let mut b_ov = FakeSignalPathBackend::new(true);
+    b_ov.push_audio(loud_sq, PERIOD_NS_48K_256);
+    b_ov.read_script.push_back(ReadStep {
+        result: Err(PcmReadError::Overrun),
+        advance_ns: PERIOD_NS_48K_256,
+        set_active_after_read: None,
+        set_stop_after_read: false,
+        set_sleep_count: None,
+    });
+    let mut late_impulse = vec![0_i32; n];
+    late_impulse[200 * 2] = i32::MAX;
+    late_impulse[200 * 2 + 1] = i32::MAX;
+    b_ov.push_audio(late_impulse, PERIOD_NS_48K_256);
+
+    let stats_ov = run_signal_path_service(&profile, &mut b_ov).expect("overrun recovery ok");
+    assert_eq!(stats_ov.grants, 2);
+    assert_eq!(
+        b_ov.ops.iter().filter(|o| o.as_str() == "write_hw").count(),
+        2
+    );
+    assert_eq!(b_ov.written_blocks.len(), 10);
+    assert!(
+        b_ov.written_blocks[9][..96 * 2].iter().all(|&s| s == 0),
+        "zero-replay violation after Overrun: block #1 lookahead tail emerged in block #2!"
+    );
+}
+
+// Stage 2a Requirement 1: Persistent thermal state survives 500 ms silence release inside engine.
+#[test]
+fn test_stage2a_persistent_thermal_bounds_across_silence_release_in_engine() {
+    let profile = j313_stage2a_optin_profile();
+    let n = profile.limiter.period_frames * profile.limiter.channels;
+    let loud_sq: Vec<i32> = (0..n)
+        .map(|i| if ((i / 2) / 4).is_multiple_of(2) { i32::MAX } else { -i32::MAX })
+        .collect();
+
+    let mut b = FakeSignalPathBackend::new(true);
+    // Burst 1 (50 blocks = ~267 ms) -> 500 ms silence (94 blocks -> silence release!) -> Burst 2 (200 blocks = ~1.07 s)
+    for _ in 0..50 {
+        b.push_audio(loud_sq.clone(), PERIOD_NS_48K_256);
+    }
+    for _ in 0..94 {
+        b.push_audio(silent_block(n), PERIOD_NS_48K_256);
+    }
+    for _ in 0..200 {
+        b.push_audio(loud_sq.clone(), PERIOD_NS_48K_256);
+    }
+
+    let stats = run_signal_path_service(&profile, &mut b).expect("Stage 2a burst-silence-burst ok");
+    assert_eq!(stats.silence_releases, 1);
+    assert_eq!(stats.grants, 2);
+    // Verify EVERY written block satisfies -30.00 dBFS peak, continuous thermal energy stays
+    // strictly <= -33.00 dBFS across the entire run, and Burst 2 settles <= -33.00 dBFS RMS!
+    let hard_max = max_sample_for_cdb(-3000);
+    let alpha = 1.0 - (-1.0 / (3.0 * 48_000.0_f64)).exp();
+    let cap_e = 10.0_f64.powf(-33.0 / 10.0);
+    let mut indep_e = 10.0_f64.powf(-33.5 / 10.0);
+    for blk in &b.written_blocks {
+        assert!(blk.iter().all(|&s| s.unsigned_abs() <= hard_max));
+        for f in blk.as_chunks::<2>().0 {
+            let s = f64::from(f[0]) / f64::from(i32::MAX);
+            indep_e = (1.0 - alpha) * indep_e + alpha * s * s;
+            assert!(
+                indep_e <= cap_e,
+                "continuous thermal energy exceeded -33.00 dBFS cap across burst-silence-burst"
+            );
+        }
+    }
+    let burst2_settled_start = b.written_blocks.len() - 100;
+    let mut sum_sq_l = 0.0_f64;
+    let mut cnt = 0_usize;
+    for blk in &b.written_blocks[burst2_settled_start..] {
+        for f in blk.as_chunks::<2>().0 {
+            let s = f64::from(f[0]) / f64::from(i32::MAX);
+            sum_sq_l += s * s;
+            cnt += 1;
+        }
+    }
+    let burst2_rms_db = 10.0 * (sum_sq_l / cnt as f64).log10();
+    assert!(
+        burst2_rms_db <= -33.0,
+        "Burst 2 after 500 ms silence release exceeded -33.00 dBFS RMS cap: {burst2_rms_db:.2} dBFS"
+    );
 }

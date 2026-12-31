@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 use crate::dsp::{DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, MAX_EQ_BANDS};
 use crate::json::{self, JsonValue};
 use crate::limiter::{LimiterConfig, LimiterError};
+use crate::protection::{
+    ProtectionConfig, MIN_SUB_HP_BELOW_RMS_CDB, STAGE1_MAX_UNPROTECTED_CEILING_CDB,
+};
 
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 pub const MAX_DT_BYTES: usize = 64 * 1024;
@@ -32,12 +35,36 @@ pub const DEFAULT_VARIANTS_ROOT: &str = "/usr/share/rouge/variants";
 pub const SYSFS_DT_COMPATIBLE: &str = "/sys/firmware/devicetree/base/compatible";
 pub const SYSFS_DMI_PRODUCT_NAME: &str = "/sys/class/dmi/id/product_name";
 
+/// Compiled-in Stage 2a protection bounds enforced whenever a profile exceeds
+/// Stage 1's `-30.00 dBFS` continuous ceiling (`ceiling_cdb > -3000`), or when
+/// a profile opts into `limiter.protection` at `<= -30.00 dBFS`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stage2aModelBounds {
+    /// Absolute Stage 2a peak ceiling cap for this model (for j313: `-1500` = `-15.00 dBFS`).
+    pub max_stage2a_ceiling_cdb: i32,
+    /// Maximum allowed continuous per-channel RMS cap (for j313: `-1800` = `-18.00 dBFS`).
+    pub max_rms_cdb: i32,
+    /// Minimum required excursion high-pass frequency in Hz (for j313: `150` Hz).
+    pub min_excursion_hp_hz: u32,
+    /// Required lookahead window bounds in frames (e.g. `48..=192`).
+    pub min_lookahead_frames: usize,
+    pub max_lookahead_frames: usize,
+    /// Required thermal time constant bounds in milliseconds (e.g. `1000..=10000`).
+    pub min_thermal_tau_ms: u32,
+    pub max_thermal_tau_ms: u32,
+    /// Minimum governor-to-verifier headroom in `cdB` (e.g. `>= 50` = `0.50 dB`).
+    pub min_verifier_headroom_cdb: i32,
+    /// Maximum allowed sub-HP band ceiling in `cdB` (for j313: `-2200` = `-22.00 dBFS`).
+    pub max_sub_hp_cdb: i32,
+}
+
 /// Compiled-in per-model safety bounds enforced on every loaded profile (`S3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KnownModelBounds {
     pub id: &'static str,
     pub exact_compatible: &'static str,
     pub max_ceiling_cdb: i32,
+    pub stage2a: Stage2aModelBounds,
     pub sample_rate_hz: u32,
     pub channels: usize,
     pub period_frames: usize,
@@ -75,6 +102,17 @@ pub const J313_MODEL_BOUNDS: KnownModelBounds = KnownModelBounds {
     id: "j313",
     exact_compatible: "apple,j313",
     max_ceiling_cdb: -3000,
+    stage2a: Stage2aModelBounds {
+        max_stage2a_ceiling_cdb: -1500,
+        max_rms_cdb: -1800,
+        min_excursion_hp_hz: 150,
+        min_lookahead_frames: 48,
+        max_lookahead_frames: 192,
+        min_thermal_tau_ms: 1_000,
+        max_thermal_tau_ms: 10_000,
+        min_verifier_headroom_cdb: 50,
+        max_sub_hp_cdb: -2200,
+    },
     sample_rate_hz: 48_000,
     channels: 2,
     period_frames: 256,
@@ -160,6 +198,16 @@ const SIGNAL_PATH_LIMITER_FIELDS: &[&str] = &[
     "dc_blocker_hz",
     "idle_release_ms",
     "dsp",
+    "protection",
+];
+const SIGNAL_PATH_PROTECTION_FIELDS: &[&str] = &[
+    "excursion_hp_hz",
+    "rms_ceiling_db",
+    "thermal_tau_ms",
+    "lookahead_frames",
+    "lookahead_release_ms",
+    "verifier_headroom_db",
+    "sub_hp_ceiling_db",
 ];
 const SIGNAL_PATH_DSP_FIELDS: &[&str] = &["excursion_hp_hz", "eq", "envelope"];
 const SIGNAL_PATH_EQ_BAND_FIELDS: &[&str] = &["kind", "freq_hz", "q", "gain_db"];
@@ -381,6 +429,7 @@ pub struct SignalPathLimiterParams {
     pub dc_blocker_hz: u32,
     pub idle_release_ms: u32,
     pub dsp: Option<DspConfig>,
+    pub protection: Option<ProtectionConfig>,
 }
 
 impl SignalPathLimiterParams {
@@ -393,6 +442,7 @@ impl SignalPathLimiterParams {
             dc_blocker_hz: self.dc_blocker_hz,
             idle_release_ms: self.idle_release_ms,
             dsp: self.dsp.clone(),
+            protection: self.protection,
         };
         cfg.validate()?;
         Ok(cfg)
@@ -408,6 +458,61 @@ impl SignalPathLimiterParams {
             return Err(format!(
                 "hw_buffer_frames {} must be a multiple of period_frames ({}) in {min_buf}..={max_buf}",
                 self.hw_buffer_frames, self.period_frames
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_protection_against_bounds(
+        &self,
+        prot: &ProtectionConfig,
+        b: &KnownModelBounds,
+    ) -> Result<(), String> {
+        let s2 = &b.stage2a;
+        if prot.excursion_hp_hz < s2.min_excursion_hp_hz {
+            return Err(format!(
+                "protection excursion_hp_hz {} Hz below compiled min {} Hz for '{}'",
+                prot.excursion_hp_hz, s2.min_excursion_hp_hz, b.id
+            ));
+        }
+        if prot.rms_ceiling_cdb > s2.max_rms_cdb {
+            return Err(format!(
+                "protection rms_ceiling_db {} cdB exceeds compiled max {} cdB for '{}'",
+                prot.rms_ceiling_cdb, s2.max_rms_cdb, b.id
+            ));
+        }
+        if prot.rms_ceiling_cdb > self.ceiling_cdb {
+            return Err(format!(
+                "protection rms_ceiling_db {} cdB exceeds ceiling_db {} cdB for '{}'",
+                prot.rms_ceiling_cdb, self.ceiling_cdb, b.id
+            ));
+        }
+        if !(s2.min_lookahead_frames..=s2.max_lookahead_frames).contains(&prot.lookahead_frames) {
+            return Err(format!(
+                "protection lookahead_frames {} outside compiled {}..={} for '{}'",
+                prot.lookahead_frames, s2.min_lookahead_frames, s2.max_lookahead_frames, b.id
+            ));
+        }
+        if !(s2.min_thermal_tau_ms..=s2.max_thermal_tau_ms).contains(&prot.thermal_tau_ms) {
+            return Err(format!(
+                "protection thermal_tau_ms {} outside compiled {}..={} for '{}'",
+                prot.thermal_tau_ms, s2.min_thermal_tau_ms, s2.max_thermal_tau_ms, b.id
+            ));
+        }
+        if prot.verifier_headroom_cdb < s2.min_verifier_headroom_cdb {
+            return Err(format!(
+                "protection verifier_headroom_db {} cdB below compiled min {} cdB for '{}'",
+                prot.verifier_headroom_cdb, s2.min_verifier_headroom_cdb, b.id
+            ));
+        }
+        let max_sub_for_rms = prot
+            .rms_ceiling_cdb
+            .saturating_sub(MIN_SUB_HP_BELOW_RMS_CDB);
+        if prot.sub_hp_ceiling_cdb > s2.max_sub_hp_cdb || prot.sub_hp_ceiling_cdb > max_sub_for_rms
+        {
+            return Err(format!(
+                "protection sub_hp_ceiling_db {} cdB exceeds compiled limit (min({}, {})) for '{}'",
+                prot.sub_hp_ceiling_cdb, s2.max_sub_hp_cdb, max_sub_for_rms, b.id
             ));
         }
         Ok(())
@@ -432,8 +537,38 @@ impl SignalPathLimiterParams {
                 b.id
             ));
         }
+        if self.ceiling_cdb > STAGE1_MAX_UNPROTECTED_CEILING_CDB {
+            if self.ceiling_cdb > b.stage2a.max_stage2a_ceiling_cdb {
+                return Err(format!(
+                    "ceiling_db {} cdB exceeds compiled Stage 2a cap {} cdB for '{}'",
+                    self.ceiling_cdb, b.stage2a.max_stage2a_ceiling_cdb, b.id
+                ));
+            }
+            let prot = self.protection.as_ref().ok_or_else(|| {
+                format!(
+                    "ceiling_db {} cdB exceeds Stage 1 limit ({STAGE1_MAX_UNPROTECTED_CEILING_CDB} cdB) and requires Stage 2a protection for '{}'",
+                    self.ceiling_cdb, b.id
+                )
+            })?;
+            self.validate_protection_against_bounds(prot, b)?;
+        } else if let Some(prot) = &self.protection {
+            self.validate_protection_against_bounds(prot, b)?;
+        }
         Ok(())
     }
+}
+
+fn parse_protection_config(v: &JsonValue) -> Result<ProtectionConfig, String> {
+    v.require_known_fields(SIGNAL_PATH_PROTECTION_FIELDS, "limiter.protection")?;
+    Ok(ProtectionConfig {
+        excursion_hp_hz: v.get_u32("excursion_hp_hz")?,
+        rms_ceiling_cdb: v.get_cdb_str_or_num("rms_ceiling_db")?,
+        thermal_tau_ms: v.get_u32("thermal_tau_ms")?,
+        lookahead_frames: v.get_u32("lookahead_frames")? as usize,
+        lookahead_release_ms: v.get_u32("lookahead_release_ms")?,
+        verifier_headroom_cdb: v.get_cdb_str_or_num("verifier_headroom_db")?,
+        sub_hp_ceiling_cdb: v.get_cdb_str_or_num("sub_hp_ceiling_db")?,
+    })
 }
 
 fn parse_dsp_config(v: &JsonValue) -> Result<DspConfig, String> {
@@ -538,7 +673,10 @@ impl SignalPathProfile {
         Self::from_json_str(&text).map_err(|e| format!("invalid profile {}: {e}", path.display()))
     }
 
-    fn from_json_value(v: &JsonValue) -> Result<Self, String> {
+    fn from_json_value_with_bounds(
+        v: &JsonValue,
+        bounds_override: Option<&KnownModelBounds>,
+    ) -> Result<Self, String> {
         v.require_known_fields(SIGNAL_PATH_TOP_FIELDS, "profile")?;
         let compatibles = parse_str_array(v, "compatibles")?;
         let kg = v.get("kernel_guard")?;
@@ -550,6 +688,10 @@ impl SignalPathProfile {
         lim.require_known_fields(SIGNAL_PATH_LIMITER_FIELDS, "limiter")?;
         let dsp = match lim.get_opt("dsp")? {
             Some(dsp_val) => Some(parse_dsp_config(dsp_val)?),
+            None => None,
+        };
+        let protection = match lim.get_opt("protection")? {
+            Some(prot_val) => Some(parse_protection_config(prot_val)?),
             None => None,
         };
 
@@ -586,13 +728,45 @@ impl SignalPathProfile {
                 dc_blocker_hz: lim.get_u32("dc_blocker_hz")?,
                 idle_release_ms: lim.get_u32("idle_release_ms")?,
                 dsp,
+                protection,
             },
         };
-        profile.validate()?;
+        match bounds_override {
+            Some(bounds) => profile.validate_with_bounds(bounds)?,
+            None => profile.validate()?,
+        }
         Ok(profile)
     }
 
+    fn from_json_value(v: &JsonValue) -> Result<Self, String> {
+        Self::from_json_value_with_bounds(v, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_json_str_with_bounds(
+        src: &str,
+        bounds: &KnownModelBounds,
+    ) -> Result<Self, String> {
+        if src.len() > MAX_PROFILE_BYTES {
+            return Err(format!("profile exceeds {MAX_PROFILE_BYTES} bytes"));
+        }
+        Self::from_json_value_with_bounds(
+            &json::parse(src).map_err(|e| e.to_string())?,
+            Some(bounds),
+        )
+    }
+
     pub fn validate(&self) -> Result<(), String> {
+        let bounds = known_model_bounds(&self.id).ok_or_else(|| {
+            format!(
+                "unknown model profile id '{}' (not in compiled-in safety bounds)",
+                self.id
+            )
+        })?;
+        self.validate_with_bounds(bounds)
+    }
+
+    pub fn validate_with_bounds(&self, bounds: &KnownModelBounds) -> Result<(), String> {
         if self.id.is_empty()
             || !self
                 .id
@@ -601,19 +775,18 @@ impl SignalPathProfile {
         {
             return Err(format!("invalid profile id '{}'", self.id));
         }
+        if self.id != bounds.id {
+            return Err(format!(
+                "profile id '{}' does not match bounds '{}'",
+                self.id, bounds.id
+            ));
+        }
         if self.model_name.is_empty()
             || self.compatibles.is_empty()
             || self.compatibles.iter().any(|c| c.is_empty())
         {
             return Err("invalid model_name or compatibles".into());
         }
-
-        let bounds = known_model_bounds(&self.id).ok_or_else(|| {
-            format!(
-                "unknown model profile id '{}' (not in compiled-in safety bounds)",
-                self.id
-            )
-        })?;
         if self.compatibles.len() != 1 || self.compatibles[0] != bounds.exact_compatible {
             return Err(format!(
                 "profile '{}' compatibles {:?} must equal exact [\"{}\"]",
@@ -1049,6 +1222,186 @@ mod tests {
             assert!(
                 SignalPathProfile::from_json_str(&json).is_err(),
                 "must fail closed on {label}"
+            );
+        }
+    }
+
+    fn profile_json_with_ceiling_and_extra(ceiling_db: &str, extra_fields: &str) -> String {
+        format!(
+            r#"{{
+  "id": "j313",
+  "compatibles": ["apple,j313"],
+  "model_name": "MacBook Air (M1, 2020)",
+  "kernel_guard": {{
+    "kind": "alsa_signal_path_lease",
+    "hw_card_id": "AppleJ313",
+    "hw_playback_device": 1,
+    "loopback_card_id": "RougeSpkLoop",
+    "loopback_capture_device": 1,
+    "interface_control": "Speaker Protection Interface",
+    "interface_value": "Speaker Protection",
+    "lease_control": "Speaker Protection",
+    "sleeps_control": "Speaker Protection Sleeps",
+    "lease_ms": 100,
+    "refresh_interval_ms": 30,
+    "route_control": "Speaker Playback Mux",
+    "route_value": "Secondary",
+    "crossover_control": "Speaker Protection Crossover",
+    "speaker_switch": "Speaker Switch",
+    "volume_controls": [
+      "Left Speaker Playback Volume",
+      "Right Speaker Playback Volume"
+    ],
+    "amp_gain_controls": [
+      "Left Amp Gain Volume",
+      "Right Amp Gain Volume"
+    ],
+    "sense_switches": [
+      "Left ISENSE Switch",
+      "Left VSENSE Switch",
+      "Right ISENSE Switch",
+      "Right VSENSE Switch"
+    ]
+  }},
+  "limiter": {{
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "period_frames": 256,
+    "hw_buffer_frames": 2048,
+    "ceiling_db": "{ceiling_db}",
+    "dc_blocker_hz": 20,
+    "idle_release_ms": 500{extra_fields}
+  }}
+}}"#
+        )
+    }
+
+    #[test]
+    fn stage2a_protection_is_compulsory_above_minus_30_db_and_caps_j313_at_minus_15_peak_minus_18_rms() {
+        // 1. Shipped compiled bounds STILL strictly cap j313 at -30.00 dBFS!
+        assert_eq!(J313_MODEL_BOUNDS.max_ceiling_cdb, -3000);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.max_stage2a_ceiling_cdb, -1500);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.max_rms_cdb, -1800);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.min_excursion_hp_hz, 150);
+
+        let valid_stage2a_block = r#",
+    "protection": {
+      "excursion_hp_hz": 150,
+      "rms_ceiling_db": "-18.00",
+      "thermal_tau_ms": 3000,
+      "lookahead_frames": 96,
+      "lookahead_release_ms": 60,
+      "verifier_headroom_db": "0.50",
+      "sub_hp_ceiling_db": "-22.00"
+    }"#;
+        let louder_json = profile_json_with_ceiling_and_extra("-15.00", valid_stage2a_block);
+        assert!(
+            SignalPathProfile::from_json_str(&louder_json).is_err(),
+            "shipped J313_MODEL_BOUNDS must still refuse -15.00 dBFS until owner approval"
+        );
+
+        // 2. Opt-in Stage 2a protection at -30.00 dBFS is accepted by shipped J313_MODEL_BOUNDS.
+        let opt_in_30 = r#",
+    "protection": {
+      "excursion_hp_hz": 150,
+      "rms_ceiling_db": "-33.00",
+      "thermal_tau_ms": 3000,
+      "lookahead_frames": 96,
+      "lookahead_release_ms": 60,
+      "verifier_headroom_db": "0.50",
+      "sub_hp_ceiling_db": "-37.00"
+    }"#;
+        let p30 = SignalPathProfile::from_json_str(&profile_json_with_ceiling_and_extra(
+            "-30.00", opt_in_30,
+        ))
+        .expect("opt-in Stage 2a at -30.00 dBFS must validate");
+        assert!(p30.limiter.protection.is_some());
+        let _ = p30.to_limiter_config().expect("construct limiter config");
+
+        // 3. With test bounds permitting up to -15.00 dBFS, -15.00 peak / -18.00 RMS validates,
+        //    while ANY omission or weakening of Stage 2a protection fails closed!
+        let mut stage2a_bounds = J313_MODEL_BOUNDS;
+        stage2a_bounds.max_ceiling_cdb = -1500;
+        let p15 = SignalPathProfile::from_json_str_with_bounds(&louder_json, &stage2a_bounds)
+            .expect("-15.00 peak / -18.00 RMS with full Stage 2a must validate");
+        assert_eq!(p15.limiter.ceiling_cdb, -1500);
+        assert_eq!(p15.limiter.protection.unwrap().rms_ceiling_cdb, -1800);
+
+        // Even if test bounds tried to set max_ceiling_cdb = -1200, stage2a.max_stage2a_ceiling_cdb (-1500)
+        // STILL caps j313 strictly at -15.00 dBFS!
+        let mut higher_bounds = J313_MODEL_BOUNDS;
+        higher_bounds.max_ceiling_cdb = -1200;
+        let minus_12 = profile_json_with_ceiling_and_extra("-12.00", valid_stage2a_block);
+        assert!(
+            SignalPathProfile::from_json_str_with_bounds(&minus_12, &higher_bounds).is_err(),
+            "j313 Stage 2a cap must strictly refuse -12.00 dBFS (> -15.00 dBFS)"
+        );
+
+        let bad_stage2a_cases: &[(&str, &str, &str)] = &[
+            ("omitted protection above -30 dB", "-29.99", ""),
+            ("omitted protection at -15 dB", "-15.00", ""),
+            (
+                "ceiling above -15.00 dB",
+                "-14.99",
+                valid_stage2a_block,
+            ),
+            (
+                "rms_ceiling_db above -18.00 dB",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-17.99", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "excursion_hp_hz below 150 Hz",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 149, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "dsp excursion_hp_hz weaker than protection",
+                "-15.00",
+                r#", "dsp": {"excursion_hp_hz": 120}, "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "lookahead disabled (0 frames)",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 0, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "lookahead below compiled min 48",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 32, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "thermal_tau_ms too short (500 < 1000)",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 500, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "verifier headroom below 0.50 dB",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.25", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "sub_hp_ceiling_db above -22.00 dB",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-21.99"}"#,
+            ),
+            (
+                "unknown protection field",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00", "extra": 1}"#,
+            ),
+            (
+                "missing required protection field",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50"}"#,
+            ),
+        ];
+
+        for &(label, ceiling, snippet) in bad_stage2a_cases {
+            let json = profile_json_with_ceiling_and_extra(ceiling, snippet);
+            assert!(
+                SignalPathProfile::from_json_str_with_bounds(&json, &stage2a_bounds).is_err(),
+                "Stage 2a validation must fail closed on {label}"
             );
         }
     }

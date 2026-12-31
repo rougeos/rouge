@@ -199,11 +199,25 @@ pub fn ppm_to_rate_shift_raw(ppm: i32) -> i64 {
     RATE_SHIFT_BASE - i64::from(units)
 }
 
-/// R1: Fail-closed freshness check anchored to the block's single capture timestamp.
+/// R1: Fail-closed freshness check anchored to a capture timestamp.
 /// Rejects both stale blocks (`age > max_age_ns`) and backward clock anomalies (`now < t_capture`).
 #[inline]
 fn block_is_fresh(t_capture_ns: u64, now_ns: u64, max_age_ns: u64) -> bool {
     matches!(now_ns.checked_sub(t_capture_ns), Some(age) if age <= max_age_ns)
+}
+
+/// R1 + Stage 2a lookahead freshness: checks BOTH the oldest audio frame carried in the
+/// processed output block (from the lookahead delay line) AND the newest capture timestamp,
+/// failing closed on either age `> max_age_ns` or backward clock anomalies.
+#[inline]
+fn frames_are_fresh(
+    oldest_t_capture_ns: u64,
+    newest_t_capture_ns: u64,
+    now_ns: u64,
+    max_age_ns: u64,
+) -> bool {
+    block_is_fresh(oldest_t_capture_ns, now_ns, max_age_ns)
+        && block_is_fresh(newest_t_capture_ns, now_ns, max_age_ns)
 }
 
 struct EngineState {
@@ -458,9 +472,9 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             }
         }
 
-        // R1: Single capture timestamp for this block; EVERY freshness check uses this value.
+        // R1: Single capture timestamp for this block; EVERY freshness check uses this value
+        // (and, when Stage 2a lookahead is active, the oldest buffered frame's capture timestamp).
         let t_capture_ns = backend.now_boottime_ns()?;
-        let block_deadline_ns = t_capture_ns.saturating_add(max_block_age_ns);
 
         if backend.stop_requested() {
             st.release_lease_and_drop(backend, limiter, true)?;
@@ -475,7 +489,9 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
 
         // Do not grant a lease for digital silence while ungranted (`R3`: counts as healthy read).
+        // Still advance persistent Stage 2a thermal clocks strictly by real elapsed boottime.
         if !st.granted && block_is_silent(&in_buf) {
+            limiter.advance_thermal_clock(t_capture_ns);
             st.record_healthy_step();
             continue;
         }
@@ -486,7 +502,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
 
         let block: ProcessedBlock<'_> = limiter
-            .process_block(&in_buf, &mut out_buf)
+            .process_block_at(&in_buf, &mut out_buf, t_capture_ns)
             .map_err(|e| format!("limiter processing failed: {e}"))?;
         st.stats.blocks_processed = st.stats.blocks_processed.saturating_add(1);
 
@@ -498,9 +514,14 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             continue;
         }
 
-        // R1: Freshness check before grant or drift trim.
+        let oldest_t_capture_ns = block.oldest_frame_t_capture_ns().unwrap_or(t_capture_ns);
+        let block_deadline_ns = t_capture_ns
+            .saturating_add(max_block_age_ns)
+            .min(oldest_t_capture_ns.saturating_add(max_block_age_ns));
+
+        // R1: Freshness check before grant or drift trim (anchored to oldest buffered frame).
         let now = backend.now_boottime_ns()?;
-        if !block_is_fresh(t_capture_ns, now, max_block_age_ns) {
+        if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
             log!(
                 "rouge-audio-dsp: stale block before grant/write; released lease and restarting capture"
@@ -510,7 +531,14 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
 
         if starting_new_grant {
-            match acquire_new_grant(backend, lease_ms, t_capture_ns, max_block_age_ns, st)? {
+            match acquire_new_grant(
+                backend,
+                lease_ms,
+                oldest_t_capture_ns,
+                t_capture_ns,
+                max_block_age_ns,
+                st,
+            )? {
                 GrantOutcome::Granted => {}
                 GrantOutcome::Stale => {
                     st.release_lease_and_drop(backend, limiter, true)?;
@@ -548,7 +576,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 }
                 // R1: Freshness check before EVERY prefill write.
                 let now_pre = backend.now_boottime_ns()?;
-                if !block_is_fresh(t_capture_ns, now_pre, max_block_age_ns) {
+                if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_pre, max_block_age_ns) {
                     st.release_lease_and_drop(backend, limiter, true)?;
                     log!(
                         "rouge-audio-dsp: stale block during prefill; released lease and restarting capture"
@@ -587,7 +615,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
         // R1: Freshness check right before writing the processed block to the speaker.
         let now_wr = backend.now_boottime_ns()?;
-        if !block_is_fresh(t_capture_ns, now_wr, max_block_age_ns) {
+        if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_wr, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
             log!(
                 "rouge-audio-dsp: stale block before speaker write; released lease and restarting capture"
@@ -605,7 +633,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
 
         // Conditional lease renewal (`R1`, `F5`, `F9`): read sleep_count and hw_playback_status,
-        // THEN read `now_renew` AFTER both and verify `now_renew - t_capture_ns <= max_block_age_ns`.
+        // THEN read `now_renew` AFTER both and verify oldest & newest frames are <= max_block_age_ns.
         let now_after = backend.now_boottime_ns()?;
         if st.granted && now_after.saturating_sub(st.last_grant_ns) >= refresh_interval_ns {
             let sleeps = backend.read_sleep_count()?;
@@ -637,7 +665,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             }
 
             let now_renew = backend.now_boottime_ns()?;
-            if !block_is_fresh(t_capture_ns, now_renew, max_block_age_ns) {
+            if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_renew, max_block_age_ns) {
                 st.release_lease_and_drop(backend, limiter, true)?;
                 log!("rouge-audio-dsp: refusing renewal on stale block; released lease");
                 st.record_stall("stale block at renewal")?;
@@ -744,7 +772,8 @@ enum GrantOutcome {
 fn acquire_new_grant<B: SignalPathBackend>(
     backend: &mut B,
     lease_ms: u32,
-    t_capture_ns: u64,
+    oldest_t_capture_ns: u64,
+    newest_t_capture_ns: u64,
     max_block_age_ns: u64,
     st: &mut EngineState,
 ) -> Result<GrantOutcome, String> {
@@ -754,7 +783,7 @@ fn acquire_new_grant<B: SignalPathBackend>(
     backend.prepare_hw_playback()?;
 
     let now_grant = backend.now_boottime_ns()?;
-    if !block_is_fresh(t_capture_ns, now_grant, max_block_age_ns) {
+    if !frames_are_fresh(oldest_t_capture_ns, newest_t_capture_ns, now_grant, max_block_age_ns) {
         let _ = backend.drop_hw_playback();
         return Ok(GrantOutcome::Stale);
     }
