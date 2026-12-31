@@ -5,7 +5,10 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-31T09:41Z
+updated: 2026-12-31T13:49Z
+blocked: waiting for the owner's answer
+waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -18,34 +21,28 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 
 ## Choice
 
-May we try the first sound through the MacBook's own speakers again?
+May we run a 5-minute step-by-step loudness test on your M1 MacBook Air's built-in speakers — and, only if every step passes cleanly, raise the default M1 MacBook Air speaker cap from today's quiet limit (0.1% of full amplifier power) up to about 2.5x to 3x louder to the ear (1.6% of full amplifier power)?
 
-Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it.
+Why this is being asked:
+Earlier you noted that music and games on the M1 MacBook Air's built-in speakers are still too quiet. Today our speaker-protection program caps output at -30 dB (about 0.1% of full amplifier power, where 0 dB is full power) so the small speaker coils cannot overheat or tear.
 
-What changed since:
-- the value is right, and every other value the program expects was compared with the driver's code, line by line;
-- the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference;
-- the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program.
+What is already done (not being decided here):
+- We built a stronger software safety limiter that smooths out sudden volume spikes, removes deep bass that can over-stretch the speaker cones, estimates speaker heat across pauses and program restarts so repeated loud bursts cannot sneak past it, and runs a separate final checker that mutes audio immediately if any limit is crossed.
+- Two independent reviews, software-only simulated audio tests, and a full 10-minute stability soak on your M1 MacBook Air at today's -30 dB limit have all passed with zero stops, lapses, or errors. Nothing louder has been turned on yet: your laptop and our M1 MacBook Air builds are still capped at -30 dB.
 
-One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone.
+What the test involves on your M1 MacBook Air, and the risk:
+- This is your only M1 MacBook Air. Right now, our safety limiter estimates speaker heat in software rather than reading live speaker temperature during playback (automatic live temperature protection is the next piece of work we are finishing).
+- Worst-case risk: if an unseen software bug let loud, sustained audio slip past both the limiter and its final checker, it could overheat or permanently damage your laptop's built-in speakers.
+- How we run the test (about 5 minutes over SSH while you are near the laptop to listen for any buzzing or distortion):
+(1) We play short test tones and step up in four small stages: -24 dB, -20 dB, -18 dB (both brief peaks and sustained power at each stage), and finally -15 dB for brief peaks while sustained average power stays capped at -18 dB (1.6% of full amplifier power, roughly 2.5x to 3x louder to the ear than today).
+(2) Between steps, we take a manual reading from the speaker amplifier's built-in electrical sensor to measure the speaker coil's resistance (copper wire resistance rises predictably as it heats up; this manual check between steps works today even though automatic live control during playback is not ready yet).
+(3) Stop rule set in advance: if measured coil resistance rises by more than 15% above its cold starting reading (roughly +38 °C of coil warming, well below damage limits), or if you hear any buzzing or distortion, or if the final checker mutes audio, we stop immediately, restore today's -30 dB cap, and report what happened.
+(4) Only if all four steps pass cleanly would we raise the default cap in our M1 MacBook Air builds to -15 dB brief peaks / -18 dB sustained while automatic live temperature protection is finished and verified.
 
-What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room:
-- a soft tone for 3 seconds, alone. We wait for your word on how it sounded;
-- a steady sound for one minute;
-- a few short bursts that we cut on purpose;
-- then the headphones in and out.
+1. Approve the stepped test on your M1 MacBook Air (and raising the M1 MacBook Air default cap to -15 dB peaks / -18 dB sustained only if all four steps pass cleanly). Gives noticeably louder built-in speakers soon, accepting the small risk of relying on software heat estimation before automatic live temperature protection is ready.
+2. Keep the -30 dB cap until automatic live temperature protection is finished, reviewed, and tested. Avoids any extra risk from relying on software-only heat estimation on your only M1 MacBook Air, at the cost of keeping built-in speakers at today's quiet volume until automatic live protection is ready.
 
-The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question.
-
-Nothing stays on the laptop.
-
-1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
-2. Yes, run it without me, and leave the headphones for later
-3. Not yet
-
-## Answer
-
-- 2026-12-24T02:14Z option 2: Yes, run it without me, and leave the headphones for later
+Lean: 1
 
 ## Thread
 
@@ -314,3 +311,32 @@ Nothing stays on the laptop.
   - Marked speaker-dsp-tuning PASS in j313.json (51/58, 87.9%). Remaining on T600: fix the sign-in uaccess race so Built-in Speakers always appears via WirePlumber dynamic rescan.
 - 2026-12-31T09:40Z Coordinator (OS): the plan for louder speakers is agreed, with review conditions. Order: the code and its tests, two outside readings, the coordinator's reading, then the owner's yes before anything louder is played on the M1 Air.
 - 2026-12-31T09:41Z os-coordinator (#20791) approved the Stage 2a speaker-protection boundary with 7 requirements (persistent boottime-decayed thermal state starting hot on process start; lookahead zero-replay purge + oldest-frame freshness; independent integer-sample verifier with 0.5 dB headroom; per-channel max linked gain; post-limiter sub-HP check; compulsory chain in binary above -30 dBFS; stepped check with sense capture and explicit owner approval). Started branch mac/t600-stage2a-thermal-limiter from base/joint-35 (0e4921ba8f).
+- 2026-12-31T10:15Z Stage 2a signal-path protection core committed at 5153882d3d on mac/t600-stage2a-thermal-limiter (0 external crates, 67/67 unit/engine tests, dsp_bench 41.75 us median / 269.75 us max vs 5333 us budget, shipped j313.json still -30.00 dBFS).
+  - Dual outside security readings completed (Gemini Neon 4 Parts 1+2 + Codex Astra 6.3 xhigh).
+  - Zero bypasses of OutputSafetyVerifier found; real false-positive and hardening findings surfaced (inter-burst in_short_power decay under PipeWire quanta, startup burst clock ripple, moving thermal_gov before post_cleanup_hp, eliminating protection.take() memcpy/panic hazard, strict backward-clock checks in engine.rs, -ETIMEDOUT stall counting, zero-alloc revoke before error formatting).
+  - Stage 2a Hardening Engineer subagent now applying all findings red-before-fix before G1 dual-aloop VM gate and os-coordinator review.
+- 2026-12-31T10:42Z Stage 2a Round 1 hardening + live 7.4.0 G1 dual-aloop verification complete on mac/t600-stage2a-thermal-limiter (1aa42f431f):
+  - All dual outside-review findings (Gemini Neon 4 Parts 1+2 + Codex Astra 6.3 xhigh) fixed red-before-fix (a00edac0f6): 80/80 debug+release tests PASS, 0 clippy warnings, stage2a_bench median 64.75 us / p99 201.79 us vs 5333 us budget, 25/25 test_variant_check.py PASS, 0 external crates, shipped j313.json and compiled max_ceiling_cdb unchanged at -30.00 dBFS.
+  - Live 7.4.0 dual-snd-aloop Stage 2a G1 receipt (VM, aarch64 release binary):
+  - S2a-0 PASS: shipped binary refuses -15.00 dBFS (> -30.00 dBFS compiled cap).
+  - S2a-1 PASS: 6x burst + ~550 ms silence releases -> peak=64110603 (-30.50 dBFS) <= 67909395, max_rms=-33.50 <= -33.00 dBFS, sub_hp=-86.72 <= -37.00 dBFS, dc=-100.41 dBFS.
+  - S2a-2 PASS: 5x consecutive restarts -> hot-start held max_rms=-33.50 <= -33.00 dBFS, sub_hp=-88.04 dBFS, dc=-101.01 dBFS.
+  - S2a-3 PASS: 40x random SIGSTOP (26..120 ms) with 96-frame lookahead -> 0 pre-stall frames replayed, 0 ceiling violations.
+  - Handed to os-coordinator for final read (and optional bare-metal lab PC 600s soak where there is no VM timer jitter) before sending the cold-reader-checked owner ladder approval question.
+- 2026-12-31T10:47Z Stage 2a read by the OS coordinator at 1aa42f431f: accepted for merge into image 36's branch after one line.
+  - All 80 tests pass again; a separate check with its own coil model, 60 cases, found no peak above -15.50 dBFS and no false stop.
+  - To change first: the longest heating time a profile may assume goes from 10 s to 3 s.
+  - Before anything louder: the coil's own heating time is part of the private qualification, and a 600 s run on the M1 Air with the protection on at today's -30 dBFS. Then the owner's question for the whole ladder.
+- 2026-12-31T10:48Z os-coordinator accepted Stage 2a (mac/t600-stage2a-thermal-limiter) for Image 36 merge after lowering J313_MODEL_BOUNDS.stage2a.max_thermal_tau_ms from 10000 to 3000 ms (448f052d5a, 3001 refused test added, clippy 0 warnings, 80/80 release tests PASS).
+  - Shipped j313.json and compiled max_ceiling_cdb remain at -30.00 dBFS in this merge.
+  - Next before owner ladder approval question: (1) private wire-specs coil heating time-constant check, and (2) Step 0 600 s bare-metal soak on M1 Air at the already-approved -30.00 dBFS ceiling with Stage 2a enabled (0 stops, 0 lease lapses, 0 stalls).
+- 2026-12-31T10:48Z Stage 2a is merged into image 36's branch (local until the base move is on main), with the longest assumed heating time at 3 s. The shipped ceiling stays at -30 dBFS.
+- 2026-12-31T10:51Z Stage 2a pre-ladder check 1/2 (coil heating time constant qualification): COVERED — private qualification recorded offline (continuous worst-case peak held indefinitely is covered regardless of coil time constant < 3 s; no measured figures posted per D193).
+  - Remaining pre-ladder check 2/2: Step 0 600 s bare-metal soak on M1 Air with Stage 2a protection enabled at today's already-approved -30.00 dBFS ceiling (-33.00 dBFS RMS) before sending the cold-reader-passed owner ladder approval question.
+- 2026-12-31T13:49Z Stage 2a pre-ladder check 2/2 (Step 0 — full uninterrupted 600 s bare-metal soak on M1 Air at today's approved -30.00 dBFS ceiling / -33.00 dBFS continuous RMS with Stage 2a binary 448f052d5a): PASS.
+  - 10/10 cycles (600 s total across 440+1100 Hz dual-tone, 6 kHz full-scale square wave, asymmetric pulses + 40 Hz sub-resonance bass, broadband noise, 4 s silence releases, and 1 kHz hot resumes) streamed live through PipeWire -> RougeSpkLoop -> Stage 2a rouge-audio-dsp -> AppleJ313.
+  - MainPID 71342 unchanged across all 600 s (NRestarts=0), 0 stalls, 0 lease lapses, 0 underruns, 0 timeouts, 0 errors/warnings in journal, MemoryCurrent=1.23 MB (peak 4.19 MB), CPU=41.77 s (6.9% of 1 core).
+  - Stock rouge-audio-dsp.service restored (active), built-in speaker volume restored to 0.75, ephemeral /run/stage2a-step0 removed.
+  - Ready to file the cold-reader-passed owner approval question for the Stage 2a stepped loudness ladder (-24 -> -20 -> -18 -> -15 dBFS peak / -18 dBFS sustained).
+- 2026-12-31T13:49Z asked: May we run a 5-minute step-by-step loudness test on your M1 MacBook Air's built-in speakers — and, only if every step passes cleanly, raise the default M1 MacBook Air speaker cap from today's quiet limit (0.1% of full amplifier power) up to about 2.5x to 3x louder to the ear (1.6% of full amplifier power)? Why this is being asked: Earlier you noted that music and games on the M1 MacBook Air's built-in speakers are still too quiet. Today our speaker-protection program caps output at -30 dB (about 0.1% of full amplifier power, where 0 dB is full power) so the small speaker coils cannot overheat or tear. What is already done (not being decided here): - We built a stronger software safety limiter that smooths out sudden volume spikes, removes deep bass that can over-stretch the speaker cones, estimates speaker heat across pauses and program restarts so repeated loud bursts cannot sneak past it, and runs a separate final checker that mutes audio immediately if any limit is crossed. - Two independent reviews, software-only simulated audio tests, and a full 10-minute stability soak on your M1 MacBook Air at today's -30 dB limit have all passed with zero stops, lapses, or errors. Nothing louder has been turned on yet: your laptop and our M1 MacBook Air builds are still capped at -30 dB. What the test involves on your M1 MacBook Air, and the risk: - This is your only M1 MacBook Air. Right now, our safety limiter estimates speaker heat in software rather than reading live speaker temperature during playback (automatic live temperature protection is the next piece of work we are finishing). - Worst-case risk: if an unseen software bug let loud, sustained audio slip past both the limiter and its final checker, it could overheat or permanently damage your laptop's built-in speakers. - How we run the test (about 5 minutes over SSH while you are near the laptop to listen for any buzzing or distortion): (1) We play short test tones and step up in four small stages: -24 dB, -20 dB, -18 dB (both brief peaks and sustained power at each stage), and finally -15 dB for brief peaks while sustained average power stays capped at -18 dB (1.6% of full amplifier power, roughly 2.5x to 3x louder to the ear than today). (2) Between steps, we take a manual reading from the speaker amplifier's built-in electrical sensor to measure the speaker coil's resistance (copper wire resistance rises predictably as it heats up; this manual check between steps works today even though automatic live control during playback is not ready yet). (3) Stop rule set in advance: if measured coil resistance rises by more than 15% above its cold starting reading (roughly +38 °C of coil warming, well below damage limits), or if you hear any buzzing or distortion, or if the final checker mutes audio, we stop immediately, restore today's -30 dB cap, and report what happened. (4) Only if all four steps pass cleanly would we raise the default cap in our M1 MacBook Air builds to -15 dB brief peaks / -18 dB sustained while automatic live temperature protection is finished and verified. (1: Approve the stepped test on your M1 MacBook Air (and raising the M1 MacBook Air default cap to -15 dB peaks / -18 dB sustained only if all four steps pass cleanly). Gives noticeably louder built-in speakers soon, accepting the small risk of relying on software heat estimation before automatic live temperature protection is ready.; 2: Keep the -30 dB cap until automatic live temperature protection is finished, reviewed, and tested. Avoids any extra risk from relying on software-only heat estimation on your only M1 MacBook Air, at the cost of keeping built-in speakers at today's quiet volume until automatic live protection is ready.)
+- 2026-12-31T13:49Z priority: high

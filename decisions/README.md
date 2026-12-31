@@ -235,6 +235,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D573](D573-an-administrator-may-add-a-certificate.md) | An administrator may add a company's or school's certificate to a computer, with their password each time | decided | 2026-12-31 |
 | [D574](D574-a-neutral-name-for-the-permission-section.md) | The section in which a package says that its app records has a name that is not ours | decided | 2026-12-31 |
 | [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
+| [D576](D576-first-setup-privacy.md) | Start all three privacy switches on during first setup | decided | 2026-12-31 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

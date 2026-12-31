@@ -5,10 +5,11 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:42Z
+updated: 2026-12-31T10:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2334
+priority: high
 ---
 
 ## Goal
@@ -75,3 +76,10 @@ Lean: 1
 - 2026-12-31T09:41Z Design written: a part for the owner's choice of permission, then how it would be built and who asks. No code; waiting for the coordinator's answer.
 - 2026-12-31T09:42Z Design read; a throwaway trial in a local virtual machine begins, to replace what is only from memory. No product code.
 - 2026-12-31T09:42Z asked: Which of these two things should an app have to ask you for? Where this comes from: you wanted to use Spotifast on your laptop as a speaker for Spotify on another device, and it never showed up there. The system blocks that today, and nothing on the screen lets you allow it. An app can deal with the other devices on the same Wi-Fi or cable (a phone, a TV, a printer) in two ways: - They come to the app: another device finds it and connects to it. Spotifast as a speaker needs this, and so does a game that friends join from their own computers. Today this is blocked for every app. - The app goes to them: it looks for devices and connects to them. Playing a video on the TV and printing need this. Today every app that uses the internet can do it, and you are never asked. You asked about this yesterday, in the talk about the permissions page. How a question would work, in every option that has one: it comes the first time the app needs it, once for that app. No, or closing it, is final, and the app does not ask again. Settings has a switch for each app: you can change your answer there at any time, also for an app that has not asked yet. What you would see with Spotifast: it asks whether other devices may find it and connect to it. After a yes it shows up on your phone, without a restart. If it looks for other speakers too, that is a second question. Few apps would ask you: of 17 common ones that we tried, 3 were ready for other devices to connect right after their start. What a yes means: it holds for any device on the network, not only your own, and on every network, so also in a hotel or a café. Someone there could then connect to that app, and what they can do is up to the app. Nobody can reach the app from the internet this way. A yes for your home network only would be possible later; you would then be asked at each new Wi-Fi whether it is your home. When: "they come to the app" is planned for image 37, two after the one that is being tested now. "The app goes to them" is not begun: something has to be built that can stop a single app from reaching your devices. Until then it stays allowed. This takes the place of the question from yesterday about finding devices on your network. You only need to answer here. (1: Ask for each of the two, separately. An app that only prints never has to let devices in. But an app that does both, such as Spotifast, may ask you twice.; 2: Ask once, for both together, as Android does. One question an app at most. But an app that only wants to print then also lets other devices in, and Spotifast has to wait until both parts are built.; 3: Ask only when the app goes to other devices. Letting them come to the app is a switch in Settings, without a question. Fewer questions, but when Spotifast does not show up, you have to know that the switch is there.; 4: Ask only when other devices come to the app. Fewer questions, the least to build, and TVs and printers go on working as now. But an app can look at what is in your network and you are not told.)
+- 2026-12-31T10:11Z priority: high
+- 2026-12-31T10:20Z Throwaway trial in a local virtual machine: an announcement from a sandboxed stand-in, published by the system's name service, is found and reached by a second device after a yes; goodbye, restart and a taken name behave. Suspend not tried. Waits for the owner's choice; no product code.
+- 2026-12-31T10:22Z Coordinator: a trial of the way, with no product code: an app in its sandbox announced itself as such apps do; the system published it for the home network; a second device found it and, once allowed, reached it.
+  - When the app says goodbye or is ended by the system the device hears it. An app that is killed says nothing, so the system has to take its announcement back when its port closes.
+  - A name that another device already has gets a number after it. It came back after a restart of the announcing service and after the network was lost and found.
+  - Not tried: sleep, the newer kind of addresses (IPv6), a hostile app, a real music app.
+  - It waits for the owner's choice of the question and the permission.

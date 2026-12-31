@@ -47,7 +47,9 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 **Favorites (T1690, T2060).** Add and remove shortcuts through context menus. Drag favorites to change their order. Home can move anywhere in Favorites and cannot be removed (owner, 30 December 2026). Leave Move Up and Move Down out of the menu. Kit’s shared sidebar handles dragging and will handle keyboard reordering.
 
-**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. The menu wording and the treatment of narrow rows are still under review.
+**Unavailable favorites (T1690, T1974).** When Files cannot open a favorite’s folder, keep its name, change its icon and show a Remove button in the row (owner, 31 December 2026). Explain why the folder cannot open in a tooltip on the row. Omit the “Unavailable” badge at every width. Keep **Remove from Favorites** in the context menu too. Both actions remove only the shortcut.
+
+**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. The preview uses temporary shortcuts. Whether the Add command should name the folder is still open.
 
 ## External disks
 
@@ -495,7 +497,11 @@ Trash is available only when both `trash/files` and `trash/info` are directories
 
 For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
 
-OS will first support both layouts. A later migration of an old account starts with an empty Trash and can change file identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+OS supports both layouts. The migration planned for image 36 moves an existing account at sign-in. Files in Home keep their names, contents, dates and permissions, but their device and inode numbers can change. Reopen the folder by path and regenerate thumbnails keyed by the old identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+
+**Reversible commands under review (T2885).** The desktop 86 candidate handles one item in Home. A context menu acts on the item under the pointer. Delete and Command-Delete act on the selection only when the current listing has focus. A missing Trash leaves the item in place and explains the problem. Undo refers to the last confirmed move in that browser. Closing it or switching to an external volume clears Undo. An uncertain result must never let Undo restore an earlier item by mistake.
+
+For desktop 87, open Trash independently of the previous browser. List the actual items, even those without a readable record. A record on its own adds no row. The name in Trash distinguishes two moves of the same original name. Show the original folder and enable Put Back only for a record that matches the item. Check the item, record and destination again on Put Back. An unavailable listing must never appear empty.
 
 **Proposed desktop interface (T2885, T2884).** Files already runs without a window after sign-in. The dock asks Files for the state of Trash, opens it in Files and can ask Files to confirm emptying it. The transport under review is a private desktop socket for this account. A sandboxed app must not have access. Check the caller and review both ends before enabling it.
 

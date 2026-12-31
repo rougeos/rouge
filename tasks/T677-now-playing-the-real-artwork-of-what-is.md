@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T11:39Z
+updated: 2026-12-31T12:28Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -199,3 +199,5 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T11:27Z The second step, pictures that players give as web addresses, is built (a5fd5874fa) and green on both processors on hosted runners. Outside readers have it now. It comes after the 86th build, together with the base's half.
 - 2026-12-31T11:37Z First outside reading of the web part is in; going through its points against the code, with a check for each where one can be had.
 - 2026-12-31T11:39Z Two outside readers have read the second step. Neither found a way for a web page to reach the home network, or for a hostile server to get out of the confined program. Smaller repairs are being made; then it goes in together with the base's half.
+- 2026-12-31T12:11Z Both outside readings' points are dealt with on the branch and checked on both processors; taking each rule away again now.
+- 2026-12-31T12:28Z Web pictures: on kit/t677-web-artwork at dce43ade3f, both outside readings' points handled and the checks green on both processors (at d325dde679). Two runs that take rules away are still going; the note for whoever goes on is build/handoff-kit/T677-web.md.

@@ -2,10 +2,10 @@
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
 status: in-progress
-owner: t783-accounts
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T10:03Z
+updated: 2026-12-31T13:49Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -83,3 +83,22 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T09:27Z Coordinator: both outside readings are in and judged. The design stays; review points are being repaired. One second reading of that file follows, then the runs on both processors.
 - 2026-12-31T09:39Z Review points repaired on the work branch, local. Root tests pass in the build machine; each new test is being run with its repair taken out. The VM rows wait for room for another test machine.
 - 2026-12-31T10:03Z Resumed after a pause. Each repair's test is red with the repair taken out (18 of 18). Running the VM rows and the five cuts now, waiting for room beside another test machine.
+- 2026-12-31T10:21Z VM rows: waiting for room between another task's test machines; the machine is loaded, so this takes a while. The one-boot run of all rows ran short of memory at 1536 MB (as it did before the repairs); rows are run a group a boot after the cuts.
+- 2026-12-31T11:15Z Review points repaired and checked: root tests pass, each new test red without its repair, VM rows and all five power cuts pass, source checks pass. On the work branch, local, not pushed.
+- 2026-12-31T11:27Z The coordinator read the whole move of an account to the layout with a Trash and found it right. The second outside reading is in: nothing loses files. Six small points for rare folders are being repaired; then the full checks on both processors.
+- 2026-12-31T11:48Z Six further review points repaired and checked (tests red without each repair, root tests, VM rows and one power cut). Committed on the work branch, local, not pushed.
+- 2026-12-31T11:49Z The review points are repaired and the coordinator has read them. The branch is pushed; the account checks run now on both processors.
+  - Three more kinds of folder keep the sign-in as it was, without a Trash: a locked subvolume in it, a subvolume more than about 4,000 characters deep, and more than 100,000 names at its top.
+- 2026-12-31T12:16Z One root test was red on GitHub's machine, and it was the test: it asked for another account's rights through a folder that is closed to that account there. Shown here with the old and the new test. It asks from inside now; the move itself did not change. The root tests run again.
+  - The account checks of this branch run on x86_64. On arm64 the same rows ran in a virtual machine of ours; the full arm64 run comes with image 36 or 37.
+- 2026-12-31T12:45Z Correction: the reason given at 12:19Z was not the one that made the test red on GitHub. It was red there again.
+  - The real one: GitHub's machine has Ubuntu 26.04, whose `test` program looks at a folder's plain rights only and does not know access lists. It said "no access" where the system itself says "yes".
+  - Shown on Ubuntu 26.04 with the old test (red) and the new one (green). The test asks the system itself now. The move of the folders did not change. The root tests run again.
+- 2026-12-31T13:08Z The root tests are all green on GitHub (52967074829). Of the ten account jobs on x86_64, eight are green and two red. Read:
+  - The one with a full disk took its snapshot at the folder's old place, where there is none any more. No file was lost; every other case of it passed. The test is repaired.
+  - The other is a time limit: a password was changed in 9.0 seconds beside heavy writing, where 8 are allowed, on a machine that was 1.3 times slower than usual. The same was seen before this change.
+  - Both run again now, on the same image (52970195111). Nothing in the system itself takes snapshots of a person's folder at the old place.
+- 2026-12-31T13:27Z The password part passes in its second run (52970195111). The full disk part did not run there: the coordinator had given it a wrong name. It runs now (52972986190).
+- 2026-12-31T13:49Z assigned: os-coordinator
+- 2026-12-31T13:49Z All checks on x86_64 are green now: the root tests, and the account checks with the full disk (52972986190) and the changed password (52970195111) in a second run. Merged into the branch of image 36, which runs everything on both processors.
+  - Going back to the version before keeps working: it opens an account that has been moved.

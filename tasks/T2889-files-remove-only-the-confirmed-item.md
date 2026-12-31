@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:47Z
+updated: 2026-12-31T12:30Z
 parent: T2885
 ---
 
@@ -51,3 +51,4 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - 14 of the cases named by the readers were made to happen in tests first.
   - A full disk must not keep the Trash from being emptied: the note that a folder is partly gone is written where it can be, and never stops the removal.
   - Next: the code, its measurements against `rm -r`, and a last reading by both outside readers.
+- 2026-12-31T12:30Z Rebuilt so that the item is removed where it lies (branch head 1792bedefa, not landed). Own checks and package checks green on hosted runners. Waiting: kit run 52962671254 (btrfs, full volume, timings) and a job that puts faults in; then the two outside readers. A fresh session takes over.

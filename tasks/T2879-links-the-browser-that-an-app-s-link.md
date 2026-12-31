@@ -2,10 +2,10 @@
 id: T2879
 title: Links: the browser that an app's link opens comes to the front
 status: in-progress
-owner: t2879-link-front
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:51Z
+updated: 2026-12-31T12:22Z
 parent: T2812
 ---
 
@@ -54,3 +54,7 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
   - One gap to repair: a browser's window that comes back on another desktop neither comes forward nor asks for attention after a click on a link.
   - The smaller points, and three that OS wants confirmed, are with the agent. It joins the 86th build after that.
 - 2026-12-31T11:51Z OS's three points are being confirmed. Hosted builds on both processors are going.
+- 2026-12-31T12:21Z OS's three points are being confirmed. The desktop run with x86_64 passed at the branch head (52961652696). Waiting for the coordinator.
+- 2026-12-31T12:22Z Read and joined into the desktop's 86th build. After a click on a link, the window of the app that gets it comes in front with the keyboard, once, also when the app has to start first. Green on both processors.
+  - Not tried yet: a real browser on the test PC. That comes with the image that has build 86.
+- 2026-12-31T12:22Z assigned: kit-coordinator

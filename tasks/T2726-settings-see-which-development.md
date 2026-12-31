@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T12:23Z
-blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
-waiting: the owner
+updated: 2026-12-31T13:15Z
+blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -76,10 +75,13 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Reopen Preview and choose Editor links. Open Website, change its color and try Rename. Go back to see the updated icon and the folder and app counts.
   - Click Add… and give the environment a name. Projects has its Files icon. Click Add to see the color picked for you. There are eight colors to try.
   - The preview uses samples in Settings. The same colors in Terminal and on linked app icons will come separately.
+- 2026-12-31T12:59Z owner: Great. Ship it!
+- 2026-12-31T13:09Z agent, state: seen
+- 2026-12-31T13:09Z agent, state: I’ll connect this design to the real environments, folders and apps, then check that changes persist in Settings and Terminal.
 
 ## Done when
 
-- [ ] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
+- [x] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
 - [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
@@ -211,3 +213,21 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - The list shows folder and app counts. The eight colors are red, orange, yellow, green, teal, blue, purple and pink. New sample environments use an unused color while one remains. The color name is localized and the selected swatch is marked. A change follows the environment through a rename.
   - Focused types passed. I reviewed the two entries at 1× and 2× in both appearances and inspected the dialogs and details in isolation. Real keyboard input, saved colors, Terminal and linked app icons remain to check.
 - 2026-12-31T12:23Z blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
+- 2026-12-31T12:46Z OS confirmed the image and color calls for image 37. Settings will show Images in order and preselect the one marked as default. The installed image name remains visible if it leaves the list.
+  - Read eligible apps once on opening the page. The system lists eligible packages, excluding manual overrides. SetColor accepts the eight colors in iteration 7.
+  - The preview is unchanged while the design awaits review.
+- 2026-12-31T13:09Z started: Iteration 7 is approved. Connecting the reviewed page to the environment, app and folder services for desktop 87.
+- 2026-12-31T13:09Z The owner, 2026-12-31, on iteration 7
+  - Great. Ship it!
+- 2026-12-31T13:09Z checked: Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
+- 2026-12-31T13:10Z unblocked
+- 2026-12-31T13:11Z Kit took the regular Dialog size from f3f1f5cabc alone for T2953. Kit will provide one environment icon for Settings and Terminal. Linked app icon placement still needs review.
+  - Started kit/t2726-settings from the combined desktop 87 at 9f10333ff8. The original preview stays separate. I’m using the final T2940 interface locally for eligibility checks until Kit includes it in the combined branch.
+- 2026-12-31T13:12Z The existing controller shows every installed app. I’m limiting the list and the link action to the intersection with the service’s eligible apps, including those with no previous decision. The eligibility read should survive link-only changes.
+- 2026-12-31T13:13Z Four focused checks failed against the unfiltered controller. All seven now pass with the eligible app list. A refusal, unsupported call, unavailable service and failed read each stay distinct from an empty list. I’m checking that reinstalling retires the old eligibility result.
+- 2026-12-31T13:14Z The replacement test caught a reinstall without an installation notification. Settings now compares the installation identities in each new inventory before reusing an eligibility reading.
+  - The type check and all eight focused tests passed with Kit’s local service double. Changing only the links reused the one eligibility read. A new installation, deliberate retry or closed page retired it. The installed page remains to check.
+- 2026-12-31T13:15Z Local commit 3df9c855cd on kit/t2726-settings contains only the Settings controller and tests. The first full run exposed a stale eligibility result when an installation changed without a notification. The controller now checks installation identity before reusing the result.
+  - With T2940 at 9bbfe4db4f applied locally, all 141 Settings tests, including eight for links, passed. Type checking and 15 style and structure checks passed. The Settings bundle built with zero warnings. The local test service supplied the app list. No installed editor or page was tested.
+  - The trial Kit files were removed. The Settings commit depends on T2940 and stays local until it is in the combined branch. The approved preview stays separate.
+- 2026-12-31T13:15Z blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.

@@ -2,10 +2,10 @@
 id: T2930
 title: Wallpaper: a new one fades in on the desktop
 status: in-progress
-owner: t2930-wallpaper-fade
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:46Z
+updated: 2026-12-31T12:16Z
 parent: T372
 ---
 
@@ -22,8 +22,8 @@ The new picture must be ready before the fade begins: a large photo takes a mome
 ## Done when
 
 - [ ] A new wallpaper fades in over the one before, on the desktop and on the locked screen, with no black or plain frame between, also as wallpapers change by themselves
-- [ ] Choosing three quickly ends on the last one, with no jump
-- [ ] With reduced motion it changes at once
+- [x] Choosing three quickly ends on the last one, with no jump
+- [x] With reduced motion it changes at once
 
 ## Log
 
@@ -34,3 +34,12 @@ The new picture must be ready before the fade begins: a large photo takes a mome
 - 2026-12-31T11:12Z The hosted checks found a real fault: pixman drew the new picture in place of the old one during the fade (a nearly black frame). Fixed; running again.
 - 2026-12-31T11:40Z Both wallpaper checks pass on pixman and OpenGL on the processor, unit tests (814) and clippy clean on arm64. A fade frame at 3840x2160 takes about 31 ms on pixman and 70 ms on OpenGL on the processor. Now running the whole desktop workflow on both processors, and the same check with the fade switched off to see it fail.
 - 2026-12-31T11:46Z With the fade switched off the new checks fail in 11 places; with it they pass. Waiting for the whole desktop run (52958040195).
+- 2026-12-31T12:15Z checked: Choosing three quickly ends on the last one, with no jump
+- 2026-12-31T12:15Z checked: With reduced motion it changes at once
+- 2026-12-31T12:15Z Ready for review at 3c21d5d425 on kit/t2930-wallpaper-fade: the whole desktop workflow passes on both processors (run 52959957094, second attempt).
+  - In the first attempts one app-menu check and one password-dialog check each failed once, in different jobs, and passed on the rerun; neither touches the wallpaper.
+  - The first Done-when item is left open: the locked screen shows no wallpaper today, so only the desktop fades.
+- 2026-12-31T12:16Z Read and joined into the desktop's 86th build. A new wallpaper fades in over 0.2 s on every screen at once, and the bars' tint and blur follow. Green on both processors.
+  - The locked screen shows no wallpaper today, so nothing fades there.
+  - Left: seen on the laptop, with a real graphics chip.
+- 2026-12-31T12:16Z assigned: kit-coordinator
