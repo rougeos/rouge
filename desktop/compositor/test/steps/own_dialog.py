@@ -10,7 +10,7 @@ import socket
 import struct
 import time
 
-SECONDS = (10, 10)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Code", "org.example.Film"
 DOCK = "org.rouge.Shell.dock"

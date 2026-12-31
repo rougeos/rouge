@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (15, 15)  # to be set from a hosted run
+SECONDS = (7, 7)  # pixman and gles on a hosted runner, as the check prints them
 
 APP = "org.example.Code"
 PIECE = "org.rouge.Shell.dock"
