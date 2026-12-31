@@ -186,18 +186,6 @@ for fs in ext4 btrfs; do
   sudo umount "$dir/full-$fs"
 done
 
-# TEMPORARY, reverted before landing: timings on btrfs, and a volume with no room for metadata.
-release=${program//target\/debug/target\/release}
-for v in m:6G meta:256M; do
-  n=${v%:*}; mkdir "$dir/$n"; truncate -s "${v#*:}" "$dir/$n.img"; mkfs.btrfs -q "$dir/$n.img"
-  sudo mount -o loop "$dir/$n.img" "$dir/$n"; sudo chown "$(id -u):$(id -g)" "$dir/$n"
-done
-for t in measure measure_items; do
-  inside env KIT_TRASH_MEASURE=/v/m bash -c "$release" test "fs::remove::tests::$t" --ignored --exact --nocapture 2>&1 | grep -E "MEASURE|panicked|test result" || true
-done
-inside env KIT_TRASH_META=/v/meta bash -c "$release" test fs::remove::tests::metadata_full --ignored --exact --nocapture 2>&1 | grep -E "^META|panicked|test result" || true
-sudo umount "$dir/m" "$dir/meta"
-
 # A disk pulled out while a copy writes to it: a device in front of the image that from then on
 # answers every read and write with an error.
 for fs in vfat exfat; do
