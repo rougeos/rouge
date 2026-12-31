@@ -8,7 +8,8 @@ On a computer with no account, in the sign-in screen's place, on terminal 1. The
 
 ## The program
 
-- Path `/usr/libexec/rouge-setup/program`, no arguments, run by the compositor as the user `rouge-setup`, started again if it ends. Until the real one is there, the TEST image has a stand-in with no window (`os/files/test-setup-standin`).
+- Path `/usr/libexec/rouge-setup/program`, no arguments, run by the compositor as the user `rouge-setup`, started again if it ends. It is a script that starts Apps' program, `/usr/lib/rouge/apps/onboarding` (`os/elements/apps/onboarding.bst`). Until the desktop's pin holds that program, the TEST image has a stand-in with no window at this path.
+- Tests that steer the setup run the stand-in (`os/files/test-setup-standin`, TEST image only, at `/usr/libexec/rouge-test/setup-standin`): a drop-in given to the machine has the unit start it in the program's place, made from the unit's own `ExecStart=` line (`setup_starts` in `os/tests/integrity_session.py`), and the credential `rouge.test.setup` says what it enters. The program and the unit know nothing of tests.
 - Environment:
 
 | Variable | What |
