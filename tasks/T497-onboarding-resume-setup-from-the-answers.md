@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:56Z
+updated: 2026-12-31T13:10Z
+blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -488,3 +489,15 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - OS confirmed that T2948 will include the zone for a city when known. Kit is exposing the system’s own list in T2961. A city without a matching zone cannot supply one. A zone choice never sets the city in Privacy.
   - Kit confirmed the three account fields in T2959 as isLocationOn, isUsageDataOn and areErrorReportsOn.
 - 2026-12-31T12:56Z The new arm64 request returned 52968514907. Both Linux trials are checking the branch tip, including the startup and motion checks.
+- 2026-12-31T12:58Z I checked the accessibility trees and control bounds for all six examples at both scales. The empty Join field has Show Password off and Join disabled. A new Privacy form has three checked switches. The restored example has all three off and shows its chosen city.
+  - The same bounds and state checks passed in all seven draft translations at 1×. Each rendered in light and dark. These are still pictures and tree checks. I outlined the checks for a clean test installation, from a partial language save through the first desktop frame.
+- 2026-12-31T13:00Z The T2948 sample contains 64,820 different city numbers. I counted eight San Franciscos and twelve Springfields, with 3,063 English names shared by two or more cities. Keep each row’s region and country with its name and use its number for the selection.
+  - The 206 rows with an unknown time zone can supply a manual place for Privacy. They cannot choose a time zone. Asked Kit about a shared offline lookup for setup and Settings.
+- 2026-12-31T13:01Z Kit started T2962 for one city reader shared by Setup and Settings. Try 24 results at a time in the six-row picker, with a way to narrow by region or country. If a saved city leaves the list, display its stored name and preserve the selection.
+  - Both hosted runs have to compile their native dependencies. At 13:01 UTC the x86_64 trial had been running for seven minutes and the arm64 trial for five.
+- 2026-12-31T13:09Z Both Linux trials passed at b071c7eb15. I read 52968514907 on arm64 and 52968238137 on x86_64. Each passed 25 setup tests, the type and lock checks, seven translation catalogs and 329 checks across prototypes, flick and drawn-on. No failed or unjudged checks. Both built the identical 419 KiB setup bundle without warnings.
+  - The commands took 646 s and 773 s respectively. Neither could reuse a built Kit module. The prototype checks alone took 236 s and 239 s. A Kit run with the matching native inputs would save the rebuild next time.
+  - The trial merge with the desktop 87 branch at d24a6b89d5 was clean. Sent the single Apps branch to Kit for review. The test image keeps its stand-in until the real program signs in and Personal setup opens.
+  - Next, use T2961 and T2962 for time zones and city search. Check actual input and live language changes with T2956 and T2957. The installed check stays open.
+- 2026-12-31T13:10Z Verified that kit/joint-87 at 9f10333ff8 contains b071c7eb15. Kit is checking the combined branch. Subsequent setup work starts from that branch. The program is still absent from the image.
+- 2026-12-31T13:10Z blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.

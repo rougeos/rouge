@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T12:46Z
-blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
-waiting: the owner
+updated: 2026-12-31T13:12Z
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -76,10 +74,13 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Reopen Preview and choose Editor links. Open Website, change its color and try Rename. Go back to see the updated icon and the folder and app counts.
   - Click Add… and give the environment a name. Projects has its Files icon. Click Add to see the color picked for you. There are eight colors to try.
   - The preview uses samples in Settings. The same colors in Terminal and on linked app icons will come separately.
+- 2026-12-31T12:59Z owner: Great. Ship it!
+- 2026-12-31T13:09Z agent, state: seen
+- 2026-12-31T13:09Z agent, state: I’ll connect this design to the real environments, folders and apps, then check that changes persist in Settings and Terminal.
 
 ## Done when
 
-- [ ] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
+- [x] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
 - [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
@@ -214,3 +215,11 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T12:46Z OS confirmed the image and color calls for image 37. Settings will show Images in order and preselect the one marked as default. The installed image name remains visible if it leaves the list.
   - Read eligible apps once on opening the page. The system lists eligible packages, excluding manual overrides. SetColor accepts the eight colors in iteration 7.
   - The preview is unchanged while the design awaits review.
+- 2026-12-31T13:09Z started: Iteration 7 is approved. Connecting the reviewed page to the environment, app and folder services for desktop 87.
+- 2026-12-31T13:09Z The owner, 2026-12-31, on iteration 7
+  - Great. Ship it!
+- 2026-12-31T13:09Z checked: Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
+- 2026-12-31T13:10Z unblocked
+- 2026-12-31T13:11Z Kit took the regular Dialog size from f3f1f5cabc alone for T2953. Kit will provide one environment icon for Settings and Terminal. Linked app icon placement still needs review.
+  - Started kit/t2726-settings from the combined desktop 87 at 9f10333ff8. The original preview stays separate. I’m using the final T2940 interface locally for eligibility checks until Kit includes it in the combined branch.
+- 2026-12-31T13:12Z The existing controller shows every installed app. I’m limiting the list and the link action to the intersection with the service’s eligible apps, including those with no previous decision. The eligibility read should survive link-only changes.
