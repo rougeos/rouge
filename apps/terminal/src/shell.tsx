@@ -64,7 +64,8 @@ export const Shell: FC<ShellProps> = props => {
     <>
       <Screen ref={area} role="none" $inactive={isInactive}>
         <TerminalView terminal={terminal} label={t.string`Shell in ${environment}`} testID={testID} textSize={textSize}
-          onResize={onResize} onInputRefused={() => setIsRefused(true)} onOpenLink={() => {}} />
+          onResize={onResize} onInputRefused={() => setIsRefused(true)} onOpenLink={() => {}}
+          onConfirmPaste={async () => false} />
       </Screen>
       {message && <Notice role="status" testID={`${testID}-error`}>{message}</Notice>}
       {status && onRefresh && <Button testID={`${testID}-refresh`} onPress={onRefresh}><Tr>Refresh Sessions</Tr></Button>}

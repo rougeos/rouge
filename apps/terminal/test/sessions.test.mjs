@@ -102,7 +102,7 @@ test("create once, suppress input during history, send input, resize and detach 
   ]);
   assert.deepEqual(calls, [
     { method: api + "NewSession", parameters: { environment: pair.environment, ...size } },
-    { method: api + "Attach", parameters: { ...pair, ...size }, upgrade: true },
+    { method: api + "Attach", parameters: { ...pair, ...size, sizes: true }, upgrade: true },
   ]);
   assert.deepEqual([...Buffer.concat(received)], [0, 2, 0, 0, 0, 3, 0, 2, 4, 0, 0, 0, 25, 0, 81, 0, 3, 0, 0, 0, 0]);
 });
@@ -137,7 +137,7 @@ test("a lost Attach reply lists before reconnecting and opens only the confirmed
   assert.deepEqual(await attachSession(pair, hooks), { kind: "ended", waitStatus: 768 });
   assert.deepEqual(events, ["list", "attach"]);
   assert.deepEqual(calls.map(call => call.method), [api + "Attach", api + "List", api + "Attach"]);
-  assert.deepEqual(calls[2].parameters, { ...pair, ...size });
+  assert.deepEqual(calls[2].parameters, { ...pair, ...size, sizes: true });
 });
 
 test("an unanswered Attach cannot follow a different shell with the same name", async t => {
@@ -171,7 +171,7 @@ test("a broken replay lists again, resets and reattaches the same pair at the la
   assert.deepEqual(history, ["size", "disconnected", "size", "replayed"]);
   assert.equal(writers.length, 2);
   assert.equal(await writers[0].input(Uint8Array.of(1)), "over");
-  assert.deepEqual(calls[2], { method: api + "Attach", parameters: { ...pair, ...hooks.size() }, upgrade: true });
+  assert.deepEqual(calls[2], { method: api + "Attach", parameters: { ...pair, ...hooks.size(), sizes: true }, upgrade: true });
 });
 
 const ended = { id: pair.session, name: session.name, cause: "network_restarted" };
@@ -239,6 +239,38 @@ test("detach from onAttach sends a frame without waiting for history", async t =
 
 const history = [1, 1, 0, 0, 0, 65];
 
+test("the control replays the original sizes in order without sending input or a resize", async t => {
+  const received = [];
+  const closed = Promise.withResolvers();
+  const calls = await service(t, socket => {
+    socket.on("data", bytes => received.push(bytes));
+    socket.on("end", closed.resolve);
+    socket.end(open(
+      [5, 4, 0, 0, 0, 30, 0, 110, 0], history,
+      [5, 4, 0, 0, 0, 22, 0, 87, 0], [1, 1, 0, 0, 0, 66],
+      grid, ready, exit,
+    ));
+  });
+  const events = [];
+  const terminal = {
+    reset() { events.push("reset"); },
+    setSize({ columns, rows }) { events.push([columns, rows]); },
+    async write(bytes) {
+      assert.equal(await view.onInput(Uint8Array.of(99)), "over");
+      assert.equal(await view.onResize({ columns: 50, rows: 10 }), "over");
+      events.push([...bytes]);
+    },
+    goLive() { events.push("live"); },
+  };
+  const pane = { columns: 97, rows: 29 };
+  const view = connectTerminal(pair, terminal, pane, window().signal, assert.fail);
+  assert.deepEqual(await view.finished, { kind: "ended", waitStatus: 768 });
+  assert.deepEqual(calls[0].parameters, { ...pair, ...pane, sizes: true });
+  assert.deepEqual(events, ["reset", [110, 30], [65], [87, 22], [66], [80, 24], "live"]);
+  await closed.promise;
+  assert.deepEqual(received, []);
+});
+
 test("the view waits for history, keeps grid dimensions in both directions and detaches without ending the shell", async t => {
   const received = [];
   const closed = Promise.withResolvers();
@@ -284,7 +316,7 @@ test("the view waits for history, keeps grid dimensions in both directions and d
   assert.deepEqual([...Buffer.concat(received)], [0, 2, 0, 0, 0, 3, 0, 2, 4, 0, 0, 0, 33, 0, 96, 0, 3, 0, 0, 0, 0]);
 });
 
-test("recovery resets the view at its own last size and drops input during the gap", async t => {
+test("recovery measures the view again and drops input during the gap", async t => {
   const first = Promise.withResolvers();
   const calls = await service(t, (socket, n) => {
     if (n === 1) {
@@ -300,6 +332,7 @@ test("recovery resets the view at its own last size and drops input during the g
   const events = [];
   const live = Promise.withResolvers();
   const terminal = {
+    async measured() { return { columns: 109, rows: 27 }; },
     reset() { events.push("reset"); },
     setSize({ columns, rows }) { events.push([columns, rows]); },
     async write(bytes) { events.push([...bytes]); },
@@ -316,7 +349,7 @@ test("recovery resets the view at its own last size and drops input during the g
   assert.deepEqual(await view.finished, { kind: "ended", waitStatus: 768 });
   assert.equal(await stale, "over");
   assert.equal(await view.onResize({ columns: 95, rows: 33 }), "over");
-  assert.deepEqual(calls[2].parameters, { ...pair, rows: 29, columns: 117 });
+  assert.deepEqual(calls[2].parameters, { ...pair, rows: 27, columns: 109, sizes: true });
   assert.deepEqual(events, ["reset", [80, 24], "live", [90, 42], pair.environment, "reset", [80, 24], [65], "live"]);
 });
 
