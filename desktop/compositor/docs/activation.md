@@ -237,7 +237,7 @@ its time's end (10 s, or 60 s for an app that had no window); and at a lock.
 
 A press on anything else ends it. The app is the one whose Flatpak sandbox says that id, never what a window claims or
 a unit's name. The portal takes the id from what Flatpak wrote into the app's entry (`X-Flatpak`), and says nothing of
-an app that is not a Flatpak's: such a one comes forward only by its token, as before. Only the portal service can say where a link goes,
+an app that is not a Flatpak's, or whose started entry is not one that Flatpak or the image wrote: such a one comes forward only by its token, as before. Only the portal service can say where a link goes,
 and it names the app that was chosen for the link, not one that the asking app picks. A browser that runs comes forward
 also if it then does nothing with the address, and a request that is canceled after the compositor was told still
 brings it: the person asked for the link.
