@@ -807,7 +807,7 @@ fn who_an_app_is_from() {
     // Why it wants something, of its own files and in the person's language.
     let file = apps.account.join(format!("app/{EDITOR}/current/active/metadata"));
     let said = std::fs::read_to_string(&file).unwrap();
-    std::fs::write(&file, format!("{said}\n[X-Rouge-Permissions]\nmicrophone=To talk\nmicrophone[fr]=Pour parler\n")).unwrap();
+    std::fs::write(&file, format!("{said}\n[X-Sandbox-Permissions]\nmicrophone=To talk\nmicrophone[fr]=Pour parler\n")).unwrap();
     let person = fresh("person").join("row");
     std::fs::write(&person, r#"{"version":1,"accounts":[{"own":true,"display_name":"Ann","language":"fr_CH.UTF-8"}]}"#).unwrap();
     let hers = Apps { person, ..apps.clone() };
