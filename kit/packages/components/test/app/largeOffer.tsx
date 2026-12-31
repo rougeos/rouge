@@ -14,6 +14,8 @@ import { Column, IconGrid, Table, type TableColumn } from "../../src/index.ts";
 
 const VIEW = process.env.VIEW ?? "table";
 const DIR = process.env.DIR ?? "/nowhere";
+const OFFER = process.env.OFFER ?? "0";
+const kept = (key: string) => ({ files: [join(DIR, key)] });
 const KEYS = Array.from({ length: 10_000 }, (_, i) => `IMG_${String(i).padStart(5, "0")}.jpg`);
 const COLUMNS: readonly TableColumn<string>[] = [
   { id: "name", title: "Name", value: (key) => key },
@@ -41,8 +43,8 @@ const Got = tiwi.text`
 const Folder: FC = () => {
   const [selected, setSelected] = useState<readonly string[]>([KEYS[0]!]);
   useLayoutEffect(() => console.error(`bench: selected ${selected.length} ${selected[0]}`), [selected]);
-  // Written inline, as an app may: a new function at every render.
-  const offer = process.env.OFFER === "1" ? (key: string) => ({ files: [join(DIR, key)] }) : undefined;
+  // `1`: written inline, a new function at every render. `kept`: the same function.
+  const offer = OFFER === "1" ? (key: string) => ({ files: [join(DIR, key)] }) : OFFER === "kept" ? kept : undefined;
   return (
     <Page>
       {VIEW === "table"

@@ -1,5 +1,8 @@
 import type { Offer } from "@rouge-kit/react";
 
-/** Whether two offers say the same: rows made anew at each render bring new objects, and the core
- *  is sent a record again only when what it says changes. */
-export const isSameOffer = (a: Offer | null, b: Offer | null): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** Whether two offers say the same. A row whose offer says what it said is not sent again. */
+export const isSameOffer = (a: Offer | null, b: Offer | null): boolean =>
+  a === b || (a !== null && b !== null && a.text === b.text && isSameFiles(a.files, b.files));
+
+const isSameFiles = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((file, i) => file === b[i]));

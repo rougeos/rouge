@@ -25,6 +25,7 @@ CTRL, A, DOWN = 29, 30, 108
 # The second is long enough that 10,000 paths are over what one drag carries.
 SHORT = "/srv/pictures"
 LONG = "/home/someone/Pictures/Holiday in the mountains, the second week of August, every one of them"
+NAMES = {"0": "none", "1": "inline", "kept": "kept"}
 COMMIT = re.compile(r"wl_surface[@#]\d+\.commit\(\)")
 
 
@@ -43,7 +44,7 @@ def until(app, mark, marker, then, act, limit=20):
 
 
 def one(desk, view, offers, directory):
-    os.environ.update(VIEW=view, OFFER="1" if offers else "0", DIR=directory)
+    os.environ.update(VIEW=view, OFFER=offers, DIR=directory)
     app, window = desk.app("largeOffer", "600x600")
     got = {"first draw": app.wait_first_frame(30).get("sinceLaunchMs")}
     time.sleep(1)
@@ -70,7 +71,7 @@ def one(desk, view, offers, directory):
 
     got["select all"] = until(app, mark(), "bench: selected 10000", COMMIT, select_all)
     time.sleep(1)
-    if offers:
+    if offers != "0":
         os.environ.update(VIEW="target")
         target, taking = desk.app("largeOffer", "300x300")
         desk.move((window["x"] + 5, window["y"] + 5))
@@ -105,18 +106,18 @@ def main():
     try:
         for round_ in range(ROUNDS):
             for view in ("table", "grid"):
-                for offers in ((True, False) if round_ % 2 == 0 else (False, True)):
+                for offers in (("1", "kept", "0") if round_ % 2 == 0 else ("0", "kept", "1")):
                     got = one(desk, view, offers, SHORT)
-                    print(round_, view, "offer" if offers else "none ", got, flush=True)
+                    print(round_, view, NAMES[offers], got, flush=True)
                     rows.setdefault((view, offers), []).append(got)
         for view in ("table", "grid"):
-            print(view, "long paths", one(desk, view, True, LONG), flush=True)
+            print(view, "long paths", one(desk, view, "kept", LONG), flush=True)
         for (view, offers), all_ in sorted(rows.items()):
             for what in ("first draw", "arrow", "select all", "drag start", "drop"):
                 took = [g[what] for g in all_ if g.get(what) is not None]
                 if took:
-                    print("MEDIAN %-5s %-5s %-10s %7.1f ms (%.1f to %.1f, %d)"
-                          % (view, "offer" if offers else "none", what, statistics.median(took), min(took), max(took), len(took)), flush=True)
+                    print("MEDIAN %-5s %-6s %-10s %7.1f ms (%.1f to %.1f, %d)"
+                          % (view, NAMES[offers], what, statistics.median(took), min(took), max(took), len(took)), flush=True)
     finally:
         desk.stop()
 
