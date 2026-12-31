@@ -46,13 +46,14 @@ export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
 export { folderAccessWords, isEveryFolder, type FolderAccessWords } from "./folderAccess.ts";
+export { folderSaveWords, grantedFolders, type FolderSave, type GrantedFolder, type GrantedFolders } from "./folderAnswers.ts";
 export type { AskedFolder, AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";
 export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
 export { answers, answersService } from "./answersService.ts";
 export type { AnswersList } from "./answersList.ts";
 export type {
-  Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
+  Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers, FolderAnswer, FolderWordName,
 } from "./answersService.ts";
 export { fileDialogFailure } from "./fileDialogFailure.ts";
 export type { FileDialogFailure } from "./fileDialogFailure.ts";
@@ -65,7 +66,7 @@ export { followAppChanges } from "./appChanges.ts";
 export type { AppChanges } from "./appChanges.ts";
 export type {
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppGap, AppJob, AppJobs, AppPermission, AppPermissions, AppReading, AppReason, AppsServiceError, AppSource,
-  CatalogueFetch, CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
+  CatalogueFetch, CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, OfferedFolder, InstalledApps, InstalledFolder, KeptApp, KeptBranch, OfferedApp, OpenBuild,
   RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";

@@ -179,7 +179,8 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
   // Where only some folders are asked for, the note says no more than the row does.
-  const isAllFolders = isEveryFolder(permissions.find(p => p.word === "files")?.folders);
+  const folders = permissions.find(p => p.word === "files")?.folders;
+  const isAllFolders = folders === "not-known" || isEveryFolder(folders);
   const appId = plain(id);
   // (Where the id stands for the name it is not told a second time.)
   const isIdShown = !isId && nameFrom === "app" && givenName !== id;

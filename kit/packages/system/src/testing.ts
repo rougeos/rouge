@@ -239,16 +239,21 @@ export interface FakeAnswers {
 /** A stand-in for the answers service, which keeps `answers` (an app's id to what was said about its
  *  notifications) from revision 41, and refuses a save for an older one. It keeps `microphone` and
  *  `reauthentication` too, once saved, and `reached`, which it says of every app, `unanswered` until
- *  saved. A test that wants another end of a call takes it in `onCall`,
+ *  saved. With `folders` (an app's id to what was said of `files` and of each folder's word, `{}` for
+ *  none) it knows those words too. A test that wants another end of a call takes it in `onCall`,
  *  and calls `serve` for the usual one. */
 export async function startFakeAnswers(
   answers: Readonly<Record<string, boolean>> = {},
   onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+  folders?: Readonly<Record<string, Readonly<Record<string, boolean>>>>,
 ): Promise<FakeAnswers> {
   const kept = new Map(Object.entries(answers));
   /** What was said about each other word, by app. */
   const others = { microphone: new Map<string, boolean>(), reauthentication: new Map<string, boolean>(), reached: new Map<string, boolean>() };
   const isOther = (word: string): word is keyof typeof others => Object.hasOwn(others, word);
+  /** With `folders`, a service that knows the words of folders: by app, `files` and each of theirs. */
+  const ofFolders = new Map(Object.entries(folders ?? {}).map(([app, said]) => [app, new Map(Object.entries(said))]));
+  const isFolders = (word: string) => folders !== undefined && (word === "files" || /^folder:r[ow]:./.test(word));
   let revision = 41;
   const appOf = (id: string) => {
     const yes = kept.get(id);
@@ -256,7 +261,12 @@ export async function startFakeAnswers(
     const more = Object.entries(others).flatMap(([word, said]) => said.has(id)
       ? [{ word, state: said.get(id) ? "yes" : "no", may_ask: false }]
       : word === "reached" ? [{ word, state: "unanswered", may_ask: true }] : []);
-    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more] };
+    const said = ofFolders.get(id);
+    const more2 = folders === undefined ? [] : [...new Set(["files", ...(said?.keys() ?? [])])].map((word) => {
+      const isYes = said?.get(word);
+      return { word, state: isYes === undefined ? "unanswered" : isYes ? "yes" : "no", may_ask: isYes === undefined };
+    });
+    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more, ...more2] };
   };
   let folder = "";
   const file = () => join(folder, `${process.getuid!()}.json`);
@@ -270,6 +280,7 @@ export async function startFakeAnswers(
   const forget = (app: string) => {
     kept.delete(app);
     for (const said of Object.values(others)) said.delete(app);
+    ofFolders.delete(app);
     revision++;
     say();
   };
@@ -277,7 +288,7 @@ export async function startFakeAnswers(
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") {
       say();
-      return call.answer({ apps: (app === undefined ? [...new Set([kept, ...Object.values(others)].flatMap((said) => [...said.keys()]))].sort() : [app]).map(appOf), revision });
+      return call.answer({ apps: (app === undefined ? [...new Set([kept, ofFolders, ...Object.values(others)].flatMap((said) => [...said.keys()]))].sort() : [app]).map(appOf), revision });
     }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
@@ -285,8 +296,11 @@ export async function startFakeAnswers(
     }
     if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
-    if (given.some(({ word }) => word !== "notifications" && !isOther(word))) return call.fail("UnknownWord");
-    for (const { word, yes } of given) (isOther(word) ? others[word] : kept).set(app, yes);
+    if (given.some(({ word }) => word !== "notifications" && !isOther(word) && !isFolders(word))) return call.fail("UnknownWord");
+    for (const { word, yes } of given) {
+      if (!isFolders(word)) (isOther(word) ? others[word] : kept).set(app, yes);
+      else ofFolders.set(app, (ofFolders.get(app) ?? new Map()).set(word, yes));
+    }
     revision++;
     say();
     call.answer({ app: appOf(app), revision });
@@ -1235,7 +1249,7 @@ export interface FakeQuestion {
   readonly risks: readonly string[];
   readonly running: boolean;
   readonly token?: string;
-  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string }[];
+  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string; readonly folders?: readonly { readonly name: string; readonly level: string }[] }[];
 }
 
 export interface FakePermissions {

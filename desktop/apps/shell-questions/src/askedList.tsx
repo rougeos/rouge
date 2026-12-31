@@ -41,7 +41,9 @@ export const AskedList: FC<AskedListProps> = props => {
   const { permissions, allowed, onChange } = props;
   // The folders' list is joined as this language joins one.
   useLocale();
-  const { sentence, names } = folderAccessWords(permissions.find(p => p.word === "files")?.folders);
+  const folders = permissions.find(p => p.word === "files")?.folders;
+  // Folders that are not known are said as all of them: never less than a yes may give.
+  const { sentence, names } = folderAccessWords(folders === "not-known" ? undefined : folders);
   const words: Readonly<Record<string, Text>> = {
     files: names === undefined ? sentence : `${sentence}\n${names}`,
     camera: t`Record video with the camera`,
