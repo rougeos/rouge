@@ -14,6 +14,9 @@
 //!   next app included. So does a saved list that is there and cannot be read, told apart: choosing
 //!   again repairs the first, and not the second.
 //! - **One app is asked, once.** Whatever it answers, no second app is tried.
+//! - **A Flatpak that only shows files** (D239, [`Entry::read_only_app`]) is given each file by the
+//!   document portal with the right to read alone, and is started with the document's path, without
+//!   Flatpak's forwarding marks. A file that cannot be given so is not opened.
 //! - **Several files:** each is judged by itself, and those that go to the same app go together, in
 //!   their order: in one launch, or in one start of a program that takes several. The apps are asked at
 //!   the same time. One that takes a file at a time is started once for each, and no more than
@@ -25,6 +28,7 @@
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
@@ -305,6 +309,14 @@ pub trait Deliver: Sync {
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply;
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
+
+    /// Gives the Flatpak app `app` each of `files`, held open by name alone (true: a folder), with the
+    /// right to read and no other, by the document portal. For each, in their order, the folder that
+    /// has its document under the file's own name, or nothing where it could not be given so. One
+    /// that has no way to do it gives nothing, and nothing is started.
+    fn give_to_read(&self, _app: &str, _files: Vec<(File, bool)>, _handing: &Handing) -> Vec<Option<PathBuf>> {
+        Vec::new()
+    }
 }
 
 /// No way to reach an app: a backend that has none (a Mac's, in development).
@@ -729,7 +741,12 @@ impl Installed {
     /// bus, and for several files when it takes one.
     fn command(&self, paths: &[&Path], places: &Places) -> Option<Command> {
         let bytes: Vec<&[u8]> = paths.iter().map(|p| p.as_os_str().as_encoded_bytes()).collect();
-        let args = self.entry.command(&bytes).ok()?;
+        let mut args = self.entry.command(&bytes).ok()?;
+        // Its files are documents given already: between Flatpak's marks it would give each again, to
+        // write too.
+        if self.entry.read_only_app.is_some() && !paths.is_empty() {
+            args.retain(|a| !matches!(&a[..], b"@@" | b"@@u"));
+        }
         let dir = self.entry.dir.as_ref().map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| places.home.clone());
         Some(Command { program: self.program.clone()?, args, is_name_text: paths.iter().all(|p| p.to_str().is_some()), dir, env: places.env.clone() })
     }
@@ -788,11 +805,51 @@ impl Kinds {
     }
 }
 
+/// Which file it is, however it is named: its disk, and its number there.
+type FileId = (u64, u64);
+
+fn file_id(meta: &std::fs::Metadata) -> FileId {
+    #[cfg(unix)]
+    return (std::os::unix::fs::MetadataExt::dev(meta), std::os::unix::fs::MetadataExt::ino(meta));
+    #[cfg(not(unix))]
+    return (0, meta.len());
+}
+
+/// A file held open by its name alone, so that what is given is this very file whatever becomes of its
+/// path.
+struct Held {
+    file: File,
+    /// The name the file has itself: that of what a link leads to.
+    name: OsString,
+    is_folder: bool,
+}
+
+/// The file at `path`, held. None when the path no longer leads to the file `id`, which was looked at, or
+/// to neither a file nor a folder.
+fn hold_open(path: &Path, id: FileId) -> std::io::Result<Option<Held>> {
+    let mut options = File::options();
+    options.read(true);
+    // Opens nothing: neither a pipe nor a device put in the file's place does anything.
+    #[cfg(target_os = "linux")]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_PATH);
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if file_id(&meta) != id || !(meta.is_file() || meta.is_dir()) {
+        return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    let own = std::fs::read_link(format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file)))?;
+    #[cfg(not(target_os = "linux"))]
+    let own = path.canonicalize()?;
+    Ok(own.file_name().map(|name| Held { name: name.to_os_string(), is_folder: meta.is_dir(), file }))
+}
+
 /// What the file at `path` is: all that its own disk is asked, and nothing of the system's is read here.
 /// None for a file that is given to no app ([`Places::own_folders`]).
-fn look_at(path: &Path, places: &Places) -> std::io::Result<Option<PathKind>> {
+fn look_at(path: &Path, places: &Places) -> std::io::Result<Option<(PathKind, FileId)>> {
     #[cfg(feature = "test-hooks")]
     opens::wait_as_a_slow_disk(path);
+    let id = file_id(&std::fs::metadata(path)?);
     let what = opens::kind_at(path)?;
     if goes_through(path, &places.own_folders) {
         return Ok(None);
@@ -802,7 +859,7 @@ fn look_at(path: &Path, places: &Places) -> std::io::Result<Option<PathKind>> {
     if !matches!(what, PathKind::Other(_)) {
         entries::open_now(path)?;
     }
-    Ok(Some(what))
+    Ok(Some((what, id)))
 }
 
 /// The apps that are there, and which of them is whose choice.
@@ -1021,6 +1078,8 @@ fn a_few_at_a_time<T: Send>(count: usize, look: impl Fn(usize) -> T + Sync) -> V
 /// What was read for a request: each file's kinds, or its answer, and the apps.
 struct Look {
     files: Vec<Result<Vec<Kind>, Outcome>>,
+    /// Which file each was, in their order; none for one that was not looked at.
+    ids: Vec<Option<FileId>>,
     apps: Apps,
 }
 
@@ -1029,7 +1088,7 @@ impl Look {
     /// files, then what the system has on them, then the apps' programs. No file is looked at once the
     /// request `is_given_up`.
     fn at(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disks, is_given_up: &(dyn Fn() -> bool + Sync)) -> Look {
-        let none = |why: RefusedBy| Look { files: vec![Err(Outcome::Refused(why)); paths.len()], apps: Apps::default() };
+        let none = |why: RefusedBy| Look { files: vec![Err(Outcome::Refused(why)); paths.len()], ids: Vec::new(), apps: Apps::default() };
         if places.is_sandboxed {
             return none(RefusedBy::Sandbox);
         }
@@ -1053,9 +1112,11 @@ impl Look {
             }
         };
         let looked = a_few_at_a_time(paths.len(), look);
+        let ids: Vec<Option<FileId>> = looked.iter().map(|l| l.as_ref().ok().map(|(_, id)| *id)).collect();
+        let looked: Vec<Result<PathKind, Outcome>> = looked.into_iter().map(|l| l.map(|(what, _)| what)).collect();
         let there: Vec<(PathBuf, PathKind)> = paths.iter().zip(&looked).filter_map(|(path, what)| Some((path.clone(), what.as_ref().ok()?.clone()))).collect();
         if there.is_empty() {
-            return Look { files: looked.into_iter().map(|what| what.map(|_| Vec::new())).collect(), apps: Apps::default() };
+            return Look { files: looked.into_iter().map(|what| what.map(|_| Vec::new())).collect(), ids, apps: Apps::default() };
         }
         let read = {
             let (with, places) = (with.map(str::to_string), Arc::clone(&places));
@@ -1075,9 +1136,9 @@ impl Look {
             Ok((kinds, entries, saved, image)) => {
                 let mut kinds = kinds.into_iter();
                 let files = looked.into_iter().map(|what| what.map(|_| kinds.next().unwrap_or_default())).collect();
-                Look { files, apps: Apps { installed: Apps::find(entries, &places, &disks.programs, left().max(APPS_WITHIN)), saved, image } }
+                Look { files, ids, apps: Apps { installed: Apps::find(entries, &places, &disks.programs, left().max(APPS_WITHIN)), saved, image } }
             }
-            Err(late) => Look { files: looked.into_iter().map(|what| what.and(Err(unread(late)))).collect(), apps: Apps::default() },
+            Err(late) => Look { files: looked.into_iter().map(|what| what.and(Err(unread(late)))).collect(), ids, apps: Apps::default() },
         }
     }
 }
@@ -1094,14 +1155,14 @@ fn unread(late: Late) -> Outcome {
 /// The apps for each file of `paths` (absolute), and the one that opening it would use. The error is
 /// one of `FileMissing`, `FileUnreadable` and `Refused` (never by an app).
 pub fn candidates(paths: &[PathBuf], places: &Places, disks: &Disks) -> Vec<Result<Candidates, Outcome>> {
-    let Look { files, apps } = Look::at(paths, None, places, disks, &|| false);
+    let Look { files, apps, .. } = Look::at(paths, None, places, disks, &|| false);
     files.into_iter().map(|file| file.map(|kinds| apps.answer(&kinds))).collect()
 }
 
 /// Opens the files at `paths` (absolute), each in the app `with` or in the default for its kind: one
 /// answer for each, in their order. `request` is for as many.
 pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Vec<Outcome> {
-    let Look { files, apps } = Look::at(paths, with, places, disks, &|| request.state().is_given_up);
+    let Look { files, ids, apps } = Look::at(paths, with, places, disks, &|| request.state().is_given_up);
     // Each app with its files, in the order of its first. One that it cannot be given is not among them:
     // it needs no start, and no app comes forward for it.
     let mut parcels: Vec<Parcel> = Vec::new();
@@ -1130,7 +1191,7 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disk
         }
     });
     let front = parcels.first().map(|p| p.app.entry.id.as_str()).unwrap_or_default();
-    let handover = &Handover { paths, files: &files, front, places, deliver, request };
+    let handover = &Handover { paths, files: &files, ids: &ids, front, places, disks, deliver, request };
     // At the same time, so that an app that hangs holds up no other. With no thread to be had for some,
     // those are reached from this one, once all the others are under way.
     std::thread::scope(|s| {
@@ -1211,9 +1272,11 @@ impl WentOut {
 struct Handover<'a> {
     paths: &'a [PathBuf],
     files: &'a [Result<Vec<Kind>, Outcome>],
+    ids: &'a [Option<FileId>],
     /// The app that comes forward, by its id: that of the first file that goes to one.
     front: &'a str,
     places: &'a Places,
+    disks: &'a Disks,
     deliver: &'a dyn Deliver,
     request: &'a Request,
 }
@@ -1245,20 +1308,77 @@ impl Handover<'_> {
             let reply = self.deliver.on_bus(&entry.id, entry.is_image, &uris, &handing);
             sent.note(&reply, &handing);
             self.settle(entry, &parcel.files, reply);
-        } else if entry.takes_several() {
-            self.settle(entry, &parcel.files, self.start(parcel.app, &parcel.files, sent));
         } else {
-            for (i, file) in parcel.files.iter().enumerate() {
-                let reply = self.start(parcel.app, std::slice::from_ref(file), sent);
+            self.start_app(parcel, sent);
+        }
+    }
+
+    /// The app of `parcel` started with its files, by its command line.
+    fn start_app(&self, parcel: &Parcel, sent: &mut WentOut) {
+        let entry = &parcel.app.entry;
+        // Each file that goes, and the path the app is given it by.
+        let (files, paths): (Vec<usize>, Vec<PathBuf>) = match &entry.read_only_app {
+            Some(app) => self.give(app, parcel).into_iter().unzip(),
+            None => parcel.files.iter().map(|&i| (i, self.paths[i].clone())).unzip(),
+        };
+        let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        if files.is_empty() {
+            return;
+        }
+        if entry.takes_several() {
+            self.settle(entry, &files, self.start(parcel.app, &files, &paths, sent));
+        } else {
+            for (i, (file, path)) in files.iter().zip(&paths).enumerate() {
+                let reply = self.start(parcel.app, std::slice::from_ref(file), std::slice::from_ref(path), sent);
                 let is_over = matches!(reply, Reply::NoAnswer | Reply::NotStarted);
                 self.settle(entry, std::slice::from_ref(file), reply);
                 // What did not answer for one, or would not start it, is not asked for the next, each for
                 // as long again.
                 if is_over {
-                    return self.settle(entry, &parcel.files[i + 1..], Reply::NotStarted);
+                    return self.settle(entry, &files[i + 1..], Reply::NotStarted);
                 }
             }
         }
+    }
+
+    /// Gives the Flatpak app `app`, which only shows files, each file of `parcel` with the right to read
+    /// alone: those that were given, each with its document's path. The others have their answers, and no
+    /// app is given them to write in their place.
+    fn give(&self, app: &str, parcel: &Parcel) -> Vec<(usize, PathBuf)> {
+        let entry = &parcel.app.entry;
+        // With no program to start, nothing is given.
+        if parcel.app.program.is_none() {
+            self.settle(entry, &parcel.files, Reply::NotStarted);
+            return Vec::new();
+        }
+        let deadline = Instant::now() + LOOK_WITHIN;
+        let mut held = Vec::new();
+        for &i in &parcel.files {
+            let (path, id) = (self.paths[i].clone(), self.ids[i]);
+            let open = move || id.map_or(Ok(None), |id| hold_open(&path, id));
+            match self.disks.files.run("kit-open-look", deadline.saturating_duration_since(Instant::now()), open) {
+                // The name the app sees is the file's own, which a link's need not be.
+                Ok(Ok(Some(file))) if file.name.to_str().is_none() && self.places.has_manager => self.settle(entry, &[i], Reply::NotText),
+                Ok(Ok(Some(file))) => held.push((i, file)),
+                _ => self.settle(entry, &[i], Reply::NotStarted),
+            }
+        }
+        let handing = Handing::new(self.request, &parcel.files, App::from(entry), self.places);
+        if held.is_empty() {
+            return Vec::new();
+        }
+        let (kept, files): (Vec<(usize, OsString)>, Vec<(File, bool)>) = held.into_iter().map(|(i, h)| ((i, h.name), (h.file, h.is_folder))).unzip();
+        let folders = if handing.is_given_up() { Vec::new() } else { self.deliver.give_to_read(app, files, &handing) };
+        let is_given_up = handing.is_given_up();
+        let mut given = Vec::new();
+        for ((i, name), folder) in kept.into_iter().zip(folders.into_iter().chain(std::iter::repeat(None))) {
+            match folder {
+                _ if is_given_up => self.settle(entry, &[i], Reply::NotHanded),
+                Some(folder) => given.push((i, folder.join(name))),
+                None => self.settle(entry, &[i], Reply::NotStarted),
+            }
+        }
+        given
     }
 
     /// What goes to `entry` with `files`, made as it is handed over: the front app's token is asked for
@@ -1270,10 +1390,9 @@ impl Handover<'_> {
         Handing { is_in_front: entry.id == self.front, ..Handing::new(self.request, files, App::from(entry), self.places) }
     }
 
-    /// One start of the app's program with `files`.
-    fn start(&self, app: &Installed, files: &[usize], sent: &mut WentOut) -> Reply {
-        let paths: Vec<&Path> = files.iter().map(|&i| self.paths[i].as_path()).collect();
-        match app.command(&paths, self.places) {
+    /// One start of the app's program with `files`, given it by `paths`.
+    fn start(&self, app: &Installed, files: &[usize], paths: &[&Path], sent: &mut WentOut) -> Reply {
+        match app.command(paths, self.places) {
             Some(command) => {
                 let handing = self.handing(&app.entry, files);
                 let reply = self.deliver.start(&app.entry.id, &command, &handing);
@@ -2829,5 +2948,175 @@ mod tests {
         // Another app's news says nothing of it.
         Handing::new(&request, &[0], app("org.b"), &places).did_not_arrive();
         assert_eq!(handing.press_token(), None);
+    }
+
+    /// A delivery with a document portal of its own: its answer for each file given, in the order it is
+    /// asked, is `given`'s by the file's name (None: refused). It notes what it was given and what it
+    /// started.
+    #[cfg(target_os = "linux")]
+    struct Lent {
+        given: fn(&str) -> Option<&'static str>,
+        first: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        log: Mutex<Vec<String>>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Lent {
+        fn new(given: fn(&str) -> Option<&'static str>) -> Lent {
+            Lent { given, first: Mutex::default(), log: Mutex::default() }
+        }
+
+        /// What the files' folders are, by their name alone.
+        fn all(name: &str) -> Option<&'static str> {
+            Some(Box::leak(format!("/doc/{name}").into_boxed_str()))
+        }
+
+        fn log(&self) -> Vec<String> {
+            self.log.lock().unwrap().clone()
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Deliver for Lent {
+        fn on_bus(&self, id: &str, _: bool, uris: &[String], handing: &Handing) -> Reply {
+            assert!(handing.may_go());
+            self.log.lock().unwrap().push(format!("bus {id} {}", uris.len()));
+            Reply::Taken
+        }
+
+        fn give_to_read(&self, app: &str, files: Vec<(File, bool)>, _: &Handing) -> Vec<Option<PathBuf>> {
+            if let Some(first) = self.first.lock().unwrap().take() {
+                first();
+            }
+            let one = |(file, is_folder): (File, bool)| {
+                let link = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file));
+                let name = fs::read_link(link).unwrap().file_name().unwrap().to_string_lossy().into_owned();
+                // By name alone: nothing can be read through it.
+                assert!(std::io::Read::read(&mut &file, &mut [0]).is_err(), "{name}");
+                self.log.lock().unwrap().push(format!("give {app} {name}{}", if is_folder { "/" } else { "" }));
+                (self.given)(&name).map(PathBuf::from)
+            };
+            files.into_iter().map(one).collect()
+        }
+
+        fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply {
+            if !handing.may_go() {
+                return Reply::NotHanded;
+            }
+            let args: Vec<_> = command.args[1..].iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+            self.log.lock().unwrap().push(format!("start {id} {}", args.join(" ")));
+            Reply::Taken
+        }
+    }
+
+    /// A Flatpak's entry as Flatpak writes it, for the files' code `code`.
+    #[cfg(target_os = "linux")]
+    fn flatpak(w: &World, id: &str, code: &str, is_read_only: bool) {
+        let mark = if code.contains(['u', 'U']) { "@@u" } else { "@@" };
+        let word = if is_read_only { "X-Rouge-OpensReadOnly=true\n" } else { "" };
+        w.entry("flatpak", id, &format!("Type=Application\nName={id}\nDBusActivatable=true\nX-Flatpak={id}\n{word}Exec=view run --file-forwarding {id} {mark} {code} @@\nMimeType=image/png;inode/directory;\n"));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn open_with_lent(w: &World, files: &[&str], with: &str, deliver: &Lent, places: &Places) -> Vec<String> {
+        let paths: Vec<PathBuf> = files.iter().map(|f| w.0.join(f)).collect();
+        open(&paths, Some(with), places, &Disks::default(), deliver, &Request::new(paths.len())).iter().map(short).collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_flatpak_that_only_shows_files_is_given_them_to_read_and_started_with_those_paths() {
+        let w = World::new("read-only");
+        flatpak(&w, "org.a", "%U", true);
+        flatpak(&w, "org.b", "%f", true);
+        flatpak(&w, "org.c", "%F", false);
+        w.put("files/b b.png", "");
+        fs::create_dir_all(w.0.join("files/dir")).unwrap();
+        std::os::unix::fs::symlink(w.put("files/held/real.png", ""), w.0.join("files/link.png")).unwrap();
+        let at = |name: &str| w.0.join("files").join(name).to_string_lossy().into_owned();
+        // Several in one start, as addresses; a link is given as what it leads to, a folder as one.
+        let lent = Lent::new(Lent::all);
+        assert_eq!(open_with_lent(&w, &["files/a.png", "files/b b.png", "files/link.png", "files/dir"], "org.a", &lent, &w.places()), ["to org.a"; 4]);
+        assert_eq!(lent.log(), [
+            "give org.a a.png", "give org.a b b.png", "give org.a real.png", "give org.a dir/",
+            "start org.a run --file-forwarding org.a file:///doc/a.png/a.png file:///doc/b%20b.png/b%20b.png file:///doc/real.png/real.png file:///doc/dir/dir",
+        ]);
+        // One start a file, as paths.
+        let lent = Lent::new(Lent::all);
+        assert_eq!(open_with_lent(&w, &["files/a.png", "files/b b.png"], "org.b", &lent, &w.places()), ["to org.b"; 2]);
+        assert_eq!(lent.log(), ["give org.b a.png", "give org.b b b.png", "start org.b run --file-forwarding org.b /doc/a.png/a.png", "start org.b run --file-forwarding org.b /doc/b b.png/b b.png"]);
+        // Without the word, as the entry is: nothing is given, and Flatpak's marks stay.
+        let lent = Lent::new(Lent::all);
+        assert_eq!(open_with_lent(&w, &["files/a.png"], "org.c", &lent, &w.places()), ["to org.c"]);
+        assert_eq!(lent.log(), [format!("start org.c run --file-forwarding org.c @@ {} @@", at("a.png"))]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_cannot_be_given_to_read_alone_is_not_opened() {
+        let w = World::new("read-refused");
+        flatpak(&w, "org.a", "%U", true);
+        flatpak(&w, "org.b", "%f", true);
+        w.put("files/b.png", "");
+        let files = ["files/a.png", "files/b.png"];
+        for app in ["org.a", "org.b"] {
+            let lent = Lent::new(|_| None);
+            assert_eq!(open_with_lent(&w, &files, app, &lent, &w.places()), [format!("failed {app}"), format!("failed {app}")]);
+            assert_eq!(lent.log(), [format!("give {app} a.png"), format!("give {app} b.png")]);
+            // One good and one bad: the good one goes alone.
+            let lent = Lent::new(|name| (name == "b.png").then_some("/doc/x"));
+            assert_eq!(open_with_lent(&w, &files, app, &lent, &w.places()), [format!("failed {app}"), format!("to {app}")]);
+            assert_eq!(lent.log().len(), 3, "{:?}", lent.log());
+            assert!(lent.log()[2].ends_with("/doc/x/b.png"), "{:?}", lent.log());
+        }
+        // A backend with no portal to ask starts nothing.
+        let (outcome, sent) = w.open("files/a.png", Some("org.a"));
+        assert!(matches!(outcome, Outcome::StartFailed(_)), "{outcome:?}");
+        assert_eq!(sent, Vec::<String>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_that_is_not_text_is_not_given_where_it_could_not_be_said() {
+        use std::os::unix::ffi::OsStrExt;
+        let w = World::new("read-not-text");
+        flatpak(&w, "org.a", "%U", true);
+        let real = w.0.join("files").join(OsStr::from_bytes(b"\xff.png"));
+        fs::write(&real, "").unwrap();
+        std::os::unix::fs::symlink(&real, w.0.join("files/link.png")).unwrap();
+        let lent = Lent::new(Lent::all);
+        assert_eq!(open_with_lent(&w, &["files/link.png"], "org.a", &lent, &Places { has_manager: true, ..w.places() }), ["name: org.a"]);
+        assert_eq!(lent.log(), Vec::<String>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_file_that_is_given_is_the_one_that_was_looked_at() {
+        let w = World::new("read-exchanged");
+        let file = w.put("files/x.png", "one");
+        let id = file_id(&fs::metadata(&file).unwrap());
+        assert_eq!(hold_open(&file, id).unwrap().map(|h| h.name), Some("x.png".into()));
+        // Another file under the same name, and a link to another.
+        let other = w.put("files/other.png", "two");
+        fs::rename(&other, &file).unwrap();
+        assert!(hold_open(&file, id).unwrap().is_none());
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(w.put("files/secret", "x"), &file).unwrap();
+        assert!(hold_open(&file, id).unwrap().is_none());
+        fs::remove_file(&file).unwrap();
+        assert!(hold_open(&file, id).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_request_given_up_while_its_files_are_given_starts_nothing() {
+        let w = World::new("read-given-up");
+        flatpak(&w, "org.a", "%U", true);
+        let request = Request::new(1);
+        let lent = Lent::new(Lent::all);
+        let given_up = request.clone();
+        *lent.first.lock().unwrap() = Some(Box::new(move || _ = given_up.give_up()));
+        assert_eq!(open(&[w.0.join("files/a.png")], Some("org.a"), &w.places(), &Disks::default(), &lent, &request), [Outcome::Canceled]);
+        assert_eq!(lent.log(), ["give org.a a.png"]);
     }
 }

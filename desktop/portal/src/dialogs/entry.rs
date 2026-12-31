@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+use kit_core::entries::opens_read_only;
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::fs::OFlags;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags};
 
-const WORD: &str = "X-Rouge-OpensReadOnly";
 /// Flatpak writes it, with the app's id, into each entry that it installs.
 const FLATPAK: &str = "X-Flatpak";
 /// An entry with every language's texts is some 30 KB.
@@ -77,7 +77,7 @@ fn filled(variable: Option<OsString>) -> Option<OsString> {
 pub fn read(app: &str, folders: &[PathBuf], home: &Path, until: Instant) -> Entry {
     for folder in folders {
         match text(&folder.join("applications").join(format!("{app}.desktop"))) {
-            Ok(text) if has(&text, WORD, |value| value == "true") => return Entry::Shows,
+            Ok(text) if opens_read_only(&text) => return Entry::Shows,
             Ok(text) if has(&text, FLATPAK, |value| !value.is_empty()) => {
                 return match has_folder(app, &text, home, until) {
                     Some(true) => Entry::Free,
@@ -161,26 +161,6 @@ mod tests {
 
     fn soon() -> Instant {
         Instant::now().checked_add(Duration::from_secs(5)).expect("a time")
-    }
-
-    fn has_word(text: &str) -> bool {
-        has(text, WORD, |value| value == "true")
-    }
-
-    #[test]
-    fn the_word_is_read_in_its_own_part() {
-        for yes in ["[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n", "# a\n[Desktop Entry]\nName=a\nX-Rouge-OpensReadOnly = true \n[Desktop Action a]"] {
-            assert!(has_word(yes), "{yes}");
-        }
-        for no in [
-            "",
-            "X-Rouge-OpensReadOnly=true",
-            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false",
-            "[Desktop Entry]\n#X-Rouge-OpensReadOnly=true",
-            "[Desktop Entry]\nName=a\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
-        ] {
-            assert!(!has_word(no), "{no}");
-        }
     }
 
     #[test]

@@ -89,6 +89,9 @@ pub struct Entry {
     pub is_on_bus: bool,
     /// A Flatpak's (`X-Flatpak`, which Flatpak writes as it exports an entry).
     pub is_flatpak: bool,
+    /// A Flatpak's that only shows files ([`opens_read_only`]): the Flatpak app that is given a file
+    /// with the right to read alone. None for every other app, which gets a file as its line says.
+    pub read_only_app: Option<String>,
     /// Says it is a web browser (`Categories` holds `WebBrowser`), and is not only one that takes links.
     pub is_web_browser: bool,
     /// Runs in a terminal (`Terminal`).
@@ -218,6 +221,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         return Parsed::NotAnApp;
     }
     let mut kind = "";
+    let mut flatpak = "";
     let mut is_removed = false;
     // The name, and how good its language is: None for the one without a language.
     let mut name: Option<(Option<usize>, &str)> = None;
@@ -231,6 +235,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         is_unlisted: false,
         is_on_bus: false,
         is_flatpak: false,
+        read_only_app: None,
         is_web_browser: false,
         needs_terminal: false,
         exec: None,
@@ -255,7 +260,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
             }
             "NoDisplay" => e.is_unlisted = is_true(value),
             "DBusActivatable" | "X-Rouge-OnBus" => e.is_on_bus |= is_true(value),
-            "X-Flatpak" => e.is_flatpak = !value.is_empty(),
+            "X-Flatpak" => flatpak = value,
             "Categories" => e.is_web_browser = value.split(';').any(|category| category == "WebBrowser"),
             "Terminal" => e.needs_terminal = is_true(value),
             "Exec" => e.exec = text(value),
@@ -272,6 +277,9 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
             }
         }
     }
+    e.is_flatpak = !flatpak.is_empty();
+    // A line that is not text is no reason to miss the word: it only takes a right away.
+    e.read_only_app = (e.is_flatpak && opens_read_only(&String::from_utf8_lossy(bytes))).then(|| flatpak.to_string());
     if is_removed {
         return Parsed::Removed;
     }
@@ -280,6 +288,18 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
     }
     e.name = name.map(|(_, v)| clean(&unescape(v))).filter(|n| !n.is_empty()).unwrap_or_else(|| clean(id));
     Parsed::App(Box::new(e))
+}
+
+/// The line of an app that only shows files (D239).
+const READ_ONLY_WORD: &str = "X-Rouge-OpensReadOnly";
+
+/// Whether an entry says that its app only shows files. The one reading of the word, for the opener
+/// and for the file dialogs' backend (desktop/portal, `dialogs/entry.rs`): the line
+/// `X-Rouge-OpensReadOnly=true` in the first `[Desktop Entry]` group, not in an action's, and no other
+/// spelling of its value.
+pub fn opens_read_only(text: &str) -> bool {
+    let own = text.lines().skip_while(|line| line.trim_end() != "[Desktop Entry]").skip(1).take_while(|line| !line.starts_with('['));
+    own.filter_map(|line| line.split_once('=')).any(|(key, value)| key.trim_end() == READ_ONLY_WORD && value.trim() == "true")
 }
 
 /// Whether a shell would run argument `at`, the file's name: a shell is named before it, and it is what
@@ -893,6 +913,41 @@ mod tests {
         assert_eq!(of("zh_TW"), Some(("\u{5716}".into(), Some("zh-TW".into()))));
         assert_eq!(of("klingon"), Some(("x".into(), None)));
         assert_eq!(of("tr_TR"), Some(("Image".into(), None)));
+    }
+
+    /// The table that both readers of the word are held to: this function is theirs.
+    #[test]
+    fn the_word_is_read_in_its_own_part() {
+        for yes in [
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n",
+            "# a\n[Desktop Entry]\nName=a\nX-Rouge-OpensReadOnly = true \n[Desktop Action a]",
+            "[Desktop Entry]\r\nX-Rouge-OpensReadOnly=true\r\n",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false\nX-Rouge-OpensReadOnly=true",
+        ] {
+            assert!(opens_read_only(yes), "{yes}");
+        }
+        for no in [
+            "",
+            "X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=1",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=True",
+            "[Desktop Entry]\n X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\n#X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nName=a\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
+        ] {
+            assert!(!opens_read_only(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn only_a_flatpaks_word_holds_it_to_reading() {
+        let held = |lines: &str| entry(&format!("[Desktop Entry]\nType=Application\nName=a\n{lines}\n")).read_only_app;
+        assert_eq!(held("X-Flatpak=org.example.Viewer\nX-Rouge-OpensReadOnly=true").as_deref(), Some("org.example.Viewer"));
+        for none in ["X-Flatpak=org.example.Editor", "X-Rouge-OpensReadOnly=true", "X-Flatpak=\nX-Rouge-OpensReadOnly=true", "X-Flatpak=org.example.Viewer\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true"] {
+            assert_eq!(held(none), None, "{none}");
+        }
     }
 
     #[test]
