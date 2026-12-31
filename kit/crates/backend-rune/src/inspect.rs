@@ -543,7 +543,8 @@ impl Inspector for RuneInspector {
         // What the app was told before is answered, and its batches applied, before time moves.
         answers(Instant::now() + Duration::from_secs(2));
         let call = |params: Value| self.call("clock", of.address(params), Duration::from_secs(20));
-        let t = |r: Value| r.get("t").and_then(Value::as_f64).ok_or_else(|| format!("the renderer's clock answered {r}"));
+        // Its animation time: `t` beside it goes by real time whatever the mode.
+        let t = |r: Value| r.get("anim_t").and_then(Value::as_f64).ok_or_else(|| format!("the renderer's clock answered {r}"));
         let Some(ms) = advance_ms else { return t(call(json!({"mode": "wall"}))?) };
         // A frame at the time it is: what waits to be drawn starts its motion now, not after it.
         call(json!({"mode": "virtual", "advance": 0, "awaitFrame": true}))?;

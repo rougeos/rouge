@@ -187,7 +187,7 @@ pub trait Inspector: Send + Sync {
     /// film`; off-screen only). With `advance_ms`, the clock stops following real time (from the
     /// first such call), moves by that many milliseconds once the app has answered the input sent
     /// before, and the frame of that time is drawn before the answer: the clock's seconds. With
-    /// 0, the frame is drawn and no time passes. Without it, the clock follows real time again.
+    /// 0, the frame is drawn and no time passes. Answers the animation time in seconds. Without it, the clock follows real time again.
     /// The app's own timers go by real time throughout.
     fn clock(&self, _advance_ms: Option<f32>, _surface: Option<&str>) -> Result<f64, String> {
         Err("this backend cannot move its clock".into())
