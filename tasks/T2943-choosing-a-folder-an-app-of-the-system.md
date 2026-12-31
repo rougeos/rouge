@@ -5,7 +5,7 @@ status: in-progress
 owner: t2943-choose-folder
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:25Z
+updated: 2026-12-31T17:05Z
 parent: T2726
 ---
 
@@ -49,3 +49,4 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T15:21Z Whole run 52983903661 read to its end, both processors. Nothing red is from this change: both new parts pass on arm64 and x86_64. Red: the Playback bar first frame (known), and Files' two files-startup checks in behaviour-7, which the base had before this branch.
 - 2026-12-31T15:25Z Run 52983903661 read to its end on both processors: nothing red from this change. Each mechanism was taken out in turn and a check went red. In build 87.
   - Left: tried from Settings on an image that names the service for choosing files.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.

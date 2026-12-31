@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:42Z
+updated: 2026-12-31T17:03Z
 parent: T504
 ---
 
@@ -64,3 +64,4 @@ ProgressBar only displays a value. Slider has a knob. Now Playing already handle
 - 2026-12-31T16:25Z The one red of its whole run, long.surface.rest-top-and-leave, is of a kind not seen before: the menu's picture still changed 0.8 to 1.3 s after the pointer had left the strip. The earlier reds of this check were the other half (it had not begun to scroll). Being read before build 86 lands; it is not about the playback bar.
 - 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
   - Left: how it looks and presses for the owner in Now Playing.
+- 2026-12-31T17:03Z long.surface.rest-top-and-leave, repeated six times on x86_64 (hosted run 52998240779): 0 red of 6. The red of run 52987322341 kept no pictures, so what differed is not known; the check now saves both and the box of the difference (6592ea45d6, not yet run). No repair made.

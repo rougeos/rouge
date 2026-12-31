@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:32Z
+updated: 2026-12-31T17:28Z
 parent: T2357
 ---
 
@@ -22,3 +22,5 @@ The person pressed Start Again, so its new window should come in front.
 ## Log
 
 - 2026-12-31T16:32Z started
+- 2026-12-31T17:26Z Looking for where the press on Start Again is lost.
+- 2026-12-31T17:28Z Found it: the order to quit uses up the press, so the start that follows has none. A fix in the compositor (only for the link's order) and a check are committed; hosted runs going.

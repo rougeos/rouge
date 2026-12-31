@@ -5,7 +5,7 @@ status: in-progress
 owner: t2956-surface-confirm
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:25Z
+updated: 2026-12-31T17:05Z
 parent: T2946
 ---
 
@@ -40,3 +40,4 @@ Asked for by Apps for T497 and T2946.
 - 2026-12-31T15:25Z Read and joined into build 87 (95c3c375a9). Whole run 52984187194: green on both processors but for the known playback bar line.
   - Two cases have no check that goes red without their mechanism: a pointer that has just arrived over a surface, which our compositor does not let happen, and a surface that waited for its display.
   - Known gap: Dialog isUnasked holds its own buttons for half a second, not a field that the app puts inside it.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
