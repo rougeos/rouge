@@ -253,6 +253,7 @@ def step(hc, renderer, target, work):
         browser(f"activate {token}")
         say(is_front(b), f"(b) the window on another desktop that it names with the token comes: {seen()}, not {b}")
         gone_extras()
+        do("test_desktop_go", desktop=here)
 
         close(browser, b)
         b = opened(browser, "3355aa", 400)
