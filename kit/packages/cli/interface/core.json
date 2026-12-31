@@ -9,7 +9,7 @@
   "counts": {
     "events": 60,
     "examples": 115,
-    "fields": 351,
+    "fields": 353,
     "kinds": 14,
     "listen": 22,
     "operations": 29,
@@ -377,6 +377,8 @@
       "document": "bool",
       "drag": "props::Drag or null",
       "draggable": "drag::Draggable or null",
+      "end_room": "number or null",
+      "end_room_next": "number or null",
       "end_strips": "number or null",
       "estimate": "number or null",
       "ev": "u32",
