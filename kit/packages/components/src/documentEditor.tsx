@@ -183,7 +183,7 @@ export const DocumentEditor: FC<DocumentEditorProps> = props => {
         spelling={spelling}
         initialSelection={opening?.selection ?? START}
         // An app that keeps places has each document at its own: without one, at its start.
-        initialScroll={opening?.top ? { text: opening.top } : isKept ? "start" : undefined}
+        initialScroll={opening?.top ? { line: opening.top } : isKept ? "start" : undefined}
         onSelectionChange={onPlaceChange && (selection => move({ ...moved.current.place, selection }))}
         onTextTopChange={onPlaceChange && (top => move({ selection: moved.current.place.selection, top }))}
         autoFocus={shouldAutoFocus}

@@ -1,5 +1,5 @@
 //! A place in a multi-line field's text: told to an app that listens (`texttop`,
-//! docs/protocol.md) and taken back by a new field (`scroll_start`'s `text`; T791). It names a line by
+//! docs/protocol.md) and taken back by a new field (`scroll_start`'s `line`; T791). It names a line by
 //! what it holds, so that it is still right at another width or text size.
 //!
 //! A new field's line is only known once it is laid out. So it gets an element of its own beside it,

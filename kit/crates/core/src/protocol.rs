@@ -776,7 +776,7 @@ pub enum Event {
     #[serde(rename = "scroll")]
     Scroll { id: NodeId, x: f32, y: f32 },
     /// What is at the top of a multi-line input's text changed, as it scrolled or was laid out anew
-    /// ([`listen::TEXT_TOP`]): the form `scroll_start` takes back as `text`. `top` is absent where
+    /// ([`listen::TEXT_TOP`]): the form `scroll_start` takes back as `line`. `top` is absent where
     /// the input is not scrolled at all. At most one a frame, none for its first frame, and none for
     /// a secure input.
     #[serde(rename = "texttop")]

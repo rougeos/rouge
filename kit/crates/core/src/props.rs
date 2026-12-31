@@ -287,11 +287,11 @@ pub enum ScrollPlace {
     Visible(String),
     Offset(ScrollOffset),
     Top { key: String, inset: Option<f32> },
-    /// A multi-line input only, when it is built (`{"text": {"at": 120, "into": 0.5}}`): the line of
+    /// A multi-line input only, when it is built (`{"line": {"at": 120, "into": 0.5}}`): the line of
     /// its text that holds offset `at`, in UTF-16 code units as a selection's, `into` of the line's
     /// height above the top edge (negative: that much room above it). Said in the text, so that it
     /// holds at another width or text size. An offset past the text is its end.
-    Text { at: usize, into: f32 },
+    Line { at: usize, into: f32 },
 }
 
 /// How many points from its start a scroll area shows.

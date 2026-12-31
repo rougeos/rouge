@@ -954,7 +954,7 @@ impl Host {
                     // The smallest move.
                     // A place in a new input's text is found once it is laid out (place.rs). Until
                     // then it is at its start, not where one of the same key was left.
-                    kit_core::props::ScrollPlace::Text { at, into } => {
+                    kit_core::props::ScrollPlace::Line { at, into } => {
                         self.text_places.insert(id, (at, into));
                         tx.scroll_to_y(self.scroller(key, id), 0.0);
                     }

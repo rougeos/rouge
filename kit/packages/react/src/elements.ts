@@ -503,7 +503,7 @@ export interface InputProps extends BaseProps {
   /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
    *  then only: `native.scrollTo` moves it later. `{ text }` is a place in its text, as
    *  `onTextTopChange` tells it. */
-  initialScroll?: ScrollPlace | { readonly text: TextTop };
+  initialScroll?: ScrollPlace | { readonly line: TextTop };
   /** What is at the top of a multi-line field's text changed, as it scrolled or was laid out anew;
    *  `undefined` where it is not scrolled at all. At most once a frame, never for the first frame,
    *  and never for a secure field. */
