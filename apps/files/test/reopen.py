@@ -34,6 +34,12 @@ def database_start(root):
     env = {**launch_env(root), "KIT_LANG": "en"}
     path = Path(env["XDG_DATA_HOME"]) / "windows.sqlite"
     (root / "user" / "Work").mkdir(parents=True)
+
+    def window_data(db):
+        return (db.execute("PRAGMA user_version").fetchone(),
+                db.execute("SELECT name, sql FROM sqlite_schema WHERE name != 'kit_kept' ORDER BY name").fetchall(),
+                db.execute("SELECT * FROM open_windows").fetchall())
+
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
             CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL,
@@ -41,6 +47,7 @@ def database_start(root):
             INSERT INTO open_windows VALUES ('saved', 'Work', '[]', 'ascending');
             PRAGMA user_version = 1;
         """)
+        before = window_data(db)
     original = path.read_bytes()
     kept = path.with_name("windows.sqlite.before-change")
     # --require also runs inside the worker that opens Files' database.
@@ -89,9 +96,16 @@ def database_start(root):
         assert wait_for(lambda: node(app, "files-table-list"))
     finally:
         app.stop()
+    # Kit dates the copy inside the database (T2919). Compare the original
+    # schema and rows here, then require both files to stay byte-identical.
+    with closing(sqlite3.connect(kept.as_uri() + "?mode=ro", uri=True)) as copy:
+        dates = copy.execute("SELECT datetime(saved) FROM kit_kept").fetchall()
+        check("files-startup.backup", window_data(copy) == before and len(dates) == 1 and dates[0][0] is not None,
+              "original version, schema and windows with one save time")
+    backup = kept.read_bytes()
     with closing(sqlite3.connect(path)) as db:
         saved = db.execute("SELECT path FROM open_windows WHERE window_key = 'saved'").fetchone()
-        check("files-startup.retry", kept.read_bytes() == original and saved == ("Work",)
+        check("files-startup.retry", saved == ("Work",)
               and db.execute("PRAGMA user_version").fetchone() == (8,), saved)
         db.execute("PRAGMA user_version = 9")
     newer = path.read_bytes()
@@ -100,7 +114,7 @@ def database_start(root):
         refusal("newer", "Files Needs an Update", "Update Files")
     finally:
         app.stop()
-    check("files-startup.no-rollback", path.read_bytes() == newer and kept.read_bytes() == original,
+    check("files-startup.no-rollback", path.read_bytes() == newer and kept.read_bytes() == backup,
           "both versions unchanged")
 
 
