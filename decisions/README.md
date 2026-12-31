@@ -95,6 +95,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D485](D485-an-app-with-no-window-is-not-shown-as-running.md) | An app that stays running without a window quits, and looks closed, like any other app | decided | 2026-12-29 |
 | [D486](D486-room-for-a-small-write.md) | App databases keep room for a small write on a full disk | decided | 2026-12-30 |
 | [D487](D487-an-app-may-hold-the-pointer.md) | An app may hold the mouse pointer, and the person always gets it back | decided | 2026-12-30 |
+| [D488](D488-the-menu-bar-comes-down-over-full-screen.md) | The menu bar comes down over an app in full screen, and no app can keep it away | decided | 2026-12-31 |
 | [D600](D600-feature-names-across-languages.md) | Which feature names stay in English across languages | decided | 2026-12-30 |
 
 ### Base and build

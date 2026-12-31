@@ -12,11 +12,12 @@ import struct
 import threading
 import time
 
-SECONDS = (30, 0)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (32, 0)  # pixman and gles on a hosted runner, as the check prints them
 GAME, SECOND, X_GAME, BROKEN = (f"org.example.{name}" for name in ("Game", "Second", "XGame", "Broken"))
 FILM, FAKE = "org.example.Film", "org.example.Fake"
 SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice/"
 GLANCE = 2.0  # game.rs
+PANEL = "org.rouge.Shell.menu-bar"
 
 
 def service(unit):
@@ -176,6 +177,8 @@ def step(hc, renderer, target, work):
     listener.listen(4)
     with open(os.path.join(folder, "bar.shell"), "w") as f:
         f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\norder = 10\nfeed = yes\nawake = yes\n")
+    with open(os.path.join(folder, "bar.shell"), "a") as f:
+        f.write(f"menu = {PANEL}\n")
     bus = bus_with(hc)(os.path.join(rt, "bus"))
     name = "wayland-game-mode"
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {
@@ -253,6 +256,30 @@ def step(hc, renderer, target, work):
         say(ok, f"it is on once the service manager says so, and the game keeps the screen on: {got}")
         bus.does = "active"
 
+        # The desktop's corners over it and the menu bar (T1639): none of the corners while the mode is on, and the
+        # menu's key brings the bar as over any full screen app.
+        game(f"buffer {hc.SIZE[0]} {hc.SIZE[1]}")
+
+        def corner():
+            rows = hc.png_rgba(do("picture")["png"])[2]
+            return tuple(hc.pixel(rows, 0, 0))[:3], do("desktop_corners")["desktop_corners"]["drawn"]
+
+        hc.wait_for(lambda: hc.close(corner()[0], (0x33, 0x55, 0xaa)), 3)
+        say(hc.close(corner()[0], (0x33, 0x55, 0xaa)) and corner()[1] is False, f"while the mode is on, no round corners over the game: {corner()}")
+        bar(f"layer {PANEL} top 0 28 cc2222 anchor=tlr exclusive=28 keyboard=none")
+        for code, state in ((29, "press"), (1, None), (29, "release")):
+            do("test_key", code=code, **({"state": state} if state else {}))
+        bar(f"popup-of {PANEL} 40 100 100 2222cc grab last")
+        bar_told = lambda: do("full_screen_bar")["full_screen_bar"]
+        hc.wait_for(lambda: bar_told()["down"] == 28, 3, 0.02)
+        rows = hc.png_rgba(do("picture")["png"])[2]
+        got = tuple(hc.pixel(rows, 400, 5))[:3], tuple(hc.pixel(rows, 0, 28))[:3]
+        say(bar_told()["down"] == 28 and hc.close(got[0], (0xcc, 0x22, 0x22)) and hc.close(got[1], (0x33, 0x55, 0xaa)),
+            f"in a game the menu's key brings the bar, with no corners under it: {bar_told()}, {got}")
+        bar("popup-destroy")
+        say(hc.wait_for(lambda: bar_told()["down"] == 0, 3, 0.02), f"and it goes as its menu closes: {bar_told()}")
+        bar(f"layer-destroy {PANEL}")
+
         # A glance at something else.
         t0 = time.monotonic()
         other = window(None, "app-org.example.Other-1.scope")
@@ -290,6 +317,8 @@ def step(hc, renderer, target, work):
         took = stopped(ours, t0)
         ok, got = is_told(off(GAME, stopped=True))
         say(took is not None and took < 1 and ok, f"turned off, it is stopped at once: {took}, {got}")
+        hc.wait_for(lambda: hc.close(corner()[0], (0, 0, 0)), 3)
+        say(hc.close(corner()[0], (0, 0, 0)) and corner()[1] is True, f"and the round corners are over it again: {corner()}")
         game("fullscreen off")
         game("fullscreen on")
         time.sleep(0.5)

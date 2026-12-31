@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:86"
+        "src/appMenus.tsx:88"
       ],
       "state": "draft",
       "translation": "Chargement…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:89"
+        "src/appMenus.tsx:91"
       ],
       "state": "draft",
       "translation": "Aucun élément"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:92"
+        "src/appMenus.tsx:94"
       ],
       "state": "draft",
       "translation": "Ne répond pas"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:103"
+        "src/appMenus.tsx:105"
       ],
       "state": "draft",
       "translation": "Masquer {$name}"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:104"
+        "src/appMenus.tsx:106"
       ],
       "state": "draft",
       "translation": "Masquer les autres"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:105"
+        "src/appMenus.tsx:107"
       ],
       "state": "draft",
       "translation": "Tout afficher"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:106"
+        "src/appMenus.tsx:108"
       ],
       "state": "draft",
       "translation": "Quitter {$name}"
@@ -1023,15 +1023,23 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:116"
+        "src/topBar.tsx:133"
       ],
       "state": "draft",
       "translation": "Barre des menus"
     },
+    "aYTF0dIa": {
+      "source": "Leave Full Screen",
+      "where": [
+        "src/topBar.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "Quitter le plein écran"
+    },
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:128"
+        "src/topBar.tsx:150"
       ],
       "state": "draft",
       "translation": "État"

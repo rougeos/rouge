@@ -43,6 +43,9 @@ export interface MenuBarProps {
   /** As Menu's `anchor`, from a title's key: the element its menu opens under, where the title takes presses
    *  past its shape. */
   readonly anchorOf?: (key: string) => string;
+  /** For a key that leads to the menus, as Menu's: each new number above 0 opens the first with its
+   *  first item highlighted, or closes the one that is open. */
+  readonly openRequest?: number;
   /** Nothing of it can be used now, as of a program that does not answer: the titles take no press, a menu
    *  that is open closes, and Left and Right of the row pass them by. The titles' look is the caller's. */
   readonly isDisabled?: boolean;
@@ -92,7 +95,7 @@ const LiveTitle = tiwi.view`
  * hear the pointer and the press.
  */
 export const MenuBar: FC<MenuBarProps> = props => {
-  const { menus, defaultOpen, testID, title, anchorOf, isDisabled, onAction, onOpenChange } = props;
+  const { menus, defaultOpen, testID, title, anchorOf, openRequest, isDisabled, onAction, onOpenChange } = props;
   const first = defaultOpen ? menus.find((m) => sourceOf(m.title) === defaultOpen) : undefined;
   const [wanted, setOpen] = useState<Open | undefined>(first && { id: idOf(first), isByKeys: false });
   // One that went from the bar while it was open is not open.
@@ -122,6 +125,13 @@ export const MenuBar: FC<MenuBarProps> = props => {
     tryMeasure();
     return () => clearTimeout(timer);
   }, []);
+  // A number that stood at the mount is an old request.
+  const requestAtMount = useRef(openRequest);
+  useEffect(() => {
+    if (!openRequest || openRequest === requestAtMount.current) return;
+    if (open) setOpen(undefined);
+    else if (menus[0] && !isDisabled) show(idOf(menus[0]), true);
+  }, [openRequest]);
   const tell = useRef(onOpenChange);
   tell.current = onOpenChange;
   const hasTold = useRef(false);

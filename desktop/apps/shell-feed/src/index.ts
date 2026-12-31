@@ -340,6 +340,9 @@ export interface FrontWindow {
   readonly isOnly: boolean;
   /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
   readonly isDialog: boolean;
+  /** It is in front over the whole of the bar's screen: the bar has the button to leave, and its key opens the
+   *  app's menus, not the system's. */
+  readonly isFullScreen: boolean;
   /** The keys of such shortcuts that none of the person's layouts gives. */
   readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
@@ -541,11 +544,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  const { app_id: appId, window, isOnly, isDialog, isFullScreen, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
   if (typeof window !== "number" || client === undefined) {
     return undefined;
   }
-  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, isFullScreen: isFullScreen === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {
@@ -1265,6 +1268,12 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
  *  of the person's on this program: its windows leave the screen until it is chosen again. */
 export function hideApps(which: "app" | "others", window: number): void {
   sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** The window under the bar (`FrontWindow.window`, while it is `isFullScreen`) leaves full screen, at a press
+ *  of the person's on this program. */
+export function leaveFullScreen(window: number): void {
+  sayBack("full screen could not be left", { full_screen: "leave", window });
 }
 
 /** Brings back every window that hiding took, at a press of the person's on this program. */

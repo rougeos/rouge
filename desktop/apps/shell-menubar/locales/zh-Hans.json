@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:86"
+        "src/appMenus.tsx:88"
       ],
       "state": "draft",
       "translation": "正在载入…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:89"
+        "src/appMenus.tsx:91"
       ],
       "state": "draft",
       "translation": "没有项目"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:92"
+        "src/appMenus.tsx:94"
       ],
       "state": "draft",
       "translation": "没有响应"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:103"
+        "src/appMenus.tsx:105"
       ],
       "state": "draft",
       "translation": "隐藏“{$name}”"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:104"
+        "src/appMenus.tsx:106"
       ],
       "state": "draft",
       "translation": "隐藏其他"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:105"
+        "src/appMenus.tsx:107"
       ],
       "state": "draft",
       "translation": "全部显示"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:106"
+        "src/appMenus.tsx:108"
       ],
       "state": "draft",
       "translation": "退出“{$name}”"
@@ -1017,15 +1017,23 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:116"
+        "src/topBar.tsx:133"
       ],
       "state": "draft",
       "translation": "菜单栏"
     },
+    "aYTF0dIa": {
+      "source": "Leave Full Screen",
+      "where": [
+        "src/topBar.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "退出全屏幕"
+    },
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:128"
+        "src/topBar.tsx:150"
       ],
       "state": "draft",
       "translation": "状态"

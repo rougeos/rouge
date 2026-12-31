@@ -422,6 +422,8 @@ pub struct Comp {
     pub first_click: crate::first_click::FirstClick,
     /// The system menu's key (menu_key.rs).
     pub menu_key: crate::menu_key::MenuKey,
+    /// The menu bar over an app in full screen (full_screen_bar.rs).
+    pub full_screen_bar: crate::full_screen_bar::FullScreenBar,
     /// The order to close before an end (closing.rs).
     pub closing: Option<crate::closing::Closing>,
     /// The order to quit apps (closing.rs).
@@ -788,6 +790,7 @@ impl Comp {
             leave_line: Default::default(),
             first_click: Default::default(),
             menu_key: Default::default(),
+            full_screen_bar: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
@@ -1229,12 +1232,17 @@ impl Comp {
         // window asks for it too (the usable area), and it is not reentrant.
         // (Not the map's own `layer_under`: that stops at the first surface that is there, also one that
         // lets the pointer through, and those below it in the layer would have no press.)
+        // The bar as it hangs over a full screen window (full_screen_bar.rs).
+        let bar = self.bar_reach(screen);
         let layer_hit_among = |layer: Layer, is_asked: &dyn Fn(&LayerSurface) -> bool| {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
             map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
                 let mut geo = map.layer_geometry(l)?;
                 geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
+                if let Some((_, up)) = bar.filter(|_| crate::corners::reserves_top(&l.cached_state())) {
+                    geo.loc.y -= up.round() as i32;
+                }
                 l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
                     .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
             })
@@ -1253,6 +1261,15 @@ impl Comp {
             return Some(hit);
         }
         let front_full = self.mode_front_fullscreen(screen);
+        if let Some((strip, _)) = bar {
+            if let Some(hit) = layer_hit_among(Layer::Top, &|l| crate::corners::reserves_top(&l.cached_state())) {
+                return Some(hit);
+            }
+            // Its strip is nobody else's.
+            if pos.y < f64::from(corner.y) + strip {
+                return None;
+            }
+        }
         // Beside the desktop's area nothing of it is reached (edge.rs); the bar's
         // menus are over both.
         if !front_full && let Some(strip) = self.edge_strip().filter(|_| screen == self.main_screen()) {
@@ -1798,7 +1815,7 @@ impl Comp {
     }
 
     /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
-    fn popup_is_gone(&self, popup: &PopupSurface) -> bool {
+    pub(crate) fn popup_is_gone(&self, popup: &PopupSurface) -> bool {
         popup.get_parent_surface().is_some() && !in_its_tree(popup.wl_surface())
     }
 
@@ -2877,6 +2894,8 @@ impl Comp {
             self.launcher_forget();
             let under = self.surface_under(pos).map(|(s, _)| s);
             self.dock_keys_press(under.as_ref());
+            // (Before a menu of the bar's is ended by it.)
+            self.bar_pressed(pos);
         } else {
             self.buttons_down.retain(|b| *b != button);
             self.pointer_recheck |= self.hiding.hides();
@@ -3333,6 +3352,7 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         self.hiding_pointer(pos);
+        self.bar_pointer(pos);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
         // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
         // where the cover has a sign to press.

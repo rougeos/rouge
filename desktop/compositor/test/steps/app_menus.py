@@ -61,6 +61,11 @@ def step(hc, renderer, target, work):
         a = window("menus=:1.7,/MenuBar/1")
         say(becomes((":1.7", "/MenuBar/1")), f"an address given before the surface is a window is the window's: {focus()}")
         say(focus().get("client") == {"process": a.p.pid}, f"and the piece is told whose window it is, {a.p.pid}: {focus().get('client')}")
+        # The bar's key opens the app's menu over a full screen window (T1639).
+        a("fullscreen on")
+        say(hc.wait_for(lambda: focus().get("isFullScreen") is True, 3), f"a window over its whole screen is said to be: {focus()} (T1639)")
+        a("fullscreen off")
+        say(hc.wait_for(lambda: "isFullScreen" not in focus(), 3), f"and no longer as it leaves it: {focus()} (T1639)")
 
         # As Qt does while its window opens: another object, and the first goes.
         a("app-menus give :1.7 /MenuBar/2")

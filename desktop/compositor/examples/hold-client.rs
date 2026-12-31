@@ -6,6 +6,7 @@
 //! trips, so that whatever the compositor's loop did after the last request is in by then.
 //!
 //!   window W H [unasked]        map a window; unasked: without the token of PROBE_CONTROL
+//!   full W H                      its window over the whole screen, drawn at W by H
 //!   dialog W H                  a modal dialog of the window's
 //!   popup                       a menu with a grab, by the last press
 //!   sub X Y W H                 a surface of the window's own on it
@@ -195,6 +196,14 @@ impl Client {
             ["window", rest @ ..] => {
                 let window = self.toplevel(n(1), n(2), None, !rest.contains(&"unasked"));
                 self.window = Some(window);
+            }
+            // Its window over the whole screen, drawn at W by H.
+            ["full", ..] => {
+                let window = self.window.as_ref().expect("a window");
+                let (toplevel, surface) = (window.toplevel.clone().expect("a toplevel"), window.surface.clone());
+                toplevel.set_fullscreen(None);
+                self.roundtrip();
+                self.draw(&surface, n(1), n(2), 0x3344aa);
             }
             ["dialog", ..] => {
                 let parent = self.window.as_ref().and_then(|w| w.toplevel.clone()).expect("a window");
