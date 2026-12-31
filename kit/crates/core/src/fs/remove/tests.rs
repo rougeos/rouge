@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use super::super::tests::{Scratch, volumes};
 use super::super::{Item, identify_entries, move_to_trash, put_back, read_trash_record};
-use super::linux::{At, remove};
+use super::linux::{AHEAD, At, remove};
 use super::*;
 
 /// A made-up Trash, and a folder outside it for what must never be touched.
@@ -838,5 +838,109 @@ fn an_item_with_the_longest_name_keeps_it_and_can_be_removed() {
         assert!(matches!(removal, Removal::Stopped { .. }), "{removal:?}");
         assert_eq!(names(&bin.files()), [name.as_str()]);
         expect_removed(bin.remove(&what), 1);
+    }
+}
+
+/// Files of a computer whose clock was once ahead have a time of change that has not come yet. They
+/// were there before, so they go; what is added after the start still stays.
+#[test]
+fn a_file_from_a_clock_that_was_ahead_goes() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "ahead");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let number = |path: &str| fs::symlink_metadata(bin.at(path)).unwrap().ino();
+        AHEAD.with_borrow_mut(|ahead| *ahead = vec![number("f/top"), number("f/a"), number("f/a/in")]);
+        let held = File::open(bin.at("f")).unwrap();
+        let through = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
+        let removal = bin.run(&f, &RemoveControl::new(), |step| {
+            if step == At::Aside {
+                settle();
+                fs::write(through.join("new"), "new").unwrap();
+            }
+        });
+        AHEAD.with_borrow_mut(Vec::clear);
+        assert!(matches!(removal, Removal::Partial { reason: Reason::Kept, removed: 5, listed: 6, .. }), "{removal:?}");
+        assert_eq!(tree(&bin.at("f")), ["new"]);
+    }
+}
+
+#[test]
+fn recovery_does_not_give_an_item_the_record_of_another() {
+    for volume in volumes() {
+        for is_said in [true, false] {
+            let bin = Bin::within(&volume, "anothers");
+            bin.work.write(b"a", "mine");
+            let a = bin.discard(b"a");
+            fs::rename(bin.at("a"), bin.removing().join("a")).or_else(|_| {
+                fs::create_dir(bin.removing())?;
+                fs::rename(bin.at("a"), bin.removing().join("a"))
+            })
+            .unwrap();
+            let other = if is_said { "X-Rouge-Item=0102\n" } else { "" };
+            let text = format!("[Trash Info]\nPath=other\nDeletionDate=2026-02-03T04:05:06\n{other}");
+            fs::write(bin.info().join("a.trashinfo"), &text).unwrap();
+            let Recovery::Done(recovered) = bin.recover() else { panic!("busy") };
+            // One that names no item is left as the item's.
+            let now = if is_said { "a 2" } else { "a" };
+            assert_eq!(recovered, [Recovered { name: "a".into(), now: Some(now.into()) }]);
+            assert_eq!(identity(&bin.files(), OsStr::new(now)), Some(a.item));
+            assert_eq!(names(&bin.info()), ["a.trashinfo"]);
+            assert_eq!(fs::read_to_string(bin.info().join("a.trashinfo")).unwrap(), text);
+        }
+    }
+}
+
+/// How long it takes, beside `rm -r`: run by hand, on the folder `KIT_TRASH_MEASURE` names.
+#[test]
+#[ignore = "a measurement"]
+fn measure() {
+    let volume = PathBuf::from(std::env::var_os("KIT_TRASH_MEASURE").expect("the folder to measure in"));
+    let flat = |at: &Path| {
+        for i in 0..100_000 {
+            File::create(at.join(i.to_string())).unwrap();
+        }
+    };
+    // As packages of JavaScript lie: 500 folders of 4, each of 49 files.
+    let packages = |at: &Path| {
+        for package in 0..500 {
+            for part in 0..4 {
+                let folder = at.join(format!("package-{package}/part-{part}"));
+                fs::create_dir_all(&folder).unwrap();
+                for file in 0..49 {
+                    File::create(folder.join(format!("module-{file}.js"))).unwrap();
+                }
+            }
+        }
+    };
+    let deep = |at: &Path| {
+        let mut folder = at.to_path_buf();
+        for _ in 0..1000 {
+            fs::write(folder.join("f"), "x").unwrap();
+            folder.push("d");
+            fs::create_dir(&folder).unwrap();
+        }
+    };
+    let kinds: [(&str, &dyn Fn(&Path)); 3] = [("100000 in one folder", &flat), ("100000 as packages", &packages), ("1000 levels", &deep)];
+    let sync = || assert!(Command::new("sync").status().unwrap().success());
+    for (kind, make) in kinds {
+        for round in 0..3 {
+            let bin = Bin::within(&volume, "measure");
+            for name in ["f", "g"] {
+                fs::create_dir(bin.work.path(name.as_bytes())).unwrap();
+                make(&bin.work.path(name.as_bytes()));
+            }
+            let f = bin.discard(b"f");
+            sync();
+            let start = std::time::Instant::now();
+            let removal = bin.remove(&f);
+            let ours = start.elapsed();
+            assert!(matches!(removal, Removal::Removed { .. }), "{removal:?}");
+            sync();
+            let start = std::time::Instant::now();
+            assert!(Command::new("rm").arg("-r").arg(bin.work.path(b"g")).status().unwrap().success());
+            let rm = start.elapsed();
+            println!("MEASURE {} {kind} {round}: ours {} ms, rm -r {} ms, {:.1} times", volume.display(), ours.as_millis(), rm.as_millis(), ours.as_secs_f64() / rm.as_secs_f64());
+        }
     }
 }

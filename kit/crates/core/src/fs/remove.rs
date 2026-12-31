@@ -177,6 +177,15 @@ mod linux {
         is_gone: bool,
     }
 
+    /// Added to the time of change of the entries with these numbers: a check's file from a clock
+    /// that was ahead.
+    #[cfg(test)]
+    thread_local!(pub(super) static AHEAD: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) });
+
+    /// A time of change this far past the volume's present time was not given by its clock of now.
+    /// The clock moves in steps of some milliseconds.
+    const CLOCK_STEP_SECONDS: i64 = 1;
+
     #[derive(Clone, Copy)]
     struct Facts {
         device: u64,
@@ -192,7 +201,8 @@ mod linux {
         fn of(directory: &File, name: &CStr) -> io::Result<Facts> {
             let s = stat_at(directory.as_raw_fd(), name)?;
             #[allow(clippy::unnecessary_cast)]
-            Ok(Facts {
+            #[cfg_attr(not(test), allow(unused_mut))]
+            let mut facts = Facts {
                 device: s.st_dev as u64,
                 number: s.st_ino as u64,
                 mode: s.st_mode as u32,
@@ -200,7 +210,12 @@ mod linux {
                 size: s.st_size as i64,
                 written: (s.st_mtime as i64, s.st_mtime_nsec as i64),
                 changed: (s.st_ctime as i64, s.st_ctime_nsec as i64),
-            })
+            };
+            #[cfg(test)]
+            if AHEAD.with_borrow(|ahead| ahead.contains(&facts.number)) {
+                facts.changed.0 += 3600;
+            }
+            Ok(facts)
         }
 
         fn is_folder(&self) -> bool {
@@ -314,7 +329,7 @@ mod linux {
         // The time the rename gave the item, by the volume's clock: the start.
         let start = Facts::of(&trash.removing, &c_name);
         at(At::Aside);
-        let back = || give_back(&trash, name, record);
+        let back = || give_back(&trash, name, record, 1);
         let failed = |error| {
             let now = back();
             restore(if now.as_deref() == Some(name) { &trash.files } else { &trash.removing });
@@ -382,15 +397,24 @@ mod linux {
                     Err(e) => note(reason, e),
                     Ok((folder, names)) => {
                         let found = identify_entries(folder.as_fd(), names.iter().map(|n| OsStr::from_bytes(n.to_bytes())));
-                        for (name, identity) in names.into_iter().zip(found.entries) {
-                            let facts = match Facts::of(&folder, &name) {
+                        let looked: Vec<_> = names.iter().map(|name| Facts::of(&folder, name)).collect();
+                        // The volume's present time, taken after every look, and only where one
+                        // needs it: a time of change at or after the start.
+                        let is_recent = |facts: &io::Result<Facts>| facts.as_ref().is_ok_and(|f| f.changed >= start);
+                        let now = if looked.iter().any(is_recent) { volume_now(removing).ok() } else { None };
+                        for ((name, identity), facts) in names.into_iter().zip(found.entries).zip(looked) {
+                            let facts = match facts {
                                 Ok(facts) => facts,
                                 Err(e) => {
                                     note(reason, e);
                                     continue;
                                 }
                             };
-                            if facts.changed >= start {
+                            // Changed since the start, by the volume's clock. A time past its
+                            // present one is no such time: it was there before, from a clock that
+                            // was ahead.
+                            let is_ahead = now.is_some_and(|(s, n)| facts.changed > (s + CLOCK_STEP_SECONDS, n));
+                            if facts.changed >= start && !is_ahead {
                                 reason.get_or_insert(Reason::Kept);
                                 continue;
                             }
@@ -418,6 +442,13 @@ mod linux {
             at += 1;
         }
         Ok(())
+    }
+
+    /// The present time of the volume's clock: the time of change that it gives `removing` now.
+    /// Setting a folder's own permissions again needs no room.
+    fn volume_now(removing: &File) -> io::Result<(i64, i64)> {
+        removing.set_permissions(removing.metadata()?.permissions())?;
+        Ok(Facts::of(removing, c".")?.changed)
     }
 
     /// The folder `list[at]`, open and writable by the person, and the names in it.
@@ -688,12 +719,13 @@ mod linux {
     }
 
     /// Moves `removing/<name>` back to `files`, under its name or the next free one, and takes the
-    /// record that has the identity `record` along. Gives the name it has there.
-    fn give_back(trash: &Trash, name: &OsStr, record: Option<&[u8]>) -> Option<OsString> {
+    /// record that has the identity `record` along. Gives the name it has there. `first` is 2 where
+    /// the item's own name is not to be had.
+    fn give_back(trash: &Trash, name: &OsStr, record: Option<&[u8]>, first: u32) -> Option<OsString> {
         let c_name = entry_name(name)?;
         let old = record_name(name);
         let old_name = entry_name(&old);
-        for number in 1..=1000 {
+        for number in first..=1000 {
             // Its own name first, also one that is too long to be numbered as it is.
             let to = if number == 1 { name.to_owned() } else { numbered(name, number) };
             let c_to = entry_name(&to)?;
@@ -747,9 +779,12 @@ mod linux {
             let name = OsString::from_vec(name.into_bytes());
             // The record is this item's if it says so.
             let own = identity(&folders.removing, &name).ok();
-            let is_its = own.is_some() && read_trash_record(trash, &name).is_ok_and(|r| r.item == own);
+            let said = read_trash_record(trash, &name).ok().and_then(|r| r.item);
+            let is_its = own.is_some() && said == own;
+            // A record of the name that names another item would give this one its place and date.
+            let is_anothers = own.is_some() && said.is_some() && !is_its;
             let record = is_its.then(|| identity(&folders.info, &record_name(&name)).ok()).flatten();
-            let now = give_back(&folders, &name, record.as_deref());
+            let now = give_back(&folders, &name, record.as_deref(), if is_anothers { 2 } else { 1 });
             recovered.push(Recovered { name, now });
         }
         Ok(Recovery::Done(recovered))

@@ -32,6 +32,8 @@ After every end but a crash, what survives is in `files` again, with its record.
 taken meanwhile, item and record get the next free name, and the answer says it.
 
 After a crash the item is in `removing/<name>`, and its record is still in `info/<name>.trashinfo`.
+Where that record names another item by then, the recovered one takes the next free name, without
+it, so that it never shows another item's origin and date.
 At its next start Files calls `recoverTrashRemovals`, which moves it back to `files`. **Recovery
 removes nothing.** The person can then ask again.
 
@@ -44,7 +46,9 @@ that a folder that is half gone says so, also after a crash. `readTrashRecord` g
 - In a folder: only what was in it when its removal started. "Started" is the rename in step 3.
   What a program that has the folder open adds, writes to or moves in after that stays, with the
   folders that lead to it. An entry's change time tells: the rename of step 3 gives the time to
-  compare with, from the volume's own clock.
+  compare with, from the volume's own clock. A change time later than that clock says now is no
+  such time: it was given by a clock that was ahead once, so the entry was there before, and it goes
+  like the rest. Without this such files could not be removed until their time had come.
 - No link is followed. Nothing on another mount is removed. A file is never opened or truncated, so
   other hard links of it keep their content.
 - The record goes only when nothing of the item is left.
@@ -60,7 +64,9 @@ that a folder that is half gone says so, also after a crash. `readTrashRecord` g
   and the start is removed with it.
 - A file with several hard links is compared by size and modification time, since removing one
   link changes the change time of the others. A program that keeps both goes unnoticed.
-- A computer clock set back during a removal can make a new entry look old.
+- A computer clock set back during a removal can make a new entry look old: one that is stamped
+  before the start, or one that was stamped before the clock went back and now stands more than a
+  second ahead of it.
 - An entry changed within the same clock step as the start (some milliseconds) is kept, also if it
   was there before. The answer is then `partial`; asking again removes it.
 - An item without a record that was half removed has nowhere to say so after a crash. The recovery
