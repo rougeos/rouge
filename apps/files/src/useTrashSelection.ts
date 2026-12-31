@@ -8,10 +8,12 @@ import type { WindowState } from "./windowState.ts";
 
 type Result = Awaited<ReturnType<FolderCache["moveToTrash" | "putBack"]>>;
 type Answer = Exclude<Result, { kind: "trashed" }> | { readonly kind: "trashed" | "staleListing" | "unknown" };
+export type TrashWriter = Pick<FolderCache, "get" | "openHomeTrash" | "moveToTrash" | "putBack">;
 
 interface Operation {
   readonly owner: symbol;
   readonly undo: TrashItem | undefined;
+  readonly isPending: boolean;
   readonly answer: Answer | undefined;
 }
 
@@ -20,21 +22,22 @@ export interface TrashSelectionController {
   readonly canUndo: boolean;
   readonly isPending: boolean;
   readonly answer: Answer | undefined;
-  readonly move: () => Promise<void>;
+  readonly canMoveItem: (keys: readonly string[]) => boolean;
+  readonly move: (keys?: readonly string[]) => Promise<void>;
   readonly undo: () => Promise<void>;
+  readonly clearAnswer: () => void;
 }
 
-// A move belongs to the selected row. Its Undo belongs to the browser,
-// even when the move itself has already changed the listing.
+// A move belongs to the selection or to the row under a context menu.
+// Undo belongs to the browser, even after the listing has changed.
 export const useTrashSelection = controller(function useTrashSelection(
   state: WindowState, snapshot: FolderSnapshot | undefined, byName: ReadonlyMap<string, FolderEntry>,
-  cache: Pick<FolderCache, "get" | "openHomeTrash" | "moveToTrash" | "putBack">,
+  cache: TrashWriter | undefined, isDisabled = false,
 ): TrashSelectionController {
   const window = useContext(FilesWindowContext);
   const { path, selected } = state;
-  const row = selected.length === 1 ? byName.get(selected[0]) : undefined;
   const owner = useMemo(() => Symbol(), [window, cache]);
-  const visit = useMemo(() => ({ owner }), [owner, state, snapshot, row]);
+  const visit = useMemo(() => ({ owner }), [owner, state, snapshot, byName, isDisabled]);
   const active = useRef<typeof visit>(undefined);
   useLayoutEffect(() => {
     active.current = visit;
@@ -44,36 +47,49 @@ export const useTrashSelection = controller(function useTrashSelection(
   const [last, setLast] = useState<Operation>();
   const latest = useRef<Operation>(undefined);
   const operation = last?.owner === owner ? last : undefined;
-  const isPending = !!operation && !operation.answer;
-  const canUndo = !isPending && !!operation?.undo;
-  const canMove = !isPending && !!window && !!row && !!snapshot && !snapshot.error
-    && folderIndex(snapshot).get(selected[0]) === row;
+  const isPending = !!operation?.isPending;
+  const canAct = !isDisabled && !isPending && !!cache && !!window?.isOpen;
+  const canUndo = canAct && !!operation?.undo;
+  const canMoveItem = (keys: readonly string[]) => {
+    const row = keys.length === 1 ? byName.get(keys[0]) : undefined;
+    return canAct && !!row && !!snapshot && !snapshot.error && folderIndex(snapshot).get(keys[0]) === row;
+  };
 
-  const publish = (undo: TrashItem | undefined, answer?: Answer) => {
-    latest.current = { owner, undo, answer };
+  const publish = (undo: TrashItem | undefined, isPending: boolean, answer?: Answer) => {
+    latest.current = { owner, undo, isPending, answer };
     setLast(latest.current);
   };
-  const run = async (restore: boolean) => {
+  const run = async (keys?: readonly string[]) => {
     // Reserve synchronously. An earlier button cannot act on a later Undo.
-    if (active.current !== visit || latest.current !== last || !window?.isOpen || !(restore ? canUndo : canMove)) return;
+    if (active.current !== visit || latest.current !== last || !cache || !window?.isOpen
+      || !(keys ? canMoveItem(keys) : canUndo)) {
+      return;
+    }
+    const name = keys?.[0];
     const isOpen = () => active.current?.owner === owner && window.isOpen;
     const isCurrent = () => isOpen()
-      && (restore || (active.current === visit && window.get() === state && cache.get(path) === snapshot));
+      && (name === undefined || (active.current === visit && window.get() === state && cache.get(path) === snapshot));
     let undo = operation?.undo;
-    publish(undo);
+    let hasDispatched = false;
+    publish(undo, true);
     let answer: Answer = { kind: "staleListing" };
     try {
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        return;
+      }
       const trash = await cache.openHomeTrash();
       if (!trash) {
         answer = { kind: "noTrash" };
         return;
       }
       try {
-        if (!isCurrent()) return;
-        const result = restore
+        if (!isCurrent()) {
+          return;
+        }
+        hasDispatched = true;
+        const result = name === undefined
           ? await cache.putBack(trash, undo!, isCurrent)
-          : await cache.moveToTrash(trash, path, snapshot!, row!.name, isCurrent);
+          : await cache.moveToTrash(trash, path, snapshot!, name, isCurrent);
         if (result.kind === "trashed") {
           undo = result.undo;
           answer = { kind: "trashed" };
@@ -88,10 +104,28 @@ export const useTrashSelection = controller(function useTrashSelection(
         await trash.directory.close().catch(() => {});
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException | undefined)?.code !== "ESTALE") answer = { kind: "unknown" };
+      if ((error as NodeJS.ErrnoException | undefined)?.code !== "ESTALE") {
+        // A lost reply can follow a successful move. Undo must not then
+        // bring back a different, earlier item.
+        if (hasDispatched) {
+          undo = undefined;
+        }
+        answer = { kind: "unknown" };
+      }
     } finally {
-      if (isOpen()) publish(undo, answer);
+      if (isOpen()) {
+        publish(undo, false, answer);
+      }
     }
   };
-  return { canMove, canUndo, isPending, answer: operation?.answer, move: () => run(false), undo: () => run(true) };
+  return {
+    canMove: canMoveItem(selected), canUndo, isPending, answer: operation?.answer, canMoveItem,
+    move: (keys = selected) => run(keys),
+    undo: () => run(),
+    clearAnswer: () => {
+      if (operation?.answer && latest.current === operation && active.current?.owner === owner) {
+        publish(operation.undo, false);
+      }
+    },
+  };
 });

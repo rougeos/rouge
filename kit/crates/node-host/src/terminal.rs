@@ -12,7 +12,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
-/// `link`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
+/// `measured`, `link`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -36,6 +36,7 @@ fn news(news: News) -> TerminalNews {
         News::Title(text) => TerminalNews { text: Some(text), ..of("title") },
         News::Copy(text) => TerminalNews { text: Some(text), ..of("copy") },
         News::Bell => of("bell"),
+        News::Measured(size) => TerminalNews { columns: Some(size.columns.into()), rows: Some(size.rows.into()), ..of("measured") },
         News::Refused => of("refused"),
         News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
         News::ConfirmPaste { ticket, lines } => TerminalNews { ticket: Some(ticket as f64), lines: Some(lines.try_into().unwrap_or(u32::MAX)), ..of("confirmPaste") },
@@ -76,10 +77,14 @@ pub fn terminal_open(source: String, on_news: Function<TerminalNews, ()>) -> Res
 /// goes, `left` is told after everything that was said to it.
 #[napi]
 pub fn terminal_shown(id: u32, is_shown: bool) -> f64 {
-    let of = OPEN.lock().unwrap().get(&id).map(|(_, t, tell)| (t.clone(), tell.clone()));
-    let Some((terminal, tell)) = of else { return 0.0 };
+    let of = OPEN.lock().unwrap().get(&id).map(|(source, t, tell)| (source.clone(), t.clone(), tell.clone()));
+    let Some((source, terminal, tell)) = of else { return 0.0 };
     let latest = terminal.set_view(is_shown);
-    if !is_shown {
+    if is_shown {
+        // The element may have been laid out before the terminal was there: built again, it
+        // tells the terminal its size.
+        kit_backend_rune::terminal_shown(&source);
+    } else {
         tell.call(TerminalNews { is: "left".to_owned(), reset: terminal.resets() as f64, ..TerminalNews::default() }, ThreadsafeFunctionCallMode::NonBlocking);
     }
     latest as f64

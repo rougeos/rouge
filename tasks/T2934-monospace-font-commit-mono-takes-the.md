@@ -5,7 +5,7 @@ status: in-progress
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:28Z
+updated: 2026-12-31T15:25Z
 parent: T2870
 ---
 
@@ -63,3 +63,30 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
   - Files' start check fails in code this branch does not touch.
   - Pushed again, with the Fira Code removal as its own commit.
 - 2026-12-31T12:28Z Handing over at 5c7e05f20f on kit/t2934-commit-mono: built and pushed; run 52964437409 not yet read; Files' start check is red from the base; the image's lines and the merge of the newer base are left.
+- 2026-12-31T12:34Z Taking over from the earlier agent at 5c7e05f20f. Next: merge the newer base locally, redo the terminal picture, read run 52964437409 before pushing.
+- 2026-12-31T12:35Z Merged kit/joint-86 (8928c0bb87) locally as 393bd87930, signed, not pushed: run 52964437409 is still going. Checked the image's lines against os/ on main: the F1 font test (os/tests/integrity_memory.py) also expects Noto Sans Mono first for monospace and must change with them.
+- 2026-12-31T13:03Z Run 52964437409, behaviour-2: the font measurement failed, now understood.
+  - The code font's list still ended in the renderer's ui-monospace, which loads every monospace family of the system (Liberation Mono too), as it did with Fira Code; and every named family is loaded at once, not when a character needs it.
+  - Fixed what is ours: ui-monospace is out of the list, and the check asks for the three fonts and no other monospace one. 'Each file is opened only when such a character is drawn' is NOT met: that needs a change in the renderer.
+  - Pushed 70790d525b with the newer base; whole kit run 52969438411 with x86_64 started.
+- 2026-12-31T13:28Z Cost of naming the two fonts behind, measured on a hosted arm64 runner with the image's fonts (run gh-52972549008, 9 starts each, with and without the two families installed):
+  - every program opens all 10 Noto Sans Mono and DejaVu Sans Mono files (4.8 MB on disk) at start, also one that draws no code text.
+  - Memory (PSS): about 4.3 to 4.7 MB more per program (125.2 against 120.5 MB without code text, 124.8 against 120.5 with).
+  - Start: no difference seen (first frame 69 to 70 ms, CPU 136 to 139 ms, both ways).
+  - 'Opened only when such a character is drawn' stays open.
+- 2026-12-31T13:50Z Whole run 52969438411 (70790d525b): arm64 green but one known fault of the base (sound-menu.swipe, behaviour-8); the image-fonts checks pass. x86_64 did not run, since arm64 was not all green.
+  - First look at the memory: the font files are read into each program's own memory (heap), not mapped, so programs do not share them. Comparing with main now, on one runner.
+- 2026-12-31T14:04Z Memory against main (08d9aadffa), both built on one hosted arm64 runner, image fonts, 9 starts each, medians (run gh-52977087297):
+  - a program with no code text holds 121.6 MB (PSS) against 113.9 on main: 7.7 MB MORE; private 118.1 against 111.1.
+  - a program with code text holds 122.2 against 124.1: 1.9 MB less, first frame 48 ms against 61.
+  - The fonts are private copies in each program's heap, not shared (seen with two programs open).
+  - So the branch is not to join as it is. Cheapest way seen: name the two fonts behind only once a program draws code text. Not built.
+- 2026-12-31T14:06Z Before building the late loading of the two fonts behind: read in the renderer that it can be done in kit for memory and for the first code frame, but not without one re-shaping of text already drawn (inline code in a paragraph takes the window's monospace list, and changing that list drops every shaped text). Stopped to ask the coordinator. The newer base (1aa59aa987) is merged locally, not pushed.
+- 2026-12-31T14:07Z The coordinator's choice: the fonts behind the code font load when a program first draws code text. Its text is then laid out again once, unseen, as Thai and Korean already do. No change to our fork of the renderer. It goes into build 86 if it is proven in time, otherwise into 87.
+- 2026-12-31T14:21Z Built the accepted way (one re-shaping per program): the two fonts behind the code font are now read at the first code text or terminal (kit/crates/backend-rune/src/code_font.rs). Checked here off screen: in a code view, inline code and a terminal, the first frame is pixel for pixel that of a window that had all the fonts from the start, and earlier text is unchanged. Pushed c775b89727; whole kit run with x86_64 started. Next: frame times and memory against main on hosted runners.
+- 2026-12-31T14:38Z Hosted measurement (gh-52981659205, 15 starts, medians), main 08d9aadffa -> this work, PSS MB: no code text 113.4 -> 113.0; with code text 124.7 -> 121.8; long page of 400 paragraphs 128.1 -> 127.7 and 141.5 -> 138.1. Press to presented frame for the first code text, ms: small window 42.7 -> 34.8, long page 64.9 -> 61.4 (a later code press: 43.9 -> 45.1). The image fonts checks image-fonts.mono.* pass, runs of Cyrillic and the prompt sign included. New whole kit run with x86_64 started at 5fec490f19.
+- 2026-12-31T15:17Z Whole kit run 52983293463 at 5fec490f19: every arm64 job passed except behaviour-9, whose one failure is files.new-window, a known fault of the base (repaired in kit/joint-86 4ce690067f, not yet on origin). So the x86_64 behaviour and picture jobs did not run. image-fonts.mono.* all pass; the two new unit tests pass in the build job. Branch is ready for review; not merged.
+- 2026-12-31T15:25Z Read and joined into build 87 (95c3c375a9), not 86: its x86_64 behaviour and picture jobs had not run, and 87's whole run covers them.
+  - The memory limit is met: 0.4 MB less than main without code text, about 3 MB less with it. The first code text is drawn right in its first frame.
+  - Not met: 'each file is opened only when such a character is drawn'. The two fonts behind are opened with the first code text or terminal.
+  - Left: the image's own lines (sent to the OS coordinator), specs/39-website.md, and seen on an image.

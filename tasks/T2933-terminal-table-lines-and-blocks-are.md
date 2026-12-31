@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:27Z
+updated: 2026-12-31T16:42Z
 parent: T2870
 ---
 
@@ -44,3 +44,5 @@ Terminal should draw these characters itself, made to fit the cell, and take non
 - 2026-12-31T12:27Z Read and joined into the desktop's 86th build. Terminal draws table lines, corners, blocks and the wedges of shell prompts itself, so they join at every size and in every font. Checked by pixels on both processors.
   - The dots that graphs are made of (braille) stay with the font for now, and look banded. That is a piece of its own.
 - 2026-12-31T12:27Z assigned: kit-coordinator
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: the cost of a full screen of blocks, measured (T2955 has the braille part).

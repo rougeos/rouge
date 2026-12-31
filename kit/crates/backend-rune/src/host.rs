@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
-use kit_core::protocol::{Batch, Event, Kind, Op};
+use kit_core::protocol::{Batch, Event, Kind, Op, TextTop};
 use kit_core::style::Env;
 use kit_core::{NOWHERE, NodeId, ROOT};
 use kit_core::tree::{Effect, Place, Tree};
@@ -235,7 +235,11 @@ impl Program {
         }
         drop(overlays);
         let warnings = tree.take_warnings();
+        let lost = crate::own_drag::lost(&tree);
         drop(tree);
+        if let Some(event) = lost {
+            emit(event);
+        }
         for message in problems {
             emit(Event::Error { message });
         }
@@ -296,6 +300,10 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// The place in its text that each new multi-line input is to open at, until it has (place.rs).
+    pub(crate) text_places: HashMap<NodeId, (usize, f32)>,
+    /// What was last at the top of each input that tells of it (place.rs).
+    pub(crate) tops: RefCell<HashMap<NodeId, Option<TextTop>>>,
     /// What each document's lines were when the app was last told its text (document.rs).
     pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
@@ -601,6 +609,7 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::swipe::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
@@ -837,6 +846,8 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.text_places.remove(&id);
+        self.tops.get_mut().remove(&id);
         self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
@@ -946,6 +957,12 @@ impl Host {
                         }
                     }
                     // The smallest move.
+                    // A place in a new input's text is found once it is laid out (place.rs). Until
+                    // then it is at its start, not where one of the same key was left.
+                    kit_core::props::ScrollPlace::Line { at, into } => {
+                        self.text_places.insert(id, (at, into));
+                        tx.scroll_to_y(self.scroller(key, id), 0.0);
+                    }
                     kit_core::props::ScrollPlace::Visible(k) => {
                         let row = crate::template::record_key(self, id, &k);
                         if moves {

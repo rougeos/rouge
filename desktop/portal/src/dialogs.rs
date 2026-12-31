@@ -4,7 +4,7 @@
 //!
 //! Everything about the requests is in one place, changed by one task, in the order the bus has it.
 //! That task waits for nothing but the next event: what a disk is asked is on threads of its own.
-mod entry;
+pub(crate) mod entry;
 mod failed;
 mod look;
 mod parent;

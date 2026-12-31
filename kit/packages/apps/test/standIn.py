@@ -1,6 +1,7 @@
 """Stand-ins on the session bus of this folder's tests, for what no test container has.
 
     python3 standIn.py manager FILE [ANSWER ...]
+    python3 standIn.py documents FILE MOUNT [ANSWER ...]
     python3 standIn.py ending ID MS
     python3 standIn.py closing ID FILE
     python3 standIn.py taking ID FILE
@@ -13,6 +14,10 @@
   answer is sent, after the same for a job that is not ours. Each ANSWER is for one call, in order, and
   then it starts nothing: `silent` never answers, `error:NAME` answers with that error, `job:RESULT` with
   a job that ends so, and `job` with one whose end is never told.
+- `documents`: the document portal, for the one call that gives an app a file: each is a line of FILE, as
+  JSON: the app, the flags, the rights and what the descriptors lead to. Each ANSWER is for one call, in
+  order, and then every other gives a document of MOUNT: `silent` never answers, `refused` answers with
+  an error, `none` with no document, `badId` with an id that is a path, `noMount` without saying where.
 - `ending`: an app that is asked to open a file as it ends. It answers so after MS milliseconds, and
   its name is free again.
 - `closing`: an app that was started by the bus and closes before it is loaded. It prints "asked" as a launch
@@ -72,10 +77,15 @@ begin = declare(gio, "g_dbus_connection_call_with_unix_fd_list", None, P, S, S, 
 finish = declare(gio, "g_dbus_connection_call_with_unix_fd_list_finish", P, P, P, P, P)
 steal = declare(gio, "g_unix_fd_list_steal_fds", ctypes.POINTER(I), P, P)
 error_name = declare(gio, "g_dbus_error_get_remote_error", S, P)
+message_of = declare(gio, "g_dbus_method_invocation_get_message", P, P)
+fds_of = declare(gio, "g_dbus_message_get_unix_fd_list", P, P)
 
 MANAGER = """<node><interface name="org.freedesktop.systemd1.Manager">
 <method name="StartTransientUnit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a(sv)" direction="in"/><arg type="a(sa(sv))" direction="in"/><arg type="o" direction="out"/></method>
 <signal name="JobRemoved"><arg type="u"/><arg type="o"/><arg type="s"/><arg type="s"/></signal>
+</interface></node>"""
+DOCUMENTS = """<node><interface name="org.freedesktop.portal.Documents">
+<method name="AddFull"><arg type="ah" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="as" direction="out"/><arg type="a{sv}" direction="out"/></method>
 </interface></node>"""
 APPLICATION = """<node><interface name="org.freedesktop.Application">
 <method name="Activate"><arg type="a{sv}" direction="in"/></method>
@@ -158,6 +168,38 @@ def manager(file, answers):
     serve("org.freedesktop.systemd1", path, MANAGER, interface, start)
 
 
+def facts(fd):
+    """What a descriptor leads to, which it then closes."""
+    about, to = os.fstat(fd), os.readlink("/proc/self/fd/%d" % fd)
+    flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+    os.close(fd)
+    return {"to": to, "leadsOnly": bool(flags & os.O_PATH), "device": about.st_dev, "inode": about.st_ino}
+
+
+def documents(file, mount, answers):
+    given = [0]
+
+    def add(_conn, params, invocation):
+        _handles, flags, app, permissions = value(params)
+        count_of = I()
+        files = fds_of(message_of(invocation))
+        fds = steal(files, ctypes.byref(count_of)) if files else []
+        with open(file, "a") as f:
+            f.write(json.dumps({"app": app, "flags": flags, "permissions": permissions, "files": [facts(fds[i]) for i in range(count_of.value)]}) + "\n")
+        kind = answers.pop(0) if answers else "given"
+        if kind == "silent":
+            return
+        if kind == "refused":
+            refuse(invocation, b"org.freedesktop.portal.Error.NotAllowed", b"as the test asks")
+            return
+        given[0] += 1
+        ids = {"none": "@as []", "badId": "['a/b']"}.get(kind, "['d%d']" % given[0])
+        where = "@a{sv} {}" if kind == "noMount" else "{'mountpoint': <b'%s'>}" % mount
+        answer(invocation, variant("(%s, %s)" % (ids, where)))
+
+    serve("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", DOCUMENTS, "org.freedesktop.portal.Documents", add)
+
+
 def ending(name, ms):
     def open_file(conn, _params, invocation):
         time.sleep(ms / 1000)
@@ -214,12 +256,6 @@ def service():
         call(conn, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", method, variant(args % name), None, 0, 5000, None, None)
         say({"owns": is_ours})
 
-    def facts(fd):
-        about, to = os.fstat(fd), os.readlink("/proc/self/fd/%d" % fd)
-        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
-        os.close(fd)
-        return {"to": to, "leadsOnly": bool(flags & os.O_PATH), "device": about.st_dev, "inode": about.st_ino}
-
     def answered(_conn, result, n):
         files, error, count_of = P(), P(), I()
         body = finish(conn, ctypes.byref(files), result, ctypes.byref(error))
@@ -252,6 +288,8 @@ def service():
 
 if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
+elif sys.argv[1] == "documents":
+    documents(sys.argv[2], sys.argv[3], sys.argv[4:])
 elif sys.argv[1] == "service":
     service()
 elif sys.argv[1] == "closing":

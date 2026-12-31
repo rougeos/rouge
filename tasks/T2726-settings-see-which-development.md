@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T13:15Z
-blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
+updated: 2026-12-31T16:38Z
+blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -82,7 +82,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 ## Done when
 
 - [x] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
-- [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
+- [x] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
 ## Log
@@ -231,3 +231,45 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - With T2940 at 9bbfe4db4f applied locally, all 141 Settings tests, including eight for links, passed. Type checking and 15 style and structure checks passed. The Settings bundle built with zero warnings. The local test service supplied the app list. No installed editor or page was tested.
   - The trial Kit files were removed. The Settings commit depends on T2940 and stays local until it is in the combined branch. The approved preview stays separate.
 - 2026-12-31T13:15Z blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
+- 2026-12-31T14:57Z started: Kit included the shared icon and regular dialogs in desktop 87 at 56b00b67f3. Porting the approved controls into Settings now. The live chooser and environment calls still await T2943 and T2940.
+- 2026-12-31T14:57Z unblocked
+- 2026-12-31T14:58Z Working from 56b00b67f3 in the Settings worktree. The shared icon and dialog size are available. Porting the approved design without its sample data. Testing the environment and folder calls against the local Kit interfaces while T2940 and T2943 finish their checks. The preview stays on iteration 7.
+- 2026-12-31T14:58Z The standard folder reader gives the actual Projects location relative to Home, even when it has moved. Use that reading for the default and the Files icons. The chooser and environment service both use absolute paths.
+- 2026-12-31T14:58Z The environments service can finish a change even if its next list read times out. Keep the successful Add or Rename result in that case. For a lost reply, read the list without sending the change a second time.
+- 2026-12-31T15:00Z Connected the approved Apps switches to the Settings link actions. The confirmation text matches iteration 7, including which environment runs commands when another link remains.
+  - A new reading or a different environment invalidates the open confirmation. While saving, the switches still show the last reading. The page and installed editors remain to check.
+- 2026-12-31T15:01Z All eight focused environment checks passed in a generated window. They covered a duplicate Add, changed folders while the picker was open, the restart indication and a successful Add or Rename followed by a failed read.
+  - A focus change reread the list without asking again for images. The tests use a stand-in service.
+- 2026-12-31T15:01Z A delayed refresh timeout could hide a newer refusal. A failing test reproduced that. The controller now keeps the latest reading and discards the old timeout.
+  - All ten checks passed, including a late Add reply after the page closed.
+- 2026-12-31T15:01Z Five folder checks passed with Kit’s reader and a stand-in for the native dialog. The default follows a redirected Projects folder and stays empty when Projects is unassigned.
+  - The picker kept the draft after cancellation, a second press, unavailable service or an unusable name. Closing Settings or changing the folder list retired a late reply. The installed dialog remains to check.
+- 2026-12-31T15:02Z The Settings sidebar now follows the signed-in administrator’s Developer Mode. It opens the approved list, Add and Rename dialogs, editable color, folders and individual app switches. The list shows no app count while links are unreadable. The local type check and six structure checks passed. Next I’m checking the whole page through a generated window.
+- 2026-12-31T15:03Z The first combined run caught an unnamed expression in the Rename translation and eight link tests timed out with the old test service. Named the translation value and took T2940 from desktop 87 at 408e1a5202, including its updated service double. The Settings bundle built without warnings. Running all checks again.
+- 2026-12-31T15:05Z All 156 Settings tests and 15 style and structure checks passed with the T2940 service double from 408e1a5202. I then opened Environments from Developer Mode in a generated Settings window and checked the complete interaction.
+  - The selected image and both folders reached Create once. Rename, a change to purple and removing just the second folder reached the service. Unlink left Tools, then linking again put the other environment last. The test used a stand-in for the native chooser. The installed editors remain to check.
+- 2026-12-31T15:07Z T2943 joined desktop 87 at a38b34bca1. Removed all trial Kit files and merged that version. Settings now uses Kit’s accepted calls and shared icon directly. No prebuilt Mac module matched the earlier checkout. The next check is on Linux.
+- 2026-12-31T15:08Z Pushed 4d25ebe7c4 on kit/t2726-settings, based on a38b34bca1. Only Settings differs. The complete local suite passed 157 tests, 15 structure and style checks, type checking and the bundle build. Starting hosted Linux runs with the Settings window checks on both processors.
+- 2026-12-31T15:09Z Linux trials 52987777600 on arm64 and 52987791594 on x86_64 started at 15:09 UTC. Neither runner had matching native modules. A recent build with its own module took 667 seconds. I’ll check for a delay at 15:30 UTC.
+- 2026-12-31T15:13Z The two hosted Linux jobs have been running for nearly five minutes with no prebuilt modules. Their results are still pending. Working on T497 in the meantime.
+- 2026-12-31T15:15Z Both Linux trials failed at the same assertion about the displayed folder and app counts. Each had 156 passes and one failure before the separate window suite. Ten local repeats passed. Checking how the window updates when the two readings arrive in different orders.
+- 2026-12-31T15:16Z Reproduced the failure locally by holding the eligibility reply until the folder count was visible. The next update set the text to “1 folder, 1 app”. The test read only the original text. It now reads text updates too and checks that the earlier row never claims zero apps while the reply is pending. The same forced order passes.
+- 2026-12-31T15:16Z Pushed e98c1e27b6 from e891e5ca30 with the test for a late count. All 157 local Settings tests passed with 15 style and structure checks, types and a clean build.
+- 2026-12-31T15:16Z Second trials 52988940949 and 52988957955 started at 15:16 UTC. The added check holds the app reply until the first render. The previous runs took about five minutes before the window check. Check for a delay at 15:33 UTC.
+- 2026-12-31T15:22Z The two reruns passed the five-minute point of the earlier failures. No results have arrived yet. The separate Settings window tests are part of the same jobs.
+- 2026-12-31T15:24Z I read both Linux runs at e98c1e27b6. Arm64 52988940949 and x86_64 52988957955 each passed all 157 tests and 134 Settings window checks. No skipped tests or unjudged results. Both built identical bundles. Sent Kit the branch for desktop 87.
+  - Preparation took 90 s and 128 s. The whole commands took 299 s and 290 s including building the missing modules. The window checks took 39 s and 62 s. The new page used a service double and a generated window. Real editors and the native folder dialog remain to check on the image.
+- 2026-12-31T15:24Z checked: Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
+- 2026-12-31T15:24Z blocked: Waiting for desktop 87 and a clean installation with image choices and colors (T2937, T2951), the folder chooser enabled (T659, T1701, T2943) and the two installed editors (T2358). Verify which commands and folder access remain after unlink and reopen.
+- 2026-12-31T15:28Z Joined into build 87 locally from e98c1e27b6 (157 tests and all join checks pass); pushed when 87's first whole run has ended.
+- 2026-12-31T15:29Z Kit joined e98c1e27b6 in the local desktop 87 branch at 13893dceac. I compared the Settings trees. They match. The first whole runs of desktop 87 began on the earlier commit, so those runs do not cover this page.
+  - The solid picker colors match the approved accent swatches at a1207edb0b. The shared Terminal icons use gradients. Substituting either end of a gradient would change the approved swatches.
+- 2026-12-31T16:03Z Pushed in build 87 (e61c9b154a); its whole kit run 52995873507 is going on both processors.
+- 2026-12-31T16:06Z Kit published the Settings change in desktop 87 at e61c9b154a. I compared it with e98c1e27b6 and the Settings sources match. Framework run 52995873507 is checking the joined tree. The desktop run 52990251019 predates the change. Still waiting on the installed checks.
+- 2026-12-31T16:25Z The desktop link question and link API in T2357 are already on main. Asked OS to separate the editor checks in T2358 from the remaining icon and menu work if possible.
+  - Settings still needs the installed folder dialog, two editors and the service on the same image.
+- 2026-12-31T16:33Z OS tried the installed VS Code on image 35 (T2358). Linking granted access to the project folder. The editor’s own terminal still opened inside the app until configured separately.
+  - Kit has the dialogs opening behind the editor (T2968) and the editor reopening behind Files (T2969). Check the destination of a host command separately from the editor’s built-in terminal before settling what Settings says.
+- 2026-12-31T16:38Z OS finished the image 35 trial. Commands sent to the host went to the linked environment. Zed failed to reopen once linked. With an experimental change, both editors’ terminals and a VS Code build task ran in the environment.
+  - T2970 will bring that change to an image. Repeat the test with no editor settings changed. The sentence about command destinations depends on this working.
+- 2026-12-31T16:38Z blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.

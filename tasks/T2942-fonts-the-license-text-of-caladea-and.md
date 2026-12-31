@@ -1,11 +1,11 @@
 ---
 id: T2942
 title: Fonts: the license text of Caladea, and the SemiBold of three rare scripts
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T11:57Z
+updated: 2026-12-31T14:31Z
 ---
 
 ## Goal
@@ -22,3 +22,11 @@ It goes with the next change of the image's fonts (T2934 or T2941), so that comp
 
 - [ ] Every font set in the image has its license text
 - [ ] Weight 600 of the three scripts gives their SemiBold, or os/docs/fonts.md says why not
+
+## Log
+
+- 2026-12-31T14:31Z started
+- 2026-12-31T14:31Z Both gaps are repaired in image 37's branch; the build on both processors is still to show it.
+  - Caladea: its license text (Apache 2.0, as the font files themselves say) comes with the image.
+  - The three scripts keep Bold for weight 600. The release has their SemiBold files, but each names itself a family of its own, so no program that asks for the family would get it. The one we had, Sora Sompeng's, is left out; os/docs/fonts.md says why.
+  - The check of the image now asks for each family by its own name. On the test PC that finds this one file and passes the other 51.

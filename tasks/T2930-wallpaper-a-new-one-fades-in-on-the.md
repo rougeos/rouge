@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:16Z
+updated: 2026-12-31T16:42Z
 parent: T372
 ---
 
@@ -43,3 +43,5 @@ The new picture must be ready before the fade begins: a large photo takes a mome
   - The locked screen shows no wallpaper today, so nothing fades there.
   - Left: seen on the laptop, with a real graphics chip.
 - 2026-12-31T12:16Z assigned: kit-coordinator
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: the locked screen, and wallpapers that change by themselves.

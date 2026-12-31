@@ -143,6 +143,8 @@ let host: NativeHost;
 let ops: Op[] = [];
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
+/** `onOfferEnd` of each drag that has begun and not ended, by its number. */
+const offerEnds = new Map<number, ((isDropped: boolean, drag: number) => void) | undefined>();
 
 export const stats = thread.stats;
 const presentedWaiters = thread.presentedWaiters;
@@ -869,7 +871,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152],
+  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152], ["onDragOver", 4194304], ["onSwipe", 8388608], ["onTextTopChange", 16777216], ["onOfferStart", 33554432], ["onOfferEnd", 33554432],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -1277,7 +1279,7 @@ function runWaiting() {
 }
 
 function mergeKey(m: any): string | null {
-  if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
+  if (m.t === "track" || m.t === "drag" || m.t === "swipe") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
   return null;
 }
@@ -1483,6 +1485,22 @@ function handle(m: any, traced = false) {
     }
     return;
   }
+  // A drag's end is told though its element has gone from the tree meanwhile (a list that closed
+  // while its row was dragged): to the handler the drag began with.
+  if (m.t === "offer_end") {
+    const kept = offerEnds.get(m.drag);
+    offerEnds.delete(m.drag);
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      (nodes.get(m.id)?.props.onOfferEnd ?? kept)?.(m.is_dropped, m.drag);
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
   const node = nodes.get(m.id);
   if (!node) {
     if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
@@ -1533,14 +1551,21 @@ function handle(m: any, traced = false) {
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "size": sizeTold(node, { width: m.w, height: m.h }); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
+      case "texttop": p.onTextTopChange?.(m.top); break;
       case "dismiss": p.onDismiss?.(); break;
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
       case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "drag_over": p.onDragOver?.(m.is_over); break;
+      case "offer_start":
+        offerEnds.set(m.drag, p.onOfferEnd);
+        p.onOfferStart?.({ files: m.files, text: m.text }, m.drag);
+        break;
       case "drop": p.onDrop?.({ files: m.files && sentPaths(m.files), text: m.text }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "altkey": p.onAltKey?.(!!m.held); break;
+      case "swipe": p.onSwipe?.({ phase: m.phase, dx: m.dx, w: m.w }); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);

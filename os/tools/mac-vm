@@ -16,6 +16,8 @@ screen (task T209; docs in os/docs/mac-vm.md).
                                                 to G10; G27; G44; G45) on a copy of the disk
     os/tools/mac-vm test F14 [--memory MB]      the accounts test's part FP (F14 and the other
                                                 Flatpak rows), on a disk that was never started
+    os/tools/mac-vm test TR [--memory MB]       the same for its part TR (an account's Trash, and
+                                                the move of an older account)
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
                   [--web RUN_ID] [--artifact NAME] [--apps RUN_ID]
@@ -792,7 +794,10 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "NC2": "NC2: the same with a switch and an address server that are slow",
              "NC4": "NC4, NC10b and NC11: odd and damaged answers, and networkd killed under load",
              "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes",
-             "F14": "F14 and the other rows of the accounts test's part FP (F1 to F37 but F4), on a disk never started"}
+             "F14": "F14 and the other rows of the accounts test's part FP (F1 to F37 but F4), on a disk never started",
+             "TR": "TR1 to TR5 and F21, the accounts test's part TR: an account's Trash, on a disk never started"}
+# Those that are parts of accounts.py, by its name for the part.
+ACCOUNT_PARTS = {"F14": "FP", "TR": "TR"}
 
 
 def cmd_test(args):
@@ -803,8 +808,8 @@ def cmd_test(args):
         die("test ID [--memory MB], ID one of: " + ", ".join(f"{k} ({v})" for k, v in MAC_TESTS.items()))
     if running():
         die("stop the VM first (the test boots its own copy)")
-    if args[0] == "F14":
-        sys.exit(0 if run_accounts(memory_of(args)) else 1)
+    if args[0] in ACCOUNT_PARTS:
+        sys.exit(0 if run_accounts(args[0], memory_of(args)) else 1)
     if not os.path.isdir(TPM):
         die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
     sys.exit(0 if run_test(args[0], memory_of(args)) else 1)
@@ -895,9 +900,9 @@ fi
 [ -n "$(ip -4 route show default)" ]"""
 
 
-def run_accounts(memory):
-    """accounts.py's part FP, as the accounts workflow's job short-1 runs it on
-    x86_64, here on aarch64 under HVF; results in MAC_VM_DIR/test-f14/. Its
+def run_accounts(tid, memory):
+    """The part of accounts.py that test `tid` is, as the accounts workflow runs
+    it on x86_64, here on aarch64 under HVF; results in MAC_VM_DIR/test-<id>/. Its
     machine differs in three ways: no Secure Boot (this firmware has none), a
     graphics device named (virt has none of its own, unlike x86_64's) and the
     default route above."""
@@ -910,10 +915,10 @@ def run_accounts(memory):
     import tempfile
     import accounts
     import accounts_lib
-    place = take_room(f"test F14 of {os.path.relpath(D, ROOT)}", memory)
+    place = take_room(f"test {tid} of {os.path.relpath(D, ROOT)}", memory)
     if running():
         die("the VM was started while the test waited; stop it first")
-    out = os.path.join(D, "test-f14")
+    out = os.path.join(D, f"test-{tid.lower()}")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(work)
@@ -933,7 +938,7 @@ def run_accounts(memory):
         log(box.run(ROUTE, timeout=120, check=True)[1].strip())
 
     accounts_lib.Box.__init__, accounts_lib.Box.prepare = box_with_screen, prepare_with_route
-    argv, sys.argv = sys.argv, ["accounts.py", "--disk", DISK, "--out", out, "--work", work, "--parts", "FP",
+    argv, sys.argv = sys.argv, ["accounts.py", "--disk", DISK, "--out", out, "--work", work, "--parts", ACCOUNT_PARTS[tid],
                                 "--arch", "aarch64", "--accel", "hvf", "--code", CODE, "--vars-template", blank,
                                 "--memory", str(memory)]
     t0 = time.time()
@@ -947,9 +952,10 @@ def run_accounts(memory):
         give_back(place)
         shutil.rmtree(work, ignore_errors=True)
     rows = accounts_lib.RESULTS
-    f14 = next((r["result"] for r in rows if r["id"] == "F14"), "not reached")
+    first = "F14" if tid == "F14" else "TR1"
+    said = next((r["result"] for r in rows if r["id"] == first), "not reached")
     bad = [r["id"] for r in rows if r["result"] not in ("pass", "recorded", "unjudged")]
-    print(f"F14: {f14}; part FP's rows that did not pass: {', '.join(bad) or 'none'}; {time.time() - t0:.0f} s; "
+    print(f"{first}: {said}; part {ACCOUNT_PARTS[tid]}'s rows that did not pass: {', '.join(bad) or 'none'}; {time.time() - t0:.0f} s; "
           f"results: {out}/results.md")
     return passed
 

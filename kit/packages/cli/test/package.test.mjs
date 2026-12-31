@@ -129,10 +129,13 @@ test("a viewer's entry says that it only shows files, under its own id and a tri
       const [says, without] = await Promise.all([viewer, editor].map(async (dir) => {
         const out = fresh("out");
         await packageApp({ dir, out, framework: FRAMEWORK, arch, id });
-        return read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`);
+        return [read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`), read(out, "metadata")];
       }));
-      assert.match(says, /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
-      assert.equal(says.replace("X-Rouge-OpensReadOnly=true\n", ""), without);
+      assert.match(says[0], /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
+      assert.equal(says[0].replace("X-Rouge-OpensReadOnly=true\n", ""), without[0]);
+      // The tag, which an installed Flatpak's entry keeps: it drops the line.
+      assert.match(says[1], /^command=start\ntags=opens-read-only;\n\n\[Context\]$/m);
+      assert.equal(says[1].replace("tags=opens-read-only;\n", ""), without[1]);
     }
   }
 });

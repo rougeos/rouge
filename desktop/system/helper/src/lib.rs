@@ -23,6 +23,7 @@ mod icons;
 pub mod input;
 mod kept_icons;
 mod levels;
+mod loudness;
 pub mod lines;
 pub mod menus;
 mod notices;
