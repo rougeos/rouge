@@ -101,13 +101,6 @@ export const NOW_PLAYING_HOUSING = { art: 18, gap: 10 } as const;
  *  how long it stays, and how far the artwork in the bar moves down into it. */
 export const NOW_PLAYING_NEW_SONG = { drop: 26, max: 300, stayMs: 3000, away: 8 } as const;
 
-/** How far an arrow key moves the position, in seconds, for assistive technology (ten times that
- *  for Page Up and Page Down). */
-export const NOW_PLAYING_SEEK_STEP = 5;
-
-/** How long a position asked for is shown while the player has not said it is there. */
-export const NOW_PLAYING_SEEK_MS = 1000;
-
 /** The gradients a track can have; the first three are the prototype's. */
 export const NOW_PLAYING_COVERS = [
   "ember", "harbor", "orchard", "rose", "amber", "lagoon", "iris", "brick", "moss", "sky", "plum", "slate",
@@ -150,11 +143,4 @@ export const nowPlayingElapsed = (nowPlaying: NowPlaying, now: number) => {
     return undefined;
   }
   return mediaPositionAt(position, length, now);
-};
-
-/** m:ss, and −m:ss for what is left (a minus sign: with figures of one width a hyphen stood apart
- *  from the digits). */
-export const nowPlayingTime = (seconds: number, isLeft: boolean) => {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${isLeft ? "\u2212" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };

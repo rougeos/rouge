@@ -29,6 +29,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | QuickLook | `quickLook.tsx` (what it shows of one item: `quickLookContent.tsx`; the file read: `useQuickLookPicture.ts`) | A file shown over the window it is chosen in (T102, `kit/docs/proposals/quick-look.md`). Rendered while shown; the caller keeps the selection, and the panel never takes the keyboard. The thumbnail shows at once and the file's picture once it is decoded; a picture that comes late, for an item no longer shown or a panel dismissed, goes nowhere. Without `onOpen` it has no Open button, as in a file chooser. A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)` |
 | ZoomView | `zoomView.tsx` | A picture, a page or a map that is zoomed with two fingers or Control and the wheel, and panned in any direction (T1118; [docs/zoom.md](../../docs/zoom.md)): one child, laid out once at `contentSize`; `zoom` is `"fit"` or a scale, `zoomTo` on its ref animates to another, `target` says where it is going, and `onSettled` tells the app once it is at rest |
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
+| PlaybackBar | `playbackBar.tsx` | How far a song or a video has played; a press goes to a place ([below](#playbackbar)) |
 | EmptyState | `emptyState.tsx` | A pane with nothing in it (T951): a `title` (written as a Mac writes titles, "This Folder Is Empty"), and where they help an `icon`, a `description` of one sentence and up to two Buttons as children, side by side, the last one primary. `isLoading` while the answer is not known: nothing for 0.3 s, then the spinner, never the texts. It fills its pane and centers; in a table it is the `emptyContent`, and so in a List and an IconGrid (`emptyContent.tsx` is what the three share: the content stands inside the control, which keeps the keyboard; while it is shown the control claims no keys, and a button that goes gives it the focus). One quiet style, also where something failed. It has no words of its own. A screen reader reads it as a status named by the title and described by the sentence |
 | AnimatedNumber | `animatedNumber.tsx` (its formatting and cells: `number-cells.ts`) | A number whose changed digits roll when its value changes (D201: the one lively piece agreed): `value`, a `format` (a number with fixed decimals, a prefix or suffix; a currency; a clock in seconds, `m:ss` to `hh:mm:ss`), the `locale`, the roll's `direction` (by the value, or always up or down), `hasSteadyWidth` (tabular figures, for a clock), `blurFade` (how much a digit blurs as it fades: by the text's size, the default, two thirds of the font size within 2 and 12 pt; by the digit's box; a radius in points; or none), `isClipped` (the roll seen only inside the line; off: digits roll and blur beyond it, over what is around it), `whileRolling` (a place whose digit changes again while it rolls: `queue`, the default, rolls on to the latest digit 120 ms into the roll before it, so every change shown rolls; `retarget` shows the new digit on the one rolling in), `isLive` (announced as a status; off), and Text's size, tone and weight (inherited when absent). Digits are text elements keyed by their place from the end and a count of rolls, in a row: a changed digit leaves on the core's roll (`exit-children-roll-*` on the row, since only the change knows its direction) and the new one enters on it (`enter-roll-*`), each blurring as it fades (`blur-fade-text`), the blur trailing the fade (`blur-trail-3`); the leaving digit is gone at three quarters of its way, the entering one shows from 30% of its own. Each place rolls on its own; places and the row's width move on `spring-settle`, so neighbors in the same row slide; a box around it follows only when given the same spring (docs/protocol.md, "Motion", "Following a size that animates"; T532). The queue's wait is the app's time, counted from the commit, while the renderer starts a roll on its next frame: where frames come slower than about every 20 ms, a burst of changes faster than the wait shows digits that are mostly mid-roll. The first render draws the value at rest; reduced motion keeps a short fade, with no travel and no blur. Read by assistive technology as one element named by the text |
 | CrossFade | `crossFade.tsx` | Content that changes in place with a blur cross-fade (T318, in a design round): the old leaves where it stood, blurring as it fades, while the new arrives sharpening. A text is keyed by itself, an element by `contentKey`. `align` (start, center, end in a box wider than the content), `resize` (the box takes the new size on `motion-resize`, the default, or at once), `duration` (200, 250 or 300 ms), `blurFade` (by size, a radius in points, or none), `isLive`, `label`. A change during a cross-fade waits for it to end and then goes to the latest (the one behaviour, chosen by the owner in T342). The first render draws the content at rest; reduced motion keeps a short fade with no blur. A text longer than the room it is given fades at its end: the box, its layer and the text shrink (T547). What is beside it in the same row follows its size on its spring, which does not pass the new size; a box around it follows only when given the same spring (`motion-resize`), as the motion rule says (docs/protocol.md, "Motion", "Following a size that animates"; T532). Not possible today: a cross-fade as a button's label, since a button's label is a text and a view inside a text is not drawn (an app that needs it asks for it as a task of area `kit`) |
@@ -116,3 +117,38 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   resvg's; given a resvg binary, `snapshots.sh` runs it), `corners-vs-reference.mjs`,
   `shadows-vs-browser.mjs`, `perf.sh`
   (mount time and memory of 500 buttons and 500 switches against plain boxes; `test/perf/`).
+
+## PlaybackBar
+
+A line without a knob for a song or a video: a press or a drag on it asks the player for a place,
+once, on release. Use it for playback; a value a person sets is a `Slider`, and work under way is a
+`ProgressBar`.
+
+```tsx
+<PlaybackBar label={t`Position`} itemKey={file} position={video.position} length={video.duration}
+  canSeek times="total" onSeek={video.seek} />
+```
+
+- `position` is `{ seconds, at, rate }` (`MediaPosition` of `@rouge-kit/system`; `at` is
+  `performance.now()` when it was so), from which the fill moves by itself, or a number of seconds,
+  shown as it is. Keep the object until the player says something new.
+- The fill moves a screen pixel at a time, without rendering the app; a report up to 1.5 s off is
+  taken up gently, a farther one is shown at once. With Reduce Motion it moves once a second.
+  Paused, it draws nothing. A minimized or covered window is not told to the bar.
+- `length` undefined (not known): the line is empty and takes no press.
+- `itemKey` tells one song or file from another: a change ends a hold, and nothing is asked.
+- `times="left"` draws the time played and the time left, `times="total"` the time played and the
+  length. They follow the pointer; times of an app's own would not. Hours show as `1:05:32`, and
+  each keeps the width of its longest text.
+- Nothing is filled at 0, and from there the fill's round end is at the place; the line is full only
+  at the end.
+- Give it a width, or `flex-1`. The line keeps 96 pt: in less room the times give up the space around
+  their words, then the one after the line goes, then the time played.
+- At Play, give a new position at once, without waiting for the player: `seconds` where it stood,
+  `at` now, `rate` 1. A player that is still loading is `rate` 0: the bar never guesses.
+- `isOnDarkGround` is for a ground that is dark in light and in dark.
+- Tab reaches it, unless `isFocusable={false}`. Left and Right go 5 seconds, Page Up and Page Down
+  50, Home and End to the ends. A key asks at once.
+- A press is taken 8 pt over and under the line and 4 past its ends: leave that room inside anything
+  that clips.
+- A seek does not play or pause. That stays the player's.
