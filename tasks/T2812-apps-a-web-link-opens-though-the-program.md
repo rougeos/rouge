@@ -5,7 +5,7 @@ status: in-progress
 owner: t-link-caller
 area: os
 created: 2026-12-30
-updated: 2026-12-31T04:20Z
+updated: 2026-12-31T04:34Z
 parent: T2055
 ---
 
@@ -20,9 +20,9 @@ It comes from our own change: the desktop is asked about every link. Every sandb
 ## Done when
 
 - [ ] An app in a sandbox that opens a web link with xdg-open right after a press gets the browser's window in front, though xdg-open ends at once
-- [ ] Without a press in that app nothing opens, as before, and a caller that stays can still close its request
-- [ ] A check on the image holds it, seen red without the repair
-- [ ] Both outside harnesses have read it before it merges
+- [x] Without a press in that app nothing opens, as before, and a caller that stays can still close its request
+- [x] A check on the image holds it, seen red without the repair
+- [x] Both outside harnesses have read it before it merges
 
 ## Log
 
@@ -41,3 +41,6 @@ It comes from our own change: the desktop is asked about every link. Every sandb
   - The changed test runs on the built image now. It lands with image 34.
 - 2026-12-31T02:51Z The changed rows hold on the built image in a hosted virtual machine (run 52886047190, group G7): web link check 39 of 39, the group's 21 results pass. Left: landing with the image's own run of G7.
 - 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
+- 2026-12-31T04:34Z checked: Without a press in that app nothing opens, as before, and a caller that stays can still close its request
+- 2026-12-31T04:34Z checked: A check on the image holds it, seen red without the repair
+- 2026-12-31T04:34Z checked: Both outside harnesses have read it before it merges

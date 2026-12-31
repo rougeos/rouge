@@ -1,11 +1,11 @@
 ---
 id: T1693
 title: Base: the next freedesktop-sdk 26.08 release
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T02:51Z
+updated: 2026-12-31T04:34Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
   - To look at with the move: the names of the client's connection sockets change, and host and user names with * or ? are refused on the command line.
   - The base has tagged once or twice a month, last on 2 December. If no tag has come by 12 January, this is looked at again.
 - 2026-12-31T02:51Z Coordinator: a third case of 'Expected pipeid for FinishPipe', in run 52866406580 (the group boot, while it installed its test disk; no test had begun). The other groups took the same image past that step. It costs a rerun of the group each time, and a person's update could meet it too, so what an update does then is worth a look with the next bootc.
+- 2026-12-31T04:34Z started
+- 2026-12-31T04:34Z Started the move to a commit of the base's current release branch, ahead of its next tag.

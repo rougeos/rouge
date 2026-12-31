@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:19Z
-blocked: Waits for VLC's window: apps of the older display system are let in with T919, after T527 is on main. The browsers' setting is decided (T2083, done).
+updated: 2026-12-31T04:34Z
+blocked: X11 apps are on main (T919). Left: films measured in four players on the test PC.
 parent: T1737
 ---
 
@@ -101,3 +101,4 @@ Lean: 1
 - 2026-12-27T17:32Z Correction to the blocked line above: with several films of different kinds at once on the card, the browser's graphics process can end. It is not about the number twelve.
 - 2026-12-27T17:32Z blocked: Waits for two others. The browsers' setting: T2083's trial (with several films of different kinds at once on the card, the browser's graphics process can end). VLC: it opens no window until apps of the older display system are let in (T919, after T527).
 - 2026-12-28T11:19Z blocked: Waits for VLC's window: apps of the older display system are let in with T919, after T527 is on main. The browsers' setting is decided (T2083, done).
+- 2026-12-31T04:34Z blocked: X11 apps are on main (T919). Left: films measured in four players on the test PC.

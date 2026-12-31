@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T03:44Z
+updated: 2026-12-31T04:31Z
 parent: T086
 ---
 
@@ -68,3 +68,5 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Still to repeat on this last version: a full disk, memory that runs out, faults of the disk and a power cut. They held on the versions before it.
   - x86_64 has to be built again, and no real computer has run it.
   - The next piece is the service, by a new agent, which begins with those repeats.
+- 2026-12-31T04:29Z Repeating the remaining tests on the final kernel change. The trial's source matches the pinned Linux plus the committed patch exactly; fresh kernels are being built.
+- 2026-12-31T04:31Z Writing the service that makes and removes the swap files, on a branch of its own; nothing of it is switched on in an image.
