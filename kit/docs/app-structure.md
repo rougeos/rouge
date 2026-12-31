@@ -579,26 +579,40 @@ if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest
 
 ## The database kept before a change of shape
 
-`open` with `newestVersion` also keeps the database as it was, beside it, before the app gets one to
-migrate (D282). So the app migrates after `open` and does nothing else for it:
+A person can go back to the version before, which then meets the database this one wrote
+([databases-going-back.md](proposals/databases-going-back.md)). So the app gives `open` its changes
+as `steps` and migrates nothing itself:
 
 ```ts
-const db = await LiveDb.open(path, { newestVersion: 7, shapeVersion: 6 });
+const db = await LiveDb.open(path, {
+  steps: [
+    { isLocking: true, change: ({ exec }) => exec("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)") },
+    { change: ({ addColumn }) => addColumn("notes", "place", "TEXT") },
+  ],
+});
 if (db.reason === "noRoom") return showNoRoom(db); // not opened, nothing changed
-if (db.reason === "newer") return showNewer(db); // db.kept: { path, version }, where there is one
+if (db.reason === "newer") return showNewer(db); // db.kept: { path, version, savedAt }, where there is one
 ```
 
-- **`shapeVersion`** is the highest version whose migration changed the shape. Without it, it is
-  `newestVersion`: every migration keeps. Name it when the last ones changed data alone. A migration
-  that changes no shape then makes no copy, and the earlier copy stays.
-- **One copy**, `<path>.before-change`, which the next change of shape replaces. It is whole, the log
-  included, and gets that name only once it is on the disk. It shares its blocks where the file system
-  can (btrfs); elsewhere it takes as much room as the database.
-- **No room** for it: the answer is `noRoom`, and the database is not opened, so it is not migrated.
-- **Migrate in one transaction.** A start that finds a half-migrated database below `shapeVersion`
-  keeps that, over the copy from before.
-- **`kept`** is named to a newer database's answer only if this version can read it. What was written
-  since the change is not in it. Say so before going on with it.
+- **A step's number is its place**, the first 1. None is removed, moved or reused. The ones a database
+  has had are noted in its table `kit_steps`; without it, it has had those up to its `user_version`.
+- **`isLocking`**: the version before cannot use the database after this step. Only such a step raises
+  `user_version`. Whether a change locks is the question of the page's "What only adds means". The
+  steps an app had before it moved to `steps` are all locking: their numbers are in files already.
+- **A step looks at what is there** (`has`, `addColumn`, `IF NOT EXISTS`): a file may have the table
+  or column already.
+- **A locking step without `change`** is only understood: this version reads and writes a database that
+  has had it, and makes none into it. A later version adds the `change`.
+- **All pending steps or none**, in one transaction, with foreign keys checked at its end. `open`
+  rejects where one fails.
+- **One copy**, `<path>.before-change`, made where a locking step is pending, and put in the old one's
+  place once the steps have committed. A step that fails, or an addition, leaves the old one. It
+  shares its blocks where the file system can (btrfs).
+- **No room** for it: the answer is `noRoom`, and the database is not opened.
+- **`kept`** is named to a newer database's answer only if this version can read it, with the time
+  noted in it (`savedAt`). What was written since is not in it. It is for reading.
+- **The older form**, `{ newestVersion, shapeVersion }`, leaves the migration to the app. It keeps the
+  copy before the app gets the database, so a migration that fails has already replaced it.
 - `openState` keeps none.
 
 ## The app's small state
@@ -1367,6 +1381,9 @@ type Launch =
   the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
   person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
   question ([Windows that are forgotten](#windows-that-are-forgotten)).
+  - **Answer `false` when the app cannot use what it keeps of them** (its database is of a newer version),
+    also where all it does is say so. The framework then asks for the same windows again at a later start,
+    for 30 days (T2919). Not for windows that are gone: pass over those.
   - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
     `activate` comes after `restore`, and finds the windows there.
   - **The launches after it wait** until the handler has answered (return the promise of what is still to be
@@ -1499,8 +1516,8 @@ type Launch =
   keeps its own checks: what a path leads to may change after this one.
 - **An app that only shows files** says so (D239, T920): `"opensReadOnly": true`, for the whole app and
   every file a person gives it, from Files or in an Open dialog. It needs no `opens`. `kit-react package`
-  and `kit-react service-files` write it into the app's desktop entry as `X-Rouge-OpensReadOnly=true`,
-  where those who give an app a file are to read it, so that an app in a sandbox gets the file for
+  and `kit-react service-files` write it where those who give an app a file read it (its desktop entry,
+  and for a Flatpak a tag, `proposals/open-file.md`), so that an app in a sandbox gets the file for
   reading alone. Without it an app may read and save what it is given. Take it out when the app learns
   to save. Both commands refuse a misspelt field. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,

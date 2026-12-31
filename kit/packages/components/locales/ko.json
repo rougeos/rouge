@@ -151,6 +151,30 @@
       "state": "draft",
       "translation": "{$page}"
     },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:258"
+      ],
+      "state": "draft",
+      "translation": "{$total} 중 {$time}"
+    },
+    "eWLlenW_": {
+      "source": "{$name}, {$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$total} 중 {$time}"
+    },
+    "4ANpCfLz": {
+      "source": "{$name}, {$time}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$time}"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
@@ -347,6 +371,22 @@
       ],
       "state": "draft",
       "translation": "{$title} 너비"
+    },
+    "t2TMzsW9": {
+      "source": "Close Tab",
+      "where": [
+        "src/tabs.tsx:574"
+      ],
+      "state": "draft",
+      "translation": "탭 닫기"
+    },
+    "Db-TX4nT": {
+      "source": "New Tab",
+      "where": [
+        "src/tabs.tsx:587"
+      ],
+      "state": "draft",
+      "translation": "새 탭"
     },
     "xCJdfgN0": {
       "source": "Clear",

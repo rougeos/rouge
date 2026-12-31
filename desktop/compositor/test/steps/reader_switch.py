@@ -371,6 +371,7 @@ def setups(hc, renderer, target, work, say):
             say(count(FAILED) == 1 and is_on(), f"{name}: once, and it is still waited for: {count(FAILED)}, {is_on()}")
             chord()
             hc.wait_for(ended)
+            heard("Screen reader off", 2)
 
             # Not the one that was started: no key.
             with open(pids, "w") as f:
@@ -382,6 +383,10 @@ def setups(hc, renderer, target, work, say):
             say(error is not None and said == (True, False), f"{name}: another process gets no key: {error}, {said}")
             chord()
             hc.wait_for(ended)
+            # (The voice hears it on a connection of its own, perhaps later than the reader ends. The next part
+            # counts what is said.)
+            is_off_said = heard("Screen reader off", 3)
+            say(is_off_said, f"{name}: each end by the keys is said: {count('Screen reader off')}")
             with open(pids, "w") as f:
                 f.write(str(sleeper.pid))
 
@@ -399,7 +404,7 @@ def setups(hc, renderer, target, work, say):
             is_given_up = bool(hc.wait_for(lambda: not is_on(), 30, 0.1))
             time.sleep(2)
             say(is_given_up and starts() - began == 5 and count(FAILED) == failures + 1 and count("Screen reader off") == offs and hc.wait_for(ended),
-                f"{name}: a reader that keeps ending is started five times, said to fail once and is off: {is_given_up}, {starts() - began}, {voice.texts()[-3:]}")
+                f"{name}: a reader that keeps ending is started five times, said to fail once and is off: {is_given_up}, {starts() - began}, said {count(FAILED) - failures}, off said {count('Screen reader off') - offs}, {ended()}, {voice.texts()[-3:]}")
             say(is_told and cancels() == before, f"{name}: giving it up does not cut that sentence off: {is_told}, {cancels() - before} cancels")
             if is_stick:
                 line.closes = False

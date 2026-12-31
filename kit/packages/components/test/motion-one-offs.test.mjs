@@ -71,6 +71,10 @@ const KEPT = {
   // (T1609, the owner's round).
   "kit/packages/components/src/spinner.tsx": ["enter-delay-300"],
 
+  // Not a motion's time: a new tab's name waits until the tab has grown enough to hold it, and then
+  // takes the usual fade (T2814).
+  "kit/packages/components/src/tabs.tsx": ["enter-delay-200", "enter-fade"],
+
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "desktop/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
@@ -80,7 +84,8 @@ const KEPT = {
   // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
   "desktop/apps/shell-menubar/src/barFillet.tsx": ["spring-smooth", "transition"],
   "desktop/apps/shell-menubar/src/nowPlaying.ts": ["bounce: 0.15"],
-  "desktop/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
+  // The flip, of the gradient and of the song's own picture (T677).
+  "desktop/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "duration-150", "ease-in-out", "ease-in-out", "transition", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
   "desktop/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],

@@ -3,11 +3,10 @@
 // That an app opens, how long it has, and that it does not answer come from the compositor and the service
 // manager (useAppStates). Of a press only the last start is kept, to say that nothing came of it (T2848).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
-import { leaveDock, openLauncher, quitApps, sayStarting, showDock } from "@rouge-kit/shell-feed";
-import { noteStart } from "@rouge-kit/shell-launcher/starts";
+import { pressApp } from "@rouge-kit/shell-app-states/press";
+import { leaveDock, openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockCondition, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
@@ -106,39 +105,6 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
     }
   };
 
-  const start = ({ id, state, condition }: DockApp) => {
-    const notOpened = sayStarting();
-    starting.current = { id, was: condition, notOpened };
-    // One with a window is only asked to come forward: with no bus name, a second copy would open.
-    const started = startApp(id, { isAlreadyRunning: state !== undefined && state.windows > 0 });
-    noteStart(id, started);
-    started.then(
-      ({ kind }) => {
-        if (kind !== "started" && kind !== "activated") {
-          log(`[dock] an app did not open: ${kind}`);
-          // (One that did not answer in time may still open.)
-          if (kind !== "noAnswer") {
-            notOpened();
-          }
-        }
-      },
-      (error: Error) => {
-        log(`[dock] an app could not be started: ${error.message}`);
-        notOpened();
-      },
-    );
-  };
-
-  /** Its window used last, whoever made the app; a minimized one if it has no other. False: none is
-   *  told of. */
-  const bring = ({ windows }: DockApp) => {
-    const last = windows.find(({ isMinimized }) => !isMinimized) ?? windows[0];
-    if (last !== undefined) {
-      onBring(last.window);
-    }
-    return last !== undefined;
-  };
-
   const forceQuit = ({ state }: DockApp) => {
     if (state !== undefined) {
       void end(state).then(isOver => {
@@ -150,23 +116,9 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
   };
 
   const press = (app: DockApp) => {
-    switch (app.condition) {
-      case "closed":
-      case "ended":
-      case "unopened":
-      case "unasked":
-      case "changed":
-        return start(app);
-      case "running":
-        onAsk(app);
-        // (One with no window opens one, as it is started.)
-        return app.isInFront || bring(app) ? undefined : start(app);
-      case "starting":
-        return undefined;
-      case "late":
-      case "stuck":
-        onAsk(app);
-        bring(app);
+    const notOpened = pressApp(app, { by: "dock", onBring, onAsk: ask });
+    if (notOpened !== undefined) {
+      starting.current = { id: app.id, was: app.condition, notOpened };
     }
   };
 

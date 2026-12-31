@@ -1448,6 +1448,22 @@ mod tests {
     }
 
     #[test]
+    fn a_start_outlasts_the_one_window_that_follows_a_window_gone() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let later = |s| t + Duration::from_secs(s);
+        press(&mut p, STRIP, 1, t);
+        p.started(p.number(), "a.b".to_owned());
+        p.came("a.b");
+        // Two loading windows, one after the other: only the first that goes is followed.
+        p.closes(MAIL, t);
+        p.followed_by_one();
+        p.closes(MAIL, later(1));
+        assert!(!p.follows(&MAIL, later(1), LIFE));
+        assert!(p.is_started("a.b", later(1)), "the app's next window is let in by the start");
+        assert!(!p.is_started("a.b", later(61)));
+    }
+
+    #[test]
     fn two_plain_keys_soon_after_each_other_are_typing_for_a_moment() {
         let (mut p, t) = (Presses::<u32>::default(), Instant::now());
         let at = |ms| t + Duration::from_millis(ms);

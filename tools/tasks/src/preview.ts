@@ -202,7 +202,8 @@ export function previewerFor(root: string): Previewer {
       // it forward, and writes its state where `status` reads it. The window outlives a press.
       const program = target.kind === "canvas" ? join(root, "kit", "apps", "canvas", "dev", "preview-mac") : join(root, "web", "dev", "preview-mac");
       const child = spawn(program, ["--task", tid],
-        { cwd: root, detached: true, stdio: "ignore" });
+        // The person pressed: the window may open (kit/packages/cli/node/window-guard.mjs).
+        { cwd: root, detached: true, stdio: "ignore", env: { ...process.env, KIT_WINDOW_FOR_OWNER: "1" } });
       child.once("error", (e) => fail(e));
       child.once("spawn", () => {
         child.unref();
