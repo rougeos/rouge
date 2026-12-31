@@ -834,6 +834,7 @@ impl Host {
             }
             Effect::Blur => tx.blur(),
             Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
+            Effect::ZoomMove(id, x, y, animated) => crate::zoom_view::move_to(id, x, y, animated, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();

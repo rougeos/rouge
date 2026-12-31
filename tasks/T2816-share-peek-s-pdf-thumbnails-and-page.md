@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:46Z
+updated: 2026-12-31T03:47Z
 parent: T643
 ---
 
@@ -59,3 +59,4 @@ With a wide first page and a tall second one, fit the page width without shrinki
 - 2026-12-31T00:32Z Joined into the 83rd build (kit/joint-83, 5431187403), with the repair for a shorter document in the same strip. Passes on both processors. Left: the whole runs and the landing.
 - 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
 - 2026-12-31T00:46Z assigned: kit-coordinator
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Quick Look uses the shared parts from the 84th build on; Preview is Apps'

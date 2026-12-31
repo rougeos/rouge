@@ -37,7 +37,7 @@ unsafe extern "C" {
     pub fn kvt_new(columns: u16, rows: u16, history_lines: usize) -> *mut Kvt;
     pub fn kvt_free(g: *mut Kvt);
     pub fn kvt_feed(g: *mut Kvt, bytes: *const u8, len: usize, is_live: i32);
-    pub fn kvt_resize(g: *mut Kvt, columns: u16, rows: u16);
+    pub fn kvt_resize(g: *mut Kvt, columns: u16, rows: u16) -> i32;
     pub fn kvt_history_limit(g: *mut Kvt, lines: usize);
     pub fn kvt_clear_history(g: *mut Kvt);
     pub fn kvt_replies(g: *mut Kvt, len: *mut usize) -> *const u8;
@@ -45,7 +45,7 @@ unsafe extern "C" {
     pub fn kvt_title(g: *mut Kvt, len: *mut usize) -> *const u8;
     pub fn kvt_bell(g: *mut Kvt) -> i32;
     pub fn kvt_damage_all(g: *mut Kvt);
-    pub fn kvt_begin(g: *mut Kvt);
+    pub fn kvt_begin(g: *mut Kvt) -> i32;
     pub fn kvt_next(g: *mut Kvt, row: *mut u16, cells: *mut Cell, columns: u16, is_wrapped: *mut i32, selected: *mut [u16; 2]) -> i32;
     pub fn kvt_end(g: *mut Kvt);
     pub fn kvt_cursor(g: *mut Kvt) -> Cursor;

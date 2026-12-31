@@ -40,7 +40,7 @@ All of these are judged when the token is used:
    - The serial of a focus event (`enter`) does not.
 2. **That press is still the last one.**
 3. **It was not used.** One press brings one window forward, however many tokens were made from it.
-4. **The press is at most 10 s old.**
+4. **The press is at most 10 s old** (longer for an app it started from the desktop: "A start from the desktop").
 5. **The screen is not locked,** and was not locked since. (There is no lock yet.)
 
 A client that does not answer (the stuck mark) gets no good token, as it gets no popup grab today.
@@ -184,7 +184,7 @@ So its window counts as one that showed the token when all of these hold:
 - The window is the first shown of a client that came through a sandbox's socket, and that sandbox gives the same
   app id. What the client says of itself, its window's app id included, counts for nothing.
 - The press would still bring a window forward, as for a token that is shown: still the last one, not used, at most
-  10 s old, the screen not locked since.
+  10 s old (60 s after a start from the desktop), the screen not locked since.
 
 One token brings one window forward, by being shown or by the name, whichever comes first.
 
@@ -210,6 +210,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
+| How long a start from the desktop counts, for that app | 60 s | A first start on the test computer took 34 s, of which 27 s were its question (T2803). The next press ends it, so only a wait in which the person touches nothing is longer |
 | Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, with each further Space, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
@@ -480,9 +481,27 @@ holds it up is answered with a press, and that press is for this app (T2572). So
 - The app is named for the press, as by the shell's token: the first window of a client from a sandbox with that app
   id takes it. So a start with no token comes forward too.
 
-Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it.
+Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it
+(after a start from the desktop, "A start from the desktop").
 A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
 a running app wants now opens nothing.
+
+## A start from the desktop (T2803)
+
+A first start is slow: an app makes its caches, a question is read, a launcher updates itself and starts its new self
+in a new sandbox. So when a piece of the shell's token names an app that has no window, that start counts for 60 s,
+and after a yes to its question, 60 s from the yes:
+
+- The app's first window takes the press, with a token or, from a sandbox, with none.
+- Once one has come forward, and that one has gone, the app's next window takes the keyboard from whatever has it,
+  also from a new sandbox of the app, and more than once. While one is up, another connection of the app's opens
+  behind, as any second window.
+
+The next press or typing ends it at once, and so does the lock. Nothing else is changed: a token that an app asks
+for, a link or a file that an app opens, a start of an app that has a window, and a second window are as before, 10 s.
+The app is the one that its sandbox or its unit names (`awake::id_of`), never what a program says of itself.
+
+The dock and the feed still say "opening" for 10 s only.
 
 ## The checks
 
@@ -566,3 +585,11 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     started this work. With a bar and an app of the framework's own: kit's part `launch-token`. In the image it
     needs the `os/` change.
 33. GTK, Qt, Firefox and Chromium, each started with a token and without, in `test/toolkits`.
+
+**A start from the desktop** (the step `desktop_start`, with `ROUGE_COMPOSITOR_TEST_PRESS_MS` for the short time)
+
+34. A window later than the short time, with its token and with none (as an X11 app's): in front. The same after a
+    late yes to the question of the start. Behind: after a press elsewhere, after the lock, for another app, for an
+    app's own token, for an app that had a window, and after a yes to a start that was not the desktop's.
+35. An app that starts itself anew: each next window of a new sandbox of it takes the place of the one that went.
+    Behind: one beside the window that is up, and one once the person has pressed.

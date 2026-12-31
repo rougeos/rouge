@@ -26,6 +26,12 @@ export interface SelectionLooks {
 
 export const SelectionLookContext = createContext<SelectionLooks>({});
 
+/** Set by what draws a row selected in the accent around the controls it holds: a checked box or
+ *  radio button there draws a thin inner edge, or it half vanishes into the row (T1870). No list or
+ *  table of ours holds a control in a row; a row that an app draws itself provides it. */
+export const OnAccent = createContext(false);
+export const useOnAccent = () => useContext(OnAccent);
+
 /** The look a list or sidebar draws: the context's, if set, over its own. */
 export function useSelectionLook(own: SelectionLook, kind: "list" | "sidebar"): SelectionLook {
   return useContext(SelectionLookContext)[kind] ?? own;

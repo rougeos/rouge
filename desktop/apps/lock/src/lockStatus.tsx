@@ -76,8 +76,8 @@ function networkSign(connection: Connection, isJoining: boolean): { readonly ico
 interface LockStatusProps {
   readonly inset: number;
   readonly battery: BatteryCharge | undefined;
-  /** No other account: there is nobody else to go to, and no sign for it (T2595). */
-  readonly isOnlyAccount: boolean;
+  /** Without another account, or before that is known, there is no sign for somebody else (T2595). */
+  readonly hasOtherAccount: boolean;
   readonly state: LockState;
   /** By the sign-in name; undefined: somebody else, picked at the sign-in screen. */
   readonly onChoose: (user: string | undefined) => void;
@@ -106,12 +106,12 @@ const Outside = tiwi.view`
 //
 
 export const LockStatus: FC<LockStatusProps> = props => {
-  const { inset, battery, isOnlyAccount, state, onChoose } = props;
+  const { inset, battery, hasOtherAccount, state, onChoose } = props;
   const { between, isResting, join, layouts, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
   const { state: recording } = useRecording();
   const recordingLabel = recording === "recording" ? t`Microphone in use` : t`Microphone use not known`;
-  const hasOther = signIn === undefined && between?.hasOthers === true && !isOnlyAccount;
+  const hasOther = signIn === undefined && between?.hasOthers === true && hasOtherAccount;
   const isChanging = between?.isChanging === true;
   const chooseOther = () => onChoose(undefined);
   // Of a computer that could join one: not where it is on a cable, or Wi-Fi is off.

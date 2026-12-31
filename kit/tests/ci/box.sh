@@ -5,6 +5,8 @@
 #
 #   kit/tests/ci/box.sh start [--card] [--rust]   # start from the prepared image, or install (below)
 #                                        # --card: with a card of the kernel's own making in it
+#                                        # --roots: a second box, `kit-box-roots`, in which a process may
+#                                        # make a user namespace (launch-roots.sh; runs on a hosted runner)
 #   kit/tests/ci/box.sh run COMMAND...   # a bash command in kit/, as the user `ci`
 #                                        # (KIT_IN_BOX=1: already inside, run it here)
 #   kit/tests/ci/box.sh stop
@@ -23,7 +25,7 @@
 # so the renderer's build can be carried from run to run). The user inside has the runner's
 # uid, so files written in the checkout belong to the runner's user.
 set -euo pipefail
-name=kit-box
+name=${KIT_BOX_NAME:-kit-box}
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 registry=ghcr.io/rougeos/rouge-kit-box
@@ -56,6 +58,20 @@ case "${1:-}" in
 start)
   shift
   card=()
+  # What the launch checks that need a caller with a root of its own take (T2800; kit/docs/ci.md,
+  # "The launch checks' own box"). Only on a GitHub runner, which is thrown away.
+  loose=()
+  roots=
+  if [ "${1:-}" = --roots ]; then
+    shift
+    [ -n "${GITHUB_ACTIONS:-}" ] || { echo "box.sh: --roots is for a GitHub runner only" >&2; exit 2; }
+    name=kit-box-roots
+    roots=1
+    # The one thing they need: Docker's seccomp filter refuses a process without CAP_SYS_ADMIN a new
+    # user or mount namespace. AppArmor's profile, the masked paths under /proc and the host's own
+    # setting stay as they are (tried one by one on both processors, T2800).
+    loose=(--security-opt seccomp=unconfined)
+  fi
   if [ "${1:-}" = --card ]; then
     shift
     # vgem: a graphics card with nothing behind it, whose buffers are as real as any driver's. For the
@@ -82,6 +98,9 @@ start)
   rust=; [ "${1:-}" = --rust ] && rust=-rust
   cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
   mkdir -p "$cargo_home"
+  # The second box compiles nothing: it has the checkout and no cargo's home.
+  mounts=(-v "$repo:/src")
+  [ -n "$roots" ] || mounts+=(-v "$cargo_home:/cargo")
   t=$(date +%s)
   prepared=$registry:$(tag)$rust
   if [ -z "${KIT_BOX_IMAGE:-}" ] && exists "$prepared" && pull "$prepared" 2; then
@@ -101,8 +120,8 @@ start)
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
-  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE "${card[@]}" \
-    -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
+  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE "${card[@]}" "${loose[@]}" \
+    "${mounts[@]}" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
   echo "box: ready in $(( $(date +%s) - t )) s"
   if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi

@@ -47,7 +47,7 @@ const Screen = tiwi.view`
 //
 
 export const TerminalOutputSample: FC = () => {
-  const terminal = useTerminal();
+  const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
 
   useEffect(() => {
     // What the box holds, said before the text, so that it wraps where the view ends.
@@ -62,11 +62,8 @@ export const TerminalOutputSample: FC = () => {
         terminal={terminal}
         label="Terminal"
         testID="terminal"
-        onInput={async () => "written"}
         onResize={async () => "written"}
         onInputRefused={() => {}}
-        onTitleChange={() => {}}
-        onBell={() => {}}
         onOpenLink={() => {}}
       />
     </Screen>

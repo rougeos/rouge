@@ -51,9 +51,11 @@ use rune::{El, Live};
 use crate::host::{Host, Slot};
 use crate::windows::{self, PerWindow};
 
-/// How long the probe waits for the compositor's answer.
+/// How long the probe waits for the compositor's answer. Long, as what it says holds for the app's
+/// life, and a compositor that sets a session up answers late (400 ms were seen at a sign-in; T2839).
+/// The wait costs nothing of its own: the window needs the same compositor's answer to open.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) const PROBE_BOUND: Duration = Duration::from_millis(300);
+pub(crate) const PROBE_BOUND: Duration = Duration::from_secs(5);
 /// The protocol's bounds: a radius up to 32 points, a region of up to 64 rectangles.
 const RADIUS_MAX: f32 = 32.0;
 const RECTS_MAX: usize = 64;

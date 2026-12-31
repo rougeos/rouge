@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-join
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T01:25Z
+updated: 2026-12-31T03:05Z
 parent: T2792
 ---
 
@@ -41,3 +41,4 @@ Use the backend sample at b649bc64cb. Compare the offset inherited by the child 
 - 2026-12-30T22:51Z unblocked
 - 2026-12-31T01:13Z started
 - 2026-12-31T01:25Z Merged into kit/t1543-join with the renderer's commit df36ae95 in the pin; results to follow from the hosted runs.
+- 2026-12-31T03:05Z The work goes on under T1543, with which it joins the 84th build; its own part is finished on kit/t1543-join

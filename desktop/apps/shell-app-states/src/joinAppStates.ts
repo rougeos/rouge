@@ -42,10 +42,22 @@ export interface AppState {
   readonly condition: AppCondition;
 }
 
+/** An app that the person opened and that ended with a fault before it showed a window, which is
+ *  still to be said to them in a dialog (shell-questions, startFailFlow.ts). One for each app, the
+ *  newest; gone with its mark. */
+export interface FailedOpening {
+  readonly appId: string;
+  readonly start: string;
+}
+
 export interface AppStates {
   readonly states: readonly AppState[];
   /** The row whose window has the keyboard, by its `key`. */
   readonly focused: string | undefined;
+  readonly failed: readonly FailedOpening[];
+  /** The ends that the notices may say "quit unexpectedly" of: all but those that the dialog has, and
+   *  those a launch may yet be told of. */
+  readonly quits: readonly AppEnd[];
 }
 
 interface Joined extends AppStates {
@@ -59,6 +71,12 @@ interface Seen {
   isAsked: boolean;
   hasWindow: boolean;
   lostWindowAt: number;
+  /** A window of this start was shown at some time. */
+  hadWindow: boolean;
+  /** Since when it has run with nothing that held it back: a question of the system's is not its time. */
+  runsSince: number;
+  /** Its place among the starts as they were first seen: an earlier one was running before it. */
+  readonly order: number;
 }
 
 /** How a start ended, where the person is told. */
@@ -67,6 +85,16 @@ interface Mark {
   /** Undefined: there was none. */
   readonly start: string | undefined;
   readonly at: number;
+  /** The person is asked in a dialog (`FailedOpening`). */
+  readonly isToAsk?: boolean;
+}
+
+/** What is made of an end. */
+interface Verdict {
+  readonly mark: Mark["condition"] | undefined;
+  readonly isToAsk: boolean;
+  /** Nobody asked for it, as far as is told. */
+  readonly isUnasked: boolean;
 }
 
 //
@@ -79,6 +107,20 @@ const STARTS_WITHIN_MS = 2000;
 /** The windows of an app that crashes are gone before its end is told: one that lost its last this
  *  shortly before had it on the screen. */
 const JUST_LOST_MS = 2000;
+
+/** For how long after its start an app that showed no window is still one that the person waits for.
+ *  Long enough for a first start that takes minutes (shaders, a download) before it fails; past it, what
+ *  ran was working out of sight, and a dialog about "opening" would be of something long forgotten. */
+export const WAITED_FOR_MS = 10 * 60_000;
+
+/** A launch may be told this long after the end of its start: until then an end with a fault that
+ *  nobody asked for is not yet given to the notices. */
+const TOLD_LATE_MS = 1000;
+
+/** The exit statuses that the service manager gives a service whose program it could not begin (203: no
+ *  such program). Nothing of the app ran, so it did not close; who asked for it is answered that it was
+ *  not started (the launcher says so). */
+const NEVER_RAN = (status: number): boolean => status >= 200 && status <= 243;
 
 /** What `flatpak run` ends with where the question of an app's first start kept it closed
  *  (os/docs/flatpak-ceiling.md), and what the person is told. */
@@ -113,17 +155,29 @@ export function appStatesJoiner(): {
    *  launch may be told after the end. `-Infinity` once it is settled. */
   const judged = new Map<string, number>();
   const marks = new Map<string, Mark>();
+  /** The ends that the dialog has: no notice says them. */
+  const asked = new Set<string>();
+  /** The ends with a fault that nobody asked for, and since when they are held back from the notices. */
+  const held = new Map<string, number>();
+  let orders = 0;
   /** The packages that were told with windows under their entries and none of their own. They stay
    *  without an icon until a window of their own comes, also between their last window and the program's end. */
   const onlyParts = new Set<string>();
 
   /** `app` is what is told under the start's own id, `box` under its sandbox's: a window of either is one
-   *  of this start. */
-  const look = (app: ToldApp | undefined, box: ToldApp | undefined, start: string, now: number) => {
-    const s = seen.get(start) ?? { isAsked: false, hasWindow: false, lostWindowAt: -Infinity };
-    seen.set(start, s);
+   *  of this start, as is one of its own process where the compositor names it by no app. */
+  const look = (run: AppRun, app: ToldApp | undefined, box: ToldApp | undefined, programs: ToldApps["programs"], now: number) => {
+    // (What the helper tells beside `AppRun`: kit/packages/system, sources.ts.)
+    const { pid, isWaiting } = run as AppRun & { readonly pid?: number; readonly isWaiting?: boolean };
+    const s = seen.get(run.start) ?? { isAsked: false, hasWindow: false, lostWindowAt: -Infinity, hadWindow: false, runsSince: now, order: (orders += 1) };
+    seen.set(run.start, s);
+    if (isWaiting) {
+      s.runsSince = now;
+    }
+    s.hadWindow ||= pid !== undefined && programs.some((p) => p.program === pid && p.windows > 0);
     if (hasWindows(app) || hasWindows(box)) {
       s.hasWindow = true;
+      s.hadWindow = true;
       s.isAsked = false;
       return;
     }
@@ -134,52 +188,84 @@ export function appStatesJoiner(): {
     s.isAsked ||= app?.opening !== undefined;
   };
 
-  /** What the person is told of an end, if anything. */
-  const judge = (end: AppEnd, app: ToldApp | undefined, box: ToldApp | undefined, runs: AppRuns, now: number): Mark["condition"] | "unasked" | undefined => {
-    // Another copy runs: this one handed over to it, or was one too many. Another entry's start of the
-    // same sandboxed app is such a copy where this one ended of itself; after a fault it is not.
-    const isHandedOver = (run: AppRun) => run.id === end.id || (end.how === "exited" && end.sandbox !== undefined && run.sandbox === end.sandbox);
-    if (runs.runs.some(isHandedOver)) {
-      return undefined;
-    }
+  /** What the person is told of an end. */
+  const judge = (end: AppEnd, app: ToldApp | undefined, box: ToldApp | undefined, runs: AppRuns, before: number, now: number): Verdict => {
+    const nothing = { mark: undefined, isToAsk: false, isUnasked: false };
     const s = seen.get(end.start);
+    // Another copy that ran before this start: this one handed over to it, or was one too many. What came
+    // after it is of this start itself (a sandbox's own unit). Another entry's start of the same sandboxed
+    // app is such a copy where this one ended of itself; after a fault it is not.
+    const isOlder = (run: AppRun) => run.start !== end.start && (seen.get(run.start)?.order ?? Infinity) <= (s?.order ?? before + 1) - 1;
+    const isCopy = (run: AppRun) => run.id === end.id || (end.how === "exited" && end.sandbox !== undefined && run.sandbox === end.sandbox);
+    if (runs.runs.some((run) => isCopy(run) && isOlder(run))) {
+      return nothing;
+    }
     const hadWindow = s === undefined ? hasWindows(app) || hasWindows(box) : s.hasWindow || now - s.lostWindowAt < JUST_LOST_MS;
     const isAsked = s === undefined ? app?.opening !== undefined : s.isAsked;
     if (hadWindow) {
-      return end.how === "fault" ? "quitUnexpectedly" : undefined;
+      return { ...nothing, mark: end.how === "fault" ? "quitUnexpectedly" : undefined };
     }
     if (!isAsked) {
-      return "unasked";
+      // (One that had a window long ago was opened by somebody: no launch is to come for its end.)
+      return { ...nothing, isUnasked: !s?.hadWindow };
     }
-    return end.how === "exited" && UNANSWERED.has(end.status) ? UNANSWERED.get(end.status) : "couldNotOpen";
+    if (end.how === "exited" && (end.status === 0 || UNANSWERED.has(end.status))) {
+      return { ...nothing, mark: UNANSWERED.get(end.status) };
+    }
+    if (end.how === "exited" && NEVER_RAN(end.status)) {
+      return { ...nothing, mark: "couldNotOpen" };
+    }
+    const isToAsk = !s?.hadWindow && !hasWindows(app) && !hasWindows(box) && now - (s?.runsSince ?? now) <= WAITED_FOR_MS;
+    return { mark: "couldNotOpen", isToAsk, isUnasked: false };
   };
 
   const join = (told: ToldApps, runs: AppRuns | undefined, now: number): Joined => {
     const byId = new Map(told.apps.map((app) => [app.id, app]));
+    let againInMs: number | undefined;
+    const quits: AppEnd[] = [];
     if (runs !== undefined) {
       const boxOf = ({ sandbox }: AppRun | AppEnd) => (sandbox === undefined ? undefined : byId.get(sandbox));
-      runs.runs.forEach((run) => look(byId.get(run.id), boxOf(run), run.start, now));
+      const before = orders;
+      runs.runs.forEach((run) => look(run, byId.get(run.id), boxOf(run), told.programs, now));
       for (const end of runs.ends) {
         const app = byId.get(end.id);
         const askedBy = judged.get(end.start);
         if (askedBy !== undefined && !(app?.opening !== undefined && app.opening.since <= askedBy)) {
           continue;
         }
-        const condition = judge(end, app, boxOf(end), runs, now);
-        judged.set(end.start, condition === "unasked" ? now : -Infinity);
-        if (condition !== undefined && condition !== "unasked") {
-          marks.set(end.id, { condition, start: end.start, at: now });
+        const { mark, isToAsk, isUnasked } = judge(end, app, boxOf(end), runs, before, now);
+        judged.set(end.start, isUnasked ? now : -Infinity);
+        if (mark !== undefined) {
+          marks.set(end.id, { condition: mark, start: end.start, at: now, isToAsk });
+        }
+        // (Nor does a notice say "quit unexpectedly" of what never ran.)
+        if (isToAsk || (mark === "couldNotOpen" && end.how === "exited" && NEVER_RAN(end.status))) {
+          asked.add(end.start);
+          held.delete(end.start);
+        } else if (!isUnasked) {
+          held.delete(end.start);
+        } else if (!held.has(end.start) && end.how === "fault" && askedBy === undefined) {
+          held.set(end.start, now + TOLD_LATE_MS);
+        }
+      }
+      for (const end of runs.ends) {
+        const until = held.get(end.start) ?? -Infinity;
+        if (until > now) {
+          againInMs = Math.min(againInMs ?? Infinity, until - now);
+        } else if (end.how === "fault" && !asked.has(end.start)) {
+          quits.push(end);
         }
       }
       const isOver = new Set(runs.ends.map((end) => end.start));
       const goesOn = new Set(runs.runs.map((run) => run.start));
       [...seen.keys()].filter((start) => !goesOn.has(start)).forEach((start) => seen.delete(start));
       [...judged.keys()].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
+      [...held.keys()].filter((start) => !isOver.has(start)).forEach((start) => held.delete(start));
+      [...asked].filter((start) => !isOver.has(start)).forEach((start) => asked.delete(start));
       const isPast = (id: string, { start }: Mark) => (start === undefined ? runs.runs.some((run) => run.id === id) : !isOver.has(start));
       [...marks].filter(([id, mark]) => isPast(id, mark)).forEach(([id]) => marks.delete(id));
     }
 
-    let againInMs: number | undefined;
     // (A start of an entry is its package's program too.)
     const started = new Set(runs?.runs.flatMap((run) => [run.id, run.sandbox ?? run.id]));
     [...onlyParts].filter((id) => !byId.has(id)).forEach((id) => onlyParts.delete(id));
@@ -222,12 +308,18 @@ export function appStatesJoiner(): {
       ({ key: keyOf({ id }), appId: id, program: undefined, claimed: undefined, windows: 0, condition: mark.condition }));
     const programs = told.programs.map(({ program, claimed, windows, answers }): AppState =>
       ({ key: keyOf({ program }), appId: undefined, program, claimed, windows, condition: answers ? "open" : "notAnswering" }));
-    return { states: [...apps, ...ended, ...programs], focused: told.focus && keyOf(told.focus), againInMs };
+    const failed = [...marks].flatMap(([appId, { isToAsk, start }]): FailedOpening[] => (isToAsk && start !== undefined ? [{ appId, start }] : []));
+    return { states: [...apps, ...ended, ...programs], focused: told.focus && keyOf(told.focus), failed, quits, againInMs };
   };
 
   return {
     join,
-    notStarted: (appId, now) => marks.set(appId, { condition: "couldNotOpen", start: undefined, at: now }),
+    notStarted: (appId, now) => {
+      // (The answer may come after the end of the same start was judged: that mark says more.)
+      if (!marks.get(appId)?.isToAsk) {
+        marks.set(appId, { condition: "couldNotOpen", start: undefined, at: now });
+      }
+    },
     dismiss: (appId) => marks.delete(appId),
   };
 }

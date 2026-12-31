@@ -4,7 +4,7 @@
 // headless agent stage (agentCanvas.tsx) register it.
 import { useEffect, useRef } from "react";
 import { instantly, native, stats } from "@rouge-kit/react";
-import { knobStore, setKnobs } from "@rouge-kit/canvas";
+import { knobsBelongTo, knobStore, setKnobs } from "@rouge-kit/canvas";
 import type { Loaded, Item } from "./entries.ts";
 import type { Settings } from "./state.ts";
 
@@ -28,6 +28,8 @@ type Patch = Partial<Settings> & { zoom?: number };
 export function useControl(b: Bridge) {
   const ref = useRef(b);
   ref.current = b;
+  // Here, in the render that shows another entry: before the entry reads its knobs.
+  knobsBelongTo(b.current?.id);
   const waiters = useRef<(() => void)[]>([]);
   // Resolve the server's waits once the change has been committed.
   useEffect(() => {
@@ -35,15 +37,9 @@ export function useControl(b: Bridge) {
     for (const f of w) f();
   });
   useEffect(() => {
-    let lastEntry: string | undefined;
     (globalThis as any).__kitCanvasApp = {
       info() {
         const c = ref.current;
-        if (c.current?.id !== lastEntry) {
-          // Knobs belong to the entry they were set on.
-          if (lastEntry !== undefined) setKnobs({}, true);
-          lastEntry = c.current?.id;
-        }
         const k = knobStore();
         return {
           loaded: c.version > 0,

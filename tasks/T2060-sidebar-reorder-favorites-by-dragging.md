@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T02:30Z
+updated: 2026-12-31T03:47Z
 parent: T1690
 preview: canvas kit/t2060-reorder: Sidebar: rows in another order
 ---
@@ -123,3 +123,4 @@ Lean: 1
   - Home can be moved too, and a row that cannot be removed opens no menu
   - Files' part, taking Move Up and Move Down out of its menu, is with Apps
   - left: a real keyboard, and a screen reader, which is not told of the keys
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686): the keys. Left: Files' part, which is Apps'

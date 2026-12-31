@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T02:27Z
+updated: 2026-12-31T03:26Z
 parent: T1668
 ---
 
@@ -72,3 +72,4 @@ Lean: 1
 - 2026-12-31T02:27Z Both readings of stage 1 are done, and their points are being repaired, each with its own check
   - most are about order: what ends a hold, when a press stops counting, and where the pointer stands afterwards
   - it goes in after the repairs are read again. Still aimed at Build 84
+- 2026-12-31T03:26Z Follow-up on the held pointer: more checks and repairs on kit/t1672-pointer-lock (f8f9bf5e1f); step green on arm64 (gh-52892822573); clippy, tests and neighbours on both processors running
