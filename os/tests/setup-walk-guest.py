@@ -31,6 +31,7 @@ import sys
 import time
 
 PROGRAM = "/usr/lib/rouge/apps/onboarding"
+END = "every check was made"
 UNIT = "rouge-setup-first.service"
 ME = os.path.abspath(__file__)
 ANNOUNCED = "/run/g52/out/announced"
@@ -243,6 +244,14 @@ def check(name, ok):
     print(f"check {name}: {bool(ok)}", flush=True)
 
 
+def results(rc, out):
+    """For the host: what `judge` or `after` said, or that it did not come to its end: it ends with
+    END and 0, so one that stopped after some true checks is no pass."""
+    out = out.replace("\r", "")
+    got = {name: ok == "True" for name, ok in re.findall(r"^check (.+?): (True|False)$", out, re.M)}
+    return {**got, "ran to its end": rc == 0 and bool(got) and out.rstrip().endswith(END)}
+
+
 def account_row():
     """The one signed-in account's row of itself, or None."""
     files = glob.glob("/run/rouge/accounts-list/*.json")
@@ -304,8 +313,10 @@ def main(argv):
     command = argv[0]
     if command == "judge":
         judge(argv[1])
+        print(END, flush=True)
     elif command == "after":
         after()
+        print(END, flush=True)
     else:
         as_the_setup()
         if command == "watch":

@@ -579,11 +579,8 @@ def t_setup_walk():
         next_panel()
 
         def checked(command):
-            _, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>&1", timeout=600)
-            out = out.replace("\r", "")
-            got = re.findall(r"^check (.+?): (True|False)", out, re.M)
-            checks.update({f"{case}: {name}": ok == "True" for name, ok in got})
-            checks[f"{case}: {command} ran to its end"] = bool(got)
+            rc, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>&1", timeout=600)
+            checks.update({f"{case}: {command.split()[0]}: {name}": ok for name, ok in words.results(rc, out).items()})
             ev.append(f"--- {case}  [{time.time() - t0:.0f} s] {command}\n{out[-3000:]}")
             print(ev[-1], flush=True)
 
