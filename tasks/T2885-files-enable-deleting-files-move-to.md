@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
-blocked: Move to Trash and Put Back await T783 and T1451. Delete Immediately and Empty Trash remain sample only pending T2889 and the shared dialog rule in T2938.
+updated: 2026-12-31T13:51Z
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -113,3 +112,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - For a partial or stopped result, a positive removed count confirms that something was deleted, even if isMarked is false. Keep that result with the exact item. A record alone can only warn that contents may be missing. The implementation and review remain open.
 - 2026-12-31T11:49Z I compared the sample warnings with the proposed calls. Empty Trash uses the top-level items confirmed together. Each folder’s contents are assessed when that folder’s removal starts. Make that timing explicit when reviewing the live warning. No build or deletion ran.
 - 2026-12-31T11:50Z Kit confirmed the distinction. The warning means a removal began and contents may be missing. The count in a partial or stopped result tells whether this attempt actually deleted anything.
+- 2026-12-31T13:51Z unblocked: Start the reversible commands on desktop 86 at 32e603a7f1 for image 37. At the image 36 desktop pin 08d9aadffa, T1222 supplies the Home Trash lookup but no window calls useTrashSelection. Kit reserved a place in 86. No new base support is needed beyond T783. Enable Move to Trash from the menu, Delete and Command-Delete first. Explain a missing Trash. Keep permanent actions out pending T2889 and T2938. Verify the controller on image 36 in T1451 and the commands on the next image.

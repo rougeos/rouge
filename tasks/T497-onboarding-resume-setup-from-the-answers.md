@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T13:10Z
+updated: 2026-12-31T13:51Z
 blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -501,3 +501,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Next, use T2961 and T2962 for time zones and city search. Check actual input and live language changes with T2956 and T2957. The installed check stays open.
 - 2026-12-31T13:10Z Verified that kit/joint-87 at 9f10333ff8 contains b071c7eb15. Kit is checking the combined branch. Subsequent setup work starts from that branch. The program is still absent from the image.
 - 2026-12-31T13:10Z blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.
+- 2026-12-31T13:51Z OS confirmed the version 1 city file for TEST image 37 with 64,820 places and 16 columns. Check the shared picker with T2962 on that image. The open question on disputed place names does not change the file format.

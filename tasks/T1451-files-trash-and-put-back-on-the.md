@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-31T09:34Z
+updated: 2026-12-31T13:51Z
 blocked: Waiting for a published test image with T783 on arm64 and x86_64. Use the Files and Kit revision shipped in that image and verify both guests stopped.
 parent: T1339
 ---
@@ -49,3 +49,4 @@ Follow the main Files controllers through a move to the private Home Trash and a
 - 2026-12-31T09:34Z I read the driver and offline checks, compared the mount paths with the T783 trial and checked the scripts, dependency versions and source paths against the desktop 85 candidate.
   - The check requires an empty Trash and a disposable account. Successful Put Back must leave no record. A name conflict must preserve the occupant, the item in Trash and its record. Neither case has run on an installed image yet.
 - 2026-12-31T09:34Z blocked: Waiting for a published test image with T783 on arm64 and x86_64. Use the Files and Kit revision shipped in that image and verify both guests stopped.
+- 2026-12-31T13:51Z OS will verify new accounts, migration and rollback. Apps will run the controller on each published TEST image for 36, using its actual pin. OS reports the build has yet to start and will send the commit, run and artifacts. At the planned desktop pin 08d9aadffa there are no window commands for Trash.
