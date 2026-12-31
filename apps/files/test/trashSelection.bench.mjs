@@ -99,8 +99,12 @@ export async function run(size, count, writeEvery, isViewed) {
     },
     putBack: cache.putBack.bind(cache),
   };
+  // How often the view gave up and showed that it could not open Trash.
+  let failures = 0;
   const Viewer = () => {
+    const status = discarded?.status;
     discarded = useTrash(true, () => {}, () => {});
+    if (discarded.status === "failed" && status !== "failed") failures++;
     return null;
   };
 
@@ -136,6 +140,7 @@ export async function run(size, count, writeEvery, isViewed) {
     for (const kind of ["move", "undo"]) {
       starts = [];
       reads.length = 0;
+      failures = 0;
       const used = process.cpuUsage();
       const begin = performance.now();
       await (kind === "move" ? trash.move() : trash.undo());
@@ -154,7 +159,7 @@ export async function run(size, count, writeEvery, isViewed) {
         const before = reads.length;
         await sleep(2000);
         viewed = {
-          caughtUp, moving, reads: reads.length, late: reads.length - before, idle: cpu(idle),
+          caughtUp, moving, failures, reads: reads.length, late: reads.length - before, idle: cpu(idle),
           slowest: Math.round(Math.max(0, ...reads.map(read => read.ms))),
           total: Math.round(reads.reduce((sum, read) => sum + read.ms, 0)),
         };
@@ -197,7 +202,7 @@ try {
         const { viewed } = value;
         console.log(`BENCH 500 ${kind} run ${repeat}, Trash ${isViewed ? "shown" : "not shown"}: ${value.ms} ms, cpu ${value.moving} ms, stopped ${value.stopped}`
           + (viewed ? `, list right ${viewed.caughtUp} ms after, reads ${viewed.reads} (${viewed.total} ms, slowest ${viewed.slowest}),`
-            + ` then reads ${viewed.late} and cpu ${viewed.idle} ms in 2 s` : ""));
+            + ` then reads ${viewed.late} and cpu ${viewed.idle} ms in 2 s, could not open ${viewed.failures} times` : ""));
       }
     }
   }
