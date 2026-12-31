@@ -102,9 +102,11 @@ def by_pointer(a):
     reset(a)
     click(a, "sb-projects", "rclick")
     opened = wait_for(lambda: find(a.tree(), "places-menu"))
-    logged(a, "secondary.nothing", "")
-    check("sidebar-again.secondary.had-a-menu", bool(opened))
+    check("sidebar-again.secondary.had-a-menu", bool(opened), opened)
+    # The window under an open menu is not read: the log is, once the menu is closed.
     key("Escape")
+    wait_for(lambda: not find(a.tree(), "places-menu"))
+    logged(a, "secondary.nothing", "")
     reset(a)
     a.inspect.act("do-home")
     logged(a, "app.selects-nothing-called", "")
