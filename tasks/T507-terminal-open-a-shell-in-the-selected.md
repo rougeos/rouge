@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:13Z
+updated: 2026-12-31T10:24Z
 blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
-waiting: the owner
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -88,6 +87,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T05:40Z agent, iteration 10: Does the paste warning explain when a command could run right away?
   - Try Paste one line and Paste several lines. The first example includes a final Return. In both, Cancel is the default. Terminal will skip the warning when the program can tell a paste from typing.
   - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
+- 2026-12-31T10:24Z owner: Do we have ways to know when the paste will auto-run or not? I really don't think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I'm pasting into Claude Code CLI, I really don't want to be interrupted by this dialog.
+  - The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?
 
 ## Done when
 
@@ -416,3 +417,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T10:11Z The Kit coordinator checked the owner’s v1 approval of iteration 9. I verified that its Tabs at 54edba59ba, Kit’s at 9f3f9574b0 and the image trial at 23b9fabd6d have exactly the same source, 78f1e4cd5b. Kit is checking those tabs for the first release. The later styling review stays in T2814. Pair the unchanged Terminal app plus the paste callback with that v1 control.
 - 2026-12-31T10:12Z Published 3db52b5605 on kit/t507-85 as one signed commit above 70028d1e21. Compared with the tested image trial only the paste callback changed in the app. The install, type check, 45 tests and bundle passed locally. Kit owns the full run on the revision for image 36.
 - 2026-12-31T10:13Z Checking the real linked engine for marked and unmarked pastes on 3db52b5605 in 52945971640 on arm64 and 52945971588 on x86_64. The app check mounts the Terminal view and asks its callback about one line ending in Return and several lines.
+- 2026-12-31T10:15Z I checked both runs for the paste change at 3db52b5605. Each processor passed 46 app tests including the mounted view’s decline, and three linked engine tests. A marked multiline paste went through between its marks. Declining an unmarked paste sent nothing. A final Return was detected. These checks do not use the installed clipboard.

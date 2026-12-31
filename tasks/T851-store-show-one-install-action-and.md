@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T10:15Z
-blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+updated: 2026-12-31T10:21Z
+blocked: Repeat the signed install and first launch on arm64. Check a matching Flatport report, recovery after a lost reply, a running update, removal and the retained document. Coordinate the permission cards and icons in T508 and Library with Kit T2926.
 parent: T508
 ---
 
@@ -367,3 +367,7 @@ Show when an update is installed while the earlier version is still running. Kee
   - Found: the page of an app that can be installed shows raw words, such as "Socket — fallback-x11", "xdg-run/gvfs" and "Session bus — org.gtk.vfs.*".
   - Found: with an app's page open from the Library, a press on Library does not go back to the list.
   - Found: an installed app shows a blank picture in the Library and on its page, while its real one shows in the search and in the Dock.
+- 2026-12-31T10:16Z Library stays selected while a product page is visible. In image 35 and desktop 85 the shared Sidebar returns before calling Software when a person presses the selected row. I filed T2926 with Kit. Check returning to the list with the same Library selection and no duplicate navigation.
+- 2026-12-31T10:21Z I checked the PC pictures from image 35. Text Editor from Flathub had its own icon and summary before installation. All eleven entries visible in Library had the same generic window icon. The bundled names Cosmos, Sample and Software were present. The source still said “image” for those rows.
+  - The offer showed a separate first-launch question about files and two refused folder paths. Technical names were visible with details closed. After installation the Text Editor page lost the icon and summary. Both Text Editor and Calculator reported permissions unavailable. T508 covers the display and T2926 the return to Library.
+- 2026-12-31T10:21Z blocked: Repeat the signed install and first launch on arm64. Check a matching Flatport report, recovery after a lost reply, a running update, removal and the retained document. Coordinate the permission cards and icons in T508 and Library with Kit T2926.

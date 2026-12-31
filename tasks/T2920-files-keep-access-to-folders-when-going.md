@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:03Z
-blocked: Waiting for OS to go back to image 34 on the test PC and for Kit’s T2919 proposal on the older copy. Check the temporary Files window separately from opening that copy.
+updated: 2026-12-31T10:19Z
 parent: T2919
 ---
 
@@ -40,3 +39,16 @@ Coordinate the rollback rule with Kit in T2919 and the reserved window storage i
 - 2026-12-31T10:02Z checked: Check the Files versions in images 34, 35 and the next desktop on one generated library. Try reopening, editing, closing and going forward again. Identify where a version refuses or misreads data.
 - 2026-12-31T10:03Z OS confirmed the version stays at 8. It will check 35 back to 34 and forward again on the test PC. I agreed to the compatibility test with Kit in T2919. A temporary window should make files reachable after refusal without writing the incompatible library or starting a saved transfer.
 - 2026-12-31T10:03Z blocked: Waiting for OS to go back to image 34 on the test PC and for Kit’s T2919 proposal on the older copy. Check the temporary Files window separately from opening that copy.
+- 2026-12-31T10:15Z OS coordinator, going back on the real test PC: image 35, back to 34, forward to 35 again. Every start was clean.
+  - On 34 Files opens a window that says "Files Needs an Update. Update Files to read the windows and transfer history saved by a newer version." and has a Quit button only. Both database files were unchanged. So after going back a person has no way to their files, and there is no update of Files to make: the system is what is older.
+  - Forward on 35, all other apps came back with their windows. Files was started and showed no window. Opened from the Dock it showed Home, not the maximized Projects window that was open before.
+  - The row of the Projects window is still in the database, not closed, with its place. It seems that the refusing window on 34 took that place in what the desktop keeps, so nothing asks for it any more.
+  - Also seen: open_windows holds about a hundred rows, most of them Home and with no place, left by older versions. Nothing takes them out.
+- 2026-12-31T10:16Z unblocked: OS completed 35 to 34 to 35 on the test PC. The Projects row remained. No window appeared after going forward and the Dock opened Home. Trace the refusal and restore offer with Kit.
+- 2026-12-31T10:18Z I traced the restore in the sources of images 34 and 35. The refusal window has no name and cannot take the Projects name.
+  - On both images Kit treats any answer to Restore, including false, as completion. Once the windows have their names or three seconds pass, it sends brought.
+  - The compositor drops each offered name with no matching live window. Files has no way to ask for another chance in a later session. This is a code trace. The PC did not record the exchange.
+- 2026-12-31T10:19Z The desktop stores positions separately from windows to reopen. As long as a named Files window remains in the restore list, the compositor excludes a nameless warning.
+  - After the named entry goes, a warning seen on its own can leave an unnamed app entry. That entry gives Files no window ID on return. A background start stays quiet and a Dock press opens a fresh Home.
+  - To distinguish the two, give Kit one saved window. Return false once without drawing anything and once with just the warning. Compare the pending names before sign-out and the next launch with a normal restore.
+  - No installed trace or test run here. Checking the saved position or the Files row alone cannot establish that an offer survived.

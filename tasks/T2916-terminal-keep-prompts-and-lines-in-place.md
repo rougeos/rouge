@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:11Z
+updated: 2026-12-31T10:19Z
+blocked: Waiting for the app to join Kit T2918 after image 36 and OS T2917 in image 37. Repeat the installed resize and reopen trial with the running shell, including both Linux architectures.
 parent: T507
 ---
 
@@ -20,7 +21,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 ## Done when
 
 - [x] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
-- [ ] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
+- [x] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
 - [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
 
 ## Log
@@ -53,3 +54,8 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
   - The shell and embedded Python parsed. No new hosted result yet.
 - 2026-12-31T10:11Z The app-only changes at 24c8eb9336 passed all 49 tests and type checking. I started arm64 52945683890 and x86_64 52945683914 with Kit’s T2918 and a test environment service.
   - Attach and recovery use the measured view. An unvisited tab waits for its first layout. Creating a session still sends 24 rows by 80 columns before there is a pane. The new service applies later replay sizes. This branch is separate from the Terminal pin for image 36.
+- 2026-12-31T10:19Z I checked both hosted runs at 24c8eb9336, arm64 52945683890 and x86_64 52945683914. Type checking and all 49 tests passed on each. I compared the running Terminal pictures. The two markers stayed at (6, 51) and (6, 81) after narrowing from 110 to 87 columns and reconnecting. Both stayed at the left on reopening at 110.
+  - Eight attachments used the measured grid, including split panes and a restored tab first visited later. The test service received exactly the six intended inputs and nothing during replay. The old single-size response also worked.
+  - OS reports the real service passed on both processors in 52945775265. The combined app and service still need an installed trial.
+- 2026-12-31T10:19Z checked: Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
+- 2026-12-31T10:19Z blocked: Waiting for the app to join Kit T2918 after image 36 and OS T2917 in image 37. Repeat the installed resize and reopen trial with the running shell, including both Linux architectures.
