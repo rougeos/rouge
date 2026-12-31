@@ -1,6 +1,7 @@
 // A List never starts an environment. NewSession can, so send it only for a fresh press.
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { controller, onClosing } from "@rouge-kit/react";
+import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/system/environments";
 import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
 import type { Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
@@ -9,15 +10,30 @@ export interface Service {
   readonly list: typeof listEnvironments;
   readonly create: typeof newSession;
   readonly connect: typeof connectTerminal;
+  readonly waitForSetup: typeof developmentEnvironmentsService.waitForSetup;
 }
 
+/** The image that a press for a shell waits for, or why the wait ended without one. */
+export type Download = { readonly environment: string } & (
+  | { readonly state: "fetching"; readonly received?: number; readonly total?: number }
+  | { readonly state: "failed"; readonly reason: Failure }
+);
+
+type Failure = "network" | "disk" | "interrupted" | "unavailable" | "other";
+
+const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
+  noNetwork: "network", diskFull: "disk", notFound: "unavailable", broken: "other", failed: "other",
+};
+
 interface Listing {
-  readonly environments: readonly Pick<Environment, "id" | "name" | "state">[];
+  readonly environments: readonly (Pick<Environment, "id" | "name" | "state">
+    & Partial<Pick<Environment, "folders" | "needsDownload">>)[];
   readonly isBusy: boolean;
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
 }
 
 export interface SessionsController extends Listing {
+  readonly download?: Download;
   readonly refresh: () => void;
   readonly create: (id: string, onCreated: (pair: Session) => void) => void;
   readonly acknowledge: () => void;
@@ -33,16 +49,24 @@ export const useSessions = controller(function useSessions(
   const ready = useRef<Listing | undefined>(undefined);
   const life = useRef<AbortSignal | undefined>(undefined);
   const isFirstList = useRef(true);
+  const [download, setDownload] = useState<Download>();
+  // One press waits for a download at a time, and nothing else starts a shell meanwhile.
+  const isWaiting = useRef(false);
+  const shown = useRef<Listing>(listing);
+  // A list asked for before the second request for a shell must not replace its outcome.
+  const turn = useRef(0);
 
   function show(environments: Listing["environments"], problem?: Listing["problem"]) {
     const next = { environments, problem, isBusy: false };
     ready.current = next;
+    shown.current = next;
     setListing(next);
   }
 
   async function read(signal: AbortSignal, previous: Listing) {
+    const mine = ++turn.current;
     const result = await service?.list(signal).catch(() => undefined);
-    if (signal.aborted) {
+    if (signal.aborted || mine !== turn.current) {
       return;
     }
     const isUncertain = previous.problem === "uncertainUnavailable" || previous.problem === "uncertain";
@@ -89,23 +113,86 @@ export const useSessions = controller(function useSessions(
     }
   }
 
+  function request(id: string, signal: AbortSignal) {
+    return service?.create(id, { rows: 24, columns: 80 }, signal).catch(() => undefined);
+  }
+
+  function isPreparing(result: Awaited<ReturnType<typeof request>>) {
+    return result?.kind === "failed" && result.parameters.reason === "preparing";
+  }
+
+  // Follows the download for the press that asked. Answers true when its shell can be asked for.
+  async function waitForDownload(environment: string, signal: AbortSignal) {
+    setDownload({ environment, state: "fetching" });
+    // The list is usable again: other shells can be chosen, typed in and closed.
+    show(shown.current.environments);
+    const end = await service!.waitForSetup(environment, {
+      signal,
+      onSetup: setup => {
+        if (setup.kind === "fetching" && !signal.aborted) {
+          setDownload({ environment, state: "fetching", received: setup.received, total: setup.total });
+        }
+      },
+    }).catch(() => ({ kind: "unavailable", reason: "failed" }) as const);
+    if (signal.aborted || end.kind === "aborted") {
+      return false;
+    }
+    if (end.kind === "ready") {
+      return true;
+    }
+    const hosts = shown.current.environments;
+    if (end.kind === "noEnvironment") {
+      setDownload(undefined);
+      show(hosts.filter(host => host.id !== environment), "missing");
+    } else if (end.kind === "unavailable" && end.reason === "notInDevMode") {
+      setDownload(undefined);
+      show(hosts, "developerMode");
+    } else {
+      const reason = end.kind === "failed" ? FAILURES[end.reason] : end.kind === "waiting" ? "interrupted" : "unavailable";
+      setDownload({ environment, state: "failed", reason });
+    }
+    return false;
+  }
+
   async function create(id: string, onCreated: (pair: Session) => void) {
+    if (isWaiting.current) {
+      return;
+    }
     const signal = begin();
     if (!signal) {
       return;
     }
-    const hosts = listing.environments;
+    let hosts = listing.environments;
     if (!service || !hosts.some(row => row.id === id) || listing.problem === "uncertainUnavailable") {
       show(hosts, listing.problem ?? "missing");
       return;
     }
-    const result = await service.create(id, { rows: 24, columns: 80 }, signal).catch(() => undefined);
+    if (download?.environment !== id) {
+      setDownload(undefined);
+    }
+    let result = await request(id, signal);
+    if (!signal.aborted && isPreparing(result)) {
+      isWaiting.current = true;
+      const isReady = await waitForDownload(id, signal);
+      isWaiting.current = false;
+      if (!isReady) {
+        return;
+      }
+      // The one repeat for this press. It is busy like any other request.
+      turn.current++;
+      ready.current = undefined;
+      setListing({ ...shown.current, isBusy: true });
+      result = await request(id, signal);
+      hosts = shown.current.environments;
+    }
     if (signal.aborted) {
       return;
     }
+    // Still preparing after a ready download: the image went again. A fresh press starts over.
+    setDownload(isPreparing(result) ? { environment: id, state: "failed", reason: "interrupted" } : undefined);
     if (result?.kind === "done") {
       onCreated(result.value);
-      show(hosts.map(host => host.id === id ? { ...host, state: "running" } : host));
+      show(hosts.map(host => host.id === id ? { ...host, state: "running", needsDownload: false } : host));
     } else if (result?.kind === "uncertain" && result.refreshed.kind === "done") {
       onList(result.refreshed.value, false);
       show(result.refreshed.value, "uncertain");
@@ -118,15 +205,18 @@ export const useSessions = controller(function useSessions(
     } else if (result.parameters.reason === "no_environment") {
       show(hosts, "missing");
     } else {
-      show(hosts, "failed");
+      show(hosts, isPreparing(result) ? undefined : "failed");
     }
   }
 
   function acknowledge() {
+    if (download?.state === "failed") {
+      setDownload(undefined);
+    }
     if (ready.current === listing && listing.problem && listing.problem !== "uncertainUnavailable") {
       show(listing.environments);
     }
   }
 
-  return { ...listing, refresh, create, acknowledge, save: layout => saved?.save(layout) };
+  return { ...listing, download, refresh, create, acknowledge, save: layout => saved?.save(layout) };
 });
