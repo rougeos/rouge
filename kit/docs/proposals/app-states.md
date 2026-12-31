@@ -108,7 +108,7 @@ and how it ended **(S)**.
 | It ended by | Said |
 | --- | --- |
 | a signal other than a normal stop, a crash, the memory killer, after it had a window | quit unexpectedly |
-| any of these, or a status, 0 too, with no window shown in a start that a launch asked for | could not open |
+| any of these, or a status that is not 0, with no window shown in a start that a launch asked for | could not open, and a dialog says so ([below](#an-app-that-does-not-open-is-said-in-a-dialog-t2794)) |
 | a status after it had a window | nothing: many programs end with one that is not 0 when all is well |
 | SIGTERM, a stop that was asked for, the session's end | nothing |
 
@@ -143,6 +143,40 @@ the same table later.
   ([README](../../packages/system/README.md#appsruns-and-forcequit)): each start of an app that is not over, and
   each that ended by itself, by a fault or with a status. The hook says what it means, since only it knows both
   whether a launch asked for the start and whether a window came.
+
+## An app that does not open is said in a dialog (T2794)
+
+A dock mark alone leaves a person wondering whether to wait or press again. So where the person opened an app
+and it ended with a fault (a signal, or a status that is not 0) before it showed any window, a dialog in the
+middle of the screen says it, with the app's installed name and two buttons, **Close** and **Try Again**.
+Try Again opens the app alone: how a start ended says nothing of what it was given to open. The owner chose this
+over a notice (2026-12-30); "Details" is left out of the first version.
+
+| It is said | It is not |
+| --- | --- |
+| a fault or a status that is not 0, with no window of this start ever shown, and a launch asked for it | a status of 0, and then the app has no mark either |
+| also where it worked for minutes first, up to 10 minutes from its start; a question of the system that held the start does not count | after 10 minutes: what ran was working out of sight |
+| | a start that hands over to a copy that ran before it |
+| | an end that somebody asked for (Quit, Force Quit, a sign-out, a restart), which the service manager never tells |
+| | an app that had a window: a fault is "quit unexpectedly", as before |
+| | a start that no press asked for; a fault is still a notice |
+| | a question of its first start that the person closed, or that could not be asked (the mark says that) |
+
+- **One end, one telling.** The notices get the ends from the same place that decides the dialog
+  (`joinAppStates.ts`), so no notice says an end that the dialog has. A fault that nobody asked for is given to
+  them a second late, so that a launch told after its end is still the dialog's.
+- **One at a time, one for an app, the newest.** It is put as the system's other questions are
+  (`startFailFlow.ts`): it takes no keyboard by itself (Control-Command-N goes to it), it is not drawn behind
+  the lock, a press counts only half a second after it is in sight, and it waits for the question of an app's
+  permissions, of a disk and of a link. Answering it takes the dock's mark away.
+- **One telling from the launcher too.** The launcher's "could not be opened" is for an app that was never
+  started. One that had started and closed before it was loaded is answered "failed" as well: the launcher
+  then leaves it to the dialog. A program that could not begin (the service manager's statuses 200 to 243)
+  has no dialog and no notice.
+- **Not covered.** A start that only has a scope (one that Flatpak's portal started) has no status, so nothing
+  is said of it. A window is told under the app of its unit; an app installed outside `/usr` and outside a
+  sandbox has windows that the compositor names by no app, which count only where they are the start's own
+  process's.
 
 ## Times
 

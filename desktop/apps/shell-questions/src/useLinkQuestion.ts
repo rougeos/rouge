@@ -91,6 +91,10 @@ function theFlow(): LinkFlow {
   }));
 }
 
+/** For what waits while this dialog stands (useStartFailQuestion.ts). */
+export const linkStands = (): boolean => theFlow().isTaken();
+export const watchLink = (listener: () => void): void => void theFlow().subscribe(listener);
+
 //
 // Controller.
 //
