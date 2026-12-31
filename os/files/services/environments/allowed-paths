@@ -12,5 +12,10 @@ usr/lib/systemd/user/rouge-environments-sessions.socket
 usr/lib/systemd/user/rouge-environments-sessions.service
 usr/lib/systemd/user/default.target.wants/rouge-environments-sessions.socket
 usr/lib/systemd/user/rouge-environments-commands.socket
+usr/lib/systemd/user/rouge-environments-first.path
+usr/lib/systemd/user/rouge-environments-first.service
+usr/lib/systemd/user/graphical-session.target.wants/rouge-environments-first.path
+usr/lib/systemd/user/graphical-session.target.wants/rouge-environments-first.service
 usr/share/dbus-1/services/org.freedesktop.Flatpak.service
+usr/share/rouge-environments/image
 usr/share/licenses/rouge-environments/**

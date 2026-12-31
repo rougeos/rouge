@@ -172,11 +172,13 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
         }
         _ => {}
     }
+    let tmp = opened(&store.join("tmp"))?;
+    empty(&tmp);
     let mut folders = record.folders.clone();
     // A folder inside another goes on top of it.
     folders.sort();
     Ok(Sources {
-        tmp: opened(&store.join("tmp"))?,
+        tmp,
         store: held,
         run: opened(&run)?,
         folders: folders
@@ -184,6 +186,18 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
             .map(|f| person.open_folder(&f).map(|fd| (f, fd)))
             .collect::<Res<_>>()?,
     })
+}
+
+/// The engine's own temporary folder, no container's, at its start: what a
+/// download that was cut off left in it. What cannot be removed stays.
+fn empty(folder: &OwnedFd) {
+    for entry in std::fs::read_dir(by_fd(folder)).into_iter().flatten().flatten() {
+        // A link is removed itself: none is followed.
+        let _ = match entry.file_type() {
+            Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(entry.path()),
+            _ => std::fs::remove_file(entry.path()),
+        };
+    }
 }
 
 /// Builds the view and goes into it. Runs as process 1 of its own.

@@ -1,0 +1,29 @@
+# Makes the first environment where development mode is on and it was never
+# made, and otherwise does nothing (os/services/environments/README.md, "The
+# first environment"; task T2867). Run at the sign-in and by
+# rouge-environments-first.path. It needs no network and downloads nothing.
+[Unit]
+Description=Rouge dev environments: the first one
+# A change of the account's file runs it, however often the file changes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge-environments/rouge-env first
+# Beside the desktop, not among the apps: those are paused when memory runs out,
+# and offered to the person to end (spec 32, T1622).
+Slice=session.slice
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+TasksMax=8
+MemoryMax=64M

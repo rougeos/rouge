@@ -8,6 +8,9 @@
 //!     rouge-env remove ID
 //!     rouge-env rename ID NAME
 //!     rouge-env folders ID --folder DIR [--folder DIR...]
+//!     rouge-env first
+//!
+//! `first` makes the first environment where it is due (first.rs).
 //!
 //! `engine` and `wipe` are its own, run through `rouge-person-net podman`;
 //! `ready` is the service's, before a linked app's command.
@@ -19,6 +22,8 @@ mod frame;
 #[allow(dead_code)]
 mod command;
 mod commands;
+mod first;
+mod image;
 mod life;
 #[path = "../link.rs"]
 #[allow(dead_code)]
@@ -282,6 +287,27 @@ fn holds_sessions(person: &Person, id: &str) -> Res<bool> {
 /// cannot be added to a container: one that does not run and has others than
 /// the record is kept as an image and made anew from it.
 fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
+    let folders = made_main(person, record)?;
+    image::ready(person, record);
+    Ok(folders)
+}
+
+/// Whether the main container could only be made by downloading its image.
+fn needs_image(person: &Person, record: &Record) -> Res<bool> {
+    if main_state(person, &record.id)?.is_some() {
+        return Ok(false);
+    }
+    for name in [KEPT, &record.image] {
+        let mut exists = client(person, &record.id);
+        exists.args(["image", "exists", name]);
+        if is_there(exists)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let mut image = record.image.as_str();
     let mut command = client(person, &record.id);
     let mut made = main_state(person, &record.id)?;
@@ -410,10 +436,7 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
     Ok(folders)
 }
 
-fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
-    let (Some(name), None) = (words.next(), words.next()) else {
-        return Err("usage: rouge-env rename ID NAME".into());
-    };
+fn rename(person: &Person, id: &str, name: String) -> Res<()> {
     let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
     record.name = checked_name(name)?;
@@ -423,7 +446,7 @@ fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) ->
     Ok(())
 }
 
-fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
+fn folders_word(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
     let mut folders = Vec::new();
     while let Some(word) = words.next() {
         let value = words.next().ok_or(format!("{word} needs a value"))?;
@@ -432,18 +455,24 @@ fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String
             _ => return Err(format!("unknown option {word}")),
         }
     }
+    if set_folders(person, id, folders)? {
+        rouge_peer::log!(
+            "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
+        );
+    }
+    Ok(())
+}
+
+/// Gives whether it runs, and so keeps the folders it had until it next starts.
+fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
     dev_mode_is_on(person)?;
     record.folders = checked_folders(person, folders)?;
     person.replace(&record)?;
     link::follow(person, id)?;
-    if state(person, id)? == "running" {
-        rouge_peer::log!(
-            "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
-        );
-    }
-    Ok(())
+    link::changed(person);
+    Ok(state(person, id)? == "running")
 }
 
 fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
@@ -465,6 +494,12 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
     {
         return Err("not the name of an image".into());
     }
+    say(&add(person, name, image, folders)?);
+    Ok(())
+}
+
+/// The record of a new environment, and its id.
+fn add(person: &Person, name: String, image: String, folders: Vec<PathBuf>) -> Res<String> {
     dev_mode_is_on(person)?;
     let folders = checked_folders(person, folders)?;
     let record = Record {
@@ -474,8 +509,8 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
         folders,
     };
     person.save(&record)?;
-    say(&record.id);
-    Ok(())
+    link::changed(person);
+    Ok(record.id)
 }
 
 fn list(person: &Person) -> Res<()> {
@@ -528,11 +563,22 @@ fn list(person: &Person) -> Res<()> {
     Ok(())
 }
 
+/// Ends the engine, its containers and a download.
+fn halt(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
+    person.load(id)?;
+    image::forget(person, id);
+    stop(id)?;
+    link::changed(person);
+    Ok(())
+}
+
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
+    image::forget(person, id);
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
     let _ = std::fs::remove_file(person.idle_of(id));
@@ -548,7 +594,9 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     // Its links and what they gave go.
-    link::follow(person, id)
+    link::follow(person, id)?;
+    link::changed(person);
+    Ok(())
 }
 
 /// `rouge-env ready ID`: the environment and its main container running, and
@@ -593,6 +641,10 @@ fn command() -> Res<i32> {
         list(&Person::of(uid())?)?;
         return Ok(0);
     }
+    if verb == "first" {
+        first::ensure(&Person::of(uid())?)?;
+        return Ok(0);
+    }
     if verb == "serve" {
         sessions::serve(Person::of(uid())?)?;
         return Ok(0);
@@ -604,14 +656,14 @@ fn command() -> Res<i32> {
     match verb.as_str() {
         "engine" => return view::engine(&id),
         "wipe" => wipe(&id)?,
-        "stop" => {
-            Person::of(uid())?.load(&id)?;
-            stop(&id)?;
-        }
+        "stop" => halt(&Person::of(uid())?, &id)?,
         "remove" => remove(&Person::of(uid())?, &id)?,
-        "rename" => rename(&Person::of(uid())?, &id, words)?,
+        "rename" => match (words.next(), words.next()) {
+            (Some(name), None) => rename(&Person::of(uid())?, &id, name)?,
+            _ => return Err("usage: rouge-env rename ID NAME".into()),
+        },
         "ready" => ready(&Person::of(uid())?, &id)?,
-        "folders" => set_folders(&Person::of(uid())?, &id, words)?,
+        "folders" => folders_word(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;
             let _lock = person.lock(&id)?;
