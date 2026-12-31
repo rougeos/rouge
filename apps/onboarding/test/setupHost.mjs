@@ -1,5 +1,4 @@
-// Real subscriptions and password handle with a generated host. A Window exercises the
-// confirmation guard until T2956 also supports it on the setup program’s shell surface.
+// The generated host exercises the real confirmation guard on a setup surface and in a window.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -18,13 +17,19 @@ const app = join(import.meta.dirname, "..");
 const built = await build({
   stdin: {
     contents: `export { useSetupNetwork } from "./useSetupNetwork.ts";
+      export { SetupPrivacy } from "./setupPrivacy.tsx";
+      export { usePrivacyCities } from "./usePrivacyCities.ts";
+      export { ZonePicker } from "./zonePicker.tsx";
+      export { useZonePicker } from "./useZonePicker.ts";
+      export { startFakeCities } from "@rouge-kit/system/testing";
+      export { useSetupZone } from "./useSetupZone.ts";
       export { usePersonalSetup } from "./usePersonalSetup.ts";
       export { ComputerSetup } from "./computerSetup.tsx";
       export { computerDraft } from "./computerAnswers.ts";
       export { useComputerSetup } from "./useComputerSetup.ts";
       export { currentLanguage, setLanguage } from "@rouge-kit/intl";
-      export { computer } from "@rouge-kit/system";
-      export { fake, Fakes, Window, render } from "@rouge-kit/react";`,
+      export { computer, current, useSystemValue, watch } from "@rouge-kit/system";
+      export { fake, Fakes, ShellSurface, Window, render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
   outfile: bundle, platform: "node", format: "esm", bundle: true,
@@ -42,15 +47,17 @@ export const ids = new Map();
 globalThis.__kitHost = {
   connect(listener) { send = event => listener(JSON.stringify(event)); },
   apply(batch) {
-    for (const [op, id, type, props] of JSON.parse(batch).ops) {
+    for (const [op, id, type, props, records] of JSON.parse(batch).ops) {
       if (op === "c") {
         if (props.id) ids.set(props.id, id);
         nodes.set(id, props);
-        if (type === "input") {
+        if (type === "input" && props.id !== "setup-city" && props.id !== "setup-place") {
           assert.equal(props.secure, true);
         }
       } else if (op === "u") {
         Object.assign(nodes.get(id), type);
+      } else if (op === "rd") {
+        (nodes.get(id).items ??= []).splice(type, props, ...records);
       } else if (op === "t") {
         nodes.get(id).text = type;
       } else if (op === "d") {
@@ -67,6 +74,6 @@ globalThis.__kitHost = {
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 export const {
-  ComputerSetup, computer, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
-  useComputerSetup, useSetupNetwork, usePersonalSetup, Window,
+  ComputerSetup, computer, current, useSystemValue, watch, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
+  useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, usePersonalSetup, ShellSurface, Window,
 } = await import(pathToFileURL(bundle).href);
