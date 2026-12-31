@@ -267,6 +267,15 @@ pub fn key_of(client: &ClientState) -> Option<Key> {
     Some(client.peer.as_ref()?.key.clone())
 }
 
+/// Whether two connections are of one program or app, as a share counts them:
+/// one process outside any sandbox, or one app by its sandbox's word, never by
+/// what either says of itself. An app with no id, a process with no number and
+/// a piece of the shell are one with nobody by this: each connection is its own.
+pub fn is_one(a: &ClientState, b: &ClientState) -> bool {
+    // (The record and not the key: a process's number may be used again.)
+    matches!((&a.peer, &b.peer), (Some(a), Some(b)) if Arc::ptr_eq(a, b) && !matches!(a.key, Key::Context(_)))
+}
+
 /// The app a client is, if it came through a sandbox's socket (sandbox.rs):
 /// as that sandbox named it, its instance too.
 pub fn app_of(client: &Client) -> Option<&App> {
@@ -772,6 +781,23 @@ mod tests {
         let second = peers.one_more(Key::Process(7), || None).unwrap();
         assert_ne!(second.number, first.number);
         assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn two_connections_are_one_only_where_it_is_known_who_both_are() {
+        let mut peers = Peers::new(1024);
+        let mut of = |key: Key| ClientState { peer: peers.one_more(key, || None), ..ClientState::default() };
+        let app = |id: Option<&str>| Key::of_app(&App { engine: Some("s".into()), id: id.map(str::to_string), instance: None, context: 1 });
+        let pairs = [(Key::Process(7), Key::Process(7)), (Key::Process(7), Key::Process(8)), (app(Some("a")), app(Some("a"))), (app(Some("a")), app(Some("b"))), (app(None), app(None))];
+        let told = pairs.map(|(a, b)| {
+            let (a, b) = (of(a), of(b));
+            is_one(&a, &b)
+        });
+        assert_eq!(told, [true, false, true, false, false]);
+        let unknown = [0, 0].map(|pid| peers.process(pid)).map(|key| ClientState { peer: peers.one_more(key, || None), ..ClientState::default() });
+        assert!(!is_one(&unknown[0], &unknown[1]));
+        let shells = ClientState::default();
+        assert!(!is_one(&shells, &shells));
     }
 
     #[test]

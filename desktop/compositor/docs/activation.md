@@ -131,8 +131,8 @@ owner's design round, with the dock (T780).
 | The window | Takes the keyboard |
 | --- | --- |
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
-| A new window or dialog of the client that has the keyboard | yes, as before |
-| An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
+| A new window or dialog of the app that has the keyboard, on the same connection or another ("One app", below) | yes |
+| An open window of the app that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
 | The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
@@ -146,6 +146,11 @@ owner's design round, with the dock (T780).
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
+
+**One app** is one connection, or two that the kernel or the sandbox says are one (`clients.rs`, `Key`): one process
+outside any sandbox, or one sandbox engine and app id. Never by the app id a window says of itself. An app with no id
+and a process whose number cannot be told are each connection by itself. VS Code shows its GTK dialogs from a second
+connection, with another app id and no parent; they opened behind its window (T2968).
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
 shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
