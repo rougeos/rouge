@@ -1,6 +1,7 @@
 //! Every path here is made by the check, inside a folder of its own under the temporary folder, the
 //! memory file system or the build folder. No real Trash and no home folder is opened.
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{BufRead, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd};
