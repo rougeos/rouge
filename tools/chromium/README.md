@@ -52,22 +52,14 @@ python3 -I tools/chromium/change.py $W source     # 7. then 4 again (or: header)
 ```sh
 R=kit/t2736-chromium-build
 gh workflow run chromium.yml --ref $R -f stage=check
-gh workflow run chromium.yml --ref $R -f stage=build-and-rebuild -f target=x64 -f runner=LABEL
-gh workflow run chromium.yml --ref $R -f stage=build -f target=x64 -f runner=LABEL
+gh workflow run chromium.yml --ref $R -f stage=build-and-rebuild -f target=x64 -f runner=rouge-large-x64
+gh workflow run chromium.yml --ref $R -f stage=build -f target=x64 -f runner=rouge-large-x64
 gh workflow run chromium.yml --ref $R -f stage=compare -f target=x64 -f first=RUN1 -f second=RUN2
 ```
 
-**Before the first paid run:** write the label into [runners.toml](runners.toml) (it is empty, so every paid run is refused):
+**The paid runner** is `rouge-large-x64`: Linux x86_64, 64 processors, $0.162 a minute (the owner, 2026-12-31). [runners.toml](runners.toml) is the list; a label that is not in it is refused. A runner must have GitHub's Ubuntu image (it has Docker).
 
-```toml
-[runners."LABEL"]
-processors = 32
-dollars_per_minute = 0.082
-```
-
-The runner must be Linux x86_64 with GitHub's Ubuntu image (it has Docker).
-
-**Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most. Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
+**Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most (180 minutes, $29.16). Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
 
 **A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is tens of GB, the repository's cache holds 10 GB before GitHub bills for more, and as an artifact it would cost $0.25 per GB and month for something no later version can much use. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
 

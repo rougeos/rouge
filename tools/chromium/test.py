@@ -72,6 +72,14 @@ class Guard(unittest.TestCase):
             self.assertFalse(label.startswith(("ubuntu-", "macos-", "windows-")), label)
             self.assertGreater(runner["dollars_per_minute"], 0)
 
+    def test_the_job_s_limit_is_the_one_the_guard_reads(self):
+        import re
+        with open(os.path.join(HERE, "../../.github/workflows/chromium.yml")) as f:
+            text = f.read()
+        minutes, = re.findall(r"^        MINUTES: (\d+)$", text, re.M)
+        paid = text[text.index("\n  build:\n"):text.index("\n  compare:\n")]
+        self.assertEqual(re.findall(r"^    timeout-minutes: (.+)$", paid, re.M), [minutes])
+
 
 class Folders(unittest.TestCase):
     def setUp(self):

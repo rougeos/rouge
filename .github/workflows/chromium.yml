@@ -63,7 +63,7 @@ jobs:
         STAGE: ${{ inputs.stage }}
         LABEL: ${{ inputs.runner }}
         # The build job's timeout-minutes, below.
-        MINUTES: ${{ inputs.stage == 'build-and-rebuild' && 360 || 330 }}
+        MINUTES: 180
       run: python3 -I -B tools/chromium/guard.py
 
   # Everything that needs no large machine: run it before any paid run.
@@ -99,8 +99,8 @@ jobs:
       ${{ (inputs.stage == 'build' || inputs.stage == 'build-and-rebuild') && inputs.runner != '' &&
           github.repository == 'rougeos/rouge' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
     runs-on: ${{ inputs.runner }}
-    # At $0.082 a minute, $27 and $30 at most: guard.py holds these numbers too.
-    timeout-minutes: ${{ inputs.stage == 'build-and-rebuild' && 360 || 330 }}
+    # At $0.162 a minute, $29.16 at most. The guard job's MINUTES is the same number.
+    timeout-minutes: 180
     # One paid build at a time. GitHub keeps ONE run waiting in a group: a third
     # one started cancels the second, so start the next when one has ended.
     concurrency:
@@ -121,17 +121,17 @@ jobs:
         [ "$(df -BG --output=avail "$WORK" | tail -1 | tr -dc 0-9)" -ge 200 ] || { echo "::error::under 200 GB free"; exit 1; }
         python3 -I tools/chromium/measure.py "$WORK" machine -- tools/chromium/box "$WORK" make
     - name: Fetch and unpack
-      timeout-minutes: 40
+      timeout-minutes: 25
       run: |
         m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
         m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
         m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
         m configure -- tools/chromium/box "$WORK" /scripts/configure.sh "$TARGET"
     - name: Build, with no network
-      timeout-minutes: 270
+      timeout-minutes: 130
       run: python3 -I tools/chromium/measure.py "$WORK" "build $TARGET" -- tools/chromium/box "$WORK" /scripts/build.sh "$TARGET"
     - name: Package
-      timeout-minutes: 15
+      timeout-minutes: 10
       run: |
         m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
         m package -- tools/chromium/box "$WORK" python3 -I /scripts/package.py "$TARGET"
@@ -147,13 +147,13 @@ jobs:
         if-no-files-found: error
     - name: Rebuild after one line in content/
       if: inputs.stage == 'build-and-rebuild'
-      timeout-minutes: 45
+      timeout-minutes: 30
       run: |
         python3 -I tools/chromium/change.py "$WORK" source
         python3 -I tools/chromium/measure.py "$WORK" "rebuild, one .cc" -- tools/chromium/box "$WORK" /scripts/build.sh "$TARGET"
     - name: Rebuild after one line in a header that much includes
       if: inputs.stage == 'build-and-rebuild'
-      timeout-minutes: 90
+      timeout-minutes: 45
       run: |
         python3 -I tools/chromium/change.py "$WORK" header
         python3 -I tools/chromium/measure.py "$WORK" "rebuild, one header" -- tools/chromium/box "$WORK" /scripts/build.sh "$TARGET"
