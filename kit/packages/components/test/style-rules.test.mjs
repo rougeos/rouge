@@ -167,9 +167,8 @@ test("controls take their metrics from the one control scale", () => {
 // menus exist. The inline runs entry shows a link's secondary ink under the pointer beside the
 // rule's none, as a choice put to the owner (T169), not as a look of the library. The app grid's
 // tile shows a fill under the pointer behind the canvas's Pointer knob, off by default, as a
-// choice put to the owner (T204; the owner, 2026-12-18: no hover is a principle, not a ban). A tab
-// that is not selected shows under the pointer (the owner, 2026-12-31, T2814).
-const HOVER_ALLOWED = [/packages\/components\/src\/tabs\.tsx$/, /packages\/components\/src\/Window\.tsx$/, /packages\/components\/src\/inlineText\.canvas\.tsx$/, /apps\/prototypes\/app-grid\/appTile\.tsx$/];
+// choice put to the owner (T204; the owner, 2026-12-18: no hover is a principle, not a ban).
+const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/, /packages\/components\/src\/inlineText\.canvas\.tsx$/, /apps\/prototypes\/app-grid\/appTile\.tsx$/];
 
 test("no hover change in the components or the apps", () => {
   const bad = [];

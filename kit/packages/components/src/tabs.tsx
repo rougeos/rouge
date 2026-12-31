@@ -294,9 +294,9 @@ const TabFrame = tiwi(Pressable)`
     selected: `text-primary`,
     material: `text-secondary-material`,
     press: `active:bg-fill-3`,
-    under: `
-      group-hover:bg-fill-2
-      group-hover:text-primary
+    pointed: `
+      bg-fill-2
+      text-primary
     `,
   }}
 `;
@@ -678,7 +678,7 @@ export const Tabs: FC<TabsProps> = props => {
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                      $under={id !== look && !item.isGone}
+                      $pointed={id === hovered && id !== look && !item.isGone}
                       style={{ radius: metrics.radius, pl: closeSide + 4, pr: closeSide + 4 }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
