@@ -515,6 +515,8 @@ def own(desk):
     # How many are open at once, before who asks is known: the compositor hangs, so each stays open.
     desk.compositor.is_stuck = True
     quiet()
+    # (What was asked before is not one of the 32 waited for.)
+    desk.compositor.asked.clear()
     began = time.monotonic()
     waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(32)]
     until(lambda: len(desk.compositor.asked) >= 32, 1.5)
