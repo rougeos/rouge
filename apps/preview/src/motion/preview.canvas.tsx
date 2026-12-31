@@ -2,8 +2,9 @@
 // a rendered page. No file reads, document parser or decoder service in this round.
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { usePdfPages } from "../usePdfPages.ts";
 import { Preview } from "./preview.tsx";
-import { usePreview, type PreviewDocument, type PreviewPage } from "./usePreview.ts";
+import { usePreview, type PreviewPage } from "./usePreview.ts";
 
 //
 // Constants.
@@ -104,18 +105,43 @@ const PROOFS = COAST.map((coast, i) => picture(600, 840, `
 const LANDSCAPE = picture(864, 540, `<g transform="scale(.6)">${COAST[2]}</g>`);
 const POSTCARD = picture(320, 200, `<g transform="scale(${320 / 1440})">${COAST[1]}</g>`);
 const IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Last light.svg", kind: "image", pages: [LANDSCAPE] } })),
+  fake(usePreview, () => ({ document: { name: "Last light.svg", kind: "image", picture: LANDSCAPE } })),
 ];
 const SMALL_IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Postcard.svg", kind: "image", pages: [POSTCARD] } })),
+  fake(usePreview, () => ({ document: { name: "Postcard.svg", kind: "image", picture: POSTCARD } })),
 ];
-const PDF: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Coastal prints.pdf", kind: "pdf", pages: PROOFS } })),
-];
+
+function proofs(name: string, pages: readonly PreviewPage[]): readonly Fake[] {
+  const { width, height } = pages[0]!;
+  const sheets = new Map(pages.map((page, index) => [index + 1, page]));
+  return [
+    fake(usePreview, () => ({
+      document: {
+        name, kind: "pdf",
+        opening: {
+          kind: "pdf", pages: pages.length, original: { width, height, unit: "points" },
+          first: undefined, onReady: () => {},
+          source: { id: name, open: async () => { throw new Error("Generated proof"); } },
+        },
+      },
+    })),
+    fake(usePdfPages, () => ({
+      count: pages.length, shapes: sheets, pages: sheets, thumbnails: sheets, failure: undefined,
+    })),
+  ];
+}
+
+const PDF = proofs("Coastal prints.pdf", PROOFS);
+const WIDE_PROOF = picture(840, 600, `
+  <rect width="840" height="600" fill="#fffaf0"/>
+  <path d="M40 40H800M40 560H800" stroke="#1e2436" stroke-width="2"/>
+  <svg x="40" y="62" width="760" height="476" viewBox="0 0 1440 900">${COAST[0]}</svg>
+`);
+const WIDE_PDF = proofs("Headland proofs.pdf", [WIDE_PROOF, ...PROOFS.slice(1)]);
 
 const LARGE = picture(1440, 900, COAST[2]);
 const LARGE_IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Headland.svg", kind: "image", pages: [LARGE] } })),
+  fake(usePreview, () => ({ document: { name: "Headland.svg", kind: "image", picture: LARGE } })),
 ];
 
 //
@@ -136,9 +162,21 @@ export const Postcard = entry("View a small image", () => (
 
 export const Prints = entry("Read a PDF", () => (
   <Fakes fakes={PDF}>
-    <Preview testID="preview-pdf" />
+    <Preview availableSize={[920, 820]} testID="preview-pdf" />
   </Fakes>
-), stage(920, 620));
+), stage(536, 780));
+
+export const WidePrints = entry("Read a landscape PDF", () => (
+  <Fakes fakes={WIDE_PDF}>
+    <Preview availableSize={[920, 820]} testID="preview-wide-pdf" />
+  </Fakes>
+), stage(744, 572));
+
+export const Thumbnails = entry("Read a PDF with thumbnails", () => (
+  <Fakes fakes={WIDE_PDF}>
+    <Preview availableSize={[920, 820]} showsThumbnails testID="preview-pages" />
+  </Fakes>
+), stage(744, 572));
 
 export const Headland = entry("View a large image in Fit", () => (
   <Fakes fakes={LARGE_IMAGE}>
