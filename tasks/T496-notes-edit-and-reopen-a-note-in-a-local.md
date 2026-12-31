@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:40Z
+updated: 2026-12-31T16:46Z
 blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -354,3 +354,7 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T11:50Z Correction by Kit's coordinator: this task stays with the apps coordinator; it was handed to me by mistake, and my line above speaks for Kit's part only. That part is joined into the next desktop build (86) and waits for its full runs.
 - 2026-12-31T16:40Z Notes on main at 77bfc5ef59 matches 6788653b96. I verified both final desktop 86 runs, 52989867073 and 52989870705, on both processors. The installed check remains.
 - 2026-12-31T16:40Z blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
+- 2026-12-31T16:43Z Kit asked for the editor check on main. Repeating the note switch, smaller window and relaunch checks on both processors at 3b0e815221. Also checking immediate typing in a new note. The image check remains separate.
+- 2026-12-31T16:44Z The two Linux runs 53001954484 and 53001962146 include a new check for focus after New Note. Check any delay by 16:57 UTC.
+- 2026-12-31T16:46Z I checked six launches in each run. Both sets of 39 tests passed. The editor filled the pane, and a new note took typing immediately. Switching notes restored 700 points of scrolling on the first note and none on the second. Quitting and opening a narrower window restored 430 points and the selection. Edits in the earlier and newer versions survived.
+  - All 14 Software and Notes pictures agreed across processors. The trials used generated documents. Kit has the T791 results. The installed check remains.

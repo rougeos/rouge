@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:40Z
+updated: 2026-12-31T16:47Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -643,3 +643,8 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T16:39Z Both Linux trials at 6884a8cfe6 passed 83 tests and six structure checks each, with no skips. All seven catalogs passed and both 451 KiB bundles match the local build. Arm64 took 39 seconds to prepare and 19 to run. The x86_64 times were 56 and 17 seconds.
   - Sent the revision to Kit. These were generated inputs and simulated services. The signed-in program still needs the appearance page and the real compositor.
 - 2026-12-31T16:40Z Kit merged 6884a8cfe6 at 9bc5eafac1 on the local desktop 87 branch. I compared the Onboarding tree and it matches both trial runs.
+- 2026-12-31T16:41Z Follow-up 6884a8cfe6 read by the coordinator, accepted and joined into build 87 on the Mac (9bc5eafac1): the look is saved before setup ends, and a mismatch of the passwords is said at full length or on Return.
+  - For the panel's design: a look that cannot be saved must not keep a person in setup.
+- 2026-12-31T16:42Z Kit’s review found that leaving Confirm password with a short entry keeps Continue disabled without explaining why. Check Tab and clicking another field along with Return.
+  - For the next panel review, show what happens if a wallpaper cannot be saved. Kit suggested a deliberate choice to continue with the desktop defaults and change the picture later in Settings. This is a proposal. A failed save still leaves setup due.
+- 2026-12-31T16:47Z Rechecked the image 38 walkthrough against 6884a8cfe6 and the local desktop 87 merge 9bc5eafac1. The package list, headings, keyboard steps and defaults still match what OS accepted for the offline and wired tests. The normal entry still uses the stand-in.
