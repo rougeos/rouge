@@ -1,0 +1,613 @@
+{
+  "language": "es",
+  "messages": {
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/computerSetup.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Batería {$level} %"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/computerSetup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "{$level} %"
+    },
+    "vPGmGIrd": {
+      "source": "Ethernet connected",
+      "where": [
+        "src/computerSetup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Ethernet conectado"
+    },
+    "-ehLO_BK": {
+      "source": "Wi-Fi connected",
+      "where": [
+        "src/computerSetup.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi conectado"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/computerSetup.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi desactivado"
+    },
+    "1chZaLfW": {
+      "source": "Wi-Fi disconnected",
+      "where": [
+        "src/computerSetup.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi desconectado"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/computerSetup.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Accesibilidad"
+    },
+    "RfMJ8M-K": {
+      "source": "Larger Text",
+      "where": [
+        "src/computerSetup.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Texto más grande"
+    },
+    "zQK0aomO": {
+      "source": "High Contrast",
+      "where": [
+        "src/computerSetup.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Alto contraste"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/computerSetup.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Reducir movimiento"
+    },
+    "5ZFvCjyG": {
+      "source": "Keyboard Layout · {$layout}",
+      "where": [
+        "src/computerSetup.tsx:103"
+      ],
+      "state": "draft",
+      "translation": "Distribución del teclado · {$layout}"
+    },
+    "dMM--Ow9": {
+      "source": "Can’t check this computer",
+      "where": [
+        "src/computerSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "No se pudo comprobar el equipo"
+    },
+    "rEJP2e_W": {
+      "source": "Setup needs to check whether this computer already has an account.",
+      "where": [
+        "src/computerSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "Para continuar, hay que comprobar si ya existe una cuenta en este equipo."
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/computerSetup.tsx:117"
+      ],
+      "state": "draft",
+      "translation": "Volver a intentar"
+    },
+    "m5fHE8XC": {
+      "source": "Welcome to Rouge",
+      "where": [
+        "src/computerSetup.tsx:126"
+      ],
+      "state": "draft",
+      "translation": "Te damos la bienvenida a Rouge"
+    },
+    "KyLZtTN3": {
+      "source": "Set up this computer, online or offline.",
+      "where": [
+        "src/computerSetup.tsx:127"
+      ],
+      "state": "draft",
+      "translation": "Configura este equipo con o sin conexión a internet."
+    },
+    "c3b0B0iN": {
+      "source": "Get Started",
+      "where": [
+        "src/computerSetup.tsx:128"
+      ],
+      "state": "draft",
+      "translation": "Empezar"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/computerSetup.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "Sistema"
+    },
+    "L9vIlQa5": {
+      "source": "Language and keyboard",
+      "where": [
+        "src/setupLanguage.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Idioma y teclado"
+    },
+    "0IghA0cJ": {
+      "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
+      "where": [
+        "src/setupLanguage.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Revisa el teclado sugerido para tu idioma. Puedes cambiar ambos más tarde en Ajustes."
+    },
+    "K_F6pa7O": {
+      "source": "Saving…",
+      "where": [
+        "src/setupLanguage.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Guardando…"
+    },
+    "vXIe7J7j": {
+      "source": "Language",
+      "where": [
+        "src/setupLanguage.tsx:91",
+        "src/setupLanguage.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Idioma"
+    },
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "where": [
+        "src/setupLanguage.tsx:95",
+        "src/setupLanguage.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "Teclado"
+    },
+    "9S0rlS7P": {
+      "source": "Waiting for the computer’s language and keyboard settings…",
+      "where": [
+        "src/setupLanguage.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Esperando los ajustes de idioma y teclado del equipo…"
+    },
+    "0rYRg1Ht": {
+      "source": "The computer couldn’t save both choices. Try again.",
+      "where": [
+        "src/setupLanguage.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "El equipo no pudo guardar ambas opciones. Inténtalo de nuevo."
+    },
+    "g3__1Att": {
+      "source": "The computer refused a change. Check your choices and try again.",
+      "where": [
+        "src/setupLanguage.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "El equipo rechazó un cambio. Revisa las opciones e inténtalo de nuevo."
+    },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Estos ajustes no están disponibles. Inténtalo de nuevo en unos instantes."
+    },
+    "-Y6UnnGg": {
+      "source": "Check your choices and continue again to confirm they were saved.",
+      "where": [
+        "src/setupLanguage.tsx:113"
+      ],
+      "state": "draft",
+      "translation": "Revisa tus opciones y vuelve a pulsar Continuar para confirmar que se hayan guardado."
+    },
+    "49sqqfRM": {
+      "source": "Unnamed network",
+      "where": [
+        "src/setupNetwork.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Red sin nombre"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "where": [
+        "src/setupNetwork.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Conectada"
+    },
+    "BLeanrc5": {
+      "source": "Unsupported security",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Seguridad no compatible"
+    },
+    "8d_Q_7oH": {
+      "source": "Secured",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Protegida"
+    },
+    "xmDTKgXI": {
+      "source": "No password",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Sin contraseña"
+    },
+    "vZCIbyDO": {
+      "source": "The password is incorrect.",
+      "where": [
+        "src/setupNetwork.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "La contraseña es incorrecta."
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/setupNetwork.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "Introduce la contraseña."
+    },
+    "qNF2bw06": {
+      "source": "Joining the network…",
+      "where": [
+        "src/setupNetwork.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Conectando a la red…"
+    },
+    "W0a3FZQy": {
+      "source": "The network service couldn’t confirm the change.",
+      "where": [
+        "src/setupNetwork.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "El servicio de red no pudo confirmar el cambio."
+    },
+    "a18A0bWV": {
+      "source": "The network service couldn’t make the change right now.",
+      "where": [
+        "src/setupNetwork.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "El servicio de red no pudo hacer el cambio en este momento."
+    },
+    "O3wYYYSF": {
+      "source": "The saved network changed. Choose a network again.",
+      "where": [
+        "src/setupNetwork.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "La red guardada ha cambiado. Vuelve a elegir una red."
+    },
+    "4vgu_ZgG": {
+      "source": "There’s no room to save another network.",
+      "where": [
+        "src/setupNetwork.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "No hay espacio para guardar otra red."
+    },
+    "HlB4iJAB": {
+      "source": "Couldn’t join the network.",
+      "where": [
+        "src/setupNetwork.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "No se pudo establecer la conexión con la red."
+    },
+    "gZG_8898": {
+      "source": "The network settings couldn’t be saved.",
+      "where": [
+        "src/setupNetwork.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "No se pudieron guardar los ajustes de red."
+    },
+    "d0ZqPida": {
+      "source": "Wi-Fi status unknown",
+      "where": [
+        "src/setupNetwork.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Estado de Wi-Fi desconocido"
+    },
+    "TSUUjauy": {
+      "source": "No Wi-Fi device detected",
+      "where": [
+        "src/setupNetwork.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "No se detectó ningún dispositivo Wi-Fi"
+    },
+    "nmadUixi": {
+      "source": "Wi-Fi is off.",
+      "where": [
+        "src/setupNetwork.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "La conexión Wi-Fi está desactivada."
+    },
+    "8p_Vi1Oe": {
+      "source": "Nearby networks unavailable",
+      "where": [
+        "src/setupNetwork.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Redes cercanas no disponibles"
+    },
+    "Wk6UmnXk": {
+      "source": "Looking for networks…",
+      "where": [
+        "src/setupNetwork.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "Buscando redes…"
+    },
+    "v0LIAdiA": {
+      "source": "Only the strongest signals are shown.",
+      "where": [
+        "src/setupNetwork.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Solo se muestran las redes con mejor señal."
+    },
+    "q3emCI-R": {
+      "source": "No networks found",
+      "where": [
+        "src/setupNetwork.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "No se encontraron redes"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/setupNetwork.tsx:105",
+        "src/setupNetwork.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "ibFuRU7U": {
+      "source": "Choose a network or continue offline.",
+      "where": [
+        "src/setupNetwork.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Elige una red o continúa sin conexión."
+    },
+    "35-0QCGh": {
+      "source": "Continue Offline",
+      "where": [
+        "src/setupNetwork.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Continuar sin conexión"
+    },
+    "eYhFwym6": {
+      "source": "Check Again",
+      "where": [
+        "src/setupNetwork.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Volver a comprobar"
+    },
+    "TZQ5Q0aM": {
+      "source": "Join Wi-Fi Network",
+      "where": [
+        "src/setupNetwork.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Conectarse a una red Wi-Fi"
+    },
+    "2Yc57QJI": {
+      "source": "Enter the password for “{$name}”.",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "Introduce la contraseña de «{$name}»."
+    },
+    "XSsHPG4F": {
+      "source": "Join “{$name}”?",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "¿Conectarse a «{$name}»?"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "Conectando…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "Conectar"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Cerrar"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Cancelar"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/setupNetwork.tsx:153",
+        "src/setupNetwork.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Contraseña"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/setupNetwork.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "Mostrar contraseña"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/setupPanel.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "Atrás"
+    },
+    "xGVfLh1f": {
+      "source": "Continue",
+      "where": [
+        "src/setupPanel.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Continuar"
+    },
+    "rjGI_QgD": {
+      "source": "Privacy",
+      "where": [
+        "src/setupPrivacy.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Privacidad"
+    },
+    "qxkn8emV": {
+      "source": "Choose what to share. You can turn everything off.",
+      "where": [
+        "src/setupPrivacy.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Elige qué quieres compartir. Puedes desactivarlo todo."
+    },
+    "E1WQ79pm": {
+      "source": "Location services",
+      "where": [
+        "src/setupPrivacy.tsx:47",
+        "src/setupPrivacy.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Servicios de localización"
+    },
+    "Bz4LU87o": {
+      "source": "Rouge sends data to its servers to estimate your location.",
+      "where": [
+        "src/setupPrivacy.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Rouge envía datos a sus servidores para calcular tu ubicación aproximada."
+    },
+    "Q0mhdFLj": {
+      "source": "City or town",
+      "where": [
+        "src/setupPrivacy.tsx:59",
+        "src/setupPrivacy.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Ciudad o localidad"
+    },
+    "LLAa_9-m": {
+      "source": "Optional",
+      "where": [
+        "src/setupPrivacy.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Opcional"
+    },
+    "G4Pd27KB": {
+      "source": "Share usage data",
+      "where": [
+        "src/setupPrivacy.tsx:72",
+        "src/setupPrivacy.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Compartir datos de uso"
+    },
+    "nyLpHuHf": {
+      "source": "Help the Rouge team understand which features people use.",
+      "where": [
+        "src/setupPrivacy.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Ayuda al equipo de Rouge a saber qué funciones se usan."
+    },
+    "nigH1RLr": {
+      "source": "Send error reports",
+      "where": [
+        "src/setupPrivacy.tsx:84",
+        "src/setupPrivacy.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Enviar informes de errores"
+    },
+    "naGzMxEJ": {
+      "source": "Help the Rouge team find and fix errors.",
+      "where": [
+        "src/setupPrivacy.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Ayuda al equipo de Rouge a detectar y corregir errores."
+    }
+  }
+}

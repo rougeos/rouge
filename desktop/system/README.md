@@ -879,9 +879,11 @@ The sound helper's memory does not grow with the server: with the stand-ins, 400
 
 `kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
 and what it defends against are in
-[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). This is
-its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
-(`file:`). It follows no web address and looks up no name.
+[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). It takes
+a picture inside the player's message (`data:`), a file of a sandboxed app's own (`file:`), and an
+`https:` address for a sandboxed app whose instance has the network (`artwork/src/web/`): the name
+is looked up once through systemd-resolved, the address judged, and a web client, the same file
+started fresh and confined by Landlock and a system-call filter, is given the one connection.
 
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
@@ -910,8 +912,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
   answer. So a caller that wants the answer keeps both sides open until it has it.
 
-**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
-decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+**In the image,** its socket and its unit are the base's ([os/services/now-playing](../../os/services/now-playing/README.md), T882).
 
 What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
 undo by mistake:
@@ -926,10 +927,11 @@ undo by mistake:
 `fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
 which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
 no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
-the helper's asking of it.
+the helper's asking of it. For a web address the fake also stands in for the resolver and the
+server (a TLS server of the check's own), and can be a probe in the web client's place.
 
-**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
-the image.
+**Not checked there:** a real sandboxed player, the real decoder, the unit's limits, the tenth
+version of Landlock and the resolver service. They need the image.
 
 ## The menus program
 

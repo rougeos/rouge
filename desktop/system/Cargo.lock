@@ -233,6 +233,7 @@ dependencies = [
 name = "kit-artwork"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "rustix",
  "serde_json",
  "tokio",
@@ -258,6 +259,7 @@ name = "kit-system-fake-artwork"
 version = "0.0.1"
 dependencies = [
  "kit-artwork",
+ "libc",
 ]
 
 [[package]]
