@@ -297,8 +297,9 @@ impl Client {
                 self.draw(&surface, n(1), n(2), 0x3344aa);
             }
             ["submove", ..] => {
-                if let Some((_, sub)) = &self.sub {
+                if let Some((surface, sub)) = &self.sub {
                     sub.set_position(n(1), n(2));
+                    surface.commit();
                 }
                 self.window.as_ref().expect("a window").surface.commit();
             }
