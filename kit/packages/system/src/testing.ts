@@ -31,6 +31,9 @@ import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
 import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList } from "./sources.ts";
 
+export { FAKE_CITY_LIST, fakeCities, startFakeCities } from "./citiesTesting.ts";
+export type { FakeCities, FakeCitiesOptions } from "./citiesTesting.ts";
+
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
 export function observeRunningApps(
