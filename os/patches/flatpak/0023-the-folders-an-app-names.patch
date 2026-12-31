@@ -15,8 +15,21 @@ info" name the folders, so that the documents portal knows the app sees
 them; the sandbox is not made from those lines. Against Flatpak 1.18.6,
 after 0022.
 
+diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
+index 86696e8..54954ff 100644
+--- a/common/flatpak-answers-private.h
++++ b/common/flatpak-answers-private.h
+@@ -55,5 +55,8 @@ void     flatpak_answers_apply        (FlatpakCeiling     *ceiling,
+                                        const char * const *yes);
+ GStrv    flatpak_answers_declared     (GKeyFile           *metakey,
+                                        GError            **error);
++GStrv    flatpak_answers_folders_declared (GKeyFile       *metakey,
++                                           GStrv          *out_missing,
++                                           GError        **error);
+ 
+ #endif /* __FLATPAK_ANSWERS_H__ */
 diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
-index cab2b29..3496cda 100644
+index cab2b29..f62bba9 100644
 --- a/common/flatpak-answers.c
 +++ b/common/flatpak-answers.c
 @@ -43,6 +43,7 @@
@@ -55,7 +68,44 @@ index cab2b29..3496cda 100644
      return NULL;
    if (notifications)
      g_ptr_array_add (words, g_strdup ("notifications"));
-@@ -161,12 +165,25 @@ static GStrv
+@@ -156,17 +160,55 @@ flatpak_answers_declared (GKeyFile *metakey, GError **error)
+   return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
+ }
+ 
++/* What of the person's folders is asked about, as it is shown: "files" for all
++ * of them, one word for each where the app names some, nothing for an app that
++ * names none. The one list: what a start asks and what an app of ours that
++ * shows it says (flatpak_get_folders_declared) are this. */
++static GStrv
++folder_words (GPtrArray *folders, gboolean all_folders)
++{
++  if (all_folders)
++    {
++      static const char *all[] = { "files", NULL };
++
++      return g_strdupv ((char **) all);
++    }
++  return flatpak_folders_words (folders);
++}
++
++GStrv
++flatpak_answers_folders_declared (GKeyFile *metakey, GStrv *out_missing,
++                                  GError **error)
++{
++  g_autoptr(GPtrArray) folders = NULL;
++  gboolean files, notifications, reauthentication, all_folders;
++  GStrv words;
++
++  if (!declares (metakey, &files, &notifications, &reauthentication, &folders, &all_folders, error))
++    return NULL;
++  words = folder_words (folders, all_folders);
++  if (out_missing != NULL)
++    *out_missing = flatpak_context_folders_missing ((const char * const *) words);
++  return words;
++}
++
+ /* Those of them that this image asks the person about. */
+ static GStrv
  words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
  {
    g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
@@ -68,24 +118,17 @@ index cab2b29..3496cda 100644
      return NULL;
 -  if (files && flatpak_ceiling_asks (ceiling, "files"))
 -    g_ptr_array_add (words, g_strdup ("files"));
-+  /* "files" is all of the person's folders. An app that names some is asked
-+   * about those, one word each; one that names none of them, about nothing. */
 +  if (flatpak_ceiling_asks (ceiling, "files"))
 +    {
-+      if (all_folders)
-+        g_ptr_array_add (words, g_strdup ("files"));
-+      else
-+        {
-+          g_auto(GStrv) named = flatpak_folders_words (folders);
++      g_auto(GStrv) named = folder_words (folders, all_folders);
 +
-+          for (int i = 0; named[i] != NULL; i++)
-+            g_ptr_array_add (words, g_strdup (named[i]));
-+        }
++      for (int i = 0; named[i] != NULL; i++)
++        g_ptr_array_add (words, g_strdup (named[i]));
 +    }
    if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
      g_ptr_array_add (words, g_strdup ("notifications"));
    if (reauthentication && flatpak_ceiling_asks (ceiling, "reauthentication"))
-@@ -558,18 +575,32 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
+@@ -558,18 +600,32 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
  }
  
  /* Lets the ceiling pass what the person allowed, as far as the app itself asks
@@ -127,7 +170,7 @@ index cab2b29..3496cda 100644
  }
  
 diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
-index f2e1b92..3b69db3 100644
+index f2e1b92..cedeb69 100644
 --- a/common/flatpak-context-private.h
 +++ b/common/flatpak-context-private.h
 @@ -120,6 +120,9 @@ struct FlatpakContext
@@ -149,13 +192,14 @@ index f2e1b92..3b69db3 100644
  void            flatpak_context_apply_ceiling (FlatpakContext *context,
                                                 FlatpakCeiling *ceiling);
  
-@@ -253,6 +258,16 @@ void            flatpak_context_open_link           (FlatpakContext *context,
+@@ -253,6 +258,17 @@ void            flatpak_context_open_link           (FlatpakContext *context,
                                                       const char     *app_id,
                                                       const char     *install);
  
 +/* The person's folders given one by one (Rouge). */
 +void            flatpak_context_open_folders        (FlatpakContext *context,
 +                                                     FlatpakContext *said);
++GStrv     flatpak_context_folders_missing (const char * const *words);
 +GPtrArray      *flatpak_context_say_folders         (FlatpakContext *context);
 +void            flatpak_context_unsay_folders       (FlatpakContext *context,
 +                                                     GPtrArray      *added);
@@ -167,7 +211,7 @@ index f2e1b92..3b69db3 100644
  gboolean        flatpak_id_is_reserved        (const char     *id,
                                                 char          **list_error_out);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index df81676..8b31493 100644
+index df81676..280488e 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -23,6 +23,7 @@
@@ -272,7 +316,7 @@ index df81676..8b31493 100644
  
    /* "All devices" becomes the graphics card when the ceiling has dri and
     * not all (an app that asks for all would otherwise lose the GPU too);
-@@ -6529,3 +6573,171 @@ flatpak_context_open_link (FlatpakContext *context,
+@@ -6529,3 +6573,203 @@ flatpak_context_open_link (FlatpakContext *context,
    g_clear_pointer (&context->linked, g_ptr_array_unref);
    context->linked = g_steal_pointer (&opened);
  }
@@ -370,6 +414,38 @@ index df81676..8b31493 100644
 +    }
 +}
 +
++/* Which of these words name a folder that is not there for a start to give:
++ * nothing of that name, or a file or a link in its place. Looked at as a start
++ * looks. What cannot be told is not named. */
++GStrv
++flatpak_context_folders_missing (const char * const *words)
++{
++  g_autoptr(GPtrArray) missing = g_ptr_array_new_with_free_func (g_free);
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  glnx_autofd int user_fd = -1;
++
++  if (home != NULL)
++    {
++      g_autofree char *user = g_build_filename (home, "user", NULL);
++
++      user_fd = link_openat (AT_FDCWD, user, 0);
++    }
++  for (int i = 0; user_fd >= 0 && words[i] != NULL; i++)
++    {
++      FlatpakFolder *folder = flatpak_folder_of_word (words[i]);
++      glnx_autofd int fd = -1;
++
++      if (folder == NULL)
++        continue;
++      fd = folder_open (user_fd, folder->path);
++      if (fd < 0 && (errno == ENOENT || errno == ENOTDIR || errno == ELOOP))
++        g_ptr_array_add (missing, g_strdup (words[i]));
++      flatpak_folder_free (folder);
++    }
++  g_ptr_array_add (missing, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&missing), FALSE);
++}
++
 +/* Puts the folders among the filesystems, for what the app is told of itself
 + * (.flatpak-info) and "flatpak info", which the documents portal reads. Never
 + * while the sandbox is made from them: they are mounted as they are held. */
@@ -446,10 +522,10 @@ index df81676..8b31493 100644
 +}
 diff --git a/common/flatpak-folders-private.h b/common/flatpak-folders-private.h
 new file mode 100644
-index 0000000..2d486d8
+index 0000000..42713d3
 --- /dev/null
 +++ b/common/flatpak-folders-private.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,61 @@
 +/*
 + * The folders of the person's that an app names, one by one (Rouge).
 + *
@@ -502,6 +578,9 @@ index 0000000..2d486d8
 +FlatpakFolder *flatpak_folder_of (const char *entry,
 +                                  gboolean    is_write);
 +
++/* The folder that a word of them is about; NULL for another word. */
++FlatpakFolder *flatpak_folder_of_word (const char *word);
++
 +/* Takes from filesystems the entries of an app that the folders it is given
 + * answer: it does not go without them. */
 +void           flatpak_folders_drop_given (GHashTable *filesystems,
@@ -510,7 +589,7 @@ index 0000000..2d486d8
 +#endif /* __FLATPAK_FOLDERS_H__ */
 diff --git a/common/flatpak-folders.c b/common/flatpak-folders.c
 new file mode 100644
-index 0000000..d1eb2c8
+index 0000000..8f01aac
 --- /dev/null
 +++ b/common/flatpak-folders.c
 @@ -0,0 +1,368 @@
@@ -808,9 +887,9 @@ index 0000000..d1eb2c8
 +  return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
 +}
 +
-+/* The folder of a yes, or NULL for another word. */
-+static FlatpakFolder *
-+folder_of_word (const char *word)
++/* The folder of a word, or NULL for another word. */
++FlatpakFolder *
++flatpak_folder_of_word (const char *word)
 +{
 +  gboolean is_write = g_str_has_prefix (word, "folder:rw:");
 +  FlatpakFolder *folder;
@@ -836,7 +915,7 @@ index 0000000..d1eb2c8
 +  for (int i = 0; yes != NULL && yes[i] != NULL; i++)
 +    {
 +      g_autoptr(GPtrArray) said = g_ptr_array_new_with_free_func (flatpak_folder_free);
-+      FlatpakFolder *word = folder_of_word (yes[i]);
++      FlatpakFolder *word = flatpak_folder_of_word (yes[i]);
 +
 +      if (word == NULL)
 +        continue;
@@ -882,6 +961,56 @@ index 0000000..d1eb2c8
 +      g_clear_pointer (&asks, flatpak_folder_free);
 +    }
 +}
+diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
+index 940087f..405f6c7 100644
+--- a/common/flatpak-installation.c
++++ b/common/flatpak-installation.c
+@@ -252,6 +252,30 @@ flatpak_get_words_declared (GKeyFile *metadata,
+   return flatpak_answers_declared (metadata, error);
+ }
+ 
++/**
++ * flatpak_get_folders_declared:
++ * @metadata: the metadata of the app, installed or not
++ * @out_missing: (out) (optional) (transfer full): those of them whose folder
++ *   is not there for this person; %NULL to not look
++ * @error: return location for a #GError
++ *
++ * Tells what of the person's folders the person is asked about for this
++ * package: "files" alone for all of them; else one word for each folder,
++ * "folder:rw:NAME" or "folder:ro:NAME", in the order to show them, at most
++ * eight; empty for a package that names none. The words are the same on every
++ * machine; only @out_missing looks at the person's folders, as a start does:
++ * beneath them and through no link.
++ *
++ * Returns: (transfer full) (array zero-terminated=1): the words, or %NULL on error
++ */
++char **
++flatpak_get_folders_declared (GKeyFile *metadata,
++                              char   ***out_missing,
++                              GError  **error)
++{
++  return flatpak_answers_folders_declared (metadata, out_missing, error);
++}
++
+ /**
+  * flatpak_get_default_arch:
+  *
+diff --git a/common/flatpak-installation.h b/common/flatpak-installation.h
+index ca8129f..f8cc0a3 100644
+--- a/common/flatpak-installation.h
++++ b/common/flatpak-installation.h
+@@ -181,6 +181,10 @@ FLATPAK_EXTERN gboolean     flatpak_get_permissions_with (const char *app_id,
+ FLATPAK_EXTERN char       **flatpak_get_words_declared (GKeyFile *metadata,
+                                                         GError  **error);
+ 
++FLATPAK_EXTERN char       **flatpak_get_folders_declared (GKeyFile *metadata,
++                                                          char   ***out_missing,
++                                                          GError  **error);
++
+ FLATPAK_EXTERN const char *const *flatpak_get_supported_arches (void);
+ 
+ FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
 index 39557dc..7611b08 100644
 --- a/common/flatpak-run.c
@@ -974,3 +1103,15 @@ index b315777..f390c79 100644
    'flatpak-dir.c',
    'flatpak-dir-utils.c',
    'flatpak-docker-reference.c',
+diff --git a/doc/reference/flatpak-sections.txt b/doc/reference/flatpak-sections.txt
+index 975b3fe..8177852 100644
+--- a/doc/reference/flatpak-sections.txt
++++ b/doc/reference/flatpak-sections.txt
+@@ -64,6 +64,7 @@ flatpak_installation_run_triggers
+ flatpak_get_default_arch
+ flatpak_get_permissions_with
+ flatpak_get_words_declared
++flatpak_get_folders_declared
+ flatpak_get_supported_arches
+ flatpak_get_system_installations
+ FlatpakProgressCallback

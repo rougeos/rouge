@@ -7,6 +7,8 @@
 //! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
 
 use crate::permissions::METADATA_MAX;
+use crate::wire::{Folder, FolderLevel};
+use rouge_peer::folder;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::os::unix::ffi::OsStrExt;
@@ -170,6 +172,7 @@ mod ffi {
         pub fn flatpak_transaction_progress_get_progress(p: Object) -> c_int;
         pub fn flatpak_get_permissions_with(app: Text, metadata: File, allowed: *const Text, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
         pub fn flatpak_get_words_declared(metadata: File, e: Failure) -> Texts;
+        pub fn flatpak_get_folders_declared(metadata: File, missing: *mut Texts, e: Failure) -> Texts;
     }
 }
 
@@ -1070,6 +1073,29 @@ pub fn words_declared(metadata: &KeyFile) -> Result<Vec<String>, Error> {
     // SAFETY: the metadata is only read; the list is ours.
     let words = call(|e| unsafe { ffi::flatpak_get_words_declared(metadata.0.as_ptr(), e) })?;
     Ok(unsafe { texts(words.as_ptr()) })
+}
+
+/// What of the person's folders is asked about for an app's package, the
+/// list that its start asks and gives (patch 0023). None: all of them, or
+/// none, which `asks` tells apart. With `is_looked`, each that is not there for
+/// this person, looked at as a start looks, says so.
+pub fn folders_declared(metadata: &KeyFile, is_looked: bool) -> Result<Option<Vec<Folder>>, Error> {
+    let mut missing = null_mut();
+    let out = if is_looked { &mut missing as *mut _ } else { null_mut() };
+    // SAFETY: the metadata is only read; the lists are ours.
+    let words = call(|e| unsafe { ffi::flatpak_get_folders_declared(metadata.0.as_ptr(), out, e) })?;
+    let words = unsafe { texts(words.as_ptr()) };
+    let missing = NonNull::new(missing).map(|m| unsafe { texts(m.as_ptr()) }).unwrap_or_default();
+    // A word that is no folder is all of them: then there is no list.
+    let folders: Option<Vec<Folder>> = words
+        .iter()
+        .map(|word| {
+            let (name, is_write) = folder::parse(word)?;
+            let level = if is_write { FolderLevel::Write } else { FolderLevel::Read };
+            Some(Folder { name: name.into(), level, missing: missing.contains(word).then_some(true) })
+        })
+        .collect();
+    Ok(folders.filter(|all| !all.is_empty()))
 }
 
 /// What an app gets on this computer and what it asks for and does not get,

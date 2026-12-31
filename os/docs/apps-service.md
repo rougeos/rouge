@@ -290,7 +290,7 @@ A call that it may not make gives it `NotAllowed`, as every call does to every o
 
 **What it gets less of than the person's programs**
 
-- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps.
+- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps. Its `folders` carry no `missing`, so it does not learn which folders the person has either.
 - **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it. A job of Software's that a program of the person's asks for too becomes the person's: Software cancels it no more, and what is bounded here no longer holds for it.
 - **The person's own programs go first.** Their waiting jobs run before Software's, and Software's before the service's own updates. An update of the service's own that is downloading is put aside for a job of Software's, since a person pressed the button, but the same one only once in ten minutes.
 - **Ten of its jobs** may not have ended at once: `Busy`. The rest of the line is for the person's programs.
@@ -610,6 +610,8 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
+
+**Which folders.** Where the word `files` is about some of the person's folders and not all of them, `Look` and `Access` have `folders`: the list that the first start asks and a yes gives, worked out by the same function of Flatpak's (patch 0023), never by this service. Left out: all of them, or it cannot be told. In `Access` for a program of the person's, a folder that is not there for a start to give says `missing`; `Look` never looks.
 
 ## Refresh(source)
 

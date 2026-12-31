@@ -9,13 +9,14 @@
 //! namespace (units/rouge-apps-rules@.service). It lives for one answer, has
 //! no network, starts nothing, and before it reads the question it closes
 //! every file to itself but the rules (landlock.rs): the metadata is a
-//! stranger's, and the person's files are not for who reads it. Both ends
-//! are this program.
+//! stranger's, and the person's files are not for who reads it. It can still
+//! tell whether a folder of a name is there, which is all that `missing` of
+//! Access says. Both ends are this program.
 
-use crate::flatpak::{permissions_here, words_declared, KeyFile};
+use crate::flatpak::{folders_declared, permissions_here, words_declared, KeyFile};
 use crate::landlock::{shut_in, Access};
 use crate::permissions::{self, METADATA_MAX};
-use crate::wire::{is_app_id, Or, Permissions, ANSWER_MAX};
+use crate::wire::{is_app_id, Folder, Or, Permissions, ANSWER_MAX};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
@@ -39,39 +40,49 @@ struct Question {
     /// The words that the person said yes to. The metadata says which of them
     /// the app asks for: another one gives nothing.
     allowed: Vec<String>,
+    /// Whether to look which of the folders the person has.
+    is_looked: bool,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Answer {
     /// None: the metadata cannot be read.
     declares: Option<Vec<String>>,
+    /// Which folders the word `files` of `declares` is about.
+    folders: Option<Vec<Folder>>,
     gets: Result<Permissions, String>,
 }
 
 /// Which of the words that a person is asked about an app with this metadata
 /// declares, whatever the person said and whatever this computer's rules are;
-/// and what it gets here under this id when the person said yes to these words.
-pub fn ask_both(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> (Or<Vec<String>>, Or<Permissions>) {
+/// which folders that is about, where it is not all of them, with which of
+/// those the person does not have if `is_looked`; and what it gets here under
+/// this id when the person said yes to these words.
+pub fn ask_both(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>, is_looked: bool) -> Both {
     const NOT_READ: Or<Vec<String>> = Err("not-readable");
     if metadata.len() > METADATA_MAX {
-        return (NOT_READ, Err("too-many"));
+        return (NOT_READ, None, Err("too-many"));
     }
-    let Ok(metadata) = String::from_utf8(metadata) else { return (NOT_READ, Err("not-readable")) };
+    let Ok(metadata) = String::from_utf8(metadata) else { return (NOT_READ, None, Err("not-readable")) };
     let said = || -> Result<Answer, String> {
         let mut s = UnixStream::connect(socket).map_err(|e| e.to_string())?;
-        let question = serde_json::to_vec(&Question { id: id.into(), metadata, allowed }).map_err(|e| e.to_string())?;
+        let question = serde_json::to_vec(&Question { id: id.into(), metadata, allowed, is_looked }).map_err(|e| e.to_string())?;
         write_message(&mut s, &question, TIME).map_err(|e| e.to_string())?;
         let answer = read_message(&mut s, ANSWER_MAX, WORK_TIME).map_err(|e| format!("no answer ({e:?})"))?;
         serde_json::from_slice(&answer).map_err(|e| e.to_string())
     };
-    let Answer { declares, gets } = said().unwrap_or_else(|e| {
+    let Answer { declares, folders, gets } = said().unwrap_or_else(|e| {
         rouge_peer::log!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
-        Answer { declares: None, gets: Err(String::new()) }
+        Answer { declares: None, folders: None, gets: Err(String::new()) }
     });
     // This computer's fault, unless it says that it is the app's.
     let gets = gets.map_err(|word| ["too-many", "not-readable"].into_iter().find(|w| *w == word).unwrap_or("rules-not-readable"));
-    (declares.ok_or("not-readable"), gets)
+    let folders = folders.filter(|_| declares.as_ref().is_some_and(|words| words.iter().any(|w| w == "files")));
+    (declares.ok_or("not-readable"), folders, gets)
 }
+
+/// The words that the app declares, the folders, and what it gets.
+pub type Both = (Or<Vec<String>>, Option<Vec<Folder>>, Or<Permissions>);
 
 /// With the account's own overrides, all that the library reads for this: the
 /// image's files, the grants, and the system's overrides.
@@ -114,7 +125,7 @@ fn no_override_is_closed(folders: &[&Path], id: &str) -> Result<(), String> {
 
 pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(), String> {
     let question = read_message(s, QUESTION_MAX, TIME).map_err(|e| format!("no question ({e:?})"))?;
-    let Question { id, metadata, allowed } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
+    let Question { id, metadata, allowed, is_looked } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
     if !is_app_id(&id) {
         return Err("not an app's id".into());
     }
@@ -124,8 +135,10 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
         "rules-not-readable"
     });
     let gets = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));
-    let declares = KeyFile::read(metadata.as_bytes()).and_then(|m| words_declared(&m)).ok();
-    let said = serde_json::to_vec(&Answer { declares, gets: gets.map_err(Into::into) }).map_err(|e| e.to_string())?;
+    let own = KeyFile::read(metadata.as_bytes());
+    let declares = own.as_ref().ok().and_then(|m| words_declared(m).ok());
+    let folders = own.as_ref().ok().and_then(|m| folders_declared(m, is_looked).ok().flatten());
+    let said = serde_json::to_vec(&Answer { declares, folders, gets: gets.map_err(Into::into) }).map_err(|e| e.to_string())?;
     write_message(s, &said, TIME).map_err(|e| e.to_string())
 }
 

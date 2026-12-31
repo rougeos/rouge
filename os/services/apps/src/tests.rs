@@ -17,7 +17,7 @@ use crate::records::{self, Record, State};
 use crate::open::{self, Marks, Running};
 use crate::refresh::{Fetches, Refreshes};
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Claimant, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Claimant, Folder, FolderLevel, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -5598,4 +5598,97 @@ fn a_second_half_at_work_holds_the_list_up_only_briefly() {
     let begun = std::time::Instant::now();
     assert_eq!(data::ask(&socket, [EDITOR.to_string()].into()), Default::default());
     assert!(begun.elapsed() < std::time::Duration::from_millis(600), "{:?}", begun.elapsed());
+}
+
+/// A build of `org.example.Folders` with these `filesystems=`, offered by the
+/// source of a fresh account on an image that asks about files.
+fn with_folders(name: &str, filesystems: &str) -> Apps {
+    let dir = fresh(name);
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    // As the other apps of these tests are built, with more in its metadata.
+    publish(
+        &dir.join("repo"),
+        &format!(
+            r#"eval "$(declare -f app | sed 's#flatpak build-export#printf "[Context]\\nfilesystems=%s;\\n" "$FILES" >> "$1/metadata"; flatpak build-export#')"
+FILES='{filesystems}' app org.example.Folders org.example.Platform 1"#
+        ),
+    );
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\nask files\n").unwrap();
+    apps
+}
+
+fn folder(name: &str, level: FolderLevel) -> Folder {
+    Folder { name: name.into(), level, missing: None }
+}
+
+// What Software shows before an install is the list that the first start asks.
+#[test]
+fn the_folders_that_an_install_would_ask_about() {
+    use FolderLevel::{Read, Write};
+    let look = |name: &str, filesystems: &str| {
+        let apps = with_folders(name, filesystems);
+        let look = apps.look("org.example.Folders", SOURCE).unwrap();
+        (look.asks.unwrap(), look.folders)
+    };
+    let files = || vec!["files".to_string()];
+    assert_eq!(
+        look("folders-named", "~/user/Projects:ro;xdg-download;xdg-documents/Zoom:create;/media;~/Games"),
+        (files(), Some(vec![folder("xdg-download", Write), folder("~/user/Projects", Read), folder("xdg-documents/Zoom", Write)])),
+    );
+    assert_eq!(look("folders-read", "home:ro"), (files(), Some(vec![folder("user", Read)])));
+    // All of them: no list.
+    assert_eq!(look("folders-all", "home;xdg-download"), (files(), None));
+    // Eight of nine, the last by name left out, as at a start.
+    let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|n| format!("~/user/{n}")).join(";");
+    let (asks, folders) = look("folders-nine", &nine);
+    assert_eq!((asks, folders.unwrap().len()), (files(), 8));
+    // Only a disk: no folder to name.
+    assert_eq!(look("folders-disk", "/media"), (files(), None));
+}
+
+// An image that asks about nothing names no folder in Look.
+#[test]
+fn no_folders_where_files_are_not_asked_about() {
+    let apps = with_folders("folders-unasked", "xdg-download");
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\n").unwrap();
+    let look = apps.look("org.example.Folders", SOURCE).unwrap();
+    assert_eq!((look.asks, look.folders), (Ok(vec![]), None));
+}
+
+// Settings says which are not there; what Software is told says nothing of it,
+// and Look never looks. A home of its own, so in a process of its own.
+#[test]
+fn which_of_the_folders_are_not_there() {
+    const HOME: &str = "ROUGE_APPS_TEST_HOME";
+    if std::env::var_os(HOME).is_none() {
+        let home = fresh("folders-home");
+        for there in ["user/Downloads", "user/Elsewhere", "user/Music"] {
+            std::fs::create_dir_all(home.join(there)).unwrap();
+        }
+        std::fs::write(home.join("user/Pictures"), "").unwrap();
+        std::os::unix::fs::symlink("Elsewhere", home.join("user/Videos")).unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::which_of_the_folders_are_not_there", "--nocapture"])
+            .env("HOME", &home)
+            .env(HOME, &home)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stdout).into_owned() + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    use FolderLevel::Write;
+    let apps = with_folders("folders-missing", "xdg-documents;xdg-download;xdg-pictures;xdg-music;xdg-videos");
+    let id = "org.example.Folders";
+    let shown = |missing: &[&str]| {
+        Some(["documents", "download", "pictures", "music", "videos"]
+            .map(|n| Folder { missing: missing.contains(&n).then_some(true), ..folder(&format!("xdg-{n}"), Write) })
+            .to_vec())
+    };
+    assert_eq!(apps.look(id, SOURCE).unwrap().folders, shown(&[]));
+    install(&apps, id);
+    // Not there, a file in its place, a link in its place.
+    assert_eq!(apps.access(id, false).unwrap().folders, shown(&["documents", "pictures", "videos"]));
+    assert_eq!(apps.access(id, true).unwrap().folders, shown(&[]));
 }
