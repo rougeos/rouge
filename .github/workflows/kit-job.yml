@@ -75,7 +75,7 @@ jobs:
   job:
     name: job (${{ inputs.arch }})
     if: ${{ github.repository == 'rougeos/rouge' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
-    runs-on: ${{ inputs.arch == 'macos' && 'macos-15' || inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ inputs.arch == 'macos' && 'xcode-27' || inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     # The command has 45 minutes of them (below).
     timeout-minutes: 60
     steps:
