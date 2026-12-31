@@ -73,13 +73,19 @@ fn receive(socket: RawFd, sequence: u32) -> Option<Vec<u8>> {
             libc::recvfrom(socket, reply.as_mut_ptr().cast(), reply.len(), libc::MSG_TRUNC, (&raw mut from).cast(), &mut from_size)
         };
         let got = usize::try_from(got).ok()?;
-        let is_kernel = from_size == size && from.nl_family == libc::AF_NETLINK as libc::sa_family_t && from.nl_pid == 0;
-        if is_kernel && got <= reply.len() && got >= HEADER && reply[8..12] == sequence.to_ne_bytes() {
+        if from_size == size && is_the_answer(&from, &reply, got, sequence) {
             reply.truncate(got);
             return Some(reply);
         }
     }
     None
+}
+
+/// Whether a message of `got` bytes, of which `reply` holds what fitted, is the kernel's own, whole,
+/// and answers the question numbered `sequence`.
+fn is_the_answer(from: &libc::sockaddr_nl, reply: &[u8], got: usize, sequence: u32) -> bool {
+    let is_kernel = from.nl_family == libc::AF_NETLINK as libc::sa_family_t && from.nl_pid == 0;
+    is_kernel && got <= reply.len() && got >= HEADER && reply.get(8..12) == Some(&sequence.to_ne_bytes()[..])
 }
 
 /// Whether the reply is a route of no length (the default) to elsewhere, through a gateway. Anything
@@ -190,6 +196,21 @@ mod tests {
         eprintln!("route: another process's message to a route socket: {refused}");
         assert!(refused == 0 || refused == libc::EPERM, "{refused}");
         assert_eq!(receive(ours.as_raw_fd(), 7), None);
+    }
+
+    #[test]
+    fn whole_and_of_our_question() {
+        let mut from: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+        from.nl_family = libc::AF_NETLINK as _;
+        let mut message = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY]);
+        message[8..12].copy_from_slice(&7u32.to_ne_bytes());
+        let got = message.len();
+        assert!(is_the_answer(&from, &message, got, 7));
+        assert!(!is_the_answer(&from, &message, got, 8), "another question's");
+        assert!(!is_the_answer(&from, &message, got + 1, 7), "cut off");
+        assert!(!is_the_answer(&from, &message, 8, 7), "too short");
+        from.nl_pid = 1;
+        assert!(!is_the_answer(&from, &message, got, 7), "a process's");
     }
 
     #[test]
