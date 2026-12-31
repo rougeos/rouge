@@ -598,8 +598,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
-    // Test input for the check: headless only, never on the screen.
-    state.test_input = args.headless && test_hooks::is_one(Hook::Input);
+    // Test input for the check: headless only, never on the screen, but in the build that only the check
+    // of the screen's plane makes, on its virtual card (test/scanout-check.py).
+    state.test_input = (args.headless || cfg!(feature = "scanout-check")) && test_hooks::is_one(Hook::Input);
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
