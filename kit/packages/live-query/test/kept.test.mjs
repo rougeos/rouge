@@ -136,8 +136,11 @@ describe("the kept database", { skip: !existsSync(addon) && "no native module he
   test("is named to an older version that meets a newer database, if it can read it", async () => {
     const path = await changedOnce();
     await upgrade(path, 3);
-    const newer = { reason: "newer", found: 3, newest: 2, kept: { path: keptOf(path), version: 2 } };
-    assert.deepEqual(await LiveDb.open(path, { newestVersion: 2 }), newer);
+    const { kept, ...newer } = await LiveDb.open(path, { newestVersion: 2 });
+    assert.deepEqual(newer, { reason: "newer", found: 3, newest: 2 });
+    const { savedAt, ...copy } = kept;
+    assert.deepEqual(copy, { path: keptOf(path), version: 2 });
+    assert.ok(Math.abs(Date.now() - Date.parse(savedAt)) < 60_000, savedAt);
     assert.deepEqual(await LiveDb.open(path, { newestVersion: 1 }), { reason: "newer", found: 3, newest: 1 });
     writeFileSync(keptOf(path), "x".repeat(8192));
     assert.deepEqual(await LiveDb.open(path, { newestVersion: 2 }), { reason: "newer", found: 3, newest: 2 });
@@ -233,6 +236,103 @@ describe("the kept database", { skip: !existsSync(addon) && "no native module he
       db.raw.close();
     });
   }
+
+  const addV = (name) => ({ isLocking: true, change: (schema) => schema.addColumn("t", name, "TEXT") });
+  /** An app's steps as far as `version` 2 of `database`, and then `more`. */
+  const steps = (...more) => [{ isLocking: true }, addV("v2"), ...more];
+  const columns = (path) => {
+    const db = new sqlite.DatabaseSync(path);
+    try {
+      return db.prepare("SELECT name FROM pragma_table_info('t')").all().map(({ name }) => name);
+    } finally {
+      db.close();
+    }
+  };
+  const taken = (path) => {
+    const db = new sqlite.DatabaseSync(path);
+    try {
+      return db.prepare("SELECT step FROM kit_steps ORDER BY step").all().map(({ step }) => step);
+    } finally {
+      db.close();
+    }
+  };
+  const openSteps = async (path, list) => {
+    const answer = await LiveDb.open(path, { steps: list });
+    answer.raw?.close();
+    return answer;
+  };
+
+  test("steps: the number rises for a locking step alone, and only that one keeps a copy", async () => {
+    const path = database(1);
+    await openSteps(path, steps());
+    assert.deepEqual([read(path).version, columns(path), taken(path), read(keptOf(path))], [2, ["a", "v2"], [1, 2], FIRST]);
+    const before = readFileSync(keptOf(path));
+    await openSteps(path, steps({ change: (schema) => schema.addColumn("t", "more", "TEXT") }));
+    assert.deepEqual([read(path).version, columns(path), taken(path)], [2, ["a", "v2", "more"], [1, 2, 3]]);
+    assert.deepEqual(readFileSync(keptOf(path)), before);
+    // The version before the addition opens it, and takes nothing.
+    assert.equal((await openSteps(path, steps())).reason, undefined);
+    assert.deepEqual(columns(path), ["a", "v2", "more"]);
+  });
+
+  test("steps: a step that fails half way leaves the database and the kept copy as they were", async () => {
+    const path = database(1);
+    await openSteps(path, steps());
+    const before = readFileSync(keptOf(path));
+    const halfway = { isLocking: true, change: (schema) => {
+      schema.exec("ALTER TABLE t ADD COLUMN half TEXT; DELETE FROM t");
+      throw new Error("half way");
+    } };
+    for (let start = 0; start < 2; start += 1) {
+      await assert.rejects(LiveDb.open(path, { steps: steps(addV("v3"), halfway) }), /half way/);
+      assert.deepEqual([read(path), columns(path), taken(path)], [{ version: 2, rows: [1, 2] }, ["a", "v2"], [1, 2]]);
+      assert.deepEqual([readFileSync(keptOf(path)), parts(path)], [before, []]);
+    }
+    await openSteps(path, steps(addV("v3")));
+    assert.deepEqual([read(path).version, read(keptOf(path)).version], [3, 2]);
+  });
+
+  test("steps: a column or a table that is there already is found, and the step noted", async () => {
+    // As a file whose number was written back, or one given a table before the notes.
+    const path = database(1);
+    const db = new sqlite.DatabaseSync(path);
+    db.exec("ALTER TABLE t ADD COLUMN v2 TEXT; CREATE TABLE places (id INTEGER PRIMARY KEY)");
+    db.close();
+    await openSteps(path, steps({ change: (schema) => schema.has("places") || schema.exec("CREATE TABLE places (id INTEGER PRIMARY KEY)") }));
+    assert.deepEqual([read(path).version, columns(path), taken(path)], [2, ["a", "v2"], [1, 2, 3]]);
+  });
+
+  test("steps: a shape that is only understood is not made, and is opened where it is", async () => {
+    const path = database(1);
+    await openSteps(path, steps());
+    const before = readFileSync(keptOf(path));
+    const understands = steps({ isLocking: true });
+    await openSteps(path, understands);
+    assert.deepEqual([read(path).version, taken(path), readFileSync(keptOf(path))], [2, [1, 2], before]);
+    await openSteps(path, steps(addV("v3")));
+    assert.equal((await openSteps(path, understands)).reason, undefined);
+    assert.equal(read(path).version, 3);
+    const { reason, kept } = await openSteps(path, steps());
+    assert.deepEqual([reason, kept.version], ["newer", 2]);
+  });
+
+  test("steps: a new database has them all, and no copy", async () => {
+    const path = join(homes, `fresh-${++made}.sqlite`);
+    await openSteps(path, [{ isLocking: true, change: (schema) => schema.exec("CREATE TABLE t (a)") }, { change: (schema) => schema.addColumn("t", "b", "TEXT") }]);
+    assert.deepEqual([read(path).version, columns(path), taken(path), existsSync(keptOf(path))], [1, ["a", "b"], [1, 2], false]);
+  });
+
+  test("steps: a table made anew keeps the rows that refer to it, and a step that leaves one referring to none fails", async () => {
+    const path = join(homes, `fresh-${++made}.sqlite`);
+    const make = { isLocking: true, change: (schema) => schema.exec("CREATE TABLE t (a INTEGER PRIMARY KEY); CREATE TABLE u (a REFERENCES t ON DELETE CASCADE); INSERT INTO t VALUES (1); INSERT INTO u VALUES (1)") };
+    const anew = (rows) => ({ isLocking: true, change: (schema) => schema.exec(`CREATE TABLE n (a INTEGER PRIMARY KEY, b TEXT); INSERT INTO n (a) SELECT a FROM t ${rows}; DROP TABLE t; ALTER TABLE n RENAME TO t`) });
+    await openSteps(path, [make]);
+    await assert.rejects(LiveDb.open(path, { steps: [make, anew("WHERE 0")] }), /refer to none/);
+    await openSteps(path, [make, anew("")]);
+    const db = new sqlite.DatabaseSync(path);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM u").get().n, 1);
+    db.close();
+  });
 
   test("a damaged database does not replace the copy", async (t) => {
     const path = await changedOnce();
