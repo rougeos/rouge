@@ -29,7 +29,7 @@ type Points = 11 | 12 | 13 | 14;
 // Constants.
 //
 
-const FONTS: readonly Font[] = [
+const FONTS: Font[] = [
   { value: "fira", label: "Fira Code", face: "Fira Code" },
   { value: "jetbrains", label: "JetBrains Mono", face: "JetBrains Mono" },
   { value: "geist", label: "Geist Mono", face: "Geist Mono" },
@@ -296,7 +296,7 @@ const Session: FC<SessionProps> = props => {
 
   return (
     <Screen $size={`${points}` as "11" | "12"}>
-      <TerminalView terminal={terminal} label={`Terminal, ${points} pt`} textSize={points} onResize={async () => "taken"} onInputRefused={() => {}} onOpenLink={() => {}} />
+      <TerminalView terminal={terminal} label={`Terminal, ${points} pt`} textSize={points} onResize={async () => "written"} onInputRefused={() => {}} onOpenLink={() => {}} />
     </Screen>
   );
 };
