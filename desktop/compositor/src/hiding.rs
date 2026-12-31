@@ -288,7 +288,12 @@ impl Comp {
     /// Whether it is out now, by all that brings it, keeps it and sends it away.
     pub fn hiding_rule(&mut self) {
         let Some(l) = self.hiding.dock.clone() else { return };
-        if self.input_is_taken() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface())) {
+        let is_full = self.mode_front_fullscreen(self.surface_screen(l.wl_surface()));
+        // (A full screen window that slides back has not covered it yet: way_back.rs.)
+        if is_full && self.way_back.is_sliding() && !self.input_is_taken() {
+            return;
+        }
+        if self.input_is_taken() || is_full {
             self.hiding.looks_until = None;
             return self.hiding_goes(true);
         }

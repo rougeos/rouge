@@ -333,6 +333,25 @@ impl Comp {
         }
     }
 
+    /// The windows of `screen` that are drawn over the bar and the dock as they slide, back to front: a full
+    /// screen one that is in front of those that slide, and what is in front of it. It uncovers them as it
+    /// goes, and covers them as it comes. None at rest.
+    pub fn way_back_over_the_bar(&self, screen: crate::screens::ScreenId) -> Vec<Window> {
+        if !self.way_back.is_sliding() {
+            return Vec::new();
+        }
+        let is_full = |w: &Window| matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. });
+        let mut its: Vec<Window> = (self.space.of(Some(SHOWN)).chain(self.space.elements()))
+            .filter(|w| self.way_back.moving.contains(w) && self.window_screen(w) == screen)
+            .cloned()
+            .collect();
+        let full = its.last().and_then(|front| if is_full(front) { Some(front.clone()) } else { crate::dialogs::parents(front).find(|w| is_full(w)) });
+        match full.and_then(|full| its.iter().position(|w| *w == full)) {
+            Some(from) => its.split_off(from),
+            None => Vec::new(),
+        }
+    }
+
     /// For the check.
     pub fn way_back_report(&self) -> serde_json::Value {
         let w = &self.way_back;
