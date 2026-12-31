@@ -16,7 +16,6 @@ use kit_core::protocol::{Event, listen};
 use rune::{El, GesturePhase, Tx, WheelEvent};
 
 use crate::emit;
-use crate::host::Host;
 
 /// Where a stroke that began over an element stands.
 #[derive(Clone, Copy)]
