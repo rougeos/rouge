@@ -42,6 +42,8 @@ pub struct Shared {
     pub carets: HashMap<NodeId, (usize, usize)>,
     /// Where each text input's caret was last drawn, `[x, y, w, h]` in window points (caret.rs).
     pub caret_rects: HashMap<NodeId, [f32; 4]>,
+    /// Each window's size at its last view, in points, by its root.
+    pub windows: HashMap<NodeId, [f32; 2]>,
 }
 
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();

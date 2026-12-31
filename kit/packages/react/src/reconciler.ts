@@ -2257,6 +2257,14 @@ export const native = {
   /** The recent drags' delay from input to frame (docs/protocol.md, "Drag delay"). */
   drags: () => request<Record<string, unknown>>({ op: "drags" }),
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
+  /** The size of the window `n` is in, as last drawn; `null` before that. */
+  windowSize: (n: HostNode): ViewSize | null => {
+    let top = n;
+    while (top.parent) top = top.parent;
+    const isRoot = top.type === "window" || top.type === "shell_surface";
+    const r = request<[number, number, number, number] | null>({ op: "rect", id: isRoot ? top.id : 0 });
+    return r && { width: r[2], height: r[3] };
+  },
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   /** The text inside `n` that is drawn cut under the point `at` (window points), as the last
    *  frame shows it: the whole of it and its rectangle (cutText.ts). For a pointer at rest. */

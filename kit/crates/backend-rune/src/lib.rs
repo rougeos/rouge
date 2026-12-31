@@ -856,7 +856,7 @@ impl Backend for RuneBackend {
                 // A node drawn in a popup of its own has its rect in the popup's points.
                 #[cfg(feature = "overlay-surfaces")]
                 let r = r.map(|r| crate::popups::rect_in_window(id, r));
-                json!(r)
+                json!(r.or_else(|| live::shared().windows.get(&id).map(|&[w, h]| [0.0, 0.0, w, h])))
             }
             Request::Zoom { id } => zoom_view::target(id),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),

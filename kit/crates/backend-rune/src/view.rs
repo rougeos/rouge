@@ -1265,6 +1265,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         cx.reduced_motion(on);
     }
     let (width, height) = cx.window_size();
+    if h.root != kit_core::NOWHERE {
+        crate::live::shared().windows.insert(h.root, [width, height]);
+    }
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);

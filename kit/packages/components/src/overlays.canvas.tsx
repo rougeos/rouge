@@ -631,7 +631,7 @@ export const MenuLong = entry("Menu: long", () => (
       <Labeled><Note>A menu and a select's list longer than their room scroll. At an end with more, the rows in the arrow's room are masked out and the menu's own ground is under the arrow; the two come in together over a row of scroll, and go at the end. Scroll with two fingers or a wheel, rest the pointer on an arrow, or use the arrow keys.</Note></Labeled>
     </Top6>
   </Stage>
-), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
+), { group: "Components/Menu", size: [1512, 1096], keywords: ["dropdown", "scroll"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.

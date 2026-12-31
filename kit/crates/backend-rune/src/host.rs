@@ -609,6 +609,7 @@ impl Host {
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
+            sh.windows.remove(id);
             if let Some(name) = sh.strips.remove(id) {
                 for value in [format!("{name}.above"), format!("{name}.below"), name] {
                     sh.values.remove(&value);

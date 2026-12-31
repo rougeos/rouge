@@ -118,7 +118,7 @@ export const Select: FC<SelectProps> = props => {
   const m = useMetrics(size);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
   const current = value ?? own;
-  const [open, setOpen] = useState<{ width: number; y?: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
+  const [open, setOpen] = useState<{ width: number; y?: number; room?: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
   const key = useAnchorKey(testID);
   const ref = useRef<any>(null);
   const items = options.filter((o): o is SelectOption => "value" in o);
@@ -128,7 +128,8 @@ export const Select: FC<SelectProps> = props => {
   // drawn so its first frame is the right size (D70).
   const show = () => {
     const r = ref.current ? native.rect(ref.current) : null;
-    setOpen({ width: r ? r[2] : width ?? 0, y: r?.[1] });
+    const window = ref.current ? native.windowSize(ref.current) : null;
+    setOpen({ width: r ? r[2] : width ?? 0, y: r?.[1], room: window ? window.height - 2 * ROOM_MARGIN : undefined });
   };
   const hold = useHold(ref, { open: () => show(), close: () => setOpen(undefined) });
   const pick = (v: string) => {
@@ -145,12 +146,11 @@ export const Select: FC<SelectProps> = props => {
   // A list longer than its room starts at the room's top, scrolled so that the chosen row is still
   // over the trigger, and clear of the strip there. The list rests on whole rows, so the scroll
   // asked for is a row's start, and the list opens that much lower than the room's top. One that
-  // fits takes no scroll (`room` is what the window surely has: down to the trigger's foot).
+  // fits its window takes no scroll: it moves down to stay inside.
   const top = ROOM_MARGIN + LIST_PAD;
-  const room = (open?.y ?? 0) + m.height - ROOM_MARGIN;
   const need = open?.y === undefined ? 0 : top + above - Math.max(open.y, top + m.height);
   let scrolled: number | undefined;
-  if (need > 0 && heights.reduce((sum, h) => sum + h, 2 * LIST_PAD) > room) {
+  if (need > 0 && open?.room !== undefined && heights.reduce((sum, h) => sum + h, 2 * LIST_PAD) > open.room) {
     scrolled = 0;
     for (const [i, h] of heights.entries()) {
       if (scrolled >= need && !("separator" in options[i]!)) break;
