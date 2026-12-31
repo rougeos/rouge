@@ -45,7 +45,10 @@ beforeEach(() => {
   performance.now = () => now;
   mock.timers.enable({ apis: ["setTimeout"] });
 });
+/** The bars a test rendered, taken away after it: a moving one would go on setting its steps. */
+const mounted = [];
 afterEach(() => {
+  act(() => mounted.splice(0).forEach((tree) => tree.unmount()));
   performance.now = real;
   mock.timers.reset();
 });
@@ -67,6 +70,7 @@ function rendered(props) {
   act(() => {
     tree = create(h(m.PlaybackBar, full));
   });
+  mounted.push(tree);
   const hosts = (matches) => tree.root.findAll((n) => typeof n.type === "string" && matches(n.props));
   return {
     ...seen,
@@ -212,6 +216,7 @@ function gliding(props, { width = 192, isReduced = false } = {}) {
   act(() => {
     tree = create(of());
   });
+  mounted.push(tree);
   const hosts = (matches) => tree.root.findAll((n) => typeof n.type === "string" && matches(n.props));
   const played = () => hosts((p) => p.testID === "p-played")[0].props;
   return {

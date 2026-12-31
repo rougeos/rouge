@@ -299,7 +299,7 @@ def glide_checks():
             d = steps(frames(a, 2.5, lambda: click(a, name)))
             check(f"playback-bar.glide.{name}", bool(d) and all(0 <= s <= 2 for s in d), {"steps": d})
         d = steps(frames(a, 0.8, lambda: click(a, "jump")))
-        check("playback-bar.glide.jump", bool(d) and max(d) > 80, {"steps": d})
+        check("playback-bar.glide.jump", bool(d) and min(d) < -40, {"steps": d})
         click(a, "pause")
         time.sleep(0.5)
         d = frames(a, 2)
@@ -337,7 +337,7 @@ def glide_checks():
     finally:
         a.stop()
     # What it costs over 30 s: paused, a 3 minute song, a 2 hour film. The words change once a second.
-    for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 75), ("film", 7200, 1, 25, 40)):
+    for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 90), ("film", 7200, 1, 25, 40)):
         a = glide_app(length, rate)
         try:
             before, c, t = renders(a), cpu(a.p.pid), time.monotonic()

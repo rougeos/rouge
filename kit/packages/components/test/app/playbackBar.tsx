@@ -136,7 +136,7 @@ const Glide: FC = () => {
       <Row className="gap-2">
         <Button testID="agree" onPress={() => report(0)}>Agree</Button>
         <Button testID="off" onPress={() => report(-0.8)}>Off</Button>
-        <Button testID="jump" onPress={() => report(length / 2)}>Jump</Button>
+        <Button testID="jump" onPress={() => report(-length / 4)}>Jump</Button>
         <Button testID="pause" onPress={() => report(0, 0)}>Pause</Button>
         <Button testID="resume" onPress={() => report(0, 1)}>Resume</Button>
         <Button testID="tell" onPress={() => setRenders(count.current)}>Tell</Button>
