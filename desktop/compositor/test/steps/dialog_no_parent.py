@@ -7,7 +7,7 @@ import os
 import socket
 import time
 
-SECONDS = (9, 9)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Mail", "org.example.Film"
 MANAGER = "/user.slice/user-1000.slice/user@1000.service"
