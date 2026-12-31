@@ -13,7 +13,11 @@ import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
-import { ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type Environment, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type LinkChange, type LinksRead } from "./environments.ts";
+import {
+  ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type DevelopmentEnvironment, type DevelopmentEnvironments, type DevelopmentEnvironmentsService,
+  type Environment, type EnvironmentChange, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type EnvironmentSetup, type EnvironmentsRead,
+  type LinkChange, type LinksRead, type SessionStart, type SetupFailure,
+} from "./environments.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
@@ -322,58 +326,111 @@ export const fakeAnswers: {
   noService: { kind: "noService" },
 };
 
+/** An environment of the stand-in: what is left out is stopped, empty and ready. */
+export interface FakeEnvironment extends Environment {
+  readonly folders?: DevelopmentEnvironment["folders"];
+  readonly state?: DevelopmentEnvironment["state"];
+  readonly sessions?: DevelopmentEnvironment["sessions"];
+  readonly ended?: DevelopmentEnvironment["ended"];
+  readonly setup?: EnvironmentSetup;
+}
+
 export interface FakeEnvironmentsStart {
-  /** Each with its stable id and its name. */
-  readonly environments?: readonly Environment[];
+  readonly environments?: readonly FakeEnvironment[];
   /** An app's id to the environments' ids, in the order linked; an empty list is a "Don't Link". */
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** The apps that wait for an answer. */
   readonly requests?: readonly string[];
+  /** Paths that `create` and `setFolders` refuse as no folder of an environment. */
+  readonly refusedFolders?: readonly string[];
 }
 
 export interface FakeEnvironments {
-  /** XDG_RUNTIME_DIR for an app under test. */
+  /** XDG_RUNTIME_DIR for an app under test, the socket in it, and the service's `requests` file. */
   readonly folder: string;
-  /** The service's socket and its `requests` file. */
   readonly path: string;
   readonly file: string;
+  /** The `links`, `linksService`, `environments`, `developmentEnvironments` and
+   *  `developmentEnvironmentsService` of the stand-in. */
   readonly links: EnvironmentLinks;
   readonly linksService: EnvironmentLinksService;
-  /** The desktop's question. */
   readonly environments: Environments;
-  /** The methods called, in order. */
+  readonly developmentEnvironments: DevelopmentEnvironments;
+  readonly developmentEnvironmentsService: DevelopmentEnvironmentsService;
+  /** The methods that came, in order. */
   readonly calls: readonly string[];
-  /** A change made elsewhere: what is given takes the place of what was, and the file is replaced. */
+  /** A change made from elsewhere: what is left out stays. */
   readonly set: (changes: FakeEnvironmentsStart) => void;
+  /** Where an environment's download is now. As the service, it replaces the `requests` file when the
+   *  state or the reason is another, and not for the bytes alone. */
+  readonly setSetup: (environment: string, setup: EnvironmentSetup) => void;
   readonly stop: () => Promise<void>;
 }
 
-/** A stand-in for the environments service: it keeps the links and the requests, and replaces the
- *  `requests` file at each change, as the service does. It refuses a link to an environment that it has
- *  not. A test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
- *  "not_installed" })`, `call.close()`), and calls `serve` for the usual one. */
+/** About what the image is. */
+const FAKE_IMAGE_BYTES = 400_000_000;
+const WIRE_FAILURES: Readonly<Record<SetupFailure, string>> = {
+  noNetwork: "no_network", diskFull: "disk_full", notFound: "not_found", broken: "broken", failed: "failed",
+};
+const WIRE_CAUSES = { networkRestarted: "network_restarted", stoppedByPerson: "stopped_by_person", engineFailed: "engine_failed", other: "other" } as const;
+
+/** A stand-in for the environments service: it keeps the environments, their sessions, the links and
+ *  the requests, and replaces the `requests` file at each change, as the service does. A new session
+ *  where the image is not ready starts the download (`fetching`, from 0 bytes) and is refused
+ *  "preparing"; the test moves it on with `setSetup`. It asks nothing of dev mode or of the caller: a
+ *  test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
+ *  "not_in_dev_mode" })`, `call.close()`), and calls `serve` for the usual one. */
 export async function startFakeEnvironments(
   start: FakeEnvironmentsStart = {},
   onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
 ): Promise<FakeEnvironments> {
-  let environments = start.environments ?? [];
+  const complete = ({ id, name, folders = [], state = "stopped", sessions = [], ended = [], setup = { kind: "ready" } }: FakeEnvironment): DevelopmentEnvironment =>
+    ({ id, name, folders, state, sessions, ended, setup });
+  let environments = (start.environments ?? []).map(complete);
   const links = new Map(Object.entries(start.links ?? {}).map(([app, ids]) => [app, { ids: [...ids], isRefused: ids.length === 0 }]));
   let requests = [...(start.requests ?? [])];
+  let refusedFolders = start.refusedFolders ?? [];
   let written = 0;
+  let made = 0;
   let file = "";
   const changed = () => {
     writeFileSync(`${file}.new`, String(++written));
     renameSync(`${file}.new`, file);
   };
+  const found = (id: unknown) => environments.find((one) => one.id === id);
+  const put = (id: string, change: Partial<DevelopmentEnvironment>) => {
+    environments = environments.map((one) => (one.id === id ? { ...one, ...change } : one));
+  };
+  const download = (one: DevelopmentEnvironment) => {
+    if (one.setup.kind === "ready" || one.setup.kind === "fetching") return;
+    put(one.id, { setup: { kind: "fetching", received: 0, total: FAKE_IMAGE_BYTES } });
+    changed();
+  };
+  const wireOf = ({ setup, sessions, ended, ...one }: DevelopmentEnvironment) => ({
+    ...one,
+    apps: [...links].flatMap(([app, { ids }]) => (ids.includes(one.id) ? [app] : [])),
+    sessions: sessions.map((session) => ({ ...session, environment: one.id })),
+    ended: ended.map((session) => ({ ...session, cause: WIRE_CAUSES[session.cause] })),
+    image: "registry.example/development:1",
+    setup: setup.kind === "failed"
+      ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
+      : setup.kind === "fetching"
+        ? { state: setup.kind, received: setup.received, total: setup.total }
+        : { state: setup.kind },
+  });
   const serve = (call: FakeCall) => {
-    const { app = "", environment } = call.parameters as { app?: string; environment?: string };
-    const done = () => {
+    const { app = "", environment, name, folders } = call.parameters as { app?: string; environment?: string; name?: string; folders?: string[] };
+    const done = (answer: object = {}) => {
       changed();
-      call.answer({});
+      call.answer(answer);
     };
+    const refused = (reason: string, field?: string) => call.fail("Refused", field === undefined ? { reason } : { reason, field });
+    const isBadName = () => name === undefined || name.length === 0 || [...name].length > 64 || /\p{Cc}/u.test(name);
+    /** The first folder that is refused, "" for none given. */
+    const badFolder = () => (folders?.length ? folders.find((folder) => refusedFolders.includes(folder)) : "");
     switch (call.method) {
       case "List":
-        return call.answer({ environments: environments.map((one) => ({ ...one, folders: [], state: "stopped", apps: [], sessions: [], ended: [] })) });
+        return call.answer({ environments: environments.map(wireOf) });
       case "Links":
         return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
       case "Requests":
@@ -383,7 +440,7 @@ export async function startFakeEnvironments(
         return done();
       case "Link":
       case "Answer": {
-        if (environment !== undefined && !environments.some(({ id }) => id === environment)) return call.fail("Refused", { reason: "no_environment" });
+        if (environment !== undefined && !found(environment)) return refused("no_environment");
         const had = links.get(app)?.ids ?? [];
         const ids = environment === undefined || had.includes(environment) ? had : [...had, environment];
         links.set(app, { ids, isRefused: ids.length === 0 });
@@ -398,6 +455,51 @@ export async function startFakeEnvironments(
         else links.set(app, { ids, isRefused });
         return done();
       }
+      case "Create": {
+        if (isBadName()) return refused("name");
+        const bad = badFolder();
+        if (bad !== undefined) return refused("folder", bad || undefined);
+        const id = (++made).toString(16).padStart(12, "f");
+        environments = [...environments, complete({ id, name: name!, folders, setup: { kind: "waiting" } })];
+        return done({ environment: id });
+      }
+    }
+    const one = found(environment);
+    if (!one) return refused("no_environment");
+    switch (call.method) {
+      case "NewSession": {
+        if (one.setup.kind !== "ready") {
+          download(one);
+          return refused("preparing");
+        }
+        const id = `session-${++made}`;
+        put(one.id, { state: "running", sessions: [...one.sessions, { id, name: name ?? "shell", windows: 0, ...(one.folders[0] && { folder: one.folders[0] }) }] });
+        return done({ session: id });
+      }
+      case "Rename":
+        if (isBadName()) return refused("name");
+        put(one.id, { name });
+        return done();
+      case "SetFolders": {
+        const bad = badFolder();
+        if (bad !== undefined) return refused("folder", bad || undefined);
+        put(one.id, { folders });
+        return done({ restart_needed: one.state === "running" });
+      }
+      case "Stop":
+        put(one.id, { state: "stopped", sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
+        return done();
+      case "Remove":
+        environments = environments.filter((other) => other.id !== one.id);
+        for (const [linked, { ids, isRefused }] of links) {
+          const left = ids.filter((id) => id !== one.id);
+          if (left.length === 0 && !isRefused) links.delete(linked);
+          else links.set(linked, { ids: left, isRefused });
+        }
+        return done();
+      case "Fetch":
+        download(one);
+        return call.answer({});
       default:
         return call.fail("BadRequest");
     }
@@ -410,20 +512,33 @@ export async function startFakeEnvironments(
   return {
     folder: fake.folder, path, file, calls: fake.calls, stop: fake.stop,
     links: own.links, linksService: own.linksService, environments: own,
+    developmentEnvironments: own.developmentEnvironments, developmentEnvironmentsService: own.developmentEnvironmentsService,
     set: (changes) => {
-      environments = changes.environments ?? environments;
+      environments = changes.environments?.map(complete) ?? environments;
       if (changes.links) {
         links.clear();
         for (const [app, ids] of Object.entries(changes.links)) links.set(app, { ids: [...ids], isRefused: ids.length === 0 });
       }
       requests = changes.requests ? [...changes.requests] : requests;
+      refusedFolders = changes.refusedFolders ?? refusedFolders;
       changed();
+    },
+    setSetup: (environment, setup) => {
+      const one = found(environment);
+      if (!one) throw new Error(`the stand-in has no environment ${environment}`);
+      put(environment, { setup });
+      const word = (of: EnvironmentSetup) => (of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind);
+      if (word(one.setup) !== word(setup)) changed();
     },
   };
 }
 
-const FAKE_WORK: Environment = { id: "0123456789ab", name: "work" };
-const FAKE_HOME: Environment = { id: "ba9876543210", name: "home-server" };
+const FAKE_DEVELOPMENT: DevelopmentEnvironment = {
+  id: "0123456789ab", name: "Development", folders: ["/home/ada/user/Projects"], state: "stopped", sessions: [], ended: [], setup: { kind: "ready" },
+};
+const FAKE_SERVER: DevelopmentEnvironment = { ...FAKE_DEVELOPMENT, id: "ba9876543210", name: "home-server" };
+const FAKE_WORK: Environment = { id: FAKE_DEVELOPMENT.id, name: FAKE_DEVELOPMENT.name };
+const FAKE_HOME: Environment = { id: FAKE_SERVER.id, name: FAKE_SERVER.name };
 const FAKE_EDITOR: AppLink = { id: "org.example.Editor", environments: [FAKE_WORK, FAKE_HOME], isRefused: false };
 
 /** What `environmentLinksService` answers, for the fake controller of a canvas entry. */
@@ -434,11 +549,32 @@ export const fakeEnvironmentLinks: {
   readonly notInstalled: LinkChange;
   readonly notKnown: LinkChange;
 } = {
-  list: { kind: "read", environments: [FAKE_WORK, FAKE_HOME], apps: [FAKE_EDITOR, { id: "org.example.Ide", environments: [], isRefused: true }] },
+  list: { kind: "read", environments: [FAKE_DEVELOPMENT, FAKE_SERVER], apps: [FAKE_EDITOR, { id: "org.example.Ide", environments: [], isRefused: true }] },
   refused: { kind: "refused", reason: "notInDevMode" },
   noService: { kind: "noService" },
   notInstalled: { kind: "refused", reason: "notInstalled" },
   notKnown: { kind: "notKnown" },
+};
+
+const fakeList = (setup: EnvironmentSetup): EnvironmentsRead => ({ kind: "read", environments: [{ ...FAKE_DEVELOPMENT, setup }] });
+
+/** What `developmentEnvironmentsService` answers, for the fake controller of a canvas entry. */
+export const fakeDevelopmentEnvironments: {
+  readonly ready: EnvironmentsRead;
+  readonly waiting: EnvironmentsRead;
+  readonly fetching: EnvironmentsRead;
+  readonly failed: EnvironmentsRead;
+  readonly refused: EnvironmentsRead;
+  readonly preparing: SessionStart;
+  readonly folderRefused: EnvironmentChange;
+} = {
+  ready: fakeList({ kind: "ready" }),
+  waiting: fakeList({ kind: "waiting" }),
+  fetching: fakeList({ kind: "fetching", received: 120_000_000, total: FAKE_IMAGE_BYTES }),
+  failed: fakeList({ kind: "failed", reason: "noNetwork" }),
+  refused: { kind: "refused", reason: "notInDevMode" },
+  preparing: { kind: "preparing" },
+  folderRefused: { kind: "refused", reason: "folder", folder: "/home/ada/Desktop" },
 };
 
 export interface FakeComputerStart {
