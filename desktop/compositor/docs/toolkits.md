@@ -512,7 +512,21 @@ panics carry its source paths into the program: `crates/gpui/src`, and `crates/g
   holds both paths as text and is no GPUI app is divided by 3: its finger scroll goes a third as far,
   and nothing else changes.
 
-@@MARKS@@
+**The read, timed** (hosted runners, their pages dropped before the cold read; runs 52951866029 and
+52951872972):
+
+| | cold | warm |
+| --- | --- | --- |
+| 117 MB with no mark, read whole, arm64 | 163 ms | 26 ms |
+| the same, x86_64 | 42 ms | 18 ms |
+| Chromium's program (302 and 348 MB, given up at 256) | 0.58 s | 41 to 60 ms |
+| Sonora's program, arm64 (to the second mark) | 171 ms | 17 ms |
+| the same, x86_64 | 4 ms | 1 ms |
+
+**Tried on large programs that are not GPUI's** (Fedora 44's): Chromium, Firefox's `libxul.so` and
+`omni.ja`, WebKitGTK, Qt's web engine, Blender, Inkscape's and LibreOffice Writer's libraries, rustc's
+driver and LLVM, cargo, GCC's compilers, clang's libraries, Go's compiler, Mesa's drivers, ICU's data.
+None matched.
 
 Not measured: the Flatpak and AppImage of Sonora, a real touchpad, its own list views.
 
