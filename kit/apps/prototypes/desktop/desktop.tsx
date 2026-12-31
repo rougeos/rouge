@@ -17,9 +17,10 @@
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
 // fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
-import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
-import type { HostNode } from "@rouge-kit/react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { Text as Words } from "@rouge-kit/intl";
 import { asterisk, batteryFull, batteryLevel, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
 import { CommandMenuBar, Icon, Pressable, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
@@ -41,6 +42,19 @@ import { Frost } from "@rouge-kit/lock-look";
 export type DesktopLayout = "bar-and-dock" | "taskbar";
 
 type AppId = "files" | "messages";
+
+/** A window of the caller's own among the apps' (T1902: the report of feedback): it opens in front,
+ *  takes its turn in front as theirs do, and the bar names it while it is focused. It places
+ *  itself in the area the windows are in. */
+export interface ExtraWindow {
+  readonly name: Words;
+  readonly isOpen: boolean;
+  /** A change brings it to the front, as asking for an open window again does. */
+  readonly raised: number;
+  /** `room` is the area's height, once it is drawn. While the window is behind, a press on it
+   *  calls `onActivate` and does nothing else, as on the apps' windows. */
+  readonly render: (isActive: boolean, room: number | undefined, onActivate: () => void) => ReactNode;
+}
 
 //
 // Constants.
@@ -142,6 +156,10 @@ export interface DesktopProps {
   /** Previews only: false draws no windows, for a preview that shows only the bar (a strip of
    *  the screen's top, T313); the bar keeps the focused app's menus. */
   readonly hasWindows?: boolean;
+  /** Previews only: one more window (ExtraWindow). */
+  readonly extra?: ExtraWindow;
+  /** With the black bar: the system menu in place of the asterisk that opens nothing (T1902). */
+  readonly systemMenu?: ReactNode;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
@@ -646,23 +664,51 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, filesCommands: givenCommands, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, systemMenu, extra, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, filesCommands: givenCommands, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
-  const [focused, setFocused] = useState<AppId | null>(initialFocus);
+  const [focused, setFocused] = useState<AppId | "extra" | null>(initialFocus);
   // Back to front.
-  const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
+  const [order, setOrder] = useState<(AppId | "extra")[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
+  // The extra window as last seen: it comes to the front as it opens and as it is raised.
+  const [seen, setSeen] = useState<number | undefined>(undefined);
+  const now = extra?.isOpen ? extra.raised : undefined;
+  if (seen !== now) {
+    setSeen(now);
+    const rest = order.filter(a => a !== "extra");
+    setOrder(now === undefined ? rest : [...rest, "extra"]);
+    if (now !== undefined) {
+      setFocused("extra");
+    } else if (focused === "extra") {
+      setFocused(rest.at(-1) ?? null);
+    }
+  }
+  const area = useRef<HostNode>(null);
+  const [room, setRoom] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (now !== undefined) {
+      void notifyOnNextCommit().then(() => {
+        const rect = area.current ? native.rect(area.current) : null;
+        if (rect) {
+          setRoom(rect[3]);
+        }
+      });
+    }
+  }, [now]);
   // Each app's commands: its window registers their handlers, and the menu bar is drawn from them.
   const ownCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const filesCommands = givenCommands ?? ownCommands;
   const messagesCommands = useCommandRegistry(MESSAGES_KEYMAP, MESSAGES_MENUS);
   const commandsOf: Record<AppId, CommandRegistry> = { files: filesCommands, messages: messagesCommands };
-  const focus = (app: AppId | null) => {
+  const focus = (app: AppId | "extra" | null) => {
     setFocused(app);
     if (app) setOrder((o) => [...o.filter((a) => a !== app), app]);
   };
   const hasBar = layout === "bar-and-dock";
 
-  const windowOf = (app: AppId): ReactNode => {
+  const windowOf = (app: AppId | "extra"): ReactNode => {
+    if (app === "extra") {
+      return <Fragment key={app}>{extra!.render(focused === app, room, () => focus(app))}</Fragment>;
+    }
     const isActive = focused === app;
     const controls = hasBar ? "start" : "end";
     const menuBar = hasBar ? undefined : (
@@ -710,8 +756,10 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
-          {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
-          {focused ? (
+          {isBlack ? systemMenu ?? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
+          {focused === "extra" ? (
+            <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{extra!.name}</Text></AppName>
+          ) : focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
               <MenuTitles app={focused} commands={commandsOf[focused]} testID={`${testID}-bar`} defaultOpen={openMenu} />
@@ -723,7 +771,7 @@ export const Desktop: FC<DesktopProps> = props => {
         </OnBlack.Provider>
       ) : null}
       {below(<>
-      <Area role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
+      <Area ref={area} measure role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
         <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
         {hasWindows ? (showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf) : null}
       </Area>
