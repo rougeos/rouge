@@ -515,6 +515,7 @@ impl Comp {
     /// several, "every fullscreen window" becomes those on the output where
     /// it happened.
     pub fn take_out(&mut self) {
+        self.hold_leaves();
         let pointer = self.seat.get_pointer().unwrap();
         let keyboard = self.seat.get_keyboard().unwrap();
         let at = pointer.current_location();

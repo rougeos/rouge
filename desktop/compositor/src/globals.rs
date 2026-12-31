@@ -47,6 +47,10 @@ const TABLE: &[(&str, Rule)] = &[
     // no primary selection here.)
     ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
+    // The owner, T1672, D487: the window in front, once the person has pressed in it, holds the
+    // pointer and reads the mouse's own movement (pointer_hold.rs).
+    ("zwp_pointer_constraints_v1", All),
+    ("zwp_relative_pointer_manager_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
     ("zxdg_output_manager_v1", All),

@@ -712,6 +712,7 @@ impl Comp {
         let k = if under == screen { old / new } else { 1.0 };
         let on = at - corner.to_f64();
         let p: Point<f64, Logical> = out.loc.to_f64() + Point::from((inside(on.x * k, out.size.w), inside(on.y * k, out.size.h)));
+        self.hold_gives_way();
         self.pointer_to(p, now);
         self.send_now();
 

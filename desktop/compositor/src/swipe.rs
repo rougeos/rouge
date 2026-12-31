@@ -151,6 +151,7 @@ impl Comp {
         if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights || !self.row_is_free() {
             return;
         }
+        self.hold_leaves();
         self.switcher_cancel();
         let screen = self.pointer_screen();
         let at = self.row_held(screen);

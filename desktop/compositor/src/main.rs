@@ -97,6 +97,7 @@ mod password;
 mod pieces;
 mod placed;
 mod places;
+mod pointer_hold;
 mod quit_orders;
 mod ready;
 mod recognize;
@@ -921,6 +922,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();
                 state.pointer_follow();
+                state.hold_follow();
                 state.restore_turn();
                 state.leave_follow();
                 state.closing_follow();
