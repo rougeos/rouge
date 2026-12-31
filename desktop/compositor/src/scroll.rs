@@ -355,6 +355,11 @@ impl Comp {
             let moved = amount.map(|a| a.unwrap_or(0.0));
             let len = moved[0].hypot(moved[1]);
             if len > 0.0 {
+                if !std::mem::replace(&mut self.scroll_stroke, true)
+                    && let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus())
+                {
+                    crate::toolkit::stroke_begins(&surface);
+                }
                 let speed = self.scroll_speed.add(s.time.micros(), len);
                 let k = self.scroll_feel.factor(speed);
                 amount = amount.map(|a| a.map(|v| v * k));
@@ -367,6 +372,7 @@ impl Comp {
                     }
                 }
             } else {
+                self.scroll_stroke = false;
                 self.scroll_speed.reset();
                 // For an app that the compositor glides for, the stop is the
                 // glide's to send (glide.rs).

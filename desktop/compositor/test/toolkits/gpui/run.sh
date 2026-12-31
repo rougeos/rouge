@@ -1,8 +1,9 @@
 #!/bin/bash
 # Measures GPUI under our compositor, and reads what a GPUI app's release has
 # mapped (T2908). On a hosted runner only: it runs a downloaded program.
-#   bash desktop/compositor/test/toolkits/gpui/run.sh [release]   (from anywhere in the checkout;
-#   "release": the released program alone, without the small windows)
+#   bash desktop/compositor/test/toolkits/gpui/run.sh [release|marks]   (from anywhere in the checkout;
+#   "release": the released program alone, without the small windows; "marks": how long the read for
+#   GPUI's marks takes, and what it says of large programs that are not GPUI's)
 set -u
 T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs; G=$T/build/gpui
 OUT=${KIT_JOB_FILES:-$G/files}; mkdir -p "$D/rpms" "$D/root" "$G" "$OUT"
@@ -22,6 +23,22 @@ fi
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 cd "$T/desktop/compositor" && cargo build --profile checked --locked --features test-hooks --bins >"$OUT/compositor-build.log" 2>&1 || { tail -30 "$OUT/compositor-build.log"; exit 1; }
+
+if [ "${1:-}" = marks ]; then
+  # Large programs that are not GPUI's, from Fedora's packages, unpacked without root; Sonora's that is.
+  L=$G/large; mkdir -p "$L/rpms" "$L/root" "$G/sonora"
+  dnf download -q --setopt=cachedir="$D/cache" --destdir "$L/rpms" chromium firefox nodejs22 webkitgtk6.0 libreoffice-core \
+    gimp-libs emacs-pgtk golang-bin blender-libs qt6-qtwebengine inkscape-libs >"$OUT/large.log" 2>&1
+  ls "$L/rpms" | head -40
+  (cd "$L/root" && for r in "$L"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf - 2>/dev/null; done)
+  a=sonora-v0.55.2-$(uname -m)-unknown-linux-gnu
+  curl -sSfL -o "$G/sonora/$a" "https://github.com/sonorahq/sonora/releases/download/v0.55.2/$a"
+  files=$( { find "$L/root" -type f -size +20M; ls -S "$(rustc --print sysroot)"/lib/*.so* "$(rustc --print sysroot)"/bin/cargo 2>/dev/null | head -3
+    find /usr/bin /usr/libexec /usr/lib64 -type f -size +20M 2>/dev/null; } | head -24 | tr '\n' ':')
+  cd "$T/desktop/compositor" && ROUGE_GPUI_FILES="$G/sonora/$a:$files" cargo test --release --locked --bin rouge-compositor \
+    the_marks_in_the_files_named -- --ignored --nocapture 2>&1 | grep -E "^marks|test result|error" | sed "s|$G|.|g; s|$L/root||"
+  exit ${PIPESTATUS[0]}
+fi
 
 probe() { # name repository revision
   local w=$G/$1

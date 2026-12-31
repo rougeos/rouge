@@ -563,6 +563,21 @@ class Probe:
             self.p.wait()
 
 
+# The paths by which the compositor tells GPUI (src/gpui.rs).
+GPUI_PATHS = (b"/x/crates/gpui/src/window.rs", b"/x/crates/gpui_platform_linux/src/linux.rs")
+
+
+def gpui_program(target, rt, name, paths=GPUI_PATHS):
+    """A folder to give `Probe` in place of `target`: the probe client's program with GPUI's paths after it."""
+    folder = os.path.join(rt, name)
+    os.makedirs(os.path.join(folder, "examples"))
+    program = os.path.join(folder, "examples", "probe-client")
+    shutil.copy(os.path.join(target, "examples", "probe-client"), program)
+    with open(program, "ab") as f:
+        f.write(b"".join(b"\0" + p for p in paths))
+    return folder
+
+
 def no_corners(ctl):
     """The desktop's rounded corners off (corners.rs), for a step that judges
     what a window, a layer or the wallpaper itself has in the screen's corners:
@@ -18930,17 +18945,21 @@ def glides(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
 
     def app(mark, colour="3355aa"):
-        env = cenv
-        if mark:
+        env, of = cenv, target
+        if mark == "gpui":  # told by its program, not by a file it maps
+            of = gpui_program(target, rt, f"files{len(probes)}")
+        elif mark:
             at = os.path.join(rt, f"files{len(probes)}", mark)
             os.makedirs(os.path.dirname(at))
             with open(at, "wb") as f:
                 f.write(b"x" * 4096)
             env = dict(cenv, PROBE_MAPS=at)
-        p = Probe(target, env)
+        p = Probe(of, env)
         probes.append(p)
         p(f"toplevel 300 300 {colour}")
         p("hold")
+        if mark == "gpui":
+            wait_for(lambda: window(ctl).get("toolkit") == "gpui", 5)
         w = window(ctl)
         point(w)
         return p, w
@@ -19012,7 +19031,7 @@ def glides(renderer, target, work):
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for mark, factor, rests in ((None, 1, True), ("kit_node_host.node", 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True), ("gpui", 3, False)):
             p, w = app(mark)
             who = w["toolkit"]
 

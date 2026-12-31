@@ -26,6 +26,7 @@ try:
     if not win:
         raise SystemExit("no window: " + open(log.name, errors="replace").read()[-3000:])
     time.sleep(8)
+    win = next(w for w in ctl.ask({"cmd": "windows"})["windows"] if w.get("mapped"))
     print(json.dumps({"the_compositor_says": win.get("toolkit"), "app_id": win.get("app_id"), "size": [win.get("width"), win.get("height")]}))
     names = {" ".join(row.split()[5:]) for row in open(f"/proc/{proc.pid}/maps")}
     print("mapped:", " ".join(sorted(os.path.basename(n) for n in names if n.startswith("/"))))

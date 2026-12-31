@@ -16,6 +16,10 @@
 //!   as the process likes: an app in a sandbox must not hold the desktop by
 //!   it. At most `READS` are in progress, `READS_EACH` of them for one app;
 //!   one more is not started, and its client is unknown.
+//! - **GPUI** maps nothing that tells it, so for a client that nothing else
+//!   classes its program's file is read too (gpui.rs). That takes longer than a
+//!   first window may wait, so nothing waits: the client is unknown until the
+//!   answer, and from its next stroke GPUI's (`stroke_begins`).
 //! - **What a client gains by a false mark.** It can only lie about itself:
 //!   how far its own content scrolls, how large its own windows are shown
 //!   (app_scale.rs), and whether the release of a first click on it waits a
@@ -85,6 +89,8 @@ pub enum Toolkit {
     /// by a wheel's angle, its bare lists by the distance.
     QtKde,
     Firefox,
+    /// Zed's toolkit, which apps are written in too (gpui.rs).
+    Gpui,
     /// And Electron, which is Chromium's engine.
     Chromium,
 }
@@ -102,6 +108,7 @@ impl Toolkit {
             Toolkit::QtKde => "qt-kde",
             Toolkit::Firefox => "firefox",
             Toolkit::Chromium => "chromium",
+            Toolkit::Gpui => "gpui",
         }
     }
 
@@ -126,6 +133,8 @@ impl Toolkit {
             Toolkit::QtWidgets => 6.0,
             Toolkit::Firefox => 4.0,
             Toolkit::Chromium => 12.0,
+            // Zed's. Sonora 0.55.2's own copy makes it 4.5 (docs/toolkits.md, "GPUI").
+            Toolkit::Gpui => 3.0,
         }
     }
 
@@ -303,10 +312,17 @@ pub enum Known {
     /// Being read: the windows whose first configure waits for it.
     Asked(Vec<WlSurface>),
     Is(Toolkit),
+    /// Unknown until the client's next stroke, then this: it was learnt late, and a stroke goes by one
+    /// class from its first movement to its stop.
+    Next(Toolkit),
 }
 
 /// An answer: of which read, and how long it took.
-type Answer = (u64, Marks, Duration);
+enum Answer {
+    Mapped(u64, Marks, Duration),
+    /// Of a program: whether it is GPUI's.
+    Gpui(u64, bool, Duration),
+}
 
 /// Who waits for a read.
 enum Waits {
@@ -324,15 +340,30 @@ pub struct Reads {
     /// Test only (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`): each read takes this
     /// much longer, as one a process holds would.
     pub slow: Duration,
+    /// Whose program is being asked about (gpui.rs), and the thread that reads them, once one is.
+    programs: HashMap<u64, Client>,
+    scanner: Option<crate::gpui::Scanner>,
+    /// Test only (`ROUGE_COMPOSITOR_TEST_GPUI_MS`): a program not read before takes this much longer.
+    pub slow_gpui: Duration,
 }
 
 impl Reads {
     pub fn new(handle: &smithay::reexports::calloop::LoopHandle<'static, Comp>) -> Reads {
         let (tx, rx) = channel::channel();
         let answers = match handle.insert_source(rx, |event: channel::Event<Answer>, _, state: &mut Comp| {
-            let channel::Event::Msg((n, marks, took)) = event else { return };
+            let (n, marks, took) = match event {
+                channel::Event::Msg(Answer::Mapped(n, marks, took)) => (n, marks, took),
+                channel::Event::Msg(Answer::Gpui(n, is, took)) => return state.toolkits.program_is(n, is, took),
+                channel::Event::Closed => return,
+            };
             match state.toolkits.of.remove(&n) {
-                Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
+                Some((Waits::Client(client), _)) => {
+                    let toolkit = marks.toolkit();
+                    state.toolkit_is(&client, toolkit, Some(took));
+                    if toolkit == Toolkit::Unknown {
+                        state.toolkits.ask_program(client);
+                    }
+                }
                 Some((Waits::Coming(Some(coming)), _)) => {
                     let (stream, data) = *coming;
                     let (takes_text, leaves_accents) = (marks.takes_text(), marks.leaves_accents());
@@ -348,7 +379,32 @@ impl Reads {
                 None
             }
         };
-        Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO }
+        Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO, programs: HashMap::new(), scanner: None, slow_gpui: Duration::ZERO }
+    }
+
+    /// Asks whether a client's program is GPUI's, and waits for nothing.
+    fn ask_program(&mut self, client: Client) {
+        let Some(pid) = client.get_data::<ClientState>().and_then(|d| d.process.and_then(Process::pid)) else { return };
+        let Some(answers) = self.answers.clone() else { return };
+        if self.scanner.is_none() {
+            self.scanner = crate::gpui::Scanner::start(self.slow_gpui, move |n, is, took| {
+                let _ = answers.send(Answer::Gpui(n, is, took));
+            });
+        }
+        self.last += 1;
+        if self.scanner.as_ref().is_some_and(|s| s.ask(self.last, pid)) {
+            self.programs.insert(self.last, client);
+        }
+    }
+
+    fn program_is(&mut self, n: u64, is_gpui: bool, took: Duration) {
+        let Some(client) = self.programs.remove(&n) else { return };
+        let Some(data) = client.get_data::<ClientState>() else { return };
+        tracing::debug!("toolkit: {:?}'s program {} GPUI's, known in {:.0} ms", data.process.and_then(Process::pid), if is_gpui { "is" } else { "is not" }, took.as_secs_f64() * 1000.0);
+        let mut now = known(&data.toolkit);
+        if is_gpui && matches!(*now, Known::Is(Toolkit::Unknown)) {
+            *now = Known::Next(Toolkit::Gpui);
+        }
     }
 
     /// Starts reading a process, with a number for it. Who waits for that is given back if it is not
@@ -362,7 +418,7 @@ impl Reads {
             let t = Instant::now();
             std::thread::sleep(slow);
             let marks = read(pid);
-            let _ = answers.send((n, marks, t.elapsed()));
+            let _ = answers.send(Answer::Mapped(n, marks, t.elapsed()));
         });
         if let Err(e) = &started {
             tracing::warn!("toolkits: a client's process is not read: {e}");
@@ -377,6 +433,25 @@ impl Reads {
 /// first configure; unknown before.
 pub fn of(surface: &WlSurface) -> Toolkit {
     surface.client().map_or(Toolkit::Unknown, |c| of_client(&c))
+}
+
+/// What is known of a surface's client, also what counts only from its next stroke: what the control
+/// socket says.
+pub fn learned(surface: &WlSurface) -> Toolkit {
+    surface.client().and_then(|c| c.get_data::<ClientState>().map(|d| match *known(&d.toolkit) {
+        Known::Is(t) | Known::Next(t) => t,
+        _ => Toolkit::Unknown,
+    })).unwrap_or_default()
+}
+
+/// A finger's stroke begins over this surface: what was learnt of its client counts from here.
+pub fn stroke_begins(surface: &WlSurface) {
+    let Some(client) = surface.client() else { return };
+    let Some(data) = client.get_data::<ClientState>() else { return };
+    let mut now = known(&data.toolkit);
+    if let Known::Next(toolkit) = *now {
+        *now = Known::Is(toolkit);
+    }
 }
 
 /// Whether a surface's client leaves accents to us (accents.rs).
@@ -435,7 +510,7 @@ impl Comp {
         let Some(data) = client.get_data::<ClientState>() else { return true };
         let mut now = known(&data.toolkit);
         match &mut *now {
-            Known::Is(_) => return true,
+            Known::Is(_) | Known::Next(_) => return true,
             Known::Asked(waiting) => {
                 if !waiting.contains(surface) {
                     waiting.push(surface.clone());
@@ -554,6 +629,7 @@ mod tests {
             assert_eq!((toolkit.points(500.0), toolkit.wheel_units()), (1.0, None), "{toolkit:?}");
         }
         assert!(Toolkit::Gtk4.is_corrected() && Toolkit::QtQuick.is_corrected());
+        assert!(Toolkit::Gpui.is_corrected() && Toolkit::Gpui.points(500.0) == 3.0);
     }
 
     #[test]

@@ -868,6 +868,12 @@ def main():
                     ctl.ask({"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
                 corrections = dict(kv.split("=") for kv in args.correct)
                 args_scale = 1.0 / float(corrections.get(name, 1.0))
+                if name.startswith("gpui"):  # (told by its program, a moment after its window)
+                    for _ in range(50):
+                        win = find_window(ctl, title)
+                        if win.get("toolkit") != "unknown":
+                            break
+                        time.sleep(0.1)
                 maps = toolkit_of(proc.pid)
                 print(json.dumps({"toolkit": name, "known_by_its_libraries": maps, "the_compositor_says": win.get("toolkit")}), flush=True)
                 if args.mapped:
