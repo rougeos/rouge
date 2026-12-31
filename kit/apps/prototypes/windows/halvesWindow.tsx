@@ -3,7 +3,9 @@
 // pointer holds, on the drawing thread, so the window follows with no lag; the box hangs from that
 // point by a share of its width, so it stays under the pointer at the same share while its size
 // changes. The window stops at the screen's sides and under the menu bar by the Draggable's own
-// limits: a limit applied by the app would be drawn a frame late, which is a jitter. A move renders
+// limits: a limit applied by the app would be drawn a frame late, which is a jitter. The point stays
+// where the drag left it, and the box's offset is taken from it: a release then changes the offset
+// alone, in one commit, and the spring starts from where the window is drawn. A move renders
 // this wrapper only: the picture inside is drawn again when its size changes (halvesPicture.tsx).
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { instantly, within, type DragEvent, type HostNode, type TrackEvent } from "@rouge-kit/react";
@@ -145,10 +147,8 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   const { window, gap, screen, delay, hasWait, isActive, spring, fade, onFocus, onTarget } = props;
   const [place, setPlace] = useState<Place>({ x: window.at[0], y: window.at[1], side: window.side });
   const [held, setHeld] = useState<Held | undefined>(undefined);
-  const [anchor, setAnchor] = useState<readonly [number, number] | undefined>(undefined);
-  // Where the drag left the box, for one commit before it goes to its place on the spring.
-  const [from, setFrom] = useState<Rect | undefined>(undefined);
-  const next = useRef<Place | undefined>(undefined);
+  // The Draggable's place: the point the pointer last held.
+  const [anchor, setAnchor] = useState<readonly [number, number]>([0, 0]);
   // Where the last move put the box, for the release, which may come before the move is drawn.
   const moved = useRef<readonly [number, number] | undefined>(undefined);
   const handle = useRef<HostNode | null>(null);
@@ -159,21 +159,7 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  useEffect(() => {
-    if (!from) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setFrom(undefined);
-      if (next.current) {
-        setPlace(next.current);
-        next.current = undefined;
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [from]);
-
-  const rect: Rect = from ?? window.midway ?? (place.side ? halfRect(place.side, gap, screen) : [place.x, place.y, window.size[0], window.size[1]]);
+  const rect: Rect = window.midway ?? (place.side ? halfRect(place.side, gap, screen) : [place.x, place.y, window.size[0], window.size[1]]);
   const [x, y, w, h] = rect;
   const share = held?.share ?? 0;
   const { title } = window;
@@ -236,19 +222,16 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     point(undefined);
     press.current = undefined;
     const to = moved.current;
-    const drawn: Rect = to ? [to[0], to[1], window.size[0], window.size[1]] : rect;
-    next.current = e.canceled
-      ? grab.start
-      : side
-      ? { x: grab.start.x, y: grab.start.y, side }
-      : to
-      ? { x: to[0], y: to[1], side: undefined }
-      : grab.start;
-    instantly(() => {
-      setHeld(undefined);
-      setAnchor(undefined);
-      setFrom(drawn);
-    });
+    if (e.canceled) {
+      // The Draggable is back where it was pressed: the box goes home from there, on the spring.
+      setAnchor(grab.anchor);
+      setPlace(grab.start);
+    } else if (side) {
+      setPlace({ x: grab.start.x, y: grab.start.y, side });
+    } else {
+      setPlace(to ? { x: to[0], y: to[1], side: undefined } : grab.start);
+    }
+    setHeld(undefined);
   };
 
   const onDrag = (e: DragEvent) => {
@@ -277,8 +260,8 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   const limits = held ? [within({ x: [lowest, lowest + screen.w - window.size[0]], y: [-held.anchor[1], undefined] })] : undefined;
 
   return (
-    <Anchor place={held && anchor ? anchor : [0, 0]} handle={handle} constraints={limits} onDrag={onDrag}>
-      <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [-share * w, 0] : [x, y] }}>
+    <Anchor place={anchor} handle={handle} constraints={limits} onDrag={onDrag}>
+      <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [-share * w, 0] : [x - anchor[0], y - anchor[1]] }}>
         <Clip role="none">
           <BarBeside role="none" />
           {picture}
