@@ -128,8 +128,10 @@ export const TabsTrackContext = createContext(false);
 
 /** Previews only, while the owner chooses (T2814): where a tab's icon and close button are.
  *  "centered": the icon beside the words, the button at the start. "iconAtStart": the icon at the
- *  start, where the button comes. "closeAtEnd": the icon at the start, the button at the end. */
-export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd";
+ *  start, where the button comes. "closeAtEnd": the icon at the start, the button at the end.
+ *  "noHover": as "closeAtEnd", and a tab under the pointer changes in nothing but the button coming.
+ *  "noHoverPlain": as "noHover", and the button under the pointer has no look of its own. */
+export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd" | "noHover" | "noHoverPlain";
 
 export const TabsArrangementContext = createContext<TabsArrangement>("centered");
 
@@ -369,7 +371,8 @@ export const Tabs: FC<TabsProps> = props => {
   const hasTrack = useContext(TabsTrackContext);
   const arrangement = useContext(TabsArrangementContext);
   const isIconAtStart = arrangement !== "centered";
-  const isCloseAtEnd = arrangement === "closeAtEnd";
+  const isHoverless = arrangement === "noHover" || arrangement === "noHoverPlain";
+  const isCloseAtEnd = arrangement === "closeAtEnd" || isHoverless;
   // The button is as far from the top and the bottom of the tab's shape as from its start.
   const closeSide = metrics.height - 2 * CLOSE_GAP;
   // Where the words start and end, so that they are clear of the button, from the shape, 1pt in.
@@ -601,7 +604,7 @@ export const Tabs: FC<TabsProps> = props => {
     const before = items.slice(0, i).findLast(other => !other.isGone);
     const after = item.isGone ? items.slice(i + 1).find(other => !other.isGone) : item;
     // Nor beside the tab under the pointer, whose background they would touch.
-    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === selected || id === hovered)) {
+    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === selected || !isHoverless && id === hovered)) {
       return false;
     }
     return item.isGone || !drawn.entering.includes(item.tab.id) && !isShrunk(items[i - 1]);
@@ -664,7 +667,9 @@ export const Tabs: FC<TabsProps> = props => {
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
-                const ink = id === selected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
+                // Whether the tab itself shows that the pointer is on it.
+                const isLit = isPointed && !isHoverless;
+                const ink = id === selected || isLit ? "primary" : isOnMaterial ? "material" : "secondary";
                 // An icon at the start has the button's room, and the words as much at their end. With the
                 // button at the end every tab keeps that, so that nothing moves under the pointer.
                 const padding = isNarrow && !isCloseAtEnd && !(isIconAtStart && icon) ? NARROW_PAD : closeRoom;
@@ -697,7 +702,7 @@ export const Tabs: FC<TabsProps> = props => {
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $press={id !== selected}
-                      $pointed={isPointed && id !== selected}
+                      $pointed={isLit && id !== selected}
                       $fading={isFading}
                       style={{ radius: metrics.radius, pl: padding, pr: padding }}
                       testID={testID && `${testID}-${id}`}
@@ -717,7 +722,7 @@ export const Tabs: FC<TabsProps> = props => {
                         style={{ mt: CLOSE_GAP, ml: isCloseAtEnd ? 0 : CLOSE_GAP, mr: isCloseAtEnd ? CLOSE_GAP : 0 }}
                         onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
-                          $pointed={id === closeHovered}
+                          $pointed={id === closeHovered && arrangement !== "noHoverPlain"}
                           style={{ w: closeSide, h: closeSide, radius: metrics.radius - CLOSE_GAP }}
                           onPress={() => close(id)}>
                           <Cross icon={x} size={metrics.height < SCALE.sizes.large.height ? SMALL_CROSS : CROSS} $unseen={!isPointed} $fading={isFading}
