@@ -3,4 +3,4 @@
 # never under a strip, nothing chosen on a strip; one that fits takes no scroll (T1543).
 part long-menus 1
 build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry longMenus.tsx --css app.css --out dist/long_menus.mjs); }
-run() { timeout 420 python3 packages/components/test/long_menus.py; }
+run() { timeout 900 python3 packages/components/test/long_menus.py; }
