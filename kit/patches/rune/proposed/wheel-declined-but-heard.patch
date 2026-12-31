@@ -260,9 +260,18 @@ index 15837ba1a..c9f6dc6f2 100644
              None => WheelCall::Declined,
          }
 diff --git a/crates/rune-runtime/src/runtime/scroll/x/lock.rs b/crates/rune-runtime/src/runtime/scroll/x/lock.rs
-index dd3b41359..d7eee15bb 100644
+index dd3b41359..e58b3f4e2 100644
 --- a/crates/rune-runtime/src/runtime/scroll/x/lock.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/x/lock.rs
+@@ -51,7 +51,7 @@ const RUN_SLOP: f32 = 10.0;
+     draining_wheels: std::collections::VecDeque<(Attempt, u32)>,
+     /// Parked scroll-axis state (`Unpicked` subpixel delta, `Vertical`, or `Horizontal`) for
+     /// active gestures whose `WheelOwner::Handler` is retained while forwarding wheel deltas.
+-    policy_owners: [Option<(Attempt, NodeId, WheelOwner)>; 2],
++    policy_owners: [Option<(Attempt, Option<NodeId>, WheelOwner)>; 2],
+     /// Scoped `WheelCurve` overrides for active forwarded gestures (`Tx::forward_wheel_with`).
+     pub(crate) forward_curves: [Option<(Attempt, crate::WheelCurve)>; 2],
+ }
 @@ -359,7 +359,7 @@ impl WheelLock {
      }
  

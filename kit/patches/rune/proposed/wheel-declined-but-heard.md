@@ -10,8 +10,8 @@ runs as before.
 The one change for others: where the scrolling already locked an axis for a listening handler, a
 decline gives it the rest of the stroke on that axis, and no other handler is asked.
 
-After `snap-on-glide.patch`, `fling-after-lift.patch` and `scroll-left-out.patch`, against
-831390ff29 (`kit/Cargo.toml`'s pin); it applies to the pin alone as well. It changes
+Against `df36ae95ba` (the fork's `patched-2026-12-31a`: 831390ff29 with `snap-on-glide`,
+`fling-after-lift` and `scroll-left-out`); it applies to 831390ff29 alone as well. It changes
 `rune-el/src/el/tx/scroll.rs`, which the first two change too, in another place. Its tests are
 beside the renderer's own (`wheel_forward_tests.rs`) and have never been compiled; what proves it
 here is `crates/backend-rune/src/swipe_replay.rs`.

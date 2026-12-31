@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use kit_core::props::{Props, Swipe};
+use kit_core::props::Props;
 use rune::{El, GesturePhase, ScrollSpec, WheelEvent, col, el, row};
 
 use crate::host::Host;
@@ -25,6 +25,8 @@ type Stroke = Vec<Event>;
 enum Layout {
     List,
     Nested,
+    /// The same with the inner list at its end, where a stroke on goes to the outer one.
+    AtEnd,
     Row,
     /// A box that scrolls both ways, as a field of many lines does.
     Field,
@@ -32,11 +34,13 @@ enum Layout {
     Popup,
 }
 
-const LAYOUTS: [Layout; 5] = [Layout::List, Layout::Nested, Layout::Row, Layout::Field, Layout::Popup];
+const LAYOUTS: [Layout; 6] = [Layout::List, Layout::Nested, Layout::AtEnd, Layout::Row, Layout::Field, Layout::Popup];
 
 thread_local! {
     static SHOWN: Cell<(Layout, bool)> = const { Cell::new((Layout::List, false)) };
     static OFFSETS: RefCell<BTreeMap<&'static str, [f32; 2]>> = RefCell::default();
+    /// The events' times go on from play to play, so that no two strokes have one of the same time.
+    static CLOCK: Cell<f64> = const { Cell::new(0.0) };
 }
 
 fn area(name: &'static str, e: El) -> El {
@@ -50,7 +54,7 @@ fn view(_: &Host, _: &mut rune::Cx<Host>) -> El {
     // The pointer is at (200, 200): over the inner area, where a layout has one.
     let inner = match layout {
         Layout::List | Layout::Popup => el().size(400.0, 100.0),
-        Layout::Nested => area("inner", col().size(400.0, 100.0).scroll(ScrollSpec::default())).child(el().size(400.0, 300.0)),
+        Layout::Nested | Layout::AtEnd => area("inner", col().size(400.0, 100.0).scroll(ScrollSpec::default())).child(el().size(400.0, 300.0)),
         Layout::Row => crate::swipe::has_room(area("row", row().size(400.0, 100.0).scroll_x()), 2).child(el().size(1200.0, 100.0)),
         Layout::Field => crate::swipe::has_room(area("field", col().size(400.0, 100.0).scroll_xy()), 3).child(el().size(900.0, 300.0)),
     };
@@ -62,7 +66,8 @@ fn view(_: &Host, _: &mut rune::Cx<Host>) -> El {
     );
     let mut window = el().size(400.0, 600.0).child(list);
     if is_swiped {
-        window = crate::swipe::swipes(window, 1, &Props { swipe: Some(Swipe::Both), ..Props::default() });
+        let props: Props = serde_json::from_str(r#"{"swipe":"both"}"#).unwrap();
+        window = crate::swipe::swipes(window, 1, &props);
     }
     let root = el().size(400.0, 600.0).child(window);
     match layout {
@@ -88,7 +93,10 @@ fn play(layout: Layout, is_swiped: bool, strokes: &[Stroke]) -> Vec<Vec<BTreeMap
             rt.update(|_, tx| {
                 tx.scroll_to_instant("list", 0.0, 2000.0);
                 for name in ["inner", "row", "field", "popup"] {
-                    tx.scroll_to_instant(name, 0.0, 60.0);
+                    tx.scroll_to_instant(name, 60.0, 60.0);
+                }
+                if matches!(layout, Layout::AtEnd) {
+                    tx.scroll_to_instant("inner", 0.0, 1000.0);
                 }
             });
             for _ in 0..30 {
@@ -96,6 +104,8 @@ fn play(layout: Layout, is_swiped: bool, strokes: &[Stroke]) -> Vec<Vec<BTreeMap
             }
             let mut trace = vec![OFFSETS.with_borrow(Clone::clone)];
             let mut last = stroke[0].time;
+            let start = CLOCK.get() + 10.0;
+            CLOCK.set(start + stroke.last().map_or(0.0, |e| e.time));
             for e in stroke {
                 let mut w = WheelEvent::new(e.by[0], e.by[1]).at(200.0, 200.0).precise(true).momentum(e.kind == 'g');
                 w.phase = match e.kind {
@@ -104,7 +114,7 @@ fn play(layout: Layout, is_swiped: bool, strokes: &[Stroke]) -> Vec<Vec<BTreeMap
                     _ => GesturePhase::Moved,
                 };
                 w.cancelled = e.kind == 'c';
-                w.time = Some(e.time);
+                w.time = Some(start + e.time);
                 rt.wheel_event(w);
                 rt.frame((e.time - last).clamp(0.001, 0.1));
                 last = e.time;
@@ -161,32 +171,47 @@ fn recorded() -> Vec<Stroke> {
         .collect()
 }
 
-/// The strokes whose offsets differ anywhere, and by how much at most.
-fn differences(layout: Layout, strokes: &[Stroke]) -> (Vec<usize>, f32) {
+/// What differs between the two plays of the same strokes.
+struct Differences {
+    /// The strokes with a frame at which an offset differs, and by how much at most.
+    somewhere: Vec<usize>,
+    most: f32,
+    /// Those that also leave something elsewhere in the end.
+    at_rest: Vec<usize>,
+    /// The most by which one that ends the same is behind on the way.
+    most_on_the_way: f32,
+}
+
+fn differences(layout: Layout, strokes: &[Stroke]) -> Differences {
     let (without, with) = (play(layout, false, strokes), play(layout, true, strokes));
-    let (mut differ, mut most) = (vec![], 0.0f32);
+    let far = |a: &BTreeMap<&str, [f32; 2]>, b: &BTreeMap<&str, [f32; 2]>| {
+        a.iter().fold(0.0f32, |far, (name, at)| {
+            let other = b.get(name).copied().unwrap_or([f32::NAN; 2]);
+            far.max((at[0] - other[0]).abs()).max((at[1] - other[1]).abs())
+        })
+    };
+    let mut d = Differences { somewhere: vec![], most: 0.0, at_rest: vec![], most_on_the_way: 0.0 };
     for (i, (a, b)) in without.iter().zip(&with).enumerate() {
-        let mut far = 0.0f32;
-        for (a, b) in a.iter().zip(b) {
-            for (name, at) in a {
-                let other = b.get(name).copied().unwrap_or([f32::NAN; 2]);
-                far = far.max((at[0] - other[0]).abs()).max((at[1] - other[1]).abs());
-            }
+        let most = a.iter().zip(b).fold(0.0f32, |most, (a, b)| most.max(far(a, b)));
+        if most > 0.001 {
+            d.somewhere.push(i);
         }
-        if far > 0.001 {
-            differ.push(i);
+        if far(a.last().unwrap(), b.last().unwrap()) > 0.001 {
+            d.at_rest.push(i);
+        } else {
+            d.most_on_the_way = d.most_on_the_way.max(most);
         }
-        most = most.max(far);
+        d.most = d.most.max(most);
     }
     // Something scrolled at all, or nothing was compared.
     assert!(without.iter().any(|t| t.first() != t.last()), "{layout:?}");
-    (differ, most)
+    d
 }
 
 #[test]
 fn an_upright_stroke_scrolls_as_without_a_swipe() {
     for layout in LAYOUTS {
-        assert_eq!(differences(layout, &upright()).0, [0usize; 0], "{layout:?}");
+        assert_eq!(differences(layout, &upright()).somewhere, [0usize; 0], "{layout:?}");
     }
 }
 
@@ -205,7 +230,7 @@ fn what_was_held_moves_the_list_all_the_same() {
 
 #[test]
 fn a_list_that_moved_first_is_left_where_the_swipe_took_over() {
-    let taken = stroke(&[[0.0, -1.0], [3.0, 0.0], [6.0, -9.0], [9.0, -20.0]], &[[9.0, -20.0], [5.0, -9.0]]);
+    let taken = stroke(&[[0.0, -1.0], [3.0, 0.0], [9.0, -2.0], [20.0, -9.0]], &[[9.0, -20.0], [5.0, -9.0]]);
     assert!(((rest(true, taken) - 2000.0).abs() - 1.0).abs() < 0.001, "no glide, no stretch");
 }
 
@@ -216,7 +241,10 @@ fn recorded_strokes_scroll_as_without_a_swipe() {
         return;
     }
     for layout in LAYOUTS {
-        let (differ, most) = differences(layout, &strokes);
-        println!("{layout:?}: {} strokes, {} differ, by at most {most} points: {differ:?}", strokes.len(), differ.len());
+        let d = differences(layout, &strokes);
+        println!(
+            "{layout:?}: {} strokes, {} differ at some frame, by at most {} points: {:?}; {} at rest: {:?}; the others by at most {} on the way",
+            strokes.len(), d.somewhere.len(), d.most, d.somewhere, d.at_rest.len(), d.at_rest, d.most_on_the_way,
+        );
     }
 }
