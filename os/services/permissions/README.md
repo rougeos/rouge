@@ -30,6 +30,7 @@ The TEST image asks: its ceiling has the `ask` lines that make Flatpak call, and
 | `rouge-apps` does not say who the app is from | asked, with a warning and every switch off | asked, with every switch off |
 
 - **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
+- **Folders one by one** (T2882, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md#folders-one-by-one)): Flatpak names a word for each in the place of `files`. They are one row, `files`, with `folders`, and its answer is kept for each of them in the one `Save`. Not asked: a folder that another yes holds already (itself or one above, at its level or higher), any after a yes to `files`, and any after a no to `files` where no folder was ever answered. A dialog that does not know `folders` says "your folders"; a yes keeps the named ones alone.
 - **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start. An app that comes with the image is ours, from no source, and has none.
 - **Who made the package** (`is_packaged_by_source`, as `rouge-apps`' `About` says it) changes only what the question says, never a switch.
 - **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off. The microphone's starts off always. `reauthentication`'s (may the app ask whether it is you, D475) starts on for every app.

@@ -290,7 +290,7 @@ A call that it may not make gives it `NotAllowed`, as every call does to every o
 
 **What it gets less of than the person's programs**
 
-- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps.
+- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps. Its `folders` carry no `missing`, so it does not learn which folders the person has either.
 - **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it. A job of Software's that a program of the person's asks for too becomes the person's: Software cancels it no more, and what is bounded here no longer holds for it.
 - **The person's own programs go first.** Their waiting jobs run before Software's, and Software's before the service's own updates. An update of the service's own that is downloading is put aside for a job of Software's, since a person pressed the button, but the same one only once in ten minutes.
 - **Ten of its jobs** may not have ended at once: `Busy`. The rest of the line is for the person's programs.
@@ -594,7 +594,7 @@ For a link of an app's own kind the desktop does this, in this order, and hands 
 - **`from`** says why it has it: `app` (it asks for it), `image` (the system gives it to every app) or `account` (a setting of this account).
 - **`asked`** is false for something the app did not ask for. The app asks for nothing at all when `refused` is empty and nothing in `gets` is asked.
 - **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
-  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/user` and the person's other folders. Do not show that as refused, but as what the person will be asked.
+  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/user` and the person's other folders. Do not show that as refused, but as what the person will be asked. A disk that an app names is refused whatever the person answers, and a build that names nothing else of theirs has no `files` in `asks`.
 - `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
 
 Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them. Whole answers of every call, its errors too, are in [`os/tests/apps-service-answers/`](../tests/apps-service-answers/README.md); the image test compares the names and types of their fields.
@@ -610,6 +610,8 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
+
+**Which folders.** Where the word `files` is about some of the person's folders and not all of them, `Look` and `Access` have `folders`: the list that the first start asks and a yes gives, worked out by the same function of Flatpak's (patch 0023), never by this service. Left out: all of them, or it cannot be told. In `Access` for a program of the person's, a folder that is not there for a start to give says `missing`; `Look` never looks.
 
 ## Refresh(source)
 

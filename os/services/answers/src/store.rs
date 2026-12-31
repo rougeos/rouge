@@ -4,7 +4,8 @@
 
 use crate::changed;
 use crate::folder::{is_uuid, Account, Folders};
-use crate::messages::{is_app_id, Answer, App, Asked, Error, Kept, Origin, State, REVISION_MAX};
+use crate::messages::{is_app_id, Answer, App, Asked, Error, Kept, Origin, State, FOLDERS_MAX, REVISION_MAX};
+use rouge_peer::folder;
 use rouge_peer::state::{self, SaveError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -157,7 +158,7 @@ impl Store {
         asked: Option<Asked>,
         is_there: &dyn Fn() -> bool,
     ) -> Result<(App, u64), Error> {
-        if !answers.iter().all(|a| self.words.contains(&a.word)) {
+        if !answers.iter().all(|a| self.words.contains(&a.word) || folder::parse(&a.word).is_some()) {
             return Err(Error::UnknownWord);
         }
         let p = self.change(uid, is_there, |p| {
@@ -175,6 +176,23 @@ impl Store {
                     return Err(Error::AlreadyAsked);
                 }
                 words.insert(a.word.clone(), Said::new(a.yes, asked || origin != Origin::First));
+            }
+            // Folders that earlier builds named add up. Past the most, some
+            // that this call says nothing of are dropped: they are asked
+            // about again, and nothing is given meanwhile. First a no to a
+            // question, then a no set by hand, a yes last.
+            let over = words.keys().filter(|w| folder::parse(w).is_some()).count().saturating_sub(FOLDERS_MAX);
+            let mut old: Vec<(u8, String)> = words
+                .iter()
+                .filter(|(w, _)| folder::parse(w).is_some() && !answers.iter().any(|a| &a.word == *w))
+                .map(|(w, said)| (if said.yes() { 2 } else { u8::from(said.asked()) }, w.clone()))
+                .collect();
+            old.sort();
+            for (_, word) in old.iter().take(over) {
+                words.remove(word);
+            }
+            if over > old.len() {
+                return Err(Error::Full);
             }
             if let Some(asked) = asked {
                 p.asked.insert(app.into(), asked);
@@ -255,7 +273,9 @@ impl Store {
 
     fn app(&self, p: &Person, id: &str) -> App {
         let said = p.apps.get(id);
-        let words = self.words.iter().map(|w| {
+        // The image's list, then the folders that have an answer.
+        let folders = said.into_iter().flat_map(|s| s.keys()).filter(|w| folder::parse(w).is_some());
+        let words = self.words.iter().chain(folders).map(|w| {
             let s = said.and_then(|s| s.get(w)).copied();
             let state = s.map_or(State::Unanswered, |s| if s.yes() { State::Yes } else { State::No });
             Kept { word: w.clone(), state, may_ask: !s.is_some_and(|s| s.asked()) }
@@ -309,7 +329,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::changed::tests::nobody_else;
     use crate::folder::tests::{accounts, sys, ONE, TWO};
-    use crate::messages::{read_reply, REPLY_MAX};
+    use crate::messages::{read_reply, REPLY_MAX, WORDS_MAX};
     use crate::words;
 
     pub(crate) const ANN: u32 = 1000;
@@ -465,6 +485,17 @@ pub(crate) mod tests {
         assert_eq!(s.read(ANN, Some(MAPS)).unwrap().0[0].asked, Some(asked("1-3", 'a')));
     }
 
+    /// A yes to all does not stand beside a no that the next install's first
+    /// start got to one folder.
+    #[test]
+    fn a_yes_to_all_ends_with_the_install() {
+        let s = store("install-all");
+        let start = |answers: &[Answer], about: Asked| s.save(ANN, MAPS, Origin::First, answers, None, Some(about), &there).unwrap();
+        start(&answer("files", true), asked("2-1", 'a'));
+        start(&answer("folder:rw:xdg-download", false), asked("2-2", 'a'));
+        assert_eq!(states(&s, MAPS), [("folder:rw:xdg-download".to_string(), State::No)]);
+    }
+
     #[test]
     fn each_person_has_their_own() {
         let s = store("two");
@@ -489,6 +520,92 @@ pub(crate) mod tests {
         std::fs::write(&file, format!(r#"{{"version":1,"folder":"{ONE}","revision":7,"apps":{{"{MAPS}":{{"camera":"no"}}}}}}"#)).unwrap();
         assert_eq!(save(&s, ANN, MAPS, Origin::Alone, true, None), Ok(8));
         assert!(std::fs::read_to_string(&file).unwrap().contains(r#"{"camera":"no","notifications":"yes-asked"}"#));
+    }
+
+    /// The states of one app's words, those without an answer left out.
+    fn states(s: &Store, app: &str) -> Vec<(String, State)> {
+        let (apps, _) = s.read(ANN, Some(app)).unwrap();
+        apps[0].words.iter().filter(|k| k.state != State::Unanswered).map(|k| (k.word.clone(), k.state)).collect()
+    }
+
+    fn all(words: &[(&str, bool)]) -> Vec<Answer> {
+        words.iter().map(|(word, yes)| Answer { word: (*word).into(), yes: *yes }).collect()
+    }
+
+    /// Narrowing in Settings is one Save: no to all, yes to a folder. A later
+    /// build's folder stands beside them, and all come back after the image's
+    /// list.
+    #[test]
+    fn folders_are_kept_one_by_one() {
+        let s = store("folders");
+        save(&s, ANN, MAPS, Origin::Settings, true, None).unwrap();
+        let narrowed = all(&[("files", false), ("folder:rw:xdg-download", true)]);
+        s.save(ANN, MAPS, Origin::Settings, &narrowed, Some(1), None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::First, &all(&[("folder:ro:xdg-documents/a:row", false)]), None, None, &there).unwrap();
+        let (yes, no) = (State::Yes, State::No);
+        let kept = [("notifications", yes), ("files", no), ("folder:ro:xdg-documents/a:row", no), ("folder:rw:xdg-download", yes)];
+        assert_eq!(states(&again(&s), MAPS), kept.map(|(w, s)| (w.to_string(), s)));
+        // Not one that has no answer.
+        assert_eq!(s.read(ANN, Some("org.x.Y")).unwrap().0[0].words.len(), s.words.len());
+        assert_eq!(s.save(ANN, MAPS, Origin::Settings, &all(&[("folder:rw:xdg-download/..", true)]), Some(3), None, &there), Err(Error::UnknownWord));
+    }
+
+    /// What an image from before folder words finds in the file: its `Person`
+    /// has no other field, and they are words as any other.
+    #[test]
+    fn a_folder_word_is_a_word_as_any_other_in_the_file() {
+        let s = store("folder-file");
+        s.save(ANN, MAPS, Origin::First, &all(&[("folder:rw:xdg-download", true)]), None, None, &there).unwrap();
+        let file = std::fs::read_to_string(s.dir.join("1000.json")).unwrap();
+        assert!(file.contains(&format!(r#""apps":{{"{MAPS}":{{"folder:rw:xdg-download":"yes"}}}}"#)), "{file}");
+    }
+
+    /// The folders of earlier builds add up, to a most: then older ones go,
+    /// and a no to all of them still fits in one call.
+    #[test]
+    fn the_folders_of_one_app_have_a_most() {
+        let s = store("most");
+        let folder = |n: usize| format!("folder:rw:xdg-download/{n:02}");
+        let eight = |from: usize| (from..from + 8).map(|n| Answer { word: folder(n), yes: true }).collect::<Vec<_>>();
+        for from in [0, 8, 16, 24] {
+            s.save(ANN, MAPS, Origin::First, &eight(from), None, None, &there).unwrap();
+        }
+        let kept = states(&s, MAPS);
+        assert_eq!(kept.len(), FOLDERS_MAX);
+        assert!(eight(24).iter().all(|a| kept.iter().any(|(w, _)| w == &a.word)));
+        let off: Vec<Answer> = kept.iter().map(|(w, _)| Answer { word: w.clone(), yes: false }).chain(answer("files", false)).collect();
+        assert!(off.len() <= WORDS_MAX);
+        s.save(ANN, MAPS, Origin::Settings, &off, Some(4), None, &there).unwrap();
+        // As many others as are kept, all named at once: none of the old stays.
+        let others: Vec<Answer> = (100..100 + FOLDERS_MAX).map(|n| Answer { word: folder(n), yes: n % 2 == 0 }).collect();
+        s.save(ANN, MAPS, Origin::First, &others, None, None, &there).unwrap();
+        let now = states(&s, MAPS);
+        let named: Vec<(String, State)> = others.iter().map(|a| (a.word.clone(), if a.yes { State::Yes } else { State::No })).collect();
+        assert_eq!(now.iter().filter(|(w, _)| w != "files").cloned().collect::<Vec<_>>(), named);
+        // One call with more than are kept of an app.
+        let many: Vec<Answer> = (0..=FOLDERS_MAX).map(|n| Answer { word: folder(n), yes: true }).collect();
+        assert_eq!(s.save(ANN, "org.x.Y", Origin::First, &many, None, None, &there), Err(Error::Full));
+    }
+
+    /// Which of the older ones go: by what was said, not by the alphabet.
+    #[test]
+    fn what_was_set_by_hand_goes_after_what_a_question_got() {
+        let s = store("most-order");
+        let folder = |name: &str| format!("folder:rw:xdg-download/{name}");
+        let one = |name: &str, yes: bool| vec![Answer { word: folder(name), yes }];
+        // By the alphabet they stand the other way round.
+        s.save(ANN, MAPS, Origin::First, &one("a", true), None, None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::Settings, &one("b", false), Some(1), None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::First, &one("c", false), None, None, &there).unwrap();
+        for n in 0..FOLDERS_MAX - 3 {
+            s.save(ANN, MAPS, Origin::First, &one(&format!("d{n:02}"), true), None, None, &there).unwrap();
+        }
+        let has = |name: &str| states(&s, MAPS).iter().any(|(w, _)| w == &folder(name));
+        assert!(has("a") && has("b") && has("c"));
+        s.save(ANN, MAPS, Origin::First, &one("e", true), None, None, &there).unwrap();
+        assert!(has("a") && has("b") && !has("c"), "a no to a question");
+        s.save(ANN, MAPS, Origin::First, &one("f", true), None, None, &there).unwrap();
+        assert!(has("a") && !has("b"), "a no set by hand");
     }
 
     #[test]
