@@ -67,6 +67,10 @@ struct State {
     cursor: ks::Cursor,
     caret: Option<Caret>,
     has_keyboard: bool,
+    /// The press of Quit that was left to the window, while the key is held: the producer hears nothing of it.
+    withheld: Option<Pressed>,
+    /// The modifier keys that the producer was told are down, by the kernel's numbers (Linux).
+    modifiers: Vec<u32>,
     /// Text that an input method makes is in the producer and not yet written.
     is_composing: bool,
     /// That text is gone, and the producer has not been told yet ([`RuneSurface::gives_up`]).
@@ -337,6 +341,9 @@ impl RuneSurface {
             h.focus_moved(tx);
             true
         });
+        if !on {
+            self.lift_modifiers();
+        }
         let takes_text = {
             let mut st = self.state.lock().unwrap();
             st.has_keyboard = on;
@@ -346,6 +353,36 @@ impl RuneSurface {
         if takes_text {
             self.rebuild();
         }
+    }
+
+    /// Tells the producer that the modifiers it still has as down are up: their releases go elsewhere now.
+    fn lift_modifiers(&self) {
+        let held = std::mem::take(&mut self.state.lock().unwrap().modifiers);
+        for native in held {
+            self.send(Input::Key { key: ks::Key::Other, down: false, repeat: false, mods: ks::Mods::default(), native, text: None });
+        }
+    }
+
+    /// A modifier key's press or release: the renderer makes no key event of one.
+    fn modifier(&self, code: rune::PhysicalKeyCode, mut mods: ks::Mods, down: bool, repeat: bool) {
+        use rune::PhysicalKeyCode as Code;
+        // Its own flag is as the event leaves it: a page reads Shift's press with `shiftKey` set.
+        match code {
+            Code::ShiftLeft | Code::ShiftRight => mods.shift = down,
+            Code::ControlLeft | Code::ControlRight => mods.ctrl = down,
+            Code::AltLeft | Code::AltRight => mods.alt = down,
+            Code::SuperLeft | Code::SuperRight => mods.meta = down,
+            _ => return,
+        }
+        let native = scancode(Some(code));
+        {
+            let mut st = self.state.lock().unwrap();
+            st.modifiers.retain(|held| *held != native);
+            if down {
+                st.modifiers.push(native);
+            }
+        }
+        self.send(Input::Key { key: ks::Key::Other, down, repeat, mods, native, text: None });
     }
 
     /// Hands input to the producer as if it came from the element (tests and measurement
@@ -1167,6 +1204,43 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
     })
 }
 
+/// The platform's own code for a physical key (the kernel's on Linux, the virtual key code on macOS), 0 if unknown.
+fn scancode(code: Option<rune::PhysicalKeyCode>) -> u32 {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use rune_window::keyboard::PhysicalKeyExtScancode;
+        code.and_then(|c| c.to_scancode()).unwrap_or(0)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = code;
+        0
+    }
+}
+
+/// A key that is down, to know its release and repeats again: by its place, and by its name where that is not known.
+/// (The name alone would not do: with Control let go first, a letter's release may carry another one.)
+struct Pressed {
+    code: Option<rune::PhysicalKeyCode>,
+    key: ks::Key,
+}
+
+impl Pressed {
+    fn is(&self, code: Option<rune::PhysicalKeyCode>, key: &ks::Key) -> bool {
+        match self.code {
+            Some(_) => self.code == code,
+            None => self.key == *key,
+        }
+    }
+}
+
+/// Whether this press runs Quit in the window: a press that a producer's page does not get, as Copy is not.
+fn is_quit(h: &Host, k: &rune::KeyEvent) -> bool {
+    let Some(name) = crate::keys::key_name(k) else { return false };
+    let commands = h.tree().commands_kept(h.root);
+    commands.is_some_and(|doc| kit_core::props::runs_quit(&doc, &name, k.mods.cmd, k.mods.ctrl, k.mods.alt, k.mods.shift))
+}
+
 /// The Copy, Cut or Paste that a key is, as the renderer's own fields take it. `None`: any other.
 enum Chord {
     Edit(ks::Edit),
@@ -1325,7 +1399,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         }
     });
     let s6 = s.clone();
-    e = e.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
+    e = e.on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, text)) = key(k) else { return false };
         if s6.client().is_some_and(|c| !c.takes_keys()) {
             return false;
@@ -1341,18 +1415,54 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
             tx.live_only();
             return true;
         }
+        // Quit is the window's, though the page has the keyboard (docs/web-view.md): the key goes on to the
+        // window's commands, once, and the page hears nothing of it until it is let go. A key that the page has
+        // already, and that only now makes the chord as it repeats, stays the page's.
+        let code = tx.physical_key();
+        {
+            let is_withheld = s6.state.lock().unwrap().withheld.as_ref().is_some_and(|w| w.is(code, &key));
+            if tx.key_repeat() && is_withheld {
+                tx.live_only();
+                return true;
+            }
+            if !tx.key_repeat() {
+                let is_quit = is_quit(h, k);
+                s6.state.lock().unwrap().withheld = is_quit.then(|| Pressed { code, key: key.clone() });
+                if is_quit {
+                    return false;
+                }
+            }
+        }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
-        s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
+        s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: scancode(code), text });
         tx.live_only();
         true
     });
     let s7 = s.clone();
     e = e.on_key_up(move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, _)) = key(k) else { return false };
-        s7.send(Input::Key { key, down: false, repeat: false, mods: mods(k.mods), native: 0, text: None });
+        let code = tx.physical_key();
+        if s7.state.lock().unwrap().withheld.take_if(|w| w.is(code, &key)).is_none() {
+            s7.send(Input::Key { key, down: false, repeat: false, mods: mods(k.mods), native: scancode(code), text: None });
+        }
         tx.live_only();
         true
     });
+    // A modifier pressed by itself is no key press of the renderer's: it is heard from the hardware. macOS's engine
+    // wants another event for one, and gets none.
+    if cfg!(target_os = "linux") {
+        let s10 = s.clone();
+        e = e.on_physical_input(move |_h: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
+            match input {
+                _ if s10.client().is_some_and(|c| !c.takes_keys()) => {}
+                rune::PhysicalInput::Key { key, mods: m, pressed, repeat, .. } => s10.modifier(*key, mods(*m), *pressed, *repeat),
+                rune::PhysicalInput::FocusLost => s10.lift_modifiers(),
+                rune::PhysicalInput::Modifiers(_) => return false,
+            }
+            tx.live_only();
+            false
+        });
+    }
     let s8 = s.clone();
     e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.focused(on));
     if let Some([x, y, w, h]) = popup {

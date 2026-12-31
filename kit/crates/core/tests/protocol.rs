@@ -58,6 +58,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
             Op::ClearPassword { id: 1 },
             Op::Reveal { id: 1 },
+            Op::Fling { id: 1, speed: -400.0 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
             Op::PresentedIn { id: 1, ask: 14 },

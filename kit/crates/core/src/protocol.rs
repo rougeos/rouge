@@ -147,6 +147,9 @@ pub enum Op {
     /// Say these words to assistive technology, in the window that draws the node, also where nothing
     /// there has the keyboard or a modal menu is open over it.
     Say { id: NodeId, words: String },
+    /// Scroll a scroll area on by itself at this speed, in points a second (positive: further from
+    /// its start), until it reaches that end or something else moves it; 0 stops it where it is.
+    Fling { id: NodeId, speed: f32 },
     /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
     /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
@@ -506,6 +509,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "sa" => Op::Say { id: id_at(a, 1)?, words: str_at(a, 2) },
+            "fl" => Op::Fling { id: id_at(a, 1)?, speed: f32_at(a, 2) },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -560,6 +564,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::Say { id, words } => json!(["sa", id, words]),
+            Op::Fling { id, speed } => json!(["fl", id, speed]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
