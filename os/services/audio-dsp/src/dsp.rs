@@ -620,6 +620,7 @@ mod tests {
             dc_blocker_hz: 20,
             idle_release_ms: 500,
             dsp,
+            protection: None,
         }
     }
 
