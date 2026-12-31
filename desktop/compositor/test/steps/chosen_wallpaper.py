@@ -365,7 +365,7 @@ def step(hc, renderer, target, work):
             during = d.wall()["parts"] - parts
             blues = [look[0] for look in looks]
             say(all(len(look) == 1 and 40 <= look[0] <= 200 for look in looks) and blues == sorted(blues) and blues[-1] == 200 and during == 8,
-                f"each frame has one blue all the way down, from the old to the new: {looks[:3]}...{looks[-3:]}, {len(looks)} looks, {during} parts")
+                f"each frame has one blue all the way down, from the old to the new: {[l for i, l in enumerate(looks) if not i or l != looks[i - 1]]}, {len(looks)} looks, {during} parts")
             say(hc.frames(d.ctl) - drawn > 8, f"and a window goes on drawing meanwhile: {hc.frames(d.ctl) - drawn} frames")
         finally:
             pr.close()
@@ -416,10 +416,10 @@ def step(hc, renderer, target, work):
               f"the longest part {w['part_ms']:.2f} ms (T1528)", flush=True)
         say(w["loads"] == 10 and w["fades"] == 10 and w["old"] == 0 and (renderer == "gles" or max(sizes) - gradients < 16), f"after a change no picture is held but the renderer's own: {gradients} MB, then {sizes}, {w}")
         # What a frame costs: at rest nothing is drawn, and each frame of a fade is all of the screen.
-        since = d.do("frames")["frames"]["whole"][-1][0]
+        since = d.do("frames")["frames"]["recent"][-1][0]
         d.choose(230)
         d.until(lambda w: w["loads"] == 11)
-        costs = [us / 1000 for t, us in d.do("frames")["frames"]["whole"] if t > since]
+        costs = [us / 1000 for t, us in d.do("frames")["frames"]["recent"] if t > since]
         print(f"MEASURE {renderer}: 3840x2160: the frames of a fade took {[round(c, 1) for c in costs]} ms (T2930)", flush=True)
 
     # 6. What cannot be shown: the gradient, said once, asked for once.
