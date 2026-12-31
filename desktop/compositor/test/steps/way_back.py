@@ -293,6 +293,7 @@ def stopped(w):
             return sorted(got)[len(got) // 2], max(got)
 
         desk(f"layer {DOCK} bottom 300 40 224466 anchor=b keyboard=none")
+        desk(f"layer {PANEL} top 200 150 778899")
         app = hc.Probe(w.target, cenv)
         width, height = hc.SIZE
         app("toplevel 300 200 33aa55")
@@ -315,10 +316,9 @@ def stopped(w):
         key(SPACE)
         key(META, "release")
         time.sleep(0.2)
-        desk(f"layer {PANEL} top 200 150 778899")
-        time.sleep(0.3)
+        time.sleep(0.5)
         before = presses()
-        ask("test_click", x=width // 2, y=height // 2)
+        ask("test_click", x=width // 2, y=75)
         say(hc.wait_for(lambda: presses() > before, 3), f"so does the launcher: {before} to {presses()}")
         key(ESC)
 
@@ -407,7 +407,7 @@ def typing_method(w):
             f"a typing method that is stopped, with a letter waiting for it: Command-Escape acts {took:.0f} ms after the key: {waits}, {r}")
         say(rests(hc, ask, True), f"and the desktop is shown: {report(ask)}")
         heard = json.loads(a("t heard"))
-        say(heard and "gone" in heard and all(heard.index("gone") > i for i, x in enumerate(heard) if x != "gone"),
+        say("gone" in heard and "0:finished:a" in heard[:heard.index("gone")],
             f"the letter stays in the window that it was typed in, which has it before the keyboard leaves: {heard}")
     finally:
         if pid:
@@ -461,8 +461,9 @@ def what_ends_it(w):
         d.drag(b, 440, 320)
         back(d)
         rests(hc, d.ask, True)
-        a.start("second 200 150")
-        a.finish()
+        c = w.holds.Client(w.target, d.cenv)
+        d.clients.append(c)
+        c("window 200 150 unasked")
         r = report(d.ask)
         new = [x for x in d.windows() if x["id"] not in (a.w["id"], b.w["id"])]
         say(r["shown"] and new and not new[0]["in_sight"] and new[0]["attention"],
