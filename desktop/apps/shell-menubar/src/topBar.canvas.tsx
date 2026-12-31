@@ -416,7 +416,7 @@ const Large = tiwi.view`
   flex
   flex-col
   items-center
-  w-[126px]
+  w-[160px]
   py-2
   bg-black
   text-white/90
@@ -859,9 +859,10 @@ const SILENT: NowPlayingController = {
 };
 
 export const BatteryPluggedIn = entry("Battery: plugged in", () => {
-  const k = useKnobs({ "Plugged In": false });
+  const k = useKnobs({ "Plugged In": false, Battery: knob<"charging" | "full">("charging", ["charging", "full"]) });
+  const tried = k["Plugged In"] ? k.Battery : "discharging";
   const bars = [
-    ["Try the Plugged In switch", charge(57, k["Plugged In"] ? "charging" : "discharging")],
+    ["Try the Plugged In switch", charge(k.Battery === "full" ? 100 : 57, tried)],
     ...PLUG_STATES.map(([label, state]) => [label, charge(state === "notCharging" ? 80 : 57, state)] as const),
   ] as const;
   return (
@@ -890,27 +891,18 @@ export const BatteryPluggedIn = entry("Battery: plugged in", () => {
           ))}
         </Control>
       ))}
-      <Control>
-        <StateLabel>Or: the plug alone, no level</StateLabel>
-        {PLUG_LEVELS.map((level) => (
-          <Cell key={level}>
-            <Icon icon={batteryLevel(0, false, 1.75, true)} size={16} />
-            <CellLabel>{`${level}%`}</CellLabel>
-          </Cell>
-        ))}
-      </Control>
       <Label>Enlarged, at 57%</Label>
       <Control>
-        {([["On battery", false, false], ["Charging", true, false], ["On power: the plug", false, true], ["Or: the plug alone", false, true], ["Or: the bolt for both", true, false]] as const).map(([label, isCharging, isPluggedIn]) => (
+        {([["On battery", false, false], ["Charging", true, false], ["On power", false, true], ["Or: the bolt for both", true, false]] as const).map(([label, isCharging, isPluggedIn]) => (
           <Large key={label}>
-            <Icon icon={batteryLevel(label === "Or: the plug alone" ? 0 : 57, isCharging, 1.75, isPluggedIn)} size={96} />
+            <Icon icon={batteryLevel(57, isCharging, 1.75, isPluggedIn)} size={96} />
             <CellLabel>{label}</CellLabel>
           </Large>
         ))}
       </Control>
     </Page>
   );
-}, { group: GROUP, size: [720, 660], padding: 24, background: "sunken" });
+}, { group: GROUP, size: [720, 600], padding: 24, background: "sunken" });
 
 /** The now-playing item in the bar, each case on the dark and the light wallpaper. */
 const ITEM_ORDER: readonly Playing[] = ["playing", "paused", "noArtist", "long", "stream"];
