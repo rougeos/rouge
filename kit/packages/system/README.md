@@ -584,7 +584,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor`, `privacy`, `isPersonalSetupDue` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
@@ -594,7 +594,9 @@ process, and one watch serves every window.
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
-page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`:
+say that something about their account changed, not their password or recovery key. `privacyChanged` is a
+line in the list of what happened and never an alert or a notice: its `isNew` is always false.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -617,6 +619,34 @@ If the reading goes away, discard the old row.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Privacy answers and the personal setup
+
+`own.privacy` is the person's own `isLocationOn`, `isUsageDataOn`, `areErrorReportsOn` and `place`, the city
+they chose by hand (`city`, `name`, `latitude`, `longitude`). Each answer is true, false, or `undefined`:
+never answered. **Whoever reads it treats `undefined` as off**; it stays apart so that a page can tell what
+was asked. There is never a `place` with location on. All of it is private: no log line, error or notice
+takes any of it. On a system from before these answers all four are `undefined`.
+
+`own.isPersonalSetupDue`: the system made this account and its person has not finished their personal
+setup. A word there that this package does not know is false. **A list that could not be read is `unknown`,
+which is not false**: neither end the setup nor skip it then.
+
+```ts
+await accountsService.change({ revision, privacy: { isLocationOn: false, place }, isPersonalSetupDue: false });
+```
+
+- In `privacy`, name the answers to change. None goes back to never answered.
+- `isLocationOn: true` takes the saved city away, so no `place` goes with it (the types refuse one).
+  `place: "none"` takes the city away alone.
+- A city while location is saved as on is refused as `locationOn`: give `isLocationOn: false` in the same
+  call. A city of a wrong form is `value`, field `privacy`, and is not sent.
+- `isPersonalSetupDue: false` ends the setup. Nothing makes it due again.
+- On a system from before them a call that names `privacy` or `isPersonalSetupDue` is `notYet`, and nothing
+  in it was done.
+- After `notKnown`, read `accounts.list` before saying what happened. A stale revision is `changed`.
+
+In a test, `startFakeAccounts(list, onCall, { isWithoutPrivacy: true })` is a system from before them.
 
 ### Checking the account before a file change
 
@@ -1545,7 +1575,8 @@ press again) or `notKnown` (it may have been kept). Neither is saved again by it
 ### Changing an account
 
 `accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
-`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+`displayName`, `language`, `moreLanguages`, `formats`, `keyboard`, `privacy` or `isPersonalSetupDue`
+([above](#privacy-answers-and-the-personal-setup)). It takes no password.
 Omit a field to keep its value.
 
 ```ts
@@ -1783,6 +1814,10 @@ design, with every way it can end, is
 in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
 `notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
 
+- `create`'s answers may have `privacy`, as for [a change](#privacy-answers-and-the-personal-setup) but
+  with no `"none"`: give what was answered and leave the rest out. The account is made with them or not at
+  all. With location on there is no `place`. A system from before them refuses a `create` that has any, as
+  `request`; the stand-in does so with `isWithoutPrivacy`.
 - It belongs to the program and not to a page: a page that goes away ends nothing.
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.

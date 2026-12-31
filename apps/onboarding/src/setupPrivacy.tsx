@@ -50,21 +50,21 @@ export const SetupPrivacy: FC<SetupPrivacyProps> = props => {
         >
           <Switch
             label={t`Location services`}
-            isChecked={value.hasLocation}
+            isChecked={value.isLocationOn}
             testID="setup-location"
-            onChange={hasLocation => onChange({ ...value, hasLocation })}
+            onChange={isLocationOn => onChange({ ...value, isLocationOn })}
           />
         </SectionRow>
-        {!value.hasLocation ? (
+        {!value.isLocationOn ? (
           <SectionRow label={t`City or town`} isLabelOfControl>
             <TextInput
               label={t`City or town`}
-              value={value.city}
+              value={value.cityName}
               placeholder={t`Optional`}
               variant="row"
               spelling="off"
               testID="setup-place"
-              onChange={city => onChange({ ...value, city, place: undefined })}
+              onChange={cityName => onChange({ ...value, cityName, place: undefined })}
             />
           </SectionRow>
         ) : undefined}
@@ -75,9 +75,9 @@ export const SetupPrivacy: FC<SetupPrivacyProps> = props => {
         >
           <Switch
             label={t`Share usage data`}
-            isChecked={value.sharesUsage}
+            isChecked={value.isUsageDataOn}
             testID="setup-usage"
-            onChange={sharesUsage => onChange({ ...value, sharesUsage })}
+            onChange={isUsageDataOn => onChange({ ...value, isUsageDataOn })}
           />
         </SectionRow>
         <SectionRow
@@ -87,9 +87,9 @@ export const SetupPrivacy: FC<SetupPrivacyProps> = props => {
         >
           <Switch
             label={t`Send error reports`}
-            isChecked={value.sharesErrors}
+            isChecked={value.areErrorReportsOn}
             testID="setup-errors"
-            onChange={sharesErrors => onChange({ ...value, sharesErrors })}
+            onChange={areErrorReportsOn => onChange({ ...value, areErrorReportsOn })}
           />
         </SectionRow>
       </Section>

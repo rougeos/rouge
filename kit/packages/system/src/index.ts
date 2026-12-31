@@ -49,7 +49,7 @@ export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
 export type { AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";
-export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
+export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountPrivacyEdit, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
 export { answers, answersService } from "./answersService.ts";
 export type { AnswersList } from "./answersList.ts";
 export type {
@@ -71,9 +71,10 @@ export type {
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";
 export type {
-  Account, AccountAction, AccountEvent, AccountEventCount, AccountEventKind, AccountKeyboard, AccountList, AccountPerson, AccountReading,
+  Account, AccountAction, AccountEvent, AccountEventCount, AccountEventKind, AccountKeyboard, AccountList, AccountPerson, AccountPrivacy, AccountReading,
   Accounts, OwnAccount,
 } from "./accountsList.ts";
+export type { AccountPlace } from "./firstAccountOperation.ts";
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,

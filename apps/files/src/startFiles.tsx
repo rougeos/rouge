@@ -327,6 +327,12 @@ export async function startFiles(
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
         prepareRename: cache.prepareRename.bind(cache),
       } : undefined,
+      trash: process.platform === "linux" ? {
+        get: cache.get.bind(cache),
+        openHomeTrash: cache.openHomeTrash.bind(cache),
+        moveToTrash: cache.moveToTrash.bind(cache),
+        putBack: cache.putBack.bind(cache),
+      } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),

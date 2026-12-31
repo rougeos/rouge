@@ -135,7 +135,10 @@ def step(hc, renderer, target, work):
         chooses(on_b, 7)
         press_window(on_a)
         got, took = answer(7)
-        say(got == ["refused"] and front() == on_a, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {front()}")
+        # (The answer goes as the keyboard leaves. The line that names the window in front goes later in that
+        # turn of the loop, so it may not be there yet.)
+        is_front = hc.wait_for(lambda: front() == on_a, 3)
+        say(got == ["refused"] and is_front, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {front()}")
 
         # They come back before it has: the answer is to a ping from before the keyboard left.
         press_window(on_b)
