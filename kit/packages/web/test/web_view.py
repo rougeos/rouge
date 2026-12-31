@@ -439,7 +439,8 @@ def profiles():
     said = []
     for named in (None, "work", "private"):
         a = start(5 + len(said), WEB_START="stand-in:profile", **({} if named is None else {"WEB_PROFILE": named}))
-        within(10, lambda: " " in (out(a, "title") or ""))
+        # While the page loads its title is the stand-in's ordinary one, which counts its steps ("0").
+        within(10, lambda: (out(a, "title") or "").partition(" ")[2] not in ("", "0"))
         said.append((out(a, "title") or " ").partition(" ")[2])
         if named is None:
             a.inspect.act("move")
