@@ -240,20 +240,78 @@ shortcut. `TemplateList` has no such keys of its own; a list built on it gives i
 
 ## Out of the window
 
-A drag that another app can take (T1627) is not a `draggable`: the system runs it, from the press's
-travel on, with a picture of the element under the pointer.
+A drag that another app can take (T1627, T2888) is not a `draggable`: the system runs it, from the
+press's travel on, with a picture of the element under the pointer.
 
 ```tsx
+// The one that drags.
+<Table rows={files} rowKey={(f) => f.name} columns={columns} selected={selected} onSelectionChange={setSelected}
+  offer={(f) => ({ files: [f.path] })} />
+<IconGrid items={files} itemKey={(f) => f.name} title={(f) => f.name} icon={iconOf} selected={selected}
+  onSelectionChange={setSelected} offer={(f) => ({ files: [f.path] })} />
 <List items={files.map((f) => ({ id: f.path, title: f.name, offer: { files: [f.path] } }))} />
 <View offer={{ text: note.body }} />
-<View takes={["files", "text"]} onDrop={(dropped) => open(dropped.files)} />
+
+// The one that takes.
+<Tile takesPointer takes={["files"]} onDrop={(dropped) => move(dropped.files)} onDragOver={setIsOver} />
 ```
 
-- An offer is set before the press: the app's code is not asked as the drag starts, so it offers what
-  it knew when it drew.
-- It is copied and read only. Escape ends it; let go over nothing that takes it, nothing happens.
-- A drop on the window the drag came from is not taken.
+### What is offered
+
+- An offer is `files` (absolute paths), a `text`, or both.
+- It is set before the press: the app's code is not asked as the drag starts, so it offers what it
+  knew when it drew.
+- A drag that begins on a selected row of a `Table` or a `List`, or a selected item of an
+  `IconGrid`, carries every selected one's offer, in their order on the screen: the files in one
+  list, the texts joined by line breaks. Rows that are not built are in it. It is read from the
+  rows' records as the drag starts.
+- A drag that begins on one that is not selected carries that one alone, and the selection stays.
+- A press that does not travel is a press. A column's resize, a press on the grid's empty ground,
+  scrolling and the field of a rename are as before. A row whose name is being edited offers nothing.
+- A disabled row offers nothing and is left out of a selection's.
+- A list of an app's own, built on the template list, gets the same when its rows carry `offer`
+  and `aria-selected`.
+
+### The picture, and the end
+
+- The picture under the pointer is the row or item that was pressed. It shows no count of the
+  others: the renderer takes the element's picture itself, inside the drag's start, and gives no way
+  to draw on it (below, "Not built").
+- Copy only. Escape ends the drag; let go over nothing that takes it, nothing happens. A drop on the
+  window the drag came from is not taken.
 - An app in a sandbox does not yet read a file it is given.
+
+### What takes a drop
+
+- `takes` names the forms, `onDrop` is told once, at the drop, with absolute paths.
+- `onDragOver(isOver)` says that something of a kind the element takes has come over it, and that it
+  has left: it moved off, was dropped, was ended by Escape, or ended elsewhere. Nothing else is told
+  before the drop: no names, no paths, no count. Of a kind it does not take, it hears nothing. It
+  needs `takes` and `onDrop`.
+- The element that takes is the innermost one under the pointer that takes that kind.
+- On a surface of the desktop's own (a panel, the dock) that takes the pointer by `regions`, a drag
+  reaches it only over an element with `takesPointer`, as a press does; elsewhere it goes to what is
+  under the surface.
+
+### Not built
+
+- A count on the picture. It needs the renderer to let the framework draw on the element's picture
+  before the drag starts (`DragItem::image` replaces the picture, and `on_image` only shows it).
+- Moving instead of copying, a drop on the window the drag came from, a given file read inside a
+  sandbox.
+- The identity of a file in the offer (below).
+
+### A receiver that must know it is the same file
+
+The drop gives paths. Between the drawing and the drop, a path may come to name something else. A
+receiver that compares device and inode (the dock's Trash, T2884) needs from the offer, for each
+file and in the same order: the path's bytes, the device and the inode, read by the source without
+following a link. Neither side can carry that today: an offer holds text paths (a name that is not
+UTF-8 cannot be offered), the drag has no form of its own for more, and the renderer hands a
+receiver only files and texts. Carrying it takes a type of the drag's own, which the renderer can
+send (`DragItem::data`) and cannot yet hand to an element that takes it: a change on the fork.
+Without one, the receiver can hand the paths to the app that offered them (Files), which knows what
+it drew and compares there.
 
 ## What it does not cover
 

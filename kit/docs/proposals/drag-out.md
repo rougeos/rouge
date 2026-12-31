@@ -1,6 +1,10 @@
 # A file or a text dragged out of a window (T1627)
 
-A proposal. Nothing here is built.
+A proposal, partly built (T1627, T2888). Built: `offer` on an element, on `List` items, on `Table`
+rows and `IconGrid` items, with the whole selection; `takes` with `onDrop` and `onDragOver`. What is
+built is described in [drags.md](../drags.md), "Out of the window", which is the word where the two
+differ. Not built: the start and end of a drag, `picture`, `canMove`, a count on the picture, a drop
+on the same window, reading a given file in a sandbox, the file's identity.
 
 ## What there is
 
@@ -8,8 +12,8 @@ A proposal. Nothing here is built.
 - The renderer can start a drag that other programs take: file paths, text, a PNG, its own types,
   a picture under the pointer, copy or move, and an answer for how it ended. For a path it also
   offers the documents portal's `FileTransfer`, as GTK and Qt do.
-- The renderer can also take files and text dropped from another program. The framework offers
-  neither side.
+- The renderer can also take files and text dropped from another program, and says when such a
+  drag comes over an element and leaves it.
 
 ## What an app writes
 
@@ -30,7 +34,7 @@ it is not asked at the moment the drag starts.
 - An offer is `files` (absolute paths), `text`, a `picture` (a PNG's path), or several of them: the
   same thing in several forms.
 - A pressed row that is selected drags every selected row's files; any other drags itself.
-- `Table` rows and the icon grid's items take the same `offer` field.
+- `Table` and `IconGrid` take `offer` as a function of a row or an item.
 - The start and end of a drag, so that an app can hold the disk while it lasts (`disks.keepFor`,
   specs/16): `onDragStart` and `onDragEnd` if they mean what `Draggable`'s do, else `onOfferStart`
   and `onOfferEnd`. The end says `"copied"`, `"moved"`, `"refused"` or `"canceled"`.
@@ -63,16 +67,14 @@ the key. The receiver trades it for paths it can read, under the document portal
 What an app may learn of a drag before it is dropped is the owner's to rule, and this proposal does
 not change it.
 
-## The smallest first form
+## What is left of the first form
 
-1. `offer` on an element and on a `List` item (files and text), and `takes` with `onDrop`. No
-   renderer change. A row offers itself alone.
-2. A check: a test app's row dropped on a second test app and on a GTK 4 window (unpacked as the
-   toolkit check does it), one drag let go over nothing, one ended by Escape.
-
-Then: the renderer reads `FileTransfer` (checked in a sandbox), then the icon grid and `Table`. Later,
-each on its own: the whole selection, the start and end, `picture`, `canMove`, drops within the
-window, and a sidebar list that both reorders and drags out.
+1. Built: `offer`, `takes`, `onDrop`, with a check against another app of ours and a GTK 4 window.
+2. Built (T2888): `Table` rows, `IconGrid` items, the whole selection, `onDragOver`, a panel of the
+   desktop as the one that takes.
+3. Later, each on its own: the renderer reads `FileTransfer` (checked in a sandbox), the start and
+   end, `picture`, a count, `canMove`, drops within the window, and a sidebar list that both
+   reorders and drags out.
 
 ## The second step: an offer that went stale
 
