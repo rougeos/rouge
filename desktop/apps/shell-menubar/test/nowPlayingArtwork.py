@@ -10,7 +10,7 @@ no gradient has, so that whose picture is on the screen is read from the pixels.
 
 With `KIT_JOB_FILES` set, pictures of the bar and the panel are left there.
 """
-import base64, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, traceback
+import base64, itertools, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, traceback
 
 import menubar as m
 import nowPlaying as n
@@ -74,7 +74,7 @@ def dots(x, y):
 def hue(pixel):
     """The color whose picture this pixel is of, at any brightness (a fade over the black bar)."""
     top = max(pixel)
-    if top < 90 or min(pixel) > 0.06 * top + 6:
+    if top <= 40 or min(pixel) > 0.06 * top + 6:
         return None
     of = [v / top for v in pixel]
     return next((name for name, c in COLORS.items() if all(abs(a - b / 255) < 0.1 for a, b in zip(of, c))), None)
@@ -239,10 +239,14 @@ def checks():
             x, y, _, _ = box(PANEL)
             return x + 8, y + 8, 56, 56
 
-        def play(title, art, who=None, **more):
-            (who or players[0]).tell(title=title, artUrl=art, **more)
+        # Every title is as wide as any other (but for its digits), so that the item, which is
+        # centred, keeps its artwork where it is watched.
+        numbers = itertools.count(11)
 
-        players.append(n.Player(bus, status="Playing", title="One", artist=["Nord"], artUrl=flat("red")))
+        def play(art):
+            players[0].tell(title=f"Song {next(numbers)}", artUrl=art)
+
+        players.append(n.Player(bus, status="Playing", title="Song 10", artist=["Nord"], artUrl=flat("red")))
         n.wait(lambda: node(ITEM), bool)
         found, _ = until(bar_rect, is_only("red", 180))
         check("nowPlayingArtwork.in-the-bar", set(found) == {"red"} and 180 <= found["red"] <= 260, {"colors": found})
@@ -254,13 +258,13 @@ def checks():
         n.wait(lambda: node(PANEL), lambda t: not t)
         time.sleep(0.6)
 
-        def change(title, art, want, seconds=1.6, tell_after=()):
+        def change(art, want, seconds=1.6, tell_after=()):
             """The frames of the bar's artwork from a change of song; `tell_after`: (seconds, address) for
             the same song."""
             time.sleep(0.5)
             watch = Watch(bar_rect())
             at = time.monotonic()
-            play(title, art)
+            play(art)
             for after, later in tell_after:
                 time.sleep(max(0, at + after - time.monotonic()))
                 players[0].tell(artUrl=later)
@@ -275,43 +279,43 @@ def checks():
             return min((t - at for t, what, _, _ in frames if name in what), default=99)
 
         # A picture that comes within the wait: one turn, straight to it.
-        at, frames, ran, is_there = change("Two", None, "green", tell_after=[(0.05, flat("green"))])
+        at, frames, ran, is_there = change(None, "green", tell_after=[(0.05, flat("green"))])
         check("nowPlayingArtwork.soon-one-turn", is_there and ran == ["red", "green"],
               {"seen": ran, "new after ms": round(first_of(frames, at, "green") * 1000)})
 
         # A player with no picture: the gradient.
-        at, frames, ran, is_there = change("Three", None, "gradient")
+        at, frames, ran, is_there = change(None, "gradient")
         check("nowPlayingArtwork.gradient-without-one", is_there and ran == ["green", "gradient"] and last_of(frames, at, "green") < 0.75,
               {"seen": ran, "the last one until ms": round(last_of(frames, at, "green") * 1000)})
 
         # One that downloads its cover first (Sonora): the same song has its address later.
-        play("Four", flat("red"))
+        play(flat("red"))
         until(bar_rect, is_only("red", 180))
-        at, frames, ran, is_there = change("Five", None, "cyan", seconds=2.6, tell_after=[(1.2, flat("cyan"))])
+        at, frames, ran, is_there = change(None, "cyan", seconds=2.6, tell_after=[(1.2, flat("cyan"))])
         check("nowPlayingArtwork.late", is_there and ran == ["red", "gradient", "cyan"] and last_of(frames, at, "red") < 0.75
               and first_of(frames, at, "cyan") >= 1.2,
               {"seen": ran, "old until ms": round(last_of(frames, at, "red") * 1000),
                "new at ms": round(first_of(frames, at, "cyan") * 1000)})
 
-        for name, title, art in (("wrong", "Six", address(b"wrong")), ("web-address", "Seven", "https://i.example.org/image/ab67"),
-                                 ("not-an-address", "Eight", "nothing like one")):
-            play("Before " + title, flat("blue"))
+        for name, art in (("wrong", address(b"wrong")), ("web-address", "https://i.example.org/image/ab67"),
+                          ("not-an-address", "nothing like one")):
+            play(flat("blue"))
             until(bar_rect, is_only("blue", 180))
-            at, frames, ran, is_there = change(title, art, "gradient")
+            at, frames, ran, is_there = change(art, "gradient")
             found, lit = seen(bar_rect())
             check(f"nowPlayingArtwork.gradient-{name}", is_there and ran == ["blue", "gradient"] and not found and lit > 180,
                   {"seen": ran, "colors": found, "lit": lit})
 
         # Ten songs skipped through: it ends on the last, and nothing older than the wait is shown.
         names = list(COLORS)
-        play("Skip", flat("red"))
+        play(flat("red"))
         until(bar_rect, is_only("red", 180))
         time.sleep(4.0)
         watch = Watch(bar_rect())
         told = [(time.monotonic() - 10, "red")]
         for i, name in enumerate(names[1:] + names[:1], 1):
             told.append((time.monotonic(), name))
-            play(f"Skipped {i}", flat(name))
+            play(flat(name))
             time.sleep(0.12)
         frames = watch.end(2.5)
         stale = []
@@ -324,7 +328,7 @@ def checks():
               {"at the end": found, "shown too late (ms, color)": stale[:6], "seen": runs(frames)})
 
         # Two players: the one that starts is shown, and no frame after has the other's.
-        play("Ours", flat("green"))
+        play(flat("green"))
         until(bar_rect, is_only("green", 180))
         time.sleep(0.6)
         watch = Watch(bar_rect())
@@ -337,7 +341,7 @@ def checks():
 
         time.sleep(0.4)
         at = time.monotonic()
-        tell_other(status="Playing", title="Theirs", artist=["Sud"], artUrl=flat("violet"))
+        tell_other(status="Playing", title="Song 90", artist=["Nord"], artUrl=flat("violet"))
         frames = watch.end(1.6)
         ran = runs(frames)
         check("nowPlayingArtwork.two-players", ran[-1:] == ["violet"] and ran[0] == "green" and last_of(frames, at, "green") < 0.6,
@@ -356,7 +360,7 @@ def checks():
               {"seen": ran, "item": node(ITEM) is not None})
 
         # A player whose picture is a file in its own cache folder (Sonora), none at first.
-        players.append(n.Player(bus, status="Playing", title="Cached", artist=["Nord"]))
+        players.append(n.Player(bus, status="Playing", title="Song 91", artist=["Nord"]))
         member = subprocess.Popen(["sleep", "600"])
         with open(groups, "w") as f:
             f.write(f"{players[0].proc.pid} {SCOPE}\n{member.pid} {SCOPE}\n")
@@ -380,14 +384,14 @@ def checks():
         # the inspect interface's stand-in for the system's setting, and tells the app at its next
         # frame: one change first.)
         bar.inspect.call("reduced_motion", on=True)
-        play("Still", flat("cyan"))
+        play(flat("cyan"))
         until(bar_rect, is_only("cyan", 180))
         time.sleep(0.6)
 
         narrow = []
         for i, name in enumerate(("red", "green", "blue", "yellow")):
             watch = Watch(bar_rect())
-            play(f"Still {i}", flat(name))
+            play(flat(name))
             frames = watch.end(1.0)
             narrow += [lit for _, _, found_, lit in frames if 20 < sum(found_.values()) and lit < 150]
         found, _ = seen(bar_rect())
@@ -401,7 +405,7 @@ def checks():
         for i in range(120):
             name = names[i % 8]
             at = time.monotonic()
-            play(f"Song {i % 8}", eight[i % 8], track=1000 + i % 8)
+            players[0].tell(title=f"Song {20 + i % 8}", artUrl=eight[i % 8], track=1000 + i % 8)
             if i % 10 == 0:
                 found, _ = until(bar_rect, is_only(name, 150), 3)
                 took.append(round((time.monotonic() - at) * 1000))
@@ -422,7 +426,7 @@ def checks():
                 sway("output", name, "scale", scale)
                 time.sleep(1.5)
                 pointer("move", 40, 300)
-                play(f"Dots {scale}", square(dots))
+                play(square(dots))
                 time.sleep(1.5)
                 x, y, _, h = box(ITEM)
                 # The middle of the artwork: 8 points in, the 16 points' own middle.
@@ -431,9 +435,9 @@ def checks():
                 check(f"nowPlayingArtwork.sharp-at-{scale}", low > 180, {"darkest": low, "lightest": max(px), "pixels": (w_, h_)})
                 for look in ("light", "dark"):
                     appearance({"colorScheme": look})
-                    play(f"Harbor Evening {scale} {look}", square(photo))
+                    players[0].tell(title=f"Harbor Evening {scale} {look}", artUrl=square(photo))
                     time.sleep(1.2)
-                    bar.inspect.act(ITEM)
+                    bar.inspect.act(ITEM, surface="menu-bar")
                     is_out = n.wait(lambda: node(PANEL), bool)
                     time.sleep(0.8)
                     check(f"nowPlayingArtwork.pictured-{look}-{scale}", bool(is_out), {"panel": bool(is_out)})
@@ -442,7 +446,7 @@ def checks():
                         subprocess.run(["grim", "-g", f"{px_ - 60},0 {pw + 120}x{py + ph + 8}",
                                         os.path.join(files, f"panel-{look}-{scale}.png")], check=True)
                     if is_out:
-                        bar.inspect.act(ITEM)
+                        bar.inspect.act(ITEM, surface="menu-bar")
                     n.wait(lambda: node(PANEL), lambda t: not t)
                     time.sleep(0.8)
                     if files:
