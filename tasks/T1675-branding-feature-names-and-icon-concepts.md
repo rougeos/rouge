@@ -1,7 +1,7 @@
 ---
 id: T1675
 title: Branding: feature names and icon concepts for signature OS capabilities
-status: in-progress
+status: done
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
@@ -70,3 +70,11 @@ Lean: 1
   - T2374 remains open for artwork approval. No assets, app labels or previews changed.
 - 2026-12-31T00:22Z checked: Approved feature names and icon briefs documented in specs/39-website.md and shared with kit-coordinator and apps-coordinator
 - 2026-12-31T00:22Z Checked all nine names in the table, the six SVG study filenames, links and both index entries. The decision checker validated 443 records. Board validation and the whitespace check passed.
+- 2026-12-31T00:22Z D600, the website spec and the separate T2828 question landed on main at 41dc61e172. Apps confirmed it will use the rule for visible and accessible labels.
+- 2026-12-31T00:22Z done
+
+## Result
+
+The owner’s name and translation choices are in D600 and the feature table in spec 39 at 41dc61e172. Kit and Apps received the table and the six icon briefs.
+
+The focused agent mode’s name remains open in T2828. Artwork approval stays in T2374.
