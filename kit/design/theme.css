@@ -226,7 +226,7 @@
      ligatures (an arrow stays two characters). The launcher passes the font files (kit/fonts);
      the generic names after them are what a machine without them falls back to. */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Commit Mono", ui-monospace, monospace;
+  --font-mono: "Commit Mono", "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
   /* The scale. The smallest step is 13 px (Tailwind's is 12). Each line is macOS's for the

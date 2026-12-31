@@ -342,8 +342,7 @@ impl PlatformBehavior {
 ///
 /// `scripts` are the interface font's files for one script each, `(ISO 15924 tag, file)`: what
 /// the interface font lacks of that script is drawn in it, before the system's fonts. A backend
-/// opens one only when a text to draw holds the script. The tag `Mono` is no script: its files are
-/// for what the code font lacks, in monospace text alone, and are opened only for such a character.
+/// opens one only when a text to draw holds the script.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fonts {
     pub interface: Vec<String>,

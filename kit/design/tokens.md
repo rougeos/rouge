@@ -184,6 +184,8 @@ For Inter the rule is round(size × 1984 / 2048) + round(size × 494 / 2048).
 
 The monospace column is what that rule gave Fira Code, the first monospace font (round(size × 1800 / 1950) + round(size × 600 / 1950)), and it is what the system's monospace has too. It was kept when Commit Mono took Fira Code's place (D492), so that no layout moved. By Commit Mono's own metrics (round(size × 0.9) + round(size × 0.2)) the lines would be 12 at 11 pt, 13 at 12, 15 at 13 and 16 at 14. The system font, for comparison: 11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
 
+**Behind the code font (D492).** What Commit Mono lacks is drawn in Noto Sans Mono, and what that lacks too in DejaVu Sans Mono: named in that order (`--font-mono`), and each opened only for a character that needs it. Line heights and columns do not change for such a character. Noto Sans Mono has no italic, so its letters are slanted by the program in italic text; DejaVu has regular and bold alone, so its signs take the nearer of the two at medium and semibold.
+
 Several of these lines are an odd number of points, so in a control of even height the line starts on a half point. Each control size moves its label by a small measured amount (`lower` in `scale.ts`: small 0.375 pt down, regular and large 0.125 down) that keeps the glyphs on whole device pixels at scales 1 and 2, the control on a whole or a half point; how it was measured is in `scale.ts`.
 
 **Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.

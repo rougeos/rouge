@@ -10,6 +10,8 @@ checkout.
 | `files/InterVariable.ttf` | Inter, the interface font (variable, upright) | Inter 4.1 | `InterVariable.ttf` in `Inter-4.1.zip`, https://github.com/rsms/inter/releases/tag/v4.1 | `4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf` |
 | `files/InterVariable-Italic.ttf` | Inter, italic | Inter 4.1 | `InterVariable-Italic.ttf` in the same archive | `d6f1f6a172d9e588438db9f986fd5cfad7b30f644374080a8a9d4d91e344586f` |
 | `files/Inter-LICENSE.txt` | Inter's licence | Inter 4.1 | `LICENSE.txt` in the same archive | `262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a` |
+| `files/CommitMono-VF.ttf` | Commit Mono, the code font (variable: weight and italic) | 1.143 | `src/fonts/fontlab/CommitMonoV143-VF.ttf` at commit `d407cd2bf8e01ca1db70544052fbbb9606406c3b` of https://github.com/eigilnikolajsen/commit-mono (the release holds 400 and 700 alone) | `98de9a901163a769812c3cf2f1b86d63a98a9ced6720d747aa6652688407c34f` |
+| `files/CommitMono-LICENSE.txt` | Its license | 1.143 | `CommitMono-1.143/license.txt` in `CommitMono-1.143.zip`, https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143 | `2e2dc937707819086e7631d02e6183fbe52316a89da0a611d9b09d3be7d4bd72` |
 | `files/FiraCode-VF.ttf` | Fira Code, the code font (variable) | Fira Code 6.2 | `variable_ttf/FiraCode-VF.ttf` in `Fira_Code_v6.2.zip`, https://github.com/tonsky/FiraCode/releases/tag/6.2 | `04149681350f161aca538858b88d17443c586cacca83c165939a13423fe91a26` |
 | `files/FiraCode-LICENSE.txt` | Fira Code's licence | Fira Code 6.2 | `LICENSE` at the tag 6.2 of https://github.com/tonsky/FiraCode | `1d41e10031ab125302780a05ec4c91d218e47db0c7e37cf315cce5e608cdc25c` |
 | `files/RougeSystemThai.ttf` | Rouge System's Thai (variable), cut and renamed by `cut.py` (below) | Inter Thai 1.000, the form without loops | `fonts/Thai/variable/InterThaiLoopless[wght].ttf` in `inter-font-extensions-1.0.zip`, https://github.com/grab/inter-font-extensions/releases/tag/1.0; its SHA-256 is in `cut.py` | `2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a` |
@@ -24,7 +26,30 @@ The archives' own SHA-256: `Inter-4.1.zip`
 `inter-font-extensions-1.0.zip`
 `263dc103f2261e247d3ead812b7f501382487508ec3c0b6cd0bc23880e026b3f`.
 
-Each font is under the SIL Open Font License 1.1, whose text is beside it in `files/`.
+Commit Mono's archive: `CommitMono-1.143.zip`
+`f7d1f26a7c7554800a996f76f5d706bf0648b936ca2a66b5bc4d46e3a2c49ed0`.
+
+Each font is under the SIL Open Font License 1.1, whose text is beside it in `files/`, but DejaVu,
+which is under the terms of Bitstream Vera, beside it too.
+
+## Behind the code font
+
+What Commit Mono lacks is drawn in Noto Sans Mono, and what that lacks too in DejaVu Sans Mono
+(D492). The order is named in the renderer (`crates/backend-rune`, `MONO_BEHIND`), in the theme
+(`design/theme.css`) and in the image's font preferences. The image has both fonts, and these are
+the same versions: `noto-monthly-release-2026.12.01` (Noto Sans Mono 2.014) and DejaVu 2.37. The
+files below are for apps under development on macOS, which has neither: the CLI passes them there
+alone, and no package or image for Linux has them (`tests/ci/mac_fonts.py`). When the base moves
+either font, move these with it.
+
+| File | What | Version | From | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `files/mac/NotoSansMono-Regular.ttf` | Noto Sans Mono Regular (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Regular.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d` |
+| `files/mac/NotoSansMono-Bold.ttf` | Noto Sans Mono Bold (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Bold.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `a21ea0ba6ea49fda7b34ca39a504b487f1130885d36e1a4f9f4255b3ba6994bc` |
+| `files/mac/NotoSansMono-LICENSE.txt` | Its license (SIL OFL 1.1) | 2.015 | `OFL.txt` in `NotoSansMono-v2.015.zip` | `cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a` |
+| `files/mac/DejaVuSansMono.ttf` | DejaVu Sans Mono Book | 2.37 | `ttf/DejaVuSansMono.ttf` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582` |
+| `files/mac/DejaVuSansMono-Bold.ttf` | DejaVu Sans Mono Bold | 2.37 | `ttf/DejaVuSansMono-Bold.ttf` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769` |
+| `files/mac/DejaVuSansMono-LICENSE.txt` | Its license (not OFL: the Bitstream Vera terms) | 2.37 | `LICENSE` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93` |
 
 To update one: replace the file (and its licence text if it changed) with the new release's,
 write its version, source and SHA-256 here, and commit both in one commit. Every picture the
