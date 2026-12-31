@@ -1,0 +1,40 @@
+// Who may change what the computer itself remembers (T2960): its time zone,
+// its name, and the language and keyboard of the sign-in screen.
+//
+// A yes or a no at once, never a question: none of these is a secret, and who
+// changed one can change it back. Only from the session on the screen, so not
+// from a program of somebody who is signed in behind, or from outside.
+// An administrator is a member of wheel, which the account service says
+// (spec 26, section 9). It is asked now, by `id`: subject.isInGroup would go by
+// the groups that the calling program was given at the sign-in, so somebody
+// would stay an administrator here, or not become one, until the next one.
+//
+// polkit cannot tell an app from its person. A sandboxed app does not get here:
+// the ceiling gives it none of these three services on the system bus.
+//
+// Not for the setup screens, which have a rule of their own
+// (60-rouge-setup.rules), nor for any other user of the system's: those are
+// refused. Root is not asked.
+//
+// set-static-hostname is also the pretty name, and systemd's policy gives the
+// running name and the machine's information with it. set-keyboard is also the
+// console's keymap: polkit has one action for both.
+polkit.addRule(function(action, subject) {
+    var who = {
+        "org.freedesktop.timedate1.set-timezone": "everybody",
+        "org.freedesktop.locale1.set-locale": "administrator",
+        "org.freedesktop.locale1.set-keyboard": "administrator",
+        "org.freedesktop.hostname1.set-static-hostname": "administrator"
+    }[action.id];
+    if (!who || subject.user == "rouge-setup") return polkit.Result.NOT_HANDLED;
+    if (!subject.local || !subject.active || subject.user.indexOf("rouge-") == 0)
+        return polkit.Result.NO;
+    if (who == "everybody") return polkit.Result.YES;
+    try {
+        var groups = polkit.spawn(["/usr/bin/id", "-Gn", "--", subject.user]).trim().split(" ");
+        return groups.indexOf("wheel") >= 0 ? polkit.Result.YES : polkit.Result.NO;
+    } catch (error) {
+        polkit.log("not known whether " + subject.user + " is an administrator: " + error);
+        return polkit.Result.NO;
+    }
+});

@@ -1,0 +1,12 @@
+# Only a game controller is the signed-in person's to read (spec 32, section 5).
+# A device that is also a keyboard, a mouse or a touchpad stays the
+# compositor's, as those are, and works as one.
+#
+# After 70-uaccess.rules, which gives the tag, and before 71-seat.rules and
+# 73-seat-late.rules, which act on it.
+ACTION=="remove", GOTO="rouge_input_end"
+SUBSYSTEM!="input", GOTO="rouge_input_end"
+ENV{ID_INPUT_KEYBOARD}=="?*", TAG-="uaccess"
+ENV{ID_INPUT_MOUSE}=="?*", TAG-="uaccess"
+ENV{ID_INPUT_TOUCHPAD}=="?*", TAG-="uaccess"
+LABEL="rouge_input_end"

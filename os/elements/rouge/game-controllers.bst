@@ -12,10 +12,18 @@
 # the device for logind before udev has seen it (static_node), and logind
 # gives it to the person by that mark.
 #
+# And one rule of ours: a device that is a controller and also a keyboard, a
+# mouse or a touchpad is not the person's to read, as those are not.
+#
 # This element fails when the package changes in a way it does not know: a
 # second line, another file, or no such line any more (then it can go).
 # License texts: none. steam-devices' rules: its texts are in the image, under freedesktop-sdk/steam-devices.
 kind: manual
+
+sources:
+- kind: local
+  path: files/game-controllers
+  directory: ours
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -30,6 +38,7 @@ variables:
 
 config:
   install-commands:
+  - install -Dm644 -t "%{install-root}%{rules}" ours/71-rouge-input.rules
   - |
     cd "%{rules}"
     [ "$(echo 60-steam-*.rules)" = "60-steam-input.rules 60-steam-vr.rules" ]
