@@ -2,6 +2,7 @@
 // these run on any system; the last one uses Kit itself.
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -222,6 +223,11 @@ test("Trash opens from the sidebar and lists every item, telling equal names apa
   await ui.select("Report.pdf");
   assert.ok(!ui.texts().includes("may be missing"));
   assert.ok(account.reads.handles.every(handle => handle.fd === -1));
+  // Its own reading does not set off its watches again.
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  const reads = account.reads.handles.length;
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  assert.equal(account.reads.handles.length, reads);
 });
 
 test("Delete and the file commands do nothing in Trash", async t => {
@@ -428,7 +434,11 @@ test("a window on Trash is saved as Home, so an earlier Files can open it", asyn
 const skip = process.platform !== "linux" && "Kit's native moves are Linux only";
 
 test("Kit moves two files of one name and the view puts one back", { skip }, async t => {
-  assert.ok(addonPath());
+  // The other tests draw through a stand-in host. Kit's moves need the real module.
+  const stand = globalThis.__kitHost;
+  const real = createRequire(import.meta.url)(addonPath());
+  globalThis.__kitHost = { ...real, drawOwnSvg: stand.drawOwnSvg };
+  t.after(() => { globalThis.__kitHost = stand; });
   const volume = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "native-"));
   t.after(() => rm(volume, { recursive: true, force: true }));
   const files = join(volume, "files");

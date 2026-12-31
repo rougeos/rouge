@@ -130,29 +130,45 @@ export const useTrash = controller(function useTrash(
     if (!isShown || !reader) return;
     const stop = new AbortController();
     let watchers: FSWatcher[] = [];
+    let watched = "";
     let isReading = false;
     let isDirty = false;
     const unwatch = () => {
       for (const watcher of watchers) watcher.close();
       watchers = [];
+      watched = "";
     };
-    // Watch before each read, so that a change during it is read too. The
-    // folders are watched anew because one can have been replaced.
+    // Watched before each read, so that a change during it is read too. The
+    // watches stay while the folders are the same ones.
+    const follow = async (volume: string) => {
+      const paths = ["", "trash", "trash/files", "trash/info"].map(path => join(volume, path));
+      const found = await Promise.all(paths.map(path => lstat(path).then(info => `${info.dev}:${info.ino}`, () => "")));
+      stop.signal.throwIfAborted();
+      const next = found.join();
+      if (next === watched) return;
+      unwatch();
+      for (const path of paths) {
+        try {
+          const watcher = watch(path, { persistent: false }, () => { void read(); });
+          watcher.on("error", () => {
+            watcher.close();
+            watched = "";
+          });
+          watchers.push(watcher);
+        } catch {
+          log("[Files] Unable to watch Trash");
+        }
+      }
+      watched = next;
+    };
     const load = async (): Promise<Listing> => {
       const trash = await reader.openHomeTrash();
-      unwatch();
-      if (!trash) return { status: "unavailable", items: [] };
+      if (!trash) {
+        unwatch();
+        return { status: "unavailable", items: [] };
+      }
       try {
-        stop.signal.throwIfAborted();
-        for (const path of ["", "trash", "trash/files", "trash/info"]) {
-          try {
-            const watcher = watch(join(trash.volume, path), { persistent: false }, () => { void read(); });
-            watcher.on("error", () => watcher.close());
-            watchers.push(watcher);
-          } catch {
-            log("[Files] Unable to watch Trash");
-          }
-        }
+        await follow(trash.volume);
         const entries = await reader.listTrash(trash, stop.signal);
         if (!entries) return { status: "unavailable", items: [] };
         const items = await Promise.all(entries.map(entry => discardedItem(trash, entry)));
