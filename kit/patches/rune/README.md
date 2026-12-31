@@ -3895,3 +3895,19 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Tests**: none in the renderer.
 - **Upstream**: a candidate, not reported.
 - **In the pin**: `831390ff` (tag `pin-2026-12-30d`), on `7070a906`.
+
+### A presentational scroll area: its content is told where it is drawn (T2801)
+
+- **What**: `proposed/scroll-left-out.patch`, in `rune-runtime-a11y`. A scrolling element with role
+  `none` is no node of the accessibility tree, but `enter_with_exiting` (`a11y/tree/scroll.rs`) still
+  added its offset to what is in it. Only its own node takes that offset back, so the tree kept the
+  content at its starting position. The offset is now added only for a scroller that is a node
+  (there and in `tree/cache/incremental.rs`), and a tree with a presentational scroller does not
+  take the scroll-only update, which rewrites scroller nodes alone (`tree/update/fast.rs`).
+- **Why**: a tool that acts by the tree's positions acts on the wrong row.
+- **What could notice**: only what is inside a scrolling element with role `none` or
+  `presentation`. An app with one takes the longer update while it scrolls.
+- **Tests**: none in the renderer. Ours in `crates/backend-rune/src/view.rs`
+  (`scroll_with_role_none`, `nested_scrolls_tell_each_offset_once`) fail without it and pass with it.
+- **Upstream**: a candidate, not reported.
+- **Status**: proposed, against `831390ff`; not in the pin.
