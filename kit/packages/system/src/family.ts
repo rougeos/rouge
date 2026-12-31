@@ -20,7 +20,7 @@
 // once a line says that it is watched, {"watch":[source,…]}: the whole list, each time it changes.
 // A helper that ends answers nothing more: its writes in flight end unknown, as it may have handed
 // them on, and unavailable only if it never ran.
-import type { Source, SystemValue, WritableSource } from "./sources.ts";
+import type { HelperSource, Source, SystemValue, WritableSource } from "./sources.ts";
 
 /** A write's answer. `refused` carries the service's own words; the value shown after a write
  *  is always the one read back. */
@@ -55,6 +55,13 @@ interface Helper {
   readonly hasRun: boolean;
 }
 
+/** A source's line as it came, and when. */
+interface Said {
+  readonly state: unknown;
+  readonly value: unknown;
+  readonly at: number;
+}
+
 interface Family {
   readonly name: string;
   /** The watchers of each source, by the source's name. */
@@ -63,6 +70,9 @@ interface Family {
    *  identity is stable for React. */
   readonly values: Map<string, SystemValue<unknown>>;
   readonly sources: Map<string, Source<unknown>>;
+  /** The last line of each source that was never watched, for its first watch: a helper says a value
+   *  once, and again only when it changes (T2966). It goes with the helper that said it. */
+  readonly unread: Map<string, Said>;
   helper: Helper | undefined;
   restart: ReturnType<typeof setTimeout> | undefined;
   pauseMs: number;
@@ -119,6 +129,7 @@ function notifyAll(family: Family): void {
 }
 
 function setAll(family: Family, value: SystemValue<never>): void {
+  family.unread.clear();
   for (const name of family.sources.keys()) family.values.set(name, value);
 }
 
@@ -146,14 +157,22 @@ function onLine(family: Family, line: string): void {
       : { kind } as WriteResult);
     return;
   }
-  const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
-  if (source === undefined || "observe" in source) return;
+  if (typeof o.source !== "string") return;
+  // Stamped here, once: a watch that comes later gets the same value, `at` included.
+  const said: Said = { state: o.state, value: o.value, at: performance.now() };
+  const source = family.sources.get(o.source);
+  if (source === undefined) {
+    family.unread.set(o.source, said);
+    return;
+  }
+  if ("observe" in source) return;
   // On its way as the last watch of it ended: the next would begin with what may be long over.
   if (isOnDemand(source) && !family.watchers.has(source.name)) return;
-  // Stamped here, once: a watch that comes later gets the same value, `at` included.
-  const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value, performance.now()) }
-    : o.state === "noService" ? NO_SERVICE : UNKNOWN;
-  set(family, source.name, value);
+  set(family, source.name, valueOf(source, said));
+}
+
+function valueOf(source: HelperSource<unknown>, { state, value, at }: Said): SystemValue<unknown> {
+  return state === "value" ? { kind: "value", value: source.read(value, at) } : state === "noService" ? NO_SERVICE : UNKNOWN;
 }
 
 export interface HelperReader {
@@ -287,14 +306,18 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   let family = families.get(source.family);
   if (family === undefined) {
     family = {
-      name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), helper: undefined,
+      name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), unread: new Map(), helper: undefined,
       restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, isMissing: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
   const f = family;
   f.sources.set(source.name, source as Source<unknown>);
-  if (!f.values.has(source.name)) f.values.set(source.name, UNKNOWN);
+  const said = f.unread.get(source.name);
+  f.unread.delete(source.name);
+  if (!f.values.has(source.name)) {
+    f.values.set(source.name, said === undefined || "observe" in source || isOnDemand(source) ? UNKNOWN : valueOf(source, said));
+  }
   const watching = f.watchers.get(source.name) ?? new Set();
   f.watchers.set(source.name, watching);
   const isFirst = watching.size === 0;
