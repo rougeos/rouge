@@ -5,9 +5,7 @@ status: in-progress
 owner: t1870-checkbox-depth
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:46Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T01:35Z
 preview: canvas kit/t1870-checked-only: Checkbox: a slight depth (checked only)
 ---
 
@@ -39,6 +37,10 @@ Radio buttons follow; switches stay.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T01:31Z option 1: Lit, no shadow
+
 ## Thread
 
 - 2026-12-27T00:39Z agent, iteration 1: today's checkbox beside four ways to give it depth: (A) Raised, (B) Lit, (C) Well and key, (D) Keycap
@@ -55,12 +57,14 @@ Lean: 1
   - look at the settings page first, in light and in dark, and click a few boxes
   - on a selected row the box without a shadow gets a thin edge, or it half vanishes there: see the last row of the page
   - your turn: is this the one?
+- 2026-12-31T01:31Z owner: Let's go for lit no shadow (1).
+- 2026-12-31T01:32Z agent: Lit without a shadow, then. It is being built into the library now, for checkboxes and radio buttons. An unchecked box stays as it is, and switches do too.
 
 ## Done when
 
-- [ ] The owner has compared today's checkbox with the options in Open Preview and has chosen one
+- [x] The owner has compared today's checkbox with the options in Open Preview and has chosen one
 - [ ] It is drawn that way in the library in every state, light and dark, and the pictures hold it
-- [ ] The owner has said whether radio buttons follow
+- [x] The owner has said whether radio buttons follow
 
 ## Log
 
@@ -102,3 +106,8 @@ Lean: 1
   - For the build: the library's checkbox and radio button have to know that they are on a selected row to draw that edge.
 - 2026-12-28T12:46Z Handoff: branch kit/t1870-checked-only at fc4b4f6d8, pushed and clean; only the owner's answer is open.
   - After it: draw the chosen look in the library (checkbox and radio button), checks, pictures, the change entry; for choice 1 the thin edge on a selected row.
+- 2026-12-31T01:31Z answered: option 1 (Lit, no shadow)
+- 2026-12-31T01:32Z The owner, 2026-12-31 01:31Z: "Let's go for lit no shadow (1)." Radio buttons follow, as the question said; switches stay. The build starts on kit/t1870-lit, from kit/joint-83.
+- 2026-12-31T01:32Z checked: The owner has compared today's checkbox with the options in Open Preview and has chosen one
+- 2026-12-31T01:32Z checked: The owner has said whether radio buttons follow
+- 2026-12-31T01:35Z Phase 2 started: branch kit/t1870-lit on kit/joint-83; lit-no-shadow drawn in checkbox and radio button (8109658ca, pushed [skip ci]). No row of the library holds a control, so a small context (OnAccent) is how an app's own selected row gets the edge. Checking on hosted runners.

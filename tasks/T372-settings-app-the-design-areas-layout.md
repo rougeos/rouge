@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 13)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T00:12Z
+updated: 2026-12-31T01:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
@@ -237,6 +237,10 @@ Lean: 1
   - "Backup Disks" is "Destinations" now.
   - Your turn: for Spending, A sets an account's limit right on the page, B has one shorter list and you go into an account to set it. I would take A.
   - Still open from last time: do the three additions on the Power page stay, and may the wallpaper thumbnails be built?
+- 2026-12-31T01:35Z agent: The Settings preview has the new window header now, as you asked in T545. Close the preview if it is open, then press Open Preview.
+  - Back and Forward are joined at the start, the page's name is centered on the window, and search is at the end.
+  - Back now goes through every page you visited, also from one area to another. Before, it only left a page inside an area.
+  - Nothing else changed: the questions of iteration 14 stay.
 
 ## Done when
 
@@ -553,3 +557,9 @@ Lean: 1
 - 2026-12-31T00:12Z Iteration 14 posted, looked at by the coordinator: Spending (A and B), the grayed channel with its tooltip, Destinations.
   - The tooltip was seen with a real pointer on hosted Linux. The pages were looked at off screen, not in a real window.
   - For the library, before this is built: a screen reader hears that the control is off, but not why.
+- 2026-12-31T01:34Z The preview uses the library's window header (T545), at 2f8ce5c652 (main merged into the branch first).
+  - Back and Forward joined, the page's name centred on the window, search at the end. The preview's own card header is gone.
+  - The page's place is in a controller, in memory, not in a database.
+  - All 41 Settings entries and the gallery draw; type check and 59 prototype tests pass. A preview that is already open should be closed and opened again.
+- 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
+  - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.

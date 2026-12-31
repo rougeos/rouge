@@ -1,11 +1,11 @@
 ---
 id: T545
 title: Windows: a standard header navigation pattern, Settings first
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T01:20Z
+updated: 2026-12-31T01:35Z
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
 ---
 
@@ -166,9 +166,9 @@ Lean: 1
 ## Done when
 
 - [x] A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
-- [ ] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
-- [ ] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
-- [ ] The Settings design (T372) uses it
+- [x] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
+- [x] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
+- [x] The Settings design (T372) uses it
 
 ## Log
 
@@ -328,3 +328,13 @@ Lean: 1
 - 2026-12-31T01:19Z answered: option 2 (Not yet, I say in the thread what to change)
 - 2026-12-31T01:20Z The owner, 2026-12-31 01:18Z: "Ok. That looks good. Ship it! Let the settings agent so that they can update their preview." On main since the 62nd build (WindowHeader, NavigationButtons, CrossFade). The settings agent has the word (T372). Closes once the Settings preview uses it.
 - 2026-12-31T01:20Z assigned: kit-coordinator
+- 2026-12-31T01:35Z checked: Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
+- 2026-12-31T01:35Z checked: The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
+- 2026-12-31T01:35Z checked: The Settings design (T372) uses it
+- 2026-12-31T01:35Z done
+
+## Result
+
+On main since the 62nd build: WindowHeader and NavigationButtons, a title that keeps its center as it changes, and how a window with pages keeps its place (app-structure.md).
+
+The owner, 2026-12-31: "Ok. That looks good. Ship it! Let the settings agent so that they can update their preview." The Settings preview uses it (T372, 2f8ce5c652).

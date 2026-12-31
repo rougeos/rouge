@@ -5,9 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T01:25Z
+updated: 2026-12-31T01:57Z
 parent: T109
-preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
+preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
 
 ## Goal
@@ -75,11 +75,24 @@ Menu bar over full screen: build it this way?
 - 2026-12-31T01:23Z owner: CTRL+, dosn't work in this example. Can you fix?
   - Also, make sure to create a task for Kit to track moving down the top toolbar when in fullscreen when the menu bar moves down.
 - 2026-12-31T01:25Z agent, state: Working on it: making the key work in the preview, with the comma and the period both. Your other task exists: T2366, our own apps' toolbar comes down with the menu bar in full screen.
+- 2026-12-31T01:43Z agent, iteration 5: Control and the comma work now, in the film, the library and the game. Close the preview if it is open, then press Open Preview.
+  - It listened only for Control and the period. Both open the app's menu now, and Escape closes it, wherever you clicked last.
+  - They stand in for the real key, which is not chosen yet (T1790).
+  - This was tried with real keys on Linux, not in a window on a Mac.
+  - Your other wish has its task: T2366, our own apps' toolbar comes down with the menu bar.
+  - your turn:
+  - 1. Is this right to build?
+  - 2. Rounded corners in full screen mean that the desktop has to draw every picture of a game itself. Shall they go away while game mode is on, so that a game gets its full speed? (my pick: yes, only then)
+- 2026-12-31T01:48Z owner: Logic and key all are good. Ship it.
+- 2026-12-31T01:49Z agent: Thank you. It is being built into the desktop now.
+  - I told you something wrong: the real key is chosen already. It is Control-Escape, and it opens the menus of the bar from any app since the 65th build. The comma and the period were only for the preview, since many apps use Control and the comma for their own settings.
+  - In full screen, and in a game, Control-Escape will bring the bar down and open the app's menu, as you tried it.
+  - The rounded corners go away only while game mode is on. Write here if you want another key, or the corners in games too.
 
 ## Done when
 
 - [ ] A page of one screen says when the bar comes and goes, over ordinary apps and over a game that holds the pointer
-- [ ] The owner has seen it move and said that it is right
+- [x] The owner has seen it move and said that it is right
 - [ ] Checked on our compositor: an app in full screen cannot keep the bar away, and gets no press that was meant for it
 - [ ] A decision record, as it is a rule for every app
 
@@ -138,3 +151,13 @@ Menu bar over full screen: build it this way?
   - The coordinator's lean: corners in full screen as asked for, but none while game mode is on.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
 - 2026-12-31T01:23Z answered: option 2 (Not yet, see my note)
+- 2026-12-31T01:43Z Comma and period both open the first menu now (kit/t1639-key 54529b6c26, main merged in). Cause: the preview listened for the period only.
+  - Hosted trial gh-52880383903 in the focused canvas, real keys: 55 of 55 (just opened, after a click in the picture, after its own controls, from the thread's text field, again after Escape; film, library, game).
+  - On the Mac only what AppKit says of the two keys with Control was read (in memory, no window): the comma and the period arrive as themselves.
+- 2026-12-31T01:43Z preview: canvas kit/t1639-key: Menu bar over full screen (try it)
+- 2026-12-31T01:43Z Iteration 5 posted at 54529b6c26 (kit/t1639-key, main merged in), looked at by the coordinator. The preview listened for Control and the period only; the owner had pressed the comma. Both work (gh-52880383903, 55 of 55 with real keys on Linux).
+- 2026-12-31T01:49Z The owner, 2026-12-31 01:48Z, on iteration 5: "Logic and key all are good. Ship it." The build starts on kit/t1639-bar-build, over the 83rd build.
+  - The real key is Control-Escape (T1790, on main). The thread had said that it was not chosen: corrected.
+  - The coordinator's choice, told to the owner: no rounded corners over a full screen app while game mode is on.
+- 2026-12-31T01:49Z checked: The owner has seen it move and said that it is right
+- 2026-12-31T01:57Z Phase 2 (build): page, record D488 and its row, the compositor's build (full_screen_bar.rs) and checks are on kit/t1639-bar-build. Nothing is asked of apps or of the bar program; no new protocol or name. Checking on hosted runners now.

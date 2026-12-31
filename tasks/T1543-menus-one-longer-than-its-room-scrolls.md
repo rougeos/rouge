@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-join
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T01:25Z
+updated: 2026-12-31T01:48Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -379,3 +379,4 @@ Lean: 1
 - 2026-12-31T01:13Z started
 - 2026-12-31T01:17Z Join: the pin df36ae95 does not hold anchored-fit-snap-areas, which the long-menus code calls (menus under or over their trigger, and submenus, are cut to whole rows by it). Asked kit-coordinator to add it as a fourth renderer commit; proofs run meanwhile on a patched copy of the pin.
 - 2026-12-31T01:25Z Join done on kit/t1543-join: the mask repair, the held-scroll repair and T2801 merged over the 83rd build; a popup's scrolls now go by the framework's one route (route/run_asked), not the branch's own queue. Pin at eace46eb (four renderer commits). Hosted runs on 098a7c17a3: static checks, long-menus and the other menu parts, arm64 and x86_64.
+- 2026-12-31T01:48Z Joined branch 4e6e76ba31: hosted static run 52879828098 is green (kit-core and backend-rune tests, clippy, typecheck, component and plan checks). Behaviour runs on both processors are going.

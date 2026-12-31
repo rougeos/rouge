@@ -5,8 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T21:56Z
-waiting: the owner
+updated: 2026-12-31T02:08Z
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
@@ -69,6 +68,16 @@ Lean: 1
   - the slider still holds any frame, and the three speeds are kept
   - at the fastest speed (0.15 s), a faint trace of the old artwork shows for a moment beside the black, around 0.03 s
   - your turn: does the title come down the way you meant?
+- 2026-12-31T01:53Z owner: Can't open preview.
+- 2026-12-31T01:54Z agent, state: Seen: the preview does not open. Finding out why.
+- 2026-12-31T01:57Z agent, iteration 4: It opens now. It was my fault: the folder that this preview runs from had been cleaned away. Press Open Preview again.
+  - What you see is what I posted on December 28: the title comes down out of the notch with the black, its blur clearing on the way, and the artwork and the level come down with it.
+  - It plays by itself. The slider holds any frame, and the three speeds are one above the other.
+  - your turn: Does the title come down the way you meant? And which speed? (my pick: 0.3 s, our standard for a change of size)
+- 2026-12-31T02:07Z owner: If you look at frame 4, you can see that the animation is buggy in two different ways:
+  - 1. The menu bar items that are going down overflow the menu bar. They should be clipped by the menu bar.
+  - 2. The inverse rounded corners appear by themselves, detached from the pill shape.
+- 2026-12-31T02:08Z agent, state: Seen, both: the items must be cut off at the bar's edge, and the round corners must stay part of the pill in every frame. Working on it.
 
 ## Done when
 
@@ -157,3 +166,9 @@ Lean: 1
 - 2026-12-28T21:56Z When the owner has answered: the way around in the title's start can go (T2394, fbb0eee353 on kit/t2394-title, two files).
   - Merge main into this branch first: its framework is older than the repair, and without the repair the title's start goes wrong again.
   - The branch stays as posted until then.
+- 2026-12-31T01:56Z The preview did not open for the owner: its worktree had been removed. Restored at 823d1ab1b1 with a ready module, and drawn off screen. Five other rounds had the same fault and are restored.
+- 2026-12-31T01:57Z The preview did not open for the owner: its worktree had been removed. It is back, on 072a0e0338 (the preview window's tabs of main added), with a ready module, and was drawn off screen. Five other rounds had the same fault.
+- 2026-12-31T02:08Z The owner, 2026-12-31, at frame 4 of the slider:
+  - "The menu bar items that are going down overflow the menu bar. They should be clipped by the menu bar."
+  - "The inverse rounded corners appear by themselves, detached from the pill shape."
+  - being repaired on kit/t614-notch-shape, on today's main; the corners are separate pieces that fade by themselves today, they become part of the shape

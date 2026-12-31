@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T00:26Z
+updated: 2026-12-31T02:12Z
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
 ---
@@ -86,3 +86,6 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-30T04:01Z The owner on T2595, 2026-12-30: with only one person on the computer there is no icon for somebody else at all.
   - So the button (somebodyElse.tsx) is drawn only when the computer has a second person, not wherever the account service can bring somebody forward. To build and check here.
 - 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): thread noted 'Nothing waits for it' and lock-screen top-right controls are actively reviewed in T2743.
+- 2026-12-31T02:06Z The rule for the icon (none with one person on the computer; the owner on T2595) is being built, on kit/t2316-one-person
+- 2026-12-31T02:07Z t2316-one-person: started the one-person rule (T2595): no button for somebody else with only one person. Worktree from kit/joint-83.
+- 2026-12-31T02:12Z t2316-one-person: the one-account rule was already built under T2743 (kit/t2743-lock-controls, in build 81's line). What was left: the button showed until the accounts were read. Mended on kit/t2316-one-person (69bd3ffdca); hosted runs: the checks, and two with the rule taken out.

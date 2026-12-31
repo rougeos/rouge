@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T01:19Z
+updated: 2026-12-31T01:44Z
 ---
 
 ## Goal
@@ -35,3 +35,9 @@ The compositor means to do this already: the window that had the keyboard gets i
   - second cause found by reading: at an end nobody told, the keyboard moves on as apps end, and a later window could be written as having it
   - repair and check on kit/t2827-keyboard-back (81468113), running hosted with and without
 - 2026-12-31T01:19Z keyboard_back check: green with the repair, 5 FAIL lines without it (run gh-52875730599); final runs on both processors, with busy repeats: gh-52877641730, gh-52877664545
+- 2026-12-31T01:43Z Ready to review, kit/t2827-keyboard-back at 4e1521f751, not landed
+  - arm64 and x86_64: clippy clean, 811 unit tests, 9 restore and window steps green, 15 busy repeats of keyboard_back with no failure (gh-52877641730, gh-52877664545)
+  - not tried: an image with the repair, a sign-in typed at the sign-in screen, the menu's Sign Out
+- 2026-12-31T01:44Z Read by the coordinator and joined into the 83rd build (kit/t2827-keyboard-back, 4e1521f751).
+  - Cause: a window that opened by itself at the session's start took the keyboard before the restored one was there. It counts as nobody now, until the person's first press.
+  - Left: the same trial on an image that has it.

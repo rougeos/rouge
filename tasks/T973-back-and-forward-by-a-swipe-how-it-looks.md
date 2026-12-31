@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T00:31Z
+updated: 2026-12-31T01:40Z
 waiting: the owner
 preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
@@ -216,3 +216,5 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
 - 2026-12-31T00:31Z 4 pt rule, option M: stopped before building, on one condition of the brief (from reading the renderer, nothing run).
   - To hand a list its movement, a swipe handler must name the list. The renderer does not tell a handler which one it would choose, so our code would have to repeat its rules for nested lists, lists at their end and contained lists.
   - A small renderer change on our fork would avoid that. It is the coordinator's choice; the preview stays at d3b7c1db3.
+- 2026-12-31T01:40Z Piece A written on kit/t973-four-points: a proposed renderer call (scroll_wheel_and_listen), judged at 4 pt in kit and in the web view. No push to the fork; preview branches not moved.
+- 2026-12-31T01:40Z Replay of 3,047 recorded vertical strokes in six layouts, with and without a swipe above: 4 become swipes; 5 others lag on the way and end the same; the rest match at every frame.

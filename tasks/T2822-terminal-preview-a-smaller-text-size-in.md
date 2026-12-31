@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:46Z
+updated: 2026-12-31T01:37Z
 parent: T507
 ---
 
@@ -43,3 +43,5 @@ Apps handles the focus ring. Keep the background unchanged while slightly dimmin
 - 2026-12-31T00:17Z Accepted by the coordinator at 9fdf936f3b for the 83rd build: a size is only asked for, so nothing changes for an app that gives none.
 - 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
 - 2026-12-31T00:46Z assigned: kit-coordinator
+- 2026-12-31T01:29Z The core's interface list lacked textSize, found by T662's kit run. The list is being written on a hosted runner and goes into kit/joint-83.
+- 2026-12-31T01:37Z The core's interface list has textSize now (kit/joint-83); a hosted runner wrote the same file, and all of the core's tests pass (gh-52879461499).
