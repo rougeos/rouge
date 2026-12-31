@@ -78,6 +78,9 @@ the removal goes on without it.
   comparison and the removal, loses it. The same if it moves a folder on the way away in that
   moment, and, for the record, if it renames a file over the record's name. Programs that follow
   the Trash specification never take a name whose record exists.
+  The moment is small but real: a change of the folder that is under way at the comparison is waited
+  for by the removal, which then removes what it brought. In a check that renames another file over
+  the item's name at random times, up to one replacement in ten was lost this way.
 - **Writes through a mapping.** A program that has a file mapped, and has written to a page before,
   can write to it again without the change time moving. The file then goes with what it wrote.
 - **A folder moved out and back** after the start has no trace that can be told from the removal's
