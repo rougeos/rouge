@@ -218,18 +218,29 @@ then leads to that app:**
 
 - One with a window is brought forward at once: the one with the keyboard or topmost, else a minimized one.
 - Of one with none, the next window it shows takes the keyboard. The press counts for it as long as for a start from
-  the desktop (60 s), since a browser's first start is slow.
+  the desktop (60 s), since a browser's first start is slow; also where the portal answers more than 10 s after the press.
 
-**The app's own word wins over that guess, once.** The window brought forward is our choice, and the app may know better:
-it opens a new window for the link, or puts the page in another one, and shows the token for that window. That window
-then comes, although the press is used: also a minimized one, or one on another desktop, and also when our choice took
-the person to another desktop. It counts for the same app and the same press only, while nothing else was pressed and the
-press is at most 10 s old. A second one gets no more than any token of a used press.
+**From then on the press is the link's alone.** The app that the link was pressed in brings nothing more forward with
+it. The compositor keeps one note of the last link: the press, the app, and whether it waits for a window or has
+guessed one. What was noted of an older start of the app, and what is not yet known of who started its program, do not
+get in its way.
 
-The rules of a token hold: the last press, not used, not old, the screen not locked. A press on anything else ends it,
-and one press brings one window. The app is the one whose sandbox says that id, never what a window claims. Only the
-portal service can say it, and it names the app that was chosen for the link, not one that the asking app picks. A browser
-that runs comes forward also if it then does nothing with the address.
+**The app's own word wins over our guess, once.** The window brought forward, or the first one an app shows at its start,
+is our choice, and the app may know better: it opens a new window for the link, or puts the page in another one, and
+shows the token for that window. That window then comes: also a minimized one, or one on another desktop. Where our
+choice changed what a screen shows, that screen may be turned back for it, and no other screen. It counts for the same
+app and the same press only. The note ends when the app has named a window, the guessed one too; at another press; at
+its time's end (10 s, or 60 s for an app that had no window); and at a lock.
+
+A press on anything else ends it. The app is the one whose Flatpak sandbox says that id, never what a window claims or
+a unit's name. The portal takes the id from what Flatpak wrote into the app's entry (`X-Flatpak`), and names no app
+that is not a Flatpak's: such a one comes forward only by its token. Only the portal service can say where a link goes,
+and it names the app that was chosen for the link, not one that the asking app picks. A browser that runs comes forward
+also if it then does nothing with the address, and a request that is canceled after the compositor was told still
+brings it: the person asked for the link.
+
+As with any app the person started, a window that the app opens in the 60 s after it closed the one that came takes
+that one's place (T2803).
 
 ## A dialog that names no window (T2844)
 

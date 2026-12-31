@@ -72,6 +72,22 @@ fn filled(variable: Option<OsString>) -> Option<OsString> {
     variable.filter(|value| !value.is_empty())
 }
 
+/// The id of the app that the entry named `name` is of: what Flatpak wrote into it, as an app may
+/// export entries with longer names than its id; its name where it says nothing (no Flatpak).
+pub fn app_of(name: &str, folders: &[PathBuf]) -> String {
+    for folder in folders {
+        match text(&folder.join("applications").join(format!("{name}.desktop"))) {
+            Ok(text) => {
+                let id = own(&text).find(|(key, value)| *key == FLATPAK && !value.is_empty()).map(|(_, value)| value);
+                return id.unwrap_or(name).to_owned();
+            }
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
+            Err(_) => break,
+        }
+    }
+    name.to_owned()
+}
+
 /// The first entry found is the app's. `home` is the folder that the person sees as Home. Flatpak is
 /// waited for `until` then.
 pub fn read(app: &str, folders: &[PathBuf], home: &Path, until: Instant) -> Entry {
@@ -181,6 +197,26 @@ mod tests {
         ] {
             assert!(!has_word(no), "{no}");
         }
+    }
+
+    #[test]
+    fn an_entry_is_of_the_app_that_flatpak_says() {
+        let folder = std::env::temp_dir().join(format!("rouge-portal-{}-entry-apps", std::process::id()));
+        std::fs::create_dir_all(folder.join("applications")).expect("a folder");
+        let put = |name: &str, more: &str| std::fs::write(folder.join(format!("applications/{name}.desktop")), format!("[Desktop Entry]\n{more}")).expect("an entry");
+        put("org.example.Suite.Browser", "X-Flatpak=org.example.Suite\n");
+        put("org.telegram.desktop", "X-Flatpak=org.telegram.desktop\n");
+        put("org.example.Ours.desktop", "");
+        let folders = [folder.clone()];
+        for (entry, app) in [
+            ("org.example.Suite.Browser", "org.example.Suite"),
+            ("org.telegram.desktop", "org.telegram.desktop"),
+            ("org.example.Ours.desktop", "org.example.Ours.desktop"),
+            ("org.example.Gone.desktop", "org.example.Gone.desktop"),
+        ] {
+            assert_eq!(app_of(entry, &folders), app, "{entry}");
+        }
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]

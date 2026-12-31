@@ -22,6 +22,7 @@ mod store;
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -38,7 +39,7 @@ use zbus::{Connection, Message};
 
 use self::app::{Computer, Installed, NO_PRESS};
 use self::requests::{Asked, Open, Requests, Task};
-use crate::dialogs::REQUEST;
+use crate::dialogs::{REQUEST, entry};
 use crate::{PATH, say};
 
 pub use self::card::{Desk, listen_in};
@@ -287,13 +288,19 @@ impl Links {
     }
 }
 
-/// Before the answer, so before the app is started: the compositor is told which app the link goes to,
-/// by its entry's id (`press::goes_to`). A compositor that does not take it changes nothing else.
-async fn brings_forward(bus: &Connection, entry: &str, token: &str) {
-    let app = entry.strip_suffix(".desktop").unwrap_or(entry);
-    if !token.is_empty() {
-        let _ = tokio::time::timeout(GOES_TO_WITHIN, press::goes_to(bus, token, app)).await;
+/// Before the answer, so before the app is started: the compositor is told which app the link goes to
+/// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. A compositor that does not
+/// take it, or an entry that is not read in time, changes nothing else.
+async fn brings_forward(bus: &Connection, name: &str, token: &str) {
+    if token.is_empty() {
+        return;
     }
+    let name = name.to_owned();
+    let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
+        let app = tokio::task::spawn_blocking(move || entry::app_of(&name, &entry::folders())).await.map_err(io::Error::other)?;
+        press::goes_to(bus, token, &app).await
+    })
+    .await;
 }
 
 /// Whether the link is of the kind that `content_type` names: what stands before its first colon,
