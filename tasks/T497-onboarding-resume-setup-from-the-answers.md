@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T18:18Z
+updated: 2026-12-31T18:37Z
 blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -698,3 +698,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T18:18Z The first x86_64 reader run stopped on the same mistaken disabled check. The corrected run 53014977148 passed. In both architectures the AT-SPI client saw one mismatch announcement per Tab or click and none while typing. The x86_64 command took 164 seconds with the native build, against 17 seconds on arm64 with matching modules.
   - Kit corrected the earlier explanation of the gold. I verified that the software renderer fills the scene with a flat ground color under the veil. That explains the brown. On hardware measure from sign-in to the first visible gold, the panel and the tile pictures before deciding whether smaller previews would help.
 - 2026-12-31T18:18Z blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
+- 2026-12-31T18:37Z I compared the closed desktop 87 branch at 538424b461 with 00dbc91619. Onboarding and both field components match. The signed-in program remains off by default. Kit is checking the combined build in 53018120466 and 53018124087. The installed trial still needs image 38.
