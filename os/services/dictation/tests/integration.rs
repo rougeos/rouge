@@ -463,7 +463,18 @@ fn call_service(
     let (client, server) = UnixStream::pair().unwrap();
     let svc_c = svc.clone();
     let t = thread::spawn(move || svc_c.handle_connection(server, caller));
-    send_varlink_with_fds(&client, req_json.as_bytes(), fds).unwrap();
+    // Early server refusal (e.g. NotAllowed) writes the error frame and closes
+    // its end before reading the request, so the client write can legitimately
+    // observe EPIPE/ECONNRESET while the refusal frame awaits in the recv buffer.
+    match send_varlink_with_fds(&client, req_json.as_bytes(), fds) {
+        Ok(()) => {}
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+            ) => {}
+        Err(e) => panic!("send_varlink_with_fds failed: {e}"),
+    }
     let (raw, _rfds) = read_varlink_with_fds(&client, MESSAGE_MAX, Duration::from_secs(10)).unwrap();
     t.join().unwrap();
     String::from_utf8(raw).unwrap()
