@@ -213,7 +213,7 @@ When Terminal reconnects, check which sessions are still running before attachin
 
 In Settings, Developer Mode belongs to the current administrator. Establish the signed-in account before showing Settings (owner, T2868, December 31). The placement in Account is under review.
 
-Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. When creating another environment, choose its base image and folders. Start with Projects selected. Let the person change folders and app links later. Show switches only for installed apps that request permission to run host commands. Use the system’s list of eligible apps (T2937).
+Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. Keep the Add row at the top of the list. Open a New Environment dialog for the name, base image and folders. Start the list with Projects. Let the person add or remove folders during creation and later in the environment’s settings. Allow renaming there too. Show only the name and switch for each installed app that requests permission to run host commands. Use the system’s list of eligible apps (T2937).
 
 When folders change, explain that a running environment keeps its old folders until it restarts. An open linked app gets the new folders when it reopens.
 

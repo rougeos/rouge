@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T11:19Z
-blocked: Is it easy to see which folders and apps each development environment can use? Try creating one and switching an editor on. The images and folders are examples.
+updated: 2026-12-31T11:28Z
+blocked: Does adding and editing an environment now feel consistent with the rest of Settings? Try Add… at the top, add Downloads to the folder list, then rename the environment and remove Downloads.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
@@ -33,10 +33,20 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T11:19Z agent, iteration 2: Is it easy to see which folders and apps each development environment can use?
   - In Environments, choose New Environment, give it a name, pick a base image and leave the Projects folder selected. Click Create. Try changing a folder and switching on an editor.
   - In Editor links, open Website and switch off VS Code. It stays linked to Tools. Everything is sample data.
+- 2026-12-31T11:23Z owner: Better. But the new environment UI should be consistent with other places in the settings where we can add a new item. Not at the bottom.
+  - The folders should be a list where things can be added/removed. With projects as default item.
+  - New environment should be a dialog.
+  - Enviroment details should let you rename too.
+  - Apps don't need to have a description.
+- 2026-12-31T11:23Z agent, state: seen
+- 2026-12-31T11:23Z agent, state: I’ll move New Environment to the same place as Add elsewhere in Settings and open a dialog. I’ll start the folder list with Projects, add controls to add or remove folders, make the name editable and remove the app descriptions.
+- 2026-12-31T11:28Z agent, iteration 3: Does adding and editing an environment now feel consistent with the rest of Settings?
+  - Open Environments and click Add… at the top. Name the environment. Under Folders, leave Projects in the list and add Downloads. Click Create.
+  - In the new environment, try Rename… and the minus button beside Downloads. Under Apps, each switch now shows just the app name. The preview uses sample data.
 
 ## Done when
 
-- [ ] Review creating an environment, changing folders and toggling a linked editor in one of two environments with the owner.
+- [ ] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
 - [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
@@ -104,3 +114,20 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T11:18Z I inspected the list, the creation form, Website and the warning for VS Code. At 3bdd1ca387 the preview offers the same two examples as OS T2867. Debian matches the current test image. The final default is still open. The focused type check passed and both entries drew again in light and dark.
   - OS T2937 will tell Kit which apps to show. The preview uses sample names, images and folders. No download, folder access or permission changes occur.
 - 2026-12-31T11:19Z blocked: Is it easy to see which folders and apps each development environment can use? Try creating one and switching an editor on. The images and folders are examples.
+- 2026-12-31T11:23Z The owner, December 31, on iteration 2
+  - Better. But the new environment UI should be consistent with other places in the settings where we can add a new item. Not at the bottom.
+  - The folders should be a list where things can be added/removed. With projects as default item.
+  - New environment should be a dialog.
+  - Enviroment details should let you rename too.
+  - Apps don’t need to have a description.
+- 2026-12-31T11:23Z unblocked
+- 2026-12-31T11:23Z The owner’s exact last line in the thread was “Apps don't need to have a description.”
+- 2026-12-31T11:24Z I checked the Add rows for users, accounts and agents in the Settings design. I’ll use the same top row and Add… button for environments, with the same folder list in the dialog and details.
+- 2026-12-31T11:26Z reworded item 1 of 'Done when'; it was: Review creating an environment, changing folders and toggling a linked editor in one of two environments with the owner.
+- 2026-12-31T11:26Z The installed check now covers creating with a chosen image, canceling changes, retaining links on rename and changing folders during a running session. Check the command destination in the link confirmation and verify a saved refusal in the service. The app rows only need names and switches.
+- 2026-12-31T11:26Z The sample now opens Add and Rename as dialogs. Both folder lists show only shared items. Add offers the other sample folders, and the minus button removes a row. App switches show names alone. Link and Unlink still explain command routing.
+- 2026-12-31T11:28Z Focused TypeScript passed. Both list entries drew at 1× and 2× in light and dark. The name dialog is outside the search key handler.
+  - Starting with an active modal timed out in the snapshot tool. I used Kit’s Preview wrapper for the separate dialog pictures and checked that all three sample folders and both buttons fit. I did not test live interaction.
+- 2026-12-31T11:28Z Reviewed d82f25953e on kit/t2726-environment-links. The Add row matches the Settings examples for users and accounts. The dialog sits outside the search key handler, and search ignores typing while it is open.
+  - The direct modal snapshot timed out. I inspected the off-screen Preview drawings with one and three folders, the Rename dialog, the folder menu and the app switches. All rows and buttons fit. Keyboard interaction and the service calls remain unverified.
+- 2026-12-31T11:28Z blocked: Does adding and editing an environment now feel consistent with the rest of Settings? Try Add… at the top, add Downloads to the folder list, then rename the environment and remove Downloads.

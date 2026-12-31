@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:48Z
+updated: 2026-12-31T11:28Z
 blocked: Waiting for Kit T2919 to preserve the offer and for the choice on using an older copy. Then pair the temporary browsing path with T2370 and verify both directions without changing version 8.
 parent: T2919
 ---
@@ -57,3 +57,4 @@ Coordinate the rollback rule with Kit in T2919 and the reserved window storage i
 - 2026-12-31T10:26Z blocked: Waiting for Kit T2919 to preserve the offer and for the choice on using an older copy. Then pair the temporary browsing path with T2370 and verify both directions without changing version 8.
 - 2026-12-31T10:48Z I checked Kit’s proposed repair 37dcab2a17 and the launch entry in Files. On a newer database, Files already returns false for Restore. Kit will retry up to 64 refused names for 30 days. Both versions of the framework must support that. This cannot recover the offer already lost going from 35 to 34 and back.
   - Do not infer a restore from the most recent folder alone. A start with no offer can also follow a deliberate sign-out without reopening windows. Check that a window closed before sign-out stays closed.
+- 2026-12-31T11:28Z I compared the database helper and the window restore code in desktop 86 candidate 27d317e0cc to the revision I reviewed. Both match. Kit confirms the full run at 8214a21419 covered earlier desktop changes. The later helper and restore work have separate checks. T2919 still asks whether the older copy should allow editing. Files stays at version 8.

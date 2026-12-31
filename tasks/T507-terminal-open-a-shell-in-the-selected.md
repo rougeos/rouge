@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T11:13Z
+updated: 2026-12-31T11:22Z
 blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
@@ -496,3 +496,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - With the Linux clipboard and a test session service, Return, Escape and Cancel sent nothing. Paste sent the text once to the chosen pane. Plain text and bracketed paste went straight through. Reconnecting or losing the connection dismissed the warning.
   - I verified that kit/joint-36 contains the tested Terminal at ccb26e2734. Kit owns the next full run. The installed trials so far used an earlier revision.
 - 2026-12-31T11:13Z blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.
+- 2026-12-31T11:22Z Kit reports that the repaired tab checks passed on both processors in T2814. Full run 52954528971 is checking the combined image 36 candidate. I compared its Terminal files at 625e50dce7 with the tested paste revision ccb26e2734. They match. Installed verification still waits for the published image.

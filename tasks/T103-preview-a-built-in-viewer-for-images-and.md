@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T11:04Z
+updated: 2026-12-31T11:26Z
 blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
 ---
 
@@ -142,3 +142,5 @@ Lean: 1
   - Kit reports read-only handoff from Files with the rebuilt test viewer on both processors. The actual Preview package, neighboring file check, PDF launch and two-window trial are pending with OS.
 - 2026-12-31T11:04Z I compared the changed Kit and desktop paths in desktop 86 candidate ae74e6f850 with the T2904 revision a926ec8df5. They match. Repackage Preview with those tools once they land. Image 37 must verify the actual grant, including that an adjacent file stays unreadable.
 - 2026-12-31T11:04Z blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
+- 2026-12-31T11:26Z The T2904 files in the current desktop 86 candidate 17b7ec7134 still match a926ec8df5. For the image 37 test, check for opens-read-only in the rebuilt package and in X-Flatpak-Tags on the installed entry. The older T1417 trial opens one picture at a time. It lacks PDF and predates the current workspace and license.
+  - Keep the folder test separate from the neighboring-file check. Verify the actual Preview package on both processors with fresh documents, independently of the small viewer in T844. No installed result yet.
