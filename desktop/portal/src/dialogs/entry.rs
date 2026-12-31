@@ -101,8 +101,9 @@ fn app_in(image: &Path, variable: impl Fn(&str) -> Option<OsString>, name: &str)
 /// Whether the folder has the name in a folder of its own: GLib takes `a/b.desktop` for `a-b` too.
 fn is_below(entries: &Path, name: &str) -> bool {
     name.match_indices('-').any(|(at, _)| {
-        let (below, rest) = (entries.join(&name[..at]), &name[at + 1..]);
-        at > 0 && below.is_dir() && (below.join(format!("{rest}.desktop")).exists() || is_below(&below, rest))
+        let (folder, rest) = name.split_at(at);
+        let (below, rest) = (entries.join(folder), rest.trim_start_matches('-'));
+        !folder.is_empty() && below.is_dir() && (below.join(format!("{rest}.desktop")).exists() || is_below(&below, rest))
     })
 }
 
