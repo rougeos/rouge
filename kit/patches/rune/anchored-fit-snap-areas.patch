@@ -1,12 +1,16 @@
+Subject: [PATCH] popup: an anchored_fit box can end on a snap area
+
+---
+
 diff --git a/changelog/unreleased/popup-anchored-fit-snap-areas.md b/changelog/unreleased/popup-anchored-fit-snap-areas.md
 new file mode 100644
-index 00000000..a9bba110
+index 000000000..a9bba110a
 --- /dev/null
 +++ b/changelog/unreleased/popup-anchored-fit-snap-areas.md
 @@ -0,0 +1 @@
 +- Added `El::anchored_fit_to_snap_areas`: an `anchored_fit` overlay shortened in height ends a given length below a snap area inside it.
 diff --git a/crates/rune-el/src/el/anchor.rs b/crates/rune-el/src/el/anchor.rs
-index d876d1a3..bbb803e1 100644
+index d876d1a3e..bbb803e14 100644
 --- a/crates/rune-el/src/el/anchor.rs
 +++ b/crates/rune-el/src/el/anchor.rs
 @@ -25,6 +25,9 @@ pub struct Anchor {
@@ -78,7 +82,7 @@ index d876d1a3..bbb803e1 100644
              round,
              backdrop,
 diff --git a/crates/rune-runtime/src/runtime/anchor/fit.rs b/crates/rune-runtime/src/runtime/anchor/fit.rs
-index 76202ad5..a9659ca3 100644
+index 76202ad50..a9659ca30 100644
 --- a/crates/rune-runtime/src/runtime/anchor/fit.rs
 +++ b/crates/rune-runtime/src/runtime/anchor/fit.rs
 @@ -32,6 +32,24 @@ use super::{
@@ -121,7 +125,7 @@ index 76202ad5..a9659ca3 100644
              let mut style = orig.clone();
              if let Some(bound) = main_bound {
 diff --git a/crates/rune-runtime/src/runtime/commit/prune/flags.rs b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
-index 50202509..8a92ccb0 100644
+index 502025097..8a92ccb05 100644
 --- a/crates/rune-runtime/src/runtime/commit/prune/flags.rs
 +++ b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
 @@ -641,6 +641,7 @@ mod tests {

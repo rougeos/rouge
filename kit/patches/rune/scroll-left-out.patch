@@ -1,3 +1,7 @@
+Subject: [PATCH] a11y: a scroller left out of the tree does not move its content's place
+
+---
+
 diff --git a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs b/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
 index b1c0d9c8e..f704b38bc 100644
 --- a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs

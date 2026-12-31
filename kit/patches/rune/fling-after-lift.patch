@@ -1,5 +1,9 @@
+Subject: [PATCH] scroll: a fling can wait for the fingers to lift
+
+---
+
 diff --git a/crates/rune-el/src/el.rs b/crates/rune-el/src/el.rs
-index 8dbba27b..87d7e27e 100644
+index 0671f1777..e506d5c0f 100644
 --- a/crates/rune-el/src/el.rs
 +++ b/crates/rune-el/src/el.rs
 @@ -144,7 +144,7 @@ pub use text_spec::{InlineTextStr, IntoTextStr, LineFill, RevealUnit, SealedSpan
@@ -12,7 +16,7 @@ index 8dbba27b..87d7e27e 100644
  pub use tx::{FocusKind, FocusRequest, KeyedWakeKind, KeyedWakeRequest, Requested, RevealRequest};
  pub use virtual_list::{ScrollAnchor, VirtualFill};
 diff --git a/crates/rune-el/src/el/tx.rs b/crates/rune-el/src/el/tx.rs
-index 950d2b00..efa4e934 100644
+index 950d2b009..efa4e9349 100644
 --- a/crates/rune-el/src/el/tx.rs
 +++ b/crates/rune-el/src/el/tx.rs
 @@ -51,7 +51,7 @@ pub use keymap::{KeymapSnapshot, KeymapTxOp};
@@ -25,7 +29,7 @@ index 950d2b00..efa4e934 100644
  #[doc(hidden)] pub use wake::{KeyedWake, KeyedWakeOp, normalize_wake_deadline};
  pub use window::FullScreenRequest;
 diff --git a/crates/rune-el/src/el/tx/scroll.rs b/crates/rune-el/src/el/tx/scroll.rs
-index e71eb1b1..2c2b70e0 100644
+index e71eb1b15..2c2b70e06 100644
 --- a/crates/rune-el/src/el/tx/scroll.rs
 +++ b/crates/rune-el/src/el/tx/scroll.rs
 @@ -86,6 +86,16 @@ pub struct ScrollFling {
@@ -93,7 +97,7 @@ index e71eb1b1..2c2b70e0 100644
          self.without_snap
      }
 diff --git a/crates/rune-runtime/src/runtime/input/gesture.rs b/crates/rune-runtime/src/runtime/input/gesture.rs
-index c7fa0584..f0ae5a1a 100644
+index c7fa0584f..f0ae5a1a3 100644
 --- a/crates/rune-runtime/src/runtime/input/gesture.rs
 +++ b/crates/rune-runtime/src/runtime/input/gesture.rs
 @@ -133,6 +133,10 @@ impl RuntimeCore {
@@ -108,7 +112,7 @@ index c7fa0584..f0ae5a1a 100644
                  { let mut _ev = ev; _ev.notch = false; _ev.precise = true; _ev.ticks = None; _ev.ticks_x = None; _ev }
              } else {
 diff --git a/crates/rune-runtime/src/runtime/scroll/fling.rs b/crates/rune-runtime/src/runtime/scroll/fling.rs
-index 3d98a475..3ee883bc 100644
+index 3d98a475d..3ee883bca 100644
 --- a/crates/rune-runtime/src/runtime/scroll/fling.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/fling.rs
 @@ -369,6 +369,22 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
@@ -152,7 +156,7 @@ index 3d98a475..3ee883bc 100644
              let instant = snaps || (self.reduced_motion && !keep_reduced) || self.settled;
              let curve = match options.constant_deceleration() {
 diff --git a/crates/rune-runtime/src/runtime/scroll/offset.rs b/crates/rune-runtime/src/runtime/scroll/offset.rs
-index 6a9896f4..b2d311a8 100644
+index 7d099c634..bae33d841 100644
 --- a/crates/rune-runtime/src/runtime/scroll/offset.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/offset.rs
 @@ -24,6 +24,7 @@ impl RuntimeCore {
@@ -164,7 +168,7 @@ index 6a9896f4..b2d311a8 100644
              let id = self.tree.node(i).id;
              self.interrupt_scroll_coast(Some((id, false)));
 diff --git a/crates/rune-runtime/src/runtime/scroll/requests.rs b/crates/rune-runtime/src/runtime/scroll/requests.rs
-index c1deb4f7..04f931a6 100644
+index c1deb4f72..04f931a6f 100644
 --- a/crates/rune-runtime/src/runtime/scroll/requests.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/requests.rs
 @@ -47,6 +47,11 @@ use crate::machine::{Attempt, Effects};
@@ -189,7 +193,7 @@ index c1deb4f7..04f931a6 100644
              free_pan: None,
              drag_edge: Default::default(),
 diff --git a/crates/rune-runtime/src/runtime/scroll/x.rs b/crates/rune-runtime/src/runtime/scroll/x.rs
-index d0b49a1f..ac825aaa 100644
+index d0b49a1f9..ac825aaa4 100644
 --- a/crates/rune-runtime/src/runtime/scroll/x.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/x.rs
 @@ -589,6 +589,7 @@ impl RuntimeCore {

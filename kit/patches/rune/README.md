@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-31a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -418,6 +418,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`, in the pin from `7070a906`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
 | A numbered list starts at any number, and keeps it when its first item goes (`list-numbers.patch`, `7070a906`, in the pin from `7070a906`); two lists that meet go on from the upper | behaviour `document-lists`: `another-number…`, `the-first-…`, `two-lists-meet`, `numbers-pasted…` | T791 |
 | A one-line field wider than its room starts at its start when it is aligned at its end or centered, and fades at its end at rest (`field-starts-when-too-long.patch`, `831390ff`, in the pin from `831390ff`) | the row field's check: a password and a long value in `TextInput variant="row"` | T2791 |
+| A flick lands on a snap point on its own glide, and a fling an app asks for can leave the snap out (`snap-on-glide.patch`, `fc660a83`, in the pin from `eace46eb`, tag `pin-2026-12-31a`) | behaviour `long-menus` | T1543 |
+| A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`, in the pin from `eace46eb`) | behaviour `long-menus`: `long.*.held-*`, red without it | T1543 |
+| A scroll area left out of the accessibility tree tells its content where it is drawn (`scroll-left-out.patch`, `df36ae95`, in the pin from `eace46eb`) | unit tests `scroll_with_role_none` and `nested_scrolls_tell_each_offset_once` (`kit-backend-rune`), red without it | T2801 |
+| A shortened `anchored_fit` box ends on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`, in the pin from `eace46eb`) | behaviour `long-menus` | T1543 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -570,6 +574,10 @@ This is the renderer's part of the running list of patches that their own projec
 | A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`) | yes, with the one before it | without it only a pointer turns a task |
 | A numbered list starts at any number (`list-numbers.patch`, `7070a906`) | yes | an ordered list has a start in HTML and in Markdown, and the editor loses it |
 | A one-line field wider than its room starts at its start (`field-starts-when-too-long.patch`, `831390ff`) | yes | a right-aligned field hid its caret and its beginning |
+| A flick lands on a snap point on its own glide (`snap-on-glide.patch`, `fc660a83`) | yes | a snapping list loses the feel of its glide; off unless asked for |
+| A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`) | yes | a scroll an app starts runs under fingers that hold the view; off unless asked for |
+| A presentational scroller does not move its content's place for a reader (`scroll-left-out.patch`, `df36ae95`) | yes | a plain fault: the tree has the content where it is not |
+| An anchored_fit box can end on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`) | perhaps | nothing changes without the call |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -3898,7 +3906,7 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 
 ### A presentational scroll area: its content is told where it is drawn (T2801)
 
-- **What**: `proposed/scroll-left-out.patch`, in `rune-runtime-a11y`. A scrolling element with role
+- **What**: `scroll-left-out.patch`, in `rune-runtime-a11y`. A scrolling element with role
   `none` is no node of the accessibility tree, but `enter_with_exiting` (`a11y/tree/scroll.rs`) still
   added its offset to what is in it. Only its own node takes that offset back, so the tree kept the
   content at its starting position. The offset is now added only for a scroller that is a node
@@ -3910,4 +3918,51 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Tests**: none in the renderer. Ours in `crates/backend-rune/src/view.rs`
   (`scroll_with_role_none`, `nested_scrolls_tell_each_offset_once`) fail without it and pass with it.
 - **Upstream**: a candidate, not reported.
-- **Status**: proposed, against `831390ff`; not in the pin.
+- **In the pin**: `df36ae95` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### A flick lands on a snap point on its own glide (T1543)
+
+- **What**: `snap-on-glide.patch`. `ScrollPhysics::snap_on_glide`: a flick on a scroll-snapping view keeps
+  the physics' curve and speed and runs it a little longer or shorter, so that it comes to rest on the snap
+  point, where the renderer otherwise pulls it there on a spring. A slow lift with more than twice its own
+  distance to go still settles on the spring. `ScrollFling::without_snap`: a fling an app asks for that does
+  not snap; a steady scroll with almost no deceleration is otherwise sent straight to the far end.
+- **Why**: a long menu scrolls as any list does and ends on a whole row, also after the scroll of a pointer
+  resting on an arrow.
+- **What could notice**: nothing that asks for neither.
+- **Used by**: `kit-backend-rune` (a long menu's list, `host.rs`).
+- **Tests**: none in the renderer. Behaviour `long-menus`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `fc660a83` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### A fling that waits for the fingers to lift (T1543)
+
+- **What**: `fling-after-lift.patch`, two options of `Tx::fling_with`, both off unless asked for.
+  `ScrollFling::after_lift`: asked while a trackpad gesture is open (began, not ended, however long the
+  fingers rest), the fling waits and starts at the lift; a lift that throws the view drops it, as the glide
+  is the hand's; with no gesture open, as with a mouse wheel, it starts at once. `ScrollFling::unless_held`:
+  asked while a gesture is open, the fling is dropped, with a waiting one for the same key.
+- **Why**: the scroll of a pointer resting on a long menu's arrow started under two fingers that held a
+  scroll still.
+- **What could notice**: nothing that asks for neither.
+- **Used by**: `kit-backend-rune` (`host.rs`, `fling`).
+- **Tests**: none in the renderer. Behaviour `long-menus`, `long.*.held-*`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `c9818e7a` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### Popup: an anchored_fit box can end on a snap area (T1543)
+
+- **What**: `anchored-fit-snap-areas.patch`. `El::anchored_fit_to_snap_areas(after)`: where `anchored_fit`
+  shortens an overlay in height, it ends `after` points below a snap area inside it, the lowest the room
+  takes. An overlay that is not shortened is not touched.
+- **Why**: a menu under or over its trigger, and a submenu, whose list is longer than the room then opens
+  ending on a whole row, whatever else is between them, in the first frame it is drawn.
+- **What could notice**: nothing that does not call it.
+- **Limits**: a list held by a `max_h` instead of a placement (context menu, select) or in a surface of its
+  own is not covered; the framework rounds those to a whole number of rows from the top, so a separator or a
+  heading can leave their end area taller as they open.
+- **Used by**: `kit-backend-rune` (`overlay.rs`).
+- **Tests**: none in the renderer. Behaviour `long-menus`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `eace46eb` (tag `pin-2026-12-31a`), on `831390ff`.
+

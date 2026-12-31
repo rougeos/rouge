@@ -1,19 +1,23 @@
+Subject: [PATCH] scroll: a flick lands on a snap point on its own glide
+
+---
+
 diff --git a/changelog/unreleased/scroll-fling-without-snap.md b/changelog/unreleased/scroll-fling-without-snap.md
 new file mode 100644
-index 00000000..977b1faf
+index 000000000..977b1faf6
 --- /dev/null
 +++ b/changelog/unreleased/scroll-fling-without-snap.md
 @@ -0,0 +1 @@
 +- Added `ScrollFling::without_snap`: a fling on a scroll-snapping view that does not snap.
 diff --git a/changelog/unreleased/scroll-snap-on-glide.md b/changelog/unreleased/scroll-snap-on-glide.md
 new file mode 100644
-index 00000000..cc30855c
+index 000000000..cc30855cf
 --- /dev/null
 +++ b/changelog/unreleased/scroll-snap-on-glide.md
 @@ -0,0 +1 @@
 +- Added `ScrollPhysics::snap_on_glide`: a flick on a scroll-snapping view comes to rest on the snap point on the physics' own glide, not on a spring.
 diff --git a/crates/rune-el/src/el/tx/scroll.rs b/crates/rune-el/src/el/tx/scroll.rs
-index 56d4d116..e71eb1b1 100644
+index 56d4d1165..e71eb1b15 100644
 --- a/crates/rune-el/src/el/tx/scroll.rs
 +++ b/crates/rune-el/src/el/tx/scroll.rs
 @@ -85,6 +85,7 @@ impl ScrollGlide {
@@ -61,7 +65,7 @@ index 56d4d116..e71eb1b1 100644
          self.deceleration
      }
 diff --git a/crates/rune-runtime/src/runtime/scroll/bottom.rs b/crates/rune-runtime/src/runtime/scroll/bottom.rs
-index f23ecf11..36a32b26 100644
+index f23ecf11b..36a32b264 100644
 --- a/crates/rune-runtime/src/runtime/scroll/bottom.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/bottom.rs
 @@ -258,6 +258,15 @@ impl ScrollState {
@@ -81,7 +85,7 @@ index f23ecf11..36a32b26 100644
      let moving = scroll_offset::glide_axis(st.glide_spring(), &mut st.offset, &mut glide, to, dt);
      st.mode = match glide {
 diff --git a/crates/rune-runtime/src/runtime/scroll/fling.rs b/crates/rune-runtime/src/runtime/scroll/fling.rs
-index 165db8e0..3d98a475 100644
+index 165db8e0c..3d98a475d 100644
 --- a/crates/rune-runtime/src/runtime/scroll/fling.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/fling.rs
 @@ -547,7 +547,14 @@ impl RuntimeCore {
@@ -100,7 +104,7 @@ index 165db8e0..3d98a475 100644
                          self.start_snap_fling_with_decel(id, h, offset_vel, decel, keep_reduced)
                      }
 diff --git a/crates/rune-runtime/src/runtime/scroll/mode.rs b/crates/rune-runtime/src/runtime/scroll/mode.rs
-index fb897796..259558e6 100644
+index fb8977966..259558e6c 100644
 --- a/crates/rune-runtime/src/runtime/scroll/mode.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/mode.rs
 @@ -319,6 +319,11 @@ impl XMotion {
@@ -116,7 +120,7 @@ index fb897796..259558e6 100644
                      let mut glide = Some(v);
                      let spring = spring.unwrap_or(crate::tok::motion::GLIDE);
 diff --git a/crates/rune-runtime/src/runtime/scroll/snap.rs b/crates/rune-runtime/src/runtime/scroll/snap.rs
-index 83bbed54..6cfed9b7 100644
+index 83bbed541..6cfed9b7e 100644
 --- a/crates/rune-runtime/src/runtime/scroll/snap.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/snap.rs
 @@ -488,7 +488,12 @@ impl RuntimeCore {
@@ -134,7 +138,7 @@ index 83bbed54..6cfed9b7 100644
          }
          true
 diff --git a/crates/rune-runtime/src/scroll_physics.rs b/crates/rune-runtime/src/scroll_physics.rs
-index cccd5b84..792df98c 100644
+index cccd5b843..792df98cb 100644
 --- a/crates/rune-runtime/src/scroll_physics.rs
 +++ b/crates/rune-runtime/src/scroll_physics.rs
 @@ -56,6 +56,10 @@ pub struct ScrollPhysics {
