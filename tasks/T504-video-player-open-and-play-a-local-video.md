@@ -5,8 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T09:15Z
-blocked: Does the progress bar move smoothly enough during playback? Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately. Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
+updated: 2026-12-31T09:19Z
+blocked: Does the bar start moving as soon as you press Play, and does the spacing under “Can’t play this video” look right? In “Local video”, click the picture to play, pause and resume. The bar no longer waits for the first clock update. The picture stays still and there’s no sound. In “Unsupported video”, the title and description now use the same layout as other apps.
+waiting: the owner
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
 ---
@@ -36,6 +37,14 @@ Start with a local file. Identify the required decoding, audio and video surface
   - Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately.
   - Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
 - 2026-12-31T09:15Z owner: Yes, but now there's a delay before it starts moving. Couldn't we interpolate or something so that there's no delay?
+- 2026-12-31T09:15Z agent, state: seen
+- 2026-12-31T09:16Z agent, state: Yes. The bar waits a quarter of a second for the first clock update. I’ll start it from the instant you press Play, using the playback speed to fill in the time between updates.
+- 2026-12-31T09:16Z owner: And for the "unsupported video" screen, is that the standard control? The description looks too close to the title. If it's not the standard, then let's use the standard, if it is already, then let's start another task for me to review spacing across use cases.
+- 2026-12-31T09:17Z agent, state: seen
+- 2026-12-31T09:17Z agent, state: I checked the unsupported screen. Video sets its own spacing there. I’ll switch it to Kit’s standard EmptyState so you can see the same spacing other apps use.
+- 2026-12-31T09:19Z agent, iteration 4: Does the bar start moving as soon as you press Play, and does the spacing under “Can’t play this video” look right?
+  - In “Local video”, click the picture to play, pause and resume. The bar no longer waits for the first clock update. The picture stays still and there’s no sound.
+  - In “Unsupported video”, the title and description now use the same layout as other apps.
 
 ## Done when
 
@@ -109,3 +118,17 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-31T09:13Z Iteration 3 is local at 8ee8a222aa on kit/t504-video. Video and Canvas passed type checking. I reviewed the light and dark renders of Local video and Unsupported video. Playback Position still reads 0:34 of 1:36 in the opening scene.
   - The still renders cannot show the motion. The preview uses a simulated clock. Real input, playback and sound synchronization remain for verification after approval.
 - 2026-12-31T09:13Z blocked: Does the progress bar move smoothly enough during playback? Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately. Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
+- 2026-12-31T09:16Z unblocked: The owner confirmed the motion and noticed the delay after Play.
+- 2026-12-31T09:16Z Owner, 2026-12-31 at 09:15 UTC
+  - “Yes, but now there's a delay before it starts moving. Couldn't we interpolate or something so that there's no delay?”
+- 2026-12-31T09:16Z The transfer bar waits for a new measurement. For Video that meant no motion for 250 ms after Play. Kit’s T2902 bar can start with the current time, position and speed. I’ll use that bar in the preview now and preserve the elapsed time and total duration.
+- 2026-12-31T09:17Z Owner, 2026-12-31 at 09:16 UTC
+  - “And for the "unsupported video" screen, is that the standard control? The description looks too close to the title. If it's not the standard, then let's use the standard, if it is already, then let's start another task for me to review spacing across use cases.”
+- 2026-12-31T09:17Z Video laid out the error icon, title and description itself. Switching the unsupported and unreadable messages to Kit’s EmptyState. Its shared spacing has not been reviewed in Video yet.
+- 2026-12-31T09:17Z The earlier fill waited for the first 250 ms tick. Kit’s new PlaybackBar can move from a timestamp and playback rate as soon as Play is pressed. I’ll use it in the preview and let the simulated player time only the end of the clip.
+  - The unsupported and unreadable screens had custom spacing. I’ll move both to Kit’s EmptyState.
+- 2026-12-31T09:19Z Video now uses Kit’s PlaybackBar from 7ae9959c9f. The preview clock starts at Play, samples the exact elapsed time at Pause and sets just one timer for the end. The time on the right is the full duration.
+  - The unsupported and unreadable screens use Kit’s EmptyState with the original advice. Opening still has a spoken status. The coordinator is checking both entries.
+- 2026-12-31T09:19Z Iteration 4 is local at 44fd66372c on kit/t504-video. The PlaybackBar file matches Kit’s 7ae9959c9f exactly. Play supplies a start time, a position and a speed. The simulated clip has one timer for the end.
+  - Video and Canvas passed type checking. I reviewed both scenes in light and dark. The seek target still measures 644 × 22 points and reads 0:34 of 1:36. EmptyState leaves 6 points between the title and description. The still renders cannot show startup timing.
+- 2026-12-31T09:19Z blocked: Does the bar start moving as soon as you press Play, and does the spacing under “Can’t play this video” look right? In “Local video”, click the picture to play, pause and resume. The bar no longer waits for the first clock update. The picture stays still and there’s no sound. In “Unsupported video”, the title and description now use the same layout as other apps.
