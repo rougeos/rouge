@@ -2,7 +2,8 @@
 
 A terminal inside an app: `TerminalView` and `useTerminal` of `@rouge-kit/components`. The app owns the
 session and the connection; the control draws it. The engine underneath is Ghostty's,
-`libghostty-vt` (D483). A build with the Cargo feature `terminal-engine` has it; one without runs on a
+`libghostty-vt` (D483). A build with the Cargo feature `terminal-engine` has it, and so does
+the framework that the system's image ships (T2811); one without runs on a
 scripted stand-in, which is no terminal emulator ("Building", below).
 
 ## Using it

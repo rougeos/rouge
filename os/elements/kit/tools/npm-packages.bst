@@ -38,10 +38,10 @@ sources:
   directory: tarballs
   ref: 3e30a765102ecded1dc1bf50d95de93d94ae0807f86cda155bb2aff4945ebb8b
 - kind: remote
-  url: npm:magic-string/-/magic-string-1.5.0.tgz
+  url: npm:magic-string/-/magic-string-1.5.3.tgz
   filename: magic-string.tgz
   directory: tarballs
-  ref: 4f23bb69fa749ebe4c1b38c6703a1552373fdb74df9772b32ec994d33b84671a
+  ref: bbd2916fa62bcec6958021f025dc3de46d0a43689690fe450445c0e0edc41492
 - kind: remote
   url: npm:@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz
   filename: '@jridgewell__sourcemap-codec.tgz'
