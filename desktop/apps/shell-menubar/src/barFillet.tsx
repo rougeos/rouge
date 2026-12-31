@@ -5,7 +5,7 @@
 import { useContext, type FC } from "react";
 import { useDisplayScale } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { PillRoundContext } from "./barPill.tsx";
+import { PillRoundContext } from "./barEdge.tsx";
 
 //
 // Props.

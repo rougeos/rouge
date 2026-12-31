@@ -111,7 +111,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
   return (
     <Layer role="none" ref={layer} measure>
       <Column role="none" style={left === undefined ? { w: to.w } : { abs: [left, 0], w: to.w }}>
-        <OverlayPill change={change} isShown={isOverlayShown} from={from} to={to} testID="bar-overlay" />
+        <OverlayPill change={change} isShown={isOverlayShown} from={from} to={to} edgeTop={shape.height} testID="bar-overlay" />
       </Column>
       <NowPlayingItem
         shape={shape}

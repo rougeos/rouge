@@ -10,7 +10,7 @@
 import { useContext, useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
-import { BarPill, PillRoundContext } from "./barPill.tsx";
+import { BarEdge, PillRoundContext } from "./barEdge.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_START_MS, overlayContentKey, type OverlayBox, type SystemChange } from "./overlay.ts";
 
@@ -39,6 +39,8 @@ interface OverlayPillProps {
   /** Where it grows from and goes back to, and where it rests: in its parent. */
   readonly from: OverlayBox;
   readonly to: OverlayBox;
+  /** The line its edge is drawn under (BarEdge), in its parent: the bar's lower one, or the screen's top. */
+  readonly edgeTop: number;
   readonly testID: string;
 }
 
@@ -49,13 +51,17 @@ interface OverlayPillProps {
 // The pill's box and its content's: each moves on the spring (its `spring` prop).
 const Mover = tiwi.view``;
 
-const Shape = tiwi(BarPill)`
+const Shape = tiwi.view`
   flex
   items-center
   justify-center
   w-full
   h-full
+  overflow-hidden
+  bg-black
   rounded-full
+  corner-continuous
+  corner-smoothing-bar-pill
 `;
 
 // The content's fade, with its blur: 0.2 s both ways (OVERLAY_GROW).
@@ -73,10 +79,10 @@ const Fade = tiwi.view`
 //
 
 export const OverlayPill: FC<OverlayPillProps> = props => {
-  const { change, isShown, from, to, testID } = props;
+  const { change, isShown, from, to, edgeTop, testID } = props;
   const [stage, setStage] = useState<Stage>(isShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isShown);
-  const { rim, slow } = useContext(PillRoundContext);
+  const { slow } = useContext(PillRoundContext);
   const spring: [number, number] = [SPRING[0] * slow, SPRING[1]];
   const stageRef = useRef(stage);
   stageRef.current = stage;
@@ -115,17 +121,22 @@ export const OverlayPill: FC<OverlayPillProps> = props => {
   const mix = (a: number, b: number) => a + (b - a) * p;
   const shown = isContentShown ? 1 : 0;
 
+  const box = { x: mix(from.x, to.x), y: mix(from.y, to.y), w: mix(from.w, to.w), h: mix(from.h, to.h) };
+
   return (
-    <Mover role="none" spring={spring} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
-      <Shape role="none" testID={testID} spring={spring} $edge={`${rim}-${isContentShown ? "in" : "out"}`}>
-        <Mover role="none" spring={spring} style={{ w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }}>
-          <Fade role="none" spring={slow > 1 ? [0.2 * slow, 0] : undefined} style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
-            <CrossFade contentKey={overlayContentKey(change)} testID={`${testID}-content`}>
-              <OverlayContent change={change} testID={`${testID}-change`} />
-            </CrossFade>
-          </Fade>
-        </Mover>
-      </Shape>
-    </Mover>
+    <>
+      <Mover role="none" spring={spring} style={{ abs: [box.x, box.y], w: box.w, h: box.h }}>
+        <Shape role="none" testID={testID}>
+          <Mover role="none" spring={spring} style={{ w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }}>
+            <Fade role="none" spring={slow > 1 ? [0.2 * slow, 0] : undefined} style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
+              <CrossFade contentKey={overlayContentKey(change)} testID={`${testID}-content`}>
+                <OverlayContent change={change} testID={`${testID}-change`} />
+              </CrossFade>
+            </Fade>
+          </Mover>
+        </Shape>
+      </Mover>
+      <BarEdge box={box} line={edgeTop} spring={spring} isShown={isContentShown} isPill testID={`${testID}-edge`} />
+    </>
   );
 };

@@ -8,7 +8,7 @@ import { entry, knob, setKnobs, useKnobs, runNow } from "@rouge-kit/canvas";
 import { Button, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, Image, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { PillRoundContext, type PillRound } from "./barPill.tsx";
+import { PillRoundContext, type PillRound } from "./barEdge.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingNewSong } from "./nowPlayingNewSong.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
@@ -222,7 +222,7 @@ const Pill: FC<PillProps> = props => {
   const { width, change, isShown, barHeight } = props;
   const { w, h, gap } = OVERLAY_PILL;
   const x = Math.round((width - w) / 2);
-  return <OverlayPill change={change} isShown={isShown} from={{ x: x + w / 4, y: (barHeight - h / 2) / 2, w: w / 2, h: h / 2 }} to={{ x, y: barHeight + gap, w, h }} testID="pill-edge-pill" />;
+  return <OverlayPill change={change} isShown={isShown} from={{ x: x + w / 4, y: (barHeight - h / 2) / 2, w: w / 2, h: h / 2 }} to={{ x, y: barHeight + gap, w, h }} edgeTop={barHeight} testID="pill-edge-pill" />;
 };
 
 // The panel turning into the volume pill and back, and the whole way out of the bar and in again.

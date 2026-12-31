@@ -52,7 +52,7 @@ export const LockLevel: FC<LockLevelProps> = props => {
   }
   return (
     <Layout role="none" style={{ abs: [Math.round((w - W) / 2), 0], w: W }}>
-      <OverlayPill change={change} isShown={isShown} from={{ x: W / 4, y: -H / 2, w: W / 2, h: H / 2 }} to={{ x: 0, y: top, w: W, h: H }} testID="lock-level" />
+      <OverlayPill change={change} isShown={isShown} from={{ x: W / 4, y: -H / 2, w: W / 2, h: H / 2 }} to={{ x: 0, y: top, w: W, h: H }} edgeTop={0} testID="lock-level" />
     </Layout>
   );
 };

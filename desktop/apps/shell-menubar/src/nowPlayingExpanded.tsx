@@ -20,8 +20,8 @@
 // otherwise it takes nothing.
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { BarPill, PillRoundContext } from "./barPill.tsx";
-import { NOW_PLAYING_BLUR, NOW_PLAYING_GROW, NOW_PLAYING_SPRING, NOW_PLAYING_START_MS, type NowPlayingBox } from "./nowPlaying.ts";
+import { BarEdge, PillRoundContext } from "./barEdge.tsx";
+import { NOW_PLAYING_BLUR, NOW_PLAYING_GROW, NOW_PLAYING_PANEL, NOW_PLAYING_SPRING, NOW_PLAYING_START_MS, type NowPlayingBox } from "./nowPlaying.ts";
 
 //
 // Types.
@@ -70,11 +70,15 @@ const Mover = tiwi.view`
 `;
 
 // Its corners are the panel's; on the pill, lower than twice that, they are its round ends.
-const Shape = tiwi(BarPill)`
+const Shape = tiwi.view`
   relative
   w-full
   h-full
+  overflow-hidden
+  bg-black
   rounded-[22px]
+  corner-continuous
+  corner-smoothing-bar-pill
 `;
 
 const Middle = tiwi.view`
@@ -111,7 +115,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
   stageRef.current = stage;
   // The edge comes once the shape has started to grow, as the content does, and stays while one
   // content takes another's place; it goes at once when the shape goes back.
-  const { rim, slow } = useContext(PillRoundContext);
+  const { slow } = useContext(PillRoundContext);
   const spring: [number, number] = [NOW_PLAYING_SPRING[0] * slow, NOW_PLAYING_SPRING[1]];
   const [isRimShown, setRimShown] = useState(isOut);
   useEffect(() => {
@@ -194,11 +198,12 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       onHoverChange={isOver => onHoverChange(isOver && isShown)}
     >
       <Mover role="none" spring={spring} style={{ abs: [box.x - to.x, box.y - to.y], w: box.w, h: box.h }}>
-        <Shape role="none" testID={testID} spring={spring} $edge={`${rim}-${isRimShown ? "in" : "out"}`}>
+        <Shape role="none" testID={testID}>
           {content("panel", to, children)}
           {content("overlay", overlayRest, lastOverlay.current)}
         </Shape>
       </Mover>
+      <BarEdge box={{ x: box.x - to.x, y: box.y - to.y, w: box.w, h: box.h }} line={-NOW_PLAYING_PANEL.gap} spring={spring} isShown={isRimShown} isPill={false} testID={`${testID}-edge`} />
     </Hold>
   );
 };

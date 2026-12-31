@@ -8,7 +8,7 @@ import { useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "@rouge-kit/components";
 import { BarFillet } from "./barFillet.tsx";
-import { PillRoundContext } from "./barPill.tsx";
+import { PillRoundContext } from "./barEdge.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { NOW_PLAYING_HOUSING, NOW_PLAYING_NEW_SONG, nowPlayingCover, type NowPlaying } from "./nowPlaying.ts";
