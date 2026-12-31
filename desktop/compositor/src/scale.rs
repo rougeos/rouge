@@ -380,7 +380,7 @@ pub fn sized_plan(px: (i32, i32), size: (i32, i32), max_side: i64) -> Option<Shr
     let (w, h) = (size.0 as i64 * at, size.1 as i64 * at);
     let max = max_side.min(SHRINK_MAX_SIDE);
     (w <= max && h <= max && w * h <= SHRINK_MAX_PIXELS)
-        .then(|| ShrinkPlan { at: at as i32, picture: (w as i32, h as i32), shown: (w as f64, h as f64), screen: px })
+        .then_some(ShrinkPlan { at: at as i32, picture: (w as i32, h as i32), shown: (w as f64, h as f64), screen: px })
 }
 
 /// The way in force, kept on the output (its user data), and why it is
@@ -829,7 +829,8 @@ impl Comp {
             // way in force and why are kept otherwise).
             let was_exact = self.exact_size(screen);
             if let Some(w) = self.way_cell(screen) {
-                (w.asked.set(asked), w.exact.set(exact));
+                w.asked.set(asked);
+                w.exact.set(exact);
             }
             let is_way_asked = asked_way.is_some() && (way != old_way || self.scale_way_note(screen) != note);
             if is_way_asked || was_exact != exact {
@@ -845,7 +846,8 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, note);
-            (w.asked.set(asked), w.exact.set(exact));
+            w.asked.set(asked);
+            w.exact.set(exact);
         }
         // The pointer stays on the same device pixel.
         self.hold_waits();

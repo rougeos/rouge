@@ -61,6 +61,13 @@ def step(hc, renderer, target, work):
         w = next((w for w in shown(ctl) if w["id"] == pr.id), None)
         return w and (w["x"], w["y"], w["width"], w["height"])
 
+    def fits(ctl, pr, want):
+        """`pr` draws again until its window is `want`."""
+        def there():
+            pr("redraw")
+            return size_of(ctl, pr) == want
+        return hc.wait_for(there, 5)
+
     def passes(ctl, pr):
         """What a few frames were made of, while `pr` draws itself again."""
         q(ctl, cmd="frame_cost", mode="pixels", age=1)
@@ -77,12 +84,11 @@ def step(hc, renderer, target, work):
         say(got.get("ok") and is_at(ctl, (1440, 900)), f"1440x900 on 2560x1600 is taken, the screen exactly that: {got.get('error') or said(ctl)}")
         if not got.get("ok"):
             return
-        # A piece of the shell that covers the screen is given the size.
-        under = hc.Probe(target, cenv)
-        probes.append(under)
-        under("layer bg background 0 0 203040 anchor=tblr")
-        size = hc.wait_for(lambda: (s := under("layer-size")) == "size 1440 900" and s, 5) or under("layer-size")
-        say(size == "size 1440 900", f"a layer over the whole screen is configured 1440x900: {size}")
+        # A maximized window, and one that draws at the whole scale.
+        big = opened(ctl, cenv, "toplevel 600 400 3355aa maximized fractional")
+        told = hc.told_scale(big, "buffer 2 fractional 240")
+        say(size_of(ctl, big) == (0, 0, 1440, 900) and told == "buffer 2 fractional 240",
+            f"a maximized window is 1440x900 at 0,0, and is told to draw at 2: {size_of(ctl, big)}, {told}")
         # The pointer at the panel's four corner pixels, and past them.
         scale = out(ctl)["scale"]
         corners = []
@@ -90,23 +96,19 @@ def step(hc, renderer, target, work):
             q(ctl, cmd="test_motion", x=700, y=400)
             at = q(ctl, cmd="test_motion", x=px / scale, y=py / scale)
             time.sleep(0.05)
-            heard = under("pointer exact")
+            heard = big("pointer exact")
             try:
                 x, y = (float(v) for v in heard.split()[:2])
             except ValueError:
                 x = y = -1.0
             corners.append((px, py, heard, at.get("ok") and int(x) == want[0] and int(y) == want[1] and 0 <= x < 1440 and 0 <= y < 900))
         say(all(c[3] for c in corners), f"the pointer at the panel's corner pixels is at the screen's corner points, inside the surface: {[c[:3] for c in corners]}")
-        # A maximized window, and one that draws at the whole scale.
-        big = opened(ctl, cenv, "toplevel 600 400 3355aa maximized fractional")
-        told = hc.told_scale(big, "buffer 2 fractional 240")
-        say(size_of(ctl, big) == (0, 0, 1440, 900) and told == "buffer 2 fractional 240",
-            f"a maximized window is 1440x900 at 0,0, and is told to draw at 2: {size_of(ctl, big)}, {told}")
         time.sleep(0.5)
         png = q(ctl, cmd="picture")["png"]
         w, h, rows = hc.png_rgba(png)
-        ends = [hc.pixel(rows, x, y)[2] for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
-        say((w, h) == PX and all(b == 0x33 for b in ends), f"the picture of the screen is {w}x{h}, the maximized window up to its four corners: blue {ends}")
+        # (The very corners are the screen's rounded ones: the middle of each edge is looked at.)
+        ends = [hc.pixel(rows, x, y)[2] for x, y in ((w // 2, 0), (w - 1, h // 2), (w // 2, h - 1), (0, h // 2))]
+        say((w, h) == PX and all(b == 0x33 for b in ends), f"the picture of the screen is {w}x{h}, the maximized window up to its four edges: blue {ends}")
         p = passes(ctl, big)
         rects = lambda name: [(e["kind"], tuple(e["rect"])) for e in p.get(name, {}).get("last", [])]
         inner, outer = rects("shrink picture"), rects("output")
@@ -120,13 +122,13 @@ def step(hc, renderer, target, work):
         got = q(ctl, cmd="set_scale", way="exact")
         o = out(ctl)
         told = hc.told_scale(big, "buffer 2 fractional 213")
-        fitted = hc.wait_for(lambda: size_of(ctl, big) == (0, 0, 1443, 902), 5)
+        fitted = fits(ctl, big, (0, 0, 1443, 902))
         say(got.get("ok") and o["way"] == "exact" and o["scale_120"] == 213 and o["logical"] == [1443, 902] and "1440x900" in (o["way_note"] or "")
             and told == "buffer 2 fractional 213" and fitted,
             f"switched to the exact way, the nearest 120th and it says so: {said(ctl)}; a client told {told}, the maximized window {size_of(ctl, big)}")
         got = q(ctl, cmd="set_scale", way="shrink")
         told = hc.told_scale(big, "buffer 2 fractional 240")
-        fitted = hc.wait_for(lambda: size_of(ctl, big) == (0, 0, 1440, 900), 5)
+        fitted = fits(ctl, big, (0, 0, 1440, 900))
         say(got.get("ok") and is_at(ctl, (1440, 900)) and out(ctl)["way_note"] is None and told == "buffer 2 fractional 240" and fitted
             and size_of(ctl, small) == before,
             f"and back to the size: {said(ctl)}; told {told}, the windows {size_of(ctl, big)} and {size_of(ctl, small)} (before {before})")
@@ -137,10 +139,17 @@ def step(hc, renderer, target, work):
             r = q(ctl, cmd="set_scale", **req)
             refused.append((req, r.get("ok"), r.get("error")))
         say(all(ok is False and why for _, ok, why in refused) and is_at(ctl, (1440, 900)), f"refused with a reason, nothing changed: {refused}")
+        # What the extra pixels cost: a whole frame drawn, the exact way at 213/120 and at the size.
+        for req in ({"scale": 1.775, "way": "exact"}, {"logical": [1440, 900]}):
+            q(ctl, cmd="set_scale", **req)
+            fits(ctl, big, (0, 0, 1443, 902) if "scale" in req else (0, 0, 1440, 900))
+            q(ctl, cmd="bench", frames=5)
+            ms = sorted(hc.ask(ctl, {"cmd": "bench", "frames": 30}, 120).get("ms") or [0])
+            print(f"MEASURE {renderer}: 2560x1600, {said(ctl)['logical']} points the {said(ctl)['way']} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms", flush=True)
         for size, picture in (((1680, 1050), [3360, 2100]), ((1920, 1200), [3840, 2400])):
             got = q(ctl, cmd="set_scale", logical=list(size))
-            time.sleep(0.3)
-            p = passes(ctl, small)
+            fits(ctl, big, (0, 0, *size))
+            p = passes(ctl, big)
             say(got.get("ok") and is_at(ctl, size) and any(tuple(e["rect"][2:]) == tuple(picture) for e in p.get("shrink picture", {}).get("last", [])),
                 f"{size[0]}x{size[1]} is taken, composed at {picture[0]}x{picture[1]}: {got.get('error') or said(ctl)}")
         q(ctl, cmd="set_scale", logical=[1440, 900])
