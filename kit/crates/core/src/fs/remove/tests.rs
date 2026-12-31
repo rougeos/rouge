@@ -369,7 +369,10 @@ fn another_folder_that_has_the_name_when_the_item_is_opened_ends_it() {
     for volume in volumes() {
         let bin = Bin::within(&volume, "opened");
         bin.make_folder("f");
-        let f = bin.discard(b"f");
+        let mut f = bin.discard(b"f");
+        // Without a record: with one, the look after its lock would see the swap too.
+        fs::remove_file(bin.info().join("f.trashinfo")).unwrap();
+        f.record = None;
         let asked = bin.outside.path(b"asked");
         let removal = bin.run(&f, &RemoveControl::new(), |step| {
             if step == At::Named {
