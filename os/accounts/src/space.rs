@@ -22,6 +22,15 @@
 //! before D155, or by the trim of earlier versions); the next sign-in
 //! allocates them before mounting. An open folder never has any.
 //!
+//! A folder that is short of room for its bookkeeping and whose chunks are all
+//! partly filled gives the space manager's passes nothing back until its
+//! sign-out, even with the partition under its reserve (task T2875): what a
+//! shrink takes is what its bookkeeping has to grow into, and refused saves
+//! are worse than a reserve used up for a while. A balance of one partly
+//! filled chunk at a time would lift it (usage of 50% and under freed 2 GiB
+//! of a 3.2 GiB folder in 0.9 to 1.5 s, and of a 10 GiB one with half its
+//! files kept in 12 s); it is not built.
+//!
 //! The locks (spec 26 section 10, "The locks", which has the table of
 //! everything the service opens on a folder's mount): the space lock for
 //! plans and allocations from the partition; a lock per folder for every
@@ -1941,6 +1950,10 @@ pub struct Open {
     /// The last pass found it short of bookkeeping room, and none for it
     /// (`Look::stuck`).
     stuck: std::sync::atomic::AtomicBool,
+    /// The last pass that measured it wanted room back for the partition's
+    /// reserve and got none for its bookkeeping's sake (`Look::held_back`);
+    /// the journal has its line.
+    held_back: std::sync::atomic::AtomicBool,
 }
 
 /// What a shrink that was refused or cut short leaves behind in a folder that
@@ -2054,7 +2067,8 @@ impl Open {
     /// Not in the watched list until it is put there.
     fn of(image: File, dir: File, mark: bool) -> Open {
         Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), put_off: Mutex::default(), seen: Mutex::new(None), stuck: Default::default() }
+               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), put_off: Mutex::default(), seen: Mutex::new(None), stuck: Default::default(),
+               held_back: Default::default() }
     }
 
     fn has_failed(&self) -> bool {
@@ -2570,6 +2584,22 @@ impl Look {
         let (d, last) = (self.moves(), self.last_room());
         (0..d.len()).map(|i| {
             self.have[i].filter(|h| h.1 && h.0.is_some()).map(|_| self.books[i].0 > 0 && d[i] <= 0 && !last.iter().any(|r| r.i == i))
+        }).collect()
+    }
+
+    /// Of each folder measured now, whether the partition is below its
+    /// reserve, the plan wants room back from it, and its bookkeeping's room
+    /// leaves nothing to shrink (task T2875): then what was wanted and what
+    /// it may give. None: not measured.
+    fn held_back(&self) -> Vec<Option<Option<(u64, u64)>>> {
+        let (planned, _) = pass_plan_measured(&self.floor, self.free as i64, &self.have, self.band);
+        let moves = self.moves();
+        (0..moves.len()).map(|i| {
+            self.have[i].filter(|h| h.1 && h.0.is_some()).map(|_| {
+                let (wanted, may) = (planned[i].unsigned_abs(), self.books[i].1);
+                (self.free < self.floor.reserve && planned[i] < 0 && !self.not_now[i].0 && wanted > may && moves[i] >= 0)
+                    .then_some((wanted, may))
+            })
         }).collect()
     }
 
@@ -3207,6 +3237,16 @@ fn rebalance_pass() -> Vec<String> {
         now = again;
         d = now.moves();
     }
+    for ((u, id), held) in open.iter().zip(now.held_back()) {
+        let line = held.and_then(|held| {
+            let s = state();
+            let (_, o) = s.open.get(u).filter(|(i, _)| i == id)?;
+            held_back_line(&o.held_back, held, now.floor.reserve.saturating_sub(now.free))
+        });
+        if let Some(line) = line {
+            rouge_peer::log!("space: {line}");
+        }
+    }
     if d.iter().any(|d| *d < 0) {
         // For a moment after btrfs has removed an empty chunk, the partition
         // reads up to that much short (T922). Nobody waits for this pass: a
@@ -3283,6 +3323,19 @@ fn rebalance_pass() -> Vec<String> {
         levels();
     }
     done
+}
+
+/// The journal's line about a folder that is held back (`Look::held_back`),
+/// once each time that begins: `told` says whether it has been said. Sizes
+/// only, no name.
+fn held_back_line(told: &std::sync::atomic::AtomicBool, held: Option<(u64, u64)>, short: u64) -> Option<String> {
+    let before = told.swap(held.is_some(), std::sync::atomic::Ordering::SeqCst);
+    let (wanted, may) = held.filter(|_| !before)?;
+    Some(format!(
+        "a folder is not shrunk: {} MiB wanted back with the partition {} MiB under its reserve, but its \
+         bookkeeping's room leaves {} MiB to take",
+        wanted >> 20, short >> 20, may >> 20
+    ))
 }
 
 /// The open folders and the partition as a pass sees them. None: `p` could not

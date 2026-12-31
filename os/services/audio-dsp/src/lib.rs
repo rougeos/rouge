@@ -17,6 +17,7 @@ pub mod engine;
 pub mod json;
 pub mod limiter;
 pub mod profiles;
+pub mod protection;
 
 #[cfg(all(
     target_os = "linux",

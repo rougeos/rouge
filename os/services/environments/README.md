@@ -68,7 +68,8 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 
 | Command | What it does |
 | --- | --- |
-| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id. Which image an environment starts from is not decided: there is no default |
+| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id |
+| `first` | Makes the [first environment](#the-first-environment) where it is due |
 | `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
 | `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
 | `stop ID` | Ends the engine and every container of it; what runs in them is [asked first](#asked-before-it-is-ended) |
@@ -83,7 +84,7 @@ Starting, changing and removing one environment wait for each other. A command d
 
 **No display and no desktop bus.** The engine's view has fresh `/tmp` and `/run` and none of the person's runtime folder, so an environment has no Wayland or X11 socket. `run` and a session pass on no variable of the computer's; a [linked app's command](#links) gets the variables that the app sends, which may name a display, with no socket behind the name. A clipboard tool there fails at once and never waits (task T1031, [D435](../../../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). No environment can ask for windows yet (D409 is later); EE41 holds this.
 
-**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
+**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's (its `tmp/`, where a download is written, is emptied at each start). Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
 **The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
 
@@ -129,11 +130,27 @@ A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to th
 
 A main container that was made before this does not ignore it, and what was run in it is killed at once.
 
-**Not yet:** the graphics card (its description is not in the view); the Varlink interface, but for [sessions](#sessions).
+**Not yet:** the graphics card (its description is not in the view).
+
+## The image
+
+A new environment made without an image's name, by `Create` or as the first one, starts from the one that the file `/usr/share/rouge-environments/image` names ([image](image)): this is the only place. **Which image it is, is not decided**; the one named is a proposal. A record keeps the name it was made with.
+
+**It is downloaded at the first use, not before** (spec 43 section 1, "Nothing runs until used"): a session asked for, or `Fetch`. Turning on development mode then costs no network, and nobody's line is used without their asking. The other side is that the first session waits. `NewSession` starts the download and says `preparing`; `List` says `waiting`, `fetching` with the bytes so far, `ready`, or `failed` and why (`no_network`, `disk_full`, `not_found`, `broken`, `failed`). The download is one call to the engine's compatibility API, in a thread of `serve`, which keeps what runs in its memory; `$XDG_RUNTIME_DIR/rouge-environments/fetch-<id>` says that one is wanted, or why it failed. A `serve` that is restarted leaves `broken`, and a retry takes up the layers already stored. The image is there only once the engine says so, and `image-ready` beside the record is written then; a running engine that does not have it takes that file away again. A record whose image never arrived has no container: nothing is half made. `Stop` ends a download. `rouge-env run`, and a linked app's command, wait for the image instead.
+
+## The first environment
+
+Turning on development mode makes one, `Development`, of the folder `~/user/Projects`, once. `rouge-environments-first.service` (`rouge-env first`) starts at each sign-in, watches the account's file until the mark is there, and ends; where the first one was made before, it ends at once. (A `.path` unit misses a change that comes while its service runs, seen with systemd 259.) `List` does the same first, so that whoever lists right after the switch has it. No network and no download.
+
+The mark that it was made is `~/config/environments/first-made`: beside the records, so it lasts as long as they do, per person, and removing an environment or turning the mode off does not touch it. A person who has environments already, or who made one themselves, is given none. Where `~/user/Projects` is a file or a link, none is made and it is tried again another time.
+
+## Settings' calls
+
+`Create`, `Rename`, `SetFolders`, `Stop`, `Remove` and `Fetch` ([com.rougeos.Environments.varlink](com.rougeos.Environments.varlink)) are for the person's own programs outside a sandbox, as Settings is (a program of the system, `app-com.rougeos.Settings.service`): they need no permission. The Terminal has `List`, `Sessions`, `NewSession`, `EndSession` and `Attach` and every other call is `not_allowed` to it, links included.
 
 ## Sessions
 
-Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)). Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)), which has the sessions' calls only. Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
 
 | Part | What it does |
 | --- | --- |
@@ -168,7 +185,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

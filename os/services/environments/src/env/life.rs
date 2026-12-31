@@ -54,13 +54,13 @@ const ELSEWHERE: &str = "your network was replaced, and the environment was stop
 
 /// The accounts' files and the holder's note of its network. An event on any
 /// of it says only: look again.
-struct Watch {
+pub struct Watch {
     events: File,
     folders: [(std::path::PathBuf, u32); 3],
 }
 
 impl Watch {
-    fn new(person: &Person) -> Res<Watch> {
+    pub fn new(person: &Person) -> Res<Watch> {
         // SAFETY: the new descriptor is ours alone.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         if fd < 0 {
@@ -94,6 +94,12 @@ impl Watch {
             }
         }
         Ok(())
+    }
+
+    /// Waits for a change, and takes it.
+    pub fn wait(&mut self) -> Res<()> {
+        poll([self.events.as_raw_fd()], None)?;
+        self.heard()
     }
 
     /// Takes what came, and watches a folder that has come since.

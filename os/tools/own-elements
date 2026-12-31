@@ -184,7 +184,7 @@ if [ "${1:-}" = check ]; then
   # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/app-store\.bst$' -e '^delivery/cosmos\.bst$'
+    -e '^delivery/app-store\.bst$' -e '^delivery/notes\.bst$' -e '^delivery/terminal\.bst$' -e '^delivery/cosmos\.bst$'
     -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
     # The web engine (T1662): built from sources it downloads, and too large
     # to keep. Not our build of Chromium, so it is not compared either; what
@@ -339,6 +339,8 @@ END
     # (T411), so built again in every run (`check` below now says so).
     services/example/example.bst
     services/audio-dsp/audio-dsp.bst
+    services/dictation/dictation.bst
+    rouge/dictation-rights.bst
     test/flatpak-ceiling.bst
     test/machine-secret-none.bst
 

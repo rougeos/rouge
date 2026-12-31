@@ -13,7 +13,11 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE41; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE48; one line each, exit 1 when one failed.
+
+EE42 to EE48 are the first environment, Settings' calls and the download of the
+image (T2867). Their image comes from a registry that the test serves itself,
+in the person's network.
 """
 import fcntl
 import glob
@@ -48,6 +52,12 @@ UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
 BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env"]
 IMAGE = "localhost/env-test"
+# Where the image names the image of a new environment, and the test's registry.
+NAMED = "/usr/share/rouge-environments/image"
+PORT = 5353
+FETCHED = f"127.0.0.1:{PORT}/env-test:1"
+INSECURE = "/etc/containers/registries.conf.d/t2353.conf"
+MARK = f"{HOME}/config/environments/first-made"
 FAILED = []
 
 
@@ -108,7 +118,7 @@ def dev_mode(on):
 
 
 def setup(built):
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -143,11 +153,19 @@ def setup(built):
     for d in (f"{HOME}/.config", f"{HOME}/.config/systemd", UNITS):
         folder(d)
     units = f"{ROOT}/services/environments/units"
-    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*") + glob.glob(f"{units}/rouge-environments-commands.socket"):
+    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*") + glob.glob(f"{units}/rouge-environments-commands.socket") + glob.glob(f"{units}/rouge-environments-first.*"):
         write(f"{UNITS}/{os.path.basename(unit)}", open(unit).read())
     ctl("daemon-reload")
     os.makedirs(TMP, mode=0o755, exist_ok=True)
     make_image(f"{TMP}/image.tar")
+    for path, text in ((NAMED, f"rouge-environment-image 1\n{FETCHED}\n"),
+                       (INSECURE, f'[[registry]]\nlocation = "127.0.0.1:{PORT}"\ninsecure = true\n')):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write(path, text, uid=0)
+    # No first environment in the other tests: EE42 takes the mark away.
+    for d in (f"{HOME}/config/environments",):
+        folder(d)
+    write(MARK, "")
 
 
 def start_network():
@@ -1318,6 +1336,12 @@ def ee39():
                       json.dumps([ASKED, ["sessions.sock"], False]) in seen[1].splitlines()}
             every = answered("List", as_terminal)["environments"]
             checks["it lists the environments"] = [e["id"] for e in every if e["id"] == env] == [env]
+            checks["it is refused every call of Settings, and of links"] = all(
+                refusal(ask(method, as_terminal, **given)) == "not_allowed" for method, given in (
+                    ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "x"}),
+                    ("SetFolders", {"environment": env, "folders": [WORK]}), ("Stop", {"environment": env}),
+                    ("Remove", {"environment": env}), ("Fetch", {"environment": env}),
+                    ("Link", {"app": TERMINAL, "environment": env}), ("Links", {})))
             session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
             checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
             one = attach(env, session, command=as_terminal)
@@ -1995,7 +2019,9 @@ def ee40():
         "earlier install": stand_in(app, 5, "1-1"),
     }
 
-    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0.2):
+    # An `early` signal goes as soon as the call is taken, while the environment
+    # still starts: after a pause of a fixed length the command may have run.
+    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0):
         variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x", "DELAY": str(delay)}
         args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
                            f"{TMP}/front.py", str(stands[caller][1]), cwd, json.dumps(variables), str(early),
@@ -2236,6 +2262,365 @@ def ee41():
           {"outside": outside, "said": said})
 
 
+# The first environment and the download of an image (T2867).
+
+# A registry of one image: the test's own, a layer of random bytes more so that
+# there is something to see go by. The file `registry.mode` says how it
+# behaves: "slow", or "cut" (it breaks off in the middle of a layer).
+REGISTRY = """
+import gzip, hashlib, io, json, os, sys, tarfile, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+tmp, port = sys.argv[1], int(sys.argv[2])
+filler = io.BytesIO()
+with tarfile.open(fileobj=filler, mode="w") as t:
+    info = tarfile.TarInfo("filler"); info.size = 8 << 20
+    t.addfile(info, io.BytesIO(os.urandom(info.size)))
+blobs = {}
+def put(b):
+    d = "sha256:" + hashlib.sha256(b).hexdigest(); blobs[d] = b; return d
+layers = [open(f"{tmp}/image.tar", "rb").read(), filler.getvalue()]
+config = json.dumps({"architecture": {"aarch64": "arm64", "x86_64": "amd64"}[os.uname().machine], "os": "linux", "config": {},
+    "rootfs": {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(r).hexdigest() for r in layers]}}).encode()
+packed = [gzip.compress(r, 1) for r in layers]
+manifest = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+    "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": put(config), "size": len(config)},
+    "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": put(z), "size": len(z)} for z in packed]}).encode()
+def mode():
+    try:
+        return open(f"{tmp}/registry.mode").read()
+    except OSError:
+        return ""
+class Registry(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        self.do_GET(False)
+    def do_GET(self, body=True):
+        p = self.path
+        if p == "/v2/":
+            return self.say(b"{}", "application/json", body)
+        if "/manifests/" in p:
+            return self.say(manifest, "application/vnd.oci.image.manifest.v1+json", body, put(manifest))
+        b = blobs.get(p.rsplit("/", 1)[1])
+        if "/blobs/" in p and b:
+            return self.say(b, "application/octet-stream", body, big=len(b) > 100000)
+        self.send_response(404)
+        self.end_headers()
+    def say(self, b, kind, body, digest=None, big=False):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(b)))
+        if digest:
+            self.send_header("Docker-Content-Digest", digest)
+        self.end_headers()
+        if not body:
+            return
+        how = mode() if big else ""
+        if how == "cut":
+            self.wfile.write(b[:len(b) // 2])
+            self.wfile.flush()
+            return self.connection.shutdown(2)
+        for i in range(0, len(b), 128 << 10):
+            self.wfile.write(b[i:i + (128 << 10)])
+            if how == "slow":
+                time.sleep(0.1)
+ThreadingHTTPServer(("127.0.0.1", port), Registry).serve_forever()
+"""
+
+
+class Registry:
+    """In the person's network, where the engine reaches it at 127.0.0.1."""
+
+    def __init__(self, mode=""):
+        self.mode(mode)
+        write(f"{TMP}/registry.py", REGISTRY, uid=0)
+        self.process = subprocess.Popen(prefix() + [NET_PROG, "podman", sys.executable, "-I", f"{TMP}/registry.py", TMP, str(PORT)],
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+        time.sleep(3)
+
+    def mode(self, mode):
+        write(f"{TMP}/registry.mode", mode, uid=0)
+
+    def stop(self):
+        os.killpg(self.process.pid, signal.SIGKILL)
+        self.process.wait()
+
+
+def switch(on):
+    """As the account service writes the file: a new one in its place."""
+    write(f"{ACCOUNT}.new", json.dumps({"version": 1, "accounts": [{"own": True, "dev_mode": on}]}), uid=0)
+    os.rename(f"{ACCOUNT}.new", ACCOUNT)
+
+
+def records():
+    """The records on disk, without asking anything."""
+    found = []
+    for path in glob.glob(f"{HOME}/config/environments/*/environment.json"):
+        with open(path) as f:
+            found.append(json.load(f))
+    return found
+
+
+def waited(what, seconds=60):
+    end = time.monotonic() + seconds
+    while True:
+        said = what()
+        if said or time.monotonic() > end:
+            return said
+        time.sleep(0.2)
+
+
+def setup_of(env):
+    return next((e["setup"] for e in answered("List")["environments"] if e["id"] == env), None)
+
+
+def fetched(env, seconds=120):
+    """The setup once it is ready or has failed."""
+    said = waited(lambda: (s := setup_of(env)) and s["state"] in ("ready", "failed") and s, seconds)
+    return said or setup_of(env)
+
+
+def types(env):
+    """A session in it, and whether it answers a typed command."""
+    session = session_of(env)
+    one = attach(env, session)
+    one.has(REPLAYED)
+    one.type("echo ty''ped; id -u\r")
+    seen = one.sees("typed\r\n0\r\n", 30)
+    one.close()
+    return seen
+
+
+def ee42():
+    """Development mode on makes the first environment, once."""
+    for leftover in glob.glob(f"{HOME}/config/environments/*"):
+        shutil.rmtree(leftover) if os.path.isdir(leftover) else os.unlink(leftover)
+    switch(False)
+    rc, out = ctl("start", "rouge-environments-first.service", "rouge-environments-sessions.socket")
+    before = records()
+    switch(True)
+    made = waited(records)
+    time.sleep(2)
+    checks = {
+        "nothing before": rc == 0 and before == [],
+        "one, made with nothing asking": len(records()) == 1,
+        "it is Development, of the folder Projects, of the image that the system names":
+            [(r["name"], r["folders"], r["image"]) for r in made] == [("Development", [f"{USERDIR}/Projects"], FETCHED)],
+        "the folder is there": os.path.isdir(f"{USERDIR}/Projects"),
+        "the mark is there": os.path.isfile(MARK),
+        "and the watching ends": waited(lambda: ctl("is-active", "rouge-environments-first.service")[1] == "inactive"),
+    }
+    switch(False)
+    time.sleep(2)
+    switch(True)
+    time.sleep(3)
+    checks["off and on again: still that one"] = [r["id"] for r in records()] == [r["id"] for r in made]
+    every = answered("List")["environments"]
+    checks["it is listed, its image not downloaded and no engine started"] = (
+        [(e["setup"], e["state"], e["image"]) for e in every] == [({"state": "waiting"}, "stopped", FETCHED)]
+        and ctl("is-active", f"rouge-environments-engine@{every[0]['id']}.service")[1] != "active")
+    answered("Remove", environment=every[0]["id"])
+    switch(False)
+    time.sleep(2)
+    switch(True)
+    time.sleep(3)
+    checks["removed: the change of the mode does not bring it back"] = records() == []
+    checks["nor does a List or a sign-in"] = answered("List")["environments"] == [] and env_cmd("first")[0] == 0 and records() == []
+    checks["the folder stays"] = os.path.isdir(f"{USERDIR}/Projects")
+    os.unlink(MARK)
+    own = answered("Create", name="Own", folders=[WORK])["environment"]
+    answered("Remove", environment=own)
+    checks["who made their own and removed it gets none"] = answered("List")["environments"] == [] and os.path.isfile(MARK)
+    ctl("stop", "rouge-environments-first.service")
+    check("EE42 development mode makes the first environment once, and a removed one does not come back", checks,
+          {"out": out, "made": made, "now": records(), "journal": journal("*")})
+
+
+def ee43():
+    """Nothing is downloaded before the first use; how far it is, is said."""
+    registry = Registry("slow")
+    try:
+        env = answered("Create", name="Downloads", folders=[WORK])["environment"]
+        checks = {"not downloaded when made": setup_of(env) == {"state": "waiting"}}
+        said = ask("NewSession", environment=env, rows=24, columns=80)
+        checks["a session asks for it first"] = refusal(said) == "preparing"
+        going = waited(lambda: (s := setup_of(env))["state"] == "fetching" and s.get("received") and s, 60)
+        checks["it says how far"] = bool(going) and 0 < going["received"] <= going["total"]
+        checks["a second try says preparing too"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "preparing"
+        registry.mode("")
+        done = fetched(env)
+        checks["then it is there"] = done == {"state": "ready"}
+        checks["a session in it answers a typed command"] = types(env)
+        check("EE43 the image is downloaded at the first use, with how far it is", checks,
+              {"said": said, "going": going, "done": done, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        registry.stop()
+
+
+def ee44():
+    """No network, a broken download, a full disk, a Stop: a state that says
+    so, nothing half made, and a retry that works."""
+    env = answered("Create", name="Fails", folders=[WORK])["environment"]
+    store = f"{HOME}/config/environments/{env}/store"
+
+    def nothing_made():
+        answered("Stop", environment=env)
+        rc, url = env_cmd("socket", env)
+        _, images = podman(env, "images", "--format", "{{.Repository}}:{{.Tag}}")
+        _, containers = podman(env, "ps", "-aq")
+        answered("Stop", environment=env)
+        return rc == 0 and FETCHED not in images and containers == ""
+
+    checks = {}
+    answered("Fetch", environment=env)
+    down = fetched(env)
+    checks["no registry to reach: no_network"] = down == {"state": "failed", "reason": "no_network"}
+    registry = Registry("cut")
+    try:
+        answered("Fetch", environment=env)
+        cut = fetched(env)
+        checks["a download that breaks off: broken"] = cut == {"state": "failed", "reason": "broken"}
+        checks["and it leaves no image and no container"] = nothing_made()
+        os.mkdir(f"{TMP}/full")
+        rc, out = sh(["mount", "-t", "tmpfs", "-o", f"size=2m,uid={UID},mode=0700", "full", store])
+        registry.mode("")
+        answered("Fetch", environment=env)
+        full = fetched(env)
+        checks["a full disk: disk_full"] = rc == 0 and full == {"state": "failed", "reason": "disk_full"}
+        answered("Stop", environment=env)
+        sh(["umount", "-l", store])
+        registry.mode("slow")
+        answered("Fetch", environment=env)
+        waited(lambda: setup_of(env).get("received"), 60)
+        answered("Stop", environment=env)
+        time.sleep(3)
+        checks["a Stop ends the download, and that is no failure"] = setup_of(env) == {"state": "waiting"}
+        registry.mode("")
+        answered("Fetch", environment=env)
+        done = fetched(env)
+        checks["the retry works"] = done == {"state": "ready"}
+        checks["and a session in it answers"] = types(env)
+        check("EE44 a download that fails leaves a state that says why, and nothing half made", checks,
+              {"down": down, "cut": cut, "full": full, "done": done, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        sh(["umount", "-l", store])
+        registry.stop()
+
+
+def ee45():
+    """Settings' calls on the interface."""
+    env = answered("Create", name="Calls", folders=[WORK])["environment"]
+    link = f"{WORK}/link-out"
+    checks = {
+        "a bad name is refused": refusal(ask("Create", name="", folders=[WORK])) == "name",
+        "a folder outside is refused, and named": ask("Create", name="x", folders=[WORK, PRIVATE + "/../x"])["parameters"]
+            == {"reason": "folder", "field": PRIVATE + "/../x"},
+        "a link is no folder": refusal(ask("SetFolders", environment=env, folders=[link])) == "folder",
+        "no folder is none": refusal(ask("SetFolders", environment=env, folders=[])) == "folder",
+        "no such environment": refusal(ask("Rename", environment="0123456789ab", name="y")) == "no_environment",
+    }
+    answered("Rename", environment=env, name="Renamed")
+    checks["it is renamed"] = [e["name"] for e in answered("List")["environments"] if e["id"] == env] == ["Renamed"]
+    checks["stopped, no restart is needed"] = answered("SetFolders", environment=env, folders=[WORK, SECOND]) == {"restart_needed": False}
+    engine_socket(env)
+    checks["running, one is"] = answered("SetFolders", environment=env, folders=[WORK]) == {"restart_needed": True}
+    switch(False)
+    checks["with development mode off, nothing is made or changed"] = all(refusal(ask(m, **p)) == "not_in_dev_mode" for m, p in (
+        ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "z"}),
+        ("SetFolders", {"environment": env, "folders": [WORK]}), ("Fetch", {"environment": env})))
+    answered("Stop", environment=env)
+    answered("Remove", environment=env)
+    switch(True)
+    checks["removed, whatever the mode: the record goes and the folders stay"] = (
+        not os.path.exists(f"{HOME}/config/environments/{env}") and os.path.isfile(f"{WORK}/MARK-work"))
+    check("EE45 the calls of Settings do what they say, and refuse with the word at fault", checks, {"journal": journal(env)})
+
+
+def ee46():
+    """The store lost the image: what List says and what a session says agree."""
+    registry = Registry()
+    try:
+        env = answered("Create", name="Lost", folders=[WORK])["environment"]
+        answered("Fetch", environment=env)
+        checks = {"there first": fetched(env) == {"state": "ready"}}
+        engine_socket(env)
+        rc, out = podman(env, "rmi", "--force", FETCHED)
+        checks["the image is taken from the store"] = rc == 0 and podman(env, "image", "exists", FETCHED)[0] == 1
+        said = ask("NewSession", environment=env, rows=24, columns=80)
+        checks["a session asks for it"] = refusal(said) == "preparing"
+        said = waited(lambda: (s := ask("NewSession", environment=env, rows=24, columns=80)) and "error" not in s and s, 90)
+        checks["and there is one once it is downloaded again"] = bool(said) and "error" not in said
+        checks["which List says too"] = setup_of(env) == {"state": "ready"}
+        check("EE46 an image that the store lost is downloaded again, not said to be ready", checks,
+              {"out": out, "said": said, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        registry.stop()
+
+
+def ee47():
+    """A removal that was cut off: not ready, usable again, removed again."""
+    registry = Registry()
+    try:
+        env = answered("Create", name="Cut", folders=[WORK])["environment"]
+        folder_ = f"{HOME}/config/environments/{env}"
+        answered("Fetch", environment=env)
+        checks = {"there first": fetched(env) == {"state": "ready"}}
+        # What the person's IDs cannot delete: the store's deletion stops in it.
+        stuck = f"{folder_}/store/graph/stuck"
+        os.mkdir(stuck)
+        write(f"{stuck}/file", "x", uid=0)
+        said = ask("Remove", environment=env)
+        checks["the removal fails and the record stays"] = refusal(said) == "failed" and os.path.isfile(f"{folder_}/environment.json")
+        after = setup_of(env)
+        checks["it is not said to be ready"] = after == {"state": "waiting"}
+        # What the person's IDs can delete again; what was moved aside stays.
+        sh(f"rm -rf {folder_}/store.gone/graph/stuck")
+        checks["something of the removal is left"] = os.path.isdir(f"{folder_}/store.gone")
+        engine_socket(env)
+        checks["the next engine clears what was moved aside"] = (
+            podman(env, "version")[0] == 0 and not os.path.exists(f"{folder_}/store.gone"))
+        answered("Fetch", environment=env)
+        checks["it can be used again"] = fetched(env) == {"state": "ready"} and types(env)
+        os.unlink(MARK)
+        answered("Remove", environment=env)
+        checks["and removed again"] = not os.path.exists(folder_)
+        checks["a removal marks that there was one"] = os.path.isfile(MARK)
+        check("EE47 a removal that was cut off leaves an environment that works or goes", checks,
+              {"said": said, "after": after, "journal": journal(env)})
+    finally:
+        registry.stop()
+
+
+def ee48():
+    """Dev mode off in the middle of a download: nothing starts the engine again."""
+    registry = Registry("slow")
+    try:
+        env = answered("Create", name="Off", folders=[WORK])["environment"]
+        unit = f"rouge-environments-engine@{env}.service"
+        answered("Fetch", environment=env)
+        going = waited(lambda: setup_of(env).get("received") is not None)
+        def started():
+            return ctl("show", "-p", "InactiveExitTimestampMonotonic", "--value", unit)[1]
+        before = started()
+        switch(False)
+        stopped = waited(lambda: ctl("is-active", unit)[1] != "active", 60)
+        time.sleep(5)
+        state = ctl("is-active", unit)[1]
+        checks = {"it was going": bool(going), "the engine ends": bool(stopped), "and stays ended": state != "active"}
+        # A start that the mode refuses is a start all the same: there was none.
+        checks["and none was tried"] = started() == before
+        checks["nothing is said to have failed"] = setup_of(env) == {"state": "waiting"}
+        switch(True)
+        check("EE48 development mode off ends a download, and nothing starts the engine again", checks,
+              {"state": state, "setup": setup_of(env), "starts": (before, started()), "journal": sh(
+                  f"journalctl _UID={UID} -o short-precise --no-pager | grep -E 'engine|rouge-env|mode' | tail -14")[1]})
+        answered("Remove", environment=env)
+    finally:
+        switch(True)
+        registry.stop()
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -2250,7 +2635,7 @@ def cleanup():
             if rc == 0:
                 break
             time.sleep(0.2)
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE):
         if os.path.lexists(p):
             os.unlink(p)
         try:
@@ -2264,13 +2649,20 @@ def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
     built = os.path.abspath(sys.argv[1])
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, TMP):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, TMP):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
         setup(built)
         guard("EE1", ee1)
         start_network()
+        guard("EE42", ee42)
+        guard("EE43", ee43)
+        guard("EE44", ee44)
+        guard("EE45", ee45)
+        guard("EE46", ee46)
+        guard("EE47", ee47)
+        guard("EE48", ee48)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:55Z
+updated: 2026-12-31T21:03Z
 parent: T2953
 ---
 
@@ -28,3 +28,4 @@ Not known: why the trial is always slow and the check mostly fast. The trial's s
 ## Log
 
 - 2026-12-31T14:55Z A correction of one figure in the goal: the first visit took 90 ms or more in 69 of the 549 judged results (one in eight), 80 ms or more in 83.
+- 2026-12-31T21:03Z Seen once more on main (run 53029019503, arm64): the first visit of 'Window and toolbar' took 6.03 frames against 6; green when repeated.

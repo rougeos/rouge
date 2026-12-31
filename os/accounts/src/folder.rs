@@ -1715,11 +1715,15 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
         sub(&p)?;
         own(&p, uid, gid, 0o700)?;
     }
+    // `user` in the second layout (volume.rs): what ~/user shows is `files`.
+    let files = home.join("user/files");
+    std::fs::create_dir(&files).map_err(|e| format!("mkdir {}: {e}", files.display()))?;
+    own(&files, uid, gid, 0o700)?;
     // git uses $XDG_CONFIG_HOME/git/config only if it exists (spec 04
     // section 9.3); the XDG folders live in config/xdg.
     // The last three are the standard folders (D407), named in USER_DIRS.
     for d in ["config/xdg", "config/xdg/config", "config/xdg/config/git", "config/xdg/data", "config/xdg/state",
-              "user/Documents", "user/Downloads", "user/Projects"] {
+              "user/files/Documents", "user/files/Downloads", "user/files/Projects"] {
         let p = home.join(d);
         std::fs::create_dir_all(&p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
         own(&p, uid, gid, 0o700)?;
@@ -1730,6 +1734,8 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
         own(&p, uid, gid, 0o600)?;
     }
     crate::session::at_creation(&home.to_string_lossy(), uid, gid)?;
+    let user = home.join("user");
+    volume::finish_layout(&sys::open_dir_read(&user.to_string_lossy())?, uid, gid)?;
     write_folder_copy(top, rec)?;
     let entries = mounts::root_entries(&home.to_string_lossy());
     if entries != ["apps", "config", "user"] {

@@ -1,0 +1,29 @@
+# The whole metadata that the image accepts for com.rougeos.Notes, Notes
+# (os/files/delivery/core/check-rights.py): a line that is not here stops the
+# build. @ARCH@ is the architecture, @PLATFORM@ the Platform's branch, @FRAMEWORK@ the
+# framework's. A window and the graphics card; no network, no sound, no folder,
+# no bus name and no service's socket. Its library is in its own data folder.
+[Application]
+name=com.rougeos.Notes
+runtime=org.freedesktop.Platform/@ARCH@/@PLATFORM@
+sdk=org.freedesktop.Sdk/@ARCH@/@PLATFORM@
+command=start
+
+[Context]
+sockets=wayland;
+devices=dri;
+
+[Extension com.rougeos.Platform.Kit]
+directory=lib/kit
+version=@FRAMEWORK@
+add-ld-path=lib
+no-autodownload=false
+autodelete=false
+
+# No right to anything: the app's wish that the desktop pass the key for shortcuts
+# on as the person chose it (T1796).
+[X-Rouge]
+follows-shortcut-key=true
+
+[Rouge Framework]
+needs=1.0

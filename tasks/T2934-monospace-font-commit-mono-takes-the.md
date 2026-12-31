@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T19:58Z
+updated: 2026-12-31T20:01Z
 parent: T2870
 ---
 
@@ -95,3 +95,6 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
 - 2026-12-31T19:21Z assigned: kit-coordinator
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - Left: the image's own lines (OS has the commit), then pictures from an image. The website's page of the specs now names the font.
+- 2026-12-31T20:01Z In image 38's branch, with desktop 87: Commit Mono takes the place of Fira Code in every file of the system that named it, and "monospace" means Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono.
+  - Tried with fontconfig on Linux with the real files: a Cyrillic letter comes from Noto Sans Mono and the prompt sign from DejaVu Sans Mono. An image without Commit Mono falls back to Noto Sans Mono.
+  - Open: seen on an image, and the line heights of Arabic, Devanagari, Bengali and Tamil beside before.

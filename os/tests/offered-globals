@@ -53,6 +53,10 @@ rouge_popup_exit_manager_v1             | all      | D244              | always 
 # and only to a program whose toolkit was tried with it.
 zwp_text_input_manager_v3               | all      | D469              | optional | 2
 
+# Games: the pointer held in a window, and its movement alone.
+zwp_pointer_constraints_v1              | all      | D487              | always   | 1
+zwp_relative_pointer_manager_v1         | all      | D487              | always   | 1
+
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
 # one Flatpak gives an app the ordinary socket and says nothing.
@@ -66,6 +70,8 @@ org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always 
 # The portal service asks whether the person has just pressed something in an
 # app, before it opens that app's web link (T2055).
 rouge_press_manager_v1                  | portal   | D255              | always   | 1
+# Which window a dialog of the portal service belongs to (T2844).
+rouge_parent_manager_v1                 | portal   | not ruled (T2844) | always   | 1
 # Task Manager asks running copies of apps to quit (T1151).
 rouge_quit_manager_v1                   | task-manager | D541          | always   | 1
 

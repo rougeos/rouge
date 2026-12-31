@@ -2332,32 +2332,15 @@ def _while_leaving(user, what, stops=False):
 
 
 def _second_layout(user):
-    """USER's folder, open, made one of the second layout by hand (task T783;
-    os/tests/trash-guest.py says what it is), with a file in its Trash; then
-    signed out and in, so that the service opens it as such."""
-    uid, top = S["users"][user]["uid"], "/run/ag/top"
-    os.makedirs(top, mode=0o700, exist_ok=True)
-    subprocess.run(["mount", "-o", "nosuid,nodev", f"/dev/mapper/{mapped(user)[0]}", top], check=True)
-    try:
-        v = f"{top}/home/user"
-        names = os.listdir(v)
-        os.mkdir(f"{v}/.new")
-        for n in names:
-            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
-        os.rename(f"{v}/.new", f"{v}/files")
-        for d in ("trash", "trash/files", "trash/info"):
-            os.mkdir(f"{v}/{d}")
-        data = os.urandom(1 << 20)
-        with open(f"{v}/trash/files/kept", "wb") as f:
-            f.write(data)
-        S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
-        for d in ("files", "trash", "trash/files", "trash/info", "trash/files/kept"):
-            os.chown(f"{v}/{d}", uid, uid)
-        os.chown(v, 0, uid)
-        os.chmod(v, 0o750)
-        os.setxattr(v, "trusted.rouge.layout", b"2")
-    finally:
-        subprocess.run(["umount", top], check=True)
+    """USER's folder, open, with a file in its Trash (task T783); then signed
+    out, and in again."""
+    uid = S["users"][user]["uid"]
+    data = os.urandom(1 << 20)
+    path = f"/home/.volume/{uid}/trash/files/kept"
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chown(path, uid, uid)
+    S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
     _gb_signout(user)
     save()
     return _in(user, "GB-second")
@@ -2463,12 +2446,16 @@ def _words_of_signout(user):
 
 def fill_to(d, free_mib):
     """One file in `d`, preallocated in pieces until its file system has
-    `free_mib` free: `fill` with a level goes on past it. Begun once the free
-    space has stood still for longer than a tick (the passes that follow a
-    request move more than is filled), and read again before each piece."""
+    `free_mib` free: `fill` with a level goes on past it. What is to be taken
+    is reckoned once and counted as it is made: btrfs does not show a
+    preallocation in its free space before a commit, so reading it again after
+    a piece takes the same piece again (T2875). Begun once the free space,
+    committed, has stood still for longer than a tick (the passes that follow
+    a request move more than is filled)."""
     os.makedirs(d, exist_ok=True)
 
     def free():
+        os.sync()
         st = os.statvfs(d)
         return st.f_bavail * st.f_frsize
 
@@ -2477,10 +2464,10 @@ def fill_to(d, free_mib):
     while last is None or abs(before - last) >= 16 << 20 and time.time() < end:
         time.sleep(6)
         before, last = free(), before
-    size, level = 0, free_mib << 20
+    size, want = 0, max(0, before - (free_mib << 20))
     with open(f"{d}/f", "wb") as f:
-        while free() > level + (16 << 20) and time.time() < end:
-            piece = min(free() - level, 256 << 20)
+        while want - size >= 1 << 20 and time.time() < end:
+            piece = min(want - size, 256 << 20)
             try:
                 os.posix_fallocate(f.fileno(), size, piece)
                 size += piece
@@ -2488,7 +2475,6 @@ def fill_to(d, free_mib):
                 if e.errno != errno.ENOSPC:
                     raise
                 time.sleep(1)
-    os.sync()
     return {"free_before": before, "preallocated": size, "free_after": free()}
 
 
@@ -3717,8 +3703,11 @@ def part_c_space(meta_rounds):
     signin("c1", passwords_of("c1"))
     w0 = write_until_full("/home/c1/user/c-snap-base", 256)
     snap = "/home/c1/user/.c-snap"
-    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", "/home/c1/user", snap], capture_output=True, text=True)
+    # Of the whole volume: what the person sees as their folder is `files` in it.
+    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", f"/home/.volume/{S['users']['c1']['uid']}", snap], capture_output=True, text=True)
     res["snapshot"] = r.returncode == 0 or r.stderr.strip()[:200]
+    if res["snapshot"] is not True:
+        event("fail-no-snapshot", ctx="C-snap", error=res["snapshot"])
     os.unlink("/home/c1/user/c-snap-base")
     res["fill"] = fill(fillp)
     w = write_until_full("/home/c1/user/c-snap", 64 << 10)
@@ -3732,7 +3721,7 @@ def part_c_space(meta_rounds):
     unfill(fillp)
     signin("c1", passwords_of("c1"))
     res["kept"] = kept("/home/c1/user/c-snap", w)
-    res["kept_in_snapshot"] = kept(f"{snap}/c-snap-base", w0)
+    res["kept_in_snapshot"] = kept(f"{snap}/files/c-snap-base", w0)
     if res["kept"] is not True or res["kept_in_snapshot"] is not True:
         event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-snap", kept=res["kept"], snap=res["kept_in_snapshot"])
     subprocess.run(["btrfs", "subvolume", "delete", snap], capture_output=True)
@@ -3786,10 +3775,16 @@ def cmd_shrink_died():
     of a signed-in folder moves data. The resizer is told by systemd and
     cancels; the service is back, the folder writable, its files whole.
 
-    The end has to come while the shrink moves data, and on a fast machine
-    that is a moment: the signal is sent when both the resizer's process and
-    the file system say that it runs. A try in
-    which no shrink was cancelled judges nothing; the next one is made.
+    The end has to come while the shrink moves data: the signal is sent only
+    when both the resizer's process and the file system say that it runs.
+    With none under way the test fails. A shrink that had ended before it
+    could be cancelled is tried again, and five of those fail too.
+
+    The folder is first brought to the state in which it can give room back:
+    `below`, once removed, leaves its chunks partly filled, and btrfs shrinks
+    only by what is in no chunk, which the service leaves to a short folder's
+    bookkeeping (spec 26 section 10, "Room before the end"). A balance, as
+    root and for at most two minutes, empties those chunks.
 
     The room does not go by the image's size: the users' partition is grown
     to its disk first, which the host has made larger, and the account is
@@ -3837,29 +3832,45 @@ def cmd_shrink_died():
         # sized by it.
         data = min(1024, free - 1100)
         if data < 400:
-            res["tries"].append({"not_tried": f"only {free} MiB free in the folder"})
+            res["error"] = f"try {n + 1}: only {free} MiB free in the folder"
             break
         below = (free - data - 150) << 20
         run(f"cd {home} && fallocate -l {below} below && head -c {data}M /dev/urandom > data && "
             f"sync -f . && rm below && sync -f .")
+        balance = subprocess.run(["timeout", "120", "btrfs", "balance", "start", "-dusage=50", home],
+                                 capture_output=True, text=True)
+        if balance.returncode != 0:
+            res["error"] = f"try {n + 1}: the balance ended {balance.returncode}: {balance.stderr.strip()[-300:]}"
+            break
         whole = "".join(run(f"sha256sum {home}/data").split()[:1])
         if not whole:
             return {"error": f"try {n + 1}: the test's own data was not written, with {below} bytes for the piece below it"}
         time.sleep(3)
         t0, before = time.time(), size_mib()
         main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
-        fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
+        filled = fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
         end = time.time() + 60
-        while not shrinking() and time.time() < end:
-            time.sleep(0.01)
-        pid = resizing().split("\n")[0]
-        d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before,
-             "running_at_kill": bool(pid) and shrinking()}
+        pid = ""
+        while not pid and time.time() < end:
+            if shrinking():
+                pid = resizing().split("\n")[0]
+            else:
+                time.sleep(0.01)
+        if not pid or not shrinking():
+            # Nothing to interrupt: the service started no shrink, or it was
+            # over at once.
+            res["error"] = f"try {n + 1}: no shrink was under way to interrupt"
+            res["filled"], res["space"] = filled, svc_space()
+            break
+        d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before, "running_at_kill": True,
+             "filled": filled}
         t1 = time.time()
         run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
         while resizing() and time.time() - t1 < 400:
             time.sleep(0.02)
         d["resizer_ended_s"] = round(time.time() - t1, 3)
+        # Read before the service is back: its next pass shrinks again.
+        d["size_mib_after"] = size_mib()
         # How it ended, from its own line (none: ended by a signal), and any
         # crash in the journal that is not the ABRT of this test's own.
         ended = run(f"grep '^{pid} ' /run/rouge/accounts/test-resize-ended").split() if pid else []
@@ -3873,7 +3884,6 @@ def cmd_shrink_died():
             if not answers:
                 time.sleep(0.2)
         d["answers_s"] = round(time.time() - t1, 3) if answers else None
-        d["size_mib_after"] = size_mib()
         unfill(fillp)
         d["read_only"] = bool(os.statvfs(home).f_flag & os.ST_RDONLY)
         d["writable"] = write_file(name, f"after-{n}", 4 << 20)["ok"]
@@ -3882,9 +3892,10 @@ def cmd_shrink_died():
         d["kernel"] = klog_since(t0)
         res["tries"].append(d)
         # Again, unless a shrink was cancelled (10).
-        if d["running_at_kill"] and d["resizer_status"] == 10 and d["size_mib_after"] >= d["size_mib"]:
+        if d["resizer_status"] == 10 and d["size_mib_after"] >= d["size_mib"]:
             res["cancelled_a_shrink"] = True
             break
+    unfill(fillp)
     res["signout"] = signout(name)[1].get("outcome")
     return res
 
