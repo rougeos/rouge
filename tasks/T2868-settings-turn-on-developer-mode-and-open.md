@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:17Z
-blocked: Does Developer Mode fit in Account, and is it clear what turning it off will stop?
-waiting: the owner
+updated: 2026-12-31T12:04Z
+blocked: Is the warning clear enough before you turn on Developer Mode? In Account, try the switch and read the warning above the password field.
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 priority: high
@@ -31,6 +30,14 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T11:14Z agent, state: I put it in General by mistake. I’ll try Account since the switch is yours alone. “Account unavailable” meant Settings couldn’t read your account. I’ll remove that screen and shorten the explanations.
 - 2026-12-31T11:17Z agent, iteration 2: Does Developer Mode fit in Account, and is it clear what turning it off will stop?
   - Try switching it on, then off. Turn On works without a password in this example. Only administrators see the switch. The preview changes no account settings.
+- 2026-12-31T11:50Z owner: Yes, that good.
+  - Even for admins, let's have a dialog that warns of only doing this if they know what they're doing.
+- 2026-12-31T12:00Z agent, state: seen
+- 2026-12-31T12:00Z agent, state: I’ll put that warning in the dialog where an administrator turns on Developer Mode. Cancel will leave it off.
+- 2026-12-31T12:02Z agent, iteration 3: Is the warning clear enough before you turn on Developer Mode?
+  - In Account, turn on Developer Mode. The same dialog that asks for your password now warns that commands can change or delete your project files. Cancel leaves the switch off.
+  - The password field is disabled in this preview. Nothing on your account changes.
+- 2026-12-31T12:04Z owner: Yeah that works. Ship it.
 
 ## Done when
 
@@ -66,3 +73,10 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T11:17Z preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 - 2026-12-31T11:17Z I inspected Account and the warning at 98cc35dc4e on kit/t2868-developer-mode. An unreadable account is no longer a separate sample. At startup, establish the current account before showing Settings. A standard account does not offer the switch.
 - 2026-12-31T11:17Z blocked: Does Developer Mode fit in Account, and is it clear what turning it off will stop?
+- 2026-12-31T12:00Z unblocked
+- 2026-12-31T12:00Z The owner, 2026-12-31, on iteration 2
+  - Yes, that good.
+  - Even for admins, let's have a dialog that warns of only doing this if they know what they're doing.
+- 2026-12-31T12:01Z The Turn On dialog now asks administrators to proceed only if they understand their commands. It explains that commands can change or delete project files. The preview still accepts no password.
+- 2026-12-31T12:02Z I inspected the Turn On dialog at a93e4bd9a9 in light and dark. The warning and the consequence each fit on one line. Cancel and Turn On are unchanged. The password field stays disabled in the sample. The Settings type check and all five entries at 1× and 2× passed. No setting changed.
+- 2026-12-31T12:02Z blocked: Is the warning clear enough before you turn on Developer Mode? In Account, try the switch and read the warning above the password field.
