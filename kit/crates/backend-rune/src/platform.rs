@@ -178,6 +178,15 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     {
         crate::busy::input_reached(kind, tx.input_time().map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
     }
+    // A surface has no glide of ours: the system's momentum is its, when the stroke was (surface.rs,
+    // `glided`).
+    if let WindowEvent::Wheel { delta, phase, .. } = ev {
+        match delta {
+            WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
+            _ if *phase == GesturePhase::Began => crate::surface::fingers_began(),
+            _ => {}
+        }
+    }
     // Our scrolling drops the system's momentum: the renderer's own glide, started when the
     // fingers lift, is the only one.
     if os_momentum {
