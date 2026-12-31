@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::terminal::engine::*;
 use kit_core::terminal::screen::Screen;
-use kit_core::terminal::{Call, News, Terminal};
+use kit_core::terminal::{Call, News, Terminal, Took};
 
 fn size(columns: u16, rows: u16) -> Size {
     Size { columns, rows }
@@ -454,7 +454,6 @@ fn a_scroll_as_far_as_a_number_goes_is_a_scroll_that_way() {
 /// same, and a read of the clipboard is answered empty.
 #[test]
 fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
-    use kit_core::terminal::Took;
     let (send, heard) = std::sync::mpsc::channel();
     let send = Mutex::new(send);
     let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
@@ -472,7 +471,6 @@ fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
 /// before the answer to a question that was asked meanwhile.
 #[test]
 fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
-    use kit_core::terminal::Took;
     let (send, heard) = std::sync::mpsc::channel();
     let send = Mutex::new(send);
     let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
