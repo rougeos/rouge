@@ -61,7 +61,7 @@ use wayland_protocols::{
             zxdg_toplevel_decoration_v1::{Mode, ZxdgToplevelDecorationV1},
         },
         shell::client::{
-            xdg_popup::XdgPopup,
+            xdg_popup::{self, XdgPopup},
             xdg_positioner::XdgPositioner,
             xdg_surface::{self, XdgSurface},
             xdg_toplevel::XdgToplevel,
@@ -487,6 +487,14 @@ impl Dispatch<ZwpConfinedPointerV1, ()> for State {
     }
 }
 
+impl Dispatch<XdgPopup, ()> for State {
+    fn event(_: &mut Self, _: &XdgPopup, ev: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if matches!(ev, xdg_popup::Event::PopupDone) {
+            say(format_args!("! dismissed"));
+        }
+    }
+}
+
 impl Dispatch<XdgWmBase, ()> for State {
     fn event(_: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_wm_base::Event::Ping { serial } = ev {
@@ -515,7 +523,6 @@ delegate_noop!(State: ignore WlSeat);
 delegate_noop!(State: ignore WlDataDevice);
 delegate_noop!(State: WlDataDeviceManager);
 delegate_noop!(State: ignore XdgToplevel);
-delegate_noop!(State: ignore XdgPopup);
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: WlRegion);

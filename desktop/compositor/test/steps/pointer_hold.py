@@ -288,8 +288,12 @@ def presses(hc, say, renderer, target, work):
     d = Desk(hc, renderer, target, work, "hold-presses")
     try:
         a = d.client()
+        mark = a.mark()
         d.click(a)
+        # (The menu is asked for with that press's serial: it must have arrived.)
+        assert a.wait("button", mark), a.events[mark:]
         a("popup")
+        say(not a.since(mark, "dismissed"), f"a menu is given the input with its press: {a.since(mark)}")
         a("unpop")
         d.front(a)
         d.ask("test_motion", **d.at(a))
