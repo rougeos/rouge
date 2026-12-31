@@ -39,6 +39,13 @@ files below are for apps under development on macOS, which has neither: the CLI 
 alone, and no package or image for Linux has them (`tests/ci/mac_fonts.py`). When the base moves
 either font, move these with it.
 
+Where the order does not hold (measured 2026-12-31 with the image's fonts): an unsandboxed
+Chromium takes a serif font for a character that Commit Mono lacks, before it asks for the order
+(the image has no such browser; Firefox follows the order). A Flatpak app reads the image's font
+files but not its rules: there "monospace" is its runtime's font, the name `Commit Mono` matches
+nothing (the file's own name, `CommitMonoV143`, does), and what Commit Mono lacks is the
+runtime's choice (DejaVu Sans Mono as measured).
+
 | File | What | Version | From | SHA-256 |
 | --- | --- | --- | --- | --- |
 | `files/mac/NotoSansMono-Regular.ttf` | Noto Sans Mono Regular (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Regular.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d` |
