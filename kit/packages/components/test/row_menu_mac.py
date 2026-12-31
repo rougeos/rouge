@@ -42,9 +42,16 @@ class Screen:
     def __init__(self, tool, pid, x, y):
         self.seen, self.error = [], None
         self.p = subprocess.Popen([tool, str(pid), str(x), str(y)], stdout=subprocess.PIPE, text=True)
-        first = self.p.stdout.readline().strip()
-        if first != "ready":
-            self.error = first
+        # A picture may be told before "ready" is.
+        for line in self.p.stdout:
+            if line.strip() == "ready":
+                break
+            parts = line.split()
+            if parts[:1] == ["refused"]:
+                self.error = line.strip()
+                break
+            if len(parts) == 2:
+                self.seen.append((float(parts[0]), parts[1]))
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -166,10 +173,10 @@ def run(name, path, pointer, tool, rounds, tag):
         if name == "sidebar":
             app.inspect.act("do-variant")
             app.inspect.idle(5)
-        win.post("click", *win.on_screen(*middle(win, spec["selected"], 0.6)))
-        time.sleep(0.5)
         frame = [float(v) for v in win.run("win", app.p.pid).stdout.split()]
-        bar = frame[3] - app.tree()["bounds"][3]
+        tree = app.tree()
+        bar = frame[3] - tree["bounds"][3]
+        print(f"REPORT {part}: window {frame}, root {tree['bounds']}, window says {app.inspect.call('window')}, selected {find(tree, spec['selected'])['bounds']}", flush=True)
         x, y = middle(win, spec["selected"], 0.8)
         screen = Screen(tool, app.p.pid, x, y + bar)
         if screen.error:

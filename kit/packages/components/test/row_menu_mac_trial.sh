@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T2863's trial on a hosted Mac, run from kit/: with the repair and without it.
 set -uo pipefail
-rounds=${1:-1}
+rounds=${1:-1}; [ $# -gt 0 ] && shift
 export KIT_ADDON=$(ls "$PWD"/../build/kit-mac/prebuilt/*/kit_node_host.node | head -1)
 echo "module: $KIT_ADDON"
 GITHUB_PATH=/dev/null bash tests/ci/node-mac "$TMPDIR/node" && export PATH="$TMPDIR/node/bin:$PATH"
@@ -17,7 +17,7 @@ git show 0d38c2d19a:kit/packages/components/src/row-menu.ts > packages/component
 build -old
 git checkout -q -- packages/components/src/row-menu.ts
 echo "== without the repair"
-python3 packages/components/test/row_menu_mac.py --rounds "$rounds" --tag old
+python3 packages/components/test/row_menu_mac.py --rounds "$rounds" --tag old "$@"
 echo "== with the repair"
-python3 packages/components/test/row_menu_mac.py --rounds "$rounds"
+python3 packages/components/test/row_menu_mac.py --rounds "$rounds" "$@"
 true
