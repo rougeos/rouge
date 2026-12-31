@@ -22,5 +22,5 @@ pub async fn ask(bus: &Connection, app: &str) -> io::Result<Option<String>> {
     wire.settle().await?;
     let Some((event, words)) = wire.heard.take() else { return Err(io::Error::other("no answer")) };
     let mut words = words.as_slice();
-    Ok(text(&mut words).filter(|_| event == PRESSED).and_then(|token| String::from_utf8(token.to_vec()).ok()))
+    Ok(text(&mut words).filter(|token| event == PRESSED && !token.is_empty()).and_then(|token| String::from_utf8(token.to_vec()).ok()))
 }
