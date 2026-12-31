@@ -649,6 +649,7 @@ impl Comp {
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
         crate::press_asked::create(&dh);
+        crate::parent_asked::create(&dh);
         let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
