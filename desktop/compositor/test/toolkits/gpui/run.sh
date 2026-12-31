@@ -20,7 +20,7 @@ if [ ! -e "$D/root/done" ]; then
 fi
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
-cd "$T/desktop/compositor" && cargo build --release --locked --bins >"$OUT/compositor-build.log" 2>&1 || { tail -30 "$OUT/compositor-build.log"; exit 1; }
+cd "$T/desktop/compositor" && cargo build --profile checked --locked --features test-hooks --bins >"$OUT/compositor-build.log" 2>&1 || { tail -30 "$OUT/compositor-build.log"; exit 1; }
 
 probe() { # name repository revision
   local w=$G/$1
@@ -37,7 +37,7 @@ probe gpui https://github.com/sonorahq/gpui 6dbe4a7929853fe8487134943ef44ec88d90
 probe gpui-zed https://github.com/zed-industries/gpui ae352876787d0f3ec39592b7ba8fc6186eb4700e || exit 1
 
 cd "$T"
-run() { python3 -I desktop/compositor/test/toolkits/toolkits.py --compositor "$T/desktop/compositor/target/release/rouge-compositor" \
+run() { python3 -I desktop/compositor/test/toolkits/toolkits.py --compositor "$T/desktop/compositor/target/checked/rouge-compositor" \
   --root "$G/no-root" --gpui "$G/gpui-list" --gpui-zed "$G/gpui-zed-list" --mapped --settle 6 "$@"; }
 for n in gpui gpui-zed; do
   echo "=== $n, fingers"
@@ -51,4 +51,4 @@ url=https://github.com/sonorahq/sonora/releases/download/v0.55.2
 mkdir -p "$G/sonora" && cd "$G/sonora" && curl -sSfLO "$url/$a" && curl -sSfLO "$url/SHA256SUMS" && grep " $a\$" SHA256SUMS | sha256sum -c - && chmod +x "$a"
 echo "=== the release ($a)"
 ldd "$G/sonora/$a" | awk '{print $1}' | tr '\n' ' '; echo
-cd "$T" && python3 -I desktop/compositor/test/toolkits/gpui/release.py "$T/desktop/compositor/target/release/rouge-compositor" "$G/sonora/$a" "$OUT"
+cd "$T" && python3 -I desktop/compositor/test/toolkits/gpui/release.py "$T/desktop/compositor/target/checked/rouge-compositor" "$G/sonora/$a" "$OUT"
