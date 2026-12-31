@@ -64,7 +64,7 @@ import { useSidebarEnds } from "./sidebar-ends.ts";
 import { useEditedRow } from "./useEditedRow.ts";
 import { PaneMarginContext } from "./window-context.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -897,6 +897,8 @@ export const List: FC<ListProps> = props => {
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(ICON_SIZE);
+  // The records hold finished text: in another language they are made again.
+  const { language } = useLocale();
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: ListRecord }>());
   const records = useMemo<ListRecord[]>(() => {
@@ -909,7 +911,7 @@ export const List: FC<ListProps> = props => {
       // open there is no ring but the one on the row it is about.
       const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === it.id || undefined;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
+      const sig = `${language}${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
       const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
       const drawing = drawn && drawnOf(drawn, false);
       const drawingOnAccent = drawn && isOn && family === "a" ? drawnOf(drawn, true) : undefined;
@@ -938,7 +940,7 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
+  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf, language]);
 
   const sidebarEnds = useSidebarEnds();
   const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;

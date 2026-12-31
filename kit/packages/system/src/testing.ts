@@ -991,8 +991,8 @@ export async function startFakeAccounts(
       if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
       if (given.privacy !== undefined) {
         const privacy = privacyAfter(row.privacy, given.privacy);
-        if (privacy === undefined) return invalid("privacy");
-        next.privacy = Object.keys(privacy).length ? privacy : undefined;
+        if ("refused" in privacy) return invalid(privacy.refused);
+        next.privacy = Object.keys(privacy.after).length ? privacy.after : undefined;
       }
       if (given.personal_setup !== undefined) {
         if (given.personal_setup !== "") return invalid("personal_setup");

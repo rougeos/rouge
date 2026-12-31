@@ -31,9 +31,11 @@ export function isFirstPrivacy(v: unknown): boolean {
   return isPrivacy(v, false) && !(v.location === true && v.place !== undefined);
 }
 
-/** `saved` with what a change names, or undefined where the service refuses it (`value`, `privacy`). */
-export function privacyAfter(saved: unknown, asked: unknown): Fields | undefined {
-  if (!isPrivacy(asked, true) || (asked.location === true && asked.place !== undefined)) return undefined;
+/** `saved` with what a change names, or the `field` of the service's refusal (`value`): `privacy` for a form
+ *  that it does not take, `place` for a city while location is on, in the call or saved. */
+export function privacyAfter(saved: unknown, asked: unknown): { readonly after: Fields } | { readonly refused: "privacy" | "place" } {
+  if (!isPrivacy(asked, true)) return { refused: "privacy" };
+  if (asked.location === true && asked.place !== undefined) return { refused: "place" };
   const after: Record<string, unknown> = { ...(saved as Fields | undefined), ...asked };
   if (asked.location === true || isNoPlace(asked.place)) delete after.place;
   else if (asked.place !== undefined) {
@@ -41,5 +43,5 @@ export function privacyAfter(saved: unknown, asked: unknown): Fields | undefined
     const rounded = (degrees: number) => Math.round(degrees * 100) / 100;
     after.place = { ...place, latitude: rounded(place.latitude), longitude: rounded(place.longitude) };
   }
-  return after.location === true && after.place !== undefined ? undefined : after;
+  return after.location === true && after.place !== undefined ? { refused: "place" } : { after };
 }

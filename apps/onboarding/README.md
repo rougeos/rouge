@@ -12,8 +12,13 @@ Setup keeps edits in memory and sends the language first. A missing
 reply leaves the draft open. On Continue, setup checks both the saved and
 active values again before it proceeds. A restart with just one saved
 choice resumes on Language and keyboard. With both confirmed it resumes
-on Wi-Fi. A real confirmation on a shell surface needs Kit T2956. Live
-language switching needs T2957.
+on Wi-Fi. A real confirmation on a shell surface needs Kit T2956.
+
+Choosing a language changes the running program immediately. A chosen
+keyboard stays selected. Going back keeps both choices in the draft.
+Only Continue saves them to the computer. A saved regional locale takes
+precedence over the installer suggestion. The canvas shares its language
+with other previews and never changes it from this selector.
 
 The canvas examples use local drafts and generated networks. They do
 not create an account, save preferences, join a network or send reports.
@@ -25,6 +30,12 @@ an account, pass its saved answers, or an empty object if none are present.
 Each missing answer stays off. Text in the optional city field stays in
 the draft until the person selects a place from the offline list. The
 canvas has one example selection and no city lookup.
+
+The signed-in program still needs its own entry and display surfaces.
+Its completion controller watches the signed-in account and accepts Finish
+only after the appearance choices have been saved. It checks the current
+revision and permission before requesting completion. Only a valid
+account reading can end setup. A missing reply never triggers a retry.
 
 The five pictures in `wallpapers/` come from the
 [approved gradients](../../kit/apps/prototypes/materials/wallpaper-tint.ts)

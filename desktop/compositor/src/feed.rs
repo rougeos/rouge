@@ -1932,7 +1932,7 @@ impl Comp {
         if area {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
-            v["locked"] = self.lock.is_shut().into();
+            v["locked"] = self.desktop_is_covered().into();
             v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {
