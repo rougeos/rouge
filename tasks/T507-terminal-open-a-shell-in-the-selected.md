@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:13Z
+updated: 2026-12-31T08:23Z
 blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 waiting: the owner
 parent: T118
@@ -403,3 +403,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T07:04Z Kit took the translations in 384a3938f3. I compared the 14 translations with the trial branch. They match. The shared Tabs design still awaits the owner’s answers in T2814.
 - 2026-12-31T07:05Z blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 - 2026-12-31T07:13Z OS started the replacement combined image trial in run 52920740012. Notes, Terminal and the first environment still need their installed checks.
+- 2026-12-31T08:23Z I checked the jobs for run 52920740012 at 619ddc093a. The arm64 image built in 43 minutes and the x86_64 image in 55 minutes. Both lint checks passed. The x86_64 integration check is still running. A successful image build alone does not show a shell worked.

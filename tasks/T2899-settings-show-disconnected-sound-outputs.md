@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:56Z
+updated: 2026-12-31T08:14Z
 blocked: Should Settings show disconnected screens in gray or hide them?
 waiting: the owner
 parent: T498
@@ -45,3 +45,5 @@ Coordinate with Kit on T2898 and Mac on T2897. The Air report in T2897 describes
 - 2026-12-31T07:56Z preview: canvas kit/t2899-sound-outputs: Settings: Sound, no screen connected; Settings: Sound, one screen connected
 - 2026-12-31T07:56Z I checked the two Play Through menus at 2f9fbcf738. Screen and Screen 2 are gray under Not connected. The second example keeps Speakers checked and offers 27-inch Monitor. The disabled Screen 2 keeps its number. The samples did not change sound on the machine.
 - 2026-12-31T07:56Z blocked: Should Settings show disconnected screens in gray or hide them?
+- 2026-12-31T08:14Z I checked Kit’s sound service change at 8661b27385 in desktop 85. It gives Settings a separate list of disconnected outputs. An older service can omit that list, so Settings cannot conclude that every device is connected. A disconnected default stays in the main list until the server changes the default.
+  - The two examples already use the same output fields. After review, use Kit’s fakeSoundDevices for the sample and sound.devices for the app. On image 36, check whether unplugging and reconnecting a screen keeps its number and whether audio stays on the selected device. Mac is tracking this on the Air in T2897.

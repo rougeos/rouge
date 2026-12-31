@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:01Z
-blocked: Does the failure message in Task Manager look right?
+updated: 2026-12-31T08:28Z
+blocked: In Task Manager, does the Quit failure message make sense, and does the last row stay easy to read as the message appears and goes away?
 waiting: the owner
 parent: T506
 preview: canvas kit/t2895-quit-banner: Apps/Task Manager/Running apps; Apps/Task Manager/Quit failure
@@ -30,6 +30,9 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
   - In the second example, “Quit failure”, you’ll see a banner as soon as you open the tab. The sample app Waveform has stopped responding. Click Dismiss to hide the banner. Select Waveform and click Quit to see it again.
   - In this preview the banner covers the bottom edge of the last CPU reading. We’re fixing that separately.
   - Your turn: Is the Waveform message clear, or what would you change?
+- 2026-12-31T08:28Z agent, iteration 2: The last CPU reading is now clear of the failure message.
+  - If the preview is open, close it and click Open Preview again to load the updated table. In “Quit failure”, look at Journal above the message, then click Dismiss. Select Waveform and click Quit to bring it back. These are sample apps.
+  - your turn: Is the message clear, and does the table move as you expect when the message appears and goes away?
 
 ## Done when
 
@@ -58,3 +61,9 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
 - 2026-12-31T08:01Z preview: canvas kit/t2895-quit-banner: Apps/Task Manager/Running apps; Apps/Task Manager/Quit failure
 - 2026-12-31T08:01Z Kit is checking the Table fix for the last row. Keep the current preview at 19773fcd27 with the overlap identified until the checked revision arrives. The banner color stays in T2784. The examples use sample data. Button presses, live failures, scrolling and the installed app remain to be checked.
 - 2026-12-31T08:01Z blocked: Does the failure message in Task Manager look right?
+- 2026-12-31T08:22Z Kit checked the last row with the banner on both Linux processors at 27539b5f18. The remaining Table checks and Kit’s review are open. I verified the app and Canvas match the base of iteration 1.
+  - Started Mac module run 52930659620 for that published Kit revision at 08:22 UTC. The Task Manager work stays local. Allow about four minutes for the module, then ten extra minutes before asking Kit.
+- 2026-12-31T08:26Z The module build began five seconds after the request. It passed four minutes while compiling. The previous preview remains available. I saved its two local commits and prepared the matching offline packages.
+- 2026-12-31T08:28Z Run 52930659620 passed in 4 minutes 44 seconds. The refreshed local preview at b6c00f5b58 uses 27539b5f18. All three Task Manager files match iteration 1. Offline install and app type checking passed.
+  - I reviewed Running apps and Quit failure in light and dark. At 1× and 2× the bottom of Journal now sits 20 points above the banner. The table scrolls up 32 points to keep its last row visible. Running apps shows no banner. These are offscreen renders. Real input and installed checks still follow approval.
+- 2026-12-31T08:28Z blocked: In Task Manager, does the Quit failure message make sense, and does the last row stay easy to read as the message appears and goes away?
