@@ -269,6 +269,31 @@ and passed or failed in none of them (`tests/ci/judged.py`). What each of those 
 is carried in the Actions cache (a few kilobytes; no call of the API's budget), written by `main`
 alone. It decides nothing. A name there is a task.
 
+## The launch checks' own box
+
+Four checks of `launches` need a caller with a root of its own, or an app in a user namespace of its
+own: `launches.private-tmp.real` and `launches.serving.chroot`, `.chroot-sandbox`,
+`.own-namespace`. The shard's box refuses a process both. After the shard, its job starts a second
+box, `kit-box-roots` (`box.sh start --roots`, `tests/ci/launch-roots.sh`), and runs those four
+alone in it (`KIT_LAUNCH_ROOTS`; T2800). It differs from the shard's box in one thing,
+`--security-opt seccomp=unconfined`: Docker's filter refuses a process without `CAP_SYS_ADMIN` a
+new user or mount namespace, and the four each take one (a chroot by an ordinary user is made
+inside its own). Nothing else is loosened. Tried on 2026-12-30 on both processors, one by one
+(run 52858152566): without the flag the four fail whatever else is set; with it alone they pass;
+AppArmor unconfined with the host's `kernel.apparmor_restrict_unprivileged_userns` at its 1 makes
+them fail again, so AppArmor's profile stays; the masked system paths and the host's setting change
+nothing.
+
+It has no `--privileged`, mounts the checkout and nothing else of the runner's (not cargo's home,
+which the shard's box has), has no card and is given no token. `--roots` refuses anywhere but a
+GitHub runner. So on the remote build machine and in OrbStack the four stay `UNJUDGED`, unless the
+box there lets an ordinary process make a user namespace.
+
+On a GitHub runner `drag-out.gtk` also must be decided: the part `drag-out` fetches GTK 4 and
+PyGObject there (`fetch.sh` with `TOOLKITS_ONLY`; Fedora's current packages, as the toolkit check
+takes them; nothing is cached). The job `behaviour (arm64)` is red when the shard of either part
+left none of the five with a `PASS` or a `FAIL` (`tests/ci/shards.py`, `DECIDED`).
+
 ## A wait that runs out says so
 
 A poll that gives up and goes on without a word keeps every check green while something is wrong:
