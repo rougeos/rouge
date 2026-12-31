@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T04:23Z
+updated: 2026-12-31T04:48Z
 blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
 parent: T1490
 ---
@@ -219,3 +219,6 @@ Lean: 1
 - 2026-12-31T04:14Z Full run 52898727777 was still queued after seven minutes behind desktop 83. I checked the earlier run. Kit has the one failed Pages sample. The Apps jobs on the short branch passed.
 - 2026-12-31T04:22Z OS started full image 35 run 52900457815 at c042363850. I asked for the TEST artifact and matching work branch for the x86_64 check. Our full Kit run started at 04:17 UTC after 11 minutes in the queue.
 - 2026-12-31T04:23Z OS confirmed base/joint-35 at c042363850 for the trial. Run it once the x86_64 image job in 52900457815 has passed and its TEST artifact is available. OS will send the result of the image job.
+- 2026-12-31T04:34Z At the 04:34 UTC deadline, 16 jobs had passed and 25 were running. Both first-frame jobs passed. The previous Kit build took 31 minutes, and this run spent 11 minutes in the queue. Asked Kit about the remaining time. Check the specific run by 04:58 UTC.
+- 2026-12-31T04:48Z Read main run 52898727777 at c21330eeac. All 43 active jobs passed. Total 40m36s, including about 11 minutes in the queue. The longest job was behaviour-3 on arm64 at 22m24s. Both first-frame jobs passed.
+  - The Rust package tests could not judge the whole-disk restriction on either processor. I checked the separate filesystem job step for T2668. Both ran that test with mounts and passed. Two macOS display-scale cases had no result on the 1× display. No installed check yet.
