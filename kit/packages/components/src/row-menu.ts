@@ -13,7 +13,7 @@
 //
 // Rows are named by their keys throughout. The core says which record was pressed, and where, so a list
 // that scrolled or was sorted in the same frame cannot give another row.
-import { native, type HostNode } from "@rouge-kit/react";
+import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
 import { GRID_KEYS, SELECTABLE_KEYS } from "./selectable.ts";
 
@@ -112,9 +112,10 @@ export function useRowMenu(o: RowMenuOptions) {
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const isOpen = open !== undefined;
   useLayoutEffect(() => {
-    if (!isOpen && kept.current && o.holder.current) {
-      // Answered once that frame is on screen, after what it had to tell of the focus.
-      void native.shownWith(o.holder.current).then(() => {
+    if (!isOpen && kept.current) {
+      // Answered once that frame is on screen, after what it had to tell of the focus. Not by
+      // `focusPlace`, which reads the frame still on screen: on a Mac it answered before the list heard.
+      void notifyOnNextCommit().then(() => {
         kept.current = false;
         redraw();
       });
