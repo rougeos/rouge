@@ -56,7 +56,6 @@ The memory guard pauses nothing in any set-up: it counts no swap on the disk as 
 - **written to the disk**: all writes of the computer's disks, the browser's own cache included. In B to F `pswpout` is writes to the swap file; in A it is writes to zram, which stays in memory.
 - **on the disk alone**: slots of the swap area in use, less the pages held in zswap's pool. **written to the swap area** is what passed to the disk, written back or refused by a full pool; **read from the swap area** is what had to be read from it. `open` records have all three at each opening.
 - **kswapd processor time**, **apps' system processor time**, and the **waiting** rows: the last are the kernel's delay accounting, summed over the threads of the apps' processes (those that ended are lost): in direct reclaim (compressing included), swapping in (from the pool, so decompressing, or from the disk), for a disk read (files too). Sums over threads are not the pressure's stall time; they say what it is made of. `kernel.task_delayacct` is on for the run.
-- **A first reading of B to D** (30 December): they measured compressed memory with a small overflow, not swap on a disk. At B's stop about 11 GiB were swapped, 10.4 of them still in the pool; 0.45 GiB had been written back and 1 MiB read from the disk. In C and D about 1.1 GiB of the 1.4 GiB written back went out early, with the apps sent ahead (their entries reach the disk through the shrinker, which the same `memory.reclaim` runs); 0.4 GiB was read back.
 - **stopped by time limit**: the set-up did not reach the computer's limit; its count says only how many were opened.
 
 ## What the figures do not say
@@ -67,3 +66,48 @@ The memory guard pauses nothing in any set-up: it counts no swap on the disk as 
 - Going back is measured for browser pages only, since a script cannot bring another app's window to the front.
 - Pages of the public web change from one day to the next: compare set-ups of one run.
 - A person pauses, types and plays video; nothing here does.
+
+## Results
+
+30 and 31 December, a test PC (24 threads, 32 GB held to 7.8 GiB, NVMe). "Pages" are browser pages open at the stop, with five apps beside them.
+
+| Run, set-up | Pages | Stopped by | Guard would pause at (apps and pages) | Memory full stall | On the disk alone | Back to the oldest page |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1, A: zram | 139 | systemd-oomd (zram nearly full) | 132 | 18 s | none | 38 ms |
+| 2, B: zswap, pool 30 % | 166 | pressure | 44 | 39 s | 0.6 GiB | 68 ms |
+| 2, C: B, idle apps ahead | 161 | pressure | 59 | 34 s | 1.4 GiB | 73 ms |
+| 2, D: C, page-cluster 3 | 152 | pressure | 58 | 30 s | 1.5 GiB | 76 ms |
+| 3, B | 150 | pressure | 42 | 30 s | 0.7 GiB | 53 ms |
+| 3, E: pool about 640 MiB | 236 | time limit, not memory | 44 | 50 s | 11.8 GiB | 186 ms (94 ms up to 150 pages) |
+| 3, F: E, apps and pages ahead | 219 | pressure | 53 | 45 s | 11.6 GiB | 109 ms |
+
+Run 1's B to D are left out: they ended at the apps' task limit, which says nothing about memory.
+
+- **B to D measured compressed memory with a small overflow**, not swap on a disk: at B's stop in run 2 about 11 GiB were swapped, 10.4 of them still in the pool, 0.45 GiB written back and 1 MiB read from the disk.
+- **E is where the disk carries the load.** It wrote 19 GiB to the swap area and read 6 GiB back in 10 minutes.
+- **Nothing sent ahead earned its place** in these runs (C and D against B, F against E).
+
+### What the waiting was made of
+
+Seconds. The "threads" figures are summed over the threads of the apps, so they are not parts of the stall.
+
+| Run 3 | B (397 s) | E (608 s) |
+| --- | --- | --- |
+| memory full stall | 30 | 50 |
+| `kswapd` processor time | 51 | 94 |
+| threads swapping in (mostly decompressing) | 7 | 8 |
+| threads waiting for a disk read (files too) | 11 | 96 |
+| threads in direct reclaim | 2 | 7 |
+
+- **B** did not wait for the disk (4 MiB read from swap): its stall is compressing, in `kswapd`, and decompressing (4.3 GiB read back from the pool). About 6 s of its disk reads were files, before anything was swapped.
+- **E's apps waited mostly for the disk**, but `kswapd` had as much processor work as that. Per second of run the stall of the two was about the same (7.5 and 8 %): E did not stall more, it went on for longer.
+- **Pressure's `full` counts `kswapd`'s own work** when nothing else runs (a reclaiming thread is not a productive one, `kernel/sched/psi.c`), so on a computer with idle apps it can rise while nobody waits.
+
+### What these results do not say
+
+- One run of each set-up. B gave 166 and 150 pages in two runs, so differences of a tenth mean nothing.
+- The swap areas were not encrypted. Encryption costs time on every read and write of the disk.
+- A fast PC: 24 threads and a fast disk. A laptop will compress, decompress and read more slowly.
+- Public web pages as they were that day, left idle by a script.
+- A is from another run than E.
+- E did not reach its limit, and nothing here says what comes after it. It had used 14.4 of its 16 GiB of swap: with a smaller swap area it would have stopped much sooner.
