@@ -950,7 +950,7 @@ impl<T: Texture> FullElement<T> {
     }
 
     /// The same at another place, or with what is behind it seen through it.
-    fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
+    pub(crate) fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
             id,
             context,
