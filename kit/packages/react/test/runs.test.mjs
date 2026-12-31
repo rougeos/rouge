@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -107,7 +107,7 @@ globalThis.__kitHost = {
 };
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 globalThis.__kitRun = { is: { folder, run: "r1", written: "[]", isClosing: false } };
-const { crashedRun, currentRun, forgetCrash, onClosing, render, Window } = await import(pathToFileURL(join(dir, "react.mjs")).href);
+const { crashedRun, currentRun, forgetCrash, forgetCrashedWindow, onClosing, render, Window } = await import(pathToFileURL(join(dir, "react.mjs")).href);
 const within = { timeout: 10_000 };
 /** Waits for what is to be, and gives up: a fault must fail the test, not keep it waiting. */
 const until = async (done) => {
@@ -118,6 +118,45 @@ const until = async (done) => {
 };
 const seen = [];
 const show = (...ids) => render(ids.map((id) => h(Window, { key: id, id, title: id, onClose: () => seen.push(["onClose", id, run()?.windows]) })));
+
+test("one window leaves the offer, the others stay, and the last takes the record with it", () => {
+  clear();
+  assert.equal(forgetCrashedWindow("r0", "a"), true, "nothing is offered");
+  writeRecord(folder, "crash.json", "r0", ["a", "b"]);
+  assert.equal(forgetCrashedWindow("r0", "a"), true);
+  assert.deepEqual(crashedRun(), { run: "r0", windows: ["b"] });
+  assert.equal(forgetCrashedWindow("r0", "a"), true, "asked again");
+  assert.deepEqual(crashedRun(), { run: "r0", windows: ["b"] });
+  assert.equal(forgetCrashedWindow("r0", "b"), true);
+  assert.equal(existsSync(`${folder}/crash.json`), false);
+});
+
+test("a later crash is not changed, and says whether it offers the window", () => {
+  clear();
+  writeRecord(folder, "crash.json", "r0b", ["a", "b"]);
+  assert.equal(forgetCrashedWindow("r0", "a"), false);
+  assert.equal(forgetCrashedWindow("r0", "c"), true);
+  assert.deepEqual(crashedRun(), { run: "r0b", windows: ["a", "b"] });
+});
+
+test("a change that is refused never leaves the window offered as if it were gone", () => {
+  clear();
+  writeRecord(folder, "crash.json", "r0", ["a", "b"]);
+  mkdirSync(`${folder}/crash.json.new`);
+  assert.equal(forgetCrashedWindow("r0", "a"), true, "the whole record went");
+  assert.equal(crashedRun(), undefined);
+  if (process.getuid?.() !== 0) {
+    clear();
+    writeRecord(folder, "crash.json", "r0", ["a", "b"]);
+    chmodSync(folder, 0o500);
+    const said = forgetCrashedWindow("r0", "a");
+    chmodSync(folder, 0o700);
+    assert.equal(said, false);
+    assert.deepEqual(crashedRun(), { run: "r0", windows: ["a", "b"] });
+  }
+  writeFileSync(`${folder}/crash.json`, "{");
+  assert.equal(forgetCrashedWindow("r0", "a"), false, "one that cannot be read");
+});
 
 test("the windows noted are those open, without the one closed before the app hears of it", within, async () => {
   clear();

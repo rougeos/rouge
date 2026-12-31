@@ -48,7 +48,7 @@ export type { UnfinishedWork, WindowActions } from "./unfinishedWork.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
 export { type CutText } from "./cutText.ts";
 export { forgottenWindows } from "./forgottenWindows.ts";
-export { crashedRun, currentRun, forgetCrash } from "./runs.ts";
+export { crashedRun, currentRun, forgetCrash, forgetCrashedWindow } from "./runs.ts";
 export type { CrashedRun } from "./runs.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchAnswer, LaunchHandler } from "./launch.ts";
