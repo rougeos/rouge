@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T08:29Z
-blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+updated: 2026-12-31T10:31Z
 parent: T508
 ---
 
@@ -361,3 +360,24 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T07:06Z blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
 - 2026-12-31T08:29Z I checked image 35 on main at 72b3552de5. Files, Software, its catalog reader and the runtime all use c21330eeac. The image includes the names of built-in apps (T2851).
   - OS reports that the branch passed in run 52922597388. The build from main is 52931426174. OS will check the PC after that build passes. The signed install on arm64 still needs its own check.
+- 2026-12-31T10:14Z I verified that run 52931426174 completed successfully at 72b3552de5. The OS list of released images records 35 with the desktop and app sources at c21330eeac. OS is checking the test PC. The signed arm64 installation and first launch still need their own evidence.
+- 2026-12-31T10:15Z OS coordinator, on the test PC with image 35: Software found Text Editor, one press on Install made one request, and the app was there after about a second (its runtime was on the machine). Opening it asked the one question about files, and it opened and took typing.
+  - Found: every installed app's page says "Permission information is unavailable." The system keeps the person's answers from Software on purpose, and Software shows that as a failure. It should say where to see them: in Settings.
+  - Found: the page of an app that can be installed shows raw words, such as "Socket — fallback-x11", "xdg-run/gvfs" and "Session bus — org.gtk.vfs.*".
+  - Found: with an app's page open from the Library, a press on Library does not go back to the list.
+  - Found: an installed app shows a blank picture in the Library and on its page, while its real one shows in the search and in the Dock.
+- 2026-12-31T10:16Z Library stays selected while a product page is visible. In image 35 and desktop 85 the shared Sidebar returns before calling Software when a person presses the selected row. I filed T2926 with Kit. Check returning to the list with the same Library selection and no duplicate navigation.
+- 2026-12-31T10:21Z I checked the PC pictures from image 35. Text Editor from Flathub had its own icon and summary before installation. All eleven entries visible in Library had the same generic window icon. The bundled names Cosmos, Sample and Software were present. The source still said “image” for those rows.
+  - The offer showed a separate first-launch question about files and two refused folder paths. Technical names were visible with details closed. After installation the Text Editor page lost the icon and summary. Both Text Editor and Calculator reported permissions unavailable. T508 covers the display and T2926 the return to Library.
+- 2026-12-31T10:21Z blocked: Repeat the signed install and first launch on arm64. Check a matching Flatport report, recovery after a lost reply, a running update, removal and the retained document. Coordinate the permission cards and icons in T508 and Library with Kit T2926.
+- 2026-12-31T10:26Z Kit has a Sidebar change in T2926. Handle a second press of the selected Library row with onPressSelected. Check Return, Space, an assistive press and a pointer. Moving focus or using arrows alone must leave the app page open.
+- 2026-12-31T10:27Z unblocked: Kit has provided onPressSelected at ca09a97bf6. Connect the existing browse action and check the real Library return. Other image 35 checks remain separate.
+- 2026-12-31T10:27Z Use the T2926 interface from ca09a97bf6 for a focused navigation fix. Keep the T508 and T2891 designs separate. Check that the app page goes back to Library on an intentional second activation, and that an activation at the list cannot add another list entry to Back.
+- 2026-12-31T10:28Z The app keeps Library selected on the product page. Its browse action already opens the section from an item and ignores a second press at the list. Checking that path through the mounted Sidebar with a generated installed app and the real Back button.
+- 2026-12-31T10:29Z On ca09a97bf6 the mounted Software regression failed at the first return to the list. Focusing the selected Library row left the product page visible as expected. Pressing Return then left no app tile to select.
+- 2026-12-31T10:30Z With the same browse handler on the selected row, the mounted Software test passed. Focus and Right Arrow kept the app page. Return and Space each brought back Library. Pressing again at the list added no extra visit, so Back reached the product first and the original list next.
+  - The test uses the real app components over a generated inventory. It does not send pointer or screen-reader input to an installed window.
+- 2026-12-31T10:31Z Type checking and all 284 Software tests passed on macOS, including the new navigation check. The first run had 20 socket errors. Shortening the test directory put each local socket name within the system limit and fixed all 20 without changing app or test code.
+  - The installed and Linux comparisons remain with the coordinator.
+- 2026-12-31T10:31Z I reviewed the one-line change at 89d822e5e0 on kit/t851-library over Kit ca09a97bf6. The newer T2926 revision 95a237029b changed only its own test. Started hosted arm64 52948581978 and x86_64 52948586322. These use the running Software bundle, a generated installed app and a real pointer in a test session.
+  - Check that a second press of Library at the list adds no history. One Back should then reach the app. The mounted regression also checks Return and Space.

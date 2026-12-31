@@ -1,11 +1,11 @@
 ---
 id: T2903
 title: Files and Dock — Identify the drag that reached Trash
-status: queued
+status: in-progress
 owner: t2888-drag-files
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:21Z
+updated: 2026-12-31T10:04Z
 parent: T2885
 ---
 
@@ -31,3 +31,10 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
   - The source hears of its own drag: that it began and which files it carries, then how it ended, dropped or canceled.
   - The dock hands the dropped paths to Files. Files takes them only if they are those of its one live drag, once, and a canceled drag is live no more at once. A drag from another program finds no live drag in Files.
   - The dock keeps no path, and a drag stays a copy for everybody else.
+- 2026-12-31T09:52Z The way holds: onOfferStart(offer, drag) and onOfferEnd(isDropped, drag) on View, List, Table, IconGrid (kit/t2903-own-drag). No fork change needed, the renderer already tells the start and the end.
+  - Both Linux targets: 20 checks pass (gh-52941487611, gh-52941503874): a panel, another program's window and GTK 4; selection, one unselected row, grid, list, view; Escape, nothing, refused, row or list removed, window closed; another program's drag tells nothing; red without the change (gh-52937525966).
+  - The end and the panel's request arrive within 3 ms, either way round. Proposed: Files takes the request while the drag has not ended, or for 5 s after 'dropped', once.
+  - One gap: a dragged row that leaves the list's view gets no end. A small renderer patch is proposed in kit/patches/rune/proposed/; checking it now.
+- 2026-12-31T09:52Z started
+- 2026-12-31T10:04Z The proposed patch was tried: with it the row that left the view is told as dropped, and the other 19 checks pass (gh-52943097235, arm64). Head of kit/t2903-own-drag is ready to read.
+- 2026-12-31T10:04Z Read whole by the coordinator. A window now hears when its own drag begins, with exactly what it carries, and how it ends; nobody else does. One fault goes back: if the end of a drag was missed, the next drag of the same row was reported under the old number and stayed open. Repaired, it joins the 86th build.

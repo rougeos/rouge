@@ -2,10 +2,10 @@
 id: T2874
 title: Compositor: once, a window's outer columns were wrong under its title at the 1.75 scale
 status: in-progress
-owner: t2874-window-edges
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T07:38Z
+updated: 2026-12-31T09:16Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ The check waits only for the title's line and then judges that same picture, so 
 - 2026-12-31T07:37Z checked: The cause is known: a frame shown before it was finished, or the check looking too early
 - 2026-12-31T07:37Z checked: It is repaired where it is, and many rounds on both processors show it gone
 - 2026-12-31T07:38Z In the 85th build, read by the coordinator. Both faults were the check's: it judged the edge before the painter's rim had come, and it asked the compositor before that listened. Each was made to happen on purpose, red without the repair and green with it. A person never saw a broken frame. Open until the build's full run is read.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

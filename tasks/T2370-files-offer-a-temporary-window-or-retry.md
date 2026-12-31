@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T07:28Z
-blocked: Wait for the combined landing and installed checks on both processors. The first piece covers a failed new row write after the database opens. Startup failure, real disk pressure, sign-out and the older backup policy for moving visits to the reserve are still open.
+updated: 2026-12-31T09:34Z
+blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
@@ -82,3 +82,11 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-31T07:27Z I read both combined results on 53c8513d77. Each passed 925 Files tests, types and the bundle with one Mac fallback skipped. All 157 messages in each catalog passed. The x86_64 job built the missing module in 171 seconds. Its command took 269 seconds against 39 on arm64 with the matching module.
 - 2026-12-31T07:27Z blocked: Wait for the combined landing and installed checks on both processors. The first piece covers a failed new row write after the database opens. Startup failure, real disk pressure, sign-out and the older backup policy for moving visits to the reserve are still open.
 - 2026-12-31T07:28Z In the desktop's 85th build since 53c8513d77. Its full run on both processors is still to come.
+- 2026-12-31T09:21Z A mark in the reserved window store can show that Files already moved its windows. If the store is gone, an older copy of the original database still looks like a first upgrade. Kit confirms there is no launch signal for that case.
+  - I checked the desktop 85 code at 53c8513d77. A new window can reuse the place of a closed window with a different key. A matching placement alone cannot prove it is the same visit. Asked OS whether a supported restore can already produce this case. No migration is in desktop 85.
+- 2026-12-31T09:22Z OS confirmed there is no supported way to put back older app data today. That includes local history and backups. We can separate the first move from the later restore decision in the backup design.
+  - Check a rollback followed by another upgrade. Files must refuse newer data without changing it. Never merge an earlier copy into the new windows. Write the windows and the move marker together and ensure the copy is on disk before switching the original database. Keep transfers there without restarting them.
+- 2026-12-31T09:22Z Desktop run 52937036850 at c17a633701 passed all eight arm64 parts and seven of eight on x86_64. The screen reader check in T2710 failed. Kit run 52937040054 was still in progress at 09:21 UTC. The Files tree matches 53c8513d77.
+- 2026-12-31T09:23Z blocked: Waiting for Kit’s desktop 85 rerun and landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
+- 2026-12-31T09:34Z I read the repeated desktop run 52937036850 at c17a633701. All eight parts passed on each processor, including the x86_64 screen reader check. Kit run 52937040054 was still running arm64 checks at 09:34 UTC. Its full x86_64 checks and the landing remain.
+- 2026-12-31T09:34Z blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-first-environment
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:06Z
+updated: 2026-12-31T08:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2353
@@ -63,3 +63,7 @@ Lean: 1
 - 2026-12-31T05:56Z Coordinator: the second outside reading is there too. Its review points are being repaired together with the first one's, with a simpler way to keep track of a download.
 - 2026-12-31T06:58Z Review findings on the first environment and its download repaired and committed locally; unit tests and the engine test pass on a build machine.
 - 2026-12-31T07:06Z The review points are repaired, read and accepted; the unit tests and the engine's tests pass. One place now decides on a download, without lock files. A second, shorter reading of the repair is going, and the trial image is being built again with it (52920740012).
+- 2026-12-31T08:13Z A further small repair committed locally; unit tests and the whole engine test pass on a build machine.
+- 2026-12-31T08:15Z Coordinator: the last repairs are read. The service's part is ready for image 36.
+  - One change of mine: an environment can be removed on a full disk too, when the small mark beside it cannot be written.
+  - Its unit tests pass; the whole engine test passed before that change. The image run of 36 shows the rest.

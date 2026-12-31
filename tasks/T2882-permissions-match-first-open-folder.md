@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:34Z
+updated: 2026-12-31T09:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -76,3 +76,32 @@ Lean: 1
 - 2026-12-31T07:26Z Kit draws the dialog's words for one folder, several, many, reading only and a folder inside another, for the owner to look at in Open Preview, before the interface is settled.
 - 2026-12-31T07:33Z preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
 - 2026-12-31T07:33Z The dialog's words for the folders are on kit/t2882-folder-permission, for Open Preview: two entries, over made-up data. They come from folderAccessWords in @rouge-kit/system, which Settings and Software can use. Unit tests and type check pass; no workflow run. Iteration 1 is with the coordinator, not posted.
+- 2026-12-31T07:37Z The dialog's words take the person's own folders as ~/user/…, as the service sends them. No word on the screen changed; same tests pass.
+- 2026-12-31T07:37Z Answers service keeps a yes or no per folder (commit on the branch, its checks green and each seen red). The image-33 code reads such a file and gives nothing from it. Now the Flatpak patch.
+- 2026-12-31T07:43Z Readers of the folders in @rouge-kit/system (dialog, build offered and installed, answers), the granted list and the words of one Save, on kit/t2882-folder-permission. No screen change; unit tests and type check pass; no workflow run.
+- 2026-12-31T07:48Z @rouge-kit/system: what the installed build gets of the folders (foldersBuildGets), and the words of one Save by the service's rules. No screen change; unit tests and type check pass.
+- 2026-12-31T07:48Z The readers and the Save for folder permissions are written and read by the coordinator (21ba0d690e): what an app has now, what was said yes to, and one Save that narrows or turns off and is not asked again. Unit tests 630 of 630. Apps builds Settings on it (T2891).
+  - Waits: the owner's answer on the dialog's words. Then the 86th build.
+- 2026-12-31T08:22Z Flatpak patch 0023 committed on the branch: a named folder is asked and given alone. Its check is green on the Mac, in the image too (flatpak info and the documents portal); not built by GitHub yet. Waiting for the outside reading.
+- 2026-12-31T08:23Z Coordinator: the first two pieces are read: an answer kept for each folder, and Flatpak giving an app those folders alone. Both outside readings run now.
+  - Tried in a virtual machine: 56 checks of 56. Not yet built as part of an image.
+  - Next, at the same time: the question at the start of an app names the folders, then Software and Settings are told of them. They go into an image together, never the first two alone.
+- 2026-12-31T08:29Z Coordinator: the third piece is read: the question at the start of an app names the folders in one line, and the answer is kept for each folder.
+  - A folder that an earlier yes already holds is not asked about again; an earlier no to all folders stays a no without a new question.
+  - Left: Software and Settings are told of the folders, and one trial of all parts together in a virtual machine.
+- 2026-12-31T08:32Z Coordinator: both outside readings are in. One confirmed the rules; the other found no way to a folder that was not allowed and no fault in the memory handling, and has review points, which are being repaired before anything goes into an image.
+- 2026-12-31T08:49Z Piece 5 (apps service) and the review points repaired, on the branch. Next: the trial of Flatpak with both real services in a VM.
+- 2026-12-31T08:54Z Review points repaired on the branch. Trial in a TEST image VM with both real services passed: two folders asked in one row and given; an update asks the third alone; an old no to all stays silent.
+- 2026-12-31T08:55Z Coordinator: the apps service and the repairs of the review points are read and accepted (local branch).
+  - Settings and Software get the list of folders from the same function that asks at the first start. Settings is also told which of them are missing; Software is not, since that would say what folders a person has.
+  - In a virtual machine with the real services: two folders are asked in one row and both given; the second start is silent; an update that names a third folder asks about that one alone.
+  - Decided: an app that names only disks no longer shows the word for files, since its first start asks nothing about them.
+  - Left: that last change, a second outside reading, then the run of image 36 or 37.
+- 2026-12-31T08:59Z Last piece on the branch: the apps service lists files as asked only where folders are asked about. Text for a second outside reading is ready.
+- 2026-12-31T08:59Z Coordinator: decided, before the second outside reading: an earlier yes to all files gives nothing to an app that names only disks.
+  - It would otherwise keep the whole folder of the person, which it never asks for, with no switch to take it back.
+  - The answer stays kept, and counts again if a later version of the app names a folder.
+- 2026-12-31T09:01Z A yes to files now counts only where a first start asks about folders. Text for the second outside reading remade from the new tip.
+- 2026-12-31T09:11Z Coordinator: the second outside reading is in and judged. Its points are being repaired, and there is no third round: the coordinator reads the repairs.
+  - An earlier yes to all files already gives nothing to an app that names only disks (repaired before the reading).
+- 2026-12-31T09:38Z Review points being repaired on the branch; folder, service and apps checks run, the linked-app check in a VM next.
