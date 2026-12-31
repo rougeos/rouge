@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:05Z
-blocked: In the video player, do the controls work well below the picture, and is it clear why the second file won’t play? The preview simulates playback with a still image and no sound.
-waiting: the owner
+updated: 2026-12-31T08:05Z
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
 ---
@@ -21,6 +19,12 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-29T18:55Z agent, iteration 1: Open Local video to see the first player design. The controls sit below the picture so they never cover it.
   - Try Play, Pause and dragging the timeline. At the end, try Replay. This preview uses a still picture and a simulated clock, with no sound. The second window shows a file the player can’t open.
   - your turn: Do the controls feel right here, and is the explanation for an unsupported file clear?
+- 2026-12-31T08:02Z owner: A few changes:
+  - Let's try a clickable progress bar rather than a slider.
+  - Let clicking on the video itself do play/pause.
+  - Rest is good.
+- 2026-12-31T08:04Z agent, state: seen
+- 2026-12-31T08:04Z agent, state: Updating the progress bar and making the picture play and pause on click.
 
 ## Done when
 
@@ -64,3 +68,10 @@ Start with a local file. Identify the required decoding, audio and video surface
   - Set it to true alongside playsSound and the document types once supported. Check that it adds only xdg-run/rouge-media/decode:ro. The image must separately grant that socket to the player (T2628). Decoding needs no network access.
   - Check H.264 and H.265 with AAC on both architectures in the installed Flatpak. Record which decoder handled the picture and verify sound stays in sync after a seek. Iteration 1 still awaits review.
 - 2026-12-31T07:05Z blocked: In the video player, do the controls work well below the picture, and is it clear why the second file won’t play? The preview simulates playback with a still image and no sound.
+- 2026-12-31T08:04Z Owner, 31 December 2026
+  - Let's try a clickable progress bar rather than a slider.
+  - Let clicking on the video itself do play/pause.
+  - Rest is good.
+- 2026-12-31T08:04Z unblocked: The owner reviewed the player and asked for two changes to its controls.
+- 2026-12-31T08:04Z started: Iteration 2 keeps the rest of the design and changes how you seek, play and pause.
+- 2026-12-31T08:05Z Now Playing already accepts clicks on the line through Kit. T2902 asks Kit how to share that control with Video while keeping keyboard access.

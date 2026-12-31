@@ -145,7 +145,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
 ## Integration and review
 
-**Video (T504).** Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. Once Kit reports a busy decoder, explain how to free it by closing another video and retry only when the person asks. Server libraries remain separate (T1685).
+**Video (T504).** Try a clickable progress bar like the one in Now Playing. Ask Kit to share that control (T2902). Clicking the picture plays or pauses the video. Keep the other controls and the unsupported file message. The preview uses a still and a simulated clock. Once Kit reports a busy decoder, explain how to free it by closing another video and retry only when the person asks. Server libraries remain separate (T1685).
 
 After approval, check [local playback](../kit/docs/video.md) from a read-only document launch. The [player package](17-first-party-apps.md#video-player) needs Kit’s decoder declaration (T2642, planned for desktop 78) and the matching OS grant (T2628). On both architectures, seek in H.264 and H.265 recordings with AAC in the installed player. Verify sound stays in sync and record the decoder in use. Include portrait video, non-square pixels and playback without a sound device (T2636).
 
