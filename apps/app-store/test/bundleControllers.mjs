@@ -7,7 +7,7 @@ import { build } from "esbuild";
 const app = join(import.meta.dirname, "..");
 const scratch = join(app, "../../build");
 
-export async function bundleControllers(name, contents) {
+export async function bundleControllers(name, contents, plugins = []) {
   await mkdir(scratch, { recursive: true });
   // Each suite needs its own module instance, even in a shared test process.
   const folder = await mkdtemp(join(scratch, `store-${name}-`));
@@ -18,6 +18,9 @@ export async function bundleControllers(name, contents) {
     outfile: bundle,
     platform: "node",
     format: "esm",
+    jsx: "automatic",
+    jsxImportSource: "@rouge-kit/react",
+    plugins,
     bundle: true,
     external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
