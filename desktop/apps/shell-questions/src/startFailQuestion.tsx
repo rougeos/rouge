@@ -15,14 +15,15 @@ import { whenHanded } from "./whenHanded.ts";
 // Style.
 //
 
-// The surface is the whole screen. The room is the dialog's own in such a surface (its `top-14` and
-// `bottom-26`), so that what takes the pointer is where it stands.
+// The surface is the whole screen, and this the room that the dialog itself has in one (dialog.tsx), so that
+// what takes the pointer is where it stands.
 const Middle = tiwi(Column)`
-  size-full
+  absolute
+  inset-x-0
+  top-14
+  bottom-26
   items-center
   justify-center
-  pt-14
-  pb-26
 `;
 
 // The dialog is drawn over the surface, and says nothing of where presses stop: this box under it

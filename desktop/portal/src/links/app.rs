@@ -75,6 +75,8 @@ pub struct Question {
     pub scheme: String,
     /// Every installed app that declares the kind.
     pub apps: Vec<Named>,
+    /// A yes will be kept. False where the store is known to be full: the card then promises nothing.
+    pub is_kept: bool,
 }
 
 /// The person's yes.
@@ -91,7 +93,9 @@ pub struct Reply {
 pub trait Card {
     /// The person's yes; None for no, for a question that was closed, for a locked screen and where
     /// nobody can be asked. When the future is dropped the question is over, and the card takes it down.
-    fn ask(&self, question: Question) -> impl Future<Output = Option<Reply>> + Send;
+    /// `press` is the token of the person's press in the browser: a secret, by which the card shows
+    /// that the person asked.
+    fn ask(&self, question: Question, press: String) -> impl Future<Output = Option<Reply>> + Send;
     /// Whether the screen is unlocked now.
     fn is_unlocked(&self) -> impl Future<Output = bool> + Send;
 }
@@ -107,6 +111,10 @@ pub trait Store {
     /// Takes the place of what was kept for the kind. Also well where the store is full: nothing is kept
     /// then, what the person chose stands for this link, and they are asked again next time.
     fn keep(&self, scheme: &str, choice: &Kept) -> impl Future<Output = Result<(), Unanswered>> + Send;
+    /// False while the last keeping found the store full.
+    fn keeps(&self) -> bool;
+    /// What was found of a full store is forgotten: the next choice is kept again, if it can be.
+    fn try_again(&self);
 }
 
 /// What is asked of the computer.
@@ -157,15 +165,21 @@ where
         Some(kept) => (kept, token),
         None => {
             let named: Vec<Named> = apps.iter().map(named).collect();
-            let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named };
-            let reply = timeout(QUESTION_WITHIN, card.ask(question)).await.ok().flatten().ok_or("the person did not choose an app")?;
+            let is_kept = store.keeps();
+            let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named, is_kept };
+            let reply = timeout(QUESTION_WITHIN, card.ask(question, token.clone())).await.ok().flatten().ok_or("the person did not choose an app")?;
             let app = apps.get(reply.index).filter(|app| entry(app).is_some()).ok_or("the answer names no app that can be opened")?;
             let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone() };
             // The question may have stood for long: a yes is kept only for what is still there.
             still(computer, scheme, &choice).await?;
             // Looked at before the choice is kept.
             unlocked(card).await?;
-            timeout(STORE_WITHIN, store.keep(scheme, &choice)).await.ok().and_then(Result::ok).ok_or("the choice could not be kept")?;
+            // A choice is kept only where the question said that it would be. The next one says it again.
+            if is_kept {
+                timeout(STORE_WITHIN, store.keep(scheme, &choice)).await.ok().and_then(Result::ok).ok_or("the choice could not be kept")?;
+            } else {
+                store.try_again();
+            }
             (choice, reply.token.filter(|token| !token.is_empty()).unwrap_or(token))
         }
     };
@@ -211,7 +225,9 @@ fn holds(kept: &Kept, app: &Installed) -> bool {
 
 fn named(app: &Installed) -> Named {
     let id = || shown(&app.id).unwrap_or_else(|| cut(&app.id));
-    let name = app.name.as_deref().and_then(shown);
+    // A name that is the id is not cut: whoever draws it must see that the two are the same, and keep
+    // the id's end.
+    let name = app.name.as_deref().and_then(|name| shown(name).map(|cut| if name == app.id { name.to_owned() } else { cut }));
     Named { id: app.id.clone(), name, source: shown(&app.source).unwrap_or_else(id), can_open: entry(app).is_some() }
 }
 
@@ -265,6 +281,7 @@ mod tests {
         /// What the store was given, each time.
         given: Mutex<Vec<Kept>>,
         is_store_full: bool,
+        is_known_full: Mutex<bool>,
         /// The store's reading, or its keeping, fails; or neither is ever answered.
         is_store_unread: bool,
         is_store_unkept: bool,
@@ -305,7 +322,8 @@ mod tests {
     }
 
     impl Card for World {
-        async fn ask(&self, question: Question) -> Option<Reply> {
+        async fn ask(&self, question: Question, press: String) -> Option<Reply> {
+            assert_eq!(press, "press-token", "the browser's press goes with the question");
             self.questions.lock().expect("a lock").push(question.clone());
             self.free.lock().expect("a lock").push(self.places.0.available_permits());
             if self.is_card_silent {
@@ -323,6 +341,14 @@ mod tests {
     }
 
     impl Store for World {
+        fn keeps(&self) -> bool {
+            !*self.is_known_full.lock().expect("a lock")
+        }
+
+        fn try_again(&self) {
+            *self.is_known_full.lock().expect("a lock") = false;
+        }
+
         async fn kept(&self, _scheme: &str) -> Result<Option<Kept>, Unanswered> {
             if self.is_store_silent {
                 std::future::pending::<()>().await;
@@ -335,6 +361,7 @@ mod tests {
             if self.is_store_unkept {
                 return Err(Unanswered);
             }
+            *self.is_known_full.lock().expect("a lock") = self.is_store_full;
             if !self.is_store_full {
                 *self.kept.lock().expect("a lock") = Some(choice.clone());
             }
@@ -554,8 +581,22 @@ mod tests {
         // Where the store is full, the person is asked each time.
         let full = World { is_store_full: true, ..world(&[app(CHAT)]) };
         says(&full, CHAT);
-        assert_eq!((pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT)));
-        assert_eq!((questions(&full), kept(&full)), (2, None));
+        assert_eq!((pressed_link(&full), pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT), opened(CHAT)));
+        assert_eq!((questions(&full), kept(&full)), (3, None));
+        // A choice is given to the store only where the question said that it would be kept.
+        assert_eq!(full.given.lock().expect("a lock").len(), 2);
+        let promised = |world: &World| world.questions.lock().expect("a lock").iter().map(|question| question.is_kept).collect::<Vec<_>>();
+        assert_eq!((promised(&full), promised(&one)[0]), (vec![true, false, true], true));
+    }
+
+    #[test]
+    fn a_name_that_is_the_id_keeps_its_end() {
+        let id = format!("org.example.{}", "part.".repeat(20));
+        let id = format!("{id}App");
+        let same = Installed { name: Some(id.clone()), ..app(&id) };
+        assert_eq!(named(&same).name, Some(id.clone()));
+        let other = Installed { name: Some("x".repeat(100)), ..app(&id) };
+        assert!(named(&other).name.is_some_and(|name| name.ends_with('…')));
     }
 
     #[test]

@@ -152,8 +152,9 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:50"
+        "src/questions.tsx:57",
+        "src/startFailQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -465,8 +466,9 @@
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:50"
+        "src/questions.tsx:57",
+        "src/startFailQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "按 Control-Command-N 可前往。"
@@ -475,7 +477,8 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:63"
+        "src/questions.tsx:64",
+        "src/webLinkQuestion.tsx:45"
       ],
       "state": "draft",
       "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
@@ -559,6 +562,228 @@
       ],
       "state": "draft",
       "translation": "操作未成功。请重试。"
+    },
+    "l0O2F_U9": {
+      "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "你的默认应用不可用。请为“{$fileName}”选择其他应用。"
+    },
+    "5M9VlQmu": {
+      "source": "Choose an app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "为“{$fileName}”选择一个应用。"
+    },
+    "Ggnv1xR6": {
+      "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
+      "where": [
+        "src/openWithDialog.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "“{$fileName}”的默认应用不可用。没有其他应用声明支持此文件类型。"
+    },
+    "8mYrNLb8": {
+      "source": "No installed app lists this file type. One may still open “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "已安装的应用均未声明支持此文件类型。可能仍有应用能打开“{$fileName}”。"
+    },
+    "-VZmmw7K": {
+      "source": "Can’t read your default app settings, so Always Open is off.",
+      "where": [
+        "src/openWithDialog.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "无法读取默认应用设置，因此“始终打开”不可用。"
+    },
+    "skdJl5hw": {
+      "source": "This is already your default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "这已经是此文件类型的默认应用。"
+    },
+    "ygSwffEj": {
+      "source": "This app may not open this file type.",
+      "where": [
+        "src/openWithDialog.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "此应用可能无法打开此文件类型。"
+    },
+    "jPQACEUg": {
+      "source": "Always Open sets the default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "“始终打开”会将其设为此文件类型的默认应用。"
+    },
+    "N-YfO6ol": {
+      "source": "{$browser} wants to open this app.",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "{$browser} 想打开此应用。"
+    },
+    "z9CiH_in": {
+      "source": "{$browser} wants to open an app. Choose which one.",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "{$browser} 想打开一个应用。请选择。"
+    },
+    "wvVhkwOq": {
+      "source": "From now on, this type of link opens in the chosen app without asking.",
+      "where": [
+        "src/openWithDialog.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "今后，此类链接将直接在所选应用中打开，不再询问。"
+    },
+    "6-d-oOyz": {
+      "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
+      "where": [
+        "src/openWithDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "“始终打开”会在今后用所选应用打开此类链接，不再询问。"
+    },
+    "j9TOKbjA": {
+      "source": "Open With",
+      "where": [
+        "src/openWithDialog.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "打开方式"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/openWithDialog.tsx:106",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "打开"
+    },
+    "woZnDjJ7": {
+      "source": "Open Once",
+      "where": [
+        "src/openWithDialog.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "仅打开一次"
+    },
+    "8cZ2tZgX": {
+      "source": "Always Open",
+      "where": [
+        "src/openWithDialog.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "始终打开"
+    },
+    "t58FcjlD": {
+      "source": "File type",
+      "where": [
+        "src/openWithDialog.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "文件类型"
+    },
+    "Yu2q-Kpp": {
+      "source": "Link type",
+      "where": [
+        "src/openWithDialog.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "链接类型"
+    },
+    "38_UVd9-": {
+      "source": "Your default",
+      "where": [
+        "src/openWithList.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "你的默认应用"
+    },
+    "aTKNGUGa": {
+      "source": "Used now",
+      "where": [
+        "src/openWithList.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "当前使用"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/openWithList.tsx:121",
+        "src/questionCard.tsx:219"
+      ],
+      "state": "draft",
+      "translation": "来自 {$source}"
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/openWithList.tsx:122",
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "其 ID 为 {$appId}。"
+    },
+    "fRykXTwz": {
+      "source": "Can’t be opened from a link.",
+      "where": [
+        "src/openWithList.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "无法通过链接打开。"
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/openWithList.tsx:137",
+        "src/openWithList.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "推荐"
+    },
+    "E4m8eDd7": {
+      "source": "Other Apps",
+      "where": [
+        "src/openWithList.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "其他应用"
+    },
+    "LQ_fP_5l": {
+      "source": "File type not listed",
+      "where": [
+        "src/openWithList.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "未声明此文件类型"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/openWithList.tsx:195"
+      ],
+      "state": "draft",
+      "translation": "应用"
     },
     "0TPEBZqF": {
       "source": {
@@ -667,16 +892,6 @@
       "state": "draft",
       "translation": "未请求任何权限。"
     },
-    "QIif0z7M": {
-      "source": "Its ID is {$appId}.",
-      "where": [
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
-        "src/questionNotice.tsx:106"
-      ],
-      "state": "draft",
-      "translation": "其 ID 为 {$appId}。"
-    },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
@@ -718,14 +933,6 @@
       "state": "draft",
       "translation": "由 {$source} 打包"
     },
-    "EdYkfkUc": {
-      "source": "From {$source}",
-      "where": [
-        "src/questionCard.tsx:219"
-      ],
-      "state": "draft",
-      "translation": "来自 {$source}"
-    },
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
@@ -757,14 +964,6 @@
       ],
       "state": "draft",
       "translation": "不打开"
-    },
-    "1TNIigcr": {
-      "source": "Open",
-      "where": [
-        "src/questionCard.tsx:238"
-      ],
-      "state": "draft",
-      "translation": "打开"
     },
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
@@ -865,7 +1064,7 @@
     "d4oavSUz": {
       "source": "An app couldn’t open. Control-Command-N goes to the message.",
       "where": [
-        "src/startFailQuestion.tsx:58"
+        "src/startFailQuestion.tsx:59"
       ],
       "state": "draft",
       "translation": "有应用无法打开。按 Control-Command-N 前往该消息。"

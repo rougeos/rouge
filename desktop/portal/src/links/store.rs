@@ -1,6 +1,8 @@
 //! The store of kept choices: `ReadLink` and `SaveLink` of rouge-answers, which no app can write to
 //! (os/services/answers/com.rougeos.Answers.varlink). The caller sets the time.
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -12,14 +14,29 @@ const SOCKET: &str = "/run/rouge-answers/answers";
 /// The store is full: the person has chosen all the same.
 const FULL: &str = "com.rougeos.Answers.Full";
 
+/// One for the program: its copies remember together.
+#[derive(Clone)]
 pub struct Answers {
     socket: PathBuf,
+    /// The last keeping found the store full.
+    is_full: Arc<AtomicBool>,
 }
 
 impl Default for Answers {
     fn default() -> Self {
-        Self { socket: PathBuf::from(SOCKET) }
+        Self { socket: socket(), is_full: Arc::default() }
     }
+}
+
+#[cfg(not(feature = "any-caller"))]
+fn socket() -> PathBuf {
+    PathBuf::from(SOCKET)
+}
+
+/// The checks' build has a stand-in's place where one is named.
+#[cfg(feature = "any-caller")]
+fn socket() -> PathBuf {
+    std::env::var_os("ROUGE_PORTAL_TEST_ANSWERS").map_or_else(|| PathBuf::from(SOCKET), PathBuf::from)
 }
 
 #[derive(Deserialize)]
@@ -70,10 +87,21 @@ impl Store for Answers {
         }
         let said = self.call("SaveLink", parameters).await?;
         if said.error.as_deref() == Some(FULL) {
+            self.is_full.store(true, Ordering::Relaxed);
             return Ok(());
         }
         // (The answer has to say that this very choice is kept.)
-        (chosen(said, scheme)?.as_ref() == Some(choice)).then_some(()).ok_or(Unanswered)
+        (chosen(said, scheme)?.as_ref() == Some(choice)).then_some(()).ok_or(Unanswered)?;
+        self.is_full.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn keeps(&self) -> bool {
+        !self.is_full.load(Ordering::Relaxed)
+    }
+
+    fn try_again(&self) {
+        self.is_full.store(false, Ordering::Relaxed);
     }
 }
 
@@ -100,7 +128,7 @@ mod tests {
     fn the_calls_of_the_store_and_their_answers() {
         let folder = std::env::temp_dir().join(format!("rouge-portal-store-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
-        let store = Answers { socket: folder.join("answers") };
+        let store = Answers { socket: folder.join("answers"), is_full: Arc::default() };
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let link = r#"{"parameters":{"link":{"scheme":"example","id":"org.example.Chat","source":"fl\"at","installation":"1f-2"}}}"#;
         let own = Kept { id: "org.example.Chat".into(), source: "fl\"at".into(), installation: Some("1f-2".into()) };
@@ -128,7 +156,14 @@ mod tests {
             };
             let mut call = json!({"method":"com.rougeos.Answers.SaveLink","parameters":{"scheme":"example","id":"org.example.Chat","source":"fl\"at","installation":"1f-2"}});
             assert_eq!(keep(&own, link).await, (Ok(()), call.clone()));
+            assert!(store.keeps());
             assert_eq!(keep(&own, r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#).await.0, Ok(()), "full");
+            assert!(!store.clone().keeps(), "known to be full, by every copy");
+            store.try_again();
+            assert!(store.keeps());
+            assert_eq!(keep(&own, r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#).await.0, Ok(()));
+            assert_eq!(keep(&own, link).await.0, Ok(()));
+            assert!(store.keeps(), "and not once a choice is kept again");
             for bad in ["Failed", "NotAllowed", "BadRequest", "SomethingNew"] {
                 assert_eq!(keep(&own, &format!(r#"{{"error":"com.rougeos.Answers.{bad}","parameters":{{}}}}"#)).await.0, Err(Unanswered), "{bad}");
             }

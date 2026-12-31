@@ -15,6 +15,7 @@ import { startFailFlow, type Failed, type StartFailFlow } from "./startFailFlow.
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { linkStands, watchLink } from "./useLinkQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
+import { watchWebLinkQuestion, webLinkQuestionStands } from "./useWebLinkQuestion.ts";
 
 //
 // Types.
@@ -61,10 +62,11 @@ function theFlow(): StartFailFlow {
     watchFailed: watchInstalled,
     watchFeed: watchQuestionFeed,
     say: sayOfQuestion,
-    isHeld: () => questionStands() || diskQuestionStands() || linkStands(),
+    isHeld: () => questionStands() || diskQuestionStands() || webLinkQuestionStands() || linkStands(),
     watchHeld: (listener) => {
       watchQuestion(listener);
       watchDiskQuestion(listener);
+      watchWebLinkQuestion(listener);
       watchLink(listener);
     },
     dismiss: (appId) => dismissAppState({ appId }),
