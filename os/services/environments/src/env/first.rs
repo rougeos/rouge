@@ -93,7 +93,8 @@ fn make(person: &Person, image: &str, dev_mode: &dyn Fn() -> Option<bool>) -> Re
         }
         // One that is there may be a file, or a link: then none is made.
         person.open_folder(&folder)?;
-        person.save(&Record { id: new_id()?, name: NAME.into(), image: image.into(), folders: vec![folder] })?;
+        person.save(&Record { id: new_id()?, name: NAME.into(), image: image.into(), folders: vec![folder],
+                              color: person.new_color()?.into() })?;
     }
     // After the record: cut off between the two, the next one finds it.
     mark(&held)?;
@@ -158,7 +159,7 @@ mod tests {
         assert!(make(&person, "a.io/b", &|| Some(true)).is_err());
         assert!(!person.environments().join(MARK).exists());
         std::fs::remove_file(home.join(FOLDER)).unwrap();
-        let own = Record { id: new_id().unwrap(), name: "own".into(), image: "a.io/b".into(), folders: Vec::new() };
+        let own = Record { id: new_id().unwrap(), name: "own".into(), image: "a.io/b".into(), folders: Vec::new(), color: String::new() };
         person.save(&own).unwrap();
         make(&person, "a.io/b", &|| Some(true)).unwrap();
         assert!(person.environments().join(MARK).exists() && !home.join(FOLDER).exists());

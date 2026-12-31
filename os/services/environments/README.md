@@ -155,7 +155,9 @@ The mark that it was made is `~/config/environments/first-made`: beside the reco
 
 ## Settings' calls
 
-`Images`, `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Fetch` and `Apps` ([com.rougeos.Environments.varlink](com.rougeos.Environments.varlink)) are for the person's own programs outside a sandbox, as Settings is (a program of the system, `app-com.rougeos.Settings.service`): they need no permission. The Terminal has `List`, `Sessions`, `NewSession`, `EndSession` and `Attach` and every other call is `not_allowed` to it, links included.
+`Images`, `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove`, `Fetch` and `Apps` ([com.rougeos.Environments.varlink](com.rougeos.Environments.varlink)) are for the person's own programs outside a sandbox, as Settings is (a program of the system, `app-com.rougeos.Settings.service`): they need no permission. The Terminal has `List`, `Sessions`, `NewSession`, `EndSession` and `Attach` and every other call is `not_allowed` to it, links included.
+
+**A color each** (T2951). `List` gives every environment one of `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`; the service knows the words only (one place, `src/env/record.rs`), and the shades are the desktop's. A new environment, the first one too, gets a random one that no other of the person's has, while one is left. `SetColor` changes it: the record alone, so sessions, links, folders and engines are not touched. A record with no color, or with a word that this version does not know, reads as one worked out from its id, and nothing is written.
 
 ## Sessions
 

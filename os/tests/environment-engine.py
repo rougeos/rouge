@@ -1345,7 +1345,8 @@ def ee39():
                     ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "x"}),
                     ("SetFolders", {"environment": env, "folders": [WORK]}), ("Stop", {"environment": env}),
                     ("Remove", {"environment": env}), ("Fetch", {"environment": env}),
-                    ("Link", {"app": TERMINAL, "environment": env}), ("Links", {}), ("Images", {}), ("Apps", {})))
+                    ("Link", {"app": TERMINAL, "environment": env}), ("Links", {}), ("Images", {}), ("Apps", {}),
+                    ("SetColor", {"environment": env, "color": "red"})))
             session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
             checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
             one = attach(env, session, command=as_terminal)
@@ -2415,6 +2416,41 @@ def ee50():
     }, {"said": said, "installed": both, "put": put, "journal": journal("*")})
 
 
+def colored(other):
+    """Each environment's color (T2951), beside `other`."""
+    words = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+    colors = lambda: {e["id"]: e["color"] for e in answered("List")["environments"]}
+    live = sessions_environment("colored")
+    first = colors()
+    checks = {"two environments, two colors": first[live] != first[other] and {first[live], first[other]} <= set(words)}
+    session = session_of(live)
+    one = attach(live, session)
+    one.type("X=was; echo s''et\r")
+    one.sees("set\r\n")
+    said = f"{RUNTIME}/rouge-environments/requests"
+    before = open(said).read()
+    new = next(w for w in words if w != first[live])
+    answered("SetColor", environment=live, color=new)
+    checks["set, and said to have changed"] = colors()[live] == new and open(said).read() != before
+    one.type("echo $X-still\r")
+    checks["the running session goes on"] = one.sees("was-still\r\n") and not any(k == ENDED for k, _ in one.frames)
+    answered("Rename", environment=live, name="Colored")
+    ctl("restart", "rouge-environments-sessions.service")
+    checks["kept after a rename and a new start of the service"] = colors()[live] == new
+    checks["an unknown word is refused, and nothing changed"] = (
+        refusal(ask("SetColor", environment=live, color="mauve")) == "color" and colors()[live] == new)
+    record = f"{HOME}/config/environments/{live}/environment.json"
+    old = json.loads(open(record).read())
+    del old["color"]
+    write(record, json.dumps(old))
+    checks["a record of before: a color, the same twice, nothing written"] = (
+        colors()[live] == colors()[live] in words and json.loads(open(record).read()) == old)
+    one.close()
+    answered("Stop", environment=live)
+    answered("Remove", environment=live)
+    return checks
+
+
 class Registry:
     """In the person's network, where the engine reaches it at 127.0.0.1."""
 
@@ -2616,7 +2652,11 @@ def ee45():
     switch(False)
     checks["with development mode off, nothing is made or changed"] = all(refusal(ask(m, **p)) == "not_in_dev_mode" for m, p in (
         ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "z"}),
-        ("SetFolders", {"environment": env, "folders": [WORK]}), ("Fetch", {"environment": env})))
+        ("SetFolders", {"environment": env, "folders": [WORK]}), ("Fetch", {"environment": env}),
+        ("SetColor", {"environment": env, "color": "red"})))
+    switch(True)
+    checks.update(colored(env))
+    switch(False)
     answered("Stop", environment=env)
     answered("Remove", environment=env)
     switch(True)

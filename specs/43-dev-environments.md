@@ -36,7 +36,7 @@ With dev mode off, apps are refused exactly as today. It never loosens D413.
 
 | Part | What it is |
 | --- | --- |
-| Environment | `~/config/environments/<id>/`: record (id, name, image, folders) and the engine's store. The id is random and never changes |
+| Environment | `~/config/environments/<id>/`: record (id, name, color, image, folders) and the engine's store. The id is random and never changes |
 | Its engine | Podman in a view holding only the environment's folders. Starts at first use, ends when no container runs (T475) |
 | Its container | One main container, where commands and sessions run, of the image the environment was made with |
 | A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
@@ -160,10 +160,12 @@ Varlink, with errors as `Refused(reason)`, `NotKnown` and `BadRequest`, as in th
 
 | Who | Calls |
 | --- | --- |
-| Settings | `List` (with each session's id, name and windows, and how far the image is; no right to attach), `Images`, `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Fetch`, `Apps`, `Link`, `Unlink`, `Links` |
+| Settings | `List` (with each session's id, name and windows, and how far the image is; no right to attach), `Images`, `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove`, `Fetch`, `Apps`, `Link`, `Unlink`, `Links` |
 | The desktop | The same, and `Requests`, `Answer`, `Dismiss`, `Prepare`, `CopyEnvironment` |
 | App Store | `OfferLink(app, job, installation)`: checked when offered and when answered, once a job |
 | Terminal | `List`, `Sessions`, `NewSession`, `EndSession`, `Attach` |
+
+**A color each** (decided by the owner, 2026-12-31: "Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color. (Same terminal icon, with a color. This way we can show the color on the linked app icons too)."; the service's part built, T2951). One of eight words, red, orange, yellow, green, teal, blue, purple, pink, which `List` gives to Settings and Terminal; the shades are the desktop's. A new one gets a random color that no other has, while one is left. `SetColor` changes the record alone. An absent or unknown word reads as one worked out from the id. **Not built:** showing it in Terminal and on linked apps' icons.
 
 **Which apps Settings offers to link** (decided by the owner, 2026-12-31: "only apps that enable host run appear in that list"; built, T2937): `Apps`, the installed apps whose package asks to talk to `org.freedesktop.Flatpak`. A person's override does not count in it, though the bus filter does count one (section 3): an app granted only by an override can ask to run commands and is not in the list.
 
@@ -186,7 +188,7 @@ Each piece is of use without the later ones.
 
 **Built (T2867):** the first environment, the image's download with its progress, and the calls of Settings. The Terminal may call its five and no other.
 
-**Built (T2937):** the list of images, `Create` with one of them, and `Apps`.
+**Built (T2937):** the list of images, `Create` with one of them, and `Apps`. **Built (T2951):** each environment's color and `SetColor`.
 
 **Built (T2356, the first part):** links, their requests and calls, a linked app's host commands in the environment, and the environment's folders at the app's next start, as section 3 says. The engine's socket is not built.
 

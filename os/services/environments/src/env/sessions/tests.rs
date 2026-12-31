@@ -138,7 +138,7 @@ fn someone(name: &str) -> (std::path::PathBuf, Person, String) {
     let person = Person { uid: 1000, home: dir.join("home"), runtime: dir.join("run") };
     let id = "0123456789ab".to_owned();
     std::fs::create_dir_all(person.environments()).unwrap();
-    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![] };
+    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![], color: String::new() };
     person.save(&record).unwrap();
     std::fs::create_dir_all(holders(&person, &id)).unwrap();
     (dir, person, id)
@@ -425,7 +425,7 @@ fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
 
 #[test]
 fn a_call_that_is_not_the_terminals_is_refused_and_not_done() {
-    for method in ["Create", "Images", "Apps", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink"] {
+    for method in ["Create", "Images", "Apps", "SetColor", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink"] {
         let (said, there) = called("not-its", Who::Terminal, method);
         assert_eq!(said["parameters"]["reason"], "not_allowed", "{method}: {said}");
         assert!(there, "{method}");

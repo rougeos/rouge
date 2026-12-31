@@ -447,6 +447,17 @@ fn rename(person: &Person, id: &str, name: String) -> Res<()> {
     Ok(())
 }
 
+/// Changes the record alone, as `rename` does.
+fn set_color(person: &Person, id: &str, color: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
+    let mut record = person.load(id)?;
+    record.color = color.into();
+    dev_mode_is_on(person)?;
+    person.replace(&record)?;
+    link::changed(person);
+    Ok(())
+}
+
 fn folders_word(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
     let mut folders = Vec::new();
     while let Some(word) = words.next() {
@@ -507,14 +518,15 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
 fn add(person: &Person, name: String, image: String, folders: Vec<PathBuf>) -> Res<String> {
     dev_mode_is_on(person)?;
     let folders = checked_folders(person, folders)?;
+    // Who made their own gets no first one afterwards, whatever they remove.
+    let held = first::locked(person)?;
     let record = Record {
         id: new_id()?,
         name,
         image,
         folders,
+        color: person.new_color()?.into(),
     };
-    // Who made their own gets no first one afterwards, whatever they remove.
-    let held = first::locked(person)?;
     person.save(&record)?;
     first::mark(&held)?;
     link::changed(person);
@@ -538,7 +550,7 @@ fn list(person: &Person) -> Res<()> {
             continue;
         };
         let engine = state(person, &id)?;
-        let mut row = serde_json::json!({"id": record.id, "name": record.name, "image": record.image,
+        let mut row = serde_json::json!({"id": record.id, "name": record.name, "color": record.color(), "image": record.image,
                                          "folders": record.folders, "engine": engine, "containers": []});
         // Why it was ended, or did not start.
         if engine != "running"
