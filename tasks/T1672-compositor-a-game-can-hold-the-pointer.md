@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T04:40Z
+updated: 2026-12-31T05:11Z
 parent: T1668
 ---
 
@@ -83,3 +83,5 @@ Lean: 1
 - 2026-12-31T04:37Z Both runs of the last repair are green (gh-52900976004 arm64, gh-52901010954 x86_64). Joined in kit/joint-84 (the 84th build) at a447306d9e; the whole desktop run follows with the last joins. Left after it: the line on screen the first time a game holds the pointer (a design round), and a real game with a mouse and a touchpad
 - 2026-12-31T04:38Z One more piece: after the menu bar's key and Escape, the game has its hold back with no new press, as the owner approved in T1639's preview. At work
 - 2026-12-31T04:40Z Head 58f662f427 (kit/joint-84 merged in): after the menu bar's key and straight back, the window's press counts again. Runs on both processors and one with the guards removed are going.
+- 2026-12-31T05:11Z Head b9c855f483: runs passed on arm64 (gh-52905284853) and x86_64 (gh-52905313281): lint clean, 811 tests, the pointer, menu and swipe steps 0 failed. The checks of the menu visit fail with each guard removed (gh-52904917723).
+- 2026-12-31T05:11Z Joined in kit/joint-84 (the 84th build): the hold comes back after the menu's key and straight back. Green on both processors (gh-52905284853 arm64, gh-52905313281 x86_64), each guard seen red without it (gh-52904917723)

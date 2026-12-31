@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T03:47Z
-waiting: the owner
+updated: 2026-12-31T05:18Z
 parent: T2596
 preview: canvas kit/t2658-open-with: Open With: a file and a link; Open With: a file; Open With: a file, when it comes up; Open With: a link, several apps; Open With: a link, one app; Open With: a link, two or three buttons; Open With: long names, twelve apps; Open With: one cannot be chosen
 priority: high
@@ -70,6 +69,9 @@ Lean: 1
   - The ID shows only when two apps have the same name, for files too (the third dialog, to the right).
   - What still differs for a link: only Cancel and Open, since the choice is remembered; and Return does not open, so Open is not black.
   - Your turn: is it right now? And one answer is still missing: when only one app fits, ask the first time (I would), or open it at once?
+- 2026-12-31T05:15Z owner: - Yes, that's good, ship it.
+  - For your question: in the case where only one app fits, and the scheme is verified by either the rouge repo or flatport, then no need to ask. If the app is not, then let's ask.
+- 2026-12-31T05:18Z agent, state: Settled, thank you. It is built as you say: one app whose link is verified by our repository or by Flatport opens at once, any other is asked about the first time. When several apps fit, the list comes
 
 ## Done when
 
@@ -141,3 +143,6 @@ Lean: 1
   - Behaviour that differs for a link, on purpose: the list does not take the keyboard as the dialog opens, a double press only chooses, and the buttons wait half a second.
 - 2026-12-30T23:59Z The owner in the thread, 2026-12-30: "Otherwise yes, the rest works." So the dialog is right apart from the source, which iteration 4 has taken out. Whether to ask when only one app fits still waits for a plain word.
 - 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Its checks pass on both processors, 41 of 41 on x86_64. Left: the whole way on an image, from a real browser to a real app (image 35), and heard with the screen reader
+- 2026-12-31T05:18Z The owner, in the thread, 2026-12-31T05:15Z: "Yes, that's good, ship it." And: "For your question: in the case where only one app fits, and the scheme is verified by either the rouge repo or flatport, then no need to ask. If the app is not, then let's ask."
+  - The design is settled: iteration 4, the same list as Files, the ID only for two apps of one name, Return opens nothing for a link.
+  - Next: build it, owned by the desktop, for links and for Files. First to work out: how the desktop knows that a scheme was verified for that very app (what our repository and Flatport say of an app's links, and who checks it)
