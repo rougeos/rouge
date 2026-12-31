@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:43Z
+updated: 2026-12-31T04:20Z
 parent: T2732
 ---
 
@@ -61,3 +61,4 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
   - That the test goes red without the helper, and with one that runs pages open, was seen with the same package on hosted runners on both processors, not on the whole image. I accept that for the fourth item.
   - The engine's own delivery tests on an arm64 image run for the first time in image 34's full run.
   - Not tried on a real computer yet.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
