@@ -481,6 +481,12 @@ const IconCell = tiwi.view`
   justify-center
 
   ${{
+    // A table's box and margin, so that a drawing is as far from its name as there.
+    drawings: `
+      w-4
+      ms-0.5
+      me-2
+    `,
     ink: {
       row: "",
       secondary: "text-secondary",
@@ -784,7 +790,10 @@ export const List: FC<ListProps> = props => {
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
-  const drawingSize = useContext(RowDrawingSizeContext);
+  const givenSize = useContext(RowDrawingSizeContext);
+  const drawingSize = givenSize ?? ICON_SIZE;
+  // A list with a drawing in it has its names as far from their icons as a table's (T1128).
+  const hasDrawings = givenSize !== undefined && items.some(it => it.icon && isDrawnIcon(it.icon));
   const drawnOf = useDrawnIcons(drawingSize);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
@@ -889,7 +898,7 @@ export const List: FC<ListProps> = props => {
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
               {when(r.hasIcon, (
-                <IconCell role="none" $ink={v.iconInk} style={{ w: 22 + (drawingSize - ICON_SIZE) / 2 }}>
+                <IconCell role="none" $ink={v.iconInk} $drawings={hasDrawings}>
                   {when(r.glyph, <Glyph glyph={r.glyph!} filled={r.isIconFilled} stroke={1.75} />)}
                   {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={drawingSize} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
                   {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={drawingSize} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}

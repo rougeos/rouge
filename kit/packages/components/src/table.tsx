@@ -1031,7 +1031,7 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
-  const drawingSize = useContext(RowDrawingSizeContext);
+  const drawingSize = useContext(RowDrawingSizeContext) ?? ICON_SIZE;
   const drawnOf = useDrawnIcons(drawingSize);
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
   // in a map it changes. The same ones again are the same list, which prepares no row.

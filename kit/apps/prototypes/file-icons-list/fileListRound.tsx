@@ -70,7 +70,8 @@ export const FileListRound: FC<FileListRoundProps> = props => {
 
   return (
     <Page>
-      <RowDrawingSizeContext.Provider value={size}>
+      {/* Today's drawing at today's size is a row as it is today. */}
+      <RowDrawingSizeContext.Provider value={isToday && size === 16 ? undefined : size}>
         <Views>
           <Pane>
             <Text $tone="secondary">List, in the front window</Text>
