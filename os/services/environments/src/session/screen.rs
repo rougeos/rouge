@@ -30,9 +30,9 @@ const SEQUENCE: usize = 256;
 /// A cut goes on this far to reach the start of a line.
 const LINE: usize = 4 << 10;
 /// Changes of size that are kept for the normal screen, and for the full one.
-/// Each makes a window reflow all it has, and they take nothing of the output's
-/// room.
-pub const MARKS: usize = 256;
+/// Each makes a window reflow all it has (1 to 1.4 ms with 10,000 lines), and
+/// they take nothing of the output's room.
+pub const MARKS: usize = 64;
 
 /// Rows and columns.
 pub type Size = (u16, u16);
