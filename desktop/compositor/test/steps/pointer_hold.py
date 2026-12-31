@@ -304,7 +304,10 @@ def presses(hc, say, renderer, target, work):
         d.drag(b, 440, 320)
         d.front(b)
         at = d.at(a, 30, 30)
+        mark = a.mark()
         d.button("press", **at)
+        # (The drag is asked for with that press's serial: it must have arrived.)
+        assert a.wait("button", mark), a.events[mark:]
         a("drag")
         d.ask("test_motion", x=20, y=560)
         d.button("release", x=20, y=560)
