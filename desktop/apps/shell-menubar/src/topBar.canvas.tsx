@@ -284,7 +284,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     choose: () => undefined,
   })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
-  fake(useAppNameMenu, () => ({ window: 1, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
+  fake(useAppNameMenu, () => ({ window: 1, isFullScreen: false, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useWifi, () => ({
