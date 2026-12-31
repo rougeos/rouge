@@ -1,11 +1,11 @@
 ---
 id: T2863
 title: Context menu — Keep the folder row highlighted when picking an action
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2863-mac
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T04:54Z
+updated: 2026-12-31T07:42Z
 parent: T2417
 ---
 
@@ -23,3 +23,38 @@ The entry is Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock at 892f
 
 - [ ] Reproduce or rule out an intermediate loss of focus or highlight frame by frame for Table and Sidebar, with a different row selected.
 - [ ] Keep the intended row and keyboard focus consistent across choosing an item and cancelling. Check the shared control on both processors.
+
+## Log
+
+- 2026-12-31T04:56Z started
+- 2026-12-31T05:03Z Reproduced on hosted Linux (run gh-52904836864): one drawn frame with the selection gray at every dismissal (click, Return, Escape), in Table and in an accent Sidebar, then focused again.
+  - The default (fill) Sidebar look does not change with focus. Cause: the menu goes before the list has heard it has the keyboard back.
+- 2026-12-31T05:08Z Checks added to the row-menu and row-menu-sidebar parts: red without the repair, 16 failures (run gh-52905746018). Repair pushed (1c57f34263): the list keeps its look until it hears the keyboard is back, or a drawn frame shows it went elsewhere. Ten-round runs started on both processors.
+- 2026-12-31T05:23Z State for handover. Head 1c57f34263, pushed, nothing uncommitted.
+  - Ten-round runs of row-menu, row-menu-sidebar and row-menu-items, both still running at 05:23 UTC with no output readable yet:
+  - arm64 gh-52906251102 (also runs yarn test at the end), x86_64 gh-52906297296 (builds the native module first).
+  - gh-52906270532 was a mistake with no built modules and was stopped.
+  - Proven: before the repair, one drawn frame shows the selection unfocused at item click, Return, Escape and a press outside, in Table and accent Sidebar, whichever row the menu was about (red run gh-52905746018, 16 failures).
+  - Not proven: the repair is green (no result yet); the keyboard-elsewhere check (a dialog) passed without the repair and has not been read with it.
+  - Not checked: macOS, where the owner saw it for a few frames; menus in popup surfaces; a choice that opens another window.
+  - The default fill Sidebar look does not change with focus; there only the outline on the pressed row goes, and it goes for good.
+  - No change note: nothing for an app author to do.
+  - Next: read both runs with remote wait, then report for landing.
+- 2026-12-31T05:58Z assigned: kit-coordinator
+- 2026-12-31T05:58Z The repair holds: ten rounds green on arm64 (gh-52906251102), and eight on x86_64 (gh-52906297296) before the job reached its 45 minutes; no frame shows the row unfocused.
+  - A Files test broke with it: when the menu closes, the list asks where the keyboard is, and a component's test has no renderer to answer. The framework now answers "nowhere" there, so no app has to change its tests.
+  - All packages' tests: gh-52912265638. Two more rounds on the new commit: gh-52912272416 (arm64), gh-52912289325 (x86_64).
+- 2026-12-31T05:58Z x86_64's rounds started again as gh-52912323432: the first one had no built module and was stopped.
+- 2026-12-31T06:15Z All green on the new commit: every package's tests (gh-52912265638), and two more rounds on arm64 (gh-52912272416) and x86_64 (gh-52912323432). Joined into the 85th build.
+  - Not looked at: the Mac, where it was seen first. The part runs there in the build's own checks.
+- 2026-12-31T06:15Z Correction to the last entry: the Mac's checks do not have this part, so nothing has shown yet that it is gone there. It is now being tried on a Mac, with and without the repair.
+- 2026-12-31T06:15Z assigned: t2863-mac
+- 2026-12-31T06:17Z t2863-mac: writing the Mac trial: the system's menu (the Mac's default), ours in the window and ours in a popup window, with and without the repair. First round on a hosted Mac.
+- 2026-12-31T07:06Z t2863-mac: first round on a hosted Mac (gh-52920063772, one round, renderer's drawn frames and the window server's pictures agree).
+  - In our own menu in the window (KIT_SYSTEM_MENUS=0) one frame after every dismissal is unfocused, the same with and without the repair, in Table and accent Sidebar: the repair does not hold there.
+  - The system's menu (the Mac's default) shows no unfocused frame on item, Escape or outside. Now tracing the order of events.
+- 2026-12-31T07:15Z t2863-mac: cause found on a hosted Mac (trace, gh-52921173386). As the menu goes, the answer about where the focus is comes from the frame still on screen, about 12 ms before the list hears the focus is back, so the repair let go too early.
+  - New repair (bca25b9541): the list keeps its look until the frame without the menu is on screen. First trial green in our menu in the window (gh-52921630437).
+  - Now: all three menus, with and without.
+- 2026-12-31T07:42Z t2863-mac: the repair that asked for the shown frame did not hold (the window's answer to one window did not come on the hosted Mac). Now: the list waits 100 ms for the focus to come back, then asks where it went (c994a7f569); green on a hosted Mac 15 in the system's menu and ours in the window.
+  - Running: the same on macOS 27 (the owner's version), and the Linux parts on both processors.

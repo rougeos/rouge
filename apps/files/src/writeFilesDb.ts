@@ -2,6 +2,11 @@ import type { LiveDb } from "@rouge-kit/live-query";
 
 export const FILES_DB_VERSION = 8;
 
+export function isBusy(error: unknown) {
+  const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
+  return code === "SQLITE_BUSY" || (code === "ERR_SQLITE_ERROR" && ((errcode ?? 0) & 0xff) === 5);
+}
+
 export class NewerFilesDatabase extends Error {
   readonly found: number;
 

@@ -56,6 +56,7 @@ mod finished;
 mod first_click;
 mod foreign;
 mod frames;
+mod full_screen_bar;
 mod game;
 mod glide;
 mod globals;
@@ -97,6 +98,7 @@ mod password;
 mod pieces;
 mod placed;
 mod places;
+mod pointer_hold;
 mod quit_orders;
 mod ready;
 mod recognize;
@@ -109,6 +111,7 @@ mod scale;
 mod pace;
 mod pasted;
 mod press_asked;
+mod parent_asked;
 mod paused;
 mod schedule;
 mod speed;
@@ -138,6 +141,7 @@ mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
 mod shell;
+mod screen_size;
 mod shortcut_key;
 mod socket_file;
 mod state;
@@ -581,6 +585,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
     state.start_way(state.main_screen(), args.way);
+    // The exact size kept from the last time (screen_size.rs); a scale asked at the start is what is used.
+    if !is_greeter {
+        screen_size::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), args.scale.is_none());
+    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.
@@ -597,8 +605,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
-    // Test input for the check: headless only, never on the screen.
-    state.test_input = args.headless && test_hooks::is_one(Hook::Input);
+    // Test input for the check: headless only, never on the screen, but in the build that only the check
+    // of the screen's plane makes, on its virtual card (test/scanout-check.py).
+    state.test_input = (args.headless || cfg!(feature = "scanout-check")) && test_hooks::is_one(Hook::Input);
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
@@ -919,7 +928,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
+                state.full_screen_bar_look();
                 state.keyboard_follow();
+                // (Before the pointer's focus follows, and again after all that may take the input.)
+                state.hold_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.leave_follow();
@@ -929,6 +941,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 state.taken_turn();
+                state.hold_follow();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();
             })

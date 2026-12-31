@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T04:31Z
+updated: 2026-12-31T07:23Z
 parent: T086
 ---
 
@@ -70,3 +70,19 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - The next piece is the service, by a new agent, which begins with those repeats.
 - 2026-12-31T04:29Z Repeating the remaining tests on the final kernel change. The trial's source matches the pinned Linux plus the committed patch exactly; fresh kernels are being built.
 - 2026-12-31T04:31Z Writing the service that makes and removes the swap files, on a branch of its own; nothing of it is switched on in an image.
+- 2026-12-31T04:47Z The service is written; its rules have tests, and on a real btrfs the files, the disk floor and the refusal without the switch hold. Now trying it with real swap in a small virtual machine.
+- 2026-12-31T04:58Z The swap file service is committed on its branch, in no image. Its tests hold, and in a small virtual machine it made, kept and removed real swap files. As accounts hold nearly the whole disk, it would not yet find room on an installed computer.
+- 2026-12-31T05:00Z Coordinator: the first piece of the service that makes and removes the swap files is written and read. It is in no image, and it adds nothing on a Linux that does not encrypt swap.
+  - Its rules hold in tests, and on a real file system in a virtual machine. It has not run together with the encrypting Linux yet, nor on a real computer.
+  - An installed computer has no room for such files today: people's folders take nearly the whole disk from the start. How swap gets its room is being designed now.
+  - Also in work: what happens to the files at a restart and a shut-down.
+- 2026-12-31T05:04Z On the final version, in virtual machines with 4 and 16 KiB pages: allocation faults, full disk with full memory, disk faults, snapshot and resize, power cut, adding and removing files all held. x86_64 and the walk through start-up allocation failures still running.
+- 2026-12-31T05:07Z A design for where swap files get their room is written: the account service keeps a little room free for them and takes it back from open folders as it does today. Figures and questions are with the coordinator. No product code; only timing trials in the build machine.
+- 2026-12-31T05:10Z Coordinator: the design for the room on the disk is read and accepted. The account service keeps a small part free and refills it from the open folders by itself; the swap files take only from that. Room that is empty comes back in hundredths of a second in a virtual machine, 4 GiB with files in it in 8 to 19 seconds. How much may be taken is asked in T2865.
+- 2026-12-31T05:34Z x86_64 build of the final version, emulated: reading swapped memory back and allocation faults held. The long walk through start-up allocation failures goes on, one virtual machine at a time.
+- 2026-12-31T07:05Z x86_64 emulated: the file add-and-remove run ends some of its own programs when its memory limit is reached. The same happens with encryption off; a run on a kernel without the change is being made to confirm it is the test's own limit under emulation.
+- 2026-12-31T07:17Z Repeating the x86_64 file add-and-remove run, with and without the change in turn, to settle why it ends some of its own programs.
+- 2026-12-31T07:23Z Swap service follow-up done, local only.
+  - Shutdown after a restart of the service now switches the areas off and closes the file system (before: swapoff failed there). With or without areas of the first start, shutdown took 3.3 to 3.5 s in the trial machine.
+- 2026-12-31T07:23Z Swap service: read by the coordinator at its last state. The areas now keep their full names after the service restarts, so that a shutdown switches them off and closes their disk; compared with the state before, on one machine each.
+  - It waits for the answer on how much of the disk the files may take (T2865), then for both outside readings.

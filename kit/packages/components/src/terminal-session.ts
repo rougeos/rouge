@@ -20,13 +20,14 @@ export interface TerminalSize {
 export type Took = "written" | "full" | "over";
 
 export interface TerminalNews {
-  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "refused" | "left";
+  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "confirmPaste" | "pasteDropped" | "refused" | "left" | "measured";
   /** The number of the reset it was made after. */
   readonly reset: number;
   readonly ticket?: number;
   readonly bytes?: Uint8Array;
   readonly columns?: number;
   readonly rows?: number;
+  readonly lines?: number;
   readonly text?: string;
 }
 
@@ -44,11 +45,23 @@ export interface TerminalHost {
   terminalSetSize(id: number, columns: number, rows: number): void;
   terminalAnswered(id: number, ticket: number, took: Took): void;
   terminalAct(id: number, action: TerminalAction): void;
+  /** The app's word on a paste it was asked about. */
+  terminalPasteAnswered(id: number, ticket: number, isPasted: boolean): void;
   terminalClose(id: number): void;
 }
 
 /** What a menu of the app asks of the view. */
 export type TerminalAction = "copy" | "paste" | "selectAll" | "clearHistory";
+
+/** A paste that waits, because the program did not ask for marked pastes and would run it line by
+ *  line. */
+export interface TerminalPaste {
+  /** How many lines it has: a line break at the very end starts no further one. */
+  readonly lines: number;
+  /** Aborts when the paste is dropped before the app has answered: the terminal is reset, its input
+   *  is over, or the view goes. An answer after that does nothing. */
+  readonly signal: AbortSignal;
+}
 
 /** Sends bytes to the program, as they are, and says what became of them. One call is out at a time. */
 export type TerminalInputHandler = (bytes: Uint8Array) => Promise<Took>;
@@ -66,6 +79,7 @@ export interface TerminalViewListeners {
   readonly onInputRefused: () => void;
   readonly onCopy: (text: string) => void;
   readonly onOpenLink: (url: string) => void;
+  readonly onConfirmPaste: (paste: TerminalPaste) => Promise<boolean>;
 }
 
 export interface TerminalHandle {
@@ -77,6 +91,11 @@ export interface TerminalHandle {
   readonly write: (bytes: Uint8Array) => Promise<void>;
   /** A size the session says. */
   readonly setSize: (size: TerminalSize) => void;
+  /** The columns and rows of the view, for attaching to a session with them: at its first layout,
+   *  at once if there was one, the latest after a change. It waits while no view has been laid
+   *  out. `undefined`: `signal` aborted or the hook is gone, so attach nothing, or go on with a
+   *  size of your own if `signal` was a time limit. Never rejects. Sends nothing to the program. */
+  readonly measured: (signal?: AbortSignal) => Promise<TerminalSize | undefined>;
   /** The selection to the clipboard. */
   readonly copy: () => void;
   /** The clipboard to the program, as its keys would. */
@@ -113,6 +132,29 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
   let gone = 0;
   /** Views that went and whose `left` has not come: what arrives meanwhile was said to them. */
   let leaving = 0;
+  /** The view's size as last told, and who waits for the first one. */
+  let measure: TerminalSize | undefined;
+  const measuring = new Set<(size: TerminalSize | undefined) => void>();
+
+  const tellMeasure = () => {
+    for (const done of measuring) {
+      done(measure);
+    }
+  };
+
+  /** The paste that the app is asked about and has not answered. */
+  let asked: { readonly ticket: number; readonly aborter: AbortController } | undefined;
+
+  /** The number of a paste that was said to be dropped before the question about it came: the two
+   *  are told from two threads. No number is used twice, so the last one is enough. */
+  let droppedUnasked: number | undefined;
+
+  /** The paste that was asked about is gone: the app is told, and its answer is for nobody. */
+  const dropAsked = () => {
+    const was = asked;
+    asked = undefined;
+    was?.aborter.abort();
+  };
 
   const settle = () => {
     for (const resolve of pending.values()) {
@@ -140,8 +182,43 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     }
   };
 
+  /** Asks the view about a paste that waits. Without one, or with one that fails, it is a no. */
+  const ask = (from: number, ticket: number, lines: number, view: TerminalViewListeners | undefined) => {
+    const tell = (isPasted: boolean) => {
+      if (id === from) {
+        host().terminalPasteAnswered(from, ticket, isPasted);
+      }
+    };
+    if (!view) {
+      tell(false);
+      return;
+    }
+    const mine = { ticket, aborter: new AbortController() };
+    asked = mine;
+    const answer = (isPasted: boolean) => {
+      if (asked === mine) {
+        asked = undefined;
+        tell(isPasted);
+      }
+    };
+    try {
+      view.onConfirmPaste({ lines, signal: mine.aborter.signal }).then(
+        isPasted => answer(isPasted === true),
+        () => answer(false),
+      );
+    } catch {
+      answer(false);
+    }
+  };
+
   const hear = (from: number, news: TerminalNews) => {
     if (from !== id) {
+      return;
+    }
+    // The view's, whatever reset or view it was told around.
+    if (news.is === "measured") {
+      measure = { columns: news.columns!, rows: news.rows! };
+      tellMeasure();
       return;
     }
     // Counted whatever reset it was told around.
@@ -149,10 +226,19 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
       leaving--;
       return;
     }
+    // By its number alone, whatever reset or view it was told around.
+    if (news.is === "pasteDropped") {
+      if (asked?.ticket === news.ticket) {
+        dropAsked();
+      } else {
+        droppedUnasked = news.ticket;
+      }
+      return;
+    }
     if (news.reset < reset) {
       return;
     }
-    const { is, ticket = 0, bytes, columns = 0, rows = 0, text = "" } = news;
+    const { is, ticket = 0, bytes, columns = 0, rows = 0, lines = 0, text = "" } = news;
     const hook = isHeld ? own() : undefined;
     // What was said to a view that is gone is not the next one's.
     const view = leaving > 0 ? undefined : listeners?.();
@@ -174,6 +260,10 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
       view?.onCopy(text);
     } else if (is === "link") {
       view?.onOpenLink(text);
+    } else if (is === "confirmPaste") {
+      if (ticket !== droppedUnasked) {
+        ask(from, ticket, lines, view);
+      }
     } else {
       view?.onInputRefused();
     }
@@ -207,6 +297,24 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
   };
 
   const handle: TerminalHandle = {
+    measured: signal => {
+      if (signal?.aborted || isEnded) {
+        return Promise.resolve(undefined);
+      }
+      if (measure) {
+        return Promise.resolve(measure);
+      }
+      return new Promise(resolve => {
+        const done = (size: TerminalSize | undefined) => {
+          measuring.delete(done);
+          signal?.removeEventListener("abort", abort);
+          resolve(size);
+        };
+        const abort = () => done(undefined);
+        measuring.add(done);
+        signal?.addEventListener("abort", abort);
+      });
+    },
     copy: act("copy"),
     paste: act("paste"),
     selectAll: act("selectAll"),
@@ -216,6 +324,8 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
       if (to !== undefined) {
         reset = host().terminalReset(to);
         settle();
+        dropAsked();
+        droppedUnasked = undefined;
       }
     },
     goLive: () => {
@@ -250,6 +360,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
         leaving++;
         gone = host().terminalShown(id, false);
       }
+      dropAsked();
     };
   };
 
@@ -258,9 +369,13 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     const was = id;
     id = undefined;
     settle();
+    measure = undefined;
+    tellMeasure();
     if (was !== undefined) {
       host().terminalClose(was);
     }
+    dropAsked();
+    droppedUnasked = undefined;
   };
 
   const hold = () => {

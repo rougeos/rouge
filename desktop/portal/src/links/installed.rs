@@ -92,9 +92,10 @@ fn named(said: Links, scheme: &str) -> Option<Vec<Installed>> {
         let is_own = |entry: &String| entry.strip_prefix(&app.id).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')) && !entry.contains('/') && !entry.chars().any(char::is_control);
         let entries = app.entries.into_iter().filter(is_own).collect();
         let is_word = |word: &String| !word.is_empty() && word.len() <= MAX_INSTALLATION && !word.chars().any(char::is_control);
-        // (Of a place that is not known, nothing says which install it is.)
+        // (Of a place that is not known, nothing says which install it is. The system's copy has none: a
+        // record that names one as well says two things, and is taken for neither.)
+        let is_of_image = app.place == "image" && app.installation.is_none();
         let installation = app.installation.filter(|word| app.place == "account" && is_word(word));
-        let is_of_image = app.place == "image";
         apps.push(Installed { id: app.id, name: app.name, source: app.source, installation, is_of_image, entries });
     }
     Some(apps)
@@ -149,7 +150,9 @@ mod tests {
         assert_eq!(odd("account", "usb").installation, None);
         assert_eq!(odd("1f-2", "").installation, None);
         assert_eq!(odd("flathub", "").source, "");
-        let image = odd("account", "image");
+        let two_things = odd("account", "image");
+        assert_eq!((two_things.is_of_image, two_things.installation), (false, None));
+        let image = odd(r#""place":"account","installation":"1f-2""#, r#""place":"image","installation_missing":"not-recorded""#);
         assert_eq!((image.is_of_image, image.installation), (true, None));
         let many: Vec<String> = (0..50).map(|n| APP.replace("org.example.Chat", &format!("org.example.A{n}"))).collect();
         assert_eq!(read(&answer("app", &many.iter().map(String::as_str).collect::<Vec<_>>())).map(|apps| apps.len()), Some(50));

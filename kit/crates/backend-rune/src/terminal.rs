@@ -114,6 +114,11 @@ pub fn choose_engine() {
     kit_core::terminal::set_engine(kit_terminal_engine::engine);
 }
 
+/// The view of the terminal that `source` names was said to be there: its element is built again.
+pub fn shown(source: &str) {
+    rebuild(source);
+}
+
 /// The inset, its corner on a whole pixel.
 fn inset(scale: f32) -> f32 {
     (INSET * scale).round() / scale
@@ -961,6 +966,37 @@ mod tests {
             w.key(Key::Insert, Mods { shift: true, ..Mods::default() });
             w.draw();
             assert_eq!(w.sent(), b"hello");
+        });
+    }
+
+    #[test]
+    fn several_lines_from_the_keyboard_wait_for_the_apps_word() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("lines");
+            let clipboard = rune::clipboard::memory();
+            w.rt.use_clipboard(&clipboard);
+            w.shows("one\r\ntwo", "two");
+            w.terminal.select(Select::All);
+            w.key(Key::Command('c'), held(true));
+            w.quiet();
+            w.key(Key::Insert, Mods { shift: true, ..Mods::default() });
+            w.draw();
+            let ticket = loop {
+                match w.heard.recv_timeout(Duration::from_secs(10)).expect("a question") {
+                    News::ConfirmPaste { ticket, lines } => {
+                        assert_eq!(lines, 2);
+                        break ticket;
+                    }
+                    News::Call { ticket, call } => {
+                        assert!(!matches!(call, Call::Input(_)), "sent {call:?}");
+                        w.terminal.answered(ticket, Took::Written);
+                    }
+                    _ => {}
+                }
+            };
+            w.quiet();
+            w.terminal.answer_paste(ticket, true);
+            assert_eq!(w.sent(), b"one\rtwo");
         });
     }
 

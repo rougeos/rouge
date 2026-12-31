@@ -12,6 +12,7 @@ pub mod focus;
 #[cfg(unix)]
 pub mod folder;
 pub mod line;
+pub mod physical;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod program;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

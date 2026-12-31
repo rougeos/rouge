@@ -6,6 +6,8 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
+import { act, create } from "react-test-renderer";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const kit = join(app, "..", "..", "..", "kit");
@@ -89,6 +91,45 @@ test("while the menu is open a row keeps its place: gone stays, and what is new 
   const entries = soundEntries(soundFixture({ outputs: next }));
   assert.equal(row(entries, "output:2").isDisabled, true);
   assert.equal(row(entries, "output:5").isDisabled, false);
+});
+
+test("the menu's controller takes nothing from the lists of what has nothing connected", async () => {
+  // The real controller over stand-ins for what it reads.
+  const stands = {
+    "@rouge-kit/react": "export const controller = (use) => use;",
+    "@rouge-kit/system": `export const sound = { output: "output", devices: "devices" };
+      export const useSystemValue = () => ({ kind: "value", value: globalThis.listed });
+      export const useSystemWrite = () => ({ set() {} });`,
+    "@rouge-kit/shell-db/soundOutput": 'export const useSoundOutput = () => ({ kind: "unknown" });',
+    "./useVolume.ts": "export const useVolume = () => ({ level: 0, setLevel() {} });",
+    "./useSettingsRow.ts": "export const useSettingsRow = () => ({ isOffered: false, open() {} });",
+  };
+  await build({
+    stdin: { contents: 'export * from "./src/useSound.ts"; export * from "./src/soundFixture.ts";', resolveDir: app },
+    outfile: join(dir, "useSound.mjs"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["react", "react/*"],
+    plugins: [{
+      name: "stand-ins",
+      setup: (on) => {
+        on.onResolve({ filter: /.*/ }, (it) => (Object.hasOwn(stands, it.path) ? { path: it.path, namespace: "stand-in" } : undefined));
+        on.onLoad({ filter: /.*/, namespace: "stand-in" }, (it) => ({ contents: stands[it.path], loader: "js" }));
+      },
+    }],
+    logLevel: "error",
+  });
+  const { useSound, fixtureSoundDevices } = await import(pathToFileURL(join(dir, "useSound.mjs")).href);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  globalThis.listed = fixtureSoundDevices;
+  let now;
+  const Probe = () => {
+    now = useSound(false);
+    return null;
+  };
+  act(() => void create(h(Probe)));
+  assert.deepEqual([now.outputs.map((row) => row.id), now.inputs.map((row) => row.id)], [[1, 2], [3, 4]]);
 });
 
 test("the speaker is as loud as the volume, and crossed while nothing is heard", () => {

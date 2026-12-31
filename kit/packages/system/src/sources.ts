@@ -174,8 +174,13 @@ export interface SoundDevice {
 
 /** The outputs and inputs there are now. */
 export interface SoundDevices {
+  /** Those that can be chosen. */
   readonly outputs: readonly SoundDevice[];
   readonly inputs: readonly SoundDevice[];
+  /** Sockets with nothing connected: none can be chosen. A plug moves one between these and the
+   *  lists above, and its `number` stays. Left out where the helper does not name them. */
+  readonly disconnectedOutputs?: readonly SoundDevice[];
+  readonly disconnectedInputs?: readonly SoundDevice[];
 }
 
 /** What a write chooses: the output or the input of that id. The session manager keeps the choice. */
@@ -196,7 +201,13 @@ const devices: WritableSource<SoundDevices, SoundDevicesWrite> = {
   isOnDemand: true,
   read: (json) => {
     const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-    return { outputs: readDeviceList(o.outputs), inputs: readDeviceList(o.inputs) };
+    return {
+      outputs: readDeviceList(o.outputs),
+      inputs: readDeviceList(o.inputs),
+      // Left out, not empty, where the helper says nothing of them: an empty list says there are none.
+      ...(Array.isArray(o.disconnectedOutputs) && { disconnectedOutputs: readDeviceList(o.disconnectedOutputs) }),
+      ...(Array.isArray(o.disconnectedInputs) && { disconnectedInputs: readDeviceList(o.disconnectedInputs) }),
+    };
   },
   write: (value) => ("output" in value ? { output: value.output } : { input: value.input }),
 };

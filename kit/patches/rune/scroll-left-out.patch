@@ -1,0 +1,61 @@
+Subject: [PATCH] a11y: a scroller left out of the tree does not move its content's place
+
+---
+
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs b/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
+index b1c0d9c8e..f704b38bc 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
+@@ -259,7 +259,7 @@ use crate::runtime::semantic::SemanticView;
+         } else {
+             entering_shift
+         };
+-        if let Some([sx, sy]) = scroll::scroll_shift(view, i) {
++        if let Some([sx, sy]) = scroll::scroll_shift(view, i).filter(|_| p_role.is_some()) {
+             child_shift = [child_shift[0] + sx, child_shift[1] + sy];
+         }
+         let mut child_s1 = 0u8;
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/scroll.rs b/crates/rune-runtime-a11y/src/a11y/tree/scroll.rs
+index ac64cbcb1..a0f968453 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/scroll.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/scroll.rs
+@@ -544,7 +544,11 @@ fn walk_at(view: SemanticView<'_>, i: usize) -> Walk {
+         w.flags.set(WalkFlags::IN_TRANSFORM);
+     }
+     if let Some([x, y]) = scroll_shift(view, p) {
+-        w.shift = [w.shift[0] + x, w.shift[1] + y];
++        // Only a scroller that is a node moves its content back by its offset (node.rs). One
++        // left out of the tree leaves its children where they are drawn.
++        if p_role.is_some() {
++            w.shift = [w.shift[0] + x, w.shift[1] + y];
++        }
+         w.flags.set(WalkFlags::SCROLLED);
+     }
+ }
+\ No newline at end of file
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/update/fast.rs b/crates/rune-runtime-a11y/src/a11y/tree/update/fast.rs
+index e2dfcbfd3..dcc6c6549 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/update/fast.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/update/fast.rs
+@@ -135,6 +135,13 @@ pub(super) fn classify(
+     };
+ 
+     let live_geom_clean = check_live_geom_clean();
++    // The scroll-only update rewrites scroller nodes. A presentational scroller has none, so what
++    // it moves takes the full or incremental walk.
++    let moves_without_node = || {
++        view.scrolls().keys().any(|&id| {
++            view.index_of_id(id).is_some_and(|i| matches!(view.node(i).role(), "none" | "presentation"))
++        })
++    };
+     if tree.drawn_gen != 0
+         && live_geom_clean
+         && (Stamp {
+@@ -142,6 +149,7 @@ pub(super) fn classify(
+             text_fills: stamp.text_fills,
+             ..prev.clone()
+         }) == *stamp
++        && !moves_without_node()
+     {
+         return FastOutcome::ScrolledOnly;
+     }

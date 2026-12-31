@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T03:28Z
-blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.
+updated: 2026-12-31T08:20Z
+blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 parent: T1709
 ---
 
@@ -83,3 +83,7 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-31T02:20Z Mac confirmed the check is on the next regular M1 laptop visit after the image 34 build is published for the Air.
 - 2026-12-31T03:28Z Kit accepted 41a5315ed3 for desktop 84 in T2848 after both Linux checks. On the first image with that fix, refuse Open Folder and type immediately in Home. If the person chose another window, that window should keep the keyboard.
 - 2026-12-31T03:28Z blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.
+- 2026-12-31T06:03Z OS published 7ce0fed8bb. Mac has the request to check Downloads and Home during the next Air visit. The fix for a rejected folder still needs an image carrying desktop 84.
+- 2026-12-31T06:04Z Mac confirmed the Air visit after build 52912880619 passes and the owner approves updating the laptop. This includes T2769’s window sizes.
+- 2026-12-31T08:20Z Mac confirmed the physical Air now runs image 34 with desktop 82. The next Air update with desktop 84 or later will cover the dock and the repaired focus after a refused folder together.
+- 2026-12-31T08:20Z blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.

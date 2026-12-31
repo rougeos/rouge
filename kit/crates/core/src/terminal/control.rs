@@ -12,12 +12,20 @@
 //! replay even when it is parsed long after. The replay lasts until the last of them is parsed:
 //! only then does anything go to the program.
 //!
+//! **The view's size** is told to the app at each change ([`News::Measured`]), so that it can
+//! attach to its session with it; that sends nothing to the program. When the replay ends the
+//! program is told the view's size only if the session did not say that same size last.
+//!
 //! **A reset** is in force at once: whoever takes the engine first after it makes it new, so
 //! nothing of the session before is read, drawn or encoded afterwards.
 //!
 //! **Back to the program.** Input, answers and sizes go out one call at a time ([`News::Call`]),
 //! each answered with [`Terminal::answered`]. An answer to a call that a `reset` or a `close` has
 //! taken back is ignored.
+//!
+//! **A paste of several lines** into a program that has not asked for marked pastes would run line
+//! by line. It is held, and the app is asked ([`News::ConfirmPaste`]); nothing of it goes out until
+//! [`Terminal::answer_paste`] says so.
 //!
 //! **Without a view** ([`Terminal::set_view`]) output is parsed as before, and what is the
 //! terminal's own still goes out: its answers to the program, the title and the bell. What is a
@@ -84,10 +92,22 @@ pub enum News {
     Title(String),
     Copy(String),
     Bell,
+    /// The view's size, told at its first layout and at each change, also during a replay. It is
+    /// for the app alone: nothing of it goes to the program. A view of no columns or rows says
+    /// nothing.
+    Measured(Size),
     /// Input too large to hold: nothing of it is sent.
     Refused,
     /// The person asked to open a link that the program printed.
     Link(String),
+    /// A paste that would run `lines` lines at once waits for [`Terminal::answer_paste`].
+    ConfirmPaste {
+        ticket: u64,
+        lines: usize,
+    },
+    /// The paste of that question is dropped, by something that its host did not itself ask for:
+    /// the way to the program is over, or the terminal gave up.
+    PasteDropped(u64),
 }
 
 /// Each piece of news comes with the number of the reset it was made after (0 before the first):
@@ -143,8 +163,11 @@ struct Queue {
     resize: Option<Size>,
     /// The size that the window holds.
     window: Option<Size>,
-    /// The session said a size since the last reset.
-    is_size_said: bool,
+    /// The size that the session said last since the last reset.
+    said: Option<Size>,
+    /// The view's size changed during a replay of a session that says its sizes: it is taken
+    /// when the replay ends, so that no line of the history is read at another width.
+    is_window_moved: bool,
     out: Option<(u64, Call)>,
     /// The call that is out is the first piece of a typed input: nothing of it was taken yet.
     is_out_unbegun: bool,
@@ -152,9 +175,25 @@ struct Queue {
     is_out_dropped_if_full: bool,
     again: Option<Instant>,
     is_over: bool,
+    /// The paste that the app was asked about, with the question's number.
+    held: Option<(u64, String)>,
 }
 
 impl Queue {
+    /// The history is parsed: the program is heard, and learns what the view holds unless that is
+    /// the size the session said.
+    fn begin_live(&mut self) {
+        self.is_live = true;
+        let window = self.window.filter(|w| Some(*w) != self.said);
+        if std::mem::take(&mut self.is_window_moved) {
+            // Before what was written since `go_live`.
+            if let Some(size) = window {
+                self.commands.push_front(Command::Size(size));
+            }
+        }
+        self.resize = window;
+    }
+
     /// The next call to make, if none is out.
     fn next_call(&mut self) -> Option<News> {
         if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
@@ -227,6 +266,7 @@ impl Queue {
         self.out = None;
         self.again = None;
         self.is_over = false;
+        self.held = None;
         std::mem::take(&mut self.waiting)
     }
 }
@@ -286,6 +326,15 @@ fn is_openable(address: &str) -> bool {
 /// in a title or an address.
 fn is_unseen(c: char) -> bool {
     c.is_control() || matches!(c, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// How many lines a paste runs or types where nothing marks it: none without a line break, and a
+/// break at the very end starts no further line. A line break is what a terminal acts on as Return:
+/// a carriage return, a line feed, or the two together.
+fn lines_of(text: &str) -> usize {
+    let text = text.replace("\r\n", "\n");
+    let breaks = text.matches(['\r', '\n']).count();
+    if breaks == 0 { 0 } else { breaks + usize::from(!text.ends_with(['\r', '\n'])) }
 }
 
 pub struct Terminal {
@@ -357,18 +406,19 @@ impl Inner {
 
     /// As a close, but from inside: every pending write is told.
     fn fail(&self) {
-        let (reset, waiting) = {
+        let (reset, waiting, held) = {
             let mut queue = lock(&self.queue);
             if queue.is_closed {
                 return;
             }
             queue.is_closed = true;
             queue.epoch += 1;
+            let held = queue.held.take().map(|(ticket, _)| News::PasteDropped(ticket));
             let waiting = queue.drop_all();
             self.work.notify_one();
-            (queue.epoch, waiting)
+            (queue.epoch, waiting, held)
         };
-        self.say(reset, waiting.into_iter().map(News::Taken));
+        self.say(reset, waiting.into_iter().map(News::Taken).chain(held));
     }
 
     fn work(&self) {
@@ -438,8 +488,7 @@ impl Inner {
                 }
                 // The history is parsed: the program is heard, and learns what the window holds.
                 Command::Live => {
-                    queue.is_live = true;
-                    queue.resize = queue.window;
+                    queue.begin_live();
                     let news = queue.next_call();
                     drop(queue);
                     self.say(epoch, news);
@@ -529,12 +578,14 @@ impl Terminal {
             replies: 0,
             resize: None,
             window: None,
-            is_size_said: false,
+            said: None,
+            is_window_moved: false,
             out: None,
             is_out_unbegun: false,
             is_out_dropped_if_full: false,
             again: None,
             is_over: false,
+            held: None,
         };
         let inner = Arc::new(Inner {
             queue: Mutex::new(queue),
@@ -573,6 +624,8 @@ impl Terminal {
             }
             queue.has_view = has_view;
             if !has_view {
+                // The question was asked of the view that goes.
+                queue.held = None;
                 let is_resize_out = matches!(queue.out, Some((_, Call::Resize(_))));
                 if is_resize_out || queue.resize.is_some() {
                     queue.resize = queue.window;
@@ -635,7 +688,8 @@ impl Terminal {
             queue.epoch += 1;
             queue.is_history = true;
             queue.is_live = false;
-            queue.is_size_said = false;
+            queue.said = None;
+            queue.is_window_moved = false;
             let waiting = queue.drop_all();
             queue.commands.push_back(Command::Reset);
             self.inner.work.notify_one();
@@ -656,8 +710,8 @@ impl Terminal {
             queue.is_history = false;
             // With some of the history still to parse, the replay ends once that is done.
             if queue.bytes == 0 {
-                queue.is_live = true;
-                queue.resize = queue.window;
+                queue.begin_live();
+                self.inner.work.notify_one();
             } else {
                 queue.commands.push_back(Command::Live);
                 self.inner.work.notify_one();
@@ -691,33 +745,38 @@ impl Terminal {
         if queue.is_closed {
             return;
         }
-        queue.is_size_said = true;
+        queue.said = Some(size.at_least());
         queue.commands.push_back(Command::Size(size.at_least()));
         self.inner.work.notify_one();
     }
 
     /// The size that the window holds, told when it is first laid out and when it changes. The
-    /// program is told the latest one only, and nothing during a replay. A size that the session
-    /// said holds until this one changes: a first layout is no change.
+    /// app is told it ([`News::Measured`]). The program is told the latest one only, and nothing
+    /// during a replay. A size that the session said holds until this one changes: a first layout
+    /// is no change.
     pub fn window_holds(&self, size: Size) {
+        let is_measure = size.columns > 0 && size.rows > 0;
         let size = size.at_least();
-        let (reset, news) = {
+        let (reset, measured, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed || queue.window == Some(size) {
                 return;
             }
             let is_first = queue.window.replace(size).is_none();
-            if !(is_first && queue.is_size_said) {
+            let is_said = queue.said.is_some();
+            if is_said && !is_first && !queue.is_live {
+                queue.is_window_moved = true;
+            } else if !(is_first && is_said) {
                 queue.commands.push_back(Command::Size(size));
                 self.inner.work.notify_one();
             }
-            if queue.is_live {
+            if queue.is_live && !(is_first && queue.said == Some(size)) {
                 queue.resize = Some(size);
             }
             let news = queue.next_call();
-            (queue.epoch, news)
+            (queue.epoch, is_measure.then_some(News::Measured(size)), news)
         };
-        self.inner.say(reset, news);
+        self.inner.say(reset, measured.into_iter().chain(news));
     }
 
     /// Bytes for the program, as they are: typed text, a paste. Nothing during a replay (they are
@@ -796,9 +855,11 @@ impl Terminal {
         self.input_of(reset, text.as_bytes());
     }
 
-    /// A paste, marked and cleaned as the program's modes ask.
+    /// A paste, marked and cleaned as the program's modes ask. One that has a line break, for a
+    /// program that did not ask for marked pastes, is held and the app is asked
+    /// ([`News::ConfirmPaste`]). While one is held, another is let go.
     pub fn paste(&self, text: &str) {
-        if self.is_replaying() || text.is_empty() {
+        if self.is_replaying() || text.is_empty() || lock(&self.inner.queue).held.is_some() {
             return;
         }
         // Before the engine makes a copy of it: the marks add a few bytes.
@@ -806,10 +867,55 @@ impl Terminal {
             self.inner.say(self.resets(), [News::Refused]);
             return;
         }
+        // The mode is read and the bytes are made under one hold of the engine.
         let (reset, bytes) = {
             let mut engine = self.inner.engine();
+            let lines = if engine.modes().is_bracketed_paste { 0 } else { lines_of(text) };
+            if lines > 0 {
+                let reset = engine.reset;
+                drop(engine);
+                self.hold(reset, text, lines);
+                return;
+            }
             typed(&mut ***engine);
             (engine.reset, engine.paste(text))
+        };
+        self.inner.changed();
+        self.input_of(reset, &bytes);
+    }
+
+    /// Keeps a paste, made after `reset` resets, and asks the app about it.
+    fn hold(&self, reset: u64, text: &str, lines: usize) {
+        let ticket = {
+            let mut queue = lock(&self.inner.queue);
+            if queue.is_closed || queue.epoch != reset || !queue.is_live || !queue.has_view || queue.is_over || queue.held.is_some() {
+                return;
+            }
+            queue.next += 1;
+            queue.held = Some((queue.next, text.to_owned()));
+            queue.next
+        };
+        self.inner.say(reset, [News::ConfirmPaste { ticket, lines }]);
+    }
+
+    /// The app's word on the paste it was asked about: it goes, as the program's modes ask now, or
+    /// it is forgotten. Of one that was dropped meanwhile, nothing comes.
+    pub fn answer_paste(&self, ticket: u64, is_pasted: bool) {
+        let (reset, text) = {
+            let mut queue = lock(&self.inner.queue);
+            let Some((_, text)) = queue.held.take_if(|(asked, _)| *asked == ticket) else { return };
+            (queue.epoch, text)
+        };
+        if !is_pasted {
+            return;
+        }
+        let bytes = {
+            let mut engine = self.inner.engine();
+            if engine.reset != reset {
+                return;
+            }
+            typed(&mut ***engine);
+            engine.paste(&text)
         };
         self.inner.changed();
         self.input_of(reset, &bytes);
@@ -931,7 +1037,7 @@ impl Terminal {
                     queue.replies = 0;
                     queue.resize = None;
                     queue.is_over = true;
-                    None
+                    queue.held.take().map(|(asked, _)| News::PasteDropped(asked))
                 }
             };
             (queue.epoch, news)

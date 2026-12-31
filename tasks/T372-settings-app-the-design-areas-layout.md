@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 13)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T01:35Z
+updated: 2026-12-31T06:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
@@ -30,16 +30,29 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 
 ## Choice
 
-Settings, iteration 13: two things to settle. Your remarks from the last round are all in; Open Preview shows them.
+Three things in the Settings app wait for your word. Open Preview shows the first and the third.
 
-(1) The Power page of a computer with no battery has three settings that I added and you did not ask for: what the power button does, waking for the network, and starting up after a power cut. See "Settings: Power, on a computer with no battery". Do they stay?
+(1) The Power page on a computer with no battery. I added three settings there that you had not asked for:
 
-(2) May the small pictures of wallpapers be built as planned? They would be made once and kept, in one store that Files uses too. The 35 photos take about a second to show today, and about 50 ms from small pictures (a trial on the Mac).
+- what the power button does
+- whether the network can wake the computer
+- whether it starts by itself after a power cut
+
+Do they stay? I would keep them.
+
+(2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it.
+
+(3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use.
+
+- A: you set an account's limit right on that page
+- B: the page is a shorter list, and you open an account to set its limit
+
+I would take A.
 
 Anything else you see goes in the thread, as before.
 
-1. Yes to both: the three settings stay, and the small pictures are built
-2. Not both: I say which in the thread
+1. Yes to all, and A for Spending: the three settings stay, and the small pictures are built
+2. Not all of it: I say which in the thread
 
 Lean: 1
 
@@ -563,3 +576,4 @@ Lean: 1
   - All 41 Settings entries and the gallery draw; type check and 59 prototype tests pass. A preview that is already open should be closed and opened again.
 - 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
   - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.
+- 2026-12-31T06:51Z reworded: Three things in the Settings app wait for your word. Open Preview shows the first and the third. (1) The Power page on a computer with no battery. I added three settings there that you had not asked for: - what the power button does - whether the network can wake the computer - whether it starts by itself after a power cut Do they stay? I would keep them. (2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it. (3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use. - A: you set an account's limit right on that page - B: the page is a shorter list, and you open an account to set its limit I would take A. Anything else you see goes in the thread, as before. (1: Yes to all, and A for Spending: the three settings stay, and the small pictures are built; 2: Not all of it: I say which in the thread)

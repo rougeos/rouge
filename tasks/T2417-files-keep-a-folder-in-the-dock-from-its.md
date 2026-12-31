@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T04:56Z
+updated: 2026-12-31T07:56Z
+blocked: Waiting for desktop 85 to combine the Files actions and the dock’s removal command, run both architectures and land on main. Then check two folders with the same name across sign-in on the installed system.
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
 ---
@@ -34,8 +35,8 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 
 ## Done when
 
-- [ ] Agree with Kit on how Files identifies a folder and learns whether it is in the dock. Check a missing helper and a change made from the dock.
-- [ ] Try the menu on a folder and its sidebar shortcut. Verify that the action affects the folder under the pointer even when another row is selected. Leave Favorites and the folder itself unchanged.
+- [x] Agree with Kit on how Files identifies a folder and learns whether it is in the dock. Check a missing helper and a change made from the dock.
+- [x] Try the menu on a folder and its sidebar shortcut. Verify that the action affects the folder under the pointer even when another row is selected. Leave Favorites and the folder itself unchanged.
 - [ ] Check both architectures and the installed desktop. Pin two folders with the same display name, remove one from the dock and verify what remains after sign-in.
 
 ## Log
@@ -80,3 +81,32 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-31T04:55Z Kit confirmed the joint target is desktop 85. Files uses the service on main. Kit will put the dock’s removal action on the current code and handle T2863 in the shared control. Testing the Files side separately from the preview.
 - 2026-12-31T04:56Z Working on kit/t2417-live from 57a5db57d8. Files now has a shared Rename menu and separate Home and external disk views.
   - I’ll keep Rename intact, add the Dock action for the List view and Home shortcuts, and use distinct actions so a changed list cannot reverse a choice.
+- 2026-12-31T04:58Z Dock's half: the folder's menu has Remove from Dock again, translated; dock unit tests and tsc pass on the Mac. Next: keepFolder.py and folders.py in hosted runs.
+- 2026-12-31T04:59Z Files now uses Kit’s live Dock and standard folder sources. Only the installed app supplies the writer. The preview still uses its own list.
+  - Types and all 35 Files editing and menu tests passed on macOS. The added checks simulated a missing helper, incoming changes, a refused add, an unanswered removal, byte names and a changed folder.
+- 2026-12-31T05:02Z The real Kit client connected to a private test socket after starting with none. It sent the exact Home path, respected a refusal and followed an external update.
+  - Both rendered menu key tests passed, including a held press after the label changed and removal from a full dock. The list and sidebar checks left Documents selected and Favorites intact.
+  - On macOS, 217 related Files tests and 15 component checks passed. Twelve Files tests skipped. Types, lint, German and Korean catalogs and the whitespace check passed.
+- 2026-12-31T05:02Z Signed local commit 77521e4d12 on kit/t2417-live is ready for Apps review. The owner’s preview branch is unchanged.
+  - The joint Linux run, real pointer input and the installed sign-in check still need the coordinator. Kit owns the dock menu and T2863.
+- 2026-12-31T05:03Z checked: Agree with Kit on how Files identifies a folder and learns whether it is in the dock. Check a missing helper and a change made from the dock.
+- 2026-12-31T05:03Z Reviewed 77521e4d12 on kit/t2417-live. Files and Kit share the Home path and standard folder list. A press on an old Add action cannot turn into Remove. The missing helper and changes from the dock were exercised through the live client with a test socket.
+  - Hosted Linux trials 52905705183 on arm64 and 52905714416 on x86_64 started at 05:03 UTC. Both reuse Kit’s native modules from 52900441643. Allow six minutes plus ten for delays.
+- 2026-12-31T05:06Z Preparing the Linux pointer check with the shipped Files bundle and the dock’s real service and folder tables.
+  - The dock starts with Downloads. Select Desktop, add Documents from the list, then remove it through its sidebar shortcut.
+- 2026-12-31T05:06Z Read both Linux runs on 77521e4d12. Each passed 913 Files tests, skipped the one macOS fallback and built Files with no warnings. The type checks passed. The commands took 40 seconds on arm64 and 44 seconds on x86_64.
+  - Kit reproduced one gray frame on menu dismissal in T2863. Checking the pointer target and selection separately before the joint run.
+- 2026-12-31T05:07Z The pointer trial is ready for hosted Linux at 77521e4d12. Shell, Node and Python syntax passed.
+  - It records the two Dock changes with SQLite rows and saves both menus as screenshots and accessibility trees. The trial has not run yet.
+- 2026-12-31T05:08Z Hosted arm64 run 52906273658 uses Files, the dock folder service and SQLite in one test session. The target is Documents in Home while Desktop remains selected. Check the list and sidebar before and after both changes.
+- 2026-12-31T05:10Z Read arm64 52906273658 and its menu screenshots, trees and SQLite rows. With Desktop selected, the list added Documents. Its sidebar shortcut removed it. The label changed in both places after each press. Downloads stayed in the dock. Favorites, selection, directory entries and file bytes stayed intact.
+  - This used the built Files app, dock service and test database in a headless session. The x86_64 repeat is 52906519057. Sign-in still needs the installed pair.
+- 2026-12-31T05:10Z checked: Try the menu on a folder and its sidebar shortcut. Verify that the action affects the folder under the pointer even when another row is selected. Leave Favorites and the folder itself unchanged.
+- 2026-12-31T05:12Z The x86_64 pointer run 52906519057 passed in nine seconds. Its recorded changes matched arm64 exactly. The check covered the Files side of the menu and keyboard selection. The desktop 85 run and the installed sign-in check are still open.
+- 2026-12-31T05:13Z blocked: Waiting for desktop 85 to combine the Files actions and the dock’s removal command, run both architectures and land on main. Then check two folders with the same name across sign-in on the installed system.
+- 2026-12-31T05:14Z Dock's half is ready for review on kit/t2417-dock-remove at 3c69e28ded: keepFolder.py and folders.py pass on arm64 (gh-52905081744) and x86_64 (gh-52905167325), and both faults put in on purpose went red. Not looked at on a running desktop by a person.
+- 2026-12-31T05:15Z Checked the dock action in 3c69e28ded. It uses Remove from Dock and keeps Open Folder and the two view choices. Kit confirmed the pair with 77521e4d12 for desktop 85.
+- 2026-12-31T05:32Z The dock's half (3c69e28ded) is read by Kit's coordinator and right: Remove from Dock in a folder's own menu, checked in the menu, in the dock, in the kept list and after a restart. It joins the 85th build together with Files' half, 77521e4d12.
+  - At the join its change note is corrected: the row in Files is called Add to Dock, not Keep in Dock.
+- 2026-12-31T07:07Z I checked the desktop 85 group at 8c8774d9c4. All twelve changed Files paths match 77521e4d12 and the three PDF chooser paths still match desktop 84. The combined run with Preview is pending.
+- 2026-12-31T07:56Z Kit reproduced the gray frame on the in-window menu. In T2863 the corrected version showed no unfocused frame in the first hosted macOS 15 and 27 comparisons. Repeats and the desktop 85 landing remain open.

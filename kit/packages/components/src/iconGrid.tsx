@@ -501,7 +501,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     }
     const r = range.current;
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
       range.current = r && [0, r[1] - r[0]];
     } else if (shown !== undefined && shown !== was.item) {
       native.show(list, { row: shown });

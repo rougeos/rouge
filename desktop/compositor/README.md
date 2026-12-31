@@ -37,6 +37,13 @@ shares no build with the renderer.
     letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
     Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
     told change. See `kit/docs/proposals/command-key.md`.
+  - **The menu bar over an app in full screen** (T1639, D488; `src/full_screen_bar.rs`; `full_screen_bar`,
+    `game_mode`). It comes 0.15 s after the pointer is at the screen's top, or at the menu's key, as far as
+    it is down crops the app, and goes 0.3 s after the pointer has left it, at a press in the app, or, after
+    the key, as its menu closes. The corners are over a full screen window too, but not while a game has game
+    mode. The bar's button there leaves full screen by `take_out`, with no window moved under the pointer
+    (`{"full_screen":"leave"}` on its feed). The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
+    [menu-bar-over-full-screen](../../kit/docs/proposals/menu-bar-over-full-screen.md).
   - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
     its red button does; with Command chosen the key is the app's. An account with no
     `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
@@ -262,6 +269,9 @@ shares no build with the renderer.
   only on a GPU with a render node, headless too (without it a client's window is drawn in software
   on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **A window can hold the pointer** (T1672, D487; `src/pointer_hold.rs`; `pointer_hold`): a lock or a
+  confinement, and the mouse's own movement, for the window in front once the person has pressed in it. Every
+  key that leads out gives the pointer back ([docs/pointer-lock.md](docs/pointer-lock.md)).
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
   - The default comes from the screen's density (D208): the step whose points per inch are nearest
@@ -353,6 +363,16 @@ shares no build with the renderer.
     - `--scale-way exact|shrink` sets it at start; `set_scale` with `way` switches at run time,
       without a restart: every surface is told the scale it is now to draw at and the output is
       drawn again.
+    - **An exact size** (T2901). `set_scale` with `"logical":[1440,900]` makes the screen that many
+      points, exactly: the shrink way only. 1440x900 on a 2560x1600 panel is 16/9, which no scale in
+      120ths is (213/120 is 1443x902). The picture is the size at the next whole number
+      (2880x1800), all of it shrunk once to the panel. Only a size of the screen's own shape (both
+      ratios the same) and no larger than the screen is taken. In the exact way, after a failed
+      shrink picture, or on a mode of another shape, the screen is at the nearest 120th and
+      `way_note` says so; back in the shrink way it is the size again. A scale asked forgets it.
+      The cursor's and the locked screen's surfaces are told the nearest 120th. The size is kept in
+      `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
+      unless `--scale` is given (`screen_size.rs`).
   - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
     within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
     becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
@@ -2243,6 +2263,7 @@ shares no build with the renderer.
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless, and while the thread for several screens is at work (the card is not read then): `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"set_scale","logical":[1440,900]}` | the output made that many points, exactly, drawn the shrink way ("An exact size", above); no `scale` or `nudge` with it. `scale` then answers the true ratio as `scale` (`scale_120` its nearest) and the size asked as `asked_logical` |
   | `{"cmd":"lock"}` | the order to lock. Answers as `lock_state`. While the screen is locked it does nothing, as a person's order does. Where `unlock` is refused, it needs a password that can be checked, as that does too |
   | `{"cmd":"lock_state"}` | `lock`: its `stage` (`open`, `locking`, `locked`, `opening`), `shown` (whether it may be said that the screen is locked), `in_front` (whether the session has the screen) and `may_open` (whether a permission to open is still kept) |
   | `{"cmd":"unlock"}` | opens it as the right password will. Refused unless the compositor was started with `--start open`, or has test input on |
@@ -2406,7 +2427,10 @@ What a client can and cannot do today:
       the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
-  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - It writes `{"starts":7}` at a press on it that starts or opens something, and `{"unopened":7}` if nothing
+    comes of it (T2848, `src/opening.rs`): the keyboard, which nobody has while a window is waited for, goes
+    back at once. It ends only the wait of that press.
+  - Its `{"dock":"look"}`, for an app that could not open, has a dock that hides (below) shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.

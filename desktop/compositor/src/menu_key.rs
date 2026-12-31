@@ -10,9 +10,11 @@
 //!   screen with the pointer, else on any.
 //! - **Not now**: locked; a surface holds the keyboard exclusively; a menu or
 //!   another grab is open (the key goes into it); a button is held, or a window
-//!   moved from the dock (dock_move.rs); the front
-//!   window there is fullscreen, so the bar is not seen (T1639 changes that);
-//!   the bar's process is not answering. The key then goes where keys go.
+//!   moved from the dock (dock_move.rs); the bar's process is not answering. The
+//!   key then goes where keys go.
+//! - **Over a full screen window** the bar comes down for its menu and goes as
+//!   the menu closes (full_screen_bar.rs). With the keyboard in such a window
+//!   its screen is asked first.
 //!   While an app is being chosen (switcher.rs) its modifier is held, so this
 //!   is another key: the switcher takes its Escape and ends the choice.
 //! - **A menu that does not come** (`PATIENCE`): the keyboard goes back to the
@@ -82,10 +84,12 @@ impl Comp {
         }
         let i = self.shell.iter().position(|p| p.menu.is_some())?;
         let namespace = self.shell[i].menu.as_deref();
-        let first = self.pointer_screen();
+        let keyed = self.seat.get_keyboard().unwrap().current_focus().and_then(|f| self.window_of(&f));
+        let full = keyed.and_then(|w| self.screens.ids().find(|s| self.front_fullscreen(*s).as_ref() == Some(&w)));
+        let first = full.unwrap_or_else(|| self.pointer_screen());
         let mut screens: Vec<_> = self.screens.ids().collect();
         screens.sort_by_key(|s| *s != first);
-        screens.into_iter().filter(|s| !self.mode_front_fullscreen(*s)).find_map(|s| {
+        screens.into_iter().find_map(|s| {
             let map = layer_map_for_output(&self.screens[s].output);
             let bar = map.layers().find(|l| crate::launcher::is_of(self, l, i, namespace) == Some(true) && has_buffer(l.wl_surface()))?;
             let client = bar.wl_surface().client()?.id();
@@ -97,7 +101,10 @@ impl Comp {
     pub fn menu_key_pressed(&mut self) {
         let Some(bar) = self.menu_surface() else { return };
         self.menu_key_forget();
+        // The visit does not cost the window its press (pointer_hold.rs).
+        self.hold_lends();
         self.focus_layer(&bar);
+        self.bar_comes_for_the_key(self.surface_screen(&bar));
         let timer = self.handle.insert_source(Timer::from_duration(self.menu_key.patience.unwrap_or(PATIENCE)), |_, _, state| {
             // Once what came in the same turn is done: the popup's grab may be in it.
             state.handle.insert_idle(|state| state.menu_key_overdue());

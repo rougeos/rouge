@@ -2,10 +2,10 @@
 id: T662
 title: Desktop: an app that is starting, or does not respond, shows in the dock and the menu bar
 status: in-progress
-owner: t486-app-lifetime
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T03:51Z
+updated: 2026-12-31T05:31Z
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
@@ -290,3 +290,4 @@ What exists: the launch knows when it was asked and when the first window came, 
   - its whole run passes on both processors, and seven faults put in turn its checks red
   - still missing of what the owner approved: the message with Wait and Force Quit at a press on a stuck window; it has a task of its own
 - 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T05:31Z assigned: kit-coordinator

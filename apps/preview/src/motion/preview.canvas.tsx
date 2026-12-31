@@ -1,9 +1,11 @@
 // Original artwork for the fixtures. Each page of the print proof stands in for
 // a rendered page. No file reads, document parser or decoder service in this round.
 import { entry } from "@rouge-kit/canvas";
-import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import type { DocumentPage } from "@rouge-kit/components";
+import { decodedImage, fake, Fakes, type Fake, type ImageSource } from "@rouge-kit/react";
+import { usePdfPages, type PdfPagesController } from "../usePdfPages.ts";
 import { Preview } from "./preview.tsx";
-import { usePreview, type PreviewDocument, type PreviewPage } from "./usePreview.ts";
+import { usePreview, type PreviewPage } from "./usePreview.ts";
 
 //
 // Constants.
@@ -74,48 +76,114 @@ const COAST = PALETTES.map(([sky, haze, light, water, hill, ink], i) => `
   </g>
 `);
 
-// Lettering is part of the artwork. Kit Image reads SVG paths, with no font dependency.
-const TITLES = [
-  "M0 0v64h18a32 32 0 0 0 0-64ZM65 67L90 0h4l25 67M74 45h37M129 0l14 64h6l16-47 15 47h5l15-64M221 67V0h3l41 64h4V-3",
-  "M0 67V0h3l41 64h4V-3M101 0a29 32 0 1 0 .1 0M176 0a29 32 0 1 0 .1 0M226 67V0h3l41 64h4V-3",
-  "M0 0v64h18a32 32 0 0 0 0-64ZM71 -3v43a23 24 0 0 0 46 0V-3M186 10C175-8 142-2 142 15C142 36 186 26 186 49C186 67 151 72 140 53M211-3v70M211 39l48-42M231 22l32 45",
-];
-
-const FOLIOS = [
-  "M18 0h12v64",
-  "M6 16C10-12 52-2 35 19L5 60H42",
-  "M4 13C14-11 48 3 33 24L22 31C50 31 40 80 4 57",
-];
-
-const PROOFS = COAST.map((coast, i) => picture(600, 840, `
-  <rect width="600" height="840" fill="#fffaf0"/>
-  <g fill="none" stroke="#1e2436">
-    <path d="M40 42H560M40 766H560" stroke-width="2"/>
-    <path d="${TITLES[i]}" transform="translate(48 78)" stroke-width="12"/>
-    <path d="${FOLIOS[i]}" transform="translate(432 79)" stroke-width="7"/>
-    <path d="M479 143l29-64" stroke-width="4"/>
-    <path d="${FOLIOS[2]}" transform="translate(518 79)" stroke-width="7"/>
-  </g>
-  <svg x="40" y="185" width="520" height="545" viewBox="${[120, 428, 432][i]} 0 860 900" preserveAspectRatio="xMidYMid slice">${coast}</svg>
-  <path fill="#1e2436" d="M40 802v-15l10 7 10-7 10 7 10-7v15Z"/>
-  ${PALETTES[i].map((ink, j) => `<rect x="${382 + 30 * j}" y="787" width="28" height="14" fill="${ink}"/>`).join("")}
-`));
+// The shared column and its thumbnails take the same decoded print.
+// Make these only when the canvas opens a PDF. No file or decoder is needed.
+function print(sheet: number, width: number, height: number) {
+  const rgba = new Uint8Array(width * height * 4);
+  const colors = PALETTES[sheet].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  const [sky, haze, light, water, hill, ink] = colors;
+  const rect = (x: number, y: number, w: number, h: number, color: number[]) => {
+    const pixel = [...color, 255];
+    for (let row = y; row < y + h; row++) {
+      const start = (row * width + x) * 4;
+      for (let at = start; at < start + 4 * w; at += 4) {
+        rgba.set(pixel, at);
+      }
+    }
+  };
+  const isWide = width > height;
+  const top = isWide ? 62 : 185;
+  const w = width - 80;
+  const h = isWide ? 476 : 545;
+  const horizon = Math.round(h * .57);
+  rect(0, 0, width, height, [255, 250, 240]);
+  rect(40, 40, w, 2, ink);
+  rect(40, height - (isWide ? 40 : 74), w, 2, ink);
+  for (let y = 0; y < h; y++) {
+    const mix = y < horizon ? y / horizon : 1 - (y - horizon) / (h - horizon);
+    const base = y < horizon ? sky : hill;
+    const end = y < horizon ? haze : water;
+    rect(40, top + y, w, 1, base.map((channel, i) => channel + (end[i] - channel) * mix));
+  }
+  const sun = 40 + Math.round(w * .37);
+  for (let y = -60; y <= 60; y++) {
+    const radius = Math.round(Math.sqrt(3600 - y * y));
+    rect(sun - radius, top + [194, 96, 210][sheet] + y, radius * 2, 1, light);
+  }
+  for (let y = 0; y < h - horizon; y++) {
+    const coast = Math.round(w * (.31 + .7 * y / h + .025 * Math.sin(y / 13)));
+    rect(width - 40 - coast, top + horizon + y, coast, 1, y < 44 ? hill : ink);
+    if (y < 80 && y % 9 === 0) {
+      rect(sun - 64 + (y * 5 % 38), top + horizon + y, 110 - y, 3, light);
+    }
+  }
+  const tower = 40 + Math.round(w * .79);
+  rect(tower, top + horizon - 91, 24, 104, [255, 248, 213]);
+  rect(tower - 5, top + horizon - 96, 34, 8, ink);
+  rect(tower + 4, top + horizon - 112, 16, 16, ink);
+  for (let i = 0; i < 3; i++) {
+    rect(tower, top + horizon - 74 + 28 * i, 24, 10, [252, 101, 70]);
+  }
+  if (!isWide) {
+    // Each print's folio and the strip of color samples.
+    for (let i = 0; i <= sheet; i++) {
+      rect(50 + i * 34, 80, 20, 64, ink);
+    }
+    colors.forEach((color, i) => rect(382 + i * 30, 787, 28, 14, color));
+  }
+  const result = decodedImage({ width, height, rgba });
+  if (result.kind !== "decoded") {
+    throw new Error(`Cannot draw a print proof: ${result.kind}`);
+  }
+  return result.image;
+}
 
 const LANDSCAPE = picture(864, 540, `<g transform="scale(.6)">${COAST[2]}</g>`);
 const POSTCARD = picture(320, 200, `<g transform="scale(${320 / 1440})">${COAST[1]}</g>`);
 const IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Last light.svg", kind: "image", pages: [LANDSCAPE] } })),
+  fake(usePreview, () => ({ document: { name: "Last light.svg", kind: "image", picture: LANDSCAPE } })),
 ];
 const SMALL_IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Postcard.svg", kind: "image", pages: [POSTCARD] } })),
+  fake(usePreview, () => ({ document: { name: "Postcard.svg", kind: "image", picture: POSTCARD } })),
 ];
-const PDF: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Coastal prints.pdf", kind: "pdf", pages: PROOFS } })),
-];
+
+function proofs(name: string, isWide: boolean): readonly Fake[] {
+  const sizes = PALETTES.map((_, i) => isWide && i === 0 ? { width: 840, height: 600 } : { width: 600, height: 840 });
+  const shapes = new Map(sizes.map((size, i) => [i + 1, size]));
+  let drawn: PdfPagesController | undefined;
+  return [
+    fake(usePreview, () => ({
+      document: {
+        name, kind: "pdf",
+        opening: {
+          kind: "pdf", pages: sizes.length, original: { ...sizes[0], unit: "points" },
+          first: undefined, onReady: () => {},
+          source: { id: name, open: async () => { throw new Error("Generated proof"); } },
+        },
+      },
+    })),
+    fake(usePdfPages, () => {
+      if (!drawn) {
+        const pages = new Map<number, DocumentPage>();
+        const thumbnails = new Map<number, ImageSource>();
+        sizes.forEach((size, i) => {
+          const pixels = print(i, size.width, size.height);
+          pages.set(i + 1, { kind: "picture", pixels, size });
+          thumbnails.set(i + 1, { pixels });
+        });
+        drawn = { count: sizes.length, shapes, pages, thumbnails, failure: undefined };
+      }
+      return drawn;
+    }),
+  ];
+}
+
+const PDF = proofs("Coastal prints.pdf", false);
+const WIDE_PDF = proofs("Headland proofs.pdf", true);
 
 const LARGE = picture(1440, 900, COAST[2]);
 const LARGE_IMAGE: readonly Fake[] = [
-  fake(usePreview, () => ({ document: { name: "Headland.svg", kind: "image", pages: [LARGE] } })),
+  fake(usePreview, () => ({ document: { name: "Headland.svg", kind: "image", picture: LARGE } })),
 ];
 
 //
@@ -136,9 +204,21 @@ export const Postcard = entry("View a small image", () => (
 
 export const Prints = entry("Read a PDF", () => (
   <Fakes fakes={PDF}>
-    <Preview testID="preview-pdf" />
+    <Preview availableSize={[920, 820]} testID="preview-pdf" />
   </Fakes>
-), stage(920, 620));
+), stage(536, 780));
+
+export const WidePrints = entry("Read a landscape PDF", () => (
+  <Fakes fakes={WIDE_PDF}>
+    <Preview availableSize={[920, 820]} testID="preview-wide-pdf" />
+  </Fakes>
+), stage(744, 572));
+
+export const Thumbnails = entry("Read a PDF with thumbnails", () => (
+  <Fakes fakes={WIDE_PDF}>
+    <Preview availableSize={[920, 820]} showsThumbnails testID="preview-pages" />
+  </Fakes>
+), stage(744, 572));
 
 export const Headland = entry("View a large image in Fit", () => (
   <Fakes fakes={LARGE_IMAGE}>

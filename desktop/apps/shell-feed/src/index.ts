@@ -117,7 +117,8 @@
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds. While Control-F3 has the keyboard
 //   on the dock the line says `"dockKeys":2`, how often it brought it, and the program says
-//   `{"dock":"leave"}` as it opens something. The piece that has the launcher says `{"toDock":true}` for a
+//   `{"dock":"leave"}` as it opens something. It says `{"starts":7}` at a press that starts or opens something
+//   and `{"unopened":7}` if nothing comes of it (`sayStarting`, T2848). The piece that has the launcher says `{"toDock":true}` for a
 //   press on the dock's row in the list of shortcuts (T2613).
 //
 // - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
@@ -339,6 +340,9 @@ export interface FrontWindow {
   readonly isOnly: boolean;
   /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
   readonly isDialog: boolean;
+  /** It is in front over the whole of the bar's screen: the bar has the button to leave, and its key opens the
+   *  app's menus, not the system's. */
+  readonly isFullScreen: boolean;
   /** The keys of such shortcuts that none of the person's layouts gives. */
   readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
@@ -518,6 +522,8 @@ let lastHandOver = 0;
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
 let toldWindowsLine = "";
+/** How many starts the dock has told of (`sayStarting`). */
+let starts = 0;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -538,11 +544,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  const { app_id: appId, window, isOnly, isDialog, isFullScreen, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
   if (typeof window !== "number" || client === undefined) {
     return undefined;
   }
-  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, isFullScreen: isFullScreen === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {
@@ -1264,6 +1270,12 @@ export function hideApps(which: "app" | "others", window: number): void {
   sayBack("the apps could not be hidden", { hide: which, window });
 }
 
+/** The window under the bar (`FrontWindow.window`, while it is `isFullScreen`) leaves full screen, at a press
+ *  of the person's on this program. */
+export function leaveFullScreen(window: number): void {
+  sayBack("full screen could not be left", { full_screen: "leave", window });
+}
+
 /** Brings back every window that hiding took, at a press of the person's on this program. */
 export function showHiddenApps(): void {
   sayBack("the hidden apps could not be shown", { hide: "none" });
@@ -1345,6 +1357,18 @@ export function showDock(): void {
   if (toldWindows !== undefined) {
     sayBack("the dock could not be shown", { dock: "look" });
   }
+}
+
+/** For the dock, first thing at a press that starts or opens something. Gives the way to say that nothing
+ *  comes of it: no window is waited for then, and the keyboard, which nobody has meanwhile, goes back to
+ *  the window that had it. It counts only for the last start told of. */
+export function sayStarting(): () => void {
+  if (toldWindows === undefined) {
+    return () => {};
+  }
+  const number = (starts += 1);
+  sayBack("the start could not be told", { starts: number });
+  return () => void sayBack("it could not be told that nothing opens", { unopened: number });
 }
 
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it

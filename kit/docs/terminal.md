@@ -14,6 +14,7 @@ const terminal = useTerminal({
   onTitleChange: ...,
   onBell: ...,
 })
+// Before an attachment: await terminal.measured(), the size to attach with ("The size to attach with").
 // For each attachment: reset(), then each event of the session in order:
 //   size -> terminal.setSize, output -> await terminal.write, replayed -> terminal.goLive()
 <TerminalView
@@ -22,6 +23,7 @@ const terminal = useTerminal({
   // The control names them. The apps' own stream (`environment sessions`) takes rows first:
   onResize={({ columns, rows }) => session.resize(rows, columns)}
   onInputRefused={...} onOpenLink={...}
+  onConfirmPaste={({ lines, signal }) => askToPaste(lines, signal)}
 />
 ```
 
@@ -91,10 +93,56 @@ The panel keeps its corners and its edge.
   `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
   `setSize` from the session holds until the view's size changes again: `goLive()` does not change it, and
   the view's first layout is no change. After `reset()` the new session starts at the view's size.
+- **When a replay ends**, `onResize` is told the view's size only if it differs from the last `setSize`
+  since the `reset()`; without one, always. So a session that was attached with the view's size and says
+  it is not told it again, and its program draws itself once. The last `setSize` before `goLive()` has
+  to be the size the session is at. Later changes of the view are all told.
+- **Sizes in a replay** take effect in order with the output: each `setSize` among the writes. A view
+  that changes size during the replay of a session that says its sizes is taken when the replay ends,
+  so that no line of the history is read at another width.
 - **Titles** lose control characters, marks that turn the direction of text and line separators, and are
   cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## The size to attach with
+
+```ts
+const closed = new AbortController()  // aborted by the effect's cleanup: the tab or window closes
+const size = await terminal.measured(closed.signal)
+if (!size || closed.signal.aborted) return
+// Attach (or NewSession) with `size`; then reset(), setSize, write, goLive() as the session says.
+```
+
+`measured()` gives the columns and rows of the view that shows the terminal. It sends nothing to the
+program, calls no `onResize` and changes no size. It never rejects.
+
+| Case | What the promise does |
+| --- | --- |
+| A view was laid out before the call | Resolves at once with its latest size, also after the view has gone |
+| A view is there, not yet laid out | Resolves at its first layout |
+| No view (a tab that was not visited) | Waits. It resolves when the tab is first shown |
+| The view goes before its layout, or has no room for a cell | Waits for the next view's layout |
+| Two views one after the other | The first that is laid out ends the wait; then the latest size |
+| `reset()` | Nothing: the view's size is no session's |
+| `signal` aborts, or had aborted | `undefined` |
+| The hook's component goes (a pane that is closed) | `undefined`, now and for later calls |
+
+So a wait never outlives its tab, and a layout that comes late attaches nothing: the wait of a closed
+tab has ended with `undefined`. **To go on without a view**, give a time limit and keep it apart from
+closing:
+
+```ts
+const size = await terminal.measured(AbortSignal.any([closed.signal, AbortSignal.timeout(2000)]))
+if (closed.signal.aborted) return
+const to = size ?? { columns: 80, rows: 24 }   // told the view's size later, if a view comes
+```
+
+**A new session** needs its size before there is one, so show its view first: put the pane with its
+`TerminalView` on screen at the press, await `measured()`, then `NewSession` and `Attach` with that
+size. The view is empty (its cursor only) until the session writes. Where the new view has the same
+room as one that is on screen (a new tab in an unsplit window), that one's `measured()` resolves at
+once; a split has another size.
 
 ## Text size
 
@@ -222,6 +270,46 @@ nothing with Control chosen, what the window keeps and that a program gets no re
 of the control's proposal, not yet the owner's word. Each is a line of `keys::action`.
 
 Typing goes back to the newest line and lets the selection go.
+
+## Paste
+
+A program can ask for pastes to be marked (bracketed paste). Then line breaks in a paste are text to it,
+and a paste goes to it at once, between the marks. A program that did not ask would run each line as it
+arrives. So a paste with a line break is **held**, nothing of it is sent, and the app is asked:
+
+```tsx
+onConfirmPaste: (paste: { lines: number; signal: AbortSignal }) => Promise<boolean>
+```
+
+```tsx
+const [asked, setAsked] = useState<{ lines: number; answer: (isPasted: boolean) => void }>()
+
+<TerminalView
+  onConfirmPaste={({ lines, signal }) =>
+    new Promise(answer => {
+      setAsked({ lines, answer })
+      signal.addEventListener("abort", () => setAsked(undefined))
+    })}
+  ...
+/>
+// The app's dialog: "These lines may run at once"; Cancel, the default, answers false; Paste answers true.
+```
+
+- Only `true` sends it. `false`, a rejected promise and a function that throws send nothing.
+- **A line break** is a carriage return, a line feed, or the two together, also one alone at the very
+  end. `lines` counts what would run or be typed: `"ls\n"` is 1, `"a\nb"` is 2.
+- The app is not handed the text: the question needs the number only, and the clipboard may hold a password.
+- **It is dropped**, and `signal` aborts, at `reset()`, when the view goes, and when `onInput` or `onResize`
+  answers `"over"` (or the hook goes, or the terminal gave up). An answer after that does nothing.
+  `signal` does not abort once the app has answered.
+- While one is held, another paste is let go, of one line too.
+- If the program asks for marked pastes meanwhile, a yes sends it marked: the modes are read as it goes.
+- **What is in it.** No paste can end its own mark: escape and the controls U+0080 to U+009F become spaces,
+  with those that the library replaces (Control-C and others). Where nothing marks it, every control
+  character but tab and the line breaks becomes a space, since each is a key to a shell, and a carriage
+  return with a line feed is one Return.
+- The paste keys, `handle.paste()` and so an app's menu go this way. There is no paste by the middle
+  button, and the control takes no drops.
 
 ## Pointer
 

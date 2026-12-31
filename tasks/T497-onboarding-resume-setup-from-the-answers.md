@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:52Z
-blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
+updated: 2026-12-31T07:05Z
+blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
 waiting: the owner
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -113,6 +113,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T23:52Z agent, iteration 10: Location services now starts on. One sentence explains how Rouge estimates your location. Turn it off to enter a city or town. Usage data and error reports start off. The preview sends nothing.
   - Kit is comparing designs for the two-line rows in T2823. This preview keeps the current row so you can judge the shorter wording separately.
   - Is the location explanation short enough now?
+- 2026-12-31T07:05Z agent: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
 
 ## Done when
 
@@ -406,3 +407,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T23:52Z I reviewed the Privacy preview at 5b2340f084, including the accessibility tree and the larger-text example with manual entry. Kit is preparing alternatives for the two-line row in T2823. The current preview keeps the existing shared row.
   - OS confirmed that setup can change the static computer name. The real app should suggest the system name and check that an edit is accepted and kept. The preview still uses the sample account suggestion.
 - 2026-12-30T23:52Z blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
+- 2026-12-31T07:05Z blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.

@@ -1,4 +1,4 @@
-// Which of the apps in one list are called by names that look the same (openWithList.tsx): those rows say
+// Which of the apps in one list are called by names that look the same (openWithDialog.tsx): those rows say
 // their ids. A false match only shows an id, so the folding is generous.
 
 /** As much of a name as a row is sure to show: it is cut after that. */

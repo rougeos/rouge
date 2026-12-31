@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T04:38Z
+updated: 2026-12-31T05:25Z
 parent: T109
 preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
@@ -171,3 +171,16 @@ Menu bar over full screen: build it this way?
 - 2026-12-31T04:21Z State for a pick-up: head 1b3b20b5bd (kit/t1639-bar-build, pushed, joint-84 merged). Button built; compositor side green on arm64 and x86_64 and its faults seen red, but for the separate locked check, which cannot go red alone (a lock already forgets the press).
   - Menu bar program part: gh-52896093020 showed its three full screen checks failing as a fault of the check (its full screen window never had the keyboard). Fixed at 1b3b20b5bd; read gh-52899707772 (arm64, with faults) and gh-52899717826 (x86_64) before landing.
 - 2026-12-31T04:38Z Read whole by the coordinator and accepted. Left before it joins the 84th build: the merge with the pointer's hold (T1672): a locked pointer does not bring the bar, a confined one does. As approved ("Escape closes it, and you are back in the game"), a game gets its hold back with no new click after the key's menu; that part is built in T1672
+- 2026-12-31T04:55Z Hand-in for the 84th build: merged kit/joint-84 (a447306d9e) as b06eba2df5; the bar's pointer-held seam is now hold.is_locked() (a confined pointer reaches the bar).
+  - Compositor at b06eba2df5, both processors: 812 unit tests, clippy (both feature sets), full_screen_bar, game_mode, pointer_hold, app_menus, lock_key_out all green (gh-52903169580 arm64, gh-52903174757 x86_64).
+  - New lock/confine checks seen red (gh-52903179814): seam=false fails 5, seam=is_held() fails 3.
+  - The fault that drops the explicit session-lock check in the button's word cannot go red alone: a lock already forgets the person's press, so the press test refuses first; the explicit check is a second guard.
+  - Menu key runs at 43bf4b1e51: the-button-goes-as-the-app-leaves was the check's own flaw (the probe window kept its screen-sized picture); fixed at 51a84680a6, runs now.
+- 2026-12-31T05:18Z Menu key runs at 51a84680a6, both green on the three full screen checks, menu-key.bar, shell-menus part, 58 node tests, structure: gh-52904679837 (arm64; button-stays fault red as it should be) and gh-52904698877 (x86_64). Their tsc=127 was a missing install in the job, not a type error; typecheck rerun in gh-52907082616.
+- 2026-12-31T05:23Z State at handover. Head of kit/t1639-bar-build: the branch's last commit (stuck apps canvas fake) after 7537041d85.
+  - Proven: joined in kit/joint-84 at bb5dcd60b0; compositor steps green on both processors there; the menu key runs gh-52904679837 (arm64, button-stays fault red) and gh-52904698877 (x86_64) green.
+  - Going: gh-52907638046 (arm64: full_screen_bar with the new locked-pointer menu visit checks, both renderers, then the fault with hold_lends() taken out) and gh-52907642104 (x86_64, green only). NOT yet proven: the new checks.
+  - Found: typecheck at 7537041d85 failed on stuckApps.canvas.tsx (fake lacked isFullScreen, onLeaveFullScreen; this is also in kit/joint-84); fixed in the head commit, not rerun.
+  - Next: read the two runs (os/tools/hosted log ID), expect the Escape case red under the fault; the coordinator merges the head; one typecheck.
+- 2026-12-31T05:24Z gh-52907642104 (x86_64, 7537041d85) green: both new cases pass on both renderers (the lock goes for the menu, Escape gives it back with no press, a press on a row does not). Left to read: gh-52907638046 (arm64 and the hold_lends fault).
+- 2026-12-31T05:25Z Joined whole in kit/joint-84 (a795d1ac9b), the added check included. The final runs of the 84th build: desktop 52907615849, kit 52908073835

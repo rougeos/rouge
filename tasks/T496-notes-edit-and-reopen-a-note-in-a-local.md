@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:29Z
+updated: 2026-12-31T08:41Z
 blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -310,3 +310,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Expected rights match TestSample with the Notes ID. Only Wayland and DRI on Freedesktop 26.08 with Kit interface 1.0. No helper, web engine, network, audio or shared folders.
   - No cached framework.json matched either revision. T2853 still needs to build the package with the image’s framework, check the rights and installed name, and open Notes from the launcher on both processors.
 - 2026-12-31T03:29Z blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
+- 2026-12-31T05:33Z OS prepared Notes and Terminal for a combined trial after image 35. Check the launch, edit and reopen pictures when available. The installed selection check remains separate.
+- 2026-12-31T05:50Z The package trial started earlier than planned. OS began run 52911273677 on both processors at 80a02e56ba without waiting for image 35. I verified the Notes and framework pins agree at c17d4e8784.
+- 2026-12-31T08:15Z The first combined trial stopped before either app ran because two tab labels lacked translations. I checked the replacement at 619ddc093a. Notes and Terminal both use 23b9fabd6d with all 14 missing translations supplied.
+  - Run 52920740012 is still in progress after about 69 minutes. The installed launch and reopen checks remain open.
+- 2026-12-31T08:23Z The replacement trial built both images and passed lint on both processors. Its x86_64 integration check was still running after 22 minutes. App launch, editing and reopening remain unverified.
+- 2026-12-31T08:41Z I checked both Notes pictures and the editor tree in the installed x86_64 trial 52920740012. The launcher opened an empty library. I saw “seven green apples” before closing and after relaunching in a new window. The checks passed in 22 seconds.
+  - The trial did not compare text selection. The integration job failed in Terminal. Repeat on an image from main on both processors.

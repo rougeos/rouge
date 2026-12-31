@@ -5,7 +5,7 @@ status: in-progress
 owner: Files recovery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:51Z
+updated: 2026-12-31T07:19Z
 blocked: Waiting for the second half of OS T783 to provision the private volume on a published test image. The stock first-layout account cannot exercise Put Back or an occupied destination.
 parent: T1339
 ---
@@ -32,3 +32,4 @@ Follow the main Files controllers through a move to the private Home Trash and a
 - 2026-12-24T12:50Z checked: Use only generated items on a fresh disposable test clone. No real data, emptying Trash, privileged calls, grants or windows. Report the first missing support, verify shutdown, keep the replay and limits.
 - 2026-12-24T12:50Z blocked: Waiting for the second half of OS T783 to provision the private volume on a published test image. The stock first-layout account cannot exercise Put Back or an occupied destination.
 - 2026-12-24T12:51Z I verified the complete manifest and replayed the identity and content checks. The expected private root was absent on the stock layout of 0f501fc3e. The controller reported noTrash, retained the selection and made no move. Leave Put Back and the conflict trial open for T783 part two.
+- 2026-12-31T07:19Z The Air report makes the private account volume a priority again. T2885 covers the Files controls. Asked OS for T783 timing for fresh and existing accounts.
