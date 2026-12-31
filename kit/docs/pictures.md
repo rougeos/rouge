@@ -35,45 +35,6 @@ choice of accents does.
 - **Not yet:** image elements in a picture (their loading belongs to the window, `docs/images.md`), and
   the words in a field, which comes out empty (seen in T1530).
 
-## A movement: `kit-canvas film`
-
-A movement (a glide, a fade, a press) as pictures at exact times, with no window, no Dock icon and no
-change of focus (T2924). A canvas entry, or an app's built bundle, is started on the renderer's
-off-screen host, and the tool then moves the window's animation clock itself
-(inspect's `clock`, [backend.md](backend.md)): every frame is exactly at its time however slow the
-machine, and two runs give the same pictures. On a Mac, `kit/apps/canvas/dev/film-mac`; on Linux
-`node kit/packages/canvas/node/cli.mjs film`, with no compositor (it draws on Vulkan; lavapipe where
-there is no GPU). Both take the same options.
-
-```sh
-# A press: 37 frames over 600 ms, with the rectangle of the block in each.
-kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Pressed --press track \
-  --every 16.7ms --for 600ms --measure block --out build/films/glide
-# What an entry does as it appears, at chosen times, dark and with Reduce Motion.
-kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Appearing --at 0,100,200,400 \
-  --appearance dark --reduce-motion --out build/films/appearing
-# An app: the pointer onto an element of its bundle (from the app's folder, after `kit-react build`).
-kit/apps/canvas/dev/film-mac --bundle dist/app.mjs --size 800x600 --hover sidebar-toggle \
-  --every 33ms --for 300ms --out build/films/hover
-```
-
-It writes `strip.png` (every frame under its time, to read at one look), `frame-000.png` and on, and
-`film.json`: the times, and for each `--measure ID` the element's rectangle in that frame (`bounds`, in
-points from the entry's corner; `target` where it is going; `opacity`, `scale`, `fill`). Measure from
-the JSON, not from the pictures. `--only` must name one entry.
-
-- The appearance and Reduce Motion are the command's (light and off unless said), not the machine's.
-- **What starts it**, at time 0: `--press`, `--hover`, `--down`, `--up ID` (by test id) or `--key NAME`.
-  With none, the entry appearing. A bundle with none starts when the tool reaches it, which may be a
-  little after its first frame.
-- **What the tool's clock moves** is what the renderer animates: transitions, springs, entrances and
-  exits, the looks of hover and press. The app's own timers go by real time: what a `setTimeout`, an
-  interval or a script's own animation does lands at whatever frame comes after it.
-- A popup drawn in a surface of its own, and a shell surface, are not in the pictures.
-- Nothing is left running: not after an error, a kill, or the death of the program that started it
-  (`packages/canvas/node/reaper.mjs`). The check is `packages/canvas/test/film.check.mjs`.
-- It needs a native module that has inspect's `clock` (`film-mac --build`, or `kit/tests/tools/ci module`).
-
 ## How it is drawn
 
 The core takes the tree's operations in one batch with the spec (`kit_core::picture`,
@@ -127,3 +88,43 @@ the native buffers given back):
   run stays between 101 and 109 MB. Past that step, over the last 500 pictures, the slope is
   within the noise (-2.8 and +1.1 KB a picture in two runs; the second gave every picture's
   elements the same numbers, to rule out the renderer keeping state by element).
+
+## A movement: `kit-canvas film`
+
+A movement (a glide, a fade, a press) as pictures at exact times, with no window, no Dock icon and no
+change of focus (T2924). A canvas entry, or an app's built bundle, is started on the renderer's
+off-screen host, and the tool then moves the window's animation clock itself
+(inspect's `clock`, [backend.md](backend.md)): every frame is exactly at its time however slow the
+machine, and two runs give the same pictures. On a Mac, `kit/apps/canvas/dev/film-mac`; on Linux
+`node kit/packages/canvas/node/cli.mjs film`, with no compositor (it draws on Vulkan; lavapipe where
+there is no GPU). Both take the same options.
+
+```sh
+# A press: 37 frames over 600 ms, with the rectangle of the block in each.
+kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Pressed --press track \
+  --every 16.7ms --for 600ms --measure block --out build/films/glide
+# What an entry does as it appears, at chosen times, dark and with Reduce Motion.
+kit/apps/canvas/dev/film-mac kit/packages/canvas/test/film --only Film/Appearing --at 0,100,200,400 \
+  --appearance dark --reduce-motion --out build/films/appearing
+# An app: the pointer onto an element of its bundle (from the app's folder, after `kit-react build`).
+kit/apps/canvas/dev/film-mac --bundle dist/app.mjs --size 800x600 --hover sidebar-toggle \
+  --every 33ms --for 300ms --out build/films/hover
+```
+
+It writes `strip.png` (every frame under its time, to read at one look), `frame-000.png` and on, and
+`film.json`: the times, and for each `--measure ID` the element's rectangle in that frame (`bounds`, in
+points from the entry's corner; `target` where it is going; `opacity`, `scale`, `fill`). Measure from
+the JSON, not from the pictures. `--only` must name one entry.
+
+- The appearance and Reduce Motion are the command's (light and off unless said), not the machine's.
+- **What starts it**, at time 0: `--press`, `--hover`, `--down`, `--up ID` (by test id) or `--key NAME`.
+  A key goes where the keyboard's focus is: an entry that wants one takes focus itself.
+  With none, the entry appearing. A bundle with none starts when the tool reaches it, which may be a
+  little after its first frame.
+- **What the tool's clock moves** is what the renderer animates: transitions, springs, entrances and
+  exits, the looks of hover and press. The app's own timers go by real time: what a `setTimeout`, an
+  interval or a script's own animation does lands at whatever frame comes after it.
+- A popup drawn in a surface of its own, and a shell surface, are not in the pictures.
+- Nothing is left running: not after an error, a kill, or the death of the program that started it
+  (`packages/canvas/node/reaper.mjs`). The check is `packages/canvas/test/film.check.mjs`.
+- It needs a native module that has inspect's `clock` (`film-mac --build`, or `kit/tests/tools/ci module`).
