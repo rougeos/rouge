@@ -21,7 +21,7 @@ The owner, 2026-12-31: "Now playing moves eratically when the number of menu ite
 With KIT_JOB_FILES set, the figures are written there, and with --strip pictures of one switch
 from a few menus to many and back.
 """
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import key  # noqa: E402
+from reading import walk  # noqa: E402
 
 SONG = "bar-desktop-center-now-playing-item"
 TEXT = "bar-desktop-center-now-playing-text"
@@ -191,9 +192,11 @@ def settle(a, id):
 
 
 def width_of(a):
-    for w in range(NARROWEST, WIDEST + 1, STEP):
-        if find(a.tree(), "bar-desktop") and abs(find(a.tree(), "bar-desktop-menubar")["bounds"][2] - w) < 1:
-            return w
+    """The screen's width, as the slider's line says it."""
+    for n in walk(a.tree()):
+        m = re.match(r"Screen, (\d+) points wide", str(n.get("label") or ""))
+        if m:
+            return int(m.group(1))
     return None
 
 
