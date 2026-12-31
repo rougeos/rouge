@@ -1099,7 +1099,7 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/useStuckQuestion.ts:85"
+        "src/useStuckQuestion.ts:88"
       ],
       "state": "draft",
       "translation": "窗口"
