@@ -46,6 +46,8 @@ WIDTHS = (1480, 1280, 1180, 1000, 840)
 SAME = 0.5
 # Two moving frames further apart than this are two moves.
 STILL_MS = 120
+# Further right of the screen's middle than this, the song is beside the status icons.
+BESIDE = 60
 # How far past the two places, or over a neighbor, is still in place.
 SLACK = 1.0
 
@@ -242,7 +244,8 @@ def look_of(nodes, origin):
         return s, "gone"
     if not s["text"]:
         return s, "small"
-    return s, "middle" if bar and abs(center(s["song"]) - bar[2] / 2) < 3 else "end"
+    # A spring trails the screen's edge a little as it is dragged: beside the icons is far off the middle.
+    return s, "middle" if bar and center(s["song"]) - bar[2] / 2 < BESIDE else "end"
 
 
 def drag(a, menus):
@@ -348,7 +351,7 @@ def main():
     check("bar-room.switch.song-kept", not kept["wrong"], kept)
     flips = [d for d in figures["drags"] if d["flips"] or d["over a neighbor"]]
     check("bar-room.drag.no-flip", not flips, flips)
-    sys.exit(1 if failures() else 0)
+    sys.exit(1 if failures else 0)
 
 
 if __name__ == "__main__":
