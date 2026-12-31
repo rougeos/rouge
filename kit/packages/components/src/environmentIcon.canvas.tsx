@@ -51,4 +51,4 @@ const Demo: FC = () => (
   </Sheet>
 );
 
-export const EnvironmentIcons = entry("Environment icon", () => <Demo />, { group: "Components/Icon", size: [280, 460] });
+export const EnvironmentIcons = entry("Environment icon", () => <Demo />, { group: "Components/Icon", size: [280, 500] });
