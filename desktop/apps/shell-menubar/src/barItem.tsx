@@ -9,6 +9,7 @@ import { useContext, type FC, type ReactNode } from "react";
 import { Pressable, PressableContext, Row, useForced } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { BarIconTrialContext } from "./barIconTrial.ts";
 import { BarHeightContext } from "./barShape.ts";
 
 //
@@ -159,12 +160,15 @@ export const BarItem: FC<BarItemProps> = props => {
   const height = useContext(BarHeightContext);
   const key = given?.testID ?? testID;
   const forced = useForced(undefined, key);
+  // Preview only (T2979): an app's tile keeps 3 pt around its icon, up to the other shapes' 24.
+  const side = useContext(BarIconTrialContext);
+  const tile = side === undefined || look !== "tile" ? undefined : Math.min(side + 6, 24);
   const isShownOpen = !!isOpen || !!given?.isOpen || forced.open;
   const openLook = look === "mark" ? "mark" : look === "tile" ? "tile" : look === "playing" || look === "housing" ? undefined : "light";
 
   return (
     <Target $look={look} label={label} description={description} popup={popup} isOpen={isOpen} testID={testID} style={{ h: height }} onPress={onPress}>
-      <Shape role="none" $look={look} $ink={isFaint ? "secondary" : "full"} $openLook={isShownOpen ? openLook : undefined} testID={key === undefined ? undefined : `${key}-shape`}>
+      <Shape role="none" style={tile === undefined ? undefined : { w: tile, h: tile }} $look={look} $ink={isFaint ? "secondary" : "full"} $openLook={isShownOpen ? openLook : undefined} testID={key === undefined ? undefined : `${key}-shape`}>
         {children}
       </Shape>
     </Target>

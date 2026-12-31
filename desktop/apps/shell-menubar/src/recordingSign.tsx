@@ -1,9 +1,10 @@
 // The sign itself that the microphone is in use (D87), in the bar and on the locked screen: orange while a
 // program records, gray while that is not known.
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import { Icon } from "@rouge-kit/components";
 import { mic } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { BarIconTrialContext } from "./barIconTrial.ts";
 
 //
 // Props.
@@ -46,8 +47,12 @@ const Glyph = tiwi(Icon)`
 
 export const RecordingSign: FC<RecordingSignProps> = props => {
   const { isKnown, testID } = props;
+  // Preview only (T2979): the pill grows by the icons' proportion (its glyph takes
+  // IconContext's size already).
+  const side = useContext(BarIconTrialContext);
+  const scale = side === undefined ? undefined : side / 16;
   return (
-    <Pill role="none" $state={isKnown ? "recording" : "notKnown"} testID={testID}>
+    <Pill role="none" style={scale === undefined ? undefined : { w: 24 * scale, h: 16 * scale }} $state={isKnown ? "recording" : "notKnown"} testID={testID}>
       <Glyph icon={mic} />
     </Pill>
   );
