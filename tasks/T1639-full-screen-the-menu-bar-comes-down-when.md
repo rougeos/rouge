@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T03:52Z
+updated: 2026-12-31T04:38Z
 parent: T109
 preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
@@ -168,3 +168,6 @@ Menu bar over full screen: build it this way?
   - Checked at 3f131dcd55: gh-52895327016 (arm64) and gh-52895330807 (x86_64) green: clippy, 812 unit tests, changed headless steps, scanout 47/47. Pictures redrawn with the button (gh-52895354899).
   - Still running: gh-52895334861 (the button's compositor faults), gh-52896093020 and gh-52896098795 (menu bar and key checks plus their faults, arm64 and x86_64). Read those three.
   - Earlier kit run 52889609211 x86_64: one red, conformance-frames first-frame.entries on Components/Pages/Pages: thumbnails and scrolling.
+- 2026-12-31T04:21Z State for a pick-up: head 1b3b20b5bd (kit/t1639-bar-build, pushed, joint-84 merged). Button built; compositor side green on arm64 and x86_64 and its faults seen red, but for the separate locked check, which cannot go red alone (a lock already forgets the press).
+  - Menu bar program part: gh-52896093020 showed its three full screen checks failing as a fault of the check (its full screen window never had the keyboard). Fixed at 1b3b20b5bd; read gh-52899707772 (arm64, with faults) and gh-52899717826 (x86_64) before landing.
+- 2026-12-31T04:38Z Read whole by the coordinator and accepted. Left before it joins the 84th build: the merge with the pointer's hold (T1672): a locked pointer does not bring the bar, a confined one does. As approved ("Escape closes it, and you are back in the game"), a game gets its hold back with no new click after the key's menu; that part is built in T1672

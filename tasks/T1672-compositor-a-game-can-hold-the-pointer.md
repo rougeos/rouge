@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T04:18Z
+updated: 2026-12-31T04:40Z
 parent: T1668
 ---
 
@@ -79,3 +79,7 @@ Lean: 1
 - 2026-12-31T03:52Z Head 6cf2138244 (pushed): a banner that comes, changes or goes over a held pointer leaves the hold; the pointer goes through it, locked or confined. Other pieces of the desktop's end it as before. One check each; the page has the rule. Runs on both processors and one without the change are going.
 - 2026-12-31T04:16Z Head 6cf2138244: runs passed on arm64 (gh-52897025555) and x86_64 (gh-52897036570): lint clean, 811 tests, the chosen steps 0 failed. Without the change the two banner checks fail (gh-52897047084). Left: as in the entry before on the banner's rule, plus a game through Xwayland to try on the test PC.
 - 2026-12-31T04:18Z Read by the coordinator from df96b15bf3 to 6cf2138244: the banner rule is as asked, and only the desktop's own banner is gone through. One early return could have left the hold waiting (not reachable today): closed in 81c798415c. A last outside look is under way; then it joins the 84th build and gets the whole desktop run
+- 2026-12-31T04:24Z The last outside look is judged. One repair from it: a confined pointer slides from where it met the edge of its region (0bb35af682), with a check. Runs: gh-52900976004 (arm64), gh-52901010954 (x86_64)
+- 2026-12-31T04:37Z Both runs of the last repair are green (gh-52900976004 arm64, gh-52901010954 x86_64). Joined in kit/joint-84 (the 84th build) at a447306d9e; the whole desktop run follows with the last joins. Left after it: the line on screen the first time a game holds the pointer (a design round), and a real game with a mouse and a touchpad
+- 2026-12-31T04:38Z One more piece: after the menu bar's key and Escape, the game has its hold back with no new press, as the owner approved in T1639's preview. At work
+- 2026-12-31T04:40Z Head 58f662f427 (kit/joint-84 merged in): after the menu bar's key and straight back, the window's press counts again. Runs on both processors and one with the guards removed are going.

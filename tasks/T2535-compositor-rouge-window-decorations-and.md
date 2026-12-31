@@ -1,13 +1,11 @@
 ---
 id: T2535
 title: Compositor: Rouge window decorations and rounded corners for Chromium and CSD apps
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2535-lights
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:44Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T04:32Z
 ---
 
 ## Goal
@@ -39,6 +37,14 @@ One answer holds for both browsers. It is only how they start out: a person can 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T04:24Z option 2: Tabs at the very top, with the browser's own gray buttons. The page keeps its full height.; Tabs at the very top, but I'd like to do something like macOS where we draw the traffic lights on top of their window, and they just leave white space there. Is that possible?
+
+## Thread
+
+- 2026-12-31T04:25Z agent, state: Tabs at the very top it is. Your buttons over theirs: I think it can be done, but not yet proven. No browser offers it as a setting, so we either make their buttons invisible while they keep their room, or cover them exactly. Trying both with the real Chrome and Firefox now; I come back with pictures, or with what stops it
+
 ## Done when
 
 - [ ] Chromium on Station01 renders with Rouge's window decorations (or agreed chrome policy) and continuous rounded corners
@@ -67,3 +73,7 @@ Lean: 1
   - Looked at in pictures of the real Chrome, light: round corners, one shadow, its buttons on the left. Seen the same with two GTK apps, an Electron app and a window without a frame.
   - Full screen and filled windows are not cut. A window that says nothing about its frame and draws nothing outside itself stays square.
   - Our own title bar on Chrome and Firefox waits for the owner's answer; both can be given it for a new profile, without changing anyone's settings.
+- 2026-12-31T04:24Z answered: option 2 (Tabs at the very top, with the browser's own gray buttons. The page keeps its full height.); Tabs at the very top, but I'd like to do something like macOS where we draw the traffic lights on top of their window, and they just leave white space there. Is that possible?
+- 2026-12-31T04:25Z started: The owner's word (31 December): "Tabs at the very top, but I'd like to do something like macOS where we draw the traffic lights on top of their window, and they just leave white space there. Is that possible?" So no title bar above the tabs. A trial with the real browsers comes first: which way leaves room for our three buttons, then pictures for the owner
+- 2026-12-31T04:27Z t2535-lights: trial started on kit/t2535-lights. Compositor prototype written (our lights drawn and hit inside a browser's own window, by app id); looking at what Firefox and Chromium hold that could make their buttons invisible.
+- 2026-12-31T04:32Z Found: Firefox draws its three buttons in its own interface (class .titlebar-button), so one style rule can hide them and keep their room. Chrome draws them from the GTK theme. Now trying both, with our lights in their place, on a hosted x86_64 runner.

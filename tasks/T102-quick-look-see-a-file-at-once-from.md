@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-31T03:51Z
+updated: 2026-12-31T04:42Z
 preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
 ---
 
@@ -503,3 +503,4 @@ Lean: 1
   - Hosted: x86_64 gh-52887730137 with a compositor built in the job, pinch, zoom.jump and zoom.pixels judged and passing; arm64 gh-52887736984 passes.
 - 2026-12-31T02:53Z Two quick page keys, and a page key right after a thumbnail, count on from the page that was asked for (kit/t102-pages-land, d354e4cf23); the zoom checks that had no screen on x86_64 passed there too. Ready for the 84th build, with Files' part
 - 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T04:42Z The 84th build's early app run was red in the canvas samples of Quick Look alone, not in the panel: they did not say that the panel opens with its zoom, and the picture checks compared a title with the sidebar under it and read a list row that the panel covers. Repaired, with checks of the rule; judged again on the run's own pictures: clean. The before-and-now sample is gone, since it is settled

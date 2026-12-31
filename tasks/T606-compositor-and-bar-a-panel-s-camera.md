@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T01:01Z
+updated: 2026-12-31T04:36Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
 waiting: the owner
 preview: canvas kit/t606-steady: Menu bar: many menus (try); Menu bar: many menus
@@ -60,6 +60,10 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Going from few to many, the song still passes over the new menu titles for a moment, on its way to the right. It has a black backing now, so that the words do not mix.
   - your turn: Is the movement right now?
   - Should the song slide over the titles as it does here, or fade out and come back at its new place? (my pick: slide)
+- 2026-12-31T04:36Z agent: You asked to merge the other task about menus without room (T2516) into this one: done, this is the one design now.
+  - The mini version is here: with many menus the song moves beside the status icons, and with less room only its artwork and level stay there. The third row of "Menu bar: many menus" shows it.
+  - What did not fit even then goes under the double arrow at the end.
+  - your turn: Is the mini version right? And the open question from before: when the number of menus changes, should the song slide to its new place (my pick) or fade out and come back there?
 
 ## Done when
 
@@ -141,3 +145,4 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
 - 2026-12-31T00:46Z preview: canvas kit/t606-steady: Menu bar: many menus (try); Menu bar: many menus
 - 2026-12-31T00:49Z Repaired on kit/t606-steady (fa73fcf9ed): the song goes to its new place once, in one direction, never vanishing; on a hosted runner 40 menu changes: old code 10 with two moves and a turn, 187 wrong song frames; new code none. The preview now opens this branch. Running the prototypes' behaviour tests and the workspace tests.
 - 2026-12-31T01:00Z Checks on fa73fcf9ed: the prototypes' behaviour tests pass on a hosted runner (362 checks, the new bar_room.py among them); types and structure checks pass. The workspace tests stop at one failure outside this change (packages/system, the copy of the base's interface file). Not tried on macOS. Ready for the coordinator to read; nothing posted to the owner.
+- 2026-12-31T04:36Z T2516's design of titles that have no room is merged into this one, by the owner's word there (2026-12-31T04:35Z): what plays gets a mini version beside the status icons, as this task has it. The coordinator looked at the entry's eight cases; the third shows it. The owner is asked to review

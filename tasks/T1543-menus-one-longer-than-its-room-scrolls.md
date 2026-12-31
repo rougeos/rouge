@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-join
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T03:59Z
+updated: 2026-12-31T04:26Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -397,3 +397,4 @@ Lean: 1
 - 2026-12-31T03:59Z Long menus' part green on both processors before the new base: gh-52895140083 (arm64) and gh-52895152118 (x86_64), 150 passed, none red, none unjudged, on c6b31f92d7. kit/joint-84 is merged in: head d2b25dc4ac, pushed (typecheck and component unit tests green here).
   - Still to read on d2b25dc4ac: gh-52897743861 (static, arm64), gh-52897753861 and gh-52897764301 (long menus, arm64 and x86_64), gh-52897774287 and gh-52897784434 (slow press, overlay surfaces, shell menus, assistive).
 - 2026-12-31T03:59Z Looked at by the coordinator, light and dark, in a window and in a surface of its own; accepted for the 84th build at d2b25dc4ac once its five runs on the new base are read
+- 2026-12-31T04:26Z Joined in kit/joint-84 (the 84th build). Five runs on the new base read: four green; on x86_64 one check red (gh-52897764301), whose two pictures show the same rows in the same places and only the row under the pointer lit later. The check now tells a late highlight from a list that moves (58e183f294)
