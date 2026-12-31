@@ -521,7 +521,10 @@ export const Tabs: FC<TabsProps> = props => {
       asked.current = undefined;
       // The app asked first, in a dialog, and the dialog has the focus to give back to a tab that
       // is no longer there.
-      setFocusSought(id === undefined);
+      // A frame later, once the dialog has gone.
+      if (id === undefined) {
+        void notifyOnNextCommit().then(() => setTimeout(() => setFocusSought(true), DRAWN_WITHIN_MS));
+      }
     }
     const isKept = id !== undefined && drawn.ids.includes(id);
     if (id === undefined || (isKept && last.list === drawn.list)) {
@@ -538,7 +541,7 @@ export const Tabs: FC<TabsProps> = props => {
     if (!isFocusSought) {
       return;
     }
-    const timer = setTimeout(() => setFocusSought(false), DRAWN_WITHIN_MS);
+    const timer = setTimeout(() => setFocusSought(false), CLOSED_AFTER_MS);
     return () => clearTimeout(timer);
   }, [isFocusSought]);
 
