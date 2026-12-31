@@ -21,6 +21,7 @@ use crate::mounts;
 use crate::session::{self, Act};
 use crate::steps::Res;
 use crate::sys::{self, Beneath};
+use std::collections::HashSet;
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
@@ -217,6 +218,9 @@ const SUBVOLUME_INO: u64 = 256;
 /// The most subvolumes one inside another that are carried over: far beyond
 /// use, and well within the stack.
 const DEEPEST: u32 = 64;
+/// The most subvolumes of one folder that are carried over: each is a snapshot
+/// of its own, at a sign-in that waits.
+const MOST: usize = 1000;
 
 /// What a new or moved volume gets beside `files`, which must be there: the
 /// Trash, the top's owner and mode, and last the mark.
@@ -232,46 +236,100 @@ pub fn finish_layout(volume: &OwnedFd, uid: u32, gid: u32) -> Res<()> {
 /// mounted at `top` and nothing of the person's running on it (a sign-in,
 /// before anything of the folder is bound). The volume is snapshotted, the
 /// snapshot is arranged, and the two are exchanged: until that one step the
-/// account is untouched, after it the move is done. Nothing is copied and no
-/// tree is walked, so the time does not grow with what the person has. A
-/// move that fails leaves the folder as it was, for the next sign-in. `step`
-/// is the test hook, after each step.
-pub fn move_old(top: &str, user: &str, uid: u32, gid: u32, step: &dyn Fn(u32) -> Res<()>) {
+/// account is untouched, after it the move is done. No file is copied and no
+/// tree is walked; the time grows only with the names at the top and the
+/// subvolumes. A move that fails leaves the folder as it was, for the next
+/// sign-in. `short` says why the folder has not the room it should, and then
+/// nothing is moved. `step` is the test hook, after each step.
+pub fn move_old(top: &str, user: &str, uid: u32, gid: u32, short: Option<&str>, step: &dyn Fn(u32) -> Res<()>) {
     let started = Instant::now();
-    let moved = try_move(top, uid, gid, step);
-    // The copy that a failed or cut move leaves, or the old volume that was
-    // exchanged for it.
-    if let Err(e) = remove_work(top) {
-        rouge_peer::log!("{user}: what a move of the folder's layout left is not removed: {e}");
+    let not_removed = |r: Res<()>| {
+        if let Err(e) = r {
+            rouge_peer::log!("{user}: what a move of the folder's layout left is not removed: {e}");
+        }
+    };
+    match try_move(top, uid, gid, short, step) {
+        Ok(Move::NotOurs) => {}
+        // Moved at an earlier sign-in, which may have left the old volume.
+        Ok(Move::Before) => not_removed(remove_moved(top)),
+        Ok(Move::Now) => {
+            not_removed(remove_work(top));
+            rouge_peer::log!("{user}: the folder has its Trash now ({} ms)", started.elapsed().as_millis());
+        }
+        Ok(Move::Unsynced(e)) => rouge_peer::log!(
+            "{user}: the folder has its Trash now, but that could not be made sure of; the old copy is kept, and goes at the next sign-in: {e}"
+        ),
+        Ok(Move::Failed(e)) => {
+            not_removed(remove_work(top));
+            signed_in_old(user, &e);
+        }
+        // What is there could not be told: nothing is removed.
+        Err(e) => signed_in_old(user, &e),
     }
-    match moved {
-        Ok(false) => {}
-        Ok(true) => rouge_peer::log!("{user}: the folder has its Trash now ({} ms)", started.elapsed().as_millis()),
-        Err(e) => rouge_peer::log!("{user}: signed in the old way, without a Trash, and tried again at the next sign-in: {e}"),
+}
+
+fn signed_in_old(user: &str, e: &str) {
+    rouge_peer::log!("{user}: signed in the old way, without a Trash, and tried again at the next sign-in: {e}");
+}
+
+/// What `try_move` came to.
+#[derive(Debug)]
+enum Move {
+    /// Not a subvolume, or a mark that this version does not know.
+    NotOurs,
+    /// The folder has the second layout already.
+    Before,
+    /// Exchanged, and that is on disk.
+    Now,
+    /// Exchanged, but whether that is on disk is not known.
+    Unsynced(String),
+    /// Nothing was exchanged.
+    Failed(String),
+}
+
+/// The old volume that an earlier move left, removed once the exchange is
+/// surely on disk.
+fn remove_moved(top: &str) -> Res<()> {
+    let root = sys::open_dir_read(top)?;
+    if !is_left(&root)? {
+        return Ok(());
+    }
+    sys::syncfs(root.as_raw_fd()).map_err(|e| format!("syncfs: {e}"))?;
+    remove_work(top)
+}
+
+/// Whether a copy or an old volume is there. Only "there is none" says no.
+fn is_left(root: &OwnedFd) -> Res<bool> {
+    match sys::open_beneath(root.as_raw_fd(), format!("{WORK}/user"), libc::O_PATH, Beneath::SameMount) {
+        Ok(_) => Ok(true),
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => Ok(false),
+        Err(e) => Err(format!("{WORK}/user: {e}")),
     }
 }
 
 /// The copy removed, with every subvolume in it.
 fn remove_work(top: &str) -> Res<()> {
     let root = sys::open_dir_read(top)?;
-    if sys::stat_at(root.as_raw_fd(), &format!("{WORK}/user")).is_err() {
+    if !is_left(&root)? {
         return Ok(());
     }
-    remove_subvolume(&dir_beneath(&root, WORK)?, b"user")
+    remove_subvolume(&dir_beneath(&root, WORK)?, b"user", 0)
 }
 
 /// The subvolume `name` in `dir` destroyed, those in it first. `btrfs
 /// subvolume delete --recursive` cannot take one out of a read-only one.
-fn remove_subvolume(dir: &OwnedFd, name: &[u8]) -> Res<()> {
-    let it = sys::open_beneath(dir.as_raw_fd(), name, libc::O_RDONLY | libc::O_DIRECTORY, Beneath::SameMount)
-        .map_err(|e| format!("a subvolume: {e}"))?;
+fn remove_subvolume(dir: &OwnedFd, name: &[u8], depth: u32) -> Res<()> {
+    if depth > DEEPEST {
+        return Err(too_deep());
+    }
+    let it = subvolume(dir, name)?;
     let nested = subvolumes_in(&it)?;
     if !nested.is_empty() && is_read_only(&it)? {
         set_read_only(&it, false)?;
     }
     for path in &nested {
         let (from, name) = parent(&it, path)?;
-        remove_subvolume(&from, name.as_bytes())?;
+        remove_subvolume(&from, name.as_bytes(), depth + 1)?;
     }
     drop(it);
     // struct btrfs_ioctl_vol_args: fd, name.
@@ -280,20 +338,58 @@ fn remove_subvolume(dir: &OwnedFd, name: &[u8]) -> Res<()> {
     ioctl(dir, BTRFS_IOC_SNAP_DESTROY, a.as_mut_ptr()).map_err(|e| format!("destroying a subvolume: {e}"))
 }
 
-/// Whether it was moved.
-fn try_move(top: &str, uid: u32, gid: u32, step: &dyn Fn(u32) -> Res<()>) -> Res<bool> {
+/// The move itself. An error says that what is there could not be told.
+fn try_move(top: &str, uid: u32, gid: u32, short: Option<&str>, step: &dyn Fn(u32) -> Res<()>) -> Res<Move> {
     let root = sys::open_dir_read(top)?;
     let home = dir_beneath(&root, "home")?;
     let old = dir_beneath(&home, "user")?;
     let was = stat(&old)?;
     // Only a subvolume can be snapshotted and exchanged, and `layout` makes
-    // one; a mark is a folder moved already, or one `shown` refuses.
-    if was.st_ino != SUBVOLUME_INO || xattr(&old, MARK)?.is_some() {
-        return Ok(false);
+    // one.
+    if was.st_ino != SUBVOLUME_INO {
+        return Ok(Move::NotOurs);
     }
+    // A mark is a folder moved already, or one `shown` refuses.
+    if let Some(mark) = xattr(&old, MARK)? {
+        return Ok(if mark == SECOND { Move::Before } else { Move::NotOurs });
+    }
+    if let Some(e) = short {
+        return Ok(Move::Failed(format!("the folder has not the room it should: {e}")));
+    }
+    if let Err(e) = arrange(top, &root, &home, &old, &was, uid, gid, step) {
+        return Ok(Move::Failed(e));
+    }
+    // Past the exchange the account is moved, whatever fails.
+    let synced = sys::syncfs(home.as_raw_fd()).map_err(|e| format!("syncfs: {e}")).and_then(|()| step(5));
+    Ok(match synced {
+        Ok(()) => Move::Now,
+        Err(e) => Move::Unsynced(e),
+    })
+}
+
+/// Everything up to the exchange of `old` for its arranged snapshot.
+#[allow(clippy::too_many_arguments)]
+fn arrange(
+    top: &str,
+    root: &OwnedFd,
+    home: &OwnedFd,
+    old: &OwnedFd,
+    was: &libc::stat,
+    uid: u32,
+    gid: u32,
+    step: &dyn Fn(u32) -> Res<()>,
+) -> Res<()> {
     // A copy that a cut left, of the account as it was then.
     remove_work(top)?;
-    let rouge = dir_beneath(&root, "rouge")?;
+    // What cannot be moved is found before anything is made.
+    if is_read_only(old)? {
+        return Err("the folder is read-only".into());
+    }
+    if inode_flags(old)? & (FS_IMMUTABLE_FL | FS_APPEND_FL) != 0 {
+        return Err("the folder is immutable or takes additions only".into());
+    }
+    count_subvolumes(old, 0, &mut 0)?;
+    let rouge = dir_beneath(root, "rouge")?;
     // SAFETY: a valid name in an open directory.
     if unsafe { libc::mkdirat(rouge.as_raw_fd(), c"move".as_ptr(), 0o700) } != 0 {
         let e = std::io::Error::last_os_error();
@@ -301,21 +397,42 @@ fn try_move(top: &str, uid: u32, gid: u32, step: &dyn Fn(u32) -> Res<()>) -> Res
             return Err(format!("mkdir {WORK}: {e}"));
         }
     }
-    let work = dir_beneath(&root, WORK)?;
-    snapshot(&old, &work, b"user", false)?;
+    let work = dir_beneath(root, WORK)?;
+    snapshot(old, &work, b"user", false)?;
     step(1)?;
     let new = dir_beneath(&work, "user")?;
 
+    // What says how the folder itself is treated is taken off the top before
+    // anything is made in it, so that nothing made there inherits it.
+    let mut attributes = Vec::new();
+    for name in xattr_names(&new)? {
+        if let Some(value) = xattr(&new, &name)? {
+            attributes.push((name, value));
+        }
+    }
+    let flags = inode_flags(&new)?;
+    for (name, _) in &attributes {
+        // SAFETY: an open directory and a valid name.
+        if unsafe { libc::fremovexattr(new.as_raw_fd(), name.as_ptr()) } != 0 {
+            return Err(format!("an attribute of the folder: {}", std::io::Error::last_os_error()));
+        }
+    }
+    let now = inode_flags(&new)?;
+    if now & PERSONS_FLAGS != 0 {
+        set_inode_flags(&new, now & !PERSONS_FLAGS)?;
+    }
+
     // A snapshot has an empty stand-in where the original has a subvolume of
     // the person's. It cannot be renamed, so it goes first.
-    let nested = subvolumes_in(&old)?;
+    let nested = subvolumes_in(old)?;
     for path in &nested {
-        remove_stand_in(&old, &new, path)?;
+        remove_stand_in(old, &new, path)?;
     }
     // Everything into one new folder, by a name that nothing there has, and
     // that folder then to `files`: the person may have a `files` of their own.
     let entries = names(&new)?;
-    let aside = (0..).map(|n| format!(".rouge-move-{n}")).find(|a| !entries.iter().any(|e| e == a.as_str())).unwrap_or_default();
+    let taken: HashSet<&OsStr> = entries.iter().map(OsString::as_os_str).collect();
+    let aside = (0..).map(|n| format!(".rouge-move-{n}")).find(|a| !taken.contains(OsStr::new(a))).unwrap_or_default();
     let aside = CString::new(aside).map_err(|e| e.to_string())?;
     let files = make_dir(&new, &aside, uid, gid)?;
     for name in &entries {
@@ -326,30 +443,57 @@ fn try_move(top: &str, uid: u32, gid: u32, step: &dyn Fn(u32) -> Res<()>) -> Res
     step(2)?;
 
     for path in &nested {
-        copy_subvolume(&old, &files, path, 1)?;
+        copy_subvolume(old, &files, path, 1)?;
     }
     step(3)?;
 
-    // `files` takes over what the top had: it is what `~/user` shows.
-    for name in xattr_names(&new)? {
-        if let Some(value) = xattr(&new, &name)? {
-            set_xattr(&files, &name, &value).map_err(|e| format!("an attribute of the folder: {e}"))?;
-        }
-        // Off the top: an access list there would say who reaches the Trash.
-        // SAFETY: an open directory and a valid name.
-        if unsafe { libc::fremovexattr(new.as_raw_fd(), name.as_ptr()) } != 0 {
-            return Err(format!("an attribute of the folder: {}", std::io::Error::last_os_error()));
-        }
-    }
+    // `files` takes over what the top had: it is what `~/user` shows. The
+    // flags before the attributes: a compression named there stays as named.
     own(&files, was.st_uid, was.st_gid, was.st_mode & 0o7777)?;
+    if flags & PERSONS_FLAGS != 0 {
+        set_inode_flags(&files, inode_flags(&files)? | flags & PERSONS_FLAGS)?;
+    }
+    for (name, value) in &attributes {
+        set_xattr(&files, name, value).map_err(|e| format!("an attribute of the folder: {e}"))?;
+    }
     finish_layout(&new, uid, gid)?;
-    set_times(&files, &was)?;
+    set_times(&files, was)?;
     sys::syncfs(new.as_raw_fd()).map_err(|e| format!("syncfs: {e}"))?;
     step(4)?;
-    rename(&work, c"user", &home, c"user", libc::RENAME_EXCHANGE).map_err(|e| format!("exchanging the two: {e}"))?;
-    sys::syncfs(home.as_raw_fd()).map_err(|e| format!("syncfs: {e}"))?;
-    step(5)?;
-    Ok(true)
+    rename(&work, c"user", home, c"user", libc::RENAME_EXCHANGE).map_err(|e| format!("exchanging the two: {e}"))
+}
+
+fn too_deep() -> String {
+    format!("more than {DEEPEST} subvolumes one inside another")
+}
+
+/// A look alone at the subvolumes in `of`, `depth` below the folder's own: no
+/// more than are carried over.
+fn count_subvolumes(of: &OwnedFd, depth: u32, count: &mut usize) -> Res<()> {
+    let nested = subvolumes_in(of)?;
+    *count += nested.len();
+    if *count > MOST {
+        return Err(format!("more than {MOST} subvolumes"));
+    }
+    if depth >= DEEPEST && !nested.is_empty() {
+        return Err(too_deep());
+    }
+    for path in &nested {
+        let (from, name) = parent(of, path)?;
+        count_subvolumes(&subvolume(&from, name.as_bytes())?, depth + 1, count)?;
+    }
+    Ok(())
+}
+
+/// The top directory of the subvolume `name` in `dir`; anything else is
+/// refused.
+fn subvolume(dir: &OwnedFd, name: &[u8]) -> Res<OwnedFd> {
+    let it = sys::open_beneath(dir.as_raw_fd(), name, libc::O_RDONLY | libc::O_DIRECTORY, Beneath::SameMount)
+        .map_err(|e| format!("a subvolume: {e}"))?;
+    if stat(&it)?.st_ino != SUBVOLUME_INO {
+        return Err(format!("{:?} is not a subvolume", OsStr::from_bytes(name)));
+    }
+    Ok(it)
 }
 
 fn dir_beneath(dir: &OwnedFd, path: impl AsRef<[u8]>) -> Res<OwnedFd> {
@@ -448,6 +592,25 @@ const BTRFS_IOC_SUBVOL_SETFLAGS: libc::c_ulong = 0x4008_941a;
 const BTRFS_SUBVOL_RDONLY: u64 = 2;
 const BTRFS_ROOT_REF_KEY: u32 = 156;
 
+// The flags of an inode (chattr), the same numbers likewise.
+const FS_IOC_GETFLAGS: libc::c_ulong = 0x8008_6601;
+const FS_IOC_SETFLAGS: libc::c_ulong = 0x4008_6602;
+const FS_IMMUTABLE_FL: u32 = 0x10;
+const FS_APPEND_FL: u32 = 0x20;
+/// Those of a directory that a person can set: compression (c, m), no dump
+/// (d), no access times (A), synchronous (S, D) and no copy on write (C).
+const PERSONS_FLAGS: u32 = 0x4 | 0x400 | 0x40 | 0x80 | 0x8 | 0x1_0000 | 0x80_0000;
+
+fn inode_flags(of: &OwnedFd) -> Res<u32> {
+    let mut flags = 0u32;
+    ioctl(of, FS_IOC_GETFLAGS, (&mut flags as *mut u32).cast()).map_err(|e| format!("the folder's flags: {e}"))?;
+    Ok(flags)
+}
+
+fn set_inode_flags(of: &OwnedFd, mut flags: u32) -> Res<()> {
+    ioctl(of, FS_IOC_SETFLAGS, (&mut flags as *mut u32).cast()).map_err(|e| format!("the folder's flags: {e}"))
+}
+
 fn ioctl(fd: &OwnedFd, request: libc::c_ulong, arg: *mut u8) -> std::io::Result<()> {
     // SAFETY: each caller passes a buffer of the size its request names.
     match unsafe { libc::ioctl(fd.as_raw_fd(), request as _, arg) } {
@@ -511,27 +674,56 @@ fn subvolumes_in(of: &OwnedFd) -> Res<Vec<Vec<u8>>> {
         if found == 0 {
             return Ok(out);
         }
-        let mut at = 104;
-        for _ in 0..found {
-            // The header: transid, objectid, offset, type, length.
-            let word = |i: usize| u64::from_ne_bytes(std::array::from_fn(|n| a[at + i + n]));
-            let half = |i: usize| u32::from_ne_bytes(std::array::from_fn(|n| a[at + i + n]));
-            let (child, kind, len) = (word(16), half(24), half(28) as usize);
-            // btrfs_root_ref, little-endian: dirid, sequence, name_len, name.
-            let item = a.get(at + 32..at + 32 + len).ok_or("the folder's subvolumes: a short answer")?;
-            at += 32 + len;
-            from = child + 1;
-            if kind != BTRFS_ROOT_REF_KEY || item.len() < 18 {
-                continue;
-            }
-            let dirid = u64::from_le_bytes(std::array::from_fn(|i| item[i]));
-            let n = usize::from(u16::from_le_bytes([item[16], item[17]]));
-            let name = item.get(18..18 + n).ok_or("the folder's subvolumes: a short name")?;
+        let (refs, next) = root_refs(&a[104..], found, from)?;
+        from = next;
+        for (dirid, name) in refs {
             let mut path = lookup(of, id, dirid)?.1;
             path.extend_from_slice(name);
             out.push(path);
         }
+        if out.len() > MOST {
+            return Err(format!("more than {MOST} subvolumes"));
+        }
     }
+}
+
+/// The `found` references of a tree search's answer `items`, each the
+/// directory and the name of a subvolume, and the number to search from next.
+/// Anything not as it should be is an error: a subvolume passed over would go
+/// with the old volume.
+#[allow(clippy::type_complexity)]
+fn root_refs(items: &[u8], found: u32, mut from: u64) -> Res<(Vec<(u64, &[u8])>, u64)> {
+    let wrong = |what: &str| format!("the folder's subvolumes: {what}");
+    let mut refs = Vec::new();
+    let mut at = 0usize;
+    for _ in 0..found {
+        // The header: transid, objectid, offset, type, length.
+        let head = items.get(at..).and_then(|rest| rest.get(..32)).ok_or_else(|| wrong("a short answer"))?;
+        let child = u64::from_ne_bytes(std::array::from_fn(|i| head[16 + i]));
+        let kind = u32::from_ne_bytes(std::array::from_fn(|i| head[24 + i]));
+        let len = u32::from_ne_bytes(std::array::from_fn(|i| head[28 + i])) as usize;
+        let end = (at + 32).checked_add(len).ok_or_else(|| wrong("a short answer"))?;
+        let item = items.get(at + 32..end).ok_or_else(|| wrong("a short answer"))?;
+        at = end;
+        if child < from {
+            return Err(wrong("out of order"));
+        }
+        from = child.checked_add(1).ok_or_else(|| wrong("a number that no subvolume has"))?;
+        // btrfs_root_ref, little-endian: dirid, sequence, name_len, name.
+        if kind != BTRFS_ROOT_REF_KEY || item.len() < 18 {
+            return Err(wrong("not a reference"));
+        }
+        let dirid = u64::from_le_bytes(std::array::from_fn(|i| item[i]));
+        let name = &item[18..];
+        if name.len() != usize::from(u16::from_le_bytes([item[16], item[17]])) {
+            return Err(wrong("a name of another length"));
+        }
+        if matches!(name, b"" | b"." | b"..") || name.len() > 255 || name.iter().any(|b| matches!(b, b'/' | 0)) {
+            return Err(wrong("not a name"));
+        }
+        refs.push((dirid, name));
+    }
+    Ok((refs, from))
 }
 
 /// The directory of `path` below `top`, and the last name in it.
@@ -559,12 +751,11 @@ fn remove_stand_in(original: &OwnedFd, copy: &OwnedFd, path: &[u8]) -> Res<()> {
 /// `copy`, those in it likewise, read-only if it is.
 fn copy_subvolume(original: &OwnedFd, copy: &OwnedFd, path: &[u8], depth: u32) -> Res<()> {
     if depth > DEEPEST {
-        return Err(format!("more than {DEEPEST} subvolumes one inside another"));
+        return Err(too_deep());
     }
     let (from, name) = parent(original, path)?;
     let (into, _) = parent(copy, path)?;
-    let of = sys::open_beneath(from.as_raw_fd(), name.as_bytes(), libc::O_RDONLY | libc::O_DIRECTORY, Beneath::SameMount)
-        .map_err(|e| format!("a subvolume: {e}"))?;
+    let of = subvolume(&from, name.as_bytes())?;
     let read_only = is_read_only(&of)?;
     let nested = subvolumes_in(&of)?;
     // Nothing can be put into a read-only one: made writable, then closed.
@@ -626,6 +817,11 @@ mod tests {
         fn left(&self) -> bool {
             std::path::Path::new(&format!("{}/{WORK}/user", self.top)).exists()
         }
+
+        /// Nothing of a move was made, and the folder is as it was made.
+        fn untouched(&self) -> bool {
+            !self.marked() && !std::path::Path::new(&format!("{}/{WORK}", self.top)).exists()
+        }
     }
 
     impl Drop for Volume {
@@ -682,6 +878,8 @@ def line(p):
     out = [repr(p), oct(s.st_mode), s.st_uid, s.st_gid, s.st_mtime_ns, s.st_nlink]
     # The folder itself was the volume and is a directory in it now.
     if p != b".": out.append(s.st_ino)
+    if stat.S_ISDIR(s.st_mode):
+        out.append(subprocess.run([b"lsattr", b"-d", p], capture_output=True).stdout.split()[0])
     if stat.S_ISREG(s.st_mode):
         h = hashlib.sha256()
         with open(p, "rb") as f:
@@ -744,11 +942,11 @@ for root, dirs, files in os.walk(b"."):
     #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_move_keeps_everything_that_the_folder_holds() {
         let (v, before) = filled("move-all");
-        move_old(&v.top, "u", UID, UID, &no_step);
+        move_old(&v.top, "u", UID, UID, None, &no_step);
         assert_moved(&v, &before);
         // Once: the next sign-in changes nothing.
         let ids = sh(&format!("btrfs subvolume list {}", v.top));
-        move_old(&v.top, "u", UID, UID, &|_| panic!("moved twice"));
+        move_old(&v.top, "u", UID, UID, None, &|_| panic!("moved twice"));
         assert_eq!(ids, sh(&format!("btrfs subvolume list {}", v.top)));
     }
 
@@ -757,23 +955,25 @@ for root, dirs, files in os.walk(b"."):
     fn a_move_that_stops_at_any_step_leaves_one_whole_folder() {
         for cut in 1..=5u32 {
             let stop = |step| if step == cut { Err("cut".to_string()) } else { Ok(()) };
-            // A step that fails: the service goes on, and takes its copy away.
+            // A step that fails: the service goes on. Before the exchange it
+            // takes its copy away; after it the old volume is kept.
             let (v, before) = filled("move-fail");
-            move_old(&v.top, "u", UID, UID, &stop);
-            assert!(!v.left(), "step {cut}");
+            move_old(&v.top, "u", UID, UID, None, &stop);
+            assert_eq!(v.left(), cut == 5, "step {cut}");
+            assert_eq!(v.marked(), cut == 5, "step {cut}");
             if cut < 5 {
-                assert!(!v.marked(), "step {cut}");
                 assert_eq!(before, python(&v, SEEN, &v.user()), "step {cut}");
-                move_old(&v.top, "u", UID, UID, &no_step);
             }
+            move_old(&v.top, "u", UID, UID, None, &no_step);
             assert_moved(&v, &before);
             // A service that ends there: nothing is taken away until the next
             // sign-in.
             let (v, before) = filled("move-cut");
-            assert!(try_move(&v.top, UID, UID, &stop).is_err());
+            let came = try_move(&v.top, UID, UID, None, &stop).unwrap();
+            assert!(matches!(came, Move::Failed(_) if cut < 5) || matches!(came, Move::Unsynced(_) if cut == 5), "step {cut}: {came:?}");
             assert!(v.left(), "step {cut}");
             assert_eq!(v.marked(), cut == 5, "step {cut}");
-            move_old(&v.top, "u", UID, UID, &no_step);
+            move_old(&v.top, "u", UID, UID, None, &no_step);
             assert_moved(&v, &before);
         }
     }
@@ -798,7 +998,7 @@ for root, dirs, files in os.walk(b"."):
                 sh(&format!("losetup -c $(findmnt -no SOURCE {top}) && btrfs -q filesystem resize 556M {top}", top = v.top));
             }
             let before = python(&v, SEEN, &user);
-            move_old(&v.top, "u", UID, UID, &no_step);
+            move_old(&v.top, "u", UID, UID, None, &no_step);
             let at = if v.marked() { format!("{user}/files") } else { user.clone() };
             rouge_peer::log!("a full folder, {names} names at the top, grown {grown}: moved: {}", v.marked());
             assert_eq!(before, python(&v, SEEN, &at));
@@ -812,15 +1012,226 @@ for root, dirs, files in os.walk(b"."):
     fn subvolumes_past_the_deepest_leave_the_folder_as_it_was() {
         let v = Volume::new("move-deep", 1024);
         sh(&format!("cd {} && for i in $(seq 1 {}); do btrfs -q subvolume create s; cd s; done", v.user(), DEEPEST + 1));
-        move_old(&v.top, "u", UID, UID, &no_step);
-        assert!(!v.marked() && !v.left());
+        move_old(&v.top, "u", UID, UID, None, &no_step);
+        assert!(v.untouched());
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn more_subvolumes_than_are_carried_leave_the_folder_as_it_was() {
+        let v = Volume::new("move-many", 1024);
+        sh(&format!("cd {} && for i in $(seq 1 {}); do btrfs -q subvolume create s$i; done", v.user(), MOST + 1));
+        move_old(&v.top, "u", UID, UID, None, &no_step);
+        assert!(v.untouched());
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_mark_that_is_not_known_removes_nothing() {
+        let v = Volume::new("move-mark", 300);
+        sh(&format!("mkdir {t}/{WORK} && btrfs -q subvolume create {t}/{WORK}/user", t = v.top));
+        set_xattr(&sys::open_dir_read(&v.user()).unwrap(), MARK, b"3").unwrap();
+        move_old(&v.top, "u", UID, UID, None, &|_| panic!("moved"));
+        assert!(v.left());
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn only_nothing_there_says_that_nothing_is_left() {
+        for make in ["touch move", "ln -s nowhere move"] {
+            let v = Volume::new("move-left", 300);
+            sh(&format!("cd {}/rouge && {make}", v.top));
+            assert!(remove_work(&v.top).is_err(), "{make}");
+        }
+        let v = Volume::new("move-left", 300);
+        remove_work(&v.top).unwrap();
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn what_is_not_a_subvolume_is_not_treated_as_one() {
+        let v = Volume::new("move-not", 300);
+        // A directory `plain`, with a subvolume where the references of the
+        // subvolume around it would point from there.
+        let u = v.user();
+        sh(&format!("cd {u} && mkdir plain copy && btrfs -q subvolume create victim && btrfs -q subvolume create plain/victim"));
+        let dir = sys::open_dir_read(&u).unwrap();
+        let copy = dir_beneath(&dir, "copy").unwrap();
+        assert!(remove_subvolume(&dir, b"plain", 0).unwrap_err().contains("not a subvolume"));
+        assert!(copy_subvolume(&dir, &copy, b"plain", 1).unwrap_err().contains("not a subvolume"));
+        assert_eq!(sh(&format!("ls {u}/plain")), "victim\n");
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_removal_goes_no_deeper_than_a_copy_is_made() {
+        let v = Volume::new("move-remove", 1024);
+        let make = |deep: u32| sh(&format!("cd {} && for i in $(seq 1 {deep}); do btrfs -q subvolume create s; cd s; done", v.user()));
+        let dir = sys::open_dir_read(&v.user()).unwrap();
+        make(DEEPEST + 2);
+        assert!(remove_subvolume(&dir, b"s", 0).unwrap_err().contains("one inside another"));
+        sh(&format!("btrfs -q subvolume delete --recursive {}/s", v.user()));
+        make(DEEPEST + 1);
+        remove_subvolume(&dir, b"s", 0).unwrap();
+    }
+
+    // Default lists and access lists of the folder's top stay what they were,
+    // for `files`, and reach neither the Trash nor another account.
+    const LISTS: &str = r#"
+import os, struct, sys
+os.chdir(sys.argv[1])
+acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", t, p, i) for t, p, i in
+      ((1, 7, 0xffffffff), (2, 7, 4712), (4, 5, 0xffffffff), (16, 7, 0xffffffff), (32, 0, 0xffffffff)))
+os.chmod(".", 0o750)
+for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
+"#;
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn another_account_has_the_rights_it_had() {
+        for (kinds, had) in [("default", ""), ("access", "rwx"), ("default access", "rwx")] {
+            let v = Volume::new("move-acl", 300);
+            sh(&format!("chmod 755 {} {}", v.dir.display(), v.top));
+            let code = LISTS.replace("sys.argv[3:]", &format!("{:?}.split()", kinds));
+            python(&v, &code, &v.user());
+            let rights = |at: &str| {
+                sh(&format!("for r in r w x; do setpriv --reuid=4712 --regid=4712 --clear-groups test -$r {at} && printf $r || true; done"))
+            };
+            let lists = |at: &str| {
+                let fd = sys::open_dir_read(at).unwrap();
+                [c"system.posix_acl_access", c"system.posix_acl_default"].map(|n| xattr(&fd, n).unwrap())
+            };
+            let (before, lists_before) = (rights(&v.user()), lists(&v.user()));
+            assert_eq!(before, had, "{kinds}");
+            move_old(&v.top, "u", UID, UID, None, &no_step);
+            let files = format!("{}/files", v.user());
+            // The top lets the person's group and nobody else in; `files`
+            // is asked as it is attached, on its own.
+            sh(&format!("mkdir {d}/shown && mount --bind {files} {d}/shown", d = v.dir.display()));
+            let shown = format!("{}/shown", v.dir.display());
+            let after = rights(&shown);
+            sh(&format!("umount {shown}"));
+            assert_eq!(after, before, "{kinds}");
+            assert_eq!(lists(&files), lists_before, "{kinds}");
+            for trash in ["trash", "trash/files", "trash/info"] {
+                assert_eq!(lists(&format!("{}/{trash}", v.user())), [None, None], "{kinds}: {trash}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn the_flags_of_the_folder_go_to_files_alone() {
+        for flags in ["CmAdSD", "cAd"] {
+            let v = Volume::new("move-flags", 300);
+            sh(&format!("chattr +{flags} {}", v.user()));
+            let of = |at: &str| sh(&format!("lsattr -d {at}")).split(' ').next().unwrap().to_string();
+            let before = of(&v.user());
+            move_old(&v.top, "u", UID, UID, None, &no_step);
+            assert!(v.marked());
+            assert_eq!(of(&format!("{}/files", v.user())), before, "{flags}");
+            for none in ["", "/trash", "/trash/files", "/trash/info"] {
+                let has = of(&format!("{}{none}", v.user()));
+                assert!(has.chars().all(|c| c == '-'), "{flags}: {none}: {has}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_folder_that_cannot_be_changed_is_left_alone() {
+        for (make, unmake) in [("chattr +i .", "chattr -i ."), ("chattr +a .", "chattr -a ."), ("btrfs -q property set . ro true", "true")] {
+            let v = Volume::new("move-ro", 300);
+            sh(&format!("cd {} && {make}", v.user()));
+            move_old(&v.top, "u", UID, UID, None, &no_step);
+            assert!(v.untouched(), "{make}");
+            sh(&format!("cd {} && {unmake}", v.user()));
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_folder_short_of_its_room_is_not_moved() {
+        let v = Volume::new("move-short", 300);
+        move_old(&v.top, "u", UID, UID, Some("no room on the partition"), &no_step);
+        assert!(v.untouched());
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn many_taken_names_do_not_slow_the_move() {
+        let v = Volume::new("move-names", 2048);
+        sh(&format!("cd {} && seq 0 99999 | sed s/^/.rouge-move-/ | xargs touch; sync", v.user()));
+        let t = Instant::now();
+        move_old(&v.top, "u", UID, UID, None, &no_step);
+        rouge_peer::log!("move: 100000 taken names: {} ms", t.elapsed().as_millis());
+        assert!(v.marked() && t.elapsed() < Duration::from_secs(10));
+    }
+
+    // Answers of a tree search, made up.
+    fn answer(refs: &[(u64, u32, u32, &[u8])]) -> Vec<u8> {
+        let mut a = Vec::new();
+        for (child, kind, len, item) in refs {
+            for v in [0, 5, *child] {
+                a.extend_from_slice(&u64::to_ne_bytes(v));
+            }
+            a.extend_from_slice(&kind.to_ne_bytes());
+            a.extend_from_slice(&len.to_ne_bytes());
+            a.extend_from_slice(item);
+        }
+        a
+    }
+
+    fn named(name: &[u8], said: u16) -> Vec<u8> {
+        let mut item = [7u64.to_le_bytes(), 1u64.to_le_bytes()].concat();
+        item.extend_from_slice(&said.to_le_bytes());
+        item.extend_from_slice(name);
+        item
+    }
+
+    fn one(child: u64, item: &[u8]) -> Vec<u8> {
+        answer(&[(child, BTRFS_ROOT_REF_KEY, item.len() as u32, item)])
+    }
+
+    #[test]
+    fn references_are_read_as_btrfs_writes_them() {
+        let (a, b) = (named(b"a", 1), named(b"b\nb", 3));
+        let two = [one(300, &a), one(301, &b)].concat();
+        let (refs, next) = root_refs(&two, 2, 300).unwrap();
+        assert_eq!(refs, [(7, &b"a"[..]), (7, &b"b\nb"[..])]);
+        assert_eq!(next, 302);
+    }
+
+    #[test]
+    fn a_reference_that_is_not_as_it_should_be_is_an_error() {
+        let a = named(b"a", 1);
+        let good = one(300, &a);
+        let long = [b'n'; 256];
+        let mut wrong = vec![
+            ("a header cut short", good[..31].to_vec()),
+            ("an item cut short", good[..good.len() - 1].to_vec()),
+            ("a length past the end", answer(&[(300, BTRFS_ROOT_REF_KEY, u32::MAX, &a)])),
+            ("another kind", answer(&[(300, BTRFS_ROOT_REF_KEY + 1, a.len() as u32, &a)])),
+            ("too short an item", one(300, &a[..17])),
+            ("a child below where it was searched from", one(299, &a)),
+            ("the last number", one(u64::MAX, &a)),
+            ("a name shorter than said", one(300, &named(b"a", 2))),
+            ("a name longer than said", one(300, &named(b"ab", 1))),
+        ];
+        for name in [&b""[..], b".", b"..", b"a/b", b"a\0b", &long] {
+            wrong.push(("a name", one(300, &named(name, name.len() as u16))));
+        }
+        for (what, bytes) in &wrong {
+            assert!(root_refs(bytes, 1, 300).is_err(), "{what}: {bytes:?}");
+        }
+        assert!(root_refs(&good, 2, 300).is_err(), "more said than there are");
     }
 
     // What the move costs: printed, and held to a generous end.
     #[test]
     #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_move_takes_no_longer_for_more_files() {
-        for (files, top, mib, subvolumes) in [(1000, 10, 0, 0), (100_000, 10, 0, 0), (200_000, 20_000, 0, 0), (10, 10, 1500, 0), (10, 10, 0, 100)] {
+        for (files, top, mib, subvolumes) in [(1000, 10, 0, 0), (100_000, 10, 0, 0), (200_000, 20_000, 0, 0), (10, 10, 1500, 0), (10, 10, 0, 100), (10, 10, 0, MOST)] {
             let v = Volume::new("move-time", 4096);
             sh(&format!(
                 "cd {user} && python3 -c 'import os
@@ -831,7 +1242,7 @@ for i in range({files}): open(\"d%d/f%d\" % (i % {top}, i), \"w\").write(\"x\" *
                 user = v.user()
             ));
             let t = Instant::now();
-            move_old(&v.top, "u", UID, UID, &no_step);
+            move_old(&v.top, "u", UID, UID, None, &no_step);
             let took = t.elapsed();
             rouge_peer::log!("move: {files} files in {top} top folders, a file of {mib} MiB, {subvolumes} subvolumes: {} ms", took.as_millis());
             assert!(v.marked() && took < Duration::from_secs(30));

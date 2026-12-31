@@ -899,7 +899,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 // A folder from before the Trash is given it here, before
                 // anything of the person's can see it (volume.rs).
                 let at = top.to_string_lossy();
-                slow::timed("giving the folder its Trash", || volume::move_old(&at, name, rec.uid, rec.gid, &|step| HOOK.at("move", name, step)));
+                slow::timed("giving the folder its Trash", || {
+                    volume::move_old(&at, name, rec.uid, rec.gid, plan.failed.as_deref(), &|step| HOOK.at("move", name, step))
+                });
             }
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
