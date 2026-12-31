@@ -1348,6 +1348,78 @@ fn a_change_is_done_when_both_profiles_have_it() {
 }
 
 /// A no to its end does not say that it is over.
+/// NetworkManager does not always end a join at a sleep, so the service does.
+#[test]
+fn a_join_that_a_sleep_cuts_ends_as_interrupted() {
+    let bed = bed("slept", |w| {
+        at_home(w);
+        w.stations[1].meets = Meets::Waits;
+    });
+    bed.until_on("Home");
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(join("Work", RIGHT)));
+        bed.until("joining", |s| s["wifi"]["joining"]["name"]["text"] == "Work" && s["wifi"]["joined"].is_null());
+        // Anybody can say it, and a wake alone cuts nothing.
+        bed.world(|w| w.sleeps(":1.66", true));
+        bed.world(|w| w.sleeps(LOGIN, false));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!reply.is_finished());
+        bed.world(|w| w.sleeps(LOGIN, true));
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Interrupted));
+    });
+    // Nothing is left of it, and the computer goes back.
+    assert_eq!(bed.profiles(), [(HOME.into(), "Home".into(), true)]);
+    bed.until_on("Home");
+}
+
+/// One that joins by itself is left to NetworkManager: ending it would keep it
+/// from being joined again after the wake.
+#[test]
+fn a_sleep_ends_the_join_of_a_saved_network_only_where_it_is_not_joined_by_itself() {
+    for (name, joins_by_itself) in [("slept-saved", true), ("slept-saved-off", false)] {
+        let bed = bed(name, move |w| {
+            at_home(w);
+            w.stations[1].meets = Meets::Waits;
+            let path = w.keep("0000000000000002", "Work", Some(RIGHT), true);
+            let kept = w.profiles.get_mut(&path).unwrap();
+            kept.settings.get_mut("connection").unwrap().insert("autoconnect".into(), Value::from(joins_by_itself).try_to_owned().unwrap());
+        });
+        bed.until_on("Home");
+        std::thread::scope(|t| {
+            let reply = t.spawn(|| bed.ask(join_saved("0000000000000002", "")));
+            bed.until("joining", |s| s["wifi"]["joining"]["name"]["text"] == "Work" && s["wifi"]["joined"].is_null());
+            bed.world(|w| w.calls.clear());
+            bed.world(|w| w.sleeps(LOGIN, true));
+            assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Interrupted));
+        });
+        let is_ended = bed.world(|w| w.calls.iter().any(|c| c == "DeactivateConnection"));
+        assert_eq!(is_ended, !joins_by_itself, "{name}");
+        assert_eq!(bed.profiles().len(), 2);
+    }
+}
+
+/// Also one that is still looked for.
+#[test]
+fn a_sleep_ends_a_join_that_still_looks_for_its_network() {
+    let bed = bed("slept-looking", |w| {
+        at_home(w);
+        // No look around comes to its end.
+        w.is_mute = true;
+    });
+    bed.until_on("Home");
+    bed.world(|w| w.calls.clear());
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(join("Nobody", RIGHT)));
+        while !bed.world(|w| w.calls.iter().any(|c| c == "RequestScan")) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        bed.world(|w| w.sleeps(LOGIN, true));
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Interrupted));
+    });
+    assert!(bed.world(|w| w.calls.iter().all(|c| !c.contains("Activate"))));
+    assert_eq!(bed.joined().as_deref(), Some("Home"));
+}
+
 #[test]
 fn a_join_that_cannot_be_ended_is_not_over() {
     let bed = bed("goes-on", |w| {
