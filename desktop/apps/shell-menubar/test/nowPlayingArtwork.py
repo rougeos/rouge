@@ -137,13 +137,10 @@ class Watch:
             at = time.monotonic()
             found, lit = seen(self.rect)
             colors = {name for name, count in found.items() if count >= 12}
-            # "colors": the song's gradient, drawn whole. A square turned nearly to its edge is neither.
-            what = colors or ({"gradient"} if lit >= 0.7 * self.area else set())
+            # With no picture's color, the song's gradient, if the square is drawn whole (16 points by 16,
+            # less its corners); one turned nearly to its edge is neither.
+            what = colors or ({"gradient"} if lit >= 200 else set())
             self.frames.append((at, what, found, lit))
-
-    @property
-    def area(self):
-        return self.rect[2] * self.rect[3]
 
     def end(self, after=0.0):
         time.sleep(after)
@@ -379,8 +376,13 @@ def checks():
         check("nowPlayingArtwork.file-in-its-cache", not found and lit > 180 and set(after) == {"orange"},
               {"before": found, "after": after})
 
-        # With motion reduced it does not turn: the square is never narrow.
-        appearance({"isMotionReduced": True})
+        # With motion reduced it does not turn: the square is never narrow. (The renderer is told by
+        # the inspect interface's stand-in for the system's setting, and tells the app at its next
+        # frame: one change first.)
+        bar.inspect.call("reduced_motion", on=True)
+        play("Still", flat("cyan"))
+        until(bar_rect, is_only("cyan", 180))
+        time.sleep(0.6)
 
         narrow = []
         for i, name in enumerate(("red", "green", "blue", "yellow")):
@@ -390,7 +392,7 @@ def checks():
             narrow += [lit for _, _, found_, lit in frames if 20 < sum(found_.values()) and lit < 150]
         found, _ = seen(bar_rect())
         check("nowPlayingArtwork.reduced-motion", set(found) == {"yellow"} and not narrow, {"colors": found, "narrow frames": narrow})
-        appearance({})
+        bar.inspect.call("reduced_motion", on=False)
 
         # Memory and time over a day's worth of songs: eight pictures, turn after turn.
         eight = [flat(name) for name in names[:8]]
@@ -431,13 +433,16 @@ def checks():
                     appearance({"colorScheme": look})
                     play(f"Harbor Evening {scale} {look}", square(photo))
                     time.sleep(1.2)
-                    is_out = panel_out()
+                    bar.inspect.act(ITEM)
+                    is_out = n.wait(lambda: node(PANEL), bool)
+                    time.sleep(0.8)
                     check(f"nowPlayingArtwork.pictured-{look}-{scale}", bool(is_out), {"panel": bool(is_out)})
                     if files and is_out:
                         px_, py, pw, ph = box(PANEL)
                         subprocess.run(["grim", "-g", f"{px_ - 60},0 {pw + 120}x{py + ph + 8}",
                                         os.path.join(files, f"panel-{look}-{scale}.png")], check=True)
-                    pointer("move", 40, 300)
+                    if is_out:
+                        bar.inspect.act(ITEM)
                     n.wait(lambda: node(PANEL), lambda t: not t)
                     time.sleep(0.8)
                     if files:
