@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T01:11Z
-blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
+updated: 2026-12-31T03:29Z
+blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -303,3 +303,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Notes and the Messages prototype already use the shared sidebar row in the source on main. Check the drawings for row height and text insets. The launcher check still needs desktop 82 installed.
 - 2026-12-31T01:11Z I checked the light and dark drawings of Notes and Messages on main at a3fd2f3009. At both scales all six notes and sixteen conversations have 52 pt rows. Notes leaves 12 pt on both sides. In Messages the picture, time and unread count sit 6 pt inside the row. Neither app overrides Kit’s sizing.
   - These are offscreen canvas examples using the matching local module. Sent the evidence to Kit for T1593. The installed launcher check remains open.
+- 2026-12-31T03:27Z unblocked: Checking how Notes reaches the launcher. The framework in image 34 has the editor, but the image’s app lists omit Notes.
+- 2026-12-31T03:27Z Image 34 at e38ed988ab and d76edba02d pins a revision containing apps/notes. The image’s Flatpak list contains Cosmos, Software and TestSample. Neither the system apps nor the development set includes Notes.
+  - OS task T2853 covers installing Notes. Checking the app’s packaging requirements separately before the launcher trial.
+- 2026-12-31T03:29Z Notes and the Kit packaging code match between main c1a568b5145b and image 34’s pin c7b8a5e27302. The launcher and metainfo templates both take the name Notes. The app opens notes.sqlite in its private data folder.
+  - Expected rights match TestSample with the Notes ID. Only Wayland and DRI on Freedesktop 26.08 with Kit interface 1.0. No helper, web engine, network, audio or shared folders.
+  - No cached framework.json matched either revision. T2853 still needs to build the package with the image’s framework, check the rights and installed name, and open Notes from the launcher on both processors.
+- 2026-12-31T03:29Z blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T01:07Z
+updated: 2026-12-31T02:32Z
 blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.
 waiting: the owner
 parent: T658
@@ -120,3 +120,4 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-31T01:07Z I checked both previews at 39a3ae4ac3 and the examples with Home last, the menu on Desktop and the three Maps folders. Only the sample shortcuts change.
   - The reorder examples used Kit’s callback. Pointer, keyboard and saved order checks still follow design approval.
 - 2026-12-31T01:07Z blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.
+- 2026-12-31T02:32Z Kit included Option-Up and Option-Down in the desktop 83 candidate at e038e0c650. Iteration 3 already uses movable Home, no Remove for Home and no Move Up or Move Down items. Once the wording is settled, check both keys and the empty menu on the shared sidebar.

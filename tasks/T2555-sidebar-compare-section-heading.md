@@ -5,7 +5,7 @@ status: in-progress
 owner: t2555-sidebar-headings
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T01:30Z
+updated: 2026-12-31T02:47Z
 waiting: the owner
 parent: T2032
 preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
@@ -32,6 +32,7 @@ Owner, 28 December 2026, T2032 iteration 4
   - your turn: which letter? (or a mix, such as D with E's spacing)
 - 2026-12-31T01:06Z agent, state: You asked in T1960 for one heading in the sidebar and in tables. The next preview shows both together, there; no answer is needed here.
 - 2026-12-31T01:30Z agent, state: The headings are ready to look at in T1960, sidebar and table together. No answer is needed here.
+- 2026-12-31T02:47Z agent, state: Asked in T1960, sidebar and table together. No answer is needed here
 
 ## Done when
 

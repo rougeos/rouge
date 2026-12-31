@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T02:20Z
-blocked: The x86_64 checks passed. Waiting for the same dock and selection check on the Air with desktop 81 or newer. Kit tracks the delay after a refusal in T2848.
+updated: 2026-12-31T03:28Z
+blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.
 parent: T1709
 ---
 
@@ -81,3 +81,5 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
   - After access returned, Ctrl-Q closed both windows and cleared their rows and the dock dot. Clicking Files restored the dot and opened one focused Home window. I sent Kit the pictures for T2754 and requested the Air check.
 - 2026-12-31T02:20Z blocked: The x86_64 checks passed. Waiting for the same dock and selection check on the Air with desktop 81 or newer. Kit tracks the delay after a refusal in T2848.
 - 2026-12-31T02:20Z Mac confirmed the check is on the next regular M1 laptop visit after the image 34 build is published for the Air.
+- 2026-12-31T03:28Z Kit accepted 41a5315ed3 for desktop 84 in T2848 after both Linux checks. On the first image with that fix, refuse Open Folder and type immediately in Home. If the person chose another window, that window should keep the keyboard.
+- 2026-12-31T03:28Z blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.

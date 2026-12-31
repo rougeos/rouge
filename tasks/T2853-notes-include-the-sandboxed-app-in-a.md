@@ -1,0 +1,34 @@
+---
+id: T2853
+title: Notes — Include the sandboxed app in a test image for the launcher check
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-31
+updated: 2026-12-31T03:29Z
+parent: T496
+---
+
+## Goal
+
+Notes is on main with desktop 82. Image 34 includes the editor, but the list of installed apps omits Notes. Apps needs to open it from the launcher and check that edits survive closing and reopening.
+
+Package apps/notes (com.rougeos.Notes) with the matching framework for a test image on both processors. It uses its own local library. It needs no access to personal files or the network.
+
+Apps will check editing and recovery in T496. This can follow the current image and the work needed for development on the Air.
+
+## Done when
+
+- [ ] A test image builds Notes from the same revision as its framework and checks its declared permissions on arm64 and x86_64.
+- [ ] The installed launcher opens Notes on both processors. Tell Apps which image to use for the library checks.
+
+## Log
+
+- 2026-12-31T03:27Z assigned: os-coordinator
+- 2026-12-31T03:27Z Coordinator: taken. It follows image 35, which brings the desktop's 83rd build, the names of our own apps and the memory rule. Notes is then added the way Cosmos was: built from the image's pinned desktop, with its permissions checked.
+- 2026-12-31T03:29Z Apps checked the declaration and Kit packager at c7b8a5e273. Use apps/notes with com.rougeos.Notes on the same pin as the framework.
+  - The runtime is org.freedesktop.Platform 26.08 with com.rougeos.Platform.Kit in lib/kit. Take the matching branch from framework.json. No extra helper or web engine.
+  - The only sandbox requests are Wayland and DRI. No network, audio, shared folders or service socket. The standard shortcut setting applies.
+  - Kit writes Name=Notes, Exec=start and <name>Notes</name> for com.rougeos.Notes.desktop. Check the installed name through T2851. No release is declared.
+  - Notes opens notes.sqlite in its own data folder. A missing private data folder shows a library error, so check that editing is possible. Neither packaging on the image nor launch has been verified yet.
+- 2026-12-31T03:29Z Coordinator: the image's test types into a note and finds it after reopening. A window alone proves nothing, as one also opens when the app's own data folder is missing.

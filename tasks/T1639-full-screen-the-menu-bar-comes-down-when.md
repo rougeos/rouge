@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T01:57Z
+updated: 2026-12-31T02:34Z
 parent: T109
 preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
@@ -161,3 +161,4 @@ Menu bar over full screen: build it this way?
   - The coordinator's choice, told to the owner: no rounded corners over a full screen app while game mode is on.
 - 2026-12-31T01:49Z checked: The owner has seen it move and said that it is right
 - 2026-12-31T01:57Z Phase 2 (build): page, record D488 and its row, the compositor's build (full_screen_bar.rs) and checks are on kit/t1639-bar-build. Nothing is asked of apps or of the bar program; no new protocol or name. Checking on hosted runners now.
+- 2026-12-31T02:34Z Hosted arm64 run of the changed checks green: clippy both ways, the headless steps on both renderers, scanout check 47/47 (bar away: app's picture direct; bar down: composed; back within two frames). The key over a full screen app now opens the app's menu (the bar program, the feed's front window says full screen). Full desktop and kit runs started at 08888674ca.

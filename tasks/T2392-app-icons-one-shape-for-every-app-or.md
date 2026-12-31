@@ -5,8 +5,10 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T02:16Z
+updated: 2026-12-31T02:24Z
+waiting: the owner
 parent: T2330
+preview: canvas kit/t2392-border: App icons: the standard border
 ---
 
 ## Goal
@@ -48,6 +50,14 @@ Lean: 1
   - The same eight icons today and in one shape, in light and in dark.
   - From the left: round, a bare drawing, a square with other corners, a wide one, a dark one, a white one, a full square, one of ours.
 - 2026-12-31T02:09Z agent, state: Seen: one shape for all, and a standard border on it. Drawing the border now, on every kind of icon and at every size, for you to look at.
+- 2026-12-31T02:24Z agent, iteration 1: Every app icon has the same thin border now, also the ones that already fill the square. Press Open Preview.
+  - It is one pixel, 10 percent: black in light, white in dark. It is the line that the plate for an app with no icon already has.
+  - You see it in a list, in the dock over a light and a dark wallpaper, and at the App Store's sizes, light and dark side by side.
+  - It helps most where an icon has the color of what is behind it: a white icon on a white window, a black one on a dark window.
+  - On the light dock over a dark wallpaper it helps least; there the shadow does the work.
+  - Border at the top switches to none, as today, and to a stronger one. On switches to a border only for icons that we put on a square.
+  - The third-party icons are made up. I looked at it in pictures, not in a window.
+  - your turn: Is this the border you meant? (my pick: the thin one, on every icon. The stronger one looks like an outline drawn around the small icons)
 
 ## Done when
 
@@ -81,3 +91,11 @@ Lean: 1
   - next: a round that shows the border on every kind of icon, then the page and the decision record (D489)
 - 2026-12-31T02:11Z Border round started (kit/t2392-border from kit/joint-83): canvas entry 'App icons: the standard border' written; types pass. Building its macOS module on a hosted runner to look at it.
 - 2026-12-31T02:16Z The border's decision will be D490: D489 went to the apps' menus (T741)
+- 2026-12-31T02:24Z Border round ready for the coordinator to look at, not shown to the owner yet: kit/t2392-border at e70aa8a2e, entry 'App icons: the standard border'.
+  - It opens on a one-pixel line at 10% (dark in light, light in dark) on every icon; knobs for none, a stronger one, and only on a plain tile.
+  - Looked at off screen at 1440 x 900, scale 1 and 2: no fringe, sizes unchanged, clear at 16 pt. TypeScript only, no Rust needed. Types and the component structure test pass.
+- 2026-12-31T02:24Z preview: canvas kit/t2392-border: App icons: the standard border
+- 2026-12-31T02:24Z The border round is posted: kit/t2392-border at e70aa8a2e2, looked at by the coordinator in light and dark
+  - one pixel at 10 percent over the icon's edge, inside its outline, so no size changes; the same line as the plate for an app with no icon
+  - after the word: it goes into the library's icon picture (not twice on the plate), then app-icons.md, D490, a change note and the picture checks
+  - not seen yet: Linux, a real display
