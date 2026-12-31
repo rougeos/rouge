@@ -1,6 +1,6 @@
 import type { LiveDb } from "@rouge-kit/live-query";
 
-export const FILES_DB_VERSION = 7;
+export const FILES_DB_VERSION = 8;
 
 export class NewerFilesDatabase extends Error {
   readonly found: number;

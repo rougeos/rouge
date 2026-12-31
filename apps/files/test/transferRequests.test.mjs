@@ -53,7 +53,9 @@ test("an upgrade from v4 preserves the window and creates no work", async t => {
   const { db, windows, store } = await session(t);
   const key = windows.create();
   const before = windows.get(key);
-  db.raw.exec(`DROP TABLE last_active_window;
+  db.raw.exec(`ALTER TABLE open_windows DROP COLUMN run_id;
+    ALTER TABLE open_windows DROP COLUMN is_closed;
+    DROP TABLE last_active_window;
     ALTER TABLE open_windows DROP COLUMN folder_view;
     DROP TABLE last_closed_window;
     ALTER TABLE open_windows DROP COLUMN placement_id;
@@ -61,14 +63,16 @@ test("an upgrade from v4 preserves the window and creates no work", async t => {
     PRAGMA user_version = 4`);
   const after = new FilesWindows(db);
   assert.deepEqual(after.get(key), before);
-  assert.equal(db.get("PRAGMA user_version").user_version, 7);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
   assert.deepEqual(store.read(), []);
 });
 
 test("a v5 upgrade preserves an open window ID and pending transfer through rollback and retry", async t => {
   const { db, windows, store } = await session(t);
   const key = windows.create("Work");
-  db.raw.exec(`DROP TABLE last_active_window;
+  db.raw.exec(`ALTER TABLE open_windows DROP COLUMN run_id;
+    ALTER TABLE open_windows DROP COLUMN is_closed;
+    DROP TABLE last_active_window;
     ALTER TABLE open_windows DROP COLUMN folder_view;
     DROP TABLE last_closed_window;
     ALTER TABLE open_windows DROP COLUMN placement_id;
@@ -100,7 +104,9 @@ test("v6 retry preserves visits, independent placements and pending work without
   saved.finish("ended");
   const place = windows.create();
   windows.retire(place);
-  db.raw.exec(`DROP TABLE last_active_window;
+  db.raw.exec(`ALTER TABLE open_windows DROP COLUMN run_id;
+    ALTER TABLE open_windows DROP COLUMN is_closed;
+    DROP TABLE last_active_window;
     ALTER TABLE open_windows DROP COLUMN folder_view;
     INSERT INTO transfer_requests (id, session, batch, request, state)
       VALUES ('one', 'earlier', 'original', '{"name":"note"}', 'pending');
@@ -112,7 +118,7 @@ test("v6 retry preserves visits, independent placements and pending work without
   }), /interrupted/);
   assert.equal(db.get("PRAGMA user_version").user_version, 6);
   const after = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 7);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
   assert.deepEqual(after.get(saved.key), { path: "Work", selected: ["note"], direction: "descending" });
   assert.equal(after.placement(saved.key), closed.id);
   assert.equal(after.nextPlacement(), place);
@@ -124,6 +130,39 @@ test("v6 retry preserves visits, independent placements and pending work without
   assert.deepEqual(store.read(), before);
   restored.finish("ended");
   fresh.finish("closed");
+});
+
+test("a v7 retry keeps existing windows without an inferred owner and leaves transfers alone", async t => {
+  const { db, windows, store } = await session(t);
+  const id = windows.create();
+  windows.retire(id);
+  const work = windows.open(windows.create("Work"));
+  work.view.set("columns");
+  work.sidebar.resize(250);
+  work.activate();
+  const other = windows.create();
+  work.finish("ended");
+  db.raw.exec(`ALTER TABLE open_windows DROP COLUMN run_id;
+    ALTER TABLE open_windows DROP COLUMN is_closed;
+    INSERT INTO transfer_requests (id, session, batch, request, state)
+      VALUES ('one', 'earlier', 'original', '{"name":"note"}', 'pending');
+    PRAGMA user_version = 7`);
+  const before = db.raw.all("SELECT * FROM open_windows ORDER BY rowid");
+  const transfers = store.read();
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db, "current");
+    throw new Error("interrupted");
+  }), /interrupted/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 7);
+  assert.deepEqual(db.raw.all("SELECT * FROM open_windows ORDER BY rowid"), before);
+  const after = new FilesWindows(db, "current");
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
+  assert.deepEqual(after.restoreKeys([id, other]), [
+    { id, key: work.key, run: null }, { id: other, key: other, run: null },
+  ]);
+  assert.deepEqual(db.raw.all("SELECT * FROM open_windows ORDER BY rowid").map(row => ({ ...row })),
+    before.map(row => ({ ...row, run_id: null, is_closed: 0 })));
+  assert.deepEqual(store.read(), transfers);
 });
 
 test("a refused group and an outer rollback leave no work or Quit guard, even with a later identical selection", async t => {
