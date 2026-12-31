@@ -19,7 +19,10 @@
 //!   it. The state line says `"judged":{"press":3,"counts":true}`. It
 //!   counts only if their last press went there, once, while a question may be shown, and if that
 //!   press began half a second or more after the question was said up (also again), its surface was
-//!   first drawn, and it could be seen again: by the compositor's own clock. The
+//!   first drawn, and it could be seen again: by the compositor's own clock. A press on it before
+//!   then starts the half second again: a question waits until the person has stopped pressing. A
+//!   plain key within a second of another is typing and does not count (a Space after a Tab is no
+//!   plain key, nor are Return and Escape: activation.rs). The
 //!   start's token is then as good as one made for that press, for a window of that app alone,
 //!   and the app is told as opening again. With no token, the first window of a sandbox of that
 //!   app takes the press (`Activation::named_for`), by the rules of every press: once, while it
@@ -121,8 +124,12 @@ impl Comp {
     /// The person's last press went to `surface`.
     pub fn question_pressed(&mut self, surface: &WlSurface) {
         if self.is_question(surface) {
-            let number = self.activation.presses.number();
-            self.questions.press = Some((number, Instant::now()));
+            let (number, now) = (self.activation.presses.number(), Instant::now());
+            self.questions.press = Some((number, now));
+            // A question waits until the person has stopped pressing.
+            if let Some(up) = self.questions.up.as_mut().filter(|up| now.saturating_duration_since(up.since) < SETTLED) {
+                up.since = now;
+            }
             if let Some(up) = self.questions.up.as_mut().filter(|up| up.upto + 1 == number) {
                 up.upto = number;
             }
@@ -269,6 +276,9 @@ impl Comp {
         let at = at.filter(|_| is_unused).ok_or("no press of the person's is on it")?;
         if at.saturating_duration_since(up.since) < SETTLED {
             return Err("the press began too soon");
+        }
+        if self.activation.presses.is_typing(at) {
+            return Err("the key was typing");
         }
         Ok(now)
     }

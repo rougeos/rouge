@@ -6,7 +6,8 @@
   "license": "GPL-3.0-only",
   "description": "How each app is, for the parts of the desktop's one program: what the compositor tells of its windows joined with how its starts went (kit/docs/proposals/app-states.md)",
   "exports": {
-    ".": "./src/useAppStates.ts"
+    ".": "./src/useAppStates.ts",
+    "./watch": "./src/appStates.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

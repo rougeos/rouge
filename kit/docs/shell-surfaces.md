@@ -444,6 +444,9 @@ const { states, focused, ask, dismiss, end } = useAppStates();
 - **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the
   apps is open: they are asked whether they answer.
 - **`dismiss(row)`** takes away the mark of one that ended.
+- **An app that the person opened and that ended before a window** is said in a dialog, and the dock's mark
+  goes with its answer ([proposals/app-states.md](proposals/app-states.md), "An app that does not open is said
+  in a dialog").
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
 - **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
   (T486, `desktop/apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window

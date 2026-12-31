@@ -107,7 +107,7 @@ A sandboxed app calls `org.freedesktop.portal.OpenURI`, and the front end asks `
 - **The address is looked at for one thing**: its kind, what stands before the first colon, has to be the one that `content_type` names. Nothing else of it is taken, logged or kept.
 - **Bounds:** one open request for an app and 8 for web links in all; the offered apps as many as one message holds; two looks for the browser at a time, 3 s for each; 2 s for the compositor. A `Close` ends a request, and so does the front end's going. Each request has a number of its own beside its path (`links/requests.rs`): an answer belongs to the request it was asked for, and no task goes on after its request has ended.
 
-**A link of an app's own kind**, such as `example://`, which leads from a browser back into an app (D473), has its own page: [docs/app-links.md](docs/app-links.md). The question it needs is not drawn yet, so none is opened.
+**A link of an app's own kind**, such as `example://`, which leads from a browser back into an app (D473), has its own page: [docs/app-links.md](docs/app-links.md). The person is asked by the desktop's program, which takes the question from a socket of ours (`links/card.rs`).
 
 ## Files on external disks
 
