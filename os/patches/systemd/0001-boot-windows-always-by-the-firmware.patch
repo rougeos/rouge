@@ -21,7 +21,7 @@ Changed here:
 - Where a Windows is in the list, the list is shown for five seconds, unless
   somebody has set the seconds. 0 and a hidden list count as not set.
 
-Against systemd 261.5.
+Against systemd 261.6.
 
 --- a/src/boot/boot.c
 +++ b/src/boot/boot.c
@@ -238,7 +238,7 @@ Against systemd 261.5.
  #endif
  
  static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FILE *root) {
-@@ -2292,8 +2347,91 @@ static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FIL
+@@ -2292,8 +2347,92 @@ static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FIL
                          title ?: u"Windows Boot Manager",
                          u"\\EFI\\Microsoft\\Boot\\bootmgfw.efi");
  
@@ -322,7 +322,8 @@ Against systemd 261.5.
 +                                        "%ls%ls", title ?: u"Windows Boot Manager", listed ? u" (another disk)" : u"");
 +
 +                        BootEntry *e = config_add_entry_loader_auto(
-+                                        config, handles[j], root, NULL, id, listed ? 0 : 'w', shown, WINDOWS_LOADER);
++                                        config, handles[j], root, NULL, LOADER_AUTO_WINDOWS, id,
++                                        listed ? 0 : 'w', shown, WINDOWS_LOADER);
 +                        if (e) {
 +                                e->call = call_boot_windows;
 +                                listed = true;
@@ -332,7 +333,7 @@ Against systemd 261.5.
  #endif
  }
  
-@@ -3370,6 +3508,7 @@ static void config_load_all_entries(
+@@ -3370,6 +3509,7 @@ static void config_load_all_entries(
          /* If we find some well-known loaders, add them to the end of the list */
          config_add_entry_osx(config);
          config_add_entry_windows(config, loaded_image->DeviceHandle, root_dir);
@@ -340,7 +341,7 @@ Against systemd 261.5.
          config_add_entry_loader_auto(
                          config,
                          loaded_image->DeviceHandle,
-@@ -3470,6 +3609,14 @@ static EFI_STATUS run(EFI_HANDLE image) {
+@@ -3470,6 +3610,14 @@ static EFI_STATUS run(EFI_HANDLE image) {
                                  EFI_NOT_FOUND,
                                  "No loader found. Configuration files in \\loader\\entries\\*.conf are needed.");
  

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:10Z
+updated: 2026-12-31T12:15Z
 waiting: the owner
 parent: T751
 priority: high
@@ -57,6 +57,19 @@ Lean: 1
   - When you want to deploy: the README has the eight steps under 'Deploying'. Two commands put it online at online.rougeos.com, the rest are switches on Cloudflare's site, and a last command says pass or fail.
   - One of those switches is for the whole domain, so you should know why. Computers ask once in plain http, on purpose: that is how a hotel's sign-in page is noticed. Cloudflare can send all plain http on to https ('Always Use HTTPS'), and it cannot make an exception for one name. So that switch stays off, and a rule of our own does the same for the website. Step 5 has it.
   - There is no hurry. No computer asks the Worker yet. Once it is online, I add its name to the system, and it comes with an image after that.
+- 2026-12-31T12:13Z owner: Do you prefer to ship by github action, or should I just connect the repo in CF?
+- 2026-12-31T12:14Z agent, state: Checking both ways against our repository, a few minutes
+- 2026-12-31T12:15Z agent: Connect the repository in Cloudflare. Then no Cloudflare key has to be kept in GitHub, and every push to main goes online by itself once our checks pass.
+  - In Cloudflare: Workers & Pages > Create > import a repository. When GitHub asks, allow only rouge-services, not all repositories.
+  - Name of the Worker: rouge-services. It has to be exactly this, as in our settings file.
+  - Production branch: main. Root directory: leave it empty.
+  - Build command: yarn vp run -r check && yarn vp run -r test
+  - Deploy command: yarn vp run @rouge/worker#deploy
+  - Preview builds for other branches: off.
+  - Before the first deploy, check that rougeos.com has no DNS record called online. The deploy makes it.
+  - After it, five switches for the domain are left. They are steps 3 to 7 under 'Deploying' in the README. Step 4 turns off 'Always Use HTTPS', and step 5 puts the rule in its place that keeps the website on HTTPS, so do these two together.
+  - What I tried: the checks, the tests and a deploy without sending it, from a clean copy on this Mac; all pass. Not tried: Cloudflare's own build machine, and whether the key it makes for itself may create the name online.rougeos.com. If the first deploy fails on that, tell me what it says.
+  - Write here when it is online. I then test it from outside and put its name into the system.
 
 ## Done when
 
@@ -100,3 +113,5 @@ Lean: 1
 - 2026-12-30T04:10Z A router that is up with its line down now reads "No internet": when our name goes unanswered, the network's name server is also asked for the DNS root.
   - 46 tests pass; tried with the resolver of the system's own image.
 - 2026-12-30T04:10Z The asking program is finished for image 32 (base/online-worker, 34c9fec125): a router that works while its line is down reads as no internet now. Tried with the name service that our image has. Not tried yet: in an image, and against the real Worker.
+- 2026-12-31T12:15Z The owner, 2026-12-31: "Do you prefer to ship by github action, or should I just connect the repo in CF?"
+  - Answered: connect it in Cloudflare, for that one repository, with our checks as the build step. No key is then kept in GitHub.

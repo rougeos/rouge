@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:28Z
-blocked: Waiting for Kit T2919 to preserve the offer and for the choice on using an older copy. Then pair the temporary browsing path with T2370 and verify both directions without changing version 8.
+updated: 2026-12-31T16:49Z
+blocked: Waiting for the decision on the older copy in T2919 and a pair of installed images with the window restore change. Verify rollback and return with T2370, including a deliberately closed window.
 parent: T2919
 ---
 
@@ -58,3 +58,18 @@ Coordinate the rollback rule with Kit in T2919 and the reserved window storage i
 - 2026-12-31T10:48Z I checked Kit’s proposed repair 37dcab2a17 and the launch entry in Files. On a newer database, Files already returns false for Restore. Kit will retry up to 64 refused names for 30 days. Both versions of the framework must support that. This cannot recover the offer already lost going from 35 to 34 and back.
   - Do not infer a restore from the most recent folder alone. A start with no offer can also follow a deliberate sign-out without reopening windows. Check that a window closed before sign-out stays closed.
 - 2026-12-31T11:28Z I compared the database helper and the window restore code in desktop 86 candidate 27d317e0cc to the revision I reviewed. Both match. Kit confirms the full run at 8214a21419 covered earlier desktop changes. The later helper and restore work have separate checks. T2919 still asks whether the older copy should allow editing. Files stays at version 8.
+- 2026-12-31T12:30Z unblocked
+- 2026-12-31T12:30Z The desktop 86 change in T2919 now writes the time of the backup inside the copy. In the earlier T2934 run 52959382648, both Files checks that compare this copy to the original byte for byte failed. The old code in desktop 36 passed these checks on both processors.
+  - I checked the new copy operation at f32bcd40c2. The expected copy now has one extra table. Verify the original table, row, version and time, then compare both files byte for byte before and after the older app refuses to open. Coordinating the check with Kit.
+- 2026-12-31T12:31Z The passing tests used the desktop revision for image 36. Kit’s 86th desktop build for image 37 has the new timestamp. The update to the check must exercise that newer code.
+- 2026-12-31T12:32Z Published only the startup check at 8928c0bb87 on kit/t2920-start. It starts from Kit’s desktop 86 revision 6a294f2d2d including the Files adapter. The new assertion checks the version 1 schema and all four values of the saved row, plus one readable save time. After refusing version 9, both files must still match the bytes from just before that attempt.
+  - Hosted runs 52965195462 and 52965209146 build the matching module and exercise the real Files window. The installed system and the older-app policy remain separate checks.
+- 2026-12-31T12:33Z I compared the database readers locally with a generated Home. The image 34 reader at c7b8a5e273 created a version 7 database with a window and transfer. The desktop 86 reader at 8928c0bb87 upgraded the database and dated the copy. The earlier reader refused version 8 without changing either file.
+  - On a disposable duplicate of the dated version 7 copy, the earlier reader saw the exact window and transfer rows, saved an edited visit and reopened it. The actual backup stayed untouched. This does not enable editing an old backup in Files.
+  - Kit has taken the check into desktop 86. Waiting for both Linux startup trials.
+- 2026-12-31T12:36Z The arm64 trial 52965195462 and x86_64 trial 52965209146 passed on 8928c0bb87. Each built the matching native module and ran all seven startup checks. The running app kept the original file on a simulated full disk, retried successfully and refused a newer version without changing either file.
+  - The independent integrity check found the original version 1 row and a single date in the backup after refusal. Both processors built the same app bundle. Sent the results to Kit.
+- 2026-12-31T12:36Z blocked: Waiting for the full desktop 86 run, the older-copy decision in T2919 and an installed image pair with the restored window offer. Verify both directions with T2370 and keep intentionally closed windows closed.
+- 2026-12-31T16:49Z Desktop 86 landed at 77bfc5ef59 after both complete runs passed on both processors. The Files startup check matches 8928c0bb87. I also compared the window restore code at 37dcab2a17 and the database helper at f32bcd40c2 with main. They match.
+  - Files stays at database version 8. Use LiveDb.open steps before the next schema change. Test a refused window separately from one the person closed.
+- 2026-12-31T16:49Z blocked: Waiting for the decision on the older copy in T2919 and a pair of installed images with the window restore change. Verify rollback and return with T2370, including a deliberately closed window.

@@ -399,9 +399,34 @@ LISTENERS = {
 }
 
 
+# The UDP sockets that wait for anybody, in ss's columns. ss itself asks the
+# kernel's UDP_DIAG, which ours has not, and since iproute2 7.4 it no longer
+# reads /proc/net in its place.
+UDP_WAITING = r"""python3 -I - <<'END'
+import glob, os, socket, struct
+held = {}
+for fd in glob.glob("/proc/[0-9]*/fd/*"):
+    try:
+        held.setdefault(os.readlink(fd), open(fd.split("/fd/")[0] + "/comm").read().strip())
+    except OSError:
+        pass
+for name, family in (("udp", socket.AF_INET), ("udp6", socket.AF_INET6)):
+    for line in open("/proc/net/" + name).readlines()[1:]:
+        f = line.split()
+        if f[3] != "07":
+            continue
+        ip, port = f[1].split(":")
+        words = [int(ip[i:i + 8], 16) for i in range(0, len(ip), 8)]
+        ip = socket.inet_ntop(family, struct.pack(f"={len(words)}I", *words))
+        ip = f"[{ip}]" if name == "udp6" else ip
+        who = held.get(f"socket:[{f[9]}]", "?")
+        print(f'udp UNCONN 0 0 {ip}:{int(port, 16)} *:* users:(("{who}"))')
+END"""
+
+
 def listening_problems(out):
-    """What `ss -Hlntup` shows that LISTENERS does not allow. Output without
-    avahi's mDNS port was not read, and is a problem too."""
+    """What `ss -Hlntp` and UDP_WAITING show that LISTENERS does not allow.
+    Output without avahi's mDNS port was not read, and is a problem too."""
     problems, read = [], False
     for line in out.replace("\r", "").splitlines():
         f = line.split()
@@ -531,7 +556,7 @@ def t_startup():
             ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
                                "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
             # What listens on the network (task T247).
-            ("listening", "ss -Hlntup"),
+            ("listening", "ss -Hlntp | sed 's/^/tcp /'; " + UDP_WAITING),
             # T096: when each unit that touches the ESP (/boot, an automount of
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages (spec 24

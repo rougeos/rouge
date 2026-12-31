@@ -113,6 +113,7 @@ mod row;
 mod sandbox;
 mod scale;
 mod pace;
+mod own_line;
 mod pasted;
 mod personal_setup;
 mod press_asked;
@@ -938,6 +939,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.personal_setup_turn();
                 state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();

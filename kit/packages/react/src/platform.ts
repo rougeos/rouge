@@ -148,6 +148,12 @@ export interface PasswordCallAnswer {
   readonly answer?: string;
 }
 
+/** What a running removal from the Trash shares with its app. */
+export interface NativeRemoveControl {
+  cancel(): void;
+  progress(): { removed: number; listed: number };
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -374,10 +380,23 @@ export interface NativeHost {
   NativeCopyControl?: new () => NativeCopyControl;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<
-    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array; isPartial?: boolean }
     | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
+  /** Removes an item of an open Trash folder for good, only if it and its record are the ones with
+   *  these identities, on a thread of its own (`@rouge-kit/fs`; absent from older modules). */
+  removeFromTrash?(trash: number, name: Uint8Array, item: Uint8Array, record: Uint8Array | undefined, control: NativeRemoveControl): Promise<
+    | { kind: "removed"; entries: number; isRecordLeft: boolean }
+    | { kind: "missing" }
+    | { kind: "changed" }
+    | { kind: "partial"; removed: number; listed: number; isMarked: boolean; reason: "kept" | "otherVolume" }
+    | { kind: "partial"; removed: number; listed: number; isMarked: boolean; reason: "failed"; errno: number }
+    | { kind: "stopped"; removed: number; listed: number; isMarked: boolean }
+    | { kind: "failed"; reason: "noTrash" | "invalidName" | "otherVolume" | "unsupported" | "tooMany" }
+    | { kind: "failed"; reason: "system"; errno: number }
+  >;
+  NativeRemoveControl?: new () => NativeRemoveControl;
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
    *  modules). */
@@ -465,6 +484,13 @@ export function shellFeed(): number | undefined {
  *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
 export function shellLock(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
+  return typeof given === "number" ? given : undefined;
+}
+
+/** The descriptor of the compositor's line to the program of personal setup (T2964), for an app that
+ *  declares `drawsPersonalSetup`: as `shellFeed`, and undefined in every other. */
+export function shellSetup(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellSetup : (workerData as { shellSetup?: unknown } | null)?.shellSetup;
   return typeof given === "number" ? given : undefined;
 }
 

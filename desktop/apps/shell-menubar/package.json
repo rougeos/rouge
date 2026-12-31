@@ -9,6 +9,7 @@
     ".": "./src/menuBar.tsx",
     "./overlay": "./src/overlay.ts",
     "./overlayPill": "./src/overlayPill.tsx",
+    "./setupLine": "./src/setupLine.ts",
     "./recordingSign": "./src/recordingSign.tsx",
     "./useRecording": "./src/useRecording.ts"
   },

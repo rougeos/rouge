@@ -1984,8 +1984,9 @@ class Wire:
         self.s.settimeout(5)
         self.s.connect(path)
         self.buf, self.next_id, self.error = b"", 3, None
-        # Objects that have had their first event.
-        self.heard = set()
+        # Objects that have had their first event, and what the last one of their
+        # first kind said.
+        self.heard, self.said = set(), {}
         # What it is offered: a global's name -> its number.
         self.globals = {}
         self.send(1, 1, struct.pack("<I", 2))
@@ -2028,6 +2029,7 @@ class Wire:
                     return True
                 elif op == 0:
                     self.heard.add(obj)
+                    self.said[obj] = b
             try:
                 chunk = self.s.recv(1 << 16)
             except OSError:

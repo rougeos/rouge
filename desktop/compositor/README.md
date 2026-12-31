@@ -844,6 +844,9 @@ shares no build with the renderer.
     next does not show it (`$XDG_RUNTIME_DIR/rouge-compositor-personal-setup`).
   - **Command-Escape** (`src/way_back.rs`; D575) puts it away until the next sign-in. The compositor takes it itself.
     It is the same key as the way back to the desktop, which does this while setup is in front.
+  - **Its line** (`ROUGE_SHELL_SETUP`; T2964), which it only reads: the screens, the main one first, and how a
+    level stands after a key for it, by the lock's gate (`src/own_line.rs`). While it covers the desktop, the
+    desktop's program is asked for the levels, as while locked.
   - Step file `personal_setup`. The control socket's `personal_setup` says where it stands.
 
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).

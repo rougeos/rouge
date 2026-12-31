@@ -3,19 +3,21 @@ import { Column } from "@rouge-kit/components";
 import { batteryLevel, keyboard, network as cable, personArmsSpread, sun, wifi, wifiOff, wifiZero } from "@rouge-kit/icons";
 import { setLanguage, t } from "@rouge-kit/intl";
 import { GoldBackground, LockBar, type LockBarItem } from "@rouge-kit/lock-look";
-import { useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
+import { mayConfirm, useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { layoutName, type computer, type Network } from "@rouge-kit/system";
 import {
   computerLanguage, computerPage, languageDraft, listedKeyboard, zoneChoice,
   type computerDraft, type ComputerAnswers, type ComputerPage, type InstallerSuggestions,
 } from "./computerAnswers.ts";
+import { SetupAccount, type AccountNames } from "./setupAccount.tsx";
+import { SetupRecovery } from "./setupRecovery.tsx";
 import { SetupLanguage } from "./setupLanguage.tsx";
 import { SetupNetwork } from "./setupNetwork.tsx";
 import { SetupPanel } from "./setupPanel.tsx";
 import { SetupPrivacy } from "./setupPrivacy.tsx";
 import { SetupZone } from "./setupZone.tsx";
-import { privacyDraft } from "./privacyAnswers.ts";
+import { confirmPrivacy, privacyDraft } from "./privacyAnswers.ts";
 import { useComputerSetup } from "./useComputerSetup.ts";
 
 //
@@ -53,7 +55,8 @@ const Center = tiwi(Column)`
 
 export const ComputerSetup: FC<ComputerSetupProps> = props => {
   const { draft, suggestions, settings, network, isFrozen } = props;
-  const { isNew, reading, layouts, battery, connection, isSaving, failure, askAgain, save } = useComputerSetup(settings);
+  const { account, reading, layouts, battery, connection, isSaving, failure, save } = useComputerSetup(settings);
+  const isNew = account.kind === "ready";
   const screen = useRef<HostNode>(null);
   const size = useViewSize(screen);
   const reduced = useIsMotionReduced();
@@ -61,6 +64,8 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
   const [isStrong, setStrong] = useState(suggestions.isStrong ?? false);
   const [isStill, setStill] = useState(suggestions.isStill ?? false);
   const [privacy, setPrivacy] = useState(() => privacyDraft());
+  const [names, setNames] = useState<AccountNames>({ full: "" });
+  const confirmedPrivacy = confirmPrivacy(privacy);
   const { page, edits, zone } = useSyncExternalStore(draft.subscribe, draft.read);
   // Kit matches the full locale to a catalog. Only this program changes language.
   // The canvas shares a process with other screens and supplies no settings.
@@ -103,6 +108,13 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
       draft.keep({ edits: answers, zone, page: "network" });
     }
   };
+
+  // Even an undo before the key page was painted requires fresh password fields.
+  const before = account.kind === "ready" ? account.before : undefined;
+  const [undo, setUndo] = useState({ before, generation: 0 });
+  if (before?.kind === "undone" && before !== undo.before) {
+    setUndo({ before, generation: undo.generation + 1 });
+  }
 
   const items: LockBarItem[] = [];
   if (battery?.isPresent && battery.percentage !== undefined) {
@@ -148,11 +160,27 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
           veil={isStrong ? 0.65 : 0.2} />
       ) : undefined}
       <Center role="none">
-        {askAgain ? (
+        {account.kind === "notKnown" ? (
           <SetupPanel page="retry" icon={sun} title={t`Can’t check this computer`}
-            description={t`Setup needs to check whether this computer already has an account.`}
-            isLarge={isLarge} isStrong={isStrong} action={t`Try Again`} onContinue={askAgain} />
-        ) : !isNew ? undefined : current === "network" ? (
+            description={account.isKeyConfirmed ? t`Keep your recovery key. Setup needs to check whether the account was created.`
+              : t`Setup needs to check whether this computer already has an account.`}
+            isLarge={isLarge} isStrong={isStrong} action={t`Try Again`} onContinue={() => {
+              if (mayConfirm()) {
+                account.askAgain();
+              }
+            }} />
+        ) : account.kind === "key" ? (
+          <SetupRecovery account={account} isLarge={isLarge} isStrong={isStrong} />
+        ) : account.kind === "confirming" || account.kind === "signingIn" ? (
+          <SetupPanel key={account.kind} page={account.kind === "confirming" ? "confirming" : "signing-in"}
+            icon={sun} title={account.kind === "confirming" ? t`Checking Account…` : t`Signing In…`}
+            description={account.isSlow ? t`This is taking longer than usual.` : undefined}
+            isLarge={isLarge} isStrong={isStrong} hidesActions />
+        ) : account.kind === "asking" || account.kind === "over" ? undefined : account.kind === "making" || current === "account" ? (
+          <SetupAccount key={undo.generation} settings={settings} account={account} answers={value}
+            zone={zone?.zone} privacy={confirmedPrivacy} isLarge={isLarge} isStrong={isStrong}
+            names={names} onChange={setNames} onBack={() => setPage("privacy")} />
+        ) : current === "network" ? (
           <SetupNetwork isLarge={isLarge} isStrong={isStrong} network={network} onBack={() => setPage("language")}
             onContinue={() => setPage("zone")} />
         ) : current === "zone" ? (
@@ -162,7 +190,11 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
             onSaved={choice => draft.keep({ edits, zone: choice, page: "privacy" })} />
         ) : current === "privacy" ? (
           <SetupPrivacy value={privacy} isLarge={isLarge} isStrong={isStrong} onChange={setPrivacy}
-            onBack={() => setPage("zone")} />
+            onBack={() => setPage("zone")} onContinue={settings && confirmedPrivacy ? () => {
+              if (mayConfirm()) {
+                setPage("account");
+              }
+            } : undefined} />
         ) : current === "language" ? (
           <SetupLanguage value={value} layouts={layouts} isLarge={isLarge} isStrong={isStrong} isSaving={isSaving}
             failure={hasChanged && !failure ? "unknown" : failure}

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:38Z
+updated: 2026-12-31T10:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -105,3 +105,8 @@ Lean: 1
 - 2026-12-31T09:11Z Coordinator: the second outside reading is in and judged. Its points are being repaired, and there is no third round: the coordinator reads the repairs.
   - An earlier yes to all files already gives nothing to an app that names only disks (repaired before the reading).
 - 2026-12-31T09:38Z Review points being repaired on the branch; folder, service and apps checks run, the linked-app check in a VM next.
+- 2026-12-31T10:35Z Review points repaired on the branch (local). Folder, service and apps checks and the linked-app check in a VM pass; three apps tests fail on this machine with and without the change.
+- 2026-12-31T10:35Z Coordinator: the last review points are repaired and I have read the change; accepted (6b2eaef10b, not pushed yet).
+  - An app that names one folder is asked about that folder and gets it alone. What you set yourself for an app still wins, for each folder.
+  - It goes into image 37, not 36: the desktop that shows the question by folder comes with build 86, and the two must arrive together.
+  - Left: its run on GitHub on both processors, and the owner's answer about a folder that is not there.

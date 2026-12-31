@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T11:48Z
-blocked: Check Paste and tab focus on the installed image after Kit lands the warning and OS publishes image 36 (T2866). Compare 11 and 12 pt with the chosen fonts when Kit supplies T2934.
+updated: 2026-12-31T12:27Z
+blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -500,3 +500,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T11:48Z The owner in T2870 on 2026-12-31 said “Ok. Go for Commit Mono > Noto > DejaVu.” I checked the order in D492 at d13fcf4cf7. Kit resumed T2934. The Terminal size is still open.
   - The image 36 candidate and the resize change both pass the requested size to Kit. Neither hardcodes the font or the cell width. Kit’s grid calculation at 303ca7d92c predicts the same 7 × 16 pixel cell for 11 and 12 pt at 1× and different widths of 13 and 14 pixels at 2×. Verify those predictions with the actual fonts before showing the size comparison.
 - 2026-12-31T11:48Z blocked: Check Paste and tab focus on the installed image after Kit lands the warning and OS publishes image 36 (T2866). Compare 11 and 12 pt with the chosen fonts when Kit supplies T2934.
+- 2026-12-31T12:27Z Terminal landed on main in 5721de66cb. I compared apps/terminal on the final image 36 desktop revision 08d9aadffa with ccb26e2734, including the Paste warning. They match. Kit run 52954528971 passed on 625e50dce7, whose apps, Kit, desktop and lock file match the landing.
+  - The image 36 trial used an earlier build. The resize fix in T2916 is for image 37.
+- 2026-12-31T12:27Z blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.

@@ -13,7 +13,8 @@
 //! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
 //! `--shell` command never is. The piece that draws the locked screen
 //! (`lock = yes`) has a line of its own instead, `ROUGE_SHELL_LOCK`, and is
-//! offered fewer globals (lock_program.rs, globals.rs).
+//! offered fewer globals (lock_program.rs, globals.rs). Personal setup's
+//! (`personal_setup = yes`) has `ROUGE_SHELL_SETUP`, which it only reads (personal_setup.rs).
 //!
 //! A shell process that exits, is killed or cannot be started is started
 //! again, always: after `FIRST_WAIT`, then after twice as long at each end
@@ -390,7 +391,16 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
         false => None,
     };
+    // Personal setup's, which its program only reads (personal_setup.rs).
+    let setup = match state.shell[i].personal_setup {
+        true => {
+            let (ours, theirs) = crate::feed::pair(false)?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
     let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
+    let setup_fd = setup.as_ref().map(|(_, t)| t.as_raw_fd());
     let lock_fd = lock.as_ref().map(|(_, t)| t.as_raw_fd());
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
@@ -424,13 +434,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Some(f) => cmd.env(crate::lock_program::ENV, f.to_string()),
         None => cmd.env_remove(crate::lock_program::ENV),
     };
+    match setup_fd {
+        Some(f) => cmd.env(crate::personal_setup::ENV, f.to_string()),
+        None => cmd.env_remove(crate::personal_setup::ENV),
+    };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd) {
+            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd).chain(setup_fd) {
                 let flags = libc::fcntl(fd, libc::F_GETFD);
                 if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
                     return Err(std::io::Error::last_os_error());
@@ -446,6 +460,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     drop(theirs);
     let feed_ours = feed.map(|(ours, _theirs)| ours);
     let lock_ours = lock.map(|(ours, _theirs)| ours);
+    let setup_ours = setup.map(|(ours, _theirs)| ours);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -510,6 +525,9 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     }
     if let Some(l) = lock_ours {
         state.lock_program_attach(generation, l);
+    }
+    if let Some(s) = setup_ours {
+        state.personal_setup_attach(s);
     }
     let p = &mut state.shell[i];
     p.child = Some(child);
@@ -649,6 +667,9 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
     state.kept_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
+    }
+    if state.shell[i].personal_setup {
+        state.personal_setup_line_gone();
     }
     state.edge_died(i);
     let p = &mut state.shell[i];
