@@ -236,7 +236,7 @@ D571 puts swap in encrypted files on the main partition, made as they are needed
 
 **Only the trigger changes.** What follows it stays as decided (D173, D197): all apps are paused and the person chooses; nothing is ended without an answer. In the dialog's list the app that grew most in the last 10 s would stand first, with how much it grew. That needs a new field, `grew` (bytes over the last 10 s), in each unit the guard's socket lists: proposed, not built.
 
-**Room alone.** Room = available memory + the anonymous memory swap can still take before `systemd-oomd`'s line (free swap above what its `SwapUsedLimit=` leaves unused, plus what the swap service can still add) − what the zswap pool may still grow. Short when room < max(1 GiB, 10 s × the rate at which free swap is falling, taken over the last 10 s). Over when it is 1 GiB above that for 5 s.
+**Room alone.** Room = available memory + the anonymous memory swap can still take before `systemd-oomd`'s line (free swap above what its `SwapUsedLimit=` leaves unused, plus what the swap service can still add) − what the zswap pool may still grow. Short when room < max(1 GiB, 8 s × the rate at which free swap is falling, taken over the last 10 s). Over when it is 1 GiB above that for 5 s. While it only watches, its log line names the room, the rate and the floor, so that days of use tell how often it would have paused.
 
 **`systemd-oomd` stays as it is.** It ends a program when the swap in use reaches its limit: 97 % on images that pause, 90 % as shipped on images without pausing and on small computers. The guard reads the limit the image has. The room is counted to that line rather than to a full swap, and the limit is not moved while the question is up: it is the last resort underneath, moving it would take that away at the moment memory is shortest, and a guard that died would leave it moved. What is pushed out after a pause must stop above the line (to be built with the pausing).
 
@@ -248,18 +248,18 @@ D571 puts swap in encrypted files on the main partition, made as they are needed
 | --- | --- | --- | --- | --- |
 | An ordinary day: 239 apps and pages opened | 22 % | 1 % | 49 ms | never short, 0.4 GiB clear at the closest |
 | One program at 150 MiB/s, its swap capped by the trial | 22 to 29 % | 1 % | 144 ms | never short |
-| The same at 500 MiB/s | 35 to 37 % | 2 to 4 % | 267 ms | short at 24 s, though the cap then stopped it with 2.7 GiB of room left |
-| 500 MiB/s, frozen by the trial at 30.6 s | 40 % | 6 % | 132 ms | short 6.6 s before the freeze |
-| 500 MiB/s, nothing acting | 43 % | 5 % | 140 ms | short 9.3 s before `systemd-oomd` ended it |
+| The same at 500 MiB/s | 35 to 37 % | 2 to 4 % | 267 ms | short at 26 s, though the cap then stopped it with 2.7 GiB of room left |
+| 500 MiB/s, frozen by the trial at 30.6 s | 40 % | 6 % | 132 ms | short 3.6 s before the freeze |
+| 500 MiB/s, nothing acting | 43 % | 5 % | 140 ms | short 7.3 s before `systemd-oomd` ended it |
 
 - **Stall does not separate** an ordinary day from a program filling the memory on that computer, neither the system's nor the session's, so the rule looks at none.
 - **The rule of 2.2 is far too early there:** without zram it counts available memory alone, and would have paused at 48 open on the ordinary day and 3 to 10 s into a program's fill.
-- **Freezing** the one program's group took 1 ms. In the run with nothing acting, about 9 s were left between the trigger and `systemd-oomd`.
+- **Freezing** the one program's group took 1 ms. In the run with nothing acting, about 7 s were left between the trigger and `systemd-oomd`.
 
-**Why 10 s and 10 s.** The recordings were replayed with 3, 4, 6, 8 and 10 s of the fill, the rate taken over 2, 5 and 10 s, together with a synthetic burst, recorded from no computer: 3 GiB taken in 6 s, then nothing, with 4, 6 and 8 GiB of room. The setting is the one that leaves the most time without calling the ordinary day, or the burst with 6 GiB, short. On the ordinary day the fastest fall of free swap was 358 MiB/s over 2 s, 210 over 5 s and 130 over 10 s. What it costs:
+**Why 8 s and 10 s.** The recordings were replayed with 3, 4, 6, 8 and 10 s of the fill, the rate taken over 2, 5 and 10 s, together with a synthetic burst, recorded from no computer: 3 GiB taken in 6 s, then nothing, with 4, 6 and 8 GiB of room. The setting leaves the most time with the ordinary day never short and the burst with 6 GiB clear of the line. 10 s of the fill would leave 2 s more, but that burst ends exactly on its line, and pausing everything wrongly on a healthy machine is worse for a person than 2 s less for the guard. On the ordinary day the fastest fall of free swap was 358 MiB/s over 2 s, 210 over 5 s and 130 over 10 s. What it costs:
 
-- A program filling at a rate calls memory short with 10 s of that rate still left, about 4.5 GiB at 500 MiB/s, also when it was about to stop.
-- The synthetic burst with 6 GiB of room ends exactly at the line, so a slightly larger one pauses there; with 4 GiB it pauses. 8 s and 10 s would be 0.6 GiB clear of it and leave about 2 s less.
+- A program filling at a rate calls memory short with 8 s of that rate still left, about 3.5 GiB at 500 MiB/s, also when it was about to stop.
+- The synthetic burst pauses with 4 GiB of room. With 6 GiB it ends 0.6 GiB clear of the line.
 - It can come down if pausing all apps turns out to take much less than the time it leaves (test MG1).
 
 **Open:**

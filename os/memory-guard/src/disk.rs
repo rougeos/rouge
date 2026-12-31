@@ -8,6 +8,7 @@
 //! program filled the memory and 22 % on an ordinary day with 239 apps and
 //! pages open, so a stall says nothing here.
 
+use crate::read::mib;
 use crate::rule::{Event, Over, Why, GO_AFTER, GO_ROOM, PAUSE_ROOM};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
@@ -20,7 +21,7 @@ pub const SYSTEMD: [&str; 4] = ["/etc/systemd", "/run/systemd", "/usr/local/lib/
 const OOMD_AS_SHIPPED: f64 = 0.90;
 /// Short under this many seconds of the fill that is going on, and never
 /// under less than `PAUSE_ROOM`.
-pub const AHEAD: f64 = 10.0;
+pub const AHEAD: f64 = 8.0;
 /// The fall of free swap is measured over this long. Where less is known yet,
 /// it counts as having taken this long.
 const RATE_OVER: Duration = Duration::from_secs(10);
@@ -102,6 +103,9 @@ pub struct Files {
     /// Swap that was free or could be added, at earlier looks.
     seen: VecDeque<(Duration, u64)>,
     short: bool,
+    /// The rate and the floor of the last look, for the log.
+    rate: u64,
+    floor: u64,
     calm_since: Option<Duration>,
 }
 
@@ -117,7 +121,15 @@ impl Files {
         let (from, before) = self.seen[0];
         let span = at.saturating_sub(from);
         let rate = before.saturating_sub(left) as f64 / span.max(RATE_OVER).as_secs_f64();
-        PAUSE_ROOM.max((rate * AHEAD) as u64)
+        self.rate = rate as u64;
+        self.floor = PAUSE_ROOM.max((rate * AHEAD) as u64);
+        self.floor
+    }
+
+    /// What the last look was judged by, to end a log line with: days of use
+    /// are to tell how often this would have paused.
+    pub fn figures(&self) -> String {
+        format!("; swap filling at {} MiB/s, short under {} MiB of room", mib(self.rate), mib(self.floor))
     }
 
     /// Takes a look; says once that memory is short and once that it is over.

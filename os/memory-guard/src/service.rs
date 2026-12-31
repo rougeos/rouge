@@ -136,10 +136,12 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 let figures = judge.look(at, reading.as_ref());
                 let (mut room, share) = figures.unwrap_or((u64::MAX, None));
                 // Where swap is in files, the room is the disk's (disk.rs).
+                let mut by = String::new();
                 let event = match reading.and_then(|_| sources.disk(Path::new(GROWABLE), &SYSTEMD.map(Into::into))) {
                     Some(d) => {
                         let (event, left) = files.step(at, &d);
                         room = left;
+                        by = files.figures();
                         event
                     }
                     None => watch.step(at, figures),
@@ -147,7 +149,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 if let Some(event) = event {
                     let largest = || journal::largest(&tree.people().into_iter().flat_map(|u| tree.units(u)).collect::<Vec<_>>());
                     if let Some(line) = journal.line(at, event, room, share, false, largest) {
-                        rouge_peer::log!("{line}");
+                        rouge_peer::log!("{line}{by}");
                     }
                 }
             }

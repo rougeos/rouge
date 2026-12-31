@@ -41,13 +41,13 @@ fn a_slow_program_that_stops_leaves_the_computer_room() {
     }
 }
 
-/// The price of looking 10 s ahead: at 500 MiB/s (h, j) memory is called short
-/// at 24 s, though the program would have stopped with over 2 GiB of room.
+/// The price of looking 8 s ahead: at 500 MiB/s (h, j) memory is called short
+/// at 26 s, though the program would have stopped with over 2 GiB of room.
 #[test]
 fn a_fast_program_is_short_before_anyone_knows_it_would_stop() {
     for t in [include_str!("h.txt"), include_str!("j.txt")] {
         let (at, ..) = first_short(t).unwrap();
-        assert!((23.0..=25.0).contains(&at), "{at} s");
+        assert!((25.0..=27.0).contains(&at), "{at} s");
     }
 }
 
@@ -57,8 +57,8 @@ fn a_fast_program_is_short_before_anyone_knows_it_would_stop() {
 fn a_runaway_is_seen_well_before_oomd_ends_it() {
     for t in [include_str!("k.txt"), include_str!("l.txt")] {
         let (at, room, floor) = first_short(t).unwrap();
-        assert!((23.0..=25.0).contains(&at), "{at} s, room {room}, floor {floor}");
-        assert!(floor > 4000, "the fill raises the floor: {floor}");
+        assert!((25.0..=28.0).contains(&at), "{at} s, room {room}, floor {floor}");
+        assert!(floor > 3000, "the fill raises the floor: {floor}");
     }
 }
 
@@ -74,7 +74,7 @@ fn synthetic_burst_is_short(gib: u64) -> bool {
     })
 }
 
-/// With 6 GiB the burst ends exactly at the line, and 8 GiB is clear of it.
+/// With 6 GiB the burst ends 0.6 GiB clear of the line.
 #[test]
 fn a_synthetic_burst_pauses_with_little_room_only() {
     assert!(synthetic_burst_is_short(4));
@@ -101,6 +101,7 @@ fn short_is_said_once_and_over_after_a_calm_while() {
     let s = Duration::from_secs;
     let mut f = Files::default();
     assert_eq!(f.step(s(1), &disk(900, 300, 0)).0, Some(Event::Short(Why::Room)));
+    assert_eq!(f.figures(), "; swap filling at 0 MiB/s, short under 1024 MiB of room");
     assert_eq!(f.step(s(2), &disk(900, 300, 0)).0, None);
     assert_eq!(f.step(s(3), &disk(3000, 5000, 0)).0, None);
     assert_eq!(f.step(s(9), &disk(3000, 5000, 0)).0, Some(Event::Over(Over::Room)));
@@ -112,8 +113,8 @@ fn the_floor_rises_with_the_fill_and_not_with_a_new_file() {
     let mut f = Files::default();
     assert_eq!(f.floor(s(1), &disk(0, 9000, 0)), PAUSE_ROOM);
     // 2000 MiB gone, over the 10 s the rate is measured on: 200 MiB/s.
-    assert_eq!(f.floor(s(2), &disk(0, 7000, 0)), 2000 * MIB);
-    assert_eq!(f.floor(s(11), &disk(0, 6000, 0)), 3000 * MIB);
+    assert_eq!(f.floor(s(2), &disk(0, 7000, 0)), 1600 * MIB);
+    assert_eq!(f.floor(s(11), &disk(0, 6000, 0)), 2400 * MIB);
     assert_eq!(f.floor(s(30), &disk(0, 6000, 0)), PAUSE_ROOM);
     // A file added moves room from "can be added" to "free": no fill, and no
     // fill undone.
