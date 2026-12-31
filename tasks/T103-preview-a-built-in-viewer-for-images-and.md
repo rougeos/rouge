@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T09:07Z
-blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
+updated: 2026-12-31T09:11Z
+blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
 ---
 
 ## Goal
@@ -135,3 +135,6 @@ Lean: 1
 - 2026-12-31T01:21Z blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
 - 2026-12-31T09:07Z The viewer code in desktop 85 matches T643. It still needs its installed entry. The private T1417 package declares read-only access for images and does not include PDF. Keep the two-window work from T2020 and the focused-window close action from T2022 when updating it.
   - Asked OS and Kit whether the direct Files check in T844 can run separately from enabling the Open dialog. Both routes need the installed checks.
+- 2026-12-31T09:11Z OS and Kit confirmed that Files can still give write access to a viewer. Kit is adding the read-only handoff in T2904 for desktop 86. This does not block the desktop 85 viewer changes.
+  - OS can check the Files route independently in T844. Include a neighboring file the viewer and editor cannot read. Check the Open dialog with T659 separately.
+- 2026-12-31T09:11Z blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.

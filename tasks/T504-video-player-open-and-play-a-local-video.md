@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:34Z
-blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.
-waiting: the owner
+updated: 2026-12-31T09:15Z
+blocked: Does the progress bar move smoothly enough during playback? Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately. Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
 ---
@@ -30,6 +29,13 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-31T08:07Z agent, iteration 2: Click the picture to play or pause. Click anywhere on the progress bar to jump there, or drag along it and release.
   - Try clicking three quarters of the way across while paused. The time should move to 1:12 and stay there. Click the picture and watch the time advance. The preview still uses a silent, still picture.
   - your turn: Do these two changes feel right?
+- 2026-12-31T09:07Z owner: Looks good! Can we smoothly animate the progress bar as we play? File transfers already so that, so I believe it's a builtin feature no?
+- 2026-12-31T09:08Z agent, state: seen
+- 2026-12-31T09:09Z agent, state: Yes. Files already uses Kit’s built-in animation to move the fill smoothly between updates. I’ll use that motion during playback and keep clicks, dragging and pausing immediate.
+- 2026-12-31T09:13Z agent, iteration 3: Does the progress bar move smoothly enough during playback?
+  - Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately.
+  - Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
+- 2026-12-31T09:15Z owner: Yes, but now there's a delay before it starts moving. Couldn't we interpolate or something so that there's no delay?
 
 ## Done when
 
@@ -90,3 +96,16 @@ Start with a local file. Identify the required decoding, audio and video surface
   - The accessibility tree shows Play Video over the full picture and a 22-point target around the 6-point bar. Playback Position reads 0:34 of 1:36. Actual input, playback and synchronization still need checking after design approval.
 - 2026-12-31T08:07Z blocked: Waiting for the owner to try clicking the picture and the progress bar in iteration 2. The shared playback bar is in T2902.
 - 2026-12-31T08:34Z blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.
+- 2026-12-31T09:08Z unblocked: The owner approved the two controls and requested smooth progress during playback.
+- 2026-12-31T09:08Z Owner, 2026-12-31 at 09:07 UTC
+  - “Looks good! Can we smoothly animate the progress bar as we play? File transfers already so that, so I believe it\x27s a builtin feature no?”.replace
+- 2026-12-31T09:09Z Correction to my transcription above. Owner, 2026-12-31 at 09:07 UTC
+  - “Looks good! Can we smoothly animate the progress bar as we play? File transfers already so that, so I believe it's a builtin feature no?”
+- 2026-12-31T09:11Z The built-in motion used by Files can animate the played part of the bar. Trying it in the existing preview with the same simulated clock. Kit confirmed that T2902 will supply smooth movement from the player’s time and rate for both Video and Now Playing.
+- 2026-12-31T09:11Z Kit’s transfer bar moves the fill at a constant speed between readings. The preview can use that same native motion with its four clock updates a second.
+  - I’ll reset just the fill when playback stops or the user seeks, including a seek shorter than one clock tick.
+- 2026-12-31T09:12Z The preview now moves the fill evenly over 275 ms per 250 ms tick. The bar follows the clock by about one reading. The displayed and spoken times still use the clock or the position under the pointer.
+  - Pausing, ending, replaying, dragging, cancelling and seeking reset the fill while the seek control keeps focus. I reviewed these paths in the source. The coordinator is checking types and rendering.
+- 2026-12-31T09:13Z Iteration 3 is local at 8ee8a222aa on kit/t504-video. Video and Canvas passed type checking. I reviewed the light and dark renders of Local video and Unsupported video. Playback Position still reads 0:34 of 1:36 in the opening scene.
+  - The still renders cannot show the motion. The preview uses a simulated clock. Real input, playback and sound synchronization remain for verification after approval.
+- 2026-12-31T09:13Z blocked: Does the progress bar move smoothly enough during playback? Open “Local video” and click the picture to start the clock. Watch the bar move, then click the picture again to pause. The bar should stop immediately. Click or drag on the bar to change the time. It should follow the pointer without delay. The preview uses a still picture with no sound.
