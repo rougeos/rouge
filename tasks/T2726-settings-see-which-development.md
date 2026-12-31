@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T11:28Z
-blocked: Does adding and editing an environment now feel consistent with the rest of Settings? Try Add… at the top, add Downloads to the folder list, then rename the environment and remove Downloads.
+updated: 2026-12-31T11:38Z
+blocked: Does adding and editing a development environment feel consistent with the rest of Settings? Try Add…, remove a folder from the new environment and rename it. Ubuntu is an example.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
@@ -43,6 +43,10 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T11:28Z agent, iteration 3: Does adding and editing an environment now feel consistent with the rest of Settings?
   - Open Environments and click Add… at the top. Name the environment. Under Folders, leave Projects in the list and add Downloads. Click Create.
   - In the new environment, try Rename… and the minus button beside Downloads. Under Apps, each switch now shows just the app name. The preview uses sample data.
+- 2026-12-31T11:38Z agent, iteration 4: Does adding and editing a development environment feel consistent with the rest of Settings?
+  - In Environments, choose Add… at the top. Ubuntu and Projects are selected in this example. Enter a name, add Downloads and click Create.
+  - The new environment’s page opens. Use the minus button beside Downloads to remove it from the list. Try Rename… to change the environment’s name.
+  - This preview uses sample data. The choice of Linux for new environments is a separate decision.
 
 ## Done when
 
@@ -131,3 +135,10 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T11:28Z Reviewed d82f25953e on kit/t2726-environment-links. The Add row matches the Settings examples for users and accounts. The dialog sits outside the search key handler, and search ignores typing while it is open.
   - The direct modal snapshot timed out. I inspected the off-screen Preview drawings with one and three folders, the Rename dialog, the folder menu and the app switches. All rows and buttons fit. Keyboard interaction and the service calls remain unverified.
 - 2026-12-31T11:28Z blocked: Does adding and editing an environment now feel consistent with the rest of Settings? Try Add… at the top, add Downloads to the folder list, then rename the environment and remove Downloads.
+- 2026-12-31T11:37Z OS withdrew the separate default question in T2867. T2939 is evaluating Ubuntu with Homebrew and Podman. Image 36 still tests Debian. The two choices in preview 3 are examples.
+  - For live Settings, select the default marked by the service in T2937, even if it is not first. Asked OS and Kit to identify the image of each existing environment after a change of default or available choices.
+- 2026-12-31T11:37Z unblocked
+- 2026-12-31T11:37Z OS asked to show Ubuntu first and selected in the sample while T2939 is open. Update Development and the creation example. Keep the older Website and Tools examples on their own images. No changes to the installed system.
+- 2026-12-31T11:38Z In the OS work for image 36, List includes the full image name for each environment. I checked the interface at bd51e084a0. Kit T2940 will expose it alongside the choices from T2937. Match by full image name. If a choice has gone away, display the recorded full name.
+  - I reviewed the two sample changes in 539c85c0e0. The focused type check passed. Both lists drew at 1× and 2× in light and dark. I inspected the New Environment dialog in the preview wrapper with Ubuntu and Projects selected. Website kept Debian and Tools kept Fedora. No real downloads or keyboard checks.
+- 2026-12-31T11:38Z blocked: Does adding and editing a development environment feel consistent with the rest of Settings? Try Add…, remove a folder from the new environment and rename it. Ubuntu is an example.

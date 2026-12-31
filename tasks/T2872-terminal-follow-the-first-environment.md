@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:05Z
+updated: 2026-12-31T11:38Z
 blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
 waiting: the owner
 parent: T507
@@ -49,3 +49,6 @@ Keep the selected environment through the wait. If the download fails, explain w
 - 2026-12-31T05:58Z Checked the fix at 1322b7e6d5. The service reader now distinguishes a long download from 15 seconds without a readable reply. Treat the latter as unavailable without displaying its internal reason. The first usable reply resets the timer.
 - 2026-12-31T06:13Z Kit accepted 1322b7e6d5 for desktop 85. If a downloaded image has disappeared, the service may return preparing again after reporting ready. Stop after one repeat and offer a fresh press. Closing Terminal stops the wait and must not start a shell later. The preview does not promise to cancel a shared download.
 - 2026-12-31T07:05Z blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
+- 2026-12-31T11:37Z The example of about 400 MB describes the current test download. OS is evaluating a different default in T2939. Kit’s T2871 reader provides byte counts only during a download.
+  - For live Terminal, omit a size when the service has no estimate. Keep the requested environment through the wait. Check the estimate and destination with the image chosen in Settings (T2726).
+- 2026-12-31T11:38Z OS confirmed there is no estimate before the download begins. During the download, the estimated total can grow. The service can report progress even when that total is unknown.
