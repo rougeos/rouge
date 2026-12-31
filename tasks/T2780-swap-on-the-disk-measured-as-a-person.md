@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:09Z
+updated: 2026-12-31T00:51Z
 parent: T086
 ---
 
@@ -39,3 +39,4 @@ Owner, 2026-12-30: "I don't understand how disk swap doesn't give more advantage
   - Going back to the oldest page took under a tenth of a second in every set-up.
   - The SSD was hardly used in this: nearly all of it stayed in compressed memory. Two more set-ups that send idle pages to the SSD are measured next.
   - Our memory guard does not count room on the SSD yet and would pause apps far too early there (at 44 to 59). That has to change with the swap.
+- 2026-12-31T00:51Z Measuring script has two more set-ups where the disk carries the load (small compressed pool; idle browser pages sent ahead) and records what the waiting is made of (9011081eae on base/idle-apps). Tried in short hosted VM runs; ready to run B, E and F on the test PC.

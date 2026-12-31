@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T23:58Z
+updated: 2026-12-31T00:43Z
 parent: T2732
 ---
 
@@ -22,8 +22,8 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 - [x] The helper is built from source at its pinned commit for both processors, with its licence texts, and passes the library check
 - [x] The web engine's extension holds the engine and the helper in a folder of their own for each version, so that an update under an open app never mixes files
 - [x] The launcher starts the engine through the helper, and a package without it shows no page and says why
-- [ ] On the image, a test with an installed app shows that a page is shut in: no files of the person, no network of its own, no other process, and it is red when the helper is missing or runs pages open
-- [ ] Cosmos opens a page on an image with 16 KiB memory pages with all of this in
+- [x] On the image, a test with an installed app shows that a page is shut in: no files of the person, no network of its own, no other process, and it is red when the helper is missing or runs pages open
+- [x] Cosmos opens a page on an image with 16 KiB memory pages with all of this in
 
 ## Log
 
@@ -50,3 +50,14 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 - 2026-12-30T22:02Z 16 KiB check with the trial pin done (variant run 52824705296, mac-vm test G7): Cosmos opens a page and it is shut in; the one red check is the Software catalogue icon, red on Cosmos's branch too. It is repeated with the final pin, building now.
 - 2026-12-30T22:02Z Coordinator: with 16 KiB pages, as on the M1, Cosmos shows pages and each page is shut in: all its checks pass in a virtual machine. It was the engine before its final version, so the check is made once more with the final one; that image is being built.
 - 2026-12-30T23:58Z Coordinator: in image 34 together with desktop 82, whose full run has started. With the final engine all checks of shut-in pages pass on the image. The repeat with 16 KiB pages is under way.
+- 2026-12-31T00:23Z checked: Cosmos opens a page on an image with 16 KiB memory pages with all of this in
+- 2026-12-31T00:23Z Final pin (desktop 82): image run 52845608858 passes DL6, DL7 with the framework's three checks, DL8 and DL10; G7's one red is the Software catalogue icon. 16 KiB check repeated on the image of run 52845632728: Cosmos opens a page and it is shut in.
+  - A hosted trial at the final pin now shows the two red cases again.
+- 2026-12-31T00:24Z Coordinator: the final check with memory pages of 16 KiB, as the M1 has, has ended. With the final engine and desktop 82 every check of Cosmos passes in a virtual machine on arm64, with the page shut in. The one red row beside them is the picture in Software's catalogue, repaired since image 33. Not yet seen: the same on a real M1.
+- 2026-12-31T00:43Z checked: On the image, a test with an installed app shows that a page is shut in: no files of the person, no network of its own, no other process, and it is red when the helper is missing or runs pages open
+- 2026-12-31T00:43Z Hosted trials 52869999175 (x86_64) and 52870002022 (arm64) at the final pin: all as expected, with both red cases (no helper; a helper that runs pages open) turning the framework's check and the outside look red. The red cases are shown on hosted runners; the image shows the page shut in and no page without the helper.
+  - Delegated work finished; for the coordinator: merge of base/engine-walls at 34173bbb84 with the pin on main's commit.
+- 2026-12-31T00:43Z Coordinator: the closing report is read. With the final engine the installed app's page is shut in on the image, on x86_64 and with 16 KiB pages on arm64.
+  - That the test goes red without the helper, and with one that runs pages open, was seen with the same package on hosted runners on both processors, not on the whole image. I accept that for the fourth item.
+  - The engine's own delivery tests on an arm64 image run for the first time in image 34's full run.
+  - Not tried on a real computer yet.

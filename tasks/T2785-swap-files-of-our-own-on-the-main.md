@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T21:19Z
+updated: 2026-12-31T00:54Z
 parent: T086
 ---
 
@@ -43,3 +43,8 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
 - 2026-12-30T20:54Z The first prototype works in virtual machines: with it on, nothing readable reached the disk and no data was wrong, also when memory or the disk ran out, under faults and after a power cut.
   - Reading single pages back is slower than it should be. The likely cause is a wait and not the encryption itself; that is measured next, before the two outside readings.
 - 2026-12-30T21:19Z Measuring where the read-back time goes: the trial build waits its turn on the shared build machine.
+- 2026-12-31T00:44Z Swap read-back: the lost time was mostly two wake-ups between processors; decrypting single-page reads where they complete brings a virtual machine's page-at-a-time rate close to clear. Committed on the work branch; a prompt for the outside readers is ready.
+- 2026-12-31T00:45Z Coordinator: the encrypted swap reads back nearly as fast as one in clear, in a virtual machine with 16 KiB pages: single pages 278 against 303 MiB/s in order (155 before the repair), and level when scattered. Large reads in order are still slower, 989 against 1516.
+  - Most of the time had gone into waking a second processor, not into the encryption.
+  - Both outside readings have begun. Not known yet: how much of it holds on a real M1, which is measured there.
+- 2026-12-31T00:54Z Coordinator: both outside readings are in and judged. Neither found a way for readable pages to reach the disk. The review points are being repaired, and the fault tests are repeated on the final version.

@@ -229,6 +229,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D569](D569-an-external-drive-asks-once-and-then-opens-by-itself.md) | An external drive asks once and then opens by itself | decided | 2026-12-29 |
 | [D570](D570-a-ready-made-web-engine-on-the-development-image.md) | The development image may carry a ready-made web engine until ours is built | decided | 2026-12-30 |
 | [D571](D571-swap-and-hibernation-of-our-own.md) | Swap and hibernation of our own, in encrypted files on the main partition | decided | 2026-12-30 |
+| [D572](D572-models-that-run-on-the-computer.md) | Help from models that run on the computer itself is part of the vision, with one shared copy and nothing sent away by itself | decided | 2026-12-30 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

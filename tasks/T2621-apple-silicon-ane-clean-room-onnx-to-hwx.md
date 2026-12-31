@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-30T19:42Z
+updated: 2026-12-31T00:16Z
 parent: T605
 ---
 
@@ -50,3 +50,7 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-30T19:42Z Verified kernel rev10 (1.20261230.10080) live on the M1 laptop:
   - ane.ko stays blacklisted on default boot while apple-isp (/dev/video0) loads independently; manual modprobe ane initializes /dev/accel/accel0 cleanly with DART containment armed and zero extra taint.
   - Aligned local clean-room Rust compiler and ane-bench UAPI/TD emission (21/21 release tests pass, added --model and --stop-on-first-fail for safe single-job hardware bring-up); queued next live M1 Level 0 execution once the laptop is free for a quick reboot.
+- 2026-12-31T00:16Z Verified full Level 0 (14/14) and Level 1 (4/4) clean-room pure-Rust ANE compiler suite live on real M1 /dev/accel/accel0 silicon (1.20261230.10080, kernel rev10):
+  - All 18/18 models passed FP16 numerical parity against CPU reference (cosine similarity 0.999994 to 1.000000), including multi-TD Conv1x1/3x3/Depthwise, MatMul, GEMM, broadcast Add/Mul, ReLU, LUT SiLU/GELU, LayerNorm, Softmax, Transpose/Reshape, MLP, Residual Conv, 51-TD Multi-Head Self-Attention, and 96-TD Conformer encoder block.
+  - Zero IOMMU/DART faults, zero timeouts, zero extra kernel taint; module unloaded cleanly afterwards.
+  - Next: Level 2 Cohere Transcribe 2.0 end-to-end execution + macOS parity benchmark, followed by confined os/services/dictation/ and 72-accel-rouge-apple.rules.
