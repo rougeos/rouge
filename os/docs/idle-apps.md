@@ -41,12 +41,17 @@ For the memory guard (task T2841): swap as in E, the five apps and 30 pages open
 | H | 500 MiB/s | compress about four to one |
 | I | 150 MiB/s | random |
 | J | 500 MiB/s | random |
+| K | 500 MiB/s | as H, to the true end; the run freezes it when room is under 1 GiB, holds 20 s and ends it |
+| L | 500 MiB/s | as H, to the true end; nothing of ours acts |
+
+In G to J the program's unit has `MemorySwapMax=8G`, **a cap of ours**: it stopped the swapping with swap still free, so those runs say nothing about swap running out (the table names a cap as such). K and L have no such cap and nothing of their own to stop at. Their rule looks once a second; `rule` in the table is the first look with room under 1 GiB, with the rate at which free swap was falling.
 
 ```sh
 python3 -I idle-apps run --setups E,G,H,I,J --limit-s 600   # E beside them, for a normal day's figures
+python3 -I idle-apps run --setups K,L --limit-s 300         # about 10 minutes
 ```
 
-The program ends by the first of: the kernel or systemd-oomd; its unit's limits (7 GiB in memory and 8 GiB swapped, and 130 s); 14 GiB filled and 120 s past; the probe in the session silent for 10 s. The probe is a service in `session.slice` that every 100 ms reads 100 MiB it holds and takes and writes 8 MiB, and says how late it woke and how long that took. Every 0.5 s a `trace` record has the `full` totals of the system, `session.slice`, the compositor's group, `app.slice` and the person's slice, available memory, swap, the pool, disk writes and the probe. The table's second part has the worst share of 5 s and of 20 s for each, and when the two proposed rules would have fired. The run holds its own memory locked, so that it can end the program while memory is short.
+The program ends by the first of: the kernel or systemd-oomd; its unit's limits (7 GiB in memory, 130 s, and in G to J 8 GiB swapped); 14 GiB filled and 120 s past; the probe in the session silent for 10 s. The probe is a service in `session.slice` that every 100 ms reads 100 MiB it holds and takes and writes 8 MiB, and says how late it woke and how long that took. Every 0.5 s a `trace` record has the `full` totals of the system, `session.slice`, the compositor's group, `app.slice` and the person's slice, available memory, swap, the pool, disk writes and the probe. The table's second part has the worst share of 5 s and of 20 s for each, and when the two proposed rules would have fired. The run holds its own memory locked, so that it can end the program while memory is short.
 
 **If SSH does not answer** during such a run: wait. The program's own limits, the kernel and the run's time limit end it, and the run then puts everything back. If nothing answers for five minutes, cut the computer's power: nothing this run changes is read at the next start (the swap file and the test profiles stay until `undo`), and the results, held in memory, are lost.
 

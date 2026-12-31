@@ -22,6 +22,7 @@ import json
 import os
 import pwd
 import random
+import re
 import shutil
 import signal
 import socket
@@ -1084,7 +1085,14 @@ def since_start(now, first):
 
 # What each fills, and how fast (MiB a second): "text" is pages of which a quarter is random, so
 # that they compress about four to one; "random" does not compress.
-HOGS = {"G": (150, "text"), "H": (500, "text"), "I": (150, "random"), "J": (500, "random")}
+HOGS = {"G": (150, "text"), "H": (500, "text"), "I": (150, "random"), "J": (500, "random"),
+        "K": (500, "text"), "L": (500, "text")}
+# K and L go to the true end: no MemorySwapMax and nothing of its own to stop at, so that it is the
+# swap area that runs out. In K the run plays the proposed rule; in L nothing of ours acts.
+TO_THE_END = "KL"
+LOOK_S = 1.0            # how often K's rule looks, as a guard would
+HOLD_S = 20             # how long K holds the hog frozen before it ends it
+ROOM_UNDER_MIB = 1024
 NO_ANSWER_S = 10        # the hog is ended when the probe in the session has said nothing for this long
 TRACE_S = 0.5
 
@@ -1162,7 +1170,8 @@ def watched_groups(person):
     out = {"session": None, "compositor": None, "apps": person.slice + "/app.slice", "user": os.path.dirname(person.slice)}
     out["session"] = person.slice + "/session.slice"
     for pid in os.listdir("/proc"):
-        if pid.isdigit() and read(f"/proc/{pid}/comm", "") == "rouge-composito":    # a name is cut at 15
+        # The person's own compositor, not the sign-in screen's. A name is cut at 15.
+        if pid.isdigit() and read(f"/proc/{pid}/comm", "") == "rouge-composito" and os.stat(f"/proc/{pid}").st_uid == person.uid:
             path = read(f"/proc/{pid}/cgroup", "").partition("::")[2]
             if path:
                 out["compositor"] = "/sys/fs/cgroup" + path
@@ -1250,6 +1259,22 @@ def first_at(samples, window, over):
     return None
 
 
+def room_now():
+    """The proposed rule 1 from a fresh reading: (room, swap free, available), in MiB."""
+    m = meminfo()
+    s = dict(available_mib=m["MemAvailable"] // MIB, swap_free_mib=m["SwapFree"] // MIB, swap_total_mib=m["SwapTotal"] // MIB,
+             anon_mib=(m.get("Active(anon)", 0) + m.get("Inactive(anon)", 0)) // MIB, pool_mib=m.get("Zswap", 0) // MIB)
+    return room_mib(s), s["swap_free_mib"], s["available_mib"]
+
+
+def around(samples, mark, before, after):
+    """(longest frame, ms; longest silence, s; longest gap between two readings, s) near a moment."""
+    near = [s for s in samples if mark - before <= s["mono"] <= mark + after]
+    gaps = [b["mono"] - a["mono"] for a, b in zip(near, near[1:])]
+    return (max((s["work_ms"] for s in near if s["work_ms"] is not None), default="-"),
+            max((s["silent_s"] for s in near), default="-"), round(max(gaps, default=0), 1))
+
+
 def room_mib(s):
     """The room of the proposed rule 1: what is available, and what the swap area can still take
     (a margin of 1 GiB kept), less what the pool may still grow."""
@@ -1270,6 +1295,24 @@ def traced_table(lines):
     def row(title, fn):
         rows.append([title] + [str(fn(n)) for n in names])
 
+    def end_row(title, key):
+        row(title, lambda n: ends.get(n, {}).get(key, "-"))
+
+    for n in names:
+        mark = ends.get(n, {}).get("mark")
+        if mark:
+            ends[n]["before"], ends[n]["after"] = around(traces[n], mark, 10, 0), around(traces[n], mark, 0, 20)
+    end_row("the hog filled or held at most, MiB", "reached_mib")
+    end_row("else ended (not the hog)", "others")
+    end_row("rule (room under 1 GiB) seen, at hog s", "rule_s")
+    end_row("room then, MiB", "rule_room_mib")
+    end_row("swap free then, MiB", "rule_swap_free_mib")
+    end_row("swap free fell by then, MiB a second", "fall_mib_s")
+    end_row("from the look to frozen, ms", "freeze_ms")
+    end_row("from the rule to the hog's end (L), s", "rule_to_end_s")
+    for which, title in (("before", "last 10 s before the rule or end"), ("after", "20 s after it")):
+        for i, what in enumerate(("longest frame, ms", "longest silence, s", "longest gap in the trace, s")):
+            row(f"{title}: {what}", lambda n, w=which, i=i: ends.get(n, {}).get(w, ("-",) * 3)[i])
     row("the hog ran, s", lambda n: ends.get(n, {}).get("seconds", "-"))
     row("the hog ended by", lambda n: ends.get(n, {}).get("how", "-"))
     for group in ("system", "session", "compositor", "apps"):
@@ -1666,42 +1709,80 @@ class Setup:
 
     def hog(self):
         """One program fills the memory, beside what is open. It is ended by the kernel, by its
-        unit's limits, after --hog-s, or when the probe in the session is silent for NO_ANSWER_S."""
+        unit's limits, after --hog-s, when the probe in the session is silent for NO_ANSWER_S, or
+        in K by the run, HOLD_S after the proposed rule froze it."""
         rate, kind = HOGS[self.name]
+        to_the_end = self.name in TO_THE_END
+        most = 1 << 20 if to_the_end else self.o.hog_mib
+        caps = ["MemoryMax=7G"] + ([] if to_the_end else ["MemorySwapMax=8G"])
         time.sleep(10)
+        apps_before = {os.path.basename(g) for g in self.person.groups()}
         unit = f"app-idleapps-hog-{self.name}{int(time.time())}"
         since = int(time.time())
         self.trace.hog_started = start = time.monotonic()
-        record("hog", setup=self.name, rate_mib_s=rate, content=kind, most_mib=self.o.hog_mib, unit=unit)
-        user_unit(self.person, unit + ".service", "app.slice", HOG, str(rate), kind, str(self.o.hog_mib),
-                  props=("MemoryMax=7G", "MemorySwapMax=8G", f"RuntimeMaxSec={self.o.hog_s + 10}", "OOMScoreAdjust=500",
-                         "OOMPolicy=kill"))
-        group, how, largest = None, None, 0
+        record("hog", setup=self.name, rate_mib_s=rate, content=kind, most_mib=None if to_the_end else most, unit=unit, caps=caps)
+        user_unit(self.person, unit + ".service", "app.slice", HOG, str(rate), kind, str(most),
+                  props=(*caps, f"RuntimeMaxSec={self.o.hog_s + 10}", "OOMScoreAdjust=500", "OOMPolicy=kill"))
+        group, how, largest, swapped = None, None, 0, 0
+        rule, frozen_at, freeze_ms, look, free = {}, None, None, start, []
         while how is None:
-            time.sleep(TRACE_S)
+            time.sleep(0.1)
+            now = time.monotonic()
             found = unit_groups(self.person, (unit,))
             if found:
                 group = found[0]
-                largest = max(largest, sum(int(read(group + "/memory." + f, "0") or 0) for f in ("current", "swap.current")))
+                held = [int(read(group + "/memory." + f, "0") or 0) for f in ("current", "swap.current")]
+                largest, swapped = max(largest, sum(held)), max(swapped, held[1])
+            if to_the_end and group and now - look >= LOOK_S:
+                since_look, look = now - look, now
+                room, swap_free, available = room_now()
+                free.append((now, swap_free))
+                if not rule and room < ROOM_UNDER_MIB:
+                    then = next((f for f in reversed(free) if f[0] <= now - 3), free[0])
+                    rule = dict(rule_s=round(now - start, 1), rule_mono=now, rule_room_mib=room, rule_swap_free_mib=swap_free,
+                                rule_available_mib=available, look_gap_s=round(since_look, 2),
+                                fall_mib_s=round((then[1] - swap_free) / (now - then[0])) if now > then[0] else None)
+                    if self.name == "K":
+                        write(group + "/cgroup.freeze", 1)
+                        while "frozen 1" not in read(group + "/cgroup.events", "") and time.monotonic() - now < 10:
+                            time.sleep(0.005)
+                        frozen_at = time.monotonic()
+                        freeze_ms = round((frozen_at - now) * 1000)
+                        rule["frozen"] = "frozen 1" in read(group + "/cgroup.events", "")
+                        record("rule", setup=self.name, freeze_ms=freeze_ms, **rule)
             if time.monotonic() - self.trace.last_tick > NO_ANSWER_S:
-                how = "the probe's silence"
+                how = "the run: the probe was silent"
             elif not found or "populated 0" in read(group + "/cgroup.events", "populated 0"):
-                oomd = any("systemd-oomd" in l and unit in l for l in ended_something(since))
-                how = "it did not start" if not group else "systemd-oomd" if oomd else "the kernel or a limit"
-            elif time.monotonic() - start > self.o.hog_s:
-                how = "its time"
-        seconds = round(time.monotonic() - start, 1)
+                how = "the kernel" if group else "it did not start"
+            elif frozen_at and time.monotonic() - frozen_at >= HOLD_S:
+                how = "the run, after the rule froze it"
+            elif not frozen_at and time.monotonic() - start > self.o.hog_s:
+                how = "our time limit"
+        ended = time.monotonic()
+        seconds = round(ended - start, 1)
         if group:
             try:
                 write(group + "/cgroup.kill", 1)
             except OSError:
                 pass
-        time.sleep(15)          # what the computer does afterwards
+        time.sleep(22)          # what the computer does afterwards
+        killed = ended_something(since)
+        if how == "the kernel":
+            if any("systemd-oomd" in l and unit in l for l in killed):
+                how = "systemd-oomd"
+            elif not to_the_end and swapped >= 7.5 * (1 << 30):
+                how = "our cap (MemorySwapMax 8 GiB), then the kernel"
+            elif any("Memory cgroup out of memory" in l for l in killed):
+                how = "our cap (MemoryMax 7 GiB)"
+        others = sorted({m.group(1) for l in killed for m in [re.search(r"Killed process \d+ \((.*?)\)", l)] if m} - {"python3"})
+        others += sorted(apps_before - {os.path.basename(g) for g in self.person.groups()})
+        others += [l[:80] for l in killed if "systemd-oomd killed" in l and unit not in l]
         pauses = [l for l in sh("journalctl", "-u", "rouge-memory.service", "--since", f"@{since}", "-o", "short-unix",
                                 "--no-pager", check=False, timeout=30).splitlines() if "memory is short" in l]
-        record("hog-end", setup=self.name, how=how, seconds=seconds, reached_mib=largest // MIB,
-               today_pause_s=round(float(pauses[0].split()[0]) - since, 1) if pauses else None,
-               killed=ended_something(since)[:5])
+        record("hog-end", setup=self.name, how=how, seconds=seconds, reached_mib=largest // MIB, swapped_mib=swapped // MIB,
+               mark=(rule.get("rule_mono") if self.name == "K" else None) or ended, others=" ".join(others) or "nothing",
+               freeze_ms=freeze_ms, rule_to_end_s=round(ended - rule["rule_mono"], 1) if rule and self.name == "L" else None,
+               today_pause_s=round(float(pauses[0].split()[0]) - since, 1) if pauses else None, killed=killed[:8], **rule)
         return "the hog: " + how
 
     def connect(self):
@@ -1776,7 +1857,7 @@ def table():
 
 def options(argv):
     p = argparse.ArgumentParser(prog="idle-apps")
-    p.add_argument("--setups", default="A,B,C,D", help="of A to J")
+    p.add_argument("--setups", default="A,B,C,D", help="of A to L")
     p.add_argument("--limit-s", type=int, default=465, help="each set-up's opening time")
     p.add_argument("--leave-gib", type=float, default=7.8)
     p.add_argument("--person", default="dev")
@@ -1793,8 +1874,8 @@ def options(argv):
     p.add_argument("--stall-bound", type=float, default=25.0)
     o = p.parse_args(argv)
     o.setups = o.setups.upper().split(",")
-    if not set(o.setups) <= set("ABCDEFGHIJ") or not all(o.setups):
-        p.error("--setups takes A to J")
+    if not set(o.setups) <= set("ABCDEFGHIJKL") or not all(o.setups):
+        p.error("--setups takes A to L")
     return o
 
 
