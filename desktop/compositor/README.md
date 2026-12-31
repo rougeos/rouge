@@ -2245,7 +2245,9 @@ shares no build with the renderer.
   them (T121), a second monitor comes and goes while the first shows moving content; what that holds,
   and what a virtual card cannot show, is in section 5 of that page. The lights of Caps Lock and Num Lock go to
   every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
-  made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
+  made in software (uinput) and the console's keyboard switched off, a step of the same job. So is `test/touchpad-swipe-check.py`
+  (T2925): three fingers on a touchpad made the same way, read by the real input library, go to a new desktop. The
+  check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
