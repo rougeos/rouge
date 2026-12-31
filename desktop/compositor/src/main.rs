@@ -936,6 +936,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 state.taken_turn();
+                state.stuck_turn();
                 state.hold_follow();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();

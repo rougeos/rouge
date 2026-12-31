@@ -34,6 +34,22 @@
 //!   input region) whole in the screen's room, clear of the menu bar. That press answers nothing.
 //!   The next question is in the middle again. Nobody is told where it stands.
 //!
+//! **A press on a window that does not answer** (T2857) is such a question too. The press that the
+//! compositor saw (decorations.rs: a click on the window's content, not a drag, which moves it) is told
+//! as `"stuck":{"n":3,"id":"org.example.App"}`, or `{"n":3,"program":7}` for a program that is no
+//! app, both as the feed names them in `apps` and `programs`, the oldest first and one at a time. One
+//! for an app. It goes by itself when the app answers, the window is out of sight or gone, or the
+//! screen locks. The piece says
+//!
+//! - `{"question":"stuck","number":"stuck-3","of":3}`: the message for that press stands. It is an
+//!   `up` of its own, with no app and no token: asked while the press is the person's last one. The
+//!   compositor puts its card over the middle of the window, and keeps it there as the window moves.
+//! - `{"question":"closed","number":"stuck-3"}`: the person answered it. A further press on that app
+//!   brings nothing for `ASK_AGAIN`.
+//!
+//! Force Quit is the piece's own to do, by the way it has (`{"apps":"end"}`, or the service manager),
+//! once its press counts (`answered`).
+//!
 //! Everything it said is dropped when its feed ends.
 
 use std::time::{Duration, Instant};
@@ -41,8 +57,9 @@ use std::time::{Duration, Instant};
 use smithay::{
     desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output},
     input::pointer::{Focus, GrabStartData},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
+    desktop::Window,
+    reexports::wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER},
     wayland::{
         compositor::{RectangleKind, SurfaceAttributes, get_parent, with_states},
         shell::wlr_layer::{LayerSurfaceCachedState, Margins},
@@ -50,7 +67,7 @@ use smithay::{
     },
 };
 
-use crate::{grabs::QuestionGrab, screens::ScreenId, state::Comp};
+use crate::{apps::Which, grabs::QuestionGrab, screens::ScreenId, state::Comp};
 
 /// The left button.
 const BTN_LEFT: u32 = 0x110;
@@ -65,6 +82,10 @@ pub enum Say {
     Up { number: String, app: String, token: Option<String> },
     Answered { number: String, press: u32 },
     Move { number: String },
+    /// The message for the press `of` stands.
+    Stuck { number: String, of: u32 },
+    /// The person answered it.
+    Closed { number: String },
     Down {
         number: String,
         /// The person's yes is saved: the app opens.
@@ -84,7 +105,22 @@ struct Up {
     since: Instant,
     /// The person's press on it that last counted.
     counted: Option<u64>,
+    /// The press on a window that does not answer that it is the message of.
+    of: Option<u32>,
 }
+
+/// A press of the person's on a window of an app that does not answer, until its message is over.
+struct Stuck {
+    number: u32,
+    who: Which,
+    client: ClientId,
+    window: Window,
+    /// The person's last press as it was made.
+    press: u64,
+}
+
+/// How long after its message was answered a press on that app brings none.
+pub const ASK_AGAIN: Duration = Duration::from_secs(5);
 
 /// How long it has to have been there before a press on it can be a yes.
 pub const SETTLED: Duration = Duration::from_millis(500);
@@ -104,6 +140,11 @@ pub struct Questions {
     hidden: u32,
     /// How far the person has moved the card from where its program has it.
     moved: Point<i32, Logical>,
+    /// The presses on windows that do not answer, the oldest first, one for an app.
+    stuck: Vec<Stuck>,
+    stuck_number: u32,
+    /// Whose message was answered, and when.
+    answered_stuck: Vec<(ClientId, Instant)>,
 }
 
 impl Comp {
@@ -195,6 +236,12 @@ impl Comp {
         if let Some(up) = &self.questions.up {
             (told["up"], told["asked"]) = (up.number.clone().into(), self.question_asked().into());
         }
+        if let Some(first) = self.questions.stuck.first().filter(|_| self.question_may_show()) {
+            told["stuck"] = match &first.who {
+                Which::App(id) => serde_json::json!({"n": first.number, "id": id}),
+                Which::Program(program) => serde_json::json!({"n": first.number, "program": program}),
+            };
+        }
         if let Some((press, counts)) = self.questions.judged {
             told["judged"] = serde_json::json!({"press": press, "counts": counts});
         }
@@ -203,6 +250,7 @@ impl Comp {
 
     /// The lock, the session in front or the switcher changed: behind them the person asked for nothing any more.
     pub fn question_look(&mut self) {
+        self.stuck_prune();
         let may_show = self.question_may_show();
         let was_shown = std::mem::replace(&mut self.questions.was_shown, may_show);
         if was_shown && !may_show {
@@ -221,6 +269,8 @@ impl Comp {
             Say::Up { number, app, token } => self.question_up(number, app, token),
             Say::Answered { number, press } => self.question_answered(i, &number, press),
             Say::Move { number } => self.question_move(&number),
+            Say::Stuck { number, of } => self.question_stuck(number, of),
+            Say::Closed { number } => self.question_closed(&number),
             Say::Down { number, saved } => {
                 if self.questions.up.as_ref().is_some_and(|up| up.number == number) {
                     if saved {
@@ -259,8 +309,115 @@ impl Comp {
         }
         self.launch_over(&app);
         let (asked, upto) = (is_asking && self.question_may_show(), self.activation.presses.number());
-        self.questions.up = Some(Up { number, app, token, asked, upto, since: Instant::now(), counted: None });
+        self.questions.up = Some(Up { number, app, token, asked, upto, since: Instant::now(), counted: None, of: None });
         self.feed_area();
+    }
+
+    /// The person clicked a window whose app does not answer.
+    pub fn stuck_clicked(&mut self, window: &Window) {
+        let Some(client) = crate::state::client_id(window).filter(|c| self.client_stuck(c)) else { return };
+        if !self.shell.iter().any(|p| p.questions.is_some()) || !self.question_may_show() {
+            return;
+        }
+        let now = Instant::now();
+        self.questions.answered_stuck.retain(|(_, at)| now.saturating_duration_since(*at) < ASK_AGAIN);
+        let Some(who) = self.shown_who(window) else { return };
+        if self.questions.answered_stuck.iter().any(|(c, _)| *c == client) || self.questions.stuck.iter().any(|s| s.who == who || s.client == client) {
+            return;
+        }
+        self.questions.stuck_number = self.questions.stuck_number.wrapping_add(1);
+        let (number, press) = (self.questions.stuck_number, self.activation.presses.number());
+        tracing::info!("window {}: a press while it does not answer: the person is asked", crate::state::win_id(window));
+        self.questions.stuck.push(Stuck { number, who, client, window: window.clone(), press });
+        self.feed_area();
+    }
+
+    fn question_stuck(&mut self, number: String, of: u32) {
+        // (Only the one that is told.)
+        let Some(press) = self.questions.stuck.first().filter(|s| s.number == of && number.len() <= NUMBER_MAX).map(|s| s.press) else { return };
+        if self.questions.up.as_ref().is_some_and(|up| up.number == number && up.of == Some(of)) {
+            return;
+        }
+        self.question_over();
+        let upto = self.activation.presses.number();
+        let asked = press == upto && self.question_may_show();
+        self.questions.up = Some(Up { number, app: String::new(), token: None, asked, upto, since: Instant::now(), counted: None, of: Some(of) });
+        self.feed_area();
+    }
+
+    fn question_closed(&mut self, number: &str) {
+        let Some(of) = self.questions.up.as_ref().filter(|up| up.number == number).and_then(|up| up.of) else { return };
+        let now = Instant::now();
+        let answered = &mut self.questions.answered_stuck;
+        self.questions.stuck.retain(|s| {
+            if s.number == of {
+                answered.push((s.client.clone(), now));
+            }
+            s.number != of
+        });
+        self.question_over();
+    }
+
+    /// An app that answers again may be asked about at once, the next time it does not.
+    pub fn stuck_answers(&mut self, client: &ClientId) {
+        self.questions.answered_stuck.retain(|(c, _)| c != client);
+    }
+
+    /// The piece's feed ended: nobody is there to ask.
+    pub fn stuck_forget(&mut self) {
+        self.questions.stuck.clear();
+    }
+
+    /// Drops what is not to be asked any more. Whether something was dropped.
+    fn stuck_prune(&mut self) -> bool {
+        if self.questions.stuck.is_empty() {
+            return false;
+        }
+        let is_shut = self.lock.is_shut() || !self.lock.is_in_front();
+        let gone: Vec<u32> = self
+            .questions
+            .stuck
+            .iter()
+            .filter(|s| is_shut || !s.window.alive() || !self.client_stuck(&s.client) || !self.windows_in_sight().any(|w| *w == s.window))
+            .map(|s| s.number)
+            .collect();
+        if gone.is_empty() {
+            return false;
+        }
+        self.questions.stuck.retain(|s| !gone.contains(&s.number));
+        if self.questions.up.as_ref().is_some_and(|up| up.of.is_some_and(|of| gone.contains(&of))) {
+            // (Not `question_over`, which tells the piece: whoever looked does.)
+            self.questions.up = None;
+        }
+        true
+    }
+
+    /// Once a turn of the loop: what is over goes, and the message's card follows its window.
+    pub fn stuck_turn(&mut self) {
+        if self.questions.stuck.is_empty() {
+            return;
+        }
+        if self.stuck_prune() {
+            self.feed_area();
+        }
+        let Some(of) = self.questions.up.as_ref().and_then(|up| up.of) else { return };
+        let Some(window) = self.questions.stuck.iter().find(|s| s.number == of).map(|s| s.window.clone()) else { return };
+        let Some((screen, _, card, room)) = self.question_card() else { return };
+        let (Some(at), Some(card)) = (self.space.element_location(&window), card) else { return };
+        let size = crate::shape::geometry(&window).size;
+        let middle: Point<i32, Logical> = (at.x + size.w / 2, at.y + size.h / 2).into();
+        let middle = middle - self.output_rect(screen).loc;
+        // Where its program has it, from where it is now.
+        let unmoved: Point<i32, Logical> = card.loc - self.questions.moved + Point::from((card.size.w / 2, card.size.h / 2));
+        let to = within(middle - unmoved, Rectangle::new(card.loc - self.questions.moved, card.size), room);
+        if to != self.questions.moved {
+            self.question_place(to);
+        }
+    }
+
+    /// The screen that the message for a press is to be made on: the window's.
+    pub fn stuck_screen(&self) -> Option<ScreenId> {
+        self.questions.stuck.first().filter(|s| s.window.alive()).map(|s| self.window_screen(&s.window))
     }
 
     /// Whether the person's last press is a yes to that question, or why not.
@@ -343,16 +500,13 @@ impl Comp {
         })
     }
 
-    /// Puts the card `to` from where its program has it, or as near as it can be: whole in the
-    /// screen's room.
-    pub fn question_place(&mut self, to: Point<i32, Logical>) {
-        let Some((screen, layer)) = self.question_layer() else {
-            self.questions.moved = (0, 0).into();
-            return;
-        };
+    /// The question's surface, its screen, its card as it is now (None: it takes the pointer everywhere,
+    /// or nowhere yet) and the room it may be in.
+    #[allow(clippy::type_complexity)]
+    fn question_card(&self) -> Option<(ScreenId, WlSurface, Option<Rectangle<i32, Logical>>, Rectangle<i32, Logical>)> {
+        let (screen, layer) = self.question_layer()?;
         let surface = layer.wl_surface().clone();
-        let output = self.screens[screen].output.clone();
-        let Some(geo) = layer_map_for_output(&output).layer_geometry(&layer) else { return };
+        let geo = layer_map_for_output(&self.screens[screen].output).layer_geometry(&layer)?;
         let mut room: Rectangle<i32, Logical> = self.usable_rect(screen);
         room.loc -= self.output_rect(screen).loc;
         let card = with_states(&surface, |states| {
@@ -360,10 +514,21 @@ impl Comp {
             let added = region.into_iter().flat_map(|r| r.rects).filter(|(kind, _)| matches!(kind, RectangleKind::Add));
             added.map(|(_, r)| r).reduce(|a, b| a.merge(b))
         });
+        Some((screen, surface, card.map(|c| Rectangle::new(c.loc + geo.loc, c.size)), room))
+    }
+
+    /// Puts the card `to` from where its program has it, or as near as it can be: whole in the
+    /// screen's room.
+    pub fn question_place(&mut self, to: Point<i32, Logical>) {
+        let Some((screen, surface, card, room)) = self.question_card() else {
+            self.questions.moved = (0, 0).into();
+            return;
+        };
+        let output = self.screens[screen].output.clone();
         let had = self.questions.moved;
         // (A surface that takes the pointer everywhere, or nowhere yet, has no card to keep in.)
         let to = match card {
-            Some(card) if to != (0, 0).into() => within(to, Rectangle::new(card.loc + geo.loc - had, card.size), room),
+            Some(card) if to != (0, 0).into() => within(to, Rectangle::new(card.loc - had, card.size), room),
             _ => to,
         };
         self.questions.moved = to;
