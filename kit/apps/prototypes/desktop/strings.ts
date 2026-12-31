@@ -4,6 +4,7 @@ export const strings = {
   screen: "Screen",
   menuBar: "Menu Bar",
   systemMenu: "System Menu",
+  moreMenus: "More Menus",
   dock: "Dock",
   taskbar: "Taskbar",
   status: "Status",

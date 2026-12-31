@@ -20,8 +20,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { asterisk, batteryFull, batteryLevel, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { CommandMenuBar, Icon, Pressable, Text, type IconProps } from "@rouge-kit/components";
+import { asterisk, batteryFull, batteryLevel, bellOff, chevronsRight, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
+import { CommandMenuBar, Icon, MenuBar, Pressable, Text, type IconProps, type MenuBarMenu } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
@@ -31,6 +31,7 @@ import { strings as files } from "../files/strings.ts";
 import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
+import { MORE, useBarRoom, type BarRoom, type BarRoomAsked } from "./useBarRoom.ts";
 import { useCameLater } from "./useCameLater.ts";
 import { Frost } from "@rouge-kit/lock-look";
 
@@ -54,6 +55,12 @@ const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messag
 // (white at 90%), the open title on fill-2 (white at 12%).
 const OnBlack = createContext(false);
 
+const NO_TITLES: readonly string[] = [];
+const NO_SIZE = [0, 0] as const;
+
+/** How many status items there are before the clock. */
+const STATUS_ITEMS = 3;
+
 //
 // Props.
 //
@@ -72,9 +79,18 @@ interface MenuTitlesProps {
   readonly defaultOpen?: string;
 }
 
+interface RoomMenusProps {
+  readonly menus: readonly MenuBarMenu[];
+  readonly room: BarRoom;
+  readonly testID: string;
+  readonly defaultOpen: string | undefined;
+}
+
 interface StatusProps {
   readonly clock: DesktopClock | undefined;
   readonly end?: ReactNode;
+  /** The bar's room, when its items give way (T606); undefined for all of them. */
+  readonly room: BarRoom | undefined;
   readonly testID: string;
 }
 
@@ -135,6 +151,9 @@ export interface DesktopProps {
   /** The menu bar's frame on a screen with rounded corners (T133, screen-corners.ts); without
    *  it, the bar as today. */
   readonly barFrame?: BarFrame;
+  /** Previews only, with a frame: an app's name and menus in the bar in place of the focused
+   *  window's, laid out by the room there is (T606, useBarRoom). */
+  readonly barApp?: { readonly name: string; readonly menus: readonly MenuBarMenu[]; readonly room: BarRoomAsked };
   /** Drawn at the dock's start, before the apps (the app grid's Apps button, T204). */
   readonly dockStart?: ReactNode;
   /** Previews only: false draws no dock, as a dock that hides itself is while hidden (T219). */
@@ -378,6 +397,14 @@ const TopBar = tiwi.view`
   }}
 `;
 
+// A title's place in a bar that lays out its menus by the room there is: the space before it is in
+// style.
+const TitlePlace = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+`;
+
 const AppName = tiwi.view`
   flex
   flex-row
@@ -400,10 +427,16 @@ const SystemMark = tiwi.view`
   px-2
 `;
 
+const ClockPlace = tiwi.view`
+  flex
+  shrink-0
+`;
+
 const StatusRow = tiwi.view`
   flex
   flex-row
   items-center
+  shrink-0
   gap-3
   px-2
 
@@ -573,18 +606,49 @@ const MenuTitles: FC<MenuTitlesProps> = props => {
   return <CommandMenuBar key={app} registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
 };
 
+/** The menus of a bar with little room: those with a title, and one more for the others, each as a
+ *  menu in it (T606). */
+const RoomMenus: FC<RoomMenusProps> = props => {
+  const { menus, room, testID, defaultOpen } = props;
+  const rest = menus.slice(room.titleCount);
+  const more: MenuBarMenu = {
+    title: strings.moreMenus,
+    entries: rest.map(m => ({ value: `more-${String(m.title)}`, label: m.title, submenu: m.entries })),
+  };
+  return (
+    <MenuBar
+      // For a picture: the last menu can only be open from the start once it is there.
+      key={defaultOpen && rest.length > 0 ? "more" : "all"}
+      menus={[...menus.slice(0, room.titleCount), ...(rest.length > 0 ? [more] : [])]}
+      testID={testID}
+      defaultOpen={defaultOpen}
+      title={m => (m.title === strings.moreMenus ? (
+        <TitlePlace role="none" style={{ ml: room.spaceBefore(MORE) }}>
+          <MenuTitleBox label={strings.moreMenus} $look="black"><Icon icon={chevronsRight} size={16} stroke={1.75} /></MenuTitleBox>
+        </TitlePlace>
+      ) : (
+        <TitlePlace ref={room.titleRef(String(m.title))} measure role="none" style={{ ml: room.spaceBefore(String(m.title)) }}>
+          <MenuTitle label={String(m.title)} />
+        </TitlePlace>
+      ))}
+      onAction={() => undefined}
+    />
+  );
+};
+
 const Status: FC<StatusProps> = props => {
-  const { clock, end, testID } = props;
+  const { clock, end, room, testID } = props;
   const isBlack = useContext(OnBlack);
+  const count = room ? room.statusCount : STATUS_ITEMS;
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
       {isBlack ? (
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).
         <>
-          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view>
-          <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view>
-          <view role="image" aria-label={strings.battery}><Icon icon={batteryLevel(82, false)} size={16} /></view>
+          {count > 2 ? <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view> : null}
+          {count > 1 ? <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view> : null}
+          {count > 0 ? <view role="image" aria-label={strings.battery}><Icon icon={batteryLevel(82, false)} size={16} /></view> : null}
         </>
       ) : (
         <>
@@ -599,7 +663,9 @@ const Status: FC<StatusProps> = props => {
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
-        <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+        <ClockPlace ref={room?.clockRef} measure={room !== undefined} role="none">
+          <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+        </ClockPlace>
       )}
       {end}
     </StatusRow>
@@ -646,7 +712,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, filesCommands: givenCommands, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, barApp, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, filesCommands: givenCommands, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -686,6 +752,8 @@ export const Desktop: FC<DesktopProps> = props => {
   // The bar's padding is 8 pt short of where its first and last items' ink starts (the app's name
   // and the clock sit 8 pt into their own boxes).
   const frameStyle = f ? { h: f.h, pl: f.ps - 8, pr: f.pe - 8, ...(f.look === "strip" ? { mt: f.y, ml: f.x, mr: f.x, radius: f.radius } : {}) } : undefined;
+  const barRoom = useBarRoom(f ? barApp?.room : undefined, barApp ? barApp.menus.map(m => String(m.title)) : NO_TITLES, f ? [f.w, f.h] : NO_SIZE, f ? f.pe - 8 : 0, STATUS_ITEMS);
+  const room = f && barApp ? barRoom : undefined;
   const c = isBlack ? crop : undefined;
   // The area's top edge over the bar (T310), the wallpaper and the windows held in place against it.
   const barHidden = isBlack && isBarHidden ? -(f?.h ?? 0) : 0;
@@ -709,16 +777,21 @@ export const Desktop: FC<DesktopProps> = props => {
       {c ? <CropColumn crop={c} top={f!.h} testID={testID} /> : null}
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
-        <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
+        <TopBar ref={room?.barRef} measure={room !== undefined} role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
           {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
-          {focused ? (
+          {barApp && room ? (
+            <>
+              <AppName role="none"><Text $weight="semibold" $tone="inherit" testID={`${testID}-app-name`}>{barApp.name}</Text></AppName>
+              <RoomMenus menus={barApp.menus} room={room} testID={`${testID}-bar`} defaultOpen={openMenu} />
+            </>
+          ) : focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
               <MenuTitles app={focused} commands={commandsOf[focused]} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />
-          <Status clock={clock} end={statusEnd} testID={testID} />
+          <Status clock={clock} end={statusEnd} room={room} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
@@ -741,7 +814,7 @@ export const Desktop: FC<DesktopProps> = props => {
           <AppsIcon role="image" aria-label={strings.apps}><Icon icon={layoutGrid} size={16} stroke={1.75} /></AppsIcon>
           {APPS.map((a) => <AppButton key={a} app={a} kind="taskbar" isFocused={focused === a} onPress={() => focus(a)} />)}
           <Spacer role="none" />
-          <Status clock={clock} testID={testID} />
+          <Status clock={clock} room={undefined} testID={testID} />
         </TaskBar>
       )}
     </Screen>

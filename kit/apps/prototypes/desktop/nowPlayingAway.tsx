@@ -44,7 +44,8 @@ interface NowPlayingAwayProps {
 
 export const NowPlayingAway: FC<NowPlayingAwayProps> = props => {
   const { grow, isMoving, from, to, grown, shown, blur, center, size, drop = 0, children } = props;
-  const scale = 1 + (to.w / from.w - 1) * grown;
+  // By the width, unless that would take a narrow item past the shape's height.
+  const scale = 1 + (Math.min(to.w / from.w, to.h / from.h) - 1) * grown;
   const fromX = from.x + from.w / 2;
   const fromY = from.y + from.h / 2;
   const [x, y] = center ? [(center[0] - fromX) * (scale - 1), (center[1] - fromY) * (scale - 1)] : [0, 0];

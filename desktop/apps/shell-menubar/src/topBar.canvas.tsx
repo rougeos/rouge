@@ -1042,6 +1042,7 @@ export const NowPlayingRealData = entry("Menu bar: now playing, real data", () =
         track={TRACK}
         elapsed={AT}
         screenWidth={SCREEN[0]}
+        barHeight={28}
         isAnimated={false}
         rate={20}
         grow={PROTOTYPE_GROW}

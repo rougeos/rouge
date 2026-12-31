@@ -26,6 +26,7 @@ import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import type { NowPlayingInCenter } from "./bar-center.ts";
+import { NOW_PLAYING_MAX, NOW_PLAYING_SMALL_W, type NowPlayingRoom } from "./nowPlayingRoom.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -34,17 +35,15 @@ import { strings } from "./strings.ts";
 
 const S = strings.nowPlaying;
 
-/** The bar's height (the desktop's, T133). */
-const BAR = 28;
-
-/** The widest the item is in the bar. */
-const ITEM_MAX = 380;
+/** The least space between the panel and the screen's side, when the item is not in the middle. */
+const PANEL_MARGIN = 12;
 
 /** How much the item blurs as it fades into the panel, in points. */
 const AWAY_BLUR = 6;
 
-/** The item's likely size before it is read: a usual title's. */
+/** The item's likely size before it is read: a usual title's, or its artwork and level alone. */
 const ITEM_GUESS: readonly [number, number] = [236, 22];
+const SMALL_GUESS: readonly [number, number] = [NOW_PLAYING_SMALL_W, 22];
 
 //
 // Props.
@@ -56,6 +55,8 @@ interface NowPlayingIndicatorProps {
   /** How far into the track, in seconds. */
   readonly elapsed: number;
   readonly screenWidth: number;
+  /** The bar's height, in points. */
+  readonly barHeight: number;
   /** The level moves; off for a picture. */
   readonly isAnimated: boolean;
   /** How many times a second the level reads the spectrum. */
@@ -68,6 +69,8 @@ interface NowPlayingIndicatorProps {
   readonly hold?: { readonly at: number; readonly isReturning: boolean };
   /** As a part of the bar's middle with the system overlays (T194); absent, as T313 left it. */
   readonly center?: NowPlayingInCenter;
+  /** The part of the bar it has, among menus that may reach it (T606); absent, the middle. */
+  readonly room?: NowPlayingRoom;
   readonly testID: string;
   readonly onPrevious: () => void;
   readonly onPlayPause: () => void;
@@ -96,8 +99,21 @@ const Middle = tiwi.view`
   flex
   flex-row
   items-center
-  justify-center
   motion-resize
+
+  ${{
+    align: {
+      middle: `justify-center`,
+      end: `justify-end`,
+    },
+  }}
+`;
+
+// Under the bar: the panel grows out of its lower edge, and never over a menu's title beside the
+// item.
+const UnderBar = tiwi.view`
+  absolute
+  overflow-hidden
 `;
 
 // The item's place: it comes and goes with a blur fade; while the panel is out it is grown into
@@ -141,7 +157,7 @@ const Item = tiwi(Pressable)`
 //
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const { state, track, elapsed, screenWidth, barHeight, isAnimated, rate, grow, change, hold, center, room, testID, onPrevious, onPlayPause, onNext } = props;
   const isBlocked = center?.isPanelBlocked ?? false;
   const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
@@ -162,18 +178,24 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   // The item's size, read as the pointer comes over it while it is at rest: the panel grows from
   // its box. Until it is read (and in a picture), a likely size.
   const place = useRef<any>(null);
-  const [size, setSize] = useState<readonly [number, number]>(ITEM_GUESS);
+  const look = room?.look ?? "whole";
+  const [read, setRead] = useState<{ readonly look: NowPlayingRoom["look"]; readonly size: readonly [number, number] } | undefined>(undefined);
+  const size = read?.look === look ? read.size : look === "small" ? SMALL_GUESS : ITEM_GUESS;
   const onPlaceHover = (isOver: boolean) => {
     if (isOver && !isHovered && place.current) {
       const r = native.rect(place.current);
-      if (r && r[2] > 0) setSize([r[2], r[3]]);
+      if (r && r[2] > 0) setRead({ look, size: [r[2], r[3]] });
     }
     onItemHover(isOver);
   };
   // The shape starts as a pill around the item, the bar's height.
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const from = { x: (screenWidth - fromW) / 2, y: 0, w: fromW, h: BAR };
-  const to = nowPlayingPanelBox(screenWidth);
+  const at = room ?? { x: (screenWidth - NOW_PLAYING_MAX) / 2, w: NOW_PLAYING_MAX, align: "middle", look: "whole" };
+  const itemX = at.align === "end" ? at.x + at.w - size[0] : at.x + (at.w - size[0]) / 2;
+  const from = { x: itemX - NOW_PLAYING_START_PAD, y: 0, w: fromW, h: barHeight };
+  // The panel under the item's middle, inside the screen.
+  const rest = nowPlayingPanelBox(screenWidth, barHeight);
+  const to = room ? { ...rest, x: Math.min(screenWidth - PANEL_MARGIN - rest.w, Math.max(PANEL_MARGIN, itemX + (size[0] - rest.w) / 2)) } : rest;
 
   // How far it has grown, 0 the item to 1 the panel: live, its end, which its curve moves it to,
   // starting when the shape does; in a picture, the held moment. The item grows with the shape,
@@ -182,36 +204,48 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const p = hold ? nowPlayingGrown(hold, grow) : isGrown && isShown ? 1 : 0;
   const shown = hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0;
 
+  // Among menus, everything of the panel's is laid out from the bar's lower edge.
+  const top = room ? barHeight : 0;
+  const panel = isShown ? (
+    <NowPlayingExpanded
+      track={track}
+      isPlaying={isPlaying}
+      elapsed={elapsed}
+      from={{ ...from, y: from.y - top }}
+      to={{ ...to, y: to.y - top }}
+      grow={grow}
+      isShown={isExpanded}
+      hold={hold}
+      screenWidth={screenWidth}
+      barHeight={barHeight}
+      footer={center?.panelFooter}
+      testID={`${testID}-expanded`}
+      onHoverChange={onPanelHover}
+      onPrevious={onPrevious}
+      onPlayPause={onPlayPause}
+      onNext={onNext}
+    />
+  ) : null;
+
   return (
     <Layer role="none" testID={testID}>
-      {isShown ? (
-        <NowPlayingExpanded
-          track={track}
-          isPlaying={isPlaying}
-          elapsed={elapsed}
-          from={from}
-          grow={grow}
-          isShown={isExpanded}
-          hold={hold}
-          screenWidth={screenWidth}
-          footer={center?.panelFooter}
-          testID={`${testID}-expanded`}
-          onHoverChange={onPanelHover}
-          onPrevious={onPrevious}
-          onPlayPause={onPlayPause}
-          onNext={onNext}
-        />
-      ) : null}
+      {room ? <UnderBar role="none" style={{ abs: [0, top], w: screenWidth, h: 2 * to.h }}>{panel}</UnderBar> : panel}
       {isExpanded && !hold ? (
-        <Gap role="none" style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} />
+        <Gap role="none" style={{ abs: [to.x, top], w: to.w, h: to.y - top + 1 }} onHoverChange={onGapHover} />
       ) : null}
-      <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
+      {/* Among menus, only the item's own part of the bar: the titles over the panel stay free. */}
+      {room && isExpanded && !hold ? (
+        <Gap role="none" style={{ abs: [from.x, 0], w: from.w, h: barHeight }} onHoverChange={onGapHover} />
+      ) : null}
+      <Middle role="none" $align={at.align} style={{ abs: [at.x, 0], w: at.w, h: barHeight }}>
         {isShown ? (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
               <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                 <NowPlayingArtwork track={track} size={16} flip={change} />
-                <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
+                {look === "whole" ? (
+                  <NowPlayingTitle track={track} lines="one" maxWidth={at.w - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
+                ) : null}
                 <LevelPlace role="none" testID={`${testID}-level`}>
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
                 </LevelPlace>
