@@ -1447,7 +1447,8 @@ def meets():
                         # own color, and over its rows the first that is the dock's, which is light.
                         column = len(rows[0]) // 8
                         colors = [pixel(rows, column, y) for y in range(len(rows))]
-                        ends = next((y + 1 for y in reversed(range(len(colors))) if near(colors[y], (0x33, 0x55, 0xAA), 2)), None)
+                        # (Blue, not its one color: the dock's shadow falls on its last rows.)
+                        ends = next((y + 1 for y in reversed(range(len(colors))) if colors[y][2] - colors[y][0] > 60), None)
                         starts = next((y for y in range(ends, len(colors)) if min(colors[y]) > 150), None) if ends else None
                         if starts is None:
                             return False
