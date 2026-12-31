@@ -13,12 +13,11 @@ HELPER = os.path.join(sys.argv[1], "kit-system-fake-helper")
 OURS = {"yellow": "#f0b100", "green": "#00c950", "teal": "#00bba7", "blue": "#2b7fff", "purple": "#8e51ff", "red": "#fb2c36"}
 failed = 0
 root = tempfile.mkdtemp(prefix="t2949-accent-")
-decoder, tried = os.path.join(root, "picture-helper"), os.path.join(root, "tried")
+decoder = os.path.join(root, "picture-helper")
 with open(decoder, "w") as f:
     f.write(f"""#!{sys.executable}
 import json, os, sys, time
 asked = json.loads(os.pread(0, 4096, 0))
-os.write(os.open({tried!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (asked["name"] + "\\n").encode())
 time.sleep(asked.get("wait", 0))
 if "error" in asked:
     print(json.dumps({{"protocol": 1, "error": asked["error"]}}))
