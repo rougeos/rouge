@@ -52,7 +52,7 @@ interface HalvesPictureProps {
 // Style.
 //
 
-// A point short of the picture, which leaves out the light line of its frame's own edge.
+// Short of the picture by its frame's own light edge: a point at the side, two at the bottom.
 
 const Layer = tiwi.view`
   absolute
@@ -123,7 +123,7 @@ export const HalvesPicture: FC<HalvesPictureProps> = props => {
   return (
     <>
       {layers.map(d => (
-        <Layer key={d.id} role="none" style={{ w: d.w - 1, h: d.h - 1, opacity: d.isIn ? 1 : 0 }} spring={fade}>
+        <Layer key={d.id} role="none" style={{ w: d.w - 1, h: d.h - 2, opacity: d.isIn ? 1 : 0 }} spring={fade}>
           <WindowFrame title={title} width={d.w} height={d.h} isActive={isActive} testID={d.id === top.id ? testID : undefined}>
             <HalvesContent kind={kind} />
           </WindowFrame>
