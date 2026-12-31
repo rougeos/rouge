@@ -23,8 +23,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, App, Inspect, find, inspect_path  # noqa: E402
 
 DIST = os.path.join(HERE, "app", "dist")
-ESCAPE = 1  # the kernel's numbers of the keys
-F2 = 60
+ESCAPE = 1  # the kernel's number of the key
 # Outside every window on a screen of 1200 by 800, the taking window 900 by 600 in its middle.
 NOTHING = (40, 400)
 
@@ -323,9 +322,12 @@ def older(desk, source):
     wait_for(lambda: state()["width"], 5)
     check("drag-out.older.resize", state()["width"] and "start_drag(" not in said(app, mark), {"state": state()})
 
-    desk.click(source, "table-a")
-    wait_for(lambda: state()["table"] == ["a"], 5)
-    desk.ok(cmd="test_key", code=F2)
+    x, y, wide, high = bounds("table-a")
+    row = (int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2))
+    desk.move(row)
+    for _ in range(2):
+        desk.button(row, "press")
+        desk.button(row, "release")
     renaming = bool(wait_for(lambda: state().get("renamed") == "a" and find(app.tree(), "table-edit"), 5))
     app.inspect.idle(5)
     mark = os.path.getsize(app.err_path)
@@ -368,12 +370,16 @@ def older(desk, source):
     check("drag-out.older.scroll", bool(wait_for(moved, 5)) and "start_drag(" not in said(app, mark), {"before": before})
 
 
-def panel(work, file):
+def panel(work):
     """A file dragged from an app's window onto a panel of the desktop (a layer surface, as the
     dock is), in another program: dropped, ended by Escape, and let go beside the region that takes
     the pointer."""
     rt = os.path.join(work, "panel")
     os.mkdir(rt, 0o700)
+    # Where this desk's app is told its file is (DRAG_FILE).
+    file = os.path.join(rt, "dragged.txt")
+    with open(file, "w") as f:
+        f.write("dragged\n")
     inspect = Inspect(inspect_path(os.path.join(rt, "bar.sock")))
     desk = Desk(rt, os.path.join(DIST, "dropSurface.mjs"), dict(PAINTER_ENV["cpu"], KIT_SHELL="1", KIT_INSPECT=inspect.path, DO_NOT_TRACK="1"))
     try:
@@ -474,7 +480,7 @@ def run():
     try:
         desk = Desk(work)
         ours(desk, file)
-        panel(work, file)
+        panel(work)
         root = os.environ.get("DRAG_TOOLKITS")
         if root:
             gtk(desk, os.path.join(os.path.abspath(root), "root"), file)

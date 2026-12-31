@@ -1,9 +1,9 @@
 // Rows and items that are dragged to another app's window (test/drag_out.py; T1627, T2888): a list
 // of one file and one text, and a table, an icon grid and a list that have a selection, whose
 // files stand beside DRAG_FILE. The text `state` says what is selected, the table's column width
-// and whether a row is renamed. F2 renames the table's selected row.
+// and whether a row is renamed. A row opened (two presses) is renamed.
 import { useState, type FC } from "react";
-import { render, type KeyDownEvent } from "@rouge-kit/react";
+import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { file } from "@rouge-kit/icons";
 import { dirname, join } from "node:path";
@@ -76,14 +76,6 @@ const App: FC = () => {
     { id: "name", title: "Name", value: (key) => `Row ${key}`, width, isResizable: true },
     { id: "kind", title: "Kind", value: () => "File" },
   ];
-  const rename = (e: KeyDownEvent) => {
-    if (e.key !== "F2" || table.length !== 1) {
-      return false;
-    }
-    setRenamed(table[0]);
-    return true;
-  };
-
   return (
     <Page>
       <State testID="state">{`state ${JSON.stringify({ table, grid, list, width: width > 150, renamed })}`}</State>
@@ -93,7 +85,7 @@ const App: FC = () => {
       <TableBox>
         <Table label="Table" rows={KEYS} rowKey={(key) => key} columns={columns} selected={table} offer={(key) => ({ files: [join(HERE, `t-${key}`)] })}
           edit={renamed === undefined ? undefined : { row: renamed, column: "name", label: "Name", text: "A long name to select in", onCommit: () => setRenamed(undefined), onCancel: () => setRenamed(undefined) }}
-          testID="table" onSelectionChange={setTable} onColumnResize={(_, next) => setWidth(next)} onKeyDown={rename} />
+          testID="table" onSelectionChange={setTable} onColumnResize={(_, next) => setWidth(next)} onOpen={(keys) => setRenamed(keys[0])} />
       </TableBox>
       <GridBox>
         <IconGrid label="Grid" items={FOUR} itemKey={(key) => key} title={(key) => `Icon ${key}`} icon={() => file} iconSize={48} selected={grid}
