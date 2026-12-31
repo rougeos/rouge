@@ -99,10 +99,26 @@ const Line = tiwi.text`
 
   ${{
     size: {
-      terminal: "h-[16px] text-[11px] leading-[16px]",
-      xs: "h-[19px] text-[13px] leading-[19px]",
-      sm: "h-[20px] text-[14px] leading-[20px]",
-      base: "h-[23px] text-[16px] leading-[23px]",
+      terminal: `
+        h-[16px]
+        text-[11px]
+        leading-[16px]
+      `,
+      xs: `
+        h-[19px]
+        text-[13px]
+        leading-[19px]
+      `,
+      sm: `
+        h-[20px]
+        text-[14px]
+        leading-[20px]
+      `,
+      base: `
+        h-[23px]
+        text-[16px]
+        leading-[23px]
+      `,
     },
   }}
 `;
