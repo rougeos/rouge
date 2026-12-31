@@ -4474,8 +4474,8 @@ def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, a
             return {}
 
     def screens():
-        return [k.removeprefix("terminal-screen-") for k in nodes()
-                if k.startswith("terminal-screen-") and not k.endswith(("-error", "-refresh"))]
+        # A session's id alone: the parts inside a screen have longer names.
+        return [m[1] for k in nodes() if (m := re.fullmatch(r"terminal-screen-([0-9a-f]+)", k))]
 
     def seen_now():
         """What there is, for a failure to say."""

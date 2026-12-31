@@ -145,7 +145,8 @@ def environment():
 def beside():
     """Another app that asks for Terminal's socket, installed beside it, and what
     it and Terminal each find there."""
-    at = os.path.expanduser("~/g7-beside")
+    # The top of a person's home cannot be written.
+    at = os.path.expanduser("~/user/g7-beside")
     shutil.rmtree(at, ignore_errors=True)
     os.makedirs(f"{at}/app/files")
     os.makedirs(f"{at}/app/export")
