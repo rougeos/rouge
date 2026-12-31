@@ -53,8 +53,10 @@ const Part = tiwi(Column)`
   corner-continuous
 
   ${{
-    first: "rounded-t-2xl",
-    alone: "rounded-2xl",
+    place: {
+      first: "rounded-t-2xl",
+      alone: "rounded-2xl",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -117,7 +119,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       const desktop = String(get(id, FIRST_WALLPAPER));
       const isSame = get("wallpaper.lock", true) === true;
       return (
-        <Part role="none" $first $marked={isMarked}>
+        <Part role="none" $place="first" $marked={isMarked}>
           <Inset role="none">
             <WallpaperPreviews desktop={desktop} lock={isSame ? desktop : String(get("wallpaper.lockPicker", desktop))} isLockBlurred={get("wallpaper.lockBlur", true) === true}
               place={isSame ? undefined : get("wallpaper.place", "lock") === "lock" ? "lock" : "desktop"} isDark={isDarkIn(values)} accent={accentOf(values)} testID={testID} onChoosePlace={set("wallpaper.place")} />
@@ -261,7 +263,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return <StartOverRow setting={setting} isMarked={isMarked} testID={testID} />;
     case "battery.status":
       return (
-        <Part role="none" $first $marked={isMarked}>
+        <Part role="none" $place="first" $marked={isMarked}>
           <Inset role="none"><BatteryBar battery={battery} lastFull={lastFull} testID={testID} /></Inset>
         </Part>
       );
@@ -269,7 +271,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return battery.status !== "battery" ? (
         <SectionRow label={batteryLine(battery)} detail={battery.status === "noService" ? strings.batteryComesBack : undefined} isMarked={isMarked} testID={testID} />
       ) : (
-        <Part role="none" $first={system.batteryLastSleep != null} $alone={system.batteryLastSleep == null} $marked={isMarked}>
+        <Part role="none" $place={system.batteryLastSleep != null ? "first" : "alone"} $marked={isMarked}>
           <Inset role="none"><BatteryHistory record={system.batteryRecord} range={range} selected={selected} testID={testID} onChange={onChange} /></Inset>
         </Part>
       );
@@ -281,7 +283,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return battery.status === "battery" ? <BatteryHealth capacity={battery.health} cycles={battery.chargeCycles} wattHours={system.batteryWattHours} isMarked={isMarked} testID={testID} /> : null;
     case "storage.bar":
       return system.storage ? (
-        <Part role="none" $alone $marked={isMarked}>
+        <Part role="none" $place="alone" $marked={isMarked}>
           <Inset role="none"><StorageBar account={system.storage.account} diskSize={system.storage.diskSize} testID={testID} /></Inset>
         </Part>
       ) : null;

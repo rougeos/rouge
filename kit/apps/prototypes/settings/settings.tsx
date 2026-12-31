@@ -15,8 +15,10 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { chevronLeft } from "@rouge-kit/icons";
-import { barMetrics, Row, IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { Back, CommandWindow, defineShortcuts, Forward, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, useCommandRegistry } from "@rouge-kit/commands";
+import { PageCommands } from "./pageCommands.tsx";
+import { usePagePlace, type Place } from "./usePagePlace.ts";
+import { NavigationButtons, Row, SearchField, SegmentedControl, WindowContent, WindowFrame, WindowHeader } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
 import { areasOf, contentsOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
@@ -39,17 +41,6 @@ import { strings } from "./strings.ts";
 //
 // Types.
 //
-
-interface Place {
-  /** The area shown; none for the home page. */
-  readonly area: string | undefined;
-  /** The part of the area shown, or a thing opened from it, a step further in. */
-  readonly thing?: ThingId;
-  /** An app's page, opened from the list of apps. */
-  readonly app?: string;
-  /** The screen gone into, where there are several (screen-view.ts). */
-  readonly screen?: string;
-}
 
 //
 // Props.
@@ -124,40 +115,6 @@ const Group = tiwi.view`
   }}
 `;
 
-// The content runs to the window's top, as in Messages (owner, T372: "Content should be full
-// height, like the messages app."): the window keeps its bar for the lights, over the sidebar,
-// and the content's column is drawn over the bar's place (a negative top margin of the bar's
-// height, set in the component), so the card starts at the toolbar inset below the window's top.
-const FullHeight = tiwi.view`
-  flex
-  flex-col
-  grow
-  min-w-0
-  pt-2
-`;
-
-// The card's header, on the line of the window's lights: Back when there is a way back, then the
-// page's name (the page itself no longer repeats it). Its height puts its centre on the lights'
-// centre line (set in the component), the card's own surface, no line under it.
-const Header = tiwi(Row)`
-  items-center
-  gap-1
-  shrink-0
-  w-full
-  px-3
-`;
-
-const HeaderTitle = tiwi.text`
-  text-xs
-  font-semibold
-  text-primary
-  truncate
-  grow
-  min-w-0
-  px-1
-  inactive:text-secondary
-`;
-
 // The area's parts, one shown at a time: in the middle under the page's name, and still while the
 // page scrolls, so that the way to the others is always in sight.
 const Tabs = tiwi(Row)`
@@ -167,15 +124,6 @@ const Tabs = tiwi(Row)`
   px-6
   pt-2
   pb-3
-`;
-
-// At the top of the window, at its end (owner, 2026-12-29: "it's going to be at the top instead of
-// above the sidebar."). The header is 28 points high on the line of the window's buttons, so the
-// field is the small one, with 4 points above it and 4 to its right.
-const HeaderSearch = tiwi.view`
-  w-[220px]
-  shrink-0
-  -mr-2
 `;
 
 const PageScroll = tiwi.scroll`
@@ -198,6 +146,14 @@ const HomeSearch = tiwi.view`
 // Component.
 //
 
+const KEYMAP = defineShortcuts([Back, Forward], {
+  "go.back": STANDARD_SHORTCUTS["go.back"],
+  "go.forward": STANDARD_SHORTCUTS["go.forward"],
+}, {
+  "go.back": STANDARD_ALTERNATES["go.back"],
+  "go.forward": STANDARD_ALTERNATES["go.forward"],
+});
+
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
@@ -217,8 +173,22 @@ export const Settings: FC<SettingsProps> = props => {
   const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
   const { values, setValue } = useSettingValues(initialValues);
-  const [place, setPlace] = useState<Place>(initialPlace ?? { area: isHome ? undefined : areas[0]!.id });
-  const [history, setHistory] = useState<readonly Place[]>([]);
+  // A page opened directly (a canvas entry) has the page that holds it behind it: the app's list,
+  // the area, home.
+  const [start] = useState((): readonly Place[] => {
+    const at = initialPlace ?? { area: isHome ? undefined : areas[0]!.id };
+    const holder = areas.find((a) => a.id === at.area);
+    if (at.app != null) {
+      return [{ area: at.area, thing: at.thing }, at];
+    }
+    if (at.screen != null || (at.thing != null && (layout === "rows" || holder == null || tabHolding(holder, at.thing) == null))) {
+      return [{ area: at.area }, at];
+    }
+    return isHome && at.area != null ? [{ area: undefined }, at] : [at];
+  });
+  const pages = usePagePlace(start);
+  const { place } = pages;
+  const registry = useCommandRegistry(KEYMAP);
   const [query, setQuery] = useState(initialQuery);
   const [mark, setMark] = useState<string | undefined>(initialMark);
   const keysRef = useRef<HostNode>(null);
@@ -262,19 +232,20 @@ export const Settings: FC<SettingsProps> = props => {
   const part = parts.find((b) => b.thing === tab) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
   // One of several screens, gone into from the list of them.
   const screenIn = area?.id === "screen" && place.app == null && screens.screens.length > 1 ? screens.screens.find((s) => s.id === place.screen) : undefined;
-  const isInside = (place.app == null && place.thing != null && (part == null || layout === "rows")) || screenIn != null;
 
-  const go = (to: Place) => {
-    setHistory((h) => [...h, place]);
-    setPlace(to);
-  };
-  // Back goes where the person came from; a page opened directly (a search result, a canvas
-  // entry) goes back to the page that holds it: the app's list, the room, home.
+  // From a search, Back leaves the results first.
   const back = () => {
-    const last = history[history.length - 1];
-    setHistory((h) => h.slice(0, -1));
-    setPlace(last ?? (place.app != null ? { area: place.area, thing: place.thing } : isInside ? { area: place.area } : { area: undefined }));
     setMark(undefined);
+    if (isSearching) {
+      setQuery("");
+    } else {
+      pages.back();
+    }
+  };
+  const forward = () => {
+    setMark(undefined);
+    setQuery("");
+    pages.forward();
   };
 
   // Where a setting is in this structure, in the words a person sees there: the area, then its tab
@@ -306,9 +277,9 @@ export const Settings: FC<SettingsProps> = props => {
     setQuery("");
     setMark(id);
     if (setting.isDeeper) {
-      go({ area: at.area.id, thing: "apps", app: "calls" });
+      pages.show({ area: at.area.id, thing: "apps", app: "calls" });
     } else {
-      go({ area: at.area.id, thing: isFurther ? thing.id : undefined });
+      pages.show({ area: at.area.id, thing: isFurther ? thing.id : undefined });
     }
   };
 
@@ -317,14 +288,13 @@ export const Settings: FC<SettingsProps> = props => {
     setQuery("");
     setMark(undefined);
     const isWholeThere = holder != null && !isSplit(holder) && holder.blocks.some((b) => b.thing === id && b.show === "full");
-    go({ area: holder?.id ?? place.area, thing: isWholeThere ? undefined : (id as ThingId) });
+    pages.show({ area: holder?.id ?? place.area, thing: isWholeThere ? undefined : (id as ThingId) });
   };
 
   const openArea = (id: string) => {
     setQuery("");
     setMark(undefined);
-    setHistory([]);
-    setPlace({ area: id });
+    pages.show({ area: id });
   };
 
   const onKey = (e: KeyDownEvent) => {
@@ -357,34 +327,19 @@ export const Settings: FC<SettingsProps> = props => {
     return parts.length > 0 ? { ...a, blocks: a.blocks.filter((b) => !b.isUnder).map((b) => ({ ...b, show: "link" })) } : a;
   };
   const page = area != null ? pageOf(area) : undefined;
-  const hasBack = place.app != null || isInside || (isHome && place.area != null);
-  // Going from one part to another is no step to come back from.
   const showScreen = (screen: string) => {
     setMark(undefined);
-    go({ area: place.area, thing: place.thing, screen });
+    pages.show({ area: place.area, thing: place.thing, screen });
   };
+  // Going from one part to another is no step to come back from.
   const showPart = (thing: ThingId) => {
     setMark(undefined);
-    setPlace({ area: place.area, thing });
+    pages.swap({ area: place.area, thing });
   };
 
-  const backButton = hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null;
   const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (screenIn?.name ?? page?.title ?? strings.appName);
-  const bar = barMetrics(useMetrics("large").height);
-
-  // With a sidebar, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
-  // height), and Back and the page's name are in the card's header. Home first has no sidebar
-  // for the lights to sit over, so its card stays under the bar, which holds Back and the name.
-  const toolbar = isHome ? (
-    <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
-      {backButton}
-      {place.area != null && !isSearching ? <ToolbarTitle title={title} subtitle={undefined} testID={`${testID}-title`} /> : null}
-      <ToolbarSpace />
-    </Toolbar>
-  ) : <view role="none" />;
-
   const search = (
-    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : "small"} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
+    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : undefined} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
       onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
   );
 
@@ -395,9 +350,9 @@ export const Settings: FC<SettingsProps> = props => {
     <AppPage appId={place.app} values={values} markedId={mark} testID={`${testID}-app`} onChange={setValue} />
   ) : page != null ? (
     <RoomPage key={place.screen ?? page.id} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue}
-      onOpenThing={(id) => { setMark(undefined); go({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); go({ ...place, app: id }); }} />
+      onOpenThing={(id) => { setMark(undefined); pages.show({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); pages.show({ ...place, app: id }); }} />
   ) : (
-    <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => go({ area: id })} />
+    <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => pages.show({ area: id })} />
   );
 
   const tabs = layout === "tabs" && part != null && place.app == null && !isSearching ? (
@@ -411,10 +366,14 @@ export const Settings: FC<SettingsProps> = props => {
   const rowWidth = Math.min(620, width - (isHome ? 16 : 244)) - 72;
 
   return (
+    <CommandWindow registry={registry}>
+    <PageCommands canGoBack={isSearching || pages.canGoBack} canGoForward={pages.canGoForward} onBack={back} onForward={forward} />
     <ScreensContext.Provider value={screens}>
     <ScreenViewContext.Provider value={{ shownId: place.screen, onShow: showScreen }}>
     <RowWidthContext.Provider value={rowWidth}>
-    <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout="unified" testID={testID}>
+    <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} layout="unified" testID={testID} header={
+      <WindowHeader title={title} startButtons={<NavigationButtons testID={`${testID}-nav`} />} search={isHome ? undefined : search} testID={`${testID}-header`} />
+    }>
       <Body role="none">
         {!isHome ? (
           <SidePane role="none">
@@ -450,24 +409,18 @@ export const Settings: FC<SettingsProps> = props => {
             </Keys>
           </WindowContent>
         ) : (
-          <FullHeight role="none" style={{ mt: -bar.height }}>
-            <WindowContent testID={`${testID}-content`}>
-              <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
-                {backButton}
-                <HeaderTitle role="heading" testID={`${testID}-header-title`}>{title}</HeaderTitle>
-                <HeaderSearch role="none">{search}</HeaderSearch>
-              </Header>
-              {tabs}
-              <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>
-                <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
-              </Keys>
-            </WindowContent>
-          </FullHeight>
+          <WindowContent testID={`${testID}-content`}>
+            {tabs}
+            <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>
+              <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
+            </Keys>
+          </WindowContent>
         )}
       </Body>
     </WindowFrame>
     </RowWidthContext.Provider>
     </ScreenViewContext.Provider>
     </ScreensContext.Provider>
+    </CommandWindow>
   );
 };
