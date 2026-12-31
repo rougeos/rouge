@@ -16,7 +16,7 @@ import { Column, IconGrid, List, PageThumbnails, Row, Table, type PageShape, typ
 const COUNT = 100;
 const ITEMS = Array.from({ length: COUNT }, (_, n) => ({ id: `r${n}`, title: `Invoice ${n}` }));
 const NOTHING: typeof ITEMS = [];
-const COLUMNS: TableColumn<(typeof ITEMS)[number]>[] = [{ id: "name", title: "Name", text: row => row.title }];
+const COLUMNS: TableColumn<(typeof ITEMS)[number]>[] = [{ id: "name", title: "Name", value: row => row.title }];
 const SHAPES = new Map<number, PageShape>([[1, { width: 3, height: 4 }]]);
 const PICTURES = new Map<number, never>();
 const KINDS = ["area", "list", "table", "grid", "thumbs", "strip"] as const;
