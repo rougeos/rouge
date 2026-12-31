@@ -64,7 +64,7 @@ const downloads: DockFolder = {
 };
 
 /** Of the sheet of ideas, wide enough for five pictures at the dock's size. */
-const SHEET_BOX = 400;
+const SHEET_BOX = 320;
 
 const nothing = () => {};
 
@@ -123,8 +123,8 @@ const Held = tiwi(Draggable)`
   absolute
 `;
 
-// While it is dragged it is drawn as a drag's picture: small, seen through and without its name, so that
-// the lid that lifts is seen.
+// While it is dragged it is drawn as a drag's picture: small, seen through, without its name, and up
+// and to the left of the pointer, so that the lid that lifts is seen.
 const Sheaf = tiwi(Column)`
   size-full
   items-center
@@ -132,7 +132,11 @@ const Sheaf = tiwi(Column)`
   gap-1
 
   ${{
-    held: "opacity-60",
+    held: `
+      opacity-60
+      items-start
+      justify-start
+    `,
   }}
 `;
 
@@ -179,7 +183,7 @@ const Plank = tiwi(Row)`
   absolute
   items-center
   justify-center
-  gap-3
+  gap-1
   rounded-[20px]
   corner-continuous
   bg-chrome
