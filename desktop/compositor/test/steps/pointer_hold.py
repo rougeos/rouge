@@ -256,6 +256,7 @@ def who_may(hc, say, renderer, target, work):
 
         # A surface of the window's own.
         b("sub 10 10 80 60")
+        d.ask("test_motion", **d.at(b, 200, 150))
         mark = b.mark()
         b("lock-sub keep")
         d.click(b, 200, 150)
@@ -426,12 +427,9 @@ def keys(hc, say, renderer, target, work):
         leads_out("Command-Tab, with no other app", lambda: d.chord(META, TAB))
         leads_out("Command and the key above Tab", lambda: d.chord(META, GRAVE))
         leads_out("Control-Command-Left", lambda: d.chord(CTRL, META, LEFT))
-        leads_out("Control-Command-Right", lambda: d.chord(CTRL, META, RIGHT))
+        leads_out("Control-Command-Right", lambda: d.chord(CTRL, META, RIGHT), lambda: d.chord(CTRL, META, LEFT))
         leads_out("the key that locks", lambda: d.chord(CTRL, META, Q))
         leads_out("a key of another terminal", lambda: d.chord(CTRL, ALT, F2))
-        leads_out("Command-M", lambda: d.chord(META, M))
-        leads_out("Command-H", lambda: d.chord(META, H))
-        leads_out("Command-Option-H", lambda: d.chord(META, ALT, H))
         leads_out("three fingers that swipe", lambda: d.ask("test_swipe", phase="begin", fingers=3), lambda: d.ask("test_swipe", phase="end", cancelled=True))
 
         def take_out():
@@ -443,6 +441,16 @@ def keys(hc, say, renderer, target, work):
             d.key(CTRL, "release")
 
         leads_out("a press with Control and Command", take_out)
+
+        # These take the window off the screen: each has a window of its own.
+        for name, chord in (("Command-M", (META, M)), ("Command-H", (META, H)), ("Command-Option-H", (META, ALT, H))):
+            b = d.client()
+            d.lock(b)
+            mark = b.mark()
+            d.chord(*chord)
+            say(b.wait("unlocked", mark, 3) is not None, f"{name} gives the pointer back: {b.since(mark)[-4:]}")
+            b.close()
+            d.clients.remove(b)
     finally:
         d.close()
 
