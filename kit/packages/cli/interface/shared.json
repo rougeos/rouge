@@ -7,6 +7,7 @@
     "description",
     "dockSurface",
     "drawsLock",
+    "drawsPersonalSetup",
     "endsWhenHung",
     "hasSurfaces",
     "hasWindow",
@@ -211,8 +212,10 @@
     "__kitShellDisplay",
     "__kitShellFeed",
     "__kitShellLock",
+    "__kitShellSetup",
     "workerData.shellFeed",
-    "workerData.shellLock"
+    "workerData.shellLock",
+    "workerData.shellSetup"
   ],
   "launchFolder": "launch-1",
   "node": 26,
