@@ -34,6 +34,8 @@ import { AgentPage } from "./agentPage.tsx";
 import { AgentViewContext } from "./agent-view.ts";
 import { HomePage } from "./homePage.tsx";
 import { PinnedTabs } from "./pinnedTabs.tsx";
+import { SwipeArrow } from "../back-swipe/swipeArrow.tsx";
+import { useSwipe, type SwipeValues } from "../back-swipe/useSwipe.ts";
 import { RoomPage } from "./roomPage.tsx";
 import { ScreenViewContext } from "./screen-view.ts";
 import { SearchResults } from "./searchResults.tsx";
@@ -86,6 +88,7 @@ const Page = tiwi.view`
   grow
   min-h-0
   w-full
+  overflow-hidden
 `;
 
 // The page fades out at its bottom edge where there is more to scroll, and not at its end.
@@ -131,6 +134,11 @@ const KEYMAP = defineShortcuts([Back, Forward], {
 });
 
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
+
+// A swipe back or forward over the page, as T973's arrow look has it: its values and the arrow's size
+// are that entry's.
+const SWIPE: SwipeValues = { distance: 120, quickDistance: 40, quickSpeed: 600 };
+const SWIPE_ARROW = 28;
 
 // The sidebar's widths, as Files has them.
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
@@ -279,6 +287,18 @@ export const Settings: FC<SettingsProps> = props => {
     }
   };
 
+  // A sideways swipe over the page goes the way the header's buttons go, through the same history, and
+  // does nothing where there is no page to go to (owner, 2026-12-31: "Content should also support back
+  // gestures, using the overlay mode."). The page stays still; an arrow comes in over it.
+  const canSwipeBack = isSearching || pages.canGoBack;
+  const canSwipeForward = pages.canGoForward;
+  const { swipe, onSwipe } = useSwipe(SWIPE, (way, hasCounted) => {
+    if (hasCounted) {
+      (way < 0 ? back : forward)();
+    }
+  });
+  const swipeTo = canSwipeBack && canSwipeForward ? "both" : canSwipeBack ? "back" : canSwipeForward ? "forward" : undefined;
+
   const tabOf = (b: Block) => b.tab ?? titleOf(b, battery);
   // Every page is drawn as an area: a part alone (the area's links are with the first), a thing
   // opened from another, the parts as rows, or the area as it is.
@@ -344,7 +364,7 @@ export const Settings: FC<SettingsProps> = props => {
   ) : null;
 
   const scrolling = (
-    <Page role="none">
+    <Page role="none" swipe={swipeTo} onSwipe={onSwipe} testID={`${testID}-swipes`}>
       <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
         <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null || openedKey !== pageKey ? undefined : { offset: initialScroll }}
           onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
@@ -353,6 +373,8 @@ export const Settings: FC<SettingsProps> = props => {
         </PageScroll>
       </Keys>
       {tabs}
+      <SwipeArrow way={-1} swipe={swipe} distance={SWIPE.distance} size={SWIPE_ARROW} />
+      <SwipeArrow way={1} swipe={swipe} distance={SWIPE.distance} size={SWIPE_ARROW} />
     </Page>
   );
 

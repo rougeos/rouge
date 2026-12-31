@@ -110,6 +110,7 @@ mod rows;
 mod scene;
 mod script_fonts;
 mod shape;
+mod swipe;
 mod shell;
 mod shortcut_key;
 mod signals;
