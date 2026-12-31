@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTerminal, type TerminalViewProps } from "@rouge-kit/components";
 import { controller, onClosing } from "@rouge-kit/react";
 import type { connectTerminal, Session, TerminalConnection } from "./sessions.ts";
@@ -18,22 +18,30 @@ export const useShell = controller(function useShell(
   });
   const [status, setStatus] = useState<ShellData["status"]>();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!connect) {
       return;
     }
     const lifetime = new AbortController();
-    const client = connect(pair, terminal, { rows: 24, columns: 80 }, lifetime.signal, () => {});
-    connection.current = client;
+    let client: TerminalConnection | undefined;
     const close = () => {
-      if (connection.current !== client) {
-        return;
+      if (!client) {
+        lifetime.abort();
+      } else if (connection.current === client) {
+        connection.current = undefined;
+        return client.detach().catch(() => lifetime.abort());
       }
-      connection.current = undefined;
-      return client.detach().catch(() => lifetime.abort());
     };
     const stop = onClosing(close);
-    void client.finished.then(end => {
+    // Only the visible tab has a view. A restored tab waits until its
+    // first visit, then keeps reading even while another tab is in front.
+    void terminal.measured(lifetime.signal).then(async size => {
+      if (!size || lifetime.signal.aborted) {
+        return;
+      }
+      client = connect(pair, terminal, size, lifetime.signal, () => {});
+      connection.current = client;
+      const end = await client.finished;
       if (connection.current !== client) {
         return;
       }
@@ -47,8 +55,8 @@ export const useShell = controller(function useShell(
       } else if (end.kind !== "detached") {
         setStatus("lost");
       }
-    }, () => {
-      if (connection.current === client) {
+    }).catch(() => {
+      if (!lifetime.signal.aborted && connection.current === client) {
         connection.current = undefined;
         setStatus("lost");
       }
