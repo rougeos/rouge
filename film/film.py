@@ -442,6 +442,8 @@ def main():
             if only and take.__name__ not in only:
                 continue
             try:
+                d.pointer_away()
+                time.sleep(1)
                 take(d)
                 if take is take2:
                     # A fresh desk: Software back in its window.
