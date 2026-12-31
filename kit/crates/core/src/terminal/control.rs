@@ -21,7 +21,8 @@
 //!
 //! **Without a view** ([`Terminal::set_view`]) output is parsed as before, and what is the
 //! terminal's own still goes out: its answers to the program, the title and the bell. What is a
-//! view's does not: typed input, sizes and copies.
+//! view's does not: typed input, sizes and copies. One input (a paste, a key) goes whole or not
+//! at all: one of which a piece was taken is finished first.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -108,6 +109,15 @@ enum Command {
     Size(Size),
 }
 
+/// A piece of input, no larger than [`PIECE`].
+struct Piece {
+    bytes: Vec<u8>,
+    /// It answers a question of the program.
+    is_reply: bool,
+    /// Its input begins with it.
+    is_first: bool,
+}
+
 struct Queue {
     commands: VecDeque<Command>,
     bytes: usize,
@@ -125,8 +135,8 @@ struct Queue {
     /// This terminal has the keyboard, in the window that has it ([`Terminal::focus`]).
     has_keyboard: bool,
 
-    /// The pieces that wait, each with whether it answers a question of the program.
-    input: VecDeque<(Vec<u8>, bool)>,
+    /// The pieces that wait; those of one input are next to each other.
+    input: VecDeque<Piece>,
     input_bytes: usize,
     /// How much of `input` is answers to questions.
     replies: usize,
@@ -136,9 +146,9 @@ struct Queue {
     /// The session said a size since the last reset.
     is_size_said: bool,
     out: Option<(u64, Call)>,
-    /// The call that is out carries what was typed.
-    is_out_typed: bool,
-    /// The view went while it was out: if it is not taken, it is dropped with what else waited.
+    /// The call that is out is the first piece of a typed input: nothing of it was taken yet.
+    is_out_unbegun: bool,
+    /// The view went while it was out: if it is not taken, its input is dropped whole.
     is_out_dropped_if_full: bool,
     again: Option<Instant>,
     is_over: bool,
@@ -150,20 +160,20 @@ impl Queue {
         if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
             return None;
         }
-        self.is_out_typed = false;
+        self.is_out_unbegun = false;
         self.is_out_dropped_if_full = false;
         // A size is a view's to say.
         let resize = if self.has_view { self.resize.take() } else { None };
         let call = match resize {
             Some(size) => Call::Resize(size),
             None => {
-                let (piece, is_reply) = self.input.pop_front()?;
-                self.input_bytes -= piece.len();
-                if is_reply {
-                    self.replies -= piece.len();
+                let piece = self.input.pop_front()?;
+                self.input_bytes -= piece.bytes.len();
+                if piece.is_reply {
+                    self.replies -= piece.bytes.len();
                 }
-                self.is_out_typed = !is_reply;
-                Call::Input(piece)
+                self.is_out_unbegun = piece.is_first && !piece.is_reply;
+                Call::Input(piece.bytes)
             }
         };
         self.next += 1;
@@ -178,12 +188,32 @@ impl Queue {
         if self.input_bytes + bytes.len() > INPUT_HELD {
             return false;
         }
-        self.input.extend(bytes.chunks(PIECE).map(|piece| (piece.to_vec(), is_reply)));
+        self.input.extend(bytes.chunks(PIECE).enumerate().map(|(at, piece)| Piece { bytes: piece.to_vec(), is_reply, is_first: at == 0 }));
         self.input_bytes += bytes.len();
         if is_reply {
             self.replies += bytes.len();
         }
         true
+    }
+
+    /// Drops the typed input of which nothing has left yet. What stands before the first one that
+    /// begins here is the rest of an input that has.
+    fn drop_unbegun(&mut self) {
+        let mut is_begun = true;
+        self.input.retain(|piece| {
+            is_begun &= piece.is_reply || !piece.is_first;
+            piece.is_reply || is_begun
+        });
+        self.input_bytes = self.input.iter().map(|piece| piece.bytes.len()).sum();
+    }
+
+    /// The first piece of an input was not taken and will not be tried again: nor will the rest.
+    fn drop_out(&mut self) {
+        self.out = None;
+        self.again = None;
+        while let Some(piece) = self.input.pop_front_if(|piece| !piece.is_reply && !piece.is_first) {
+            self.input_bytes -= piece.bytes.len();
+        }
     }
 
     /// Takes back everything that waits, in either direction. Gives the writes to tell.
@@ -501,7 +531,7 @@ impl Terminal {
             window: None,
             is_size_said: false,
             out: None,
-            is_out_typed: false,
+            is_out_unbegun: false,
             is_out_dropped_if_full: false,
             again: None,
             is_over: false,
@@ -531,10 +561,10 @@ impl Terminal {
     }
 
     /// Whether a view shows the terminal; a new one counts as shown. When the view goes, typed
-    /// input that waits is dropped and a size call that is out is forgotten; the size is told to the
-    /// next view if the latest one was not taken. Answers go on being sent. A call with input that
-    /// is out stays out, and its answer counts; typed input that is then not taken (`full`) is
-    /// dropped. Gives the number of the latest call: a size call up to it is of the view that is gone.
+    /// input of which nothing was taken is dropped and a size call that is out is forgotten; the
+    /// size is told to the next view if the latest one was not taken. Answers go on being sent. A
+    /// call with input that is out stays out, and its answer counts; if it is the first piece of a
+    /// typed input and is then not taken (`full`), that input is dropped whole. Gives the number of the latest call: a size call up to it is of the view that is gone.
     pub fn set_view(&self, has_view: bool) -> u64 {
         let (reset, news, latest) = {
             let mut queue = lock(&self.inner.queue);
@@ -547,14 +577,15 @@ impl Terminal {
                 if is_resize_out || queue.resize.is_some() {
                     queue.resize = queue.window;
                 }
-                queue.input.retain(|(_, is_reply)| *is_reply);
-                queue.input_bytes = queue.replies;
-                // One that waits to be made again is waiting input, not one that is out.
-                if is_resize_out || queue.is_out_typed && queue.again.is_some() {
+                queue.drop_unbegun();
+                if is_resize_out {
                     queue.out = None;
                     queue.again = None;
+                } else if queue.is_out_unbegun && queue.again.is_some() {
+                    // It was not taken, and waits to be made again.
+                    queue.drop_out();
                 }
-                queue.is_out_dropped_if_full = queue.is_out_typed;
+                queue.is_out_dropped_if_full = queue.is_out_unbegun;
             }
             let news = queue.next_call();
             (queue.epoch, news, queue.next)
@@ -885,7 +916,7 @@ impl Terminal {
                     queue.next_call()
                 }
                 Took::Full if queue.is_out_dropped_if_full => {
-                    queue.out = None;
+                    queue.drop_out();
                     queue.next_call()
                 }
                 Took::Full => {

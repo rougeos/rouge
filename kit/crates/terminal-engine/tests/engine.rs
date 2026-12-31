@@ -467,3 +467,32 @@ fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
         t.answered(ticket, Took::Written);
     }
 }
+
+/// A real bracketed paste that has begun when its view goes is finished, its end mark with it,
+/// before the answer to a question that was asked meanwhile.
+#[test]
+fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
+    use kit_core::terminal::Took;
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    let next = || loop {
+        if let News::Call { ticket, call: Call::Input(bytes) } = heard.recv_timeout(Duration::from_secs(20)).expect("news") {
+            return (ticket, bytes);
+        }
+    };
+    let title = || while !matches!(heard.recv_timeout(Duration::from_secs(20)).expect("news"), News::Title(_)) {};
+    t.go_live();
+    t.write(b"\x1b[?2004h\x1b]0;ready\x07".to_vec());
+    title();
+    t.paste(&"x".repeat(100_000));
+    let (ticket, first) = next();
+    t.set_view(false);
+    t.write(b"\x1b]52;c;?\x07\x1b]0;asked\x07".to_vec());
+    title();
+    t.answered(ticket, Took::Written);
+    let (ticket, rest) = next();
+    assert_eq!([first, rest].concat(), format!("\x1b[200~{}\x1b[201~", "x".repeat(100_000)).into_bytes());
+    t.answered(ticket, Took::Written);
+    assert_eq!(next().1, b"\x1b]52;c;\x07".to_vec());
+}

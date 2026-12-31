@@ -1,7 +1,8 @@
 // How long a native terminal lives: as long as the component of its `useTerminal`, with a view or
 // without one (docs/terminal.md). React, the hook and the view run as an app's do, over the native
 // module's terminal calls; a terminal's thread is counted where the system names it (Linux). No
-// window: what a view asks of the tree goes nowhere.
+// window: what a view asks of the tree goes nowhere. In `native/` because it needs the built module: it
+// runs after the build (`test:native`, tests/ci/suite.sh).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { build } from "esbuild";
@@ -10,15 +11,15 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h, StrictMode } from "react";
-import { addonPath } from "../../react/node/addon.mjs";
+import { addonPath } from "../../../react/node/addon.mjs";
 
-mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
-const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+mkdirSync(fileURLToPath(new URL("../../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.test-", import.meta.url)));
 await build({
   stdin: {
-    contents: `export { render } from "../../react/src/index.ts";
-      export { useTerminal } from "../src/useTerminal.ts";
-      export { TerminalView } from "../src/terminalView.tsx";`,
+    contents: `export { render } from "../../../react/src/index.ts";
+      export { useTerminal } from "../../src/useTerminal.ts";
+      export { TerminalView } from "../../src/terminalView.tsx";`,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
     loader: "ts",
   },
