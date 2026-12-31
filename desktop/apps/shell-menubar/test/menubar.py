@@ -61,7 +61,8 @@ window, test/app/shell.tsx in the components' tests):
 - the battery is the power service's (T2223), a stand-in (desktop/system's fake-power) on a system bus
   of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
   the time, which follow the service while it is open: on battery, charging, full, and with no
-  estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
+  estimate, where no time is said; a plug is drawn in it at the adapter's signal, and goes at it,
+  within a second (T2846); "Battery Settings…" is there only once Settings is installed, and
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
 - what is lit of a pressed item leaves bar between it and its neighbors, and over and under (T2745);
@@ -1253,6 +1254,8 @@ def battery_checks(bar, utc, upower, image):
     check("menubar.battery-settings", got == want and asked == ["rouge-settings:battery"] and closed == {},
           {"rows": got, "asked": asked, "after": closed})
 
+    plug_checks(bar, upower, item)
+
     upower.stop()
     gone = label_once(bar, item, None)
     upower.start()
@@ -1265,6 +1268,40 @@ def battery_checks(bar, utc, upower, image):
     # And the second bar, which has no power service at all.
     check("menubar.no-battery", gone is None and label(utc, item) is None and find(utc.tree(), "menu-bar-clock") is not None,
           {"none, the service says": gone, "no service": label(utc, item)})
+
+
+def plug_checks(bar, upower, item):
+    """The plug in the battery's icon, at the adapter's signal and before the battery's state follows
+    (T2846): the time from the signal to other pixels on the screen, at most a second."""
+    upower.say(machine="m1Laptop")
+    label_once(bar, item, "Battery 57%")
+    pointer("move", 1, 300)
+    time.sleep(0.5)
+    x, y, w, h = (int(v) for v in find(bar.tree(), item)["bounds"])
+
+    def drawn():
+        return subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"], timeout=10, check=True,
+                              capture_output=True).stdout
+
+    def changes(before, change):
+        start = time.monotonic()
+        upower.say(**change)
+        now = drawn()
+        while now == before and time.monotonic() - start < 5:
+            now = drawn()
+        return now, (time.monotonic() - start) * 1000
+
+    on_battery = drawn()
+    plugged, took = changes(on_battery, {"line": {"macsmc_ac": True}})
+    said = label_once(bar, item, "Battery 57%, on power")
+    check("menubar.battery-plugged-in", plugged != on_battery and took < 1000 and said == "Battery 57%, on power",
+          {"drawn after ms": round(took), "item": said})
+    unplugged, took = changes(plugged, {"line": {"macsmc_ac": False}})
+    said = label_once(bar, item, "Battery 57%")
+    check("menubar.battery-unplugged", unplugged == on_battery and took < 1000 and said == "Battery 57%",
+          {"drawn after ms": round(took), "item": said, "as before": unplugged == on_battery})
+    for name in ("macsmc_ac", "tps6598x_source_psy_0", "tps6598x_source_psy_1"):
+        upower.say(line={name: None})
 
 
 def light_checks(bar, ours, sound, power):

@@ -1,7 +1,7 @@
 // The battery's charge for the locked screen: from the power service, the one source of it (T2223).
 import { useRef } from "react";
 import { controller } from "@rouge-kit/react";
-import { power, useSystemValue, type Battery, type BatteryState } from "@rouge-kit/system";
+import { power, shownBatteryState, useSystemValue, type Battery, type BatteryState } from "@rouge-kit/system";
 
 //
 // Types.
@@ -22,8 +22,9 @@ export interface BatteryController {
 // Controller.
 //
 
-function chargeOf({ isPresent, percentage, state }: Battery): BatteryCharge | undefined {
-  return isPresent && percentage !== undefined ? { level: Math.round(percentage), state } : undefined;
+function chargeOf(battery: Battery): BatteryCharge | undefined {
+  const { isPresent, percentage } = battery;
+  return isPresent && percentage !== undefined ? { level: Math.round(percentage), state: shownBatteryState(battery) } : undefined;
 }
 
 /** While it is not `isFollowed`, what was known last. */

@@ -7,11 +7,14 @@
 //! Its standard input takes one line of JSON a change, the properties by their D-Bus names:
 //! `{"display":{"Percentage":58},"battery":{"ChargeCycles":-1}}`, or `{"battery":null}` to take the
 //! battery away; `{"display":{"IsPresent":null}}` makes the service not say whether there is one.
+//! `{"line":{"macsmc_ac":true}}`: a line power device's `Online`, added if the machine has none of
+//! that name, taken away with `null`. `{"machine":"m1Laptop"}`: the line power devices of an Apple
+//! M1 laptop, its own adapter and two USB-C ports, all offline.
 //! `{"others":N}`: before each answer to `EnumerateDevices` another connection sends whoever asked N
 //! signals of the same form; `{"unanswered":N}`: so many of its calls get their answer only after 5 s.
 //! `quit`, or the end of the input, ends it: the service goes from the bus.
 //! It prints `fake-power: ready` once it holds the name, and `fake-power: set` after each change.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
 
@@ -124,8 +127,35 @@ impl Device {
     }
 }
 
-/// `has_battery`, `others` and `unanswered`, and the connection of the others.
-struct Root(Arc<Mutex<bool>>, Arc<Mutex<(u64, u64)>>, zbus::Connection);
+/// A line power device: an adapter or a port.
+struct Line(Arc<Mutex<bool>>);
+
+#[interface(name = "org.freedesktop.UPower.Device")]
+impl Line {
+    #[zbus(property, name = "Type")]
+    fn kind(&self) -> u32 {
+        1
+    }
+    #[zbus(property)]
+    fn power_supply(&self) -> bool {
+        true
+    }
+    #[zbus(property)]
+    fn online(&self) -> bool {
+        *self.0.lock().unwrap()
+    }
+}
+
+type Lines = Arc<Mutex<BTreeMap<String, Arc<Mutex<bool>>>>>;
+
+const M1_LAPTOP: [&str; 3] = ["macsmc_ac", "tps6598x_source_psy_0", "tps6598x_source_psy_1"];
+
+fn line_path(name: &str) -> zbus::zvariant::Result<OwnedObjectPath> {
+    OwnedObjectPath::try_from(format!("{ROOT}/devices/line_power_{name}"))
+}
+
+/// `has_battery`, `others` and `unanswered`, the connection of the others, and the line power devices.
+struct Root(Arc<Mutex<bool>>, Arc<Mutex<(u64, u64)>>, zbus::Connection, Lines);
 
 #[interface(name = "org.freedesktop.UPower")]
 impl Root {
@@ -144,11 +174,11 @@ impl Root {
         if is_unanswered {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
+        let mut devices: Vec<OwnedObjectPath> = self.3.lock().unwrap().keys().map(|name| line_path(name).unwrap()).collect();
         if *self.0.lock().unwrap() {
-            vec![OwnedObjectPath::try_from(BATTERY).unwrap()]
-        } else {
-            vec![]
+            devices.push(OwnedObjectPath::try_from(BATTERY).unwrap());
         }
+        devices
     }
 }
 
@@ -163,6 +193,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     let has_battery = Arc::new(Mutex::new(true));
     let how = Arc::new(Mutex::new((0, 0)));
+    let lines = Lines::default();
 
     // Lines from the input, on a thread that sleeps in its read.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
@@ -181,7 +212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let other = zbus::Connection::session().await?;
         let conn = zbus::connection::Builder::session()?
             .name(SERVICE)?
-            .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other))?
+            .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other, lines.clone()))?
             .serve_at(DISPLAY, Device(display.clone()))?
             .serve_at(BATTERY, Device(battery.clone()))?
             .build()
@@ -199,6 +230,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(n) = change.get(key).and_then(serde_json::Value::as_u64) {
                     let mut how = how.lock().unwrap();
                     *(if is_first { &mut how.0 } else { &mut how.1 }) = n;
+                }
+            }
+            let mut told: Vec<(String, Option<bool>)> = Vec::new();
+            if change.get("machine").and_then(serde_json::Value::as_str) == Some("m1Laptop") {
+                told.extend(M1_LAPTOP.map(|name| (name.to_owned(), Some(false))));
+            }
+            if let Some(line) = change.get("line").and_then(serde_json::Value::as_object) {
+                told.extend(line.iter().map(|(name, online)| (name.clone(), online.as_bool())));
+            }
+            for (name, online) in told {
+                let path = line_path(&name)?;
+                let known = lines.lock().unwrap().get(&name).cloned();
+                match (known, online) {
+                    (Some(its), Some(online)) => {
+                        *its.lock().unwrap() = online;
+                        let changed = HashMap::from([("Online", Value::Bool(online))]);
+                        conn.emit_signal(
+                            None::<BusName>,
+                            &path,
+                            "org.freedesktop.DBus.Properties",
+                            "PropertiesChanged",
+                            &(DEVICE, changed, Vec::<&str>::new()),
+                        )
+                        .await?;
+                    }
+                    (None, Some(online)) => {
+                        let its = Arc::new(Mutex::new(online));
+                        conn.object_server().at(&path, Line(its.clone())).await?;
+                        lines.lock().unwrap().insert(name, its);
+                        conn.emit_signal(None::<BusName>, ROOT, SERVICE, "DeviceAdded", &(path,)).await?;
+                    }
+                    (Some(_), None) => {
+                        lines.lock().unwrap().remove(&name);
+                        conn.object_server().remove::<Line, _>(&path).await?;
+                        conn.emit_signal(None::<BusName>, ROOT, SERVICE, "DeviceRemoved", &(path,)).await?;
+                    }
+                    (None, None) => {}
                 }
             }
             for (key, path, state) in [("display", DISPLAY, &display), ("battery", BATTERY, &battery)] {

@@ -76,6 +76,22 @@ export interface Battery {
   /** How low the power service itself says the battery is, by its own settings: `action` is when it
    *  is about to act (to suspend, to shut down). */
   readonly warning: BatteryWarning | undefined;
+  /** Whether the computer is on external power, by the power service's line power devices: it
+   *  changes at the plug, before `state` follows. Undefined where they do not say. */
+  readonly isOnExternalPower?: boolean | undefined;
+}
+
+/** The state to show: the adapter's word goes before the battery's own, which follows seconds
+ *  later. On external power a battery not yet charging reads `notCharging`; off it, one that still
+ *  says it charges or is full reads `discharging`. */
+export function shownBatteryState({ state, isOnExternalPower }: Pick<Battery, "state" | "isOnExternalPower">): BatteryState | undefined {
+  if (isOnExternalPower === true && (state === undefined || state === "discharging" || state === "empty")) {
+    return "notCharging";
+  }
+  if (isOnExternalPower === false && (state === "charging" || state === "full" || state === "notCharging")) {
+    return "discharging";
+  }
+  return state;
 }
 
 export type BatteryWarning = "none" | "low" | "critical" | "action";
@@ -100,6 +116,7 @@ function readBattery(json: unknown): Battery {
     health: numberOf(o.health),
     chargeCycles: numberOf(o.chargeCycles),
     warning: WARNINGS.find((w) => w === o.warning),
+    isOnExternalPower: typeof o.isOnExternalPower === "boolean" ? o.isOnExternalPower : undefined,
   };
 }
 

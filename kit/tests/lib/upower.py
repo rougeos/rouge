@@ -33,6 +33,12 @@ class UPower:
         self.proc.stdin.flush()
         self.hears("fake-power: set")
 
+    def say(self, **change):
+        """A change of any form fake-power takes: `machine`, `line`, `display`."""
+        self.proc.stdin.write(json.dumps(change) + "\n")
+        self.proc.stdin.flush()
+        self.hears("fake-power: set")
+
     def stop(self):
         if self.proc is not None:
             self.proc.stdin.close()

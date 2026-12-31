@@ -7,7 +7,8 @@
 //! - `noService`: no power service is running, or none can be started, or there is no system bus
 //!   that answers;
 //! - a value: `isPresent` (false on a machine with no battery), then the level, the state, the
-//!   two times, the health and the charge cycles, each `null` where the service does not know it.
+//!   two times, the health and the charge cycles, each `null` where the service does not know it;
+//!   and `isOnExternalPower`, what the adapters say (see `external_power`).
 //!
 //! Nothing is polled. The helper subscribes to every signal the service sends (a device's
 //! properties changed, a device added or removed) and to the service's name coming or going, and
@@ -39,8 +40,10 @@ const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
 const SOURCE: &str = "power.battery";
 
-/// UPower's device type for a battery (its documentation, `Device.Type`).
+/// UPower's device types (its documentation, `Device.Type`).
+const TYPE_LINE_POWER: u32 = 1;
 const TYPE_BATTERY: u32 = 2;
+const TYPE_UPS: u32 = 3;
 
 /// Why the state is read again; the last of these counts before the others.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -216,8 +219,9 @@ async fn properties(conn: &Connection, path: &str) -> zbus::Result<HashMap<Strin
     reply.body().deserialize()
 }
 
-/// The display device (what the service sums up for the whole machine), and the first battery
-/// that powers the machine, for what only a battery says (its health, its cycles).
+/// The display device (what the service sums up for the whole machine), the first battery that
+/// powers the machine, for what only a battery says (its health, its cycles), and each line power
+/// device's `Online`.
 async fn reading(conn: &Connection) -> zbus::Result<Reading> {
     let display = properties(conn, DISPLAY).await?;
     let devices: Vec<OwnedObjectPath> = conn
@@ -226,13 +230,13 @@ async fn reading(conn: &Connection) -> zbus::Result<Reading> {
         .body()
         .deserialize()?;
     let mut battery = None;
+    let mut adapters = Vec::new();
     for path in devices {
-        if let Ok(p) = properties(conn, path.as_str()).await
-            && number(&p, "Type") == Some(TYPE_BATTERY as f64)
-            && boolean(&p, "PowerSupply") == Some(true)
-        {
-            battery = Some(p);
-            break;
+        let Ok(p) = properties(conn, path.as_str()).await else { continue };
+        match number(&p, "Type").map(|t| t as u32) {
+            Some(TYPE_LINE_POWER) => adapters.extend(boolean(&p, "Online")),
+            Some(TYPE_BATTERY) if battery.is_none() && boolean(&p, "PowerSupply") == Some(true) => battery = Some(p),
+            _ => {}
         }
     }
     Ok(Reading {
@@ -244,6 +248,8 @@ async fn reading(conn: &Connection) -> zbus::Result<Reading> {
         capacity: battery.as_ref().and_then(|b| number(b, "Capacity")),
         charge_cycles: battery.as_ref().and_then(|b| number(b, "ChargeCycles")),
         warning: number(&display, "WarningLevel"),
+        is_ups: number(&display, "Type") == Some(TYPE_UPS as f64),
+        adapters,
     })
 }
 
@@ -280,6 +286,30 @@ pub struct Reading {
     pub capacity: Option<f64>,
     pub charge_cycles: Option<f64>,
     pub warning: Option<f64>,
+    /// The machine's sum is a UPS's.
+    pub is_ups: bool,
+    /// Each line power device's `Online`; empty where the service lists none.
+    pub adapters: Vec<bool>,
+}
+
+/// Whether the computer is on external power, by its adapters; `None` where they do not say.
+///
+/// Not the service's `OnBattery`: that is true only once the battery itself says it is discharging
+/// and no line power is online (UPower 1.91.5, up-daemon.c), so after an unplug it follows the
+/// battery, seconds late. A line power device's `Online` changes at the plug's own event. Any one
+/// online counts, as the service counts them, so two devices of one plug that change a moment apart
+/// change the answer once.
+///
+/// "No" is said only of a computer with a battery, and not behind a UPS: an idle USB-C port of a
+/// desktop is a line power device too, offline.
+fn external_power(r: &Reading) -> Option<bool> {
+    if r.adapters.contains(&true) {
+        Some(true)
+    } else if r.adapters.is_empty() || r.is_ups || r.is_present != Some(true) {
+        None
+    } else {
+        Some(false)
+    }
 }
 
 /// The value the app is given; none where the service did not say whether there is a battery, which
@@ -291,6 +321,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         return Some(json!({
             "isPresent": false, "percentage": null, "state": null, "timeToEmpty": null,
             "timeToFull": null, "health": null, "chargeCycles": null, "warning": null,
+            "isOnExternalPower": external_power(r),
         }));
     }
     let positive = |v: Option<f64>| v.filter(|x| *x > 0.0);
@@ -321,6 +352,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         "health": positive(r.capacity).map(|c| (c * 10.0).round() / 10.0),
         "chargeCycles": positive(r.charge_cycles),
         "warning": warning,
+        "isOnExternalPower": external_power(r),
     }))
 }
 
@@ -338,6 +370,8 @@ mod tests {
             capacity: Some(91.26),
             charge_cycles: Some(212.0),
             warning: Some(1.0),
+            is_ups: false,
+            adapters: Vec::new(),
         }
     }
 
@@ -350,7 +384,7 @@ mod tests {
         assert_eq!(
             value(&on_battery()),
             json!({ "isPresent": true, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0, "warning": "none" })
+                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0, "warning": "none", "isOnExternalPower": null })
         );
     }
 
@@ -384,6 +418,19 @@ mod tests {
             let v = value(&Reading { warning: Some(level), ..on_battery() });
             assert_eq!(v["warning"], word, "{level}");
         }
+    }
+
+    #[test]
+    fn external_power_is_what_the_adapters_say() {
+        let power = |adapters: &[bool]| value(&Reading { adapters: adapters.to_vec(), ..on_battery() })["isOnExternalPower"].clone();
+        assert_eq!(power(&[]), Json::Null);
+        assert_eq!(power(&[false, false, false]), json!(false));
+        assert_eq!(power(&[false, true, false]), json!(true));
+        assert_eq!(power(&[true, true, false]), json!(true));
+        let ups = Reading { is_ups: true, adapters: vec![false], ..on_battery() };
+        assert_eq!(value(&ups)["isOnExternalPower"], Json::Null);
+        let desktop = Reading { is_present: Some(false), adapters: vec![false, false], ..Reading::default() };
+        assert_eq!(value(&desktop)["isOnExternalPower"], Json::Null);
     }
 
     #[test]

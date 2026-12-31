@@ -9,7 +9,7 @@
 import { useMemo } from "react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
-import { current, power, watch, type BatteryState } from "@rouge-kit/system";
+import { current, power, shownBatteryState, watch, type BatteryState } from "@rouge-kit/system";
 import { memoryTable } from "./index.ts";
 
 //
@@ -19,6 +19,7 @@ import { memoryTable } from "./index.ts";
 export interface KnownBattery {
   /** Its charge, 0 to 100. */
   readonly percentage: number;
+  /** As it is shown: with the adapter's word (`shownBatteryState`). */
   readonly state: BatteryState | undefined;
   /** Seconds; each undefined where the service gives no estimate. */
   readonly timeToEmpty: number | undefined;
@@ -56,7 +57,7 @@ function follow(): void {
     store.put("battery", {
       id: 1,
       percentage: read?.percentage ?? null,
-      state: read?.state ?? null,
+      state: (read && shownBatteryState(read)) ?? null,
       timeToEmpty: read?.timeToEmpty ?? null,
       timeToFull: read?.timeToFull ?? null,
     });

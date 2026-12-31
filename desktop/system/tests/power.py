@@ -110,7 +110,8 @@ try:
     fake, fake_out = start_fake()
     v = value(out.json())
     report(v == {"isPresent": True, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0, "warning": "none"}, "value", json.dumps(v))
+                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0, "warning": "none",
+                 "isOnExternalPower": None}, "value", json.dumps(v))
 
     # A change of the summary; a time of 0 is not known.
     tell(fake, fake_out, {"display": {"Percentage": 58, "State": 1, "TimeToEmpty": 0, "TimeToFull": 1800}})
@@ -141,6 +142,33 @@ try:
     tell(fake, fake_out, {"battery": None})
     v = value(out.json())
     report(v and v["isPresent"] and (v["chargeCycles"], v["health"]) == (None, None), "battery-device-gone", json.dumps(v))
+
+    # The adapters of an M1 laptop (T2846): their word, at their signal, while the battery still says
+    # what it said. Two devices of one plug a moment apart change the answer once.
+    on_power = lambda line: (value(line) or {}).get("isOnExternalPower")
+    tell(fake, fake_out, {"display": {"State": 2}})
+    out.json()
+    fake.stdin.write((json.dumps({"machine": "m1Laptop"}) + "\n").encode()); fake.stdin.flush()
+    assert fake_out.next() == "fake-power: set"
+    line = out.json()
+    report(on_power(line) is False, "adapters-offline", json.dumps(line))
+    start = time.monotonic()
+    tell(fake, fake_out, {"line": {"macsmc_ac": True}})
+    line = out.json()
+    took = (time.monotonic() - start) * 1000
+    report(on_power(line) is True and value(line)["state"] == "discharging" and took < 1000, "plugged", f"{took:.0f} ms, {json.dumps(line)}")
+    tell(fake, fake_out, {"line": {"tps6598x_source_psy_0": True}})
+    tell(fake, fake_out, {"line": {"macsmc_ac": False}})
+    report(out.next(1.0) is None, "no-line-while-one-adapter-is-online")
+    tell(fake, fake_out, {"line": {"tps6598x_source_psy_0": False}})
+    line = out.json()
+    report(on_power(line) is False and value(line)["state"] == "discharging", "unplugged", json.dumps(line))
+    # Behind a UPS an offline adapter says nothing: the UPS's own state does.
+    tell(fake, fake_out, {"display": {"Type": 3}})
+    line = out.json()
+    report(value(line) and on_power(line) is None, "behind-a-ups", json.dumps(line))
+    tell(fake, fake_out, {"display": {"Type": 2}})
+    out.json()
 
     # The service goes (no service), and comes back (read again, with its new values).
     fake.stdin.write(b"quit\n"); fake.stdin.flush(); fake.wait(5)
@@ -186,7 +214,7 @@ try:
     tell(fake, fake_out, {"display": {"IsPresent": False, "Percentage": 0}, "battery": None})
     v = value(out.json())
     report(v == {"isPresent": False, "percentage": None, "state": None, "timeToEmpty": None, "timeToFull": None,
-                 "health": None, "chargeCycles": None, "warning": None}, "no-battery", json.dumps(v))
+                 "health": None, "chargeCycles": None, "warning": None, "isOnExternalPower": None}, "no-battery", json.dumps(v))
 
     # The service does not say whether there is a battery: not known, which is not "none".
     tell(fake, fake_out, {"display": {"IsPresent": None}})
