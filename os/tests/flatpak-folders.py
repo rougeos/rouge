@@ -118,6 +118,10 @@ APPS = {
     "Disks": "/media",
     "DiskAndOne": "/media;xdg-download",
     "Host": "host",
+    "LinkedAll": "~/user",
+    # The package takes back, or lowers, a part of what it names.
+    "DeniedBelow": "xdg-download;!xdg-download/Sub",
+    "LessBelow": "xdg-download;xdg-download/Sub:ro",
     "None": "",
     # The package denies what it names, in the same word and in another.
     "Denied": "xdg-download;!~/user/Downloads",
@@ -244,7 +248,7 @@ class Machine:
         os.makedirs(data, exist_ok=True)
         with open(f"{data}/rouge-link", "w") as f:
             f.write(f"[link]\ninstall={int(ino):x}-{int(seconds) * 10 ** 9 + int(nanoseconds):x}\nfolders="
-                    + "".join(f"{os.path.realpath(self.home)}/user/{p};" for p in folders) + "\n")
+                    + "".join(f"{os.path.realpath(self.home)}/user/{p}".rstrip("/") + ";" for p in folders) + "\n")
 
     def access(self, app, path):
         return self.run("info", "--user", f"--file-access={self.home}/user/{path}", f"org.rouge.Folders.{app}").stdout.strip()
@@ -361,6 +365,17 @@ def tests(m):
         check(f"{app}: given", seen.get(folder), "w")
         check(f"{app}: the app is told", told, [f"~/user/{folder}"])
         check(f"{app}: info says it", m.access(app, folder), "read-write")
+    os.makedirs(f"{m.home}/user/Downloads/Sub", exist_ok=True)
+    # As an account of ours says where its Downloads is, which is what an
+    # entry such as xdg-download/Sub is found by.
+    os.makedirs(f"{m.home}/.config", exist_ok=True)
+    with open(f"{m.home}/.config/user-dirs.dirs", "w") as f:
+        f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+    for app in ("DeniedBelow", "LessBelow"):
+        told = m.start(app, [down])[1]
+        check(f"{app}: the app is told", told, ["~/user/Downloads"])
+        check(f"{app}: info says it below", m.access(app, "Downloads/Sub"), "read-write")
+    os.unlink(f"{m.home}/.config/user-dirs.dirs")
     m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
 
     # Beside another of the person's folders, too, nothing can be written
@@ -384,10 +399,10 @@ def tests(m):
     os.makedirs(f"{m.home}/user/Downloads/proj", exist_ok=True)
     open(f"{m.home}/user/Downloads/proj/mark", "w").close()
 
-    def linked(yes, *args):
+    def linked(yes, *args, app="Linked"):
         m.services.yes, m.services.asked = yes, None
         r = m.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", *args,
-                  "org.rouge.Folders.Linked", "-c", PROBE + MOUNTED + "true")
+                  f"org.rouge.Folders.{app}", "-c", PROBE + MOUNTED + "true")
         seen = dict(l.split("=", 1) for l in r.stdout.splitlines())
         seen.pop("top", None)
         return {k.lstrip("/"): v for k, v in seen.items()}
@@ -403,6 +418,30 @@ def tests(m):
     check("linked: alone it is mounted", linked([]), {"mounted": "proj"})
     check("linked: inside a given one it is not mounted again", linked([down]), {"Downloads": "w"})
     check("linked: inside one given to read it is", linked([ro("xdg-download")]), {"Downloads": "r", "mounted": "proj"})
+
+    # The person's folder linked whole, with a given one inside it. A link to
+    # all of it is left out where an override says anything of ~/user, so this
+    # one is of an app whose package names it, with no override.
+    m.run("override", "--user", "--reset")
+    m.start("LinkedAll", [])
+    m.link("LinkedAll", "")
+    for _ in range(2):
+        seen = linked([down], app="LinkedAll")
+    check("linked whole: it is mounted", seen.get("Downloads"), "w")
+    home = f"{m.home}/apps/org.rouge.Folders.LinkedAll/home"
+    check("linked whole, over two starts: nothing is set aside", [n for n in os.listdir(home) if "set-aside" in n], [])
+    m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
+
+    # A directory above the home, by another name (as /home is where it is a
+    # link).
+    os.symlink(m.work, f"{m.work}-up")
+    up = f"{m.work}-up"
+    not_given("a no to what is above the home, by another name", "Down", [down], f"--nofilesystem={up}")
+    saw("read only above the home, by another name", "Down", [down], {"Downloads": "r"}, f"--filesystem={up}:ro")
+    m.link("Linked", "Secret")
+    check("linked: a no above the home, by another name", linked([], f"--nofilesystem={up}"), {})
+    check("linked: read only above takes nothing", linked([], f"--filesystem={up}:ro"), {"Secret": "w"})
+    os.unlink(up)
 
     # What the app saved in its own home where the person's folder now goes is
     # set aside, not hidden.

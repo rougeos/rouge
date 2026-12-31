@@ -11,6 +11,10 @@ const ON_DISK: [&str; 6] = ["Desktop", "Documents", "Downloads", "Music", "Pictu
 const MODES: [&str; 3] = [":ro", ":rw", ":create"];
 /// The longest name of a folder, in characters.
 pub const NAME_MAX: usize = 64;
+/// The longest word of a folder, in bytes: a character is four at most.
+pub const WORD_MAX: usize = "folder:rw:".len() + 4 * NAME_MAX;
+/// The most folder words that are kept of one app.
+pub const KEPT_MAX: usize = 24;
 
 /// The name in a folder's word, and whether it is for writing too. None: it is
 /// no such word.

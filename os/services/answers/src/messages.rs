@@ -15,7 +15,7 @@ pub const CALL_MAX: usize = 16 << 10;
 /// every folder word that is kept of an app.
 pub const WORDS_MAX: usize = 32;
 /// The most folder words kept of one app.
-pub const FOLDERS_MAX: usize = 24;
+pub const FOLDERS_MAX: usize = rouge_peer::folder::KEPT_MAX;
 /// The longest reply, as the interface promises it (`the_largest_answer_fits`).
 #[cfg(test)]
 pub const REPLY_MAX: usize = 1 << 20;

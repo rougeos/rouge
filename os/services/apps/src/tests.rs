@@ -5693,4 +5693,77 @@ fn which_of_the_folders_are_not_there() {
     // Not there, a file in its place, a link in its place.
     assert_eq!(apps.access(id, false).unwrap().folders, shown(&["documents", "pictures", "videos"]));
     assert_eq!(apps.access(id, true).unwrap().folders, shown(&[]));
+    // No folder of the person's, or something else in its place: none is there.
+    let all = shown(&["documents", "download", "pictures", "music", "videos"]);
+    let user = PathBuf::from(std::env::var_os("HOME").unwrap()).join("user");
+    std::fs::remove_dir_all(&user).unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+    std::fs::write(&user, "").unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+    std::fs::remove_file(&user).unwrap();
+    std::os::unix::fs::symlink(".", &user).unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+}
+
+// Access says what a start gives: the person's overrides count, by their
+// words. Only where the image's rules are, as for all of `access`.
+#[test]
+fn access_has_what_the_overrides_leave() {
+    const HOME: &str = "ROUGE_APPS_TEST_OVERRIDES";
+    if std::env::var_os(HOME).is_none() {
+        let home = fresh("overrides-home");
+        std::fs::create_dir_all(home.join("flatpak/overrides")).unwrap();
+        std::fs::write(home.join("flatpak/overrides/global"), "[Context]\nfilesystems=~/user;\n").unwrap();
+        std::fs::write(home.join("flatpak/overrides/org.example.Folders"), "[Context]\nfilesystems=!xdg-download;xdg-documents:ro;\n").unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::access_has_what_the_overrides_leave", "--nocapture"])
+            .env("HOME", &home)
+            .env("FLATPAK_USER_DIR", home.join("flatpak"))
+            .env(HOME, &home)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stdout).into_owned() + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    let apps = with_folders("folders-overrides", "xdg-documents;xdg-download");
+    let id = "org.example.Folders";
+    install(&apps, id);
+    // The override is all that stands between what was said yes to and this.
+    let words = vec!["folder:rw:xdg-documents".to_string(), "folder:rw:xdg-download".to_string()];
+    let metadata = std::fs::read(apps.account.join("app").join(id).join("current/active/metadata")).unwrap();
+    let (_, _, permissions) = crate::rules::ask_both(&apps.rules, id, metadata, words, false);
+    if !Path::new("/usr/share/rouge/flatpak/ceiling").exists() {
+        assert_eq!(permissions.err(), Some("rules-not-readable"));
+        return;
+    }
+    let permissions = permissions.unwrap();
+    let folders: Vec<_> = permissions.gets.iter().filter(|g| g.what.name.starts_with("~/user/")).map(|g| (g.what.name.as_str(), g.what.level.as_deref())).collect();
+    // Documents is not there in this home: it is said by the words all the same.
+    assert_eq!(folders, [("~/user/Documents", Some("read"))], "{permissions:?}");
+    assert!(permissions.refused.iter().any(|r| r.what.name == "xdg-download"), "{permissions:?}");
+}
+
+// The most that is kept of an app, in the longest words, beside the most that
+// is read of what it says of itself.
+#[test]
+fn the_longest_answers_reach_access() {
+    let a = Asked::new();
+    let words: Vec<String> = (0..rouge_peer::folder::KEPT_MAX)
+        .map(|n| {
+            let name = format!("~/user/{n:02}");
+            format!("folder:rw:{name}{}", "\u{1f600}".repeat(rouge_peer::folder::NAME_MAX - name.len()))
+        })
+        .collect();
+    assert!(words.iter().all(|w| rouge_peer::folder::parse(w).is_some()));
+    let file = a.apps.account.join("app").join(EDITOR).join("current/active/metadata");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push('#');
+    text.push_str(&"\u{1}".repeat(crate::permissions::METADATA_MAX - text.len() - 1));
+    text.push('\n');
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(&file, &text[..crate::permissions::METADATA_MAX]).unwrap();
+    a.says(&words.iter().map(String::as_str).collect::<Vec<_>>(), Some(a.install()));
+    let access = a.apps.access(EDITOR, false).unwrap();
+    assert_eq!((access.first_start, access.asks), (Ok(false), Ok(vec![])));
 }

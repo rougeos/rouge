@@ -19,6 +19,7 @@ use crate::permissions::{self, METADATA_MAX};
 use crate::wire::{is_app_id, Folder, Or, Permissions, ANSWER_MAX};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
+use rouge_peer::folder;
 use std::io::ErrorKind;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -30,8 +31,9 @@ const EVERY: &str = "/usr/share/rouge/flatpak/overrides/global";
 const TIME: Duration = Duration::from_secs(5);
 /// The library reads files, some of them once for each thing refused.
 const WORK_TIME: Duration = Duration::from_secs(10);
-/// The metadata as JSON: six letters for one, at the worst.
-const QUESTION_MAX: usize = 6 * METADATA_MAX + 1024;
+/// The metadata as JSON, six letters for one at the worst, and every folder
+/// word that is kept of an app, each the longest there is.
+const QUESTION_MAX: usize = 6 * METADATA_MAX + folder::KEPT_MAX * (folder::WORD_MAX + 3) + 1024;
 
 #[derive(Serialize, Deserialize)]
 struct Question {
@@ -136,17 +138,8 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
     });
     let gets = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));
     let own = KeyFile::read(metadata.as_bytes());
-    let mut declares = own.as_ref().ok().and_then(|m| words_declared(m).ok());
-    let mut folders = own.as_ref().ok().and_then(|m| folders_declared(m, is_looked).ok().flatten());
-    // An empty list: the start asks nothing of the person's folders, whatever
-    // else of theirs the app names (a disk, say), so `files` is no word of it.
-    // Where the list is not known, the word stays.
-    if folders.as_ref().is_some_and(Vec::is_empty) {
-        folders = None;
-        if let Some(words) = &mut declares {
-            words.retain(|word| word != "files");
-        }
-    }
+    let declares = own.as_ref().ok().and_then(|m| words_declared(m).ok());
+    let folders = own.as_ref().ok().and_then(|m| folders_declared(m, is_looked).ok().flatten());
     let said = serde_json::to_vec(&Answer { declares, folders, gets: gets.map_err(Into::into) }).map_err(|e| e.to_string())?;
     write_message(s, &said, TIME).map_err(|e| e.to_string())
 }

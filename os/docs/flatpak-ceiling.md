@@ -610,11 +610,13 @@ An app that names Downloads is asked about Downloads, and given Downloads
 - **The person's overrides** still take away: `--nofilesystem` for the folder,
   one above or one below it leaves it out; `:ro` there makes it read only.
   They count by their words; so it is for linked folders too (patch `0021`).
+  One of a directory above the home counts by any name of that directory.
+  They count for an app that is not installed yet too.
 - **Around them** `~/user` is empty and cannot be written, but for what else
   the app has there.
 - **`--persist` under `user`** is not mounted for an app that has a folder.
 - **A linked folder** inside a folder that is given to be written is not
-  mounted again.
+  mounted again, and neither is a folder inside a linked one.
 - **Only where `~/user` was on offer** (the image's override for every app),
   and never in a sub-sandbox.
 

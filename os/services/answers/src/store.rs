@@ -485,6 +485,17 @@ pub(crate) mod tests {
         assert_eq!(s.read(ANN, Some(MAPS)).unwrap().0[0].asked, Some(asked("1-3", 'a')));
     }
 
+    /// A yes to all does not stand beside a no that the next install's first
+    /// start got to one folder.
+    #[test]
+    fn a_yes_to_all_ends_with_the_install() {
+        let s = store("install-all");
+        let start = |answers: &[Answer], about: Asked| s.save(ANN, MAPS, Origin::First, answers, None, Some(about), &there).unwrap();
+        start(&answer("files", true), asked("2-1", 'a'));
+        start(&answer("folder:rw:xdg-download", false), asked("2-2", 'a'));
+        assert_eq!(states(&s, MAPS), [("folder:rw:xdg-download".to_string(), State::No)]);
+    }
+
     #[test]
     fn each_person_has_their_own() {
         let s = store("two");
