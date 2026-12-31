@@ -3,6 +3,7 @@
 //   node apps/files/test/trashSelection.bench.mjs [repeats]
 // Each line is one run. "again" counts moves tried again after a later watch
 // event, and "stopped" is a move or Undo that ended before the last item.
+import { appendFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -43,13 +44,15 @@ async function until(what, done) {
 
 const average = values => (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1);
 
-export async function run(size, count) {
+export async function run(size, count, writeEvery) {
   const volume = await mkdtemp(join(dir, "volume-"));
   const work = join(volume, "files/Work");
   for (const path of ["files/Work", "trash/files", "trash/info"]) await mkdir(join(volume, path), { recursive: true });
   const all = Array.from({ length: size }, (_, i) => `file-${String(i).padStart(5, "0")}.txt`);
   for (const name of all) await writeFile(join(work, name), name);
   const names = all.slice(0, count);
+  // A download in progress: one more file that keeps growing. No name changes.
+  if (writeEvery) await writeFile(join(work, "zz-download.part"), "");
 
   const cache = new FolderCache(join(volume, "files"));
   const unsubscribe = cache.subscribe("Work", () => {});
@@ -91,9 +94,11 @@ export async function run(size, count) {
   };
   const root = create(createElement(FilesWindowContext.Provider, { value: view }, createElement(Read)));
   const result = {};
+  let writing;
   try {
     await sleep(200);
     await until("the first listing", () => trash?.canMove && shown === cache.get("Work"));
+    if (writeEvery) writing = setInterval(() => appendFileSync(join(work, "zz-download.part"), "data"), writeEvery);
     for (const kind of ["move", "undo"]) {
       starts = [];
       const begin = performance.now();
@@ -101,7 +106,7 @@ export async function run(size, count) {
       const end = performance.now();
       await until("the answer", () => !trash.isPending && trash.answer);
       const gaps = starts.map((start, i) => (starts[i + 1] ?? end) - start);
-      const left = (await readdir(work)).length;
+      const left = (await readdir(work)).length - (writeEvery ? 1 : 0);
       result[kind] = {
         ms: Math.round(end - begin), first: average(gaps.slice(0, 10)), last: average(gaps.slice(-10)),
         stopped: trash.answer.kind !== (kind === "move" ? "trashed" : "restored")
@@ -116,6 +121,7 @@ export async function run(size, count) {
     result.most = Math.max(...tries.values());
     return result;
   } finally {
+    clearInterval(writing);
     root.unmount();
     unsubscribe();
     view.finish("ended");
@@ -128,13 +134,13 @@ export async function run(size, count) {
 const repeats = Number(process.argv[2] ?? 5);
 let stops = 0;
 try {
-  for (const [size, count] of [[100, 100], [500, 500], [2000, 50]]) {
+  for (const [size, count, writeEvery] of [[100, 100], [500, 500], [2000, 50], [500, 100, 100], [500, 100, 5]]) {
     for (let repeat = 1; repeat <= repeats; repeat++) {
-      const { move, undo, again, most } = await run(size, count);
+      const { move, undo, again, most } = await run(size, count, writeEvery);
       for (const [kind, value] of [["move", move], ["undo", undo]]) {
         if (!value) continue;
         if (value.stopped) stops++;
-        console.log(`BENCH ${count}/${size} run ${repeat} ${kind}: ${value.ms} ms, per item first ${value.first} ms`
+        console.log(`BENCH ${count}/${size}${writeEvery ? ` writer ${writeEvery} ms` : ""} run ${repeat} ${kind}: ${value.ms} ms, per item first ${value.first} ms`
           + ` last ${value.last} ms, again ${kind === "move" ? `${again} (most tries ${most})` : 0}, stopped ${value.stopped}`
           + (value.stopped ? " " + JSON.stringify(value.answer) : ""));
       }

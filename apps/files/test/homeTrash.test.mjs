@@ -48,7 +48,7 @@ after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
 
 // A private generated Home on one volume. Only the native exercise
 // supplies Kit itself. The others control each reply independently.
-async function fixture(t, operations, base = build, moveEntry) {
+async function fixture(t, operations, base = build, moveEntry, hasWatches = false) {
   if (base === build) await mkdir(build, { recursive: true });
   const volume = await mkdtemp(join(base, "home-trash-"));
   const root = join(volume, "files");
@@ -66,8 +66,10 @@ async function fixture(t, operations, base = build, moveEntry) {
   const cache = new FolderCache(root, io.identifyEntries, undefined, moveEntry);
   const trash = await cache.openHomeTrash(volume, io);
   if (!operations) assert.ok(trash);
-  t.mock.method(fs, "watch", () => { throw new Error("no watches"); });
-  syncBuiltinESMExports();
+  if (!hasWatches) {
+    t.mock.method(fs, "watch", () => { throw new Error("no watches"); });
+    syncBuiltinESMExports();
+  }
   t.after(async () => {
     cache.close();
     t.mock.restoreAll();
@@ -1191,4 +1193,27 @@ test("Kit moves several items and one Undo puts back the same files", { skip }, 
   await act(() => app.current.undo());
   assert.equal(app.current.answer.kind, "restored");
   assert.deepEqual(await read(), before);
+});
+
+// Each of our own renames reaches the folder's watcher while later ones run.
+test("Kit moves a hundred watched items and one Undo puts them all back", { skip }, async t => {
+  const home = await fixture(t, kit, build, undefined, true);
+  if (!home.trash) {
+    t.diagnostic("Unsupported volume. Nothing to move.");
+    return;
+  }
+  const work = join(home.root, "Work");
+  const names = Array.from({ length: 99 }, (_, index) => "file-" + index).concat("note");
+  for (const name of names) await writeFile(join(work, name), "text");
+  t.after(home.cache.subscribe("Work", () => {}));
+  await home.cache.prepareForOpen("Work");
+  home.listing = home.cache.get("Work");
+  const app = await browser(t, home);
+  await act(() => app.view.update({ selected: names }));
+  await act(() => app.current.move());
+  assert.equal(app.current.answer.kind, "trashed", JSON.stringify(app.current.answer));
+  assert.deepEqual(await readdir(work), []);
+  await act(() => app.current.undo());
+  assert.equal(app.current.answer.kind, "restored", JSON.stringify(app.current.answer));
+  assert.deepEqual((await readdir(work)).sort(), names.toSorted());
 });
