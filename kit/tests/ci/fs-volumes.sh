@@ -186,17 +186,6 @@ for fs in ext4 btrfs; do
   sudo umount "$dir/full-$fs"
 done
 
-# TEMPORARY, reverted before landing: the removal's time and the clock, on volumes of their own.
-release=${program//target\/debug/target\/release}
-for fs in btrfs ext4; do
-  mkdir "$dir/m-$fs"; truncate -s 6G "$dir/m-$fs.img"
-  if [ $fs = ext4 ]; then mkfs.ext4 -q -N 900000 "$dir/m-$fs.img"; else mkfs.btrfs -q "$dir/m-$fs.img"; fi
-  sudo mount -o loop "$dir/m-$fs.img" "$dir/m-$fs"; sudo chown "$(id -u):$(id -g)" "$dir/m-$fs"
-  inside env TMPDIR="/v/m-$fs" KIT_FS_VOLUMES="/v/m-$fs" bash -c "$release" test fs::remove::tests::nothing_changed_after_the_start_has_an_earlier_time --exact --nocapture 2>&1 | grep -E "^clock on|panicked|test result" || true
-  inside env KIT_TRASH_MEASURE="/v/m-$fs" bash -c "$release" test fs::remove::tests::measure --ignored --exact --nocapture 2>&1 | grep -E "MEASURE|panicked|test result" || true
-  sudo umount "$dir/m-$fs"
-done
-
 # A disk pulled out while a copy writes to it: a device in front of the image that from then on
 # answers every read and write with an error.
 for fs in vfat exfat; do
