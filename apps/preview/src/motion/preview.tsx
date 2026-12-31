@@ -1,24 +1,16 @@
 import { useRef, useState, type FC } from "react";
-import { CommandWindow, item, separator, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { barMetrics, Column, Icon, TOOLBAR_INSET, Toolbar, ToolbarTitle, useMetrics, WindowContent, WindowFrame, ZoomView, type ZoomViewHandle } from "@rouge-kit/components";
 import { fileLock, imageOff } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { Image, type Zoom } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { ActualSize, PREVIEW_KEYMAP, PREVIEW_KEYS, ZoomIn, ZoomOut, ZoomToFit } from "../commands.ts";
-import { PreviewToolbar } from "./previewToolbar.tsx";
+import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS } from "../commands.ts";
+import { pdfContentSize } from "../pdfContentSize.ts";
+import { PdfReader } from "../pdfReader.tsx";
+import { PreviewToolbar } from "../previewToolbar.tsx";
+import { MAX_SCALE, MIN_SCALE, stepZoom } from "../zoom.ts";
 import { usePreview } from "./usePreview.ts";
-
-//
-// Constants.
-//
-
-const MIN_SCALE = 0.1;
-const MAX_SCALE = 3;
-const STEPS = [MIN_SCALE, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, MAX_SCALE];
-const PREVIEW_MENUS: readonly MenuBarMenu[] = [
-  { title: t`View`, items: [item(ZoomIn), item(ZoomOut), separator, item(ActualSize), item(ZoomToFit)] },
-];
 
 //
 // Props.
@@ -26,6 +18,7 @@ const PREVIEW_MENUS: readonly MenuBarMenu[] = [
 
 export interface PreviewProps {
   readonly availableSize?: readonly [number, number];
+  readonly showsThumbnails?: boolean;
   readonly testID: string;
 }
 
@@ -94,39 +87,38 @@ const Message = tiwi.text`
 //
 
 export const Preview: FC<PreviewProps> = props => {
-  const { availableSize, testID } = props;
+  const { availableSize, showsThumbnails, testID } = props;
   const result = usePreview();
   const { document } = result;
   const error = !result.document ? result.error : undefined;
   const isLocked = error === "locked";
   const registry = useCommandRegistry(PREVIEW_KEYMAP, PREVIEW_MENUS);
-  const [page, setPage] = useState(1);
-  const [failedPage, setFailedPage] = useState<number>();
+  const [hasFailed, setFailed] = useState(false);
   const viewport = useRef<ZoomViewHandle>(null);
-  const current = document?.pages[page - 1];
-  const count = document?.pages.length ?? 0;
+  const current = document?.kind === "image" ? document.picture : undefined;
   const name = result.document ? result.document.name : result.name;
   const title = name ?? t`Preview`;
-  const isPDF = document?.kind === "pdf";
   const pageWidth = current?.width ?? 0;
   const pageHeight = current?.height ?? 0;
 
-  // In the canvas the frame draws its own chrome. A real window's size is
-  // supplied by the host. Match Preview's minimum and default in package.json.
+  // Only the first page sizes the frame. The canvas supplies its own chrome
+  // and available room in place of the window host.
   const bar = barMetrics(useMetrics("large").height);
   const [maxWidth, maxHeight] = availableSize ?? [920, 620];
-  const width = Math.min(maxWidth, current && !isPDF ? Math.max(500, pageWidth + 2 * TOOLBAR_INSET) : 920);
-  const height = Math.min(maxHeight, current && !isPDF ? Math.max(320, pageHeight + bar.height + TOOLBAR_INSET) : 620);
-  const atSize = current && !isPDF && pageWidth <= width - 2 * TOOLBAR_INSET
+  const opening = document?.kind === "pdf" ? pdfContentSize(document.opening.original, {
+    width: maxWidth - 2 * TOOLBAR_INSET,
+    height: maxHeight - bar.height - TOOLBAR_INSET,
+  }) : current;
+  const width = Math.min(maxWidth, opening ? Math.max(500, opening.width + 2 * TOOLBAR_INSET) : 920);
+  const height = Math.min(maxHeight, opening ? Math.max(320, opening.height + bar.height + TOOLBAR_INSET) : 620);
+  const atSize = current && pageWidth <= width - 2 * TOOLBAR_INSET
     && pageHeight <= height - bar.height - TOOLBAR_INSET;
   const [zoom, setZoom] = useState<Zoom>(atSize ? 1 : "fit");
   const [effective, setEffective] = useState<number>();
   const scale = zoom === "fit" ? undefined : zoom;
-  const canZoom = current !== undefined && failedPage !== page;
+  const canZoom = current !== undefined && !hasFailed;
   const percentage = Math.round((scale ?? 1) * 100);
-  const info = !current ? undefined : isPDF ? t`Page ${page} of ${count}` : t`${current.width} × ${current.height} pixels`;
-  const pictureID = `${testID}-page-${page}`;
-  const label = isPDF ? t.string`${title}, page ${page} of ${count}` : String(title);
+  const info = !current ? undefined : t`${current.width} × ${current.height} pixels`;
 
   const zoomTo = (next: number | undefined) => {
     const handle = viewport.current;
@@ -135,15 +127,23 @@ export const Preview: FC<PreviewProps> = props => {
     setEffective(handle.target().scale);
   };
 
-  // The handle resolves Fit and includes the target of a pending command.
-  const stepZoom = (step: -1 | 1) => {
-    const view = viewport.current;
-    if (!view || !canZoom) return;
-    // Compare at the precision Kit returns for fractional steps.
-    const from = Math.fround(view.target().scale);
-    const next = step < 0 ? STEPS.findLast(value => Math.fround(value) < from) : STEPS.find(value => Math.fround(value) > from);
-    if (next !== undefined) zoomTo(next);
-  };
+  if (document?.kind === "pdf") {
+    return (
+      <CommandWindow registry={registry} isActive={false}>
+        <Layout keys={PREVIEW_KEYS} onKeyDown={event => registry.key(event)}>
+          <PdfReader
+            opening={document.opening}
+            title={title}
+            isAppWindow={false}
+            width={width}
+            height={height}
+            showsThumbnails={showsThumbnails}
+            testID={testID}
+          />
+        </Layout>
+      </CommandWindow>
+    );
+  }
 
   return (
     <CommandWindow registry={registry} isActive={false}>
@@ -158,18 +158,13 @@ export const Preview: FC<PreviewProps> = props => {
             <PreviewToolbar
               title={title}
               subtitle={canZoom && scale ? t`${info} · ${percentage}%` : info}
-              page={page}
-              count={count}
+              page={1}
+              count={1}
               scale={scale}
               canZoomOut={canZoom && (effective === undefined || Math.fround(effective) > Math.fround(MIN_SCALE))}
               canZoomIn={canZoom && (effective === undefined || Math.fround(effective) < MAX_SCALE)}
               testID={`${testID}-toolbar`}
-              onPage={number => {
-                setPage(number);
-                setZoom(viewport.current?.target().zoom ?? zoom);
-                setEffective(undefined);
-              }}
-              onZoom={stepZoom}
+              onZoom={step => stepZoom(viewport.current, step, zoomTo)}
               onScale={zoomTo}
             />
           ) : name ? (
@@ -191,18 +186,16 @@ export const Preview: FC<PreviewProps> = props => {
                   </Notice>
                 ) : !current ? (
                   <Message>{name ? <Tr>Opening…</Tr> : <Tr>No Document Open</Tr>}</Message>
-                ) : failedPage === page ? (
+                ) : hasFailed ? (
                   <Message role="alert"><Tr>This file couldn’t be displayed.</Tr></Message>
                 ) : (
                   <Viewport
-                    key={page}
                     ref={viewport}
                     contentSize={{ width: pageWidth, height: pageHeight }}
                     zoom={zoom}
                     minZoom={MIN_SCALE}
                     maxZoom={MAX_SCALE}
-                    insets={isPDF ? 20 : 0}
-                    startsAt={isPDF ? "top" : "center"}
+                    startsAt="center"
                     testID={`${testID}-scroll`}
                     onSettled={state => {
                       setZoom(state.zoom);
@@ -210,7 +203,7 @@ export const Preview: FC<PreviewProps> = props => {
                     }}
                   >
                     <Picture source={current}
-                      label={label} testID={pictureID} onError={() => setFailedPage(page)} />
+                      label={String(title)} testID={`${testID}-page-1`} onError={() => setFailed(true)} />
                   </Viewport>
                 )}
               </Mat>

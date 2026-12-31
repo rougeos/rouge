@@ -2,6 +2,7 @@ import { serveShowRequests } from "@rouge-kit/apps";
 import { Button, EmptyState, WindowFrame } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { onClosing, onLaunch, quit, render, Window } from "@rouge-kit/react";
+import { keepInDock } from "@rouge-kit/system/dock-folders";
 import { disks } from "@rouge-kit/system/disks";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ if (process.platform !== "linux") {
 
 // The launcher can also start Files without a window to warm Home.
 try {
-  await startFiles(join(homedir(), "user"), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), undefined, disks);
+  await startFiles(join(homedir(), "user"), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), undefined, disks, keepInDock);
 } catch (error) {
   const needsSpace = error instanceof NoRoomForFilesBackup;
   if (!needsSpace && !(error instanceof NewerFilesDatabase)) throw error;
