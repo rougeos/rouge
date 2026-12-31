@@ -7566,14 +7566,20 @@ def late_pass(renderer, target, work):
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
         check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
         check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
-        # A pass that is suddenly long, and every one after it.
+        # A pass that is suddenly long, and every one after it. Long enough that it cannot be on the screen
+        # at the refresh it is for, however late passes were waiting by. They wait by the longest of the
+        # last passes, and less where one of those was slow: at 10.4 ms in place of 12.5, a set length of
+        # 6 ms ended before its refresh, and nothing was too late (T2795).
         passes_wait()
         before = frames()
-        draw_for(6)
+        long_ms = math.ceil(1000 / 60 - before["wait_us"] / 1000) + 1
+        draw_for(long_ms)
         waited, late = missed(500, before)
         check(late == 1 and waited <= 3,
-              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
-              f"{late} too late, {waited} that had waited (T1390)")
+              f"{renderer}: a pass suddenly {long_ms} ms long, where passes waited {before['wait_us'] / 1000:.1f} ms, is too late once, "
+              f"and the passes after it draw at once: {late} too late, {waited} that had waited (T1390)")
+        # Every pass 6 ms from here: after a longer one, too little of a refresh might be left to wait in.
+        draw_for(6)
         # Counted from when it says that they wait. A runner that holds up one more pass in that
         # second makes it two, and one in the counted time begins it anew: counted again then.
         for tries in range(1, 4):
@@ -30992,28 +30998,35 @@ def card_times(renderer, target, work):
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
         read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
         check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
-        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: on the software
-        # painter the steps' readings add up to more than the pass takes, and the frame without the material
-        # is another frame.
-        def benched(material):
-            ask(ctl, {"cmd": "set_material", "on": material})
+        # The blur's steps and the frame's own pass against the clock round the very same passes, waited
+        # for. Both from the same frames: against another run of frames, one without the material, a
+        # busy runner moved the two apart, from 0.55 to 1.1 (T2795). What another program takes between two
+        # steps is in the clock and in no step, so the parts can only fall short of the whole by it: of
+        # five rounds the one that comes nearest is read, and a step left out of the count is short in all.
+        def benched():
             times("steps")
             bench(30)
             return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
 
-        floor, parts = benched(False), benched(True)
-        total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
-        added = parts["whole"]["median"] - floor["whole"]["median"]
-        check(added > 0 and 0.6 * added <= total <= 1.6 * added,
-              f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
-              f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
-        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         def median(of, name):
             return ((of.get("card") or {}).get(name) or {}).get("median", 0)
 
+        blur_steps = ("behind", "halve", "double", "last")
+        rounds = [benched() for _ in range(5)]
+        summed = [(sum(median(t, k) for k in blur_steps) + median(t, "frame")) / t["whole"]["median"] for t in rounds]
+        check(max(summed) >= 0.8 and min(summed) <= 1.2,
+              f"{renderer}: the blur's steps and the frame's own pass add up to about the whole pass: of it, in five rounds, "
+              f"{', '.join(f'{v:.3f}' for v in summed)}")
+        # And each step has its part of it. In readings on both processors, quiet and busy, what is behind was
+        # never under 0.036 of the pass, and none of the others under 0.13. A step left out has nothing: the
+        # smallest, what is behind, is too small a part for the sum above to miss.
+        shares = {k: max(median(t, k) / t["whole"]["median"] for t in rounds) for k in blur_steps}
+        check(all(shares[k] >= (0.015 if k == "behind" else 0.07) for k in blur_steps),
+              f"{renderer}: and each of the blur's steps is counted, with its part of the pass: "
+              f"{', '.join(f'{k} {v:.3f}' for k, v in shares.items())}")
+        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
-              f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
-              f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
+              + "; ".join(f"{', '.join(f'{k} {median(t, k):.3f}' for k in (*blur_steps, 'frame'))} (whole then {t['whole']['median']:.3f})" for t in rounds), flush=True)
         # Against the clock round the very same passes: the steps were timed in other frames,
         # and on the software painter those take what they take.
         check(median(one, "one") >= 0.8 * one["whole"]["median"] > 0,

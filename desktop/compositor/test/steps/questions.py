@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (39, 39)
+SECONDS = (48, 48)
 
 APP = "org.example.Mail"
 OTHER = "org.example.Other"
@@ -286,18 +286,24 @@ def step(hc, renderer, target, work):
         say(question="up", number="11", app=APP)
         becomes({"mayShow": True, "up": "11", "asked": False}, question)
         hc.check(too_soon(1), f"{renderer}: a press at once after up is no yes: {question()} (T1734)")
+        # A press before the question has settled starts its half second again.
+        say(question="up", number="11", app=APP)
+        time.sleep(0.3)
+        press_on_question(after=0)
+        time.sleep(0.25)
+        hc.check(too_soon(2), f"{renderer}: half a second after up, but not after a press on it: no yes: {question()} (T1734)")
         time.sleep(0.6)
         desk("layer question overlay 200 100 993366")
-        hc.check(too_soon(2), f"{renderer}: a press at once after a new surface of the question is drawn is no yes: {question()} (T1734)")
+        hc.check(too_soon(3), f"{renderer}: a press at once after a new surface of the question is drawn is no yes: {question()} (T1734)")
         time.sleep(0.6)
         hc.ask(ctl, {"cmd": "lock"})
         becomes({"mayShow": False, "up": "11", "asked": False}, question)
         hc.ask(ctl, {"cmd": "unlock"})
         becomes({"mayShow": True, "up": "11", "asked": False}, question)
-        hc.check(too_soon(3), f"{renderer}: a press at once after the lock opens is no yes: {question()} (T1734)")
+        hc.check(too_soon(4), f"{renderer}: a press at once after the lock opens is no yes: {question()} (T1734)")
         time.sleep(0.6)
         say(question="up", number="11", app=APP)
-        hc.check(too_soon(4), f"{renderer}: a press at once after the same question is said again is no yes: {question()} (T1734)")
+        hc.check(too_soon(5), f"{renderer}: a press at once after the same question is said again is no yes: {question()} (T1734)")
         # Another surface above everything lies over it, and takes the pointer in its corner alone.
         desk("layer over overlay 800 600 000000")
         desk("layer-input over 0 0 1 1")
@@ -321,6 +327,28 @@ def step(hc, renderer, target, work):
         yes = counts("11")
         say(question="down", number="11", saved=True)
         hc.check(yes is True and becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: a press half a second on is: {question()} (T1734)")
+
+        # Keys on it: what is typed is no answer; a Space on purpose, after a Tab or by itself, and Return are.
+        say(question="up", number="12", app=APP, token=start_token())
+        becomes({"mayShow": True, "up": "12", "asked": True}, question)
+        desk("layer question overlay 200 100 993366 keyboard=exclusive")
+        hc.wait_for(lambda: focused() == [], 5)
+
+        def keys(*codes):
+            """`codes` one right after another, more than a second after what was last pressed; whether the last counts."""
+            time.sleep(1.2)
+            for code in codes:
+                key(code)
+            return counts("12")
+
+        letter, space, tab, enter, escape = 30, 57, 15, 28, 1
+        typed = [keys(letter, space), keys(letter, letter)]
+        meant = [keys(space), keys(letter, tab, space), keys(letter, enter), keys(letter, escape)]
+        hc.check(typed == [False, False] and meant == [True, True, True, True] and logged("the key was typing", 2),
+                 f"{renderer}: a key of typing is no answer; a Space by itself or after Tab, Return and Escape are: {typed} {meant} (T1734)")
+        desk("layer question overlay 200 100 993366")
+        say(question="down", number="12")
+        becomes({"mayShow": True}, question)
 
         say(question="up", number="13", app=APP, token=start_token())
         becomes({"mayShow": True, "up": "13", "asked": True}, question)
