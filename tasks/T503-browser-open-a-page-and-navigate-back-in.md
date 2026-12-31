@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:24Z
-blocked: Kit is repairing the focused page and the wrong physical key code in T2852. Repeat both keyboard settings on both Linux processors with the fix and ff31cc42bf together. Separately check page isolation on the installed Air with T2732 and T2783 before using accounts.
+updated: 2026-12-31T03:32Z
+blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
 parent: T118
 priority: high
 ---
@@ -373,3 +373,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T03:24Z The x86_64 run 52892034523 reproduced both faults. I checked the picture, events and command list. Plain q typed, with code Digit3. The focused page took the press and release of both shortcuts. Both retries from the address field exited normally.
   - The Linux trials used generated local pages in development mode after verifying the engine refused to load a page without isolation. No personal accounts or installed image were used.
 - 2026-12-31T03:24Z blocked: Kit is repairing the focused page and the wrong physical key code in T2852. Repeat both keyboard settings on both Linux processors with the fix and ff31cc42bf together. Separately check page isolation on the installed Air with T2732 and T2783 before using accounts.
+- 2026-12-31T03:30Z unblocked: Preparing the live shortcut check for Kit’s T2852 repair. Require KeyQ on both edges of an ordinary q and keep the separate check for a Quit shortcut reaching the page. The combined run waits for Kit’s handoff.
+- 2026-12-31T03:32Z Prepared the desktop 84 check and verified Python, shell and page script syntax. Replayed the saved results from arm64 52892017370 and x86_64 52892034523. All four address cases passed.
+  - All four page cases typed one trusted q but reported Digit3 on both edges. Separately, both Quit edges reached the page without input. One window stayed mapped. Each address retry in that window exited with code 0 and no window left.
+  - The combined revision still needs a live run. No new job started.
+- 2026-12-31T03:32Z blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
