@@ -74,7 +74,7 @@ Each is in the owner's inbox with one question, and nothing that hangs on the an
 
 ## Later, not placed
 
-- The way back to the desktop that no app can take: Command-Escape, or a swipe up (T107, D575, the owner, 2026-12-31), in the 87th build. The halves of a dock's icon that take a drop (T2905) wait for the owner's look.
+- The way back to the desktop that no app can take: Command-Escape, or a swipe up (T107, D575, the owner, 2026-12-31), in the 87th build. Windows docked to the left or right half of the screen (T2905) wait for the owner's look.
 - Our own close, minimize and maximize buttons in an app that draws its own top bar: a small protocol by which the app leaves the room and the compositor draws and handles them (T2894, the owner, 2026-12-30: "let's have a task for the custom protocol too"). After what the owner met on the laptop (T2869, T2881, T2884, T2892). Its first user is our web engine. Chrome and Firefox as they come do not speak it: they have T2535's way.
 - The overview of every open window, grouped by app, where things keep their place (T801). The agent mode built into the desktop (T116) and the key into it (T742).
 - Windows across several monitors: no flash when one is plugged in (T121), layouts kept for each (T122), more than two screens (T985's later steps).
