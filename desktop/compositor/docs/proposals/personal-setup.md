@@ -79,7 +79,7 @@ No new move in the compositor. The wallpaper stays still if both crop the pictur
 | What | What it does |
 | --- | --- |
 | Launcher, app switcher, desktops, dock keys, system menu, touchpad gestures, full screen bar | Nothing |
-| Volume, brightness, media keys | Work as ever under the cover; showing the level is the program's |
+| Volume, brightness, media keys | Work as ever under the cover; showing the level is the program's, told on its line |
 | Screen reader | Its keys work (R). It has to read the program's surfaces (A, test) |
 | Typing methods | The list of words is drawn above, or a city field (Privacy) cannot be typed in Chinese or Korean |
 | Notifications | No banner is drawn. They wait in the column: the notices piece has to be told, as at a lock (A) |
@@ -118,7 +118,7 @@ Only the field's removal, by `Change`, or putting it away. A program of the pers
 
 ## 9. What Apps' program gets and does
 
-**Given:** the clean environment of every piece, with `HOME` and the base folders, the bus, `LANG`, `TZ`, `WAYLAND_SOCKET` and `WAYLAND_DISPLAY` (R). No new socket, variable or protocol.
+**Given:** the clean environment of every piece, with `HOME` and the base folders, the bus, `LANG`, `TZ`, `WAYLAND_SOCKET` and `WAYLAND_DISPLAY` (R). One line of its own, `ROUGE_SHELL_SETUP`, which it only reads: the displays, the main one first, and how a level stands after a key for it (T2964).
 
 **Uses:** the accounts list and `Change`; `appearance.settings`; `wallpaper.settings`; network and accessibility as the lock program's bar; sign out and power.
 

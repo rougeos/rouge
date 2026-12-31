@@ -8,6 +8,11 @@
 //! - **While it shows** (`At::Up`) the desktop's input is nobody's (`Comp::input_is_taken`) and its pictures
 //!   are not drawn (`Comp::desktop_is_covered`): each screen has the piece's surfaces over black, and no
 //!   window, piece or wallpaper.
+//! - **Its program has a line of its own** (`ENV`), a JSON object a line, which it only reads: the version,
+//!   `{"setup":1}`; the screens, the main one first, `{"screens":["eDP-1","DP-2"]}`, at its start and at each
+//!   change; and how a level stands just after a key for it (own_line.rs), as the locked screen is told. Only
+//!   while setup covers the desktop, and nothing of a level while the screen is locked over it. Nothing else
+//!   of the desktop is on it.
 //! - **It ends** when the field is gone (`At::Leaving`): the desktop is drawn under the piece's surfaces and
 //!   has the input at once, and the piece is ended after `FADE`.
 //! - **It is given up**, and the desktop shown, when the program fails; and it is put away for this sign-in by
@@ -18,7 +23,7 @@
 use std::{
     fs::File,
     io::Read,
-    os::unix::fs::OpenOptionsExt,
+    os::unix::{fs::OpenOptionsExt, net::UnixStream},
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
@@ -42,7 +47,18 @@ use smithay::{
     wayland::shell::wlr_layer::{KeyboardInteractivity, Layer},
 };
 
-use crate::{screens::ScreenId, shell, shortcut_key, state::Comp};
+use crate::{
+    feed::{self, LevelIs, SystemKey},
+    own_line::{self, KeyLevel},
+    screens::ScreenId,
+    shell, shortcut_key,
+    state::Comp,
+};
+
+/// The environment variable that names the program's end of its line.
+pub const ENV: &str = "ROUGE_SHELL_SETUP";
+/// The line's form.
+const LINE: u64 = 1;
 
 /// The field of the person's own row in the accounts list, and the word that says that setup is due. The
 /// account service writes it (os/accounts, T2945).
@@ -101,6 +117,10 @@ pub struct PersonalSetup {
     fade: Option<RegistrationToken>,
     /// Behind its surfaces, on a screen with none or one that does not cover it.
     pub black: Option<Id>,
+    /// The program's line, and the screens as they were last said on it.
+    line: Option<(UnixStream, Vec<String>)>,
+    /// The last key for a level.
+    level: KeyLevel,
 }
 
 /// What of it is drawn on one screen (render.rs).
@@ -204,7 +224,8 @@ impl Comp {
         self.personal_setup.at
     }
 
-    /// Whether the desktop is not seen: the screen is locked, or personal setup shows.
+    /// Whether the desktop is not seen: the screen is locked, or personal setup shows. (The desktop's program
+    /// is then asked how a level stands, its own pill being unseen: feed.rs.)
     pub fn desktop_is_covered(&self) -> bool {
         self.lock.is_shut() || self.personal_setup.at == At::Up
     }
@@ -343,6 +364,58 @@ impl Comp {
         pointer.frame(self);
     }
 
+    /// The program's end of its line, at its start.
+    pub fn personal_setup_attach(&mut self, stream: UnixStream) {
+        self.personal_setup_line_gone();
+        self.personal_setup.line = Some((stream, Vec::new()));
+        self.personal_setup_say(&serde_json::json!({"setup": LINE}));
+        self.personal_setup_turn();
+    }
+
+    /// Its program ended, or setup did.
+    pub fn personal_setup_line_gone(&mut self) {
+        self.personal_setup.level = None;
+        if let Some((stream, _)) = self.personal_setup.line.take() {
+            feed::close(stream);
+        }
+    }
+
+    /// At the end of each turn of the loop: the screens, if they are others than were said.
+    pub fn personal_setup_turn(&mut self) {
+        if self.personal_setup.at != At::Up || self.personal_setup.line.is_none() {
+            return;
+        }
+        let screens = self.screens_told(self.lock_program_main());
+        if self.personal_setup.line.as_ref().is_some_and(|(_, said)| *said != screens) {
+            self.personal_setup_say(&serde_json::json!({"screens": &screens}));
+            if let Some((_, said)) = &mut self.personal_setup.line {
+                *said = screens;
+            }
+        }
+    }
+
+    /// A line that is not taken at once ends the line, not the program: it goes on without it.
+    fn personal_setup_say(&mut self, line: &serde_json::Value) {
+        if self.personal_setup.line.as_ref().is_some_and(|(stream, _)| !own_line::write(stream, line)) {
+            tracing::warn!("personal setup: its program does not take what it is told: its line is closed");
+            self.personal_setup_line_gone();
+        }
+    }
+
+    /// A system key went to the desktop's program behind setup, pressed or repeated.
+    pub fn personal_setup_level_key(&mut self, key: SystemKey) {
+        own_line::key_pressed(&mut self.personal_setup.level, key);
+    }
+
+    /// The desktop's program says how a level stands: passed on after a key for it alone, while setup is
+    /// what is seen. (Locked over it, the locked screen's program is told, and this one is not.)
+    pub fn personal_setup_level(&mut self, is: &LevelIs) {
+        let is_seen = self.personal_setup.at == At::Up && !self.lock.is_shut() && !self.unused.rests();
+        if is_seen && own_line::takes(&mut self.personal_setup.level, is.level) {
+            self.personal_setup_say(&serde_json::json!(is));
+        }
+    }
+
     /// A layer surface of the piece committed a picture.
     pub fn personal_setup_drew(&mut self) {
         if self.personal_setup.at == At::Up {
@@ -441,6 +514,7 @@ impl Comp {
     }
 
     fn personal_setup_stops(&mut self) {
+        self.personal_setup_line_gone();
         let Some(i) = self.personal_setup.piece else { return };
         self.shell[i].stopped = true;
         shell::ready_in(self, i, "personal setup is over");
@@ -470,6 +544,8 @@ impl Comp {
             self.key_repeat_stop();
         }
         self.personal_setup.at = to;
+        // The bar is seen again: it is no longer asked for the levels.
+        self.feed_update();
         // Nothing pressed under it opens or asks for anything.
         self.recent_input.clear();
         self.activation.forget();

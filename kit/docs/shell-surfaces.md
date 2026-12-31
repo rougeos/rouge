@@ -704,6 +704,27 @@ them (T2431): to the question if one stands, else to the banners. The piece decl
 
 The rules are in desktop/compositor/src/waiting_key.rs.
 
+## Personal setup's line
+
+One piece draws personal setup, over a new person's desktop (`drawsPersonalSetup` in its declaration,
+`personal_setup = yes` in its piece file; T2946, desktop/compositor/docs/proposals/personal-setup.md). It has
+no feed. It has a line of its own (`ROUGE_SHELL_SETUP`, taken and closed as the feed is), which it only reads,
+through `@rouge-kit/shell-menubar/setupLine`:
+
+```tsx
+const [displays, setDisplays] = useState<readonly string[]>();
+useEffect(() => {
+  const { now, stop } = watchDisplays(setDisplays);
+  setDisplays(now);
+  return stop;
+}, []);
+useEffect(() => watchLevel(showPill), []);
+```
+
+`displays` has every display by name, the main one first: a `<ShellSurface>` for each, the panel on the first.
+`watchLevel` gives what the menu bar's pill would show, after a key for that level alone, for `OverlayPill` of
+`@rouge-kit/shell-menubar/overlayPill`. Nothing is told while the screen is locked over setup.
+
 ## The locked screen
 
 One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in
@@ -829,7 +850,7 @@ the app's code or anything else could start a program. Nothing fails open:
   line, since a piece cannot run without it;
 - a native module too old to have `closeOnExec` ends the start with one line naming it, while
   either variable is set;
-- `ROUGE_SHELL_FEED` and `ROUGE_SHELL_LOCK` are removed from the process's environment, and no such variable is
+- `ROUGE_SHELL_FEED`, `ROUGE_SHELL_LOCK` and `ROUGE_SHELL_SETUP` are removed from the process's environment, and no such variable is
   in the environment the app's thread starts with, which is what a child gets by default. Before this, a
   child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
   Wayland client would have taken its own descriptor 3 for its display;
