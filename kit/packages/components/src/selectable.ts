@@ -28,6 +28,10 @@ export interface SelectableOptions {
   /** A row's text for type-select. */
   text: (key: string) => string;
   rowHeight: number;
+  /** For rows with headings between them, which are not in `order`: where each row of `order`
+   *  begins, from the first row's top, and last where the rows end. Without it every row is
+   *  `rowHeight` under the one before. Not with `grid`. */
+  tops?: readonly number[];
   /** The rows' inset above the first and below the last (a content inset), in points: the
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
@@ -164,7 +168,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, lines() * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    const max = Math.max(0, (o.tops ? o.tops[o.order.length]! : lines() * o.rowHeight) + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
@@ -217,7 +221,8 @@ export function useSelectable(o: SelectableOptions) {
   const showPressed = async (k: string) => {
     const v = await viewport();
     if (!v) return;
-    const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns()) * o.rowHeight - v.y;
+    const at = o.order.indexOf(k);
+    const top = (o.inset ?? 0) + (o.tops ? o.tops[at]! : Math.floor(at / columns()) * o.rowHeight) - v.y;
     if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: k });
   };
 

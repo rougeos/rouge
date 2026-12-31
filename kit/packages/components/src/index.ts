@@ -87,7 +87,7 @@ export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type 
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export type { ItemEdit } from "./cellField.tsx";
-export { List, type ListProps, type ListItem } from "./list.tsx";
+export { List, type ListProps, type PlainListProps, type FramedListProps, type ListSection, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
 export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
