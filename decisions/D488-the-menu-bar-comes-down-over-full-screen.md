@@ -34,7 +34,7 @@ can get stuck in an app.
    app's picture stands still. The bar goes when the pointer leaves it and no menu is open.
 2. **Games.** An app that shows a pointer, a game too, has the bar at the top. One that has taken the pointer has
    it by the key only.
-3. **The key** (Control-Escape) brings the bar with its menu open, in full screen and in a game too. Escape closes,
+3. **The key** (Control-Escape) brings the bar with the menu under the app's name open, in full screen and in a game too. Escape closes,
    the bar goes, and the app has the keyboard and its hold of the pointer back.
 4. **The corners** are there in full screen too. While game mode is on there are none, so that a game's pictures can
    go straight to the screen.

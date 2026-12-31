@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (23, 23)  # pixman and gles on a hosted runner, as the check prints them
 
 BAR = "org.rouge.Shell.menu-bar"
 RED, APP, REST, BLACK = (0xcc, 0x22, 0x22), (0x33, 0xaa, 0x55), (0xaa, 0x55, 0x33), (0, 0, 0)

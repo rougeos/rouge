@@ -14,7 +14,7 @@ protocol, service or privilege.
 - **A drag** brings nothing: no coming while a button is held or something is dragged, nor when it is let go there.
 - **It goes** 0.3 s after the pointer has left it, or at once at a press in the app. It stays while a menu of its is
   open, wherever the pointer is.
-- **By key** (Control-Escape, T1790) it comes with the menu open. Arrows move along the menus, Escape or the same key
+- **By key** (Control-Escape, T1790) it comes with the menu under the app's name open. Arrows move along the menus, Escape or the same key
   closes, and as the menu closes the bar goes and the app has the keyboard again. So in a game too.
 - **A game that has taken the pointer** (T1672) has no place on the screen: only the key brings the bar.
 - **A touchpad** is a pointer here; no gesture of its own.
