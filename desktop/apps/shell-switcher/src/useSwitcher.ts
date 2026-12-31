@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@rouge-kit/intl";
 import { controller, surfacesHanded } from "@rouge-kit/react";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 import { chooseSwitched, saySwitcherDrawn, watchSwitcher, type SwitcherState } from "@rouge-kit/shell-feed";
-import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { switchItems, type SwitchItem } from "./switchItems.ts";
 
 //
@@ -24,7 +24,7 @@ export interface SwitcherController {
 
 export const useSwitcher = controller(function useSwitcher(): SwitcherController {
   const [state, setState] = useState<SwitcherState | undefined>(undefined);
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
 
   useEffect(() => {
     const { now, stop } = watchSwitcher(setState);

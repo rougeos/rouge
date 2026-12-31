@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 import { pressApp } from "@rouge-kit/shell-app-states/press";
 import { leaveDock, openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
-import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockCondition, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useDockWindows } from "./useDockWindows.ts";
@@ -57,7 +57,7 @@ const NOT_OPENED: ReadonlySet<DockCondition> = new Set(["unopened", "unasked", "
 
 export const useDockApps = controller(function useDockApps(isHiding: boolean): DockAppsController {
   const { isRead, kept, onKeep } = useDockSettings();
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
   const { states, focused, ask, dismiss, end } = useAppStates();
   const { windows, onBring, onMove } = useDockWindows();
   const [hasWaited, setHasWaited] = useState(false);
