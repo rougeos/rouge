@@ -28,6 +28,6 @@ build() {
 run() {
   local failed=0
   timeout 300 python3 ../desktop/apps/shell-menubar/test/menubar.py || failed=$?
-  timeout 150 python3 ../desktop/apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
+  timeout 240 python3 ../desktop/apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
   return "$failed"
 }

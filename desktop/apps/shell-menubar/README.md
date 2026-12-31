@@ -26,7 +26,9 @@ and the keys do nothing.
 
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
-previous, play or pause and next; the media keys press the same player. A press or a drag on the
+previous, play or pause and next; the media keys press the same player. A press on the panel's picture or its title and artist brings the
+playing app's window forward, or starts it, as its icon in the dock does (T2913); where the system does
+not know the app they are no button. A press or a drag on the
 panel's line goes to that place in the track, where the player can. The
 line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
 bar never takes the keyboard (Control-Escape lends it only to open the system menu, or over an app in

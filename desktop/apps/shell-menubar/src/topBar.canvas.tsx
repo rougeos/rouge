@@ -42,6 +42,7 @@ import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
 import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
+import { useOpenPlayer } from "./useOpenPlayer.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
@@ -230,6 +231,7 @@ const PLAYING: NowPlaying = {
   title: TRACK.title,
   artist: TRACK.artist,
   source: TRACK.app,
+  appId: "org.example.Music",
   isPlaying: true,
   canPlay: true,
   canPause: true,
@@ -284,6 +286,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     choose: () => undefined,
   })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
+  fake(useOpenPlayer, appId => ({ appName: appId && "Music", onOpen: () => undefined })),
   fake(useAppNameMenu, () => ({ window: 1, isFullScreen: false, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined, onLeaveFullScreen: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),

@@ -26,7 +26,8 @@ const components = createRequire(new URL("../../../../kit/packages/components/pa
 const react = pathToFileURL(components.resolve("react")).href;
 registerHooks({
   resolve: (name, context, next) => {
-    if (name in STAND_INS && context.parentURL?.includes("/shell-dock/src/")) {
+    // What a press does is the shared one, as it is (pressApp), over the same stand-ins.
+    if (name in STAND_INS && (context.parentURL?.includes("/shell-dock/src/") || context.parentURL?.endsWith("/shell-app-states/src/pressApp.ts"))) {
       return { url: `data:text/javascript,${encodeURIComponent(STAND_INS[name])}`, shortCircuit: true };
     }
     return name === "react" ? { url: react, shortCircuit: true } : next(name, context);

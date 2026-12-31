@@ -7,12 +7,14 @@
   "description": "How each app is, for the parts of the desktop's one program: what the compositor tells of its windows joined with how its starts went (kit/docs/proposals/app-states.md)",
   "exports": {
     ".": "./src/useAppStates.ts",
-    "./watch": "./src/appStates.ts"
+    "./watch": "./src/appStates.ts",
+    "./press": "./src/pressApp.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
     "@rouge-kit/react": "workspace:*",
     "@rouge-kit/shell-feed": "workspace:*",
     "@rouge-kit/shell-launcher": "workspace:*",

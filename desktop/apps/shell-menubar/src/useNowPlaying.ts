@@ -50,6 +50,7 @@ const nowPlayingOf = (p: MediaPlayer, app: string | undefined): NowPlaying | und
     title,
     artist: p.title === undefined ? undefined : p.artist,
     source: app,
+    appId: p.appId,
     isPlaying: p.state === "playing",
     canPlay: p.canPlay,
     canPause: p.canPause,
