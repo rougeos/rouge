@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import CLI, NODE, PAINTER_ENV, App, Inspect, find, inspect_path  # noqa: E402
 
 DIST = os.path.join(HERE, "app", "dist")
 ESCAPE = 1  # the kernel's numbers of the keys
@@ -32,17 +32,20 @@ NOTHING = (40, 400)
 class Desk:
     """The compositor, the windows on it and the pointer."""
 
-    def __init__(self, work):
+    def __init__(self, work, shell=None, shell_env=None):
+        """`shell`: the bundle of the compositor's one shell process, the only one that gets a
+        surface of the desktop's own."""
         self.work, self.apps, self.count = work, [], 0
         self.control = os.path.join(work, "drag.control")
-        env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1")
-        for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
+        env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", **(shell_env or {}))
+        for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "KIT_OVERLAY_SURFACES"):
             env.pop(k, None)
         self.log_path = os.path.join(work, "compositor.log")
         self.log = open(self.log_path, "w")
         self.compositor = subprocess.Popen(
             [COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman", "--socket", "drag",
-             "--control", "--no-shell-folders", "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
+             "--control", "--no-shell-folders", "--wallpaper", "none", *(["--shell", f"{NODE} {CLI} start --bundle {shell}"] if shell else [])],
+            cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         if not wait_for(lambda: os.path.exists(self.control), 15):
             raise RuntimeError("the compositor did not start")
 
@@ -199,7 +202,7 @@ def ours(desk, file):
 
 
 def said_after(app, id, word):
-    """The JSON after `word` in the element's text."""
+    """The JSON after `word` in the element's text; `app`: anything with a `tree`."""
     def texts(node):
         if isinstance(node, str):
             yield node
@@ -365,6 +368,71 @@ def older(desk, source):
     check("drag-out.older.scroll", bool(wait_for(moved, 5)) and "start_drag(" not in said(app, mark), {"before": before})
 
 
+def panel(work, file):
+    """A file dragged from an app's window onto a panel of the desktop (a layer surface, as the
+    dock is), in another program: dropped, ended by Escape, and let go beside the region that takes
+    the pointer."""
+    rt = os.path.join(work, "panel")
+    os.mkdir(rt, 0o700)
+    inspect = Inspect(inspect_path(os.path.join(rt, "bar.sock")))
+    desk = Desk(rt, os.path.join(DIST, "dropSurface.mjs"), dict(PAINTER_ENV["cpu"], KIT_SHELL="1", KIT_INSPECT=inspect.path, DO_NOT_TRACK="1"))
+    try:
+        def node(id):
+            try:
+                return find(inspect.tree(), id)
+            except Exception:  # not serving yet
+                return None
+
+        if not wait_for(lambda: node("bin"), 40, 0.2):
+            raise RuntimeError("no panel")
+        time.sleep(1)
+        source = desk.app("dragOut", "360x640")
+        app, window = source
+
+        def centre(id):
+            x, y, wide, high = node(id)["bounds"]
+            return int(x + wide / 2), int(800 - 160 + y + high / 2)
+
+        bin_at, beside = centre("bin"), centre("beside")
+
+        def told(since):
+            return said_after(inspect, "over", "over")[since:]
+
+        def carried(path, at_end):
+            since, before = len(told(0)), len(said_after(inspect, "got", "got"))
+            _, began = desk.begin(source, "things-file")
+            for point in path:
+                desk.move((point[0] - 1, point[1]))
+                desk.move(point)
+                time.sleep(0.6)
+            during = told(since)
+            at_end(path[-1])
+            time.sleep(1)
+            return began, during, told(since), said_after(inspect, "got", "got")[before:]
+
+        def release(at):
+            desk.button(at, "release")
+
+        def escape(at):
+            desk.ok(cmd="test_key", code=ESCAPE)
+            time.sleep(0.5)
+            desk.button(at, "release")
+
+        here, gone = ["bin true"], ["bin true", "bin false"]
+        began, during, after, got = carried([bin_at], release)
+        check("drag-out.panel.drop", began and during == here and after == gone and [d.get("files") for d in got] == [[file]],
+              {"began": began, "during": during, "after": after, "got": got, "bin": bin_at})
+        began, during, after, got = carried([bin_at], escape)
+        check("drag-out.panel.escape", began and during == here and after == gone and got == [],
+              {"began": began, "during": during, "after": after, "got": got})
+        began, during, after, got = carried([bin_at, beside], release)
+        check("drag-out.panel.beside", began and after == gone and got == [], {"began": began, "after": after, "got": got, "beside": beside})
+    finally:
+        if failures and os.path.exists(desk.log_path):
+            print("--- %s\n%s" % (desk.log_path, open(desk.log_path, errors="replace").read()[-4000:]), flush=True)
+        desk.stop()
+
+
 def gtk(desk, root, file):
     """The same row on a GTK 4 window."""
     lib = os.path.join(root, "usr/lib64")
@@ -406,6 +474,7 @@ def run():
     try:
         desk = Desk(work)
         ours(desk, file)
+        panel(work, file)
         root = os.environ.get("DRAG_TOOLKITS")
         if root:
             gtk(desk, os.path.join(os.path.abspath(root), "root"), file)
