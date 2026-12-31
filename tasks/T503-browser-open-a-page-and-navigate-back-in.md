@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:21Z
+updated: 2026-12-31T03:24Z
+blocked: Kit is repairing the focused page and the wrong physical key code in T2852. Repeat both keyboard settings on both Linux processors with the fix and ff31cc42bf together. Separately check page isolation on the installed Air with T2732 and T2783 before using accounts.
 parent: T118
 priority: high
 ---
@@ -368,3 +369,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T03:21Z Arm64 52892017370 reproduced the remaining fault in Kit (T2852). I checked the page picture, window list, published commands and page events. Plain q typed. Quit had one enabled binding and no conflict with either keyboard setting.
   - In the address field both Ctrl-Q and Command-Q exited normally. In a focused page both key events reached the page, and after six seconds the window was still open. In the same window I checked the retry from the address field. Both modes exited with code 0 and no window left.
   - I sent Kit the example. Keep the binding on the branch and repeat with the framework fix.
+- 2026-12-31T03:22Z Kit took T2852 for desktop 84. The live page also reported Digit3 for plain q. Check for KeyQ in the repeat. Keep ff31cc42bf unchanged and combine the binding and Kit repair on a separate branch.
+- 2026-12-31T03:24Z The x86_64 run 52892034523 reproduced both faults. I checked the picture, events and command list. Plain q typed, with code Digit3. The focused page took the press and release of both shortcuts. Both retries from the address field exited normally.
+  - The Linux trials used generated local pages in development mode after verifying the engine refused to load a page without isolation. No personal accounts or installed image were used.
+- 2026-12-31T03:24Z blocked: Kit is repairing the focused page and the wrong physical key code in T2852. Repeat both keyboard settings on both Linux processors with the fix and ff31cc42bf together. Separately check page isolation on the installed Air with T2732 and T2783 before using accounts.
