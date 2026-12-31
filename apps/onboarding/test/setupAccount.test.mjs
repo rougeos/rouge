@@ -103,6 +103,28 @@ async function key() {
   assert.ok(!node("next").disabled);
 }
 
+test("password confirmation stays quiet while typing, but reports a mismatch on completion or Return", async t => {
+  const page = await open(t);
+  const warning = () => [...nodes.values()].some(n => n.text === "The passwords don’t match.");
+  await type("password", "sample");
+  for (const value of ["s", "sa", "sal"]) {
+    await type("repeat", value);
+    assert.equal(warning(), false);
+    assert.ok(node("next").disabled);
+  }
+  await act(async () => send({ t: "submit", id: ids.get("setup-repeat"), v: "sal", seq }));
+  assert.equal(warning(), true);
+  await type("repeat", "samp");
+  assert.equal(warning(), false);
+  await type("repeat", "samplx");
+  assert.equal(warning(), true);
+  assert.ok(node("next").disabled);
+  await type("repeat", "sample");
+  assert.equal(warning(), false);
+  assert.ok(!node("next").disabled);
+  assert.deepEqual(page.writes, []);
+});
+
 test("only a fresh press confirms the offered name, privacy, language and keyboard, then the saved key", async t => {
   const page = await open(t, { signin: ["starting"], slowMs: 10 });
   await fill();
