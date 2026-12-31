@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:34Z
+updated: 2026-12-31T08:57Z
 blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
@@ -76,3 +76,6 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - In Software’s expanded report the generic formatter still handles individual grants and refusals. Use Kit’s quoted display names there as well, including partially allowed entries. Check punctuation, invisible characters and long names after review. Preserve the service values for the actual choice.
   - OS will reject the ambiguous suffixes and duplicate spellings for standard folders. Keep any old spelling readable when supplied.
 - 2026-12-31T08:34Z blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
+- 2026-12-31T08:56Z OS has clarified how Software and Settings should treat an app that asks only about removable disks. It gets no folder question and no switch. Its denied disk requests stay in the expanded report.
+  - Software already checks for files in the questions before drawing the request. Settings still uses sample data. In the live change, use the installed app’s questions as well. If files is present without a list, keep the existing all-folders or unspecified wording. Test a disk-only request separately.
+- 2026-12-31T08:57Z Include the pending first-launch check from T506 and T2649 in the installed permission trial on both processors. While the question is open, check that Task Manager shows no extra app or process, including with one copy already running. Check the collapsed and expanded group, cancellation and acceptance. The earlier five starts used a test desktop.
