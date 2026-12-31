@@ -147,9 +147,10 @@ began it resists, as it does past either end.
   so this does not say how many millimeters that is on our touchpads.
 - 60 mm for one desktop, whatever the screen's size, is therefore still a starting value (E), to be tried
   by hand.
-- The stock library gives a swipe's travel twice: with the pointer's acceleration, and without it, as a
-  mouse of 1000 dots an inch would (D, its header `libinput.h`). The second is what we take: 39.4 units
-  are a millimeter, on every touchpad.
+- The stock library gives a swipe's travel twice: with the pointer's acceleration, and without it. The
+  second is what we take: 10.5 units are a millimeter, on every touchpad. Its header says "as a mouse of
+  1000 dots an inch", which would be 39.4, but its touchpad filter then slows it by 0.9 times 0.2968 (R,
+  `filter-touchpad.c`, 1.32.0; T2925). The first build took 39.4, so half a desktop was 11 cm of travel.
 - The first 2 mm say whether it goes sideways. The row begins to move after them, so it does not jump.
 
 **At the lift,** what the speed would add in the next 0.25 s is added to the way the fingers have gone.

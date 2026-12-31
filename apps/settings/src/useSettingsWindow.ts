@@ -3,8 +3,8 @@ import { BUILT_SETTINGS_PAGES, readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
 import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
-// General, Password and App Permissions are available only inside Settings.
-export const AREAS = ["general", ...BUILT_SETTINGS_PAGES, "password", "permissions"] as const;
+// General, Account, Password and App Permissions are available only inside Settings.
+export const AREAS = ["general", ...BUILT_SETTINGS_PAGES, "account", "password", "permissions"] as const;
 export type Area = (typeof AREAS)[number];
 
 export interface SettingsWindowController {
@@ -61,7 +61,8 @@ export const useSettingsWindow = controller(function useSettingsWindow(
   function save() {
     try {
       saved?.db.run(
-        "INSERT OR REPLACE INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)",
+        `INSERT INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET area = excluded.area, width = excluded.width, height = excluded.height`,
         [page.current, size.current?.width ?? null, size.current?.height ?? null],
         ["windows"],
       );

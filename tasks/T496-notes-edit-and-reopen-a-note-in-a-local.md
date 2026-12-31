@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:41Z
-blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
+updated: 2026-12-31T11:10Z
+blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -317,3 +317,34 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T08:23Z The replacement trial built both images and passed lint on both processors. Its x86_64 integration check was still running after 22 minutes. App launch, editing and reopening remain unverified.
 - 2026-12-31T08:41Z I checked both Notes pictures and the editor tree in the installed x86_64 trial 52920740012. The launcher opened an empty library. I saw “seven green apples” before closing and after relaunching in a new window. The checks passed in 22 seconds.
   - The trial did not compare text selection. The integration job failed in Terminal. Repeat on an image from main on both processors.
+- 2026-12-31T09:47Z unblocked: Kit accepted saving the selection and scroll position for desktop 86. Prepare the Notes side on that branch while the installed check waits for T2853.
+- 2026-12-31T09:47Z I read the T791 interface at 5888438e0b. The editor expects the position when it opens a note. It reports changes after half a second of rest, every five seconds during continuous movement, and when leaving the note or closing the app.
+  - Keep the position with the library and note IDs. Check that a late update cannot move another note or affect the document revision.
+- 2026-12-31T09:49Z Kit keeps a copy before any earlier schema, including a prototype Notes refuses. The Notes upgrade will check for an accepted version 3 library before asking Kit to keep it. Cursor movement will write a separate row by library and note so it does not refresh the document or advance its revision.
+- 2026-12-31T09:50Z The repeated x86_64 trial 52937945187 passed all four Notes checks. I saw “seven green apples” in the reopened note and sidebar. The trial used the earlier editor and did not measure the caret or scrolling.
+  - Kit confirmed the interface for desktop 86. Add checks for a delayed update after deletion and two windows on the same note. Use the latest reported position.
+- 2026-12-31T09:50Z Preparing a hosted check with two generated notes in a private data directory. It will compare the rendered editor offset and check which text keystrokes replace after switching notes and reopening Notes.
+- 2026-12-31T09:52Z The first branch check passed Notes type checking and 38 tests. Two readers moved through a 120 KB note without any list or document query running again. Switching notes restored the selection and top line. After an abrupt exit the same note ID had separate positions in two libraries.
+  - Local tests used a rollback journal for that exit. The Mac lacks the Kit module, so the upgrade test copied the closed version 3 fixture at the guarded open. The native backup still needs the hosted check.
+- 2026-12-31T09:54Z The hosted Notes interaction trial is ready for review. Shell and Python syntax passed. The trial compares rendered text and scroll position, then checks the exact characters replaced after a switch and a narrower relaunch. The native run is still pending.
+- 2026-12-31T09:54Z The final branch check passed type checking and all 39 Notes tests. Interrupting the upgrade after creating the table rolled back both table and version. A refused backup left the library on version 3. Deleting a note discarded its position and a late move left it deleted. Missing or damaged positions and refused writes left edits and Retry usable.
+  - Handed the branch back for review and hosted checks of the native backup and editor.
+- 2026-12-31T09:55Z I reviewed the four Notes files, reran type checking and all 39 tests and built the bundle without warnings. Signed commit 5c5366d9bc on kit/t496-place changes only Notes above 5888438e0b.
+  - Hosted trials 52943469842 on arm64 and 52943470070 on x86_64 check the native backup, crash recovery and the running editor.
+- 2026-12-31T09:56Z I checked Notes from the image 36 trial against the planned library change. On going back to that app after opening the newer one, it would ask the person to update Notes. It leaves both files alone and has no way to choose the old copy.
+  - I flagged this to OS, Kit and the lead before the first image ships. Consider keeping positions separately or including the table from the first release.
+- 2026-12-31T10:00Z Checking a version 3 library with an optional table for editor positions. The earlier reader looks only at the local library and its selected note. It can still read that library after the extra table is added.
+  - The position table will be created separately so a failed write there cannot prevent the note opening. The rule for keeping a copy is under review in T2919.
+- 2026-12-31T10:01Z The revised branch keeps version 3 and adds positions in a separate transaction. Type checking and all 39 tests passed. A version 3 reader saved a later edit. Both libraries reopened with the right text and positions and the previous backup stayed byte for byte.
+  - An interruption after creating the table rolled it back. Notes still saved the text, and the next attempt added the table. A conflicting table left Retry usable. Version 4 and its backup were refused untouched.
+  - The local crash check used a rollback journal. The version check used Kit’s earlier opening options. The actual older app still needs the separate rollback trial.
+- 2026-12-31T10:02Z The lead coordinator confirmed that D282 retains the earlier backup for a verified compatible addition. On kit/t496-place the combined change through 6788653b96 keeps version 3. A failed addition rolls back separately and still opens the library. I reran all 39 tests, type checking and the bundle.
+  - In arm64 trial 52943469842 the native tests passed and the switch restored exactly the same text at 700 points. Home brought the selection into view while 20 points of top padding stayed hidden. I inspected the highlighted digits and fixed the test to scroll to the top explicitly.
+  - Trials 52944419437 and 52944419502 compare the previous and current Notes code on the same Kit. Edit in the new app, reopen at another width, edit in the earlier app and return to the new one.
+- 2026-12-31T10:04Z The first x86_64 run 52943470070 also passed all 39 native tests, the 700 point scroll comparison and the exact replacement after switching notes. It stopped at the same 20 point padding check before relaunch. The second pair of runs uses the revised test and compatible version 3.
+- 2026-12-31T10:07Z Both Linux trials passed at 6788653b96. I checked the logs for arm64 52944419437 and x86_64 52944419502. Each ran 39 tests including abrupt exit with the native SQLite extension. The earlier app sources match the image 36 trial and desktop 85. Both bundles used the same new Kit.
+  - The five launches kept both documents through old, new, narrower new, old and new. Switching notes restored 700 points. The narrower editor went from 637 to 547 points and reopened at 430 points. Both comparisons matched every text pixel in the sampled column. Typing replaced exactly the selected digits. The earlier app saved another edit, visible again in the new app.
+  - Sent the two commits together to Kit for 86. These were hosted tests. The installed image still needs its check.
+- 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
+- 2026-12-31T10:47Z I compared the Notes tree in desktop 86 candidate 27eec6539c with 6788653b96. The files match and both commits are present together. The full run and installed checks are still pending.
+- 2026-12-31T11:10Z OS reported all 20 groups passing in the arm64 trial of image 36. The note kept its words after the app reopened. This was the earlier Notes revision. The position and selection checks need desktop 86.

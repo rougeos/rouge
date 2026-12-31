@@ -174,3 +174,16 @@ fn a_request_takes_the_surface_named_or_the_one_shown() {
     assert_eq!(surface_for(None, &[("menu-bar", true), ("panel", false)]), Ok(Some(0)));
     assert_eq!(surface_for(None, &[("panel", false)]), Err("no shell surface is shown (declared: panel)".into()));
 }
+
+#[test]
+fn clock_and_input_requests_are_checked_before_the_backend() {
+    let ins = Fake::default();
+    let said = |line: &str| handle(&ins, line)["error"].as_str().unwrap_or_default().to_string();
+    assert_eq!(said(r#"{"op":"clock","advance":-1}"#), "clock advances by 0 to 10000 ms");
+    assert_eq!(said(r#"{"op":"clock","advance":"1"}"#), "clock advances by 0 to 10000 ms");
+    assert_eq!(said(r#"{"op":"clock","advance":16.7}"#), "this backend cannot move its clock");
+    assert_eq!(said(r#"{"op":"input","type":"press"}"#), "input press needs an id");
+    assert_eq!(said(r#"{"op":"input","type":"key"}"#), "input key needs a name");
+    assert_eq!(said(r#"{"op":"input","type":"swipe","id":"a"}"#), "unknown input type \"swipe\"");
+    assert_eq!(said(r#"{"op":"input","type":"hover","id":"a"}"#), "this backend cannot take input");
+}

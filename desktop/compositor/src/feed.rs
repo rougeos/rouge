@@ -1220,7 +1220,10 @@ impl Comp {
     /// away.)
     fn feed_unheard(&self, i: usize) {
         if self.shell[i].questions.is_some() {
-            self.soon(|state| state.question_over());
+            self.soon(|state| {
+                state.stuck_forget();
+                state.question_over();
+            });
         }
         if self.shell[i].area.is_some() {
             self.soon(|state| state.edge_back(edge::Why::Surface));

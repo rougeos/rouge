@@ -381,7 +381,7 @@ test("the window restores only a selected page and size, and works without a sta
   });
   let saved = await openWindowState();
   assert.equal(saved.area, "battery");
-  for (const area of [...linkedAreas, "general", "password", "permissions"]) {
+  for (const area of [...linkedAreas, "general", "account", "password", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
     assert.equal(page.area, saved.area);
     await act(async () => {
@@ -405,6 +405,26 @@ test("the window restores only a selected page and size, and works without a sta
   opened.mock.restore();
   t.mock.property(process, "env", { ...process.env, ROUGE_RESERVED_DIR: "", XDG_DATA_HOME: "" });
   assert.equal(await openWindowState(), undefined);
+});
+
+test("saving the page and size keeps a window detail added by a newer Settings", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  t.mock.method(LiveDb, "openState", async () => ({ db }));
+  const saved = await openWindowState();
+  db.raw.exec("ALTER TABLE windows ADD COLUMN sidebar_width INTEGER NOT NULL DEFAULT 200");
+  await mount(t, () => useSettingsWindow(saved, () => {}));
+  await act(async () => page.open("sound"));
+  assert.equal(db.get("SELECT sidebar_width FROM windows WHERE id = 1").sidebar_width, 200);
+  db.raw.exec("UPDATE windows SET sidebar_width = 260 WHERE id = 1");
+  await act(async () => {
+    page.open("wifi");
+    page.keep({ width: 830, height: 550 });
+  });
+  assert.deepEqual({ ...db.get("SELECT * FROM windows") }, {
+    id: 1, area: "wifi", width: 830, height: 550, sidebar_width: 260,
+  });
+  assert.equal(db.get("PRAGMA user_version").user_version, 1);
 });
 
 for (const area of linkedAreas) {
@@ -442,7 +462,7 @@ test("the running window follows menu links without a state folder and ignores u
   for (const launch of [
     { kind: "activate", isByPress: true }, { kind: "restore", windows: [] },
     { kind: "action", name: "wifi" }, { kind: "open", paths: ["rouge-settings:bluetooth"] },
-    ...["rouge-settings:apps.defaults", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
+    ...["rouge-settings:apps.defaults", "rouge-settings:account", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
       "rouge-settings://wifi", "rouge-settings:keyboard/extra", "https:sound"].map(uri => ({ kind: "link", uri })),
   ]) {
     const answers = [];

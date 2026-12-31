@@ -1,14 +1,19 @@
 //! The computer family: what the computer itself remembers, the sources `computer.keyboard`,
-//! `computer.language` and `computer.timeZone` (T1780), each as what is in force and as what is
-//! kept on the disk.
+//! `computer.language`, `computer.timeZone` (T1780) and `computer.name` (T2947), each as what is in
+//! force and as what is kept on the disk.
 //!
-//! - `inForce` comes from systemd's `locale1` and `timedate1` on the system bus. It is read at the
+//! - `inForce` comes from systemd's `locale1`, `timedate1` and `hostname1` on the system bus. It is read at the
 //!   start, at their signals, when a new connection has their name and when what is kept changes.
 //!   A service that ends for lack of work is not asked again for that, or it would never rest.
+//! - The name's `inForce` is the static name, `""` where none was ever set; beside it `defaultName`
+//!   is what hostname1 calls the computer then. The pretty name is not read or written: the base does
+//!   not keep it.
 //! - `kept` comes from the list the base writes after each look at its own files
 //!   (`/run/rouge-computer/answered.json`, os/docs/computer-answers.md), which also says when that
 //!   look began (`looked`, CLOCK_MONOTONIC in microseconds). No list is not known; a list without
 //!   the question is unanswered.
+//!
+//! When a call's answer is lost, its service is read again before the write ends.
 //!
 //! A service's yes does not say that the choice is on the disk, so a write ends by the list: `done`
 //! when the kept value is the one asked for and was looked at after the call was sent. Without that
@@ -57,15 +62,17 @@ enum Question {
     Keyboard,
     Language,
     TimeZone,
+    Name,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Service {
     Locale,
     Time,
+    Host,
 }
 
-const QUESTIONS: [Question; 3] = [Question::Keyboard, Question::Language, Question::TimeZone];
+const QUESTIONS: [Question; 4] = [Question::Keyboard, Question::Language, Question::TimeZone, Question::Name];
 
 impl Question {
     fn source(self) -> &'static str {
@@ -73,6 +80,7 @@ impl Question {
             Question::Keyboard => "computer.keyboard",
             Question::Language => "computer.language",
             Question::TimeZone => "computer.timeZone",
+            Question::Name => "computer.name",
         }
     }
 
@@ -82,6 +90,7 @@ impl Question {
             Question::Keyboard => "keyboard",
             Question::Language => "language",
             Question::TimeZone => "timeZone",
+            Question::Name => "name",
         }
     }
 
@@ -89,6 +98,7 @@ impl Question {
         match self {
             Question::Keyboard | Question::Language => Service::Locale,
             Question::TimeZone => Service::Time,
+            Question::Name => Service::Host,
         }
     }
 
@@ -107,8 +117,22 @@ impl Question {
             Question::TimeZone => named(value, 128, "_-+/")
                 .filter(|z| !z.is_empty() && !z.starts_with('/') && !z.split('/').any(str::is_empty))
                 .map(Json::from),
+            Question::Name => value.as_str().filter(|n| is_computer_name(n)).map(Json::from),
         }
     }
+}
+
+/// The names the base keeps (`check_name` in os/files/computer/rouge-computer), a little fewer than
+/// hostname1 takes: any other it takes is moved aside. The package's `checkComputerName` is the same
+/// rule.
+fn is_computer_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
 }
 
 impl Service {
@@ -116,6 +140,7 @@ impl Service {
         match self {
             Service::Locale => "org.freedesktop.locale1",
             Service::Time => "org.freedesktop.timedate1",
+            Service::Host => "org.freedesktop.hostname1",
         }
     }
 
@@ -123,6 +148,7 @@ impl Service {
         match self {
             Service::Locale => "/org/freedesktop/locale1",
             Service::Time => "/org/freedesktop/timedate1",
+            Service::Host => "/org/freedesktop/hostname1",
         }
     }
 }
@@ -216,10 +242,12 @@ struct Family {
     /// What each service says is in force, and the parts of it that a write must carry over.
     locale: HashMap<String, OwnedValue>,
     time: HashMap<String, OwnedValue>,
+    host: HashMap<String, OwnedValue>,
     /// Whether the last read of each gave an answer. What it said before is kept for a write to
     /// carry over, and is not told as in force.
     is_locale_read: bool,
     is_time_read: bool,
+    is_host_read: bool,
     said: HashMap<Question, String>,
     out: Option<Out>,
     waiting: VecDeque<Write>,
@@ -257,6 +285,7 @@ impl Family {
         match service {
             Service::Locale => self.is_locale_read,
             Service::Time => self.is_time_read,
+            Service::Host => self.is_host_read,
         }
     }
 
@@ -271,13 +300,18 @@ impl Family {
             },
             Question::Language => locale_lines(&self.locale).iter().find_map(|l| l.strip_prefix("LANG=").map(Json::from)).unwrap_or(Json::Null),
             Question::TimeZone => text(&self.time, "Timezone").filter(|z| !z.is_empty()).map_or(Json::Null, Json::from),
+            // (Empty is an answer: no name was set.)
+            Question::Name => text(&self.host, "StaticHostname").map_or(Json::Null, Json::from),
         }
     }
 
     /// Each source whose value is another than the one last said.
     fn tell(&mut self) {
         for question in QUESTIONS {
-            let value = json!({ "inForce": self.in_force(question), "kept": kept(self.list.as_ref(), question) });
+            let mut value = json!({ "inForce": self.in_force(question), "kept": kept(self.list.as_ref(), question) });
+            if question == Question::Name && self.is_host_read {
+                value["defaultName"] = text(&self.host, "DefaultHostname").into();
+            }
             let line = json!({ "source": question.source(), "state": "value", "value": value });
             let said = line.to_string();
             if self.said.get(&question) != Some(&said) {
@@ -308,6 +342,7 @@ impl Family {
         let (of, is_read) = match service {
             Service::Locale => (&mut self.locale, &mut self.is_locale_read),
             Service::Time => (&mut self.time, &mut self.is_time_read),
+            Service::Host => (&mut self.host, &mut self.is_host_read),
         };
         *is_read = got.is_some();
         if let Some(got) = got {
@@ -409,6 +444,7 @@ impl Family {
                     proxy.call_with_flags::<_, _, ()>("SetLocale", flags, &(locale, true)).await
                 }
                 Question::TimeZone => proxy.call_with_flags::<_, _, ()>("SetTimezone", flags, &(text(&wanted), true)).await,
+                Question::Name => proxy.call_with_flags::<_, _, ()>("SetStaticHostname", flags, &(text(&wanted), true)).await,
             };
             got.map(drop).map_err(|e| ended(&e))
         }
@@ -456,6 +492,7 @@ impl Family {
                 if is_other {
                     self.read(Service::Locale).await;
                     self.read(Service::Time).await;
+                    self.read(Service::Host).await;
                 }
             }
             Event::Signal(service, is_asked) => {
@@ -473,7 +510,15 @@ impl Family {
                     self.read(service).await;
                 }
             }
-            Event::Answered(id, got) => self.answered(id, got),
+            Event::Answered(id, got) => {
+                // After a lost answer the service is read again before anything is said of the write.
+                let lost = self.out.as_ref().filter(|o| o.write.id == id && matches!(got, Err(("unknown", _))));
+                if let Some(service) = lost.map(|o| o.write.question.service()) {
+                    self.read(service).await;
+                    self.tell();
+                }
+                self.answered(id, got);
+            }
             Event::Late(id) => {
                 if let Some(out) = self.out.take_if(|o| o.write.id == id) {
                     answer(out.write.question, id, unproved(self.list.as_ref(), out.write.question, out.since), None);
@@ -553,7 +598,7 @@ fn follow_list(file: PathBuf, owner: u32, events: UnboundedSender<Event>) {
 
 /// The services' signals and their names' changes of owner, as events.
 async fn follow_services(conn: &Connection, events: &UnboundedSender<Event>) -> zbus::Result<()> {
-    for service in [Service::Locale, Service::Time] {
+    for service in [Service::Locale, Service::Time, Service::Host] {
         let changes = MatchRule::builder().msg_type(MessageType::Signal).sender(service.name())?.path(service.path())?
             .interface(PROPERTIES)?.member("PropertiesChanged")?.build();
         let mut changes = MessageStream::for_match_rule(changes, conn, Some(16)).await?;
@@ -600,13 +645,15 @@ pub async fn run(folder: &Path, owner: u32) -> ExitCode {
         }
     };
     let mut family = Family {
-        conn, events: events.clone(), list: None, locale: HashMap::new(), time: HashMap::new(), said: HashMap::new(), is_locale_read: false, is_time_read: false,
+        conn, events: events.clone(), list: None, locale: HashMap::new(), time: HashMap::new(), host: HashMap::new(), said: HashMap::new(),
+        is_locale_read: false, is_time_read: false, is_host_read: false,
         out: None, waiting: VecDeque::new(), unsettled: Vec::new(),
     };
     // The list first, so that the first value says both.
     family.list = read_list(&folder.join(LIST), owner);
     family.read(Service::Locale).await;
     family.read(Service::Time).await;
+    family.read(Service::Host).await;
     family.tell();
     follow_list(folder.join(LIST), owner, events);
     while let Some(event) = heard.recv().await {
@@ -649,6 +696,17 @@ mod tests {
         assert_eq!(unproved(Some(&list(11, json!({}))), Question::TimeZone, 10), "notKept");
         assert_eq!(unproved(Some(&List { answered: vec!["timeZone".into()], looked: 11, ..List::default() }), Question::TimeZone, 10), "unknown");
         assert_eq!(unproved(None, Question::TimeZone, 10), "unknown");
+    }
+
+    #[test]
+    fn computer_names_are_what_the_base_keeps() {
+        let most = format!("{}.{}", "a".repeat(32), "b".repeat(31));
+        for good in ["rouge-d60f", "Annas-Laptop", "a", "lab.local", &"a".repeat(63), &most] {
+            assert!(Question::Name.asked(&json!(good)).is_some(), "{good}");
+        }
+        for bad in ["", "Anna's laptop", "-a", "a-", "a..b", ".a", "a.", "a_b", "r-????", "a b", "é", &"a".repeat(64), &format!("{most}c")] {
+            assert!(Question::Name.asked(&json!(bad)).is_none(), "{bad}");
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@
 # UNJUDGED unless DRAG_TOOLKITS is given.
 # UNJUDGED without the compositor's binary, which every shard fetches.
 part drag-out 3
-build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry dragOut.tsx --css app.css --out dist/dragOut.mjs && timeout 120 node "$cli" build --entry dropTarget.tsx --css app.css --out dist/dropTarget.mjs)
+build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry dragOut.tsx --css app.css --out dist/dragOut.mjs && timeout 120 node "$cli" build --entry dropTarget.tsx --css app.css --out dist/dropTarget.mjs && timeout 120 node "$cli" build --entry dropSurface.tsx --css app.css --out dist/dropSurface.mjs)
   [ -n "${GITHUB_ACTIONS:-}" ] || return 0
   # About 14 s; a mirror that does not answer gets a second try.
   for try in 1 2; do
@@ -13,5 +13,5 @@ build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" bui
   done; }
 run() {
   [ ! -e "$kit/../build/gtk/root/done" ] || export DRAG_TOOLKITS="${DRAG_TOOLKITS:-$kit/../build/gtk}"
-  timeout 200 python3 packages/components/test/drag_out.py
+  timeout 280 python3 packages/components/test/drag_out.py
 }

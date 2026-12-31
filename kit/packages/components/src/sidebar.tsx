@@ -52,7 +52,7 @@ import { Spinner } from "./spinner.tsx";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { PaneMarginContext } from "./window-context.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { currentLanguage, t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -268,6 +268,13 @@ export interface SidebarProps {
   /** Previews only: draw the chevrons as shown (as with the pointer over every row). */
   readonly shouldRevealChevrons?: boolean;
   readonly onSelect?: (id: string) => void;
+  /** The row that is selected already was pressed on purpose: by the pointer (on the row, not on its
+   *  chevron or an action, and not a drag), by Return or Space, or by assistive technology's press.
+   *  For a way back to the top of a section, as on a Mac. A double press calls it once, or not at all
+   *  when its first press selected the row. Arrows, typing, the focus, a secondary press and a
+   *  selection the app sets call nothing. With it, Return is the sidebar's while it has the focus on
+   *  the selected row, not the window's default button's. */
+  readonly onPressSelected?: (id: string) => void;
   readonly onExpandedChange?: (ids: string[]) => void;
   readonly onAction?: (row: string, action: string) => void;
   /** With it, a first-level row with `isMovable` is dragged into another place among its section's
@@ -628,6 +635,12 @@ const Action = tiwi.view`
   }}
 `;
 
+// Around an action at work. Its button takes no press, so the press comes here and not to the row's
+// pill, where it would be one on the row.
+const Busy = tiwi.view`
+  shrink-0
+`;
+
 const Header = tiwi.view`
   flex
   flex-row
@@ -661,7 +674,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction, onReorder,
+    onSelect, onPressSelected, onExpandedChange, onAction, onReorder,
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -673,7 +686,9 @@ export const Sidebar: FC<SidebarProps> = props => {
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
-  const flat = useMemo(() => flatten(sections, open), [sections, open]);
+  // The rows hold finished text: in another language they are made again.
+  const { language } = useLocale();
+  const flat = useMemo(() => flatten(sections, open), [sections, open, language]);
   const order = useMemo(() => flat.filter((f) => f.item).map((f) => f.key), [flat]);
   const disabled = useMemo(() => new Set(flat.filter((f) => f.item?.isDisabled).map((f) => f.key)), [flat]);
   const shut = useMemo(() => new Set(flat.filter((f) => f.item?.isOpenable === false).map((f) => f.key)), [flat]);
@@ -690,6 +705,8 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isUnplaced = ringRow === null && (sel === null || !order.includes(sel) || disabled.has(sel));
   // The row the keyboard is on: the cursor's, or the first one while the cursor has no row.
   const spot = isUnplaced ? first : cursor;
+  // Whether Return and Space are for the selected row, the one the keyboard is on.
+  const canPressSelected = onPressSelected !== undefined && !isUnplaced && ringRow === null;
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -719,7 +736,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // A row the user moved, or may move from its menu: once it has another place, a screen reader is
   // told which, once.
   const places = useRef(placesOf(sections));
-  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number; readonly language: string } | undefined>(undefined);
   useEffect(() => {
     const key = moving.current;
     const was = key === null ? undefined : places.current.get(key);
@@ -727,7 +744,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     const is = key === null ? undefined : places.current.get(key);
     if (onReorder && was && is && was.at !== is.at) {
       moving.current = null;
-      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1, language: currentLanguage() }));
     }
   }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
@@ -804,11 +821,11 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, language]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
-    select: (_k: string) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
+    press: (_k: string, _isAgainOk: boolean) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
     menu: (_k: string, _at: { x: number; y: number }) => {},
   });
 
@@ -835,10 +852,15 @@ export const Sidebar: FC<SidebarProps> = props => {
     return sections.some((s) => find(s.items, false));
   };
   live.current = {
-    select: (k) => {
+    // `isAgainOk`: a press on the row itself, the first of a run of quick ones.
+    press: (k, isAgainOk) => {
       if (!disabled.has(k) && !shut.has(k)) {
         setAway(null);
-        select(k);
+        if (k !== sel) {
+          select(k);
+        } else if (isAgainOk) {
+          onPressSelected?.(k);
+        }
       }
       if (wrapRef.current) native.focus(wrapRef.current);
     },
@@ -893,6 +915,12 @@ export const Sidebar: FC<SidebarProps> = props => {
     // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
     const isSpace = e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS;
     if (isUnplaced && first !== null && (e.key === "Enter" || isSpace)) return go(first);
+    if (canPressSelected && (e.key === "Enter" || isSpace)) {
+      keep(sel!);
+      // A held key presses once.
+      if (!e.repeat) onPressSelected!(sel!);
+      return;
+    }
     switch (e.key) {
       case "ArrowDown": return go(isUnplaced && first !== null ? first : rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
       case "ArrowUp": return go(rows[at < 0 ? rows.length - 1 : Math.max(0, at - 1)]!.key);
@@ -940,8 +968,8 @@ export const Sidebar: FC<SidebarProps> = props => {
       testID={testID}
       focusable
       forceState={forced.forceState}
-      // Return is the window's, but while there is a row here for it to choose.
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
+      // Return is the window's, but while there is a row here for it to choose or to press again.
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...((isUnplaced && first !== null) || canPressSelected ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
       onFocus={(e) => {
         setIsFocused(true);
@@ -1007,7 +1035,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
-                  onPress={() => live.current.select(String(r.key))}
+                  onPress={(e?: { count?: number }) => live.current.press(String(r.key), (e?.count ?? 1) <= 1)}
                   // On the row a screen reader is on, too: its command for a menu (T2195).
                   onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}
                 >
@@ -1062,9 +1090,11 @@ export const Sidebar: FC<SidebarProps> = props => {
                     </Action>
                   )))}
                   {acts.map((a, i) => when((r as any)[`hasBusy${i}`], (
-                    <Action key={`${a.id}-busy`} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
-                      <Spinner size={16} isImmediate />
-                    </Action>
+                    <Busy key={`${a.id}-busy`} role="none" focusable={false} onPress={() => live.current.press(String(r.key), false)}>
+                      <Action $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
+                        <Spinner size={16} isImmediate />
+                      </Action>
+                    </Busy>
                   )))}
                 </Pill>
               </Outer>
@@ -1073,7 +1103,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
-      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
+      {said?.language === language ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };

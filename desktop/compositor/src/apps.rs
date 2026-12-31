@@ -470,6 +470,11 @@ impl Comp {
         Some(part.filter(|part| !of.values().any(|other| other == part)).unwrap_or_else(|| who.clone()))
     }
 
+    /// What the piece is told a window as: its app, its part of a package, or its program.
+    pub fn shown_who(&self, w: &Window) -> Option<Which> {
+        self.shown_as(w, &self.seen().of)
+    }
+
     /// Who each connected program with a window is (switcher.rs).
     pub fn apps_who(&self) -> HashMap<ClientId, Which> {
         self.seen().of

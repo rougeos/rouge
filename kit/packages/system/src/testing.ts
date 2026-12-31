@@ -12,6 +12,7 @@ import type { RecoveryKey as RecoveryKeyHandle } from "@rouge-kit/react";
 import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
+import { privacyAfter } from "./privacyTesting.ts";
 import { networkAt, type Network } from "./network.ts";
 import {
   ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type DevelopmentEnvironment, type DevelopmentEnvironments, type DevelopmentEnvironmentsService,
@@ -27,7 +28,7 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, OwnSource, Remembered, SoundDevices } from "./sources.ts";
+import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -591,13 +592,14 @@ export interface FakeComputerStart {
   readonly keyboard?: Remembered<ComputerKeyboard>;
   readonly language?: Remembered<string>;
   readonly timeZone?: Remembered<string>;
-  /** How every write ends. */
+  readonly name?: ComputerName;
+  /** How every write ends; a name that cannot be one ends `invalid` whatever is said here. */
   readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
 }
 
 export interface FakeComputer {
   /** The writes that came, in order. */
-  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone"; readonly value: unknown }[];
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name"; readonly value: unknown }[];
   /** From now on: what is given is told as it stands, like a change that comes late or from
    *  elsewhere, and `result` is how the writes after it end. What is left out stays. */
   readonly set: (changes: FakeComputerStart) => Promise<void>;
@@ -798,10 +800,15 @@ function isLocale(value: unknown): boolean {
  *
  *  No password reaches it: a call that takes one goes to it without a native part, with no more of a field
  *  than whether something was typed. So `noPassword` and `notSame`, which come from the fields, are not
- *  played here. */
+ *  played here.
+ *
+ *  `Change` keeps the privacy answers and ends a personal setup as the service does, and notes a change of
+ *  privacy among the row's events. `isWithoutPrivacy`: a system from before them, which cannot read a call
+ *  that names either. */
 export async function startFakeAccounts(
   list?: Readonly<Record<string, unknown>> | string,
   onCall: (call: FakeCall, serve: FakeAccountsServe) => void = (_, serve) => void serve(),
+  { isWithoutPrivacy = false }: { readonly isWithoutPrivacy?: boolean } = {},
 ): Promise<FakeAccounts> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const file = join(folder, "accounts-list", "1000.json");
@@ -824,6 +831,7 @@ export async function startFakeAccounts(
     const rows = now.accounts as readonly AccountRow[];
     const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
     const given = call.parameters;
+    if (isWithoutPrivacy && (given.privacy !== undefined || given.personal_setup !== undefined)) return call.fail("BadRequest");
     // As the service: the key first, and nothing until `Confirm` on the same connection.
     const offer = (confirmed: () => Promise<object | string>) => {
       waiting.set(call.left, confirmed);
@@ -935,10 +943,20 @@ export async function startFakeAccounts(
       if (moreLanguages !== undefined) next.more_languages = moreLanguages.length ? [...moreLanguages] : undefined;
       if (formats !== undefined) next.formats = formats || undefined;
       if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
+      if (given.privacy !== undefined) {
+        const privacy = privacyAfter(row.privacy, given.privacy);
+        if ("refused" in privacy) return invalid(privacy.refused);
+        next.privacy = Object.keys(privacy.after).length ? privacy.after : undefined;
+      }
+      if (given.personal_setup !== undefined) {
+        if (given.personal_setup !== "") return invalid("personal_setup");
+        delete next.personal_setup;
+      }
       if (!next.language && (next.more_languages as readonly string[] | undefined)?.length) return invalid("language");
       if (Object.keys(given).every((key) => key === "revision" || isDeepStrictEqual(row[key], next[key]))) {
         return answer({ revision: row.revision });
       }
+      if (!isDeepStrictEqual(row.privacy, next.privacy)) Object.assign(next, noted(next, "privacy_changed"));
     }
     await put(rows.map((one) => (one === row ? next : one)));
     answer({ revision: next.revision });

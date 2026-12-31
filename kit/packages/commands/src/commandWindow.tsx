@@ -6,6 +6,7 @@
 // whenever the registry changes (its children do not), and looks for conflicts then: after the commit
 // that changed the registry, never in the middle of one (D220: a conflict throws in a development
 // build).
+import { useLocale } from "@rouge-kit/intl";
 import { addFieldListener, addKeyListener, addMenuItemListener, addNavigateListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
 import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
@@ -32,6 +33,8 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
   const { registry, isActive = true, children } = props;
   useRegistryVersion(registry);
   registry.verify();
+  // The publication holds the titles as text: published again in another language.
+  const { language } = useLocale();
   const actions = useContext(WindowActionsContext);
   useLayoutEffect(() => registry.setWindowActions(actions), [registry, actions]);
   const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
@@ -62,7 +65,7 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
       stop();
       native.publishCommands(() => null, surface);
     };
-  }, [registry, isActive, surface]);
+  }, [registry, isActive, surface, language]);
 
   return <CommandPlaceContext.Provider value={place}>{children}</CommandPlaceContext.Provider>;
 };

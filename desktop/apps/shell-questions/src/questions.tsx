@@ -13,6 +13,7 @@ import { LinkQuestion } from "./linkQuestion.tsx";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
 import { StartFailQuestion } from "./startFailQuestion.tsx";
+import { StuckQuestion } from "./stuckQuestion.tsx";
 import { useQuestion } from "./useQuestion.ts";
 import { WebLinkQuestion } from "./webLinkQuestion.tsx";
 import { whenHanded } from "./whenHanded.ts";
@@ -79,6 +80,7 @@ export const Questions: FC = () => {
       <WebLinkQuestion />
       <LinkQuestion />
       <StartFailQuestion />
+      <StuckQuestion />
     </>
   );
 };

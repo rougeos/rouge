@@ -90,6 +90,27 @@ test("only changes to search, sort and final size write the window, and all thre
   assert.equal(await openWindowState(), undefined);
 });
 
+test("saving search, sort and size keeps a window detail added by a newer Task Manager", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  t.mock.method(LiveDb, "openState", async () => ({ db }));
+  const saved = await openWindowState();
+  db.raw.exec("ALTER TABLE windows ADD COLUMN name_width INTEGER NOT NULL DEFAULT 200");
+  const window = await mount(t, saved);
+  await act(() => window.view.setSearch("Mail"));
+  assert.equal(db.get("SELECT name_width FROM windows WHERE id = 1").name_width, 200);
+  db.raw.exec("UPDATE windows SET name_width = 260 WHERE id = 1");
+  await act(() => {
+    window.view.setSearch("Notes");
+    window.view.setSort({ column: "name", direction: "ascending" });
+    window.view.keep({ width: 735, height: 500 });
+  });
+  assert.deepEqual({ ...db.get("SELECT * FROM windows") }, {
+    id: 1, search: "Notes", sort_column: "name", direction: "ascending", width: 735, height: 500, name_width: 260,
+  });
+  assert.equal(db.get("PRAGMA user_version").user_version, 1);
+});
+
 test("the canvas and a window without a state folder work in memory", async t => {
   const open = t.mock.method(LiveDb, "openState", async () => ({ reason: "noFolder" }));
   const window = await mount(t, undefined);

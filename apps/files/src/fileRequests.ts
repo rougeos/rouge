@@ -149,7 +149,7 @@ export function fileRequestServer(session: Session) {
   }
 
   const server: FileRequestServer = {
-    serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+    serves: ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "filters", "access"],
     active() {
       const active: ActiveRequest[] = [];
       for (const [id, state] of pending) {
@@ -161,15 +161,18 @@ export function fileRequestServer(session: Session) {
       const { id, kind, folder, app, title, acceptLabel, parent, isModal } = request;
       if (turn.signal.aborted) return { kind: "canceled" };
       if (pending.get(id)?.signal.aborted === false || (kind !== "save" && kind !== "open")
-        || ("access" in request && request.access !== undefined)
-        || (kind === "open" && request.picks !== "files")) {
+        || ("access" in request && request.access !== undefined
+          && (kind !== "open" || (request.access !== "read" && request.access !== "save")))
+        || (kind === "open" && request.picks !== "files" && request.picks !== "folders")) {
         throw new Error("Unsupported file request");
       }
       const { filters, filter } = request;
       const allowsSeveral = kind === "open" && request.allowsSeveral;
-      const fields: Dialog = kind === "open"
-        ? { kind, folder, filters, filter, picks: "files", allowsSeveral }
-        : { kind, folder, filters, filter, name: request.name, file: request.file };
+      const fields: Dialog = kind === "save"
+        ? { kind, folder, filters, filter, name: request.name, file: request.file }
+        : request.picks === "folders"
+          ? { kind, folder, filters, filter, picks: "folders", allowsSeveral, access: request.access, allowsCurrentFolder: true }
+          : { kind, folder, filters, filter, picks: "files", allowsSeveral, access: request.access };
       const state = { signal: turn.signal, isWaitingForPerson: false };
       pending.set(id, state);
 
@@ -228,9 +231,9 @@ export function fileRequestServer(session: Session) {
             windowKey: ++nextWindow,
             dialog: {
               ...dialog,
-              async confirm(shown, replace) {
+              async confirm(shown, action) {
                 if (!mayConfirm() || !state.isWaitingForPerson || pending.get(id) !== state) return;
-                return dialog.confirm(shown, replace);
+                return dialog.confirm(shown, action);
               },
             },
             presented() {
@@ -251,7 +254,8 @@ export function fileRequestServer(session: Session) {
         const { signal, choice } = current;
         signal.removeEventListener("abort", release);
         current = undefined;
-        return { kind: "chosen", choice, filter: result.filter };
+        const chosen = { kind: "chosen", choice, filter: result.filter } as const;
+        return result.access ? { ...chosen, access: result.access } : chosen;
       } finally {
         if (pending.get(id) === state) pending.delete(id);
         release();

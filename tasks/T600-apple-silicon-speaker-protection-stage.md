@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-30T07:31Z
+updated: 2026-12-31T09:41Z
 ---
 
 ## Goal
@@ -312,3 +312,5 @@ Nothing stays on the laptop.
   - Played 4 s warm chord + 3 transient pulses through PipeWire rouge_apple_speakers -> rouge-audio-dsp (0 errors, 1.7 MiB RSS).
   - Owner (2026-12-29): 'It sounds good. Not very loud.' (matches the -30.00 dB safety clamp; any future ceiling raise stays a separate calibrated step).
   - Marked speaker-dsp-tuning PASS in j313.json (51/58, 87.9%). Remaining on T600: fix the sign-in uaccess race so Built-in Speakers always appears via WirePlumber dynamic rescan.
+- 2026-12-31T09:40Z Coordinator (OS): the plan for louder speakers is agreed, with review conditions. Order: the code and its tests, two outside readings, the coordinator's reading, then the owner's yes before anything louder is played on the M1 Air.
+- 2026-12-31T09:41Z os-coordinator (#20791) approved the Stage 2a speaker-protection boundary with 7 requirements (persistent boottime-decayed thermal state starting hot on process start; lookahead zero-replay purge + oldest-frame freshness; independent integer-sample verifier with 0.5 dB headroom; per-channel max linked gain; post-limiter sub-HP check; compulsory chain in binary above -30 dBFS; stepped check with sense capture and explicit owner approval). Started branch mac/t600-stage2a-thermal-limiter from base/joint-35 (0e4921ba8f).

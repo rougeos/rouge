@@ -66,7 +66,8 @@ export function mimeTypes(decl) {
 }
 
 /** The desktop entry's line of an app that only shows files (`kit.opensReadOnly`, D239), none for any
- *  other. Who gives such an app a file reads it there, and gives it for reading alone. The base
+ *  other. It is for an app of the image and one outside Flatpak; an installed Flatpak's entry loses it,
+ *  and says the same by a tag (package.mjs, `metadata`). Who gives such an app a file reads it there, and gives it for reading alone. The base
  *  system's check of the image's entries knows the key and refuses a misspelt one
  *  (os/tools/desktop-entries-check, OWN_KEYS). */
 export const opensReadOnly = (decl) => (decl.opensReadOnly ? ["X-Rouge-OpensReadOnly=true"] : []);

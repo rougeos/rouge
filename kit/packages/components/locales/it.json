@@ -151,6 +151,30 @@
       "state": "draft",
       "translation": "{$page}"
     },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:258"
+      ],
+      "state": "draft",
+      "translation": "{$time} di {$total}"
+    },
+    "eWLlenW_": {
+      "source": "{$name}, {$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$time} di {$total}"
+    },
+    "4ANpCfLz": {
+      "source": "{$name}, {$time}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$time}"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
@@ -351,6 +375,22 @@
       ],
       "state": "draft",
       "translation": "Larghezza di {$title}"
+    },
+    "t2TMzsW9": {
+      "source": "Close Tab",
+      "where": [
+        "src/tabs.tsx:574"
+      ],
+      "state": "draft",
+      "translation": "Chiudi pannello"
+    },
+    "Db-TX4nT": {
+      "source": "New Tab",
+      "where": [
+        "src/tabs.tsx:587"
+      ],
+      "state": "draft",
+      "translation": "Nuovo pannello"
     },
     "xCJdfgN0": {
       "source": "Clear",

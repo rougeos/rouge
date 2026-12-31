@@ -2,7 +2,8 @@
 // made-up player and made-up numbers, held still (what tells the running bar is checked against it
 // over a stand-in recording tool). BAR=housing puts it
 // around a camera housing of the canvas's size; STATE=paused stops the music; CHANGE=1 has another
-// song come every 2 seconds.
+// song come every 2 seconds; APP_ID is the player's app, as the system would find it (T2913): what
+// opens it is the bar's own, over the feed and the system helper.
 import { useEffect, useState, type FC } from "react";
 import { fake, Fakes, render, ShellSurface } from "@rouge-kit/react";
 import { BarCenter } from "../../src/barCenter.tsx";
@@ -38,8 +39,10 @@ const Bar: FC = () => {
   }, []);
   const player: NowPlayingController = {
     nowPlaying: {
+      player: undefined,
       ...SONGS[song]!,
       source: undefined,
+      appId: process.env.APP_ID,
       isPlaying: process.env.STATE !== "paused",
       canPlay: true,
       canPause: true,
@@ -48,6 +51,7 @@ const Bar: FC = () => {
       canSeek: false,
       length: undefined,
       position: undefined,
+      picture: undefined,
     },
     onPlayPause: () => {},
     onNext: () => {},

@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: lead-coordinator
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D491]
 refines: [D255]
 specs:
   - specs/13-app-framework.md

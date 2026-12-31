@@ -584,7 +584,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor`, `privacy`, `isPersonalSetupDue` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
@@ -594,7 +594,9 @@ process, and one watch serves every window.
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
-page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`:
+say that something about their account changed, not their password or recovery key. `privacyChanged` is a
+line in the list of what happened and never an alert or a notice: its `isNew` is always false.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -617,6 +619,34 @@ If the reading goes away, discard the old row.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Privacy answers and the personal setup
+
+`own.privacy` is the person's own `isLocationOn`, `isUsageDataOn`, `areErrorReportsOn` and `place`, the city
+they chose by hand (`city`, `name`, `latitude`, `longitude`). Each answer is true, false, or `undefined`:
+never answered. **Whoever reads it treats `undefined` as off**; it stays apart so that a page can tell what
+was asked. There is never a `place` with location on. All of it is private: no log line, error or notice
+takes any of it. On a system from before these answers all four are `undefined`.
+
+`own.isPersonalSetupDue`: the system made this account and its person has not finished their personal
+setup. A word there that this package does not know is false. **A list that could not be read is `unknown`,
+which is not false**: neither end the setup nor skip it then.
+
+```ts
+await accountsService.change({ revision, privacy: { isLocationOn: false, place }, isPersonalSetupDue: false });
+```
+
+- In `privacy`, name the answers to change. None goes back to never answered.
+- `isLocationOn: true` takes the saved city away, so no `place` goes with it (the types refuse one).
+  `place: "none"` takes the city away alone.
+- A city while location is saved as on is refused as `locationOn`: give `isLocationOn: false` in the same
+  call. A city of a wrong form is `value`, field `privacy`, and is not sent.
+- `isPersonalSetupDue: false` ends the setup. Nothing makes it due again.
+- On a system from before them a call that names `privacy` or `isPersonalSetupDue` is `notYet`, and nothing
+  in it was done.
+- After `notKnown`, read `accounts.list` before saying what happened. A stale revision is `changed`.
+
+In a test, `startFakeAccounts(list, onCall, { isWithoutPrivacy: true })` is a system from before them.
 
 ### Checking the account before a file change
 
@@ -1059,8 +1089,8 @@ mode is per account.
 
 ## What the computer remembers
 
-For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
-`computer.language` and `computer.timeZone`. A person's own keyboard is not one of them. Each is what is **in
+For setup and Settings (T1780, T2947): the computer's own keyboard, language, time zone and name,
+`computer.keyboard`, `computer.language`, `computer.timeZone` and `computer.name`. A person's own keyboard is not one of them. Each is what is **in
 force** and what is **kept** on the disk, and the two can differ: the system's service says yes to a change
 that it could not write, and then repeats it.
 
@@ -1103,7 +1133,9 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
-- **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
+- **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
+  fresh by then. It still proves nothing: only `kept` says saved.
+- **Not here:** the lists of languages, keyboards and zones to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
 
 ### After `unknown`
@@ -1160,6 +1192,86 @@ const fake = await startFakeComputer({
 // … watch and write as the app does; `fake.writes()` says what came …
 await fake.stop();
 ```
+
+### The computer's name
+
+`computer.name` is the **static** name, read and written like the others. The pretty name ("Anna's laptop") is
+neither read nor written: the computer does not keep it over a restart.
+
+- **`inForce`** is `""` on a computer that was never named. That is no error. `undefined` means that the service
+  does not say.
+- **`defaultName`** is what the system calls such a computer (`rouge-d60f`, the same after every restart): offer
+  it in the field. Saving it unchanged keeps it like any other name.
+- **What can be a name:** 1 to 64 characters in all, `A`–`Z`, `a`–`z`, digits and `-`, in parts split by dots.
+  A part has 1 to 63, and no `-` at either end. systemd's hostname1 also takes `?` (it puts digits there) and a
+  part of 64; the computer does not keep those, so they end `invalid`, unsent, like a space or an apostrophe.
+- **`checkComputerName(typed)`** says `isUsable`, and gives `suggestion`, a usable form: "Anna's laptop" gives
+  `Annas-laptop`. `suggestion` is `undefined` where nothing can be made of it (empty, or other letters).
+- **Who may:** the first setup may. A person in a session may not yet, administrator or not: the system would
+  ask for a password, and the desktop's question does not cover this action, so the write ends `refused`. The
+  keyboard, language and time zone end the same way.
+
+The field, in Onboarding and in Settings. What the person types is theirs: nothing that comes later, a late
+value or a failed write, goes over it.
+
+```ts
+import { useState } from "react";
+import { checkComputerName, computer, useSystemValue, useSystemWrite, type SystemRefusal } from "@rouge-kit/system";
+
+export interface ComputerNameField {
+  readonly name: string;
+  /** Offered beside the field where `name` cannot be used. */
+  readonly suggestion: string | undefined;
+  readonly canSave: boolean;
+  /** This very name is on the disk. */
+  readonly isSaved: boolean;
+  readonly refusal: SystemRefusal | undefined;
+  readonly onType: (name: string) => void;
+  readonly onSave: () => void;
+}
+
+export const useComputerName = controller(function useComputerName(): ComputerNameField {
+  const value = useSystemValue(computer.name);
+  const { set, isPending, refusal } = useSystemWrite(computer.name);
+  // Undefined until the person types; from then on the field shows this alone.
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const now = value.kind === "value" ? value.value : undefined;
+  const kept = now?.kept.kind === "answered" ? now.kept.value : undefined;
+  const name = draft ?? (kept || now?.inForce || now?.defaultName || "");
+  const check = checkComputerName(name);
+  return {
+    name,
+    suggestion: check.isUsable ? undefined : check.suggestion,
+    canSave: check.isUsable && !isPending,
+    isSaved: kept === name,
+    refusal,
+    onType: setDraft,
+    onSave: () => set(name),
+  };
+});
+```
+
+- **Onboarding** calls `onSave` when the person goes on, also with the offered name untouched, and goes past the
+  computer's part only on `isSaved`. It keeps the draft where setup keeps its progress, as `useState` is lost
+  with the program.
+- **Settings** says on `refused` that the name cannot be changed here, and on `notKept` that it was not saved.
+- **On `unknown`**, say that the change is not confirmed, keep the draft, and let `isSaved` turn true by
+  itself (below, "After `unknown`").
+
+A test, with the app's code as it is. `unavailable` is a service that is not there:
+
+```ts
+const unnamed = { inForce: "", defaultName: "rouge-d60f", kept: { kind: "unanswered" } } as const;
+
+const fake = await startFakeComputer({ name: unnamed, result: "refused" });
+await write(computer.name, "Annas-laptop");     // { kind: "refused", … }
+await fake.set({ result: "unavailable" });
+await write(computer.name, "Annas-laptop");     // { kind: "unavailable" }
+await write(computer.name, "Anna's laptop");    // { kind: "invalid" }, whatever `result` says
+await fake.stop();
+```
+
+A canvas entry fakes the controller: `<Fakes fakes={[fake(useComputerName, …)]}>`.
 
 ## The app's own folders
 
@@ -1463,7 +1575,8 @@ press again) or `notKnown` (it may have been kept). Neither is saved again by it
 ### Changing an account
 
 `accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
-`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+`displayName`, `language`, `moreLanguages`, `formats`, `keyboard`, `privacy` or `isPersonalSetupDue`
+([above](#privacy-answers-and-the-personal-setup)). It takes no password.
 Omit a field to keep its value.
 
 ```ts
@@ -1701,6 +1814,10 @@ design, with every way it can end, is
 in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
 `notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
 
+- `create`'s answers may have `privacy`, as for [a change](#privacy-answers-and-the-personal-setup) but
+  with no `"none"`: give what was answered and leave the rest out. The account is made with them or not at
+  all. With location on there is no `place`. A system from before them refuses a `create` that has any, as
+  `request`; the stand-in does so with `isWithoutPrivacy`.
 - It belongs to the program and not to a page: a page that goes away ends nothing.
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.

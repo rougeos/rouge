@@ -80,7 +80,7 @@ export const NowPlayingNewSong: FC<NowPlayingNewSongProps> = props => {
         <Shape role="none" testID={testID} style={isShown ? { min_w: housing, h: barHeight + drop } : { w: housing, h: barHeight }}>
           {isShown ? (
             <Content role="none" style={{ h: drop, off: [0, barHeight] }}>
-              <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} size={NOW_PLAYING_HOUSING.art} />
+              <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} song={nowPlaying} size={NOW_PLAYING_HOUSING.art} />
               <NowPlayingTitle title={nowPlaying.title} artist={nowPlaying.artist} lines="one" maxWidth={max} isDim={!nowPlaying.isPlaying} testID={`${testID}-text`} />
             </Content>
           ) : undefined}

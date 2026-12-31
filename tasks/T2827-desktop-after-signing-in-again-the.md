@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:47Z
+updated: 2026-12-31T10:15Z
 ---
 
 ## Goal
@@ -42,3 +42,6 @@ The compositor means to do this already: the window that had the keyboard gets i
   - Cause: a window that opened by itself at the session's start took the keyboard before the restored one was there. It counts as nobody now, until the person's first press.
   - Left: the same trial on an image that has it.
 - 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: signing out and in again on an image that has it (35)
+- 2026-12-31T10:15Z OS coordinator, a real sign-out and sign-in on the test PC with image 35, with Files in front: three seconds after the password Files had the keyboard again, with no press, and typing went to it (it chose the file by its name).
+  - The other six windows came back without the keyboard, as they should.
+  - One round. With a sign-out and in by a person the fault does not show; what is left is the session stopped and started directly.

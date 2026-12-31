@@ -70,6 +70,10 @@ await build({
           export const setUnfinishedWork = work => host.setUnfinishedWork(work);
           export const quit = () => host.quit();
           export const serveShowRequests = () => () => {};
+          export const serveFileRequests = server => {
+            host.chooser = server;
+            return () => { delete host.chooser; };
+          };
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -1600,6 +1604,7 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   seed.raw.close();
   let key;
   await visit(home, { main: true }, async (window, db) => {
+    assert.deepEqual(host.chooser.serves, ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "filters", "access"]);
     key = window.key;
     assert.notEqual(key, older);
     await act(() => window.update({ selected: names, direction: "descending" }));
@@ -1622,6 +1627,7 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
       await handle.close();
     }
   });
+  assert.equal(host.chooser, undefined);
 
   await writeFile(join(user, "same"), "edited in place");
   await fs.rename(join(user, "replaced"), join(home, "original"));
@@ -3239,8 +3245,8 @@ test("Kit routes two choosers independently through matching, Replace and delive
     deliver(JSON.stringify({ event: "alive", question: 1 }));
     return activity;
   }
-  assert.deepEqual(capabilities, ["openFiles", "openSeveralFiles", "save", "filters"]);
-  ask({ id: "a", kind: "open", folder: [...folder], allowsSeveral: true,
+  assert.deepEqual(capabilities, ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "filters", "access"]);
+  ask({ id: "a", kind: "open", folder: [...folder], allowsSeveral: true, access: "read",
     filters: [{ name: "All", kinds: [], patterns: ["*"] }], filter: 0 });
   ask({ id: "b", kind: "save", name: "note", parent: null, isModal: false });
   const [a, b] = service.get();
@@ -3274,9 +3280,11 @@ test("Kit routes two choosers independently through matching, Replace and delive
   a.dialog.subscribe(() => { if (!a.dialog.get()?.isMatching) ready.resolve(); });
   await ready.promise;
   a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
+  assert.equal(a.dialog.get().access, "read");
+  a.dialog.setAccess(a.dialog.get(), "save");
   await open.confirm(a.dialog.get());
   await settled.get("a").promise;
-  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, undefined]]);
+  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, "save"]]);
   assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
   assert.deepEqual(pins[1].picked.names, names);
   assert.deepEqual(pins[1].picked.folderShown.identity, proof.directory.identity);
@@ -3317,6 +3325,84 @@ function chooserTurn() {
   };
   return { caller, pins, released, turn, next: () => next.promise };
 }
+
+test("folder requests keep refusals open and release a current folder pin on caller loss", { timeout: 5000 }, async t => {
+  const identify = async (_, names) => ({ directory: identified(1), entries: names.map(() => identified(2)) });
+  const { session, user } = await windowlessSession(t, identify);
+  await fs.symlink("Work", join(user, "Link"));
+  const { server, get } = fileRequestServer(session);
+  const { caller, pins, released, turn, next } = chooserTurn();
+  const answer = server.choose({ id: "one", kind: "open", picks: "folders", allowsSeveral: true, filters: [], access: "read" }, turn);
+  const [view] = get();
+  const { dialog } = view;
+  const [input] = await chooserWindows(view);
+  input.shown();
+  await input.confirm(await listed(dialog));
+  for (const selected of [["note"], ["Link"], ["Work", "Link"], ["Work", "note"], ["Work", "Work"]]) {
+    await input.confirm(dialog.update(dialog.get(), { selected }));
+  }
+  assert.deepEqual(pins, [], "Home, files, links and repeated rows never reach pinChoice");
+  const first = next();
+  const checking = input.confirm(dialog.update(dialog.get(), { selected: ["Work"] }));
+  const refused = { kind: "notAllowed", items: [0] };
+  (await first)(refused);
+  await checking;
+  assert.equal(get()[0].check, refused);
+  assert.equal(dialog.get().access, "read");
+  dialog.update(dialog.get(), { path: "Work" });
+  const second = next();
+  const pending = input.confirm(await listed(dialog));
+  const finish = await second;
+  assert.equal(Buffer.from(pins[1].folder).toString(), join(user, "Work"));
+  assert.deepEqual(pins[1].items, [{ name: Buffer.alloc(0), identity: pins[1].folderIdentity }]);
+  caller.abort();
+  finish({ kind: "pinned", choice: {} });
+  await pending;
+  assert.deepEqual(await answer, { kind: "canceled" });
+  assert.deepEqual(released, [2]);
+  assert.deepEqual(get(), []);
+});
+
+test("an unreadable item holds the entire Open selection until a fresh confirmation", { timeout: 5000 }, async t => {
+  const identify = async (_, names) => ({ directory: identified(1), entries: names.map(() => identified(2)) });
+  const { session, user } = await windowlessSession(t, identify);
+  await writeFile(join(user, "second"), "");
+  const { server, get } = fileRequestServer(session);
+  const { pins, released, turn, next } = chooserTurn();
+  const result = server.choose({ ...several, filters: [], access: "read" }, turn);
+  const { dialog } = get()[0];
+  const [input] = await chooserWindows(get()[0]);
+  input.shown();
+  const first = next();
+  const old = input.confirm(dialog.update(await listed(dialog), { selected: ["note"] }));
+  const late = await first;
+  const selected = dialog.update(dialog.get(), { selected: ["second", "note"] });
+  const second = next();
+  const pending = input.confirm(selected);
+  const answer = await second;
+  late({ kind: "notReadable", items: [0] });
+  await old;
+  assert.deepEqual(get()[0].check, { kind: "checking" });
+  answer({ kind: "notReadable", items: [1] });
+  await pending;
+  assert.deepEqual(get()[0].check, { kind: "notReadable", items: [1] });
+  assert.equal(dialog.get(), selected);
+  assert.equal(dialog.get().access, "read");
+  assert.deepEqual(server.active(), [{ id: "files", isWaitingForPerson: true }]);
+  assert.deepEqual(pins[1].items.map(item => item.name.toString()), ["second", "note"]);
+  await input.input(() => dialog.confirm(selected), "keydown", "repeat");
+  assert.equal(pins.length, 2);
+  const retry = next();
+  const confirmed = input.confirm(selected);
+  const finish = await retry;
+  assert.deepEqual(get()[0].check, { kind: "checking" });
+  assert.deepEqual(pins[2], pins[1]);
+  const choice = {};
+  finish({ kind: "pinned", choice });
+  await confirmed;
+  assert.deepEqual(await result, { kind: "chosen", choice, filter: undefined, access: "read" });
+  assert.deepEqual(released, [1]);
+});
 
 test("desktop confirmation needs its own shown chooser, a fresh input and the original state", { timeout: 5000 }, async t => {
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
@@ -3523,8 +3609,10 @@ test("caller loss, local Cancel and shutdown retire pins without confusing the n
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
   const { server, get } = fileRequestServer(session);
   const request = { id: "a", kind: "open", picks: "files", allowsSeveral: false, filters: [] };
-  await assert.rejects(server.choose({ ...request, picks: "folders" }, chooserTurn().turn));
-  await assert.rejects(server.choose({ ...request, access: "save" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, picks: "either" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, picks: "folders", access: "other" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, access: "other" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, kind: "save", access: "save" }, chooserTurn().turn));
   await assert.rejects(server.choose({ ...request, kind: "saveSeveral" }, chooserTurn().turn));
   let previous;
   for (const reason of ["lost", "cancel", "shutdown"]) {

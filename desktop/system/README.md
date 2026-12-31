@@ -222,9 +222,35 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (on the cubic
-scale volume controls show, as the session manager's tool does: 1 is full, above 1 amplified) and
-`isMuted`, with `isPresent` false when the server has no default output.
+`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (the slider's
+**position**: 1 is full, above 1 amplified) and `isMuted`, with `isPresent` false when the server has no
+default output.
+
+**What a position means** (`helper/src/loudness.rs`, the one code of it, built into the compositor's volume
+keys too; T2922). On every output it is macOS's curve: with *range* the dB that the output's volume reaches
+over, dB = -range × (1 - position^e), e being ½ (the square root) for a range over 30 dB and 1 (a straight
+line in dB) up to 30. Position 0 is silent (gain 0, whatever the lowest the card's control has), 1 is 0 dB,
+and above 1 is the cube, as before.
+
+- The range is the card's own control's, where the card has exactly one volume of playing that says it
+  (ALSA's control device, read once as the card appears, read only), and the route in use does not say
+  that the volume is made in software.
+- Where it is not known (several controls, as built-in audio has; software volume; our own speakers'
+  chain; HDMI) it is **63.5 dB**: what the built-in speakers of an Apple Silicon Mac report, -63.5 to 0 dB.
+- A range over 63.5 dB is taken as 63.5, and one under 10 as unknown. **That is our choice, not macOS's**:
+  by its rule a range of 96 dB would be -48 dB at a quarter.
+- Bluetooth with the headset's own volume keeps the cube. The server sends the cube root of the gain as
+  the headset's step, so the step is the position, which is what a Mac does. Bluetooth with volume made
+  in software has the curve.
+
+What was measured on a Mac (2026-12-31, reading only): the built-in speakers' answers of a dB as a position
+fit the square root over 63.5 dB, and so does the live state (half is -18.599 dB). Its answers the other way,
+a position as a dB, say a straight line and were not believed. The straight line up to 30 dB rests on **two
+points only**, of a USB output of 25 dB (a quarter is -18.75 dB), and on Apple's published sample
+`CAVolumeCurve`. No headphones, Bluetooth or HDMI output was measured.
+
+The server keeps a gain, so a level kept from before plays as loud as it did and shows another position.
+The curve asks more than the cube at the low end, and never more than 1 at or below 1.
 
 `sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
 server's number for the node), `name` (no control character, nothing that turns the text's
@@ -256,8 +282,8 @@ vector and never through a shell, and links no library of theirs:
   again after a pause, 1 second doubled to 60. Not installed, the value is `noService` and
   nothing is started again.
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
-  output's integer id and the volume a number from 0 to 1 written with three decimals, both
-  checked before the tool is run. One write runs at a time; those that wait run in the order they
+  output's integer id and the volume the tool's own figure, the cube root of the gain (six decimals; the
+  position itself, three decimals, for a headset's own volume), both checked before the tool is run. One write runs at a time; those that wait run in the order they
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
   2 seconds is ended and reaped, whether or not it has closed its output, its write answered
@@ -771,24 +797,26 @@ looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
-Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
-`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+Four sources, `computer.keyboard`, `computer.language`, `computer.timeZone` (T1780) and `computer.name`
+(T2947), each `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`, the name with
+`"defaultName"` beside them; how an app uses them is in the
 [package's README](../../kit/packages/system/README.md#what-the-computer-remembers).
 
-- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
-  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
-  are not started again for that: the base looks at its files after each use of them, so asking at each look
-  would start them for ever. Signals are hints: one
+- **In force** is from systemd's `locale1`, `timedate1` and `hostname1` (the static name) on the system bus:
+  read at the start, at their signals, when a new connection has their name, and when what is kept changes.
+  They end for lack of work and are not started again for that: the base looks at its files after each use of
+  them, so asking at each look would start them for ever. Signals are hints: one
   question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
   was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
   first, and if that fails too the write ends `unavailable`.
 - **Kept** is from the base's list, `/run/rouge-computer/answered.json`
   ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
   folder watched.
-- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+- **A write** is one call, `SetX11Keyboard`, `SetLocale`, `SetTimezone` or `SetStaticHostname`, that lets the user be asked for a
   password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
   has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
   answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **A lost answer.** The service is read before the write ends `unknown`.
 - **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
   shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
 
@@ -821,9 +849,11 @@ The sound helper's memory does not grow with the server: with the stand-ins, 400
 
 `kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
 and what it defends against are in
-[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). This is
-its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
-(`file:`). It follows no web address and looks up no name.
+[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). It takes
+a picture inside the player's message (`data:`), a file of a sandboxed app's own (`file:`), and an
+`https:` address for a sandboxed app whose instance has the network (`artwork/src/web/`): the name
+is looked up once through systemd-resolved, the address judged, and a web client, the same file
+started fresh and confined by Landlock and a system-call filter, is given the one connection.
 
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
@@ -852,8 +882,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
   answer. So a caller that wants the answer keeps both sides open until it has it.
 
-**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
-decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+**In the image,** its socket and its unit are the base's ([os/services/now-playing](../../os/services/now-playing/README.md), T882).
 
 What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
 undo by mistake:
@@ -868,10 +897,11 @@ undo by mistake:
 `fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
 which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
 no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
-the helper's asking of it.
+the helper's asking of it. For a web address the fake also stands in for the resolver and the
+server (a TLS server of the check's own), and can be a probe in the web client's place.
 
-**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
-the image.
+**Not checked there:** a real sandboxed player, the real decoder, the unit's limits, the tenth
+version of Landlock and the resolver service. They need the image.
 
 ## The menus program
 

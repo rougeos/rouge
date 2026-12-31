@@ -639,11 +639,37 @@ export function keptPath(path: string): string {
   return `${path}.before-change`;
 }
 
+/** A copy of the database, whole and on the disk, that has not taken the kept one's place yet. */
+export interface KeptCopy {
+  /** Puts it at `keptPath`, over the copy of the change before. */
+  readonly keep: () => void;
+  /** Removes it, where it has not been kept. */
+  readonly drop: () => void;
+}
+
 /** Keeps the database at `path` at `keptPath`, if its `user_version` is below `shapeVersion` and it has
  *  a table: the copy of the change before is replaced by one that is whole and on the disk, or not at
  *  all. A damaged database is not kept. False where there is no room. Called before this process opens
  *  the database: as the copy is closed, the system takes this process's lock on the file away. */
 export async function keepBeforeChange(path: string, shapeVersion: number, options?: OpenOptions): Promise<boolean> {
+  const copy = await copyBeforeChange(path, shapeVersion, options);
+  if (copy === "noRoom") return false;
+  try {
+    copy?.keep();
+    return true;
+  } catch (error: any) {
+    if (!isNoRoom(error)) throw error;
+    console.error(`[database] no room to keep ${path} before its shape changes:`, error);
+    return false;
+  } finally {
+    copy?.drop();
+  }
+}
+
+/** The copy that `keepBeforeChange` would keep, for a caller that keeps it once the change has gone
+ *  through, so that a change that fails leaves the copy of the one before. Undefined where there is
+ *  nothing to keep. It notes in the copy when it was made. Called as `keepBeforeChange` is. */
+export async function copyBeforeChange(path: string, shapeVersion: number, options?: OpenOptions): Promise<KeptCopy | "noRoom" | undefined> {
   const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
   const fs = process.getBuiltinModule("node:fs");
   const { basename, dirname, join } = process.getBuiltinModule("node:path");
@@ -654,6 +680,7 @@ export async function keepBeforeChange(path: string, shapeVersion: number, optio
   }
   // A name of its own: another start of the app may be at the same.
   const part = `${kept}.part-${process.getBuiltinModule("node:crypto").randomUUID()}`;
+  let isWhole = false;
   const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
   try {
     // The close would otherwise delete the log, which by then may be another process's.
@@ -673,25 +700,46 @@ export async function keepBeforeChange(path: string, shapeVersion: number, optio
       }
     }
     // Asked under the lock: another start of the app may have changed the database by now.
-    if (userVersion(raw) >= shapeVersion || !raw.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) return true;
+    if (userVersion(raw) >= shapeVersion || !raw.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) return undefined;
     if (!isSound(raw)) {
       console.error(`[database] ${path} is damaged and is not kept; an earlier copy stays`);
-      return true;
+      return undefined;
     }
     // Shares the blocks where the file system can, and copies them where it cannot.
     fs.copyFileSync(path, part, fs.constants.COPYFILE_FICLONE);
+    noteWhen(mod, part, options);
     flush(part);
-    fs.renameSync(part, kept);
-    flush(dirname(path));
-    return true;
+    isWhole = true;
+    return {
+      keep: () => {
+        fs.renameSync(part, kept);
+        flush(dirname(path));
+      },
+      drop: () => fs.rmSync(part, { force: true }),
+    };
   } catch (error: any) {
-    // SQLITE_FULL, and the system's own words for it.
-    if (!["ENOSPC", "EDQUOT", "EFBIG"].includes(error.code) && error.errcode % 256 !== 13) throw error;
+    if (!isNoRoom(error)) throw error;
     console.error(`[database] no room to keep ${path} before its shape changes:`, error);
-    return false;
+    return "noRoom";
   } finally {
-    fs.rmSync(part, { force: true });
+    if (!isWhole) fs.rmSync(part, { force: true });
     raw.close();
+  }
+}
+
+/** SQLITE_FULL, and the system's own words for it. */
+function isNoRoom(error: any): boolean {
+  return ["ENOSPC", "EDQUOT", "EFBIG"].includes(error.code) || error.errcode % 256 === 13;
+}
+
+/** Notes in the copy at `part` when it was made: a file's own time does not say (a copy, a restored backup). */
+function noteWhen(mod: any, part: string, options?: OpenOptions) {
+  const copy = isBun ? new mod.Database(part) : new mod.DatabaseSync(options?.isShared ? part : forOneProcess(part));
+  try {
+    copy.exec(`BEGIN; CREATE TABLE IF NOT EXISTS kit_kept (saved TEXT NOT NULL); DELETE FROM kit_kept;
+      INSERT INTO kit_kept VALUES ('${new Date().toISOString()}'); COMMIT`);
+  } finally {
+    copy.close();
   }
 }
 

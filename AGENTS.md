@@ -41,7 +41,7 @@ This file states every working rule in short. Before you do something, read the 
 
 For coordinators only (an area's orchestrating session), never a delegated agent. A coordinator reads [coordinators](agents/coordinators.md) when its session starts and again after every summary of its context. In short:
 
-- The lead coordinator (`lead-coordinator`) sits across all areas (including `flatpak-coordinator`): it guards the critical path, keeps coordinators on goal, fixes bottlenecks, owns board health, and is the owner's main point of contact.
+- The lead coordinator (`lead-coordinator`) sits across all areas (including `flatpak-coordinator`): it guards the critical path, keeps coordinators on goal, fixes bottlenecks, owns board health, periodically generalizes recurring owner task feedback into repo guidelines or deterministic checks (T2928, owner 2026-12-31), and is the owner's main point of contact.
 - The OS coordinator delivers the core OS, the way it is delivered and the security foundations, each so that the desktop, the hardware work and other teams' services can build on it without it in the loop.
 - The OS coordinator tells the apps coordinator (and the desktop's and Mac work's, where theirs is touched) of each change to the OS and base that an app could notice, when it lands; what apps need from the base comes as a task in area `os` (owner, 2026-12-21).
 - Bricks first. A coordinator keeps a short plan of its part, in order, in the repository (the plans linked above), and places new work there before it starts. What unblocks someone building on top comes first; work that only betters an existing brick waits, unless it loses data or breaks a boot. A piece back from review more than twice is questioned before a third round.
@@ -140,6 +140,7 @@ The way of working (T295): [design-rounds](kit/docs/design-rounds.md).
 - Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.
 - Do not install anything on the Mac itself without the owner's approval. Installing inside an OrbStack machine, a container or a VM is fine.
 - If something must live outside the project folder, say so in your report, with its location and size, so it can be removed later.
+- Never start an app or a canvas window on the owner's Mac (owner, 2026-12-31, T2924): look at stills with `kit/apps/canvas/dev/snapshot-mac` and at movement with `kit/apps/canvas/dev/film-mac`; what needs a real window or input runs on a hosted runner or the macOS test VM. The Tasks app's Open Preview, pressed by the owner, is the one exception.
 - Do not keep the Mac awake: no `caffeinate` or similar hold; none is needed ([why](agents/machines.md)).
 - Do not build Chromium from source on the owner's Mac (owner, 2026-12-15). Work that needs web content uses prebuilt engine binaries. If a from-source build becomes necessary, the orchestrator first proposes a plan to the owner (where it builds, how long, what it costs); the owner will provide a dedicated build machine for Chromium then.
 

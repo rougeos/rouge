@@ -13,10 +13,11 @@
 //
 // In handlers the record reads the real record's fields (`f.id` is the pressed row's id), as
 // long as they are read before the handler returns.
+import { currentLanguage } from "@rouge-kit/intl";
 import { memo, useCallback, useMemo, useRef, type ReactNode, type Ref } from "react";
 import { capture, withRecord, type Captured, type Fields } from "./template.ts";
 import { toWire, type HostNode } from "./reconciler.ts";
-import type { CompiledStyle, ScrollPlace } from "./elements.ts";
+import type { Offer, CompiledStyle, ScrollPlace } from "./elements.ts";
 
 //
 // Props.
@@ -43,6 +44,9 @@ export interface TemplateListProps<T extends object> {
   readonly reorder?: TemplateListReorder<T>;
   /** The row, written once; `r` stands for any record. */
   readonly row: (r: Fields<T>) => ReactNode;
+  /** A drag of a row's `offer` began, and ended (the element's `onOfferStart`, `onOfferEnd`). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
   readonly className?: string;
   /** Inline style, merged after `className` (the same properties). */
   readonly style?: CompiledStyle;
@@ -93,10 +97,12 @@ export interface TemplateListReorder<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
-  // Made once, at the first render; an error names what the template cannot express.
-  const cap = useRef<Captured | null>(null);
-  cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
+  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow, onOfferStart, onOfferEnd } = props;
+  // Made at the first render, and again in another language, for its words; an error names what the
+  // template cannot express.
+  const language = currentLanguage();
+  const cap = useRef<(Captured & { readonly language: string }) | null>(null);
+  if (cap.current?.language !== language) cap.current = { ...capture(row as (r: unknown) => ReactNode, toWire), language };
   const byKey = useMemo(() => {
     let m: Map<string, T> | undefined;
     return (k: string) => {
@@ -117,7 +123,7 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight} itemWidth={itemWidth} keptKey={keptKey}
       reorder={reorder && { block: reorder.blockField, group: reorder.groupField, movable: reorder.movableField }} onReorder={reorder?.onReorder}
-      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
+      onRowAction={onRowAction} onOfferStart={onOfferStart} onOfferEnd={onOfferEnd} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
       {reorder ? <view key="reorder-lift" slot="reorder-lift" style={{ h: rowHeight, w: "full" }}>{reorder.lift}</view> : undefined}
     </tlist>

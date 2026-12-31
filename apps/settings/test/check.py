@@ -83,6 +83,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         "KIT_SYSTEM_HELPER": str(KIT / "packages/system/test/fakeHelper.mjs"),
         "FAKE_HELPER_PLAN": str(plan), "FAKE_HELPER_LOG": str(home / "readings.log"),
         "KIT_TEST_PASSWORD_SOCKET": accounts_socket,
+        "XDG_CURRENT_DESKTOP": None,  # Standalone test session without the system accounts service.
     })
 
 
@@ -179,13 +180,14 @@ def sound_names(home):
             app.stop()
 
 
-def account(home, revision, may):
+def account(home, revision, may, *, developer=None):
     # The service replaces the file atomically, including when permissions change.
     file = home / "accounts.json"
     temp = file.with_suffix(".new")
     temp.write_text(json.dumps({"version": 1, "complete": True, "accounts": [{
         "account": "test-account", "name": "tester", "own": True, "signed_in": True,
-        "revision": revision, "administrator": False, "may": may,
+        "revision": revision, "administrator": developer is not None, "may": may,
+        **({} if developer is None else {"dev_mode": developer}),
     }]}))
     temp.replace(file)
 
@@ -232,13 +234,14 @@ def refused(app, listener, name, field):
           {"field": field, "focused and invalid": ok, "sent": sent})
 
 
-def receive(listener, name, revision, current, new):
+def receive(listener, name, revision, current, new=None):
+    method = "SetDevMode" if new is None else "SetPassword"
     # Hold the answer until the caller has checked the pending state. Read one whole
     # request, comparing the synthetic inputs only here, on the service's side.
     try:
         caller, _ = listener.accept()
     except socket.timeout:
-        raise AssertionError(f"No SetPassword request after {name}") from None
+        raise AssertionError(f"No {method} request after {name}") from None
     caller.settimeout(5)
     message = b""
     while not message.endswith(b"\0"):
@@ -246,9 +249,9 @@ def receive(listener, name, revision, current, new):
         if not piece:
             break
         message += piece
-    expected = {"method": "com.rougeos.Accounts.SetPassword", "parameters": {
+    expected = {"method": "com.rougeos.Accounts." + method, "parameters": {
         "revision": revision, "password": b64encode(current.encode()).decode(),
-        "new_password": b64encode(new.encode()).decode(),
+        **({"dev_mode": True} if new is None else {"new_password": b64encode(new.encode()).decode()}),
     }}
     try:
         actual = json.loads(message[:-1]) if message.endswith(b"\0") else None
@@ -359,6 +362,56 @@ def app_permissions(home, listener):
         app.stop()
 
 
+def developer_mode(home, listener):
+    home.mkdir(mode=0o700)
+    account(home, 7, ["dev_mode"], developer=False)
+    app = launch(home, desktop=True, accounts_socket=listener.getsockname())
+    switch = "settings-developer-mode"
+    field = "settings-developer-password"
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        click(app, "settings-search")
+        typed("developer")
+        key("Return")
+        expect(app, "developer.search", "title", "Account")
+        expect(app, "developer.switch", "developer-mode", "Developer Mode")
+        click(app, switch)
+        expect(app, "developer.warning", "developer-enable", "Turn On Developer Mode?")
+        click(app, field)
+        typed(CURRENT)
+        check("settings.developer.filled", "filled" in node(app, field).get("states", []), "protected entry")
+        private("developer", json.dumps(app.tree()).encode(), "Turn On Developer Mode?")
+        click(app, "settings-developer-enable-cancel")
+        check("settings.developer.cancel", not select.select([listener], [], [], 0)[0]
+              and "checked" not in node(app, switch).get("states", []), "no change")
+        click(app, switch)
+        check("settings.developer.cleared", "empty" in node(app, field).get("states", []), "reopened")
+        click(app, field)
+        typed(NEW)
+        click(app, "settings-developer-enable-confirm")
+        with receive(listener, "developer", 7, NEW) as caller:
+            expect(app, "developer.hide", "developer-enable-cancel", "Hide")
+            click(app, "settings-developer-enable-cancel")
+            check("settings.developer.pending", not node(app, "settings-developer-enable")
+                  and "disabled" in node(app, switch).get("states", []), "waiting for reply")
+            account(home, 8, ["dev_mode"], developer=True)
+            caller.sendall(b'{"parameters":{"revision":8}}\0')
+        def enabled():
+            states = node(app, switch).get("states", [])
+            return "checked" in states and "disabled" not in states
+
+        check("settings.developer.on", wait_for(enabled), "read back")
+        click(app, switch)
+        expect(app, "developer.stop", "developer-stop", "Turn Off Developer Mode?")
+        click(app, "settings-developer-stop-cancel")
+        check("settings.developer.keep", not node(app, "settings-developer-stop")
+              and "checked" in node(app, switch).get("states", []), "still on")
+    finally:
+        app.stop()
+    private("developer.logs", Path(app.err_path).read_bytes(), "settings-password-state")
+
+
 def password(home, listener):
     # A fresh window database. Only this visit can have saved the Password page in it.
     home.mkdir(mode=0o700)
@@ -370,10 +423,13 @@ def password(home, listener):
         app.wait_first_frame()
         app.wait_sockets()
         app.inspect.idle(5)
-        # Search by the name of the subject, not just the title in the sidebar.
+        # Account takes precedence over the matching keyword on the Password page.
         click(app, "settings-search")
         typed("account")
         key("Return")
+        expect(app, "account", "title", "Account")
+        check("settings.account.standard", not node(app, "settings-developer-mode"), "standard account")
+        click(app, "settings-area-password")
         expect(app, "password-denied", "password-status-label", "You can’t change your password.")
         check("settings.password.no-right", not node(app, PREFIX + "submit"), "no permission")
         account(home, 7, ["password"])
@@ -502,6 +558,7 @@ if __name__ == "__main__":
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()
             listener.settimeout(6)
+            developer_mode(Path(root) / "developer", listener)
             password(Path(root) / "account", listener)
             app_permissions(Path(root) / "permissions", listener)
     sys.exit(len(failures))
