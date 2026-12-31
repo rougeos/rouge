@@ -1482,8 +1482,8 @@ mod scroll_tests {
         let client = std::sync::Arc::new(Momentum::default());
         let _hold = crate::surface::get("beside-a-list").attach(client.clone());
         let size = (400.0, 300.0);
-        let spec = AppSpec::<Host>::new("glides", size, Host::default, super::view);
-        let mut rt = App::new(spec).poll(super::poll).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        let spec = AppSpec::<Host> { poll: Some(super::poll), ..AppSpec::new("glides", size, Host::default, super::view) };
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
         let batch = serde_json::json!({"ops":[
             ["c",4,"view",{"id":"both","tw":{"flex_row":true,"w":400,"h":300}}],
             ["c",1,"scroll",area("area", 300, false, false)], ["c",2,"view",block("content", 20000)],

@@ -1809,14 +1809,14 @@ mod tests {
             let host = Host::default();
             let batch = format!(r#"{{"ops":[["c",1,"surface",{{"source":"{name}"}}],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
-            let spec = rune::AppSpec::<Host>::new("strokes", (200.0, 100.0), Host::default, view);
-            // The momentum is the system's, but where a test says that it is ours to make.
-            crate::surface_glide::leave_to_the_system(true);
-            let app = rune::App::new(spec).poll(|h: &mut Host, now, tx: &mut Tx| {
+            fn steps(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
                 crate::surface_glide::poll(h, now, tx);
                 false
-            });
-            let mut rt = app.presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
+            }
+            let spec = rune::AppSpec::<Host> { poll: Some(steps), ..rune::AppSpec::new("strokes", (200.0, 100.0), Host::default, view) };
+            // The momentum is the system's, but where a test says that it is ours to make.
+            crate::surface_glide::leave_to_the_system(true);
+            let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
             rt.pointer_move(50.0, 50.0);
