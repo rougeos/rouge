@@ -15,9 +15,11 @@ interface SetupPanelProps {
   readonly description: Text;
   readonly isLarge: boolean;
   readonly isStrong: boolean;
-  readonly children: ReactNode;
-  readonly onBack: () => void;
-  readonly onContinue: () => void;
+  readonly isBusy?: boolean;
+  readonly action?: Text;
+  readonly children?: ReactNode;
+  readonly onBack?: () => void;
+  readonly onContinue?: () => void;
 }
 
 //
@@ -62,6 +64,14 @@ const Banner = tiwi(Column)`
   bg-accent
   text-accent-ink
   mb-2
+
+  ${{
+    welcome: `
+      size-24
+      rounded-3xl
+      mb-5
+    `,
+  }}
 `;
 
 const Title = tiwi.text`
@@ -71,6 +81,13 @@ const Title = tiwi.text`
   text-primary
   text-center
   whitespace-normal
+
+  ${{
+    welcome: `
+      text-[38px]
+      leading-[46px]
+    `,
+  }}
 `;
 
 const Detail = tiwi.text`
@@ -95,28 +112,32 @@ const Actions = tiwi(Row)`
 //
 
 export const SetupPanel: FC<SetupPanelProps> = props => {
-  const { page, icon, title, description, isLarge, isStrong, children, onBack, onContinue } = props;
+  const { page, icon, title, description, isLarge, isStrong, isBusy, action, children, onBack, onContinue } = props;
+  const isWelcome = page === "welcome";
 
   return (
     <Panel role="main" testID={`setup-page-${page}`}>
       <Scroll key={page} scrollBar>
         <Body>
           <Heading>
-            <Banner role="none">
-              <Icon icon={icon} size={32} />
+            <Banner role="none" $welcome={isWelcome}>
+              <Icon icon={icon} size={isWelcome ? 56 : 32} />
             </Banner>
-            <Title role="heading">{title}</Title>
+            <Title role="heading" $welcome={isWelcome}>{title}</Title>
             <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>
           </Heading>
           {children}
         </Body>
       </Scroll>
       <Actions>
-        <Button size="large" isCancel testID="setup-back" onPress={onBack}>
-          <Tr>Back</Tr>
-        </Button>
-        <Button size="large" isDefault testID="setup-next" onPress={onContinue}>
-          <Tr>Continue</Tr>
+        {onBack ? (
+          <Button size="large" isCancel isDisabled={isBusy} testID="setup-back" onPress={onBack}>
+            <Tr>Back</Tr>
+          </Button>
+        ) : <Column role="none" />}
+        <Button size="large" isDefault isDisabled={isBusy || !onContinue}
+          testID={isWelcome ? "setup-start" : "setup-next"} onPress={onContinue}>
+          {action ?? <Tr>Continue</Tr>}
         </Button>
       </Actions>
     </Panel>

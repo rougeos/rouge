@@ -5,18 +5,36 @@
   "type": "module",
   "license": "GPL-3.0-only",
   "description": "Set up a new computer and finish setup at first sign-in",
+  "kit": {
+    "id": "com.rougeos.Onboarding",
+    "name": "Set Up Rouge",
+    "hasWindow": false,
+    "languages": [
+      "en",
+      "de",
+      "es",
+      "fr",
+      "it",
+      "ko",
+      "pt-BR",
+      "zh-Hans"
+    ]
+  },
   "scripts": {
+    "build": "kit-react build",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@rouge-kit/components": "workspace:*",
     "@rouge-kit/icons": "workspace:*",
     "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/lock-look": "workspace:*",
     "@rouge-kit/react": "workspace:*",
-    "@rouge-kit/style": "workspace:*"
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
     "@rouge-kit/canvas": "workspace:*",
-    "@rouge-kit/lock-look": "workspace:*"
+    "@rouge-kit/cli": "workspace:*"
   }
 }
