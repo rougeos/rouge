@@ -376,7 +376,7 @@ def player_checks():
         player = None
         wait(lambda: there("bar-now-playing-place"), lambda t: not t)
         time.sleep(0.6)
-        bar.inspect.call("input", surface="menu-bar", type="move", id="menu-bar-clock")
+        bar.inspect.call("input", surface="menu-bar", type="hover", id="menu-bar-clock")
         time.sleep(0.6)
         player = Player(bus, status="Playing", title="Tide", artist=["Nord"])
         came = wait(label, lambda l: l == "Now Playing: Tide, Nord", 4)
