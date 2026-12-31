@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T13:51Z
+updated: 2026-12-31T14:11Z
+blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
+waiting: the owner
 parent: T1451
-preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
+preview: canvas kit/t2885-trash: Apps/Files/Trash/Original folders; Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
 ---
 
@@ -40,6 +42,10 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - In each example, Return now confirms the highlighted action. Escape cancels. In Delete Immediately, cancel and select Trip photos in Trash. Option-Command-Delete brings the warning back. Then open the Empty Trash example to try it for all four items.
   - Only sample files change. Command-Delete in Home still moves a file to Trash.
 - 2026-12-31T11:19Z agent, state: no answer needed: Kit has the shared decision about Return in T2938. One answer there covers both Trash warnings. The Files preview remains available to try the two shortcuts.
+- 2026-12-31T14:01Z agent, state: Adding an example with two files of the same name from different folders and one whose original folder is unknown. It uses only sample files.
+- 2026-12-31T14:03Z agent, iteration 4: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back?
+  - Click Open Preview and choose the example named “Original folders”. Meeting notes.txt is selected. Look at the Put Back button and the message below the list.
+  - Select the Report.pdf from Downloads and click Put Back. When Downloads opens, click Trash in the sidebar to see which copy remains. Only sample files change.
 
 ## Done when
 
@@ -113,3 +119,49 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T11:49Z I compared the sample warnings with the proposed calls. Empty Trash uses the top-level items confirmed together. Each folder’s contents are assessed when that folder’s removal starts. Make that timing explicit when reviewing the live warning. No build or deletion ran.
 - 2026-12-31T11:50Z Kit confirmed the distinction. The warning means a removal began and contents may be missing. The count in a partial or stopped result tells whether this attempt actually deleted anything.
 - 2026-12-31T13:51Z unblocked: Start the reversible commands on desktop 86 at 32e603a7f1 for image 37. At the image 36 desktop pin 08d9aadffa, T1222 supplies the Home Trash lookup but no window calls useTrashSelection. Kit reserved a place in 86. No new base support is needed beyond T783. Enable Move to Trash from the menu, Delete and Command-Delete first. Explain a missing Trash. Keep permanent actions out pending T2889 and T2938. Verify the controller on image 36 in T1451 and the commands on the next image.
+- 2026-12-31T13:52Z The existing controller checks cover closing a window during a move, a changed listing and an occupied name on Undo. Extending the browser checks to route actual menu and keyboard commands through the controller over generated rows.
+- 2026-12-31T13:53Z The row menu can open over a different file without changing the selection. Use the one row from that menu and verify it against the current listing before moving it.
+  - Delete and Command-Delete will require focus inside the current listing. Keep the standard Undo command tied to the last confirmed move in this browser. No Trash writer is given to external volumes or samples.
+- 2026-12-31T13:53Z The Home window check uses a generated account without the private Trash. Exercise the row menu and both keys, then verify that the window explains why it cannot move either file and both original contents remain.
+- 2026-12-31T13:54Z Added the Home window check for Delete, Command-Delete and a row menu opened over a different file. It checks that Files explains an unavailable Trash, keeps both files and leaves Delete to the rename field.
+  - Python parsing and the whitespace check passed. The window check still needs to run on both processors.
+- 2026-12-31T13:54Z On desktop 86 at 32e603a7f1, 39 existing controller checks passed locally. Two checks require Linux. Include those with the new browser and window checks on both architectures.
+- 2026-12-31T13:56Z Move to Trash now reaches the existing Home controller from File, a row menu and both shortcuts in List, Large Icons and Columns. Edit > Undo reuses the confirmed record. A missing Trash opens a single-button explanation.
+  - Files type checking passed locally. Checking the prior controller tests for stale rows and uncertain results.
+- 2026-12-31T13:57Z Nine new browser tests cover the File and Edit menus, context actions in all three views, keyboard focus and held keys. Closing a warning after the second move loses its reply leaves Undo disabled so it cannot restore the first file by mistake.
+  - All 46 browser tests passed locally using an in-memory window database and controlled folder replies. No installed test ran.
+- 2026-12-31T13:57Z A lost reply after a second move could leave Undo pointing at the first item. Files now retires that Undo and says when it could not confirm the result.
+  - The type check and 85 local browser and controller tests passed together. Two more require Linux. The installed window and private account checks remain with the coordinator.
+- 2026-12-31T13:57Z Rechecked the menu locations, displayed shortcut and plain Backspace. Across the browser and Home Trash suites, 85 passed and two Linux checks skipped on the Mac. The skips cover raw byte names on Linux and a disposable Home with native moves.
+- 2026-12-31T13:58Z Reviewed and pushed 545c66ee21 on kit/t2885-move from desktop 86 at 32e603a7f1. The menu acts on the row pressed. The keys act on one selected item with focus in the current listing. Undo ends when the window closes or switches to an external disk.
+  - The Files suite passed 839 tests locally with 102 skips. TypeScript, six structure checks, the bundle and both language catalogs passed. I checked that all 170 prior translations in each catalog stayed unchanged. The 11 new translations in each are drafts.
+- 2026-12-31T13:58Z Started the Files checks and headless Home window on Linux for 545c66ee21. The arm64 run is 52977387491 and x86_64 is 52977399525. The previous Home run took eight minutes. Check by 14:16 UTC.
+- 2026-12-31T13:59Z Kit reviewed 545c66ee21 for 86 and is waiting for both Linux runs. For desktop 87, make the Trash view and Put Back work after closing the window first. Then address selecting several items. In 86, Move to Trash requires exactly one item and never chooses a subset.
+- 2026-12-31T14:00Z Started the separate desktop 87 reader at 900adc1412 while both desktop 86 trials run. The list comes from actual items in Trash. Keep items visible when a record is unreadable and distinguish two moves of the same name. Do not treat an unreadable folder as empty.
+- 2026-12-31T14:01Z For desktop 87, start from the actual items in the private Trash. A saved location alone cannot establish that an item is still there.
+  - Keep items without a matching record visible. Recheck the item before offering Put Back and let the existing restore operation verify the original folder.
+- 2026-12-31T14:01Z For the Original folders sample, show two copies of Report.pdf in Trash, one from Documents and one from Downloads. Keep a third item visible with its original folder unknown. It has no Put Back destination. Leave permanent actions out of this sample.
+- 2026-12-31T14:02Z Prepared the installed check for both processors. It compares two open windows, verifies the exact item after Undo and checks a name conflict with an occupant. It also covers a folder with a child, keyboard focus and closing a window before restoration. This needs an image with the commands.
+- 2026-12-31T14:02Z I read arm64 run 52977387491 on 545c66ee21. All 121 focused tests passed, including native moves in a disposable Home and the occupied-name case. All 200 window checks passed. I inspected the three menus and the Trash Unavailable dialog. Both files survived each refused move.
+  - The window was running in a generated Home without a private Trash. It showed Ctrl+Backspace with the test keyboard settings and kept Delete inside the rename field. Installed movement still needs the image.
+- 2026-12-31T14:02Z Added the Original folders preview. Each Report.pdf has a separate identity and size. Put Back returns the chosen report to Documents or Downloads and leaves the other one alone. Meeting notes.txt has no original folder, so Put Back is disabled and a message explains why.
+  - This sample offers no permanent action. The Files type check passed. The coordinator will review the rendering and interaction.
+- 2026-12-31T14:03Z The reader lists physical Trash items by their exact names in batches of 24. It withholds Put Back when the identity or saved location is missing or wrong.
+  - After reopening, tests distinguish two moves of the same name and an empty Trash from an unavailable one. The first local run passed 44 checks with two Linux checks skipped.
+- 2026-12-31T14:03Z preview: canvas kit/t2885-trash: Apps/Files/Trash/Original folders; Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
+- 2026-12-31T14:03Z I checked the Original folders example at 37216172d6. The two reports have different original folders, dates and sizes. The notes stay visible with an explanation below the list and Put Back disabled. This entry has no permanent actions.
+  - Type checking passed. The six entries drew off screen in both appearances. This was a visual inspection over sample data. The live view is still pending.
+- 2026-12-31T14:04Z The reader waits for every outstanding record read before returning a failure. A canceled final identity check drops the entire listing and releases the folder.
+  - Files type checking and 47 local Trash checks passed. The byte-name and native move cases still need Linux. The caller closes the borrowed Trash handle.
+- 2026-12-31T14:05Z Pushed f56df559e2 on kit/t2885-restore for the first part of 87. Its list reads the private Trash after reopening and checks which records describe the current items. There is no window change in this commit.
+  - I reviewed the changes and ran the type check and 47 local tests with two Linux skips. Hosted native checks on generated items are running for arm64 (52978357932) and x86_64 (52978371426). Check by 14:20 UTC.
+- 2026-12-31T14:07Z Read 52978357932. All 50 arm64 reader checks passed on f56df559e2. The native test moved two same-name files into Trash, reopened the cache, matched each record and restored the second. A later replacement stayed visible without the older item’s recovery information.
+  - The desktop 86 x86_64 run has been waiting nine minutes, against eight in the previous trial. It must build its native module. Its deadline is 14:16 UTC.
+- 2026-12-31T14:09Z Read 52978371426 against f56df559e2. All 50 x86_64 reader checks passed, including the reopened listing, raw byte names, native Put Back and refusal of a reused name. The arm64 command took one second with a matching native module. The x86_64 command took 133 seconds including its build.
+  - The reader returns a snapshot. It does not yet update a window. The screen design is in iteration 4. The separate x86_64 window run for desktop 86 is still in progress.
+- 2026-12-31T14:10Z I read x86_64 run 52977399525 and checked both runs against 545c66ee21. On each processor all 121 focused tests and 200 window checks passed. No skips or unjudged cases. The two app bundles matched byte for byte. I checked the window pictures and the unavailable dialog’s accessibility tree.
+  - I sent the commit to Kit for desktop 86. The window check took 73 seconds on arm64 and 74 seconds on x86_64. Including Setup and builds the jobs took 198 and 667 seconds. Only arm64 had matching prebuilt modules. The joint run and installed checks still remain.
+- 2026-12-31T14:11Z I verified 545c66ee21 in kit/joint-86 at 6f7510f807 and kit/joint-87 at 7aea693514. Files matches the tested source in both. Kit’s early whole run predates this change. Wait for the final desktop 86 run and the image 37 pin.
+  - The reader branch now includes the 87 commands at b74e0b554e. The only changes beyond 7aea693514 are the reader and its tests. Type checking passed. The two combined suites passed 93 locally with two Linux skips. Kit is holding the reader for the full view.
+- 2026-12-31T14:11Z blocked: Desktop 86 awaits Kit’s final run and installed checks on images 36 and 37 (T1451). Desktop 87 awaits review of Original folders in iteration 4. Permanent removal still needs T2889 and T2938.
+- 2026-12-31T14:11Z blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.

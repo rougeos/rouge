@@ -4,9 +4,11 @@
 
 **Files on the Air (image 34).** The owner could not delete files or use Open and Save from Helion apps. Prioritize these two paths.
 
-- **Trash (T2885, T1451).** First for desktop 86 and image 37, connect the Files menu, Delete and Command-Delete to Move to Trash in Home. Explain when the account has no Trash. Never replace a failed move with permanent deletion. Check Undo, then the Trash view and Put Back. Review Keep Both when the name is taken.
+- **Trash (T2885, T1451).** The desktop 86 candidate includes `545c66ee21`. Move one Home item to Trash from File, the row menu, Delete or Command-Delete. Undo covers the last move until the browser closes or switches to a disk. If Trash is unavailable, explain why and keep the file. On each processor 121 focused tests and 200 window checks passed. Verify the final combined run and try the commands on image 37.
 
   Image 36 is due to provide the private Trash on new accounts and migrate existing accounts at sign-in (T783). Reopen folders by path after migration and recheck selections because file identities can change. Its desktop pin `08d9aadffa` has the controller without window commands. On both TEST images, use that image’s Files and framework to move a generated file, reopen the reader and put it back. If another file has taken its name, verify both copies survive. Check the installed commands separately on image 37.
+
+  **First for Files in desktop 87**, open Trash and put an item back after closing the original window. The reader at `f56df559e2` passed 50 checks on each processor. It lists actual items even without a readable record. A replacement cannot inherit the previous item’s record. The fourth preview at `37216172d6` shows two reports of the same name from different folders and explains why the notes can’t be put back. Connect the view after design review. Then cover multiple selections in Home. Never move a subset without telling the person what happened.
 
   The third preview at `18835fecb2` uses sample files. Compare Delete Immediately for the “Trip photos” folder with Empty Trash for all four items. The owner found both warnings clear. In this preview, Return confirms the command chosen in Trash. Option-Command-Delete opens the warning for one selected item in Trash. Kit T2938 covers the shared button rule. Check the suggested name again when the person chooses Keep Both.
 
