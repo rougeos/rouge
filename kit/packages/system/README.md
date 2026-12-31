@@ -1809,17 +1809,23 @@ has it) or `noList`. For anything but `city`, keep and show the saved name, and 
 
 - The start of its name, or of a later word of it ("Francisco"), in English, in any of the seven other
   languages or in the country's own, whatever language the app is in.
-- Case and accents do not count, nor the difference between `ł` and `l`, `ø` and `o`, `đ` and `d`, `’` and
-  `'`. A hyphen does: "saint denis" does not find "Saint-Denis", "denis" does.
+- Case, accents and dots do not count: "washington dc" finds "Washington D.C.". Nor does the difference
+  between `ł` and `l`, `ø` and `o`, `đ` and `d`, `ß` and `ss`.
+- A space, a hyphen, a slash, a bracket and an apostrophe count the same: "winston salem", "aix en
+  provence". A name with an apostrophe is also found written as one word: "laquila", "ndjamena".
+- A name with the word "Saint" is also found with "St": "st petersburg" finds Saint Petersburg and St.
+  Petersburg.
+- A German name with ä, ö or ü is also found with ae, oe or ue: "muenchen", "koeln", "zuerich".
 - A second part narrows, after a comma or a space: the start of a word of the region or of the country's name
-  in the app's language, or the country's two letters. "Springfield Illinois", "Santa Cruz, US".
+  in the app's language, or the country's two letters, and also "USA" and "UK". "Springfield Illinois",
+  "Santa Cruz, US", "Cambridge UK".
 - The cities whose name starts with all that was typed come first ("New York"), and then those that the
   narrowed readings find, each group the largest first.
 
-A region has an English name only, and a country is matched in the app's language only. A person with a German
-app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten" or
-"Springfield US"; not "München Bayern" (the list says Bavaria), "Springfield United States" or "Springfield
-USA".
+A region has an English name only, and a country's name is matched in the app's language only. A person with a
+German app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten"
+or "Springfield USA"; not "München Bayern" (the list says Bavaria) or "Springfield United States". A name that
+the list does not have is not found: an old one ("Bombay"), or "Saint" for a city that it writes only "St".
 
 ### When it is read
 

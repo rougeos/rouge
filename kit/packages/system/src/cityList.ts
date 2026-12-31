@@ -93,16 +93,26 @@ const NAME = /^[^:"\\\p{Cc}\p{Cs}]+$/u;
 const REGION = /^\P{Cc}{0,128}$/u;
 const ZONE = /^[A-Za-z0-9_+\-/]{1,64}$/;
 const DEGREES = /^-?\d{1,3}(\.\d+)?$/;
-const PLAIN: Readonly<Record<string, string>> = { "ł": "l", "ø": "o", "đ": "d", "’": "'" };
-/** What ends a word, so that the next one is a start of its own. */
-const BETWEEN = /[ \-/(']+(?=[^ \-/('])/g;
+const PLAIN: Readonly<Record<string, string>> = { "ł": "l", "ø": "o", "đ": "d", "’": "'", "ß": "ss" };
+/** A space, and what stands where another writes one: all count the same. A tab and a line's end are not
+ *  among them, since they part the names and the lines of a part's text. */
+const BETWEEN = /[ \-‐-―/\\()（）[\]_'‘ʼʻ`´,·・]+/g;
+const APOSTROPHES = /['’‘ʼʻ`´]/g;
+/** The German letters that are also written with an `e` after the plain one. */
+const UMLAUTS: Readonly<Record<string, string>> = { "ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue" };
+/** What people write for a country beside its two letters. */
+const ALSO_CALLED: Readonly<Record<string, string>> = { US: "usa", GB: "uk" };
 
 //
 // Functions.
 //
 
-/** As the list's form says, for both sides of a search. */
-const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{Mn}/gu, "").replace(/[łøđ’]/g, (letter) => PLAIN[letter]!);
+/** As the list's form says, for both sides of a search, and ß as ss. */
+const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{Mn}/gu, "").replace(/[łøđ’ß]/g, (letter) => PLAIN[letter]!);
+
+/** Folded text with its words parted by one space each and no dots, so that "St. John's", "st johns" and
+ *  "Washington D.C." are written one way. It may begin or end with a space. */
+const spaced = (folded: string) => folded.replace(/\bst\./g, "st ").replace(/\./g, "").replace(BETWEEN, " ");
 
 const isName = (name: string) => NAME.test(name) && (name.length <= 128 || [...name].length <= 128);
 
@@ -118,10 +128,29 @@ function fieldsOf(line: string): readonly string[] | undefined {
   return isRight ? fields : undefined;
 }
 
-/** A line's part of `Chunk.names`, of its folded names with tabs between them. */
-function startsOfWords(folded: string): string {
-  const starts = folded.split("\t").flatMap((name) => [name, ...Array.from(name.matchAll(BETWEEN), (between) => name.slice(between.index + between[0].length))]);
-  return `\t${starts.join("\t")}\n`;
+/** The ways in which a line's names are written, before they are folded: each name, the German one also with
+ *  ae, oe and ue, and one with an apostrophe also as one word. */
+function spellings(fields: readonly string[]): readonly string[] {
+  const names = [fields[1]!, ...fields.slice(2, 10).filter((other) => other !== "" && isName(other))];
+  const german = (fields[2] || fields[1]!).normalize("NFC");
+  names.push(german.replace(/[äöüÄÖÜ]/g, (letter) => UMLAUTS[letter]!));
+  const joined = names.filter((name) => name.search(APOSTROPHES) >= 0).map((name) => name.replace(APOSTROPHES, ""));
+  return [...new Set([...names, ...joined])];
+}
+
+/** A line's part of `Chunk.names`, of its folded and spaced names with tabs between them. A name is found by
+ *  each of its words, and one with the word "saint" also as if "st" stood there. */
+function startsOfWords(line: string): string {
+  const starts = new Set<string>();
+  for (const written of line.split("\t")) {
+    const name = written.trim();
+    for (const form of name.includes("saint") ? [name, name.replace(/(?<![^ ])saint(?![^ ])/g, "st")] : [name]) {
+      for (let at = 0; at >= 0; at = form.indexOf(" ", at + 1)) {
+        starts.add(form.slice(at === 0 ? 0 : at + 1));
+      }
+    }
+  }
+  return `\t${[...starts].join("\t")}\n`;
 }
 
 /** Where `key` is in `keys`, which gets it at its end if it is new. */
@@ -160,11 +189,11 @@ export function* readCityList(bytes: Buffer): Generator<void, CityList | CityLis
     for (let end = bytes.indexOf(10, at); end >= 0 && at < until; end = bytes.indexOf(10, at)) {
       const fields = end - at <= LINE_BYTES ? fieldsOf(bytes.toString("utf8", at, end)) : undefined;
       if (fields !== undefined) {
-        const [number, name, , , , , , , , , country, region] = fields as [string, string, ...string[]];
-        names.push([...new Set([name, ...fields.slice(2, 10).filter((other) => other !== "" && isName(other))])].join("\t"));
+        const [number, , , , , , , , , , country, region] = fields as [string, ...string[]];
+        names.push(spellings(fields).join("\t"));
         kept.push({
           from: at, to: end, number: Number(number),
-          region: idOf(regionIds, regions, region!, ` ${fold(region!).replace(BETWEEN, " ")}`),
+          region: idOf(regionIds, regions, region!, ` ${spaced(fold(region!)).trim()}`),
           country: idOf(countryIds, countries, country!, country!),
         });
       }
@@ -177,7 +206,7 @@ export function* readCityList(bytes: Buffer): Generator<void, CityList | CityLis
       continue;
     }
     // All the names of a part are folded in one go, which costs far less than one at a time.
-    const lines = fold(names.join("\n")).split("\n").map((line) => Buffer.from(startsOfWords(line)));
+    const lines = spaced(fold(names.join("\n"))).split("\n").map((line) => Buffer.from(startsOfWords(line)));
     const starts = new Uint32Array(lines.length + 1);
     lines.forEach((line, i) => (starts[i + 1] = starts[i]! + line.length));
     chunks.push({
@@ -196,7 +225,7 @@ export function* readCityList(bytes: Buffer): Generator<void, CityList | CityLis
 /** What to look for, or undefined where nothing was typed. A comma parts a name from a region or a country;
  *  without one, each space may be where the two meet. */
 export function cityQuery(typed: string): CityQuery | undefined {
-  const plain = (text: string) => fold(text).replace(/[\s,，]+/g, " ").trim();
+  const plain = (text: string) => spaced(fold(text).replace(/\s+/g, " ")).replace(/ +/g, " ").trim();
   const text = typed.slice(0, TYPED_LENGTH);
   const comma = text.search(/[,，]/);
   const name = plain(comma < 0 ? text : text.slice(0, comma));
@@ -258,21 +287,22 @@ export function* findCities(list: CityList, query: CityQuery, language: string):
   const countryName = countryNames(language);
   // Only a narrowed reading needs every country's name. The first ones that a process asks for take some
   // milliseconds, so they are made a few at a time.
-  const countries: { code: string; name: string }[] = [];
+  const countries: { codes: readonly string[]; name: string }[] = [];
   if (query.narrowed.length > 0) {
     for (const code of list.countries) {
-      countries.push({ code: code.toLowerCase(), name: ` ${fold(countryName(code)).replace(BETWEEN, " ")}` });
+      const codes = [code.toLowerCase(), ALSO_CALLED[code] ?? ""];
+      countries.push({ codes, name: ` ${spaced(fold(countryName(code))).trim()}` });
       if (countries.length % COUNTRIES_AT_ONCE === 0) {
         yield;
       }
     }
   }
   const narrowed = query.narrowed.map(({ name, place }) => {
-    const words = ` ${place.replace(BETWEEN, " ")}`;
+    const words = ` ${place}`;
     return {
       name,
       regions: list.regions.map((region) => region.includes(words)),
-      countries: countries.map((country) => country.code === place || country.name.includes(words)),
+      countries: countries.map((country) => country.codes.some((code) => code.startsWith(place)) || country.name.includes(words)),
     };
   });
   const whole: [Chunk, number][] = [];

@@ -99,6 +99,40 @@ test("a second part narrows by region, by the country's name in the app's langua
   assert.deepEqual(numbers(await search("Springfield,")), [12, 13, 14]);
 }));
 
+/** What people type, and the city that each means. */
+const TYPED = [
+  ["Saint-Denis", 19], ["saint denis", 19], ["winston salem", 25], ["Winston-Salem", 25], ["aix en provence", 26],
+  ["stratford upon", 30], ["stratford-upon", 30], ["N'Djamena", 6], ["ndjamena", 6], ["n djamena", 6], ["L'Aquila", 29],
+  ["laquila", 29], ["l aquila", 29], ["l’aquila", 29], ["st petersburg", 20], ["St. Petersburg", 20], ["st.petersburg", 20],
+  ["saint petersburg", 20], ["washington dc", 22], ["washington d.c.", 22], ["muenchen", 7], ["münchen", 7], ["koeln", 21],
+  ["köln", 21], ["zuerich", 23], ["zürich", 23], ["giessen", 28], ["Gießen", 28], ["Springfield USA", 14], ["Springfield US", 14],
+  ["Springfield U.S.A.", 14], ["Cambridge UK", 27], ["Cambridge GB", 27], ["Cambridge UK", 27, "de"], ["San Francisco California", 9],
+  ["Santa Cruz", 16], ["New York", 3], ["Springfield Illinois", 14],
+];
+
+test("what people type finds the city that they mean", withList(async () => {
+  const lost = [];
+  for (const [typed, number, language = "en"] of TYPED) {
+    if (!numbers(await search(typed, language)).includes(number)) lost.push(`${typed} (${language})`);
+  }
+  assert.deepEqual(lost, []);
+  assert.deepEqual(numbers(await search("st petersburg")), [20, 24]);
+  for (const typed of ["sai", "sain", "saint"]) {
+    assert.ok(numbers(await search(typed)).includes(20), typed);
+  }
+}));
+
+test("typing a letter at a time never loses the city that the whole text finds", withList(async () => {
+  const lost = [];
+  for (const [typed, number, language = "en"] of TYPED) {
+    for (let length = 1; length <= typed.length; length += 1) {
+      const start = typed.slice(0, length);
+      if (!numbers(await search(start, language)).includes(number)) lost.push(`"${start}" of "${typed}" (${language})`);
+    }
+  }
+  assert.deepEqual(lost, []);
+}));
+
 test("a result has the name in the app's language, what tells it apart, and what is saved", withList(async () => {
   const [munich] = (await search("munich", "de-DE")).cities;
   assert.deepEqual(munich, {
