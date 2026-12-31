@@ -144,7 +144,7 @@ let drawn: DocumentPagesController | undefined;
 const drawnPages = () => drawn ??= {
   count: 12,
   shape: { width: 600, height: 800 },
-  shapes: new Map([[4, { width: 800, height: 600 }]]),
+  shapes: new Map([1, 2, 4].map(page => [page, page === 4 ? { width: 800, height: 600 } : { width: 600, height: 800 }])),
   pages: new Map([1, 2].flatMap((page): [number, DocumentPage][] => {
     const made = drawSamplePage(page, 1040, 1387);
     return made.kind === "decoded" ? [[page, { kind: "picture", pixels: made.image, size: { width: 600, height: 800 } }]] : [];

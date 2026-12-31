@@ -185,7 +185,11 @@ export function readDocumentPages(
 
   const tell = () => {
     if (!signal.aborted) {
-      onChange({ count, shape, shapes: new Map(shapes), failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
+      // The first page's shape stands for the others: also where it is another page's, when the first
+      // cannot be read.
+      const told = new Map(shapes);
+      if (shape && !told.has(1)) told.set(1, shape);
+      onChange({ count, shape, shapes: told, failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
     }
   };
 
