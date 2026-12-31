@@ -362,6 +362,25 @@ def player_checks():
         check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
+
+        # The panel opened by a press with no pointer on it, as a screen reader does it, and the player
+        # going then: the press goes with it.
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        wait(label, lambda l: l == "Now Playing: Salt, Nord")
+        time.sleep(0.6)
+        bar.action(item)
+        is_out = wait(lambda: there("bar-now-playing-panel"), bool)
+        time.sleep(0.8)
+        player.stop()
+        player = None
+        wait(label, lambda l: l is None)
+        time.sleep(0.6)
+        player = Player(bus, status="Playing", title="Tide", artist=["Nord"])
+        came = wait(label, lambda l: l == "Now Playing: Tide, Nord")
+        time.sleep(1.0)
+        out = there("bar-now-playing-panel")
+        check("nowPlaying.next-player-comes-closed", is_out and came == "Now Playing: Tide, Nord" and not out,
+              {"opened by the press": is_out, "the next item": came, "its panel out": out})
     except Exception as e:
         check("nowPlaying.run", False, {"error": str(e)[:200], "at": traceback.format_exc()[-900:]})
     finally:
