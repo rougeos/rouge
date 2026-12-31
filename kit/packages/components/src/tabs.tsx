@@ -285,20 +285,13 @@ const TabFrame = tiwi(Pressable)`
   justify-center
   gap-1.5
   corner-continuous
-  text-secondary
-  inactive:text-secondary
   focus-visible:ring-2
   ring-focus-ring
   ring-inset
 
   ${{
-    selected: `text-primary`,
-    material: `text-secondary-material`,
     press: `active:bg-fill-3`,
-    pointed: `
-      bg-fill-2
-      text-primary
-    `,
+    pointed: `bg-fill-2`,
     fading: `motion-state`,
   }}
 `;
@@ -321,13 +314,20 @@ const Label = tiwi.view`
   }}
 `;
 
-// The tab's icon, unseen where the close button is over it.
-const Mark = tiwi.view`
-  flex
-  flex-row
+// The words and the icon say their own color: one that is only inherited lands at once, with no fade.
+// The tab's icon is unseen where the close button is over it.
+const Mark = tiwi(Icon)`
   shrink-0
 
   ${{
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
     covered: `opacity-0`,
     fading: `motion-state`,
   }}
@@ -338,6 +338,18 @@ const Title = tiwi.text`
   shrink
   text-xs
   truncate
+
+  ${{
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
+    fading: `motion-state`,
+  }}
 `;
 
 const Track = tiwi.view`
@@ -350,13 +362,10 @@ const Track = tiwi.view`
 // The button's own box, placed by the tab's height.
 const CloseSpot = tiwi.view`
   absolute
+  top-0
+  start-px
   flex
   flex-row
-
-  ${{
-    unseen: `opacity-0`,
-    fading: `motion-state`,
-  }}
 `;
 
 const CloseButton = tiwi(Pressable)`
@@ -373,6 +382,14 @@ const CloseButton = tiwi(Pressable)`
       bg-fill-2
       text-primary
     `,
+  }}
+`;
+
+// The cross is what comes and goes: a button that is not drawn at all is gone for a screen reader.
+const Cross = tiwi(Icon)`
+  ${{
+    unseen: `opacity-0`,
+    fading: `motion-state`,
   }}
 `;
 
@@ -682,6 +699,8 @@ export const Tabs: FC<TabsProps> = props => {
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
                 const isCovered = isNarrow && !!onClose && id === hovered && !item.isGone;
+                const isPointed = id === hovered && !item.isGone;
+                const ink = id === selected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
                 // Under the pointer, words with no icon before them start past the close button.
                 const start = !isNarrow || (isCovered && !icon) ? closeRoom : NARROW_PAD;
                 return (
@@ -712,8 +731,8 @@ export const Tabs: FC<TabsProps> = props => {
                       }}
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
-                      $selected={id === selected} $material={isOnMaterial && id !== selected} $press={id !== selected}
-                      $pointed={id === hovered && id !== selected && !item.isGone}
+                      $press={id !== selected}
+                      $pointed={isPointed && id !== selected}
                       $fading={isFading}
                       style={{ radius: metrics.radius, pl: start, pr: isNarrow ? NARROW_PAD : closeRoom }}
                       testID={testID && `${testID}-${id}`}
@@ -724,20 +743,20 @@ export const Tabs: FC<TabsProps> = props => {
                       }}>
                       {isClosing ? undefined : (
                         <Label role="none" $entering={!!item.isNew}>
-                          {icon ? <Mark $covered={isCovered} $fading={isFading}><Icon icon={icon} size={14} /></Mark> : undefined}
-                          <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                          {icon ? <Mark icon={icon} size={14} $ink={ink} $covered={isCovered} $fading={isFading} /> : undefined}
+                          <Title $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-title`}>{title}</Title>
                         </Label>
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
-                      <CloseSpot role="none" $unseen={id !== hovered} $fading={isFading}
-                        style={{ top: closeGap, start: 1 + closeGap }}
+                      <CloseSpot role="none" style={{ mt: closeGap, ml: closeGap }}
                         onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
                           $pointed={id === closeHovered}
                           style={{ w: CLOSE_SIDE, h: CLOSE_SIDE, radius: metrics.radius - closeGap }}
                           onPress={() => close(id)}>
-                          <Icon icon={x} size={SCALE.sizes.small.icon} />
+                          <Cross icon={x} size={SCALE.sizes.small.icon} $unseen={!isPointed} $fading={isFading}
+                            testID={testID && `${testID}-${id}-cross`} />
                         </CloseButton>
                       </CloseSpot>
                     ) : undefined}
