@@ -37,7 +37,7 @@ const Buttons = tiwi.view`
 `;
 
 const Text = tiwi.text`
-  text-body
+  text-sm
   text-primary
 `;
 
