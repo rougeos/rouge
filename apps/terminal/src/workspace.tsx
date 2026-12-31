@@ -1,0 +1,415 @@
+// T507. Keep terminal hooks above the split view, which shows just one tab.
+import { useCallback, useRef, useState, type FC } from "react";
+import { Copy, Paste, SelectAll, useCommandHandler } from "@rouge-kit/commands";
+import {
+  Button, Column, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
+  WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
+} from "@rouge-kit/components";
+import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
+import { plural, t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { isolated } from "@rouge-kit/system";
+import { ClearHistory, NewSession, NewTab, Refresh } from "./commands.ts";
+import { Connection } from "./connection.tsx";
+import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
+import { SessionPicker } from "./sessionPicker.tsx";
+import type { Session } from "./sessions.ts";
+import { Shell } from "./shell.tsx";
+import { useSessions, type Service } from "./useSessions.ts";
+import type { ShellData } from "./useShell.ts";
+import type { WindowState } from "./windowState.ts";
+
+//
+// Props.
+//
+
+interface WorkspaceProps {
+  readonly service: Service | undefined;
+  readonly saved: WindowState;
+  readonly defaultLayout?: Layout;
+  readonly isInitiallyOpen?: boolean;
+}
+
+//
+// Style.
+//
+
+const Reopen = tiwi(Column)`
+  w-full
+  h-full
+  items-center
+  justify-center
+`;
+
+const SessionButton = tiwi(Pressable)`
+  flex
+  flex-row
+  min-w-0
+  items-center
+  gap-2
+  px-2
+  max-w-[192px]
+  corner-continuous
+  text-primary
+  active:bg-fill-3
+  open:bg-fill-3
+  focus-visible:ring-2
+  ring-focus-ring
+`;
+
+const SessionTitle = tiwi(Column)`
+  min-w-0
+  shrink
+  justify-center
+`;
+
+const EnvironmentName = tiwi.text`
+  text-[11px]
+  leading-[12px]
+  font-semibold
+  text-primary
+  truncate-fade
+`;
+
+const SessionName = tiwi.text`
+  text-[10px]
+  leading-[12px]
+  text-secondary-material
+  truncate-fade
+`;
+
+const Stack = tiwi(Column)`
+  flex-1
+  min-h-0
+  gap-2
+
+  ${{
+    split: "pb-2",
+    beforeDivider: "-me-0.5",
+    first: "ps-2",
+  }}
+`;
+
+const Pane = tiwi(Column)`
+  flex-1
+  min-h-0
+  overflow-hidden
+  rounded-window-card
+  corner-continuous
+  bg-window-content
+
+  ${{
+    selected: `
+      ring-1
+      ring-inset
+      ring-accent
+      dark:ring-focus-ring
+    `,
+  }}
+`;
+
+const Warning = tiwi(Row)`
+  items-center
+  px-3
+  py-2
+  gap-2
+`;
+
+const Notice = tiwi.text`
+  grow
+  whitespace-normal
+  text-sm
+  text-secondary
+`;
+
+//
+// Component.
+//
+
+export const Workspace: FC<WorkspaceProps> = props => {
+  const { service, saved, defaultLayout, isInitiallyOpen } = props;
+  const [layout, setLayout] = useState<Layout>(defaultLayout ?? { sessions: [] });
+  const [isClosed, setClosed] = useState(false);
+  const [isMissing, setMissing] = useState(false);
+  const [shells, setShells] = useState(new Map<string, ShellData>());
+  const [attempts, setAttempts] = useState(new Map<string, number>());
+  const latest = useRef(saved?.layout ?? layout);
+  const metrics = useMetrics("large");
+  const { environments, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
+    const previous = latest.current;
+    const next = reconcile(previous, hosts, canSelectFirst);
+    const old = previous.sessions.find(item => item.id === previous.selected);
+    const restored = next.sessions.find(item => item.id === next.selected);
+    setMissing(!!old && (!restored || panesOf(restored).length < panesOf(old).length));
+    // A successful refresh can retry a failed attachment. Never replace a healthy terminal.
+    setAttempts(before => {
+      const after = new Map(before);
+      shells.forEach((shell, key) => {
+        if (shell.status) {
+          after.set(key, (after.get(key) ?? 0) + 1);
+        }
+      });
+      return after;
+    });
+    change(next);
+  });
+  const { sessions, selected } = layout;
+  const session = sessions.find(item => item.id === selected);
+  const host = environments.find(item => item.id === session?.environment);
+  const tab = session?.tabs.find(item => item.id === session.activeTab);
+  const hasSplit = !!tab && (tab.columns.length > 1 || tab.columns[0].panes.length > 1);
+  const canCreate = !isBusy && problem !== "uncertainUnavailable";
+  const active = tab && host ? shells.get(keyOf({ environment: host.id, session: tab.activePane })) : undefined;
+
+  // Attach only after visiting a workspace. Continue reading all of its panes while other
+  // tabs or sessions are in front. Closing a tab removes these keys and detaches its shells.
+  const [open, setOpen] = useState(() => new Set(session ? panesOf(session).map(keyOf) : []));
+  const register = useCallback((pair: Session, data: ShellData | undefined) => {
+    setShells(current => {
+      const next = new Map(current);
+      if (data) {
+        next.set(keyOf(pair), data);
+      } else {
+        next.delete(keyOf(pair));
+      }
+      return next;
+    });
+  }, []);
+
+  function change(next: Layout, closed: readonly Session[] = []) {
+    latest.current = next;
+    setLayout(next);
+    const current = next.sessions.find(item => item.id === next.selected);
+    const available = new Set(next.sessions.flatMap(panesOf).map(keyOf));
+    setOpen(before => {
+      const retained = new Set([...before].filter(key => available.has(key)));
+      closed.forEach(pair => retained.delete(keyOf(pair)));
+      if (current) {
+        panesOf(current).forEach(pair => retained.add(keyOf(pair)));
+      }
+      return retained;
+    });
+    save(next);
+  }
+
+  function update(next: WorkspaceSession, closed: readonly Session[] = []) {
+    change({
+      selected: next.id,
+      sessions: [...sessions.map(item => item === session ? next : item), ...closed.map(pair => single(pair))],
+    }, closed);
+  }
+
+  function updateTab(next: Tab) {
+    if (session) {
+      update({ ...session, tabs: session.tabs.map(item => item.id === next.id ? next : item) });
+    }
+  }
+
+  function closePanes(closed: readonly Session[], nextTab?: string) {
+    if (!session || isBusy) {
+      return;
+    }
+    const next = keepPanes({ ...session, activeTab: nextTab ?? session.activeTab }, pair => !closed.includes(pair));
+    if (next) {
+      update(next, closed);
+    }
+  }
+
+  function start(id: string) {
+    if (canCreate) {
+      // Closing the window before NewSession answers can also leave an unnamed shell.
+      if (!latest.current.selected) {
+        const pending = { ...latest.current, needsChoice: true };
+        latest.current = pending;
+        save(pending);
+      }
+      create(id, pair => {
+        const created = single(pair);
+        setMissing(false);
+        change({ sessions: [...sessions, created], selected: created.id });
+      });
+    }
+  }
+
+  function add(kind: "tab" | "right" | "below") {
+    if (!canCreate || !host || !tab || !session) {
+      return;
+    }
+    create(host.id, pair => {
+      if (kind === "tab") {
+        const next = newTab(pair);
+        update({ ...session, activeTab: next.id, tabs: [...session.tabs, next] });
+      } else {
+        updateTab(split(tab, pair, kind));
+      }
+    });
+  }
+
+  useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
+  useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
+  useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });
+  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: !!active });
+  useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active && !active.status });
+  useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: !!active });
+  useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: !!active });
+
+  function sessionTitle(item: WorkspaceSession) {
+    const number = sessions.filter(other => other.environment === item.environment).indexOf(item) + 1;
+    return item.title ? isolated(item.title) : t`Session ${number}`;
+  }
+  const hostName = host ? isolated(host.name) : t`Terminal`;
+  const subtitle = session ? sessionTitle(session) : t`Sessions`;
+  const title = session ? t`${hostName} · ${subtitle}` : hostName;
+  const entries = environments.flatMap<MenuEntry>((environment, i) => [
+    ...(i ? [{ separator: true } as const] : []),
+    { group: isolated(environment.name) },
+    ...sessions.filter(item => item.environment === environment.id).map(item => {
+      const count = item.tabs.length;
+      return {
+        value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
+        detail: t`${plural(count, { one: "# tab", other: "# tabs" })}`,
+      };
+    }),
+    {
+      value: `new-${environment.id}`, icon: plus, isDisabled: !canCreate,
+      label: environment.state === "stopped" ? t`Start and Open Shell` : t`New Session`,
+    },
+  ]);
+  const chooseSession = (id: string) => {
+    if (isBusy) {
+      return;
+    }
+    const environment = environments.find(item => `new-${item.id}` === id);
+    if (environment) {
+      start(environment.id);
+    } else if (sessions.some(item => item.id === id)) {
+      setMissing(false);
+      acknowledge();
+      change({ sessions, selected: id });
+    }
+  };
+
+  const notice = problem === "unavailable" ? t`Couldn’t load development environments. Try refreshing the list.`
+    : problem === "developerMode" ? t`You need an administrator account. Turn on Developer Mode for your account in Settings → General.`
+    : problem === "failed" ? t`Couldn’t start a shell in this environment.`
+    : problem === "uncertain" ? t`The shell may have started. Check the running sessions before starting another.`
+    : problem === "uncertainUnavailable" ? t`The shell may have started. Refresh to see which sessions are running.`
+    : problem === "missing" || isMissing ? t`An environment or shell is no longer available.`
+    : undefined;
+  if (isClosed) {
+    return (
+      <Reopen role="none">
+        <Button testID="terminal-reopen" onPress={() => setClosed(false)}><Tr>Reopen Terminal</Tr></Button>
+      </Reopen>
+    );
+  }
+
+  const panes: SplitViewPane[] = tab && host ? tab.columns.map((column, i) => {
+    const number = i + 1;
+    const width = Math.floor((800 - 8) / tab.columns.length);
+    // Each split pane draws its own rounded edge directly on the material.
+    // SplitView reserves 10 pt for a sidebar divider. Keep the visible gap at 8 pt.
+    const panel = {
+      id: column.id, label: t`Column ${number}`, minWidth: Math.min(120, width), isSidebar: hasSplit,
+      content: (
+        <Stack role="none" $split={hasSplit} $beforeDivider={number < tab.columns.length} $first={hasSplit && i === 0}>
+          {column.panes.map(pair => {
+            const shell = shells.get(keyOf(pair));
+            const isSelected = pair.session === tab.activePane;
+            return (
+              <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
+                onFocusWithin={hasFocus => {
+                  if (hasFocus && !isSelected && !isBusy) {
+                    updateTab({ ...tab, activePane: pair.session });
+                  }
+                }}>
+                {shell && <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
+                  textSize={11} isInactive={!isSelected} onRefresh={refresh} />}
+              </Pane>
+            );
+          })}
+        </Stack>
+      ),
+    };
+    return number === tab.columns.length ? panel : { ...panel, width: column.width ?? width };
+  }) : [];
+
+  return (
+    <>
+      {sessions.flatMap(panesOf).filter(pair => open.has(keyOf(pair))).map(pair => (
+        <Connection key={`${keyOf(pair)}:${attempts.get(keyOf(pair)) ?? 0}`} pair={pair} connect={service?.connect} onChange={register} />
+      ))}
+      <WindowFrame title={title} layout="unified" isAppWindow={!!service} width={800} height={520} testID="terminal"
+        toolbar={
+          <Toolbar label={title}>
+            <Menu label={t`Environments and Sessions`} entries={entries} isInitiallyOpen={isInitiallyOpen}
+              testID="terminal-hosts"
+              trigger={
+                <SessionButton label={title} description={t`Switch environments or sessions`} isDisabled={!entries.length}
+                  style={{ h: metrics.height, radius: metrics.radius }}>
+                  <Icon icon={server} size={14} />
+                  <SessionTitle role="none">
+                    <EnvironmentName testID="terminal-environment">{hostName}</EnvironmentName>
+                    <SessionName>{subtitle}</SessionName>
+                  </SessionTitle>
+                  <Icon icon={chevronDown} size={12} />
+                </SessionButton>
+              }
+              onAction={chooseSession} />
+            {session && tab && (
+              <>
+                <Tabs
+                  key={session.id}
+                  label={t`Tabs`}
+                  tabs={session.tabs.map((item, i) => {
+                    const number = i + 1;
+                    return { id: item.id, title: item.title ?? (i ? t`Shell ${number}` : t`Shell`), icon: terminal };
+                  })}
+                  selected={tab.id}
+                  testID="terminal-tabs"
+                  onSelect={id => {
+                    if (!isBusy) {
+                      update({ ...session, activeTab: id });
+                    }
+                  }}
+                  onClose={session.tabs.length > 1 ? (id, next) => {
+                    const closing = session.tabs.find(item => item.id === id);
+                    if (closing && next) {
+                      closePanes(closing.columns.flatMap(column => column.panes), tab.id === id ? next : tab.id);
+                    }
+                  } : undefined}
+                  onNew={() => add("tab")}
+                />
+                <JoinedButtons label={t`Split Pane`}>
+                  <IconButton label={t`Split Right`} icon={columns2} isDisabled={!canCreate} testID="terminal-split-right" onPress={() => add("right")} />
+                  <IconButton label={t`Split Below`} icon={rows2} isDisabled={!canCreate} testID="terminal-split-below" onPress={() => add("below")} />
+                </JoinedButtons>
+                <IconButton label={t`Close Pane`} icon={x} isBare
+                  isDisabled={!hasSplit || isBusy} testID="terminal-close-pane"
+                  onPress={() => closePanes(panesOf(session).filter(pair => pair.session === tab.activePane))} />
+              </>
+            )}
+          </Toolbar>
+        }
+        onClose={service ? undefined : () => setClosed(true)}>
+        {notice && (
+          <Warning role="none">
+            <Notice role="status" testID="terminal-error">{notice}</Notice>
+            {tab && <Button testID="terminal-refresh" isDisabled={isBusy} onPress={refresh}><Tr>Refresh</Tr></Button>}
+          </Warning>
+        )}
+        {tab && host ? (
+          <SplitView key={`${host.id}:${tab.id}`} panes={panes} testID="terminal-panes"
+            onResize={(id, width) => updateTab({
+              ...tab, columns: tab.columns.map(column => column.id === id ? { ...column, width } : column),
+            })} />
+        ) : (
+          <WindowContent isAlone>
+            <SessionPicker environments={environments} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
+              hasSessions={!!sessions.length} onRefresh={refresh} onStart={start} />
+          </WindowContent>
+        )}
+      </WindowFrame>
+    </>
+  );
+};
