@@ -191,6 +191,8 @@ shares no build with the renderer.
       terminal, an office suite) gets that toolkit's factor all the same. The factors were measured
       up and down, and are used across too. Qt 5 was not measured, so it is unknown.
     - `windows` on the control socket says each window's `toolkit`.
+    - GPUI maps no file that tells it. A client that nothing else classes has its program read for two
+      of GPUI's paths (`src/gpui.rs`); it is divided by 3 and glided from its next stroke on.
   - One glide in every app (T755, D222; `src/glide.rs`): our own apps glide by themselves after a
     flick, from the scroll and its stop. For an app of a toolkit in the table above, the compositor
     glides: after the lift it goes on sending the finger's scroll along the same curve as our apps'

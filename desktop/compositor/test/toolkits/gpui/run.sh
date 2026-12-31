@@ -66,10 +66,6 @@ for n in gpui gpui-zed; do
   run --only "$n" --fingers --repeat 3 --cases distance,own,own-gentle,clicks | tee "$OUT/$n.jsonl" | python3 -I desktop/compositor/test/toolkits/gpui/short.py
 done
 
-# What it would be with Sonora's distance divided and our own glide sent: the flick, our
-# glide as finger frames, its stop held back 300 ms.
-echo "=== gpui, divided by 4.5, our glide sent"
-run --only gpui --correct gpui=4.5 --cases distance,held-gap-300 | tee "$OUT/gpui-divided.jsonl" | python3 -I desktop/compositor/test/toolkits/gpui/short.py
 fi
 
 # The released program itself, in a folder of its own.

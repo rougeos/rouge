@@ -19042,7 +19042,7 @@ def glides(renderer, target, work):
             if who == "qt-kde":
                 check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
-            if who in ("unknown", "ours"):
+            if mark in (None, "kit_node_host.node"):
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
                 p.close()
                 continue

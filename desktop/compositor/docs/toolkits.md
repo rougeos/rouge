@@ -475,28 +475,46 @@ of 2026-12-29), and Sonora's released program itself. Strokes go in as a touchpa
 - Sonora's fork **glides by itself** after `axis_stop` on Wayland, if the last movements were over
   500 of its pixels a second (111 points a second of the finger) and no more than 40 ms old. Zed's
   has no glide.
-- Neither maps a library of a toolkit, so **both are unknown**: the compositor sends the scroll as
-  it is and adds no glide. There is one glide in Sonora, its own.
+- Neither maps a library of a toolkit, so **both were unknown**: the compositor sent the scroll as
+  it is and added no glide. There was one glide in Sonora, its own.
 
-| Content's travel, in points | Ours | Sonora 0.55.2's GPUI | Zed's GPUI |
-| --- | --- | --- | --- |
-| A slow stroke of 100 | 100 | 450 | 300 |
-| A flick of 360 at 3,000 points a second, in all | 1,042 | 5,611 (moving 3.3 s after the lift) | 1,080 (no glide) |
-| A flick of 72 at 600 points a second, in all | 152 | 1,671 | 216 |
-| Three clicks of a wheel | not measured here | 234 | 234 |
-
-("Ours" is the path of our apps' own curve for the same frames, which the check works out.)
+Sonora moved for 3.3 s after the lift of the faster flick in the table below. ("Ours" there is the
+path of our apps' own curve for the same frames, which the check works out.)
 
 **Sonora's release** (the plain program, 104 MB on arm64) is taken for unknown, as its window says.
 It names no toolkit library to open later either. It holds GPUI's source paths, among them
 `gpui_platform_linux` and the checkout `gpui-b140c6dfd3c02439/6dbe4a7`.
 
-**Divided by 4.5 with our glide** (our glide's frames and its stop 300 ms after, sent past the
-feel): the content went 4.5 times what was sent and stood still after the stop, so one glide,
-ours. The stop must wait: a stop within 40 ms of a fast movement starts GPUI's own.
+**What was built** (the coordinator's choice, 2026-12-31): `Toolkit::Gpui`, divided by 3 (Zed's
+number) and glided by the compositor, its stop 300 ms after the last movement, so that Sonora's own
+glide never starts. A wheel is as before.
 
-Not done: a class for GPUI. It maps no file that tells it, and the two factors differ. Not
-measured: the Flatpak and AppImage of Sonora, a real touchpad.
+| Content's travel, in points | Ours | Sonora 0.55.2, before | after | Zed's, before | after |
+| --- | --- | --- | --- | --- | --- |
+| A slow stroke of 100 | 100 | 450 | 150 | 300 | 100 |
+| A flick of 360 at 3,000 a second | 1,042 | 5,611 | 1,562 | 1,080 | 1,041 |
+| A flick of 72 at 600 a second | 152 | 1,671 | 228 | 216 | 152 |
+| Three clicks of a wheel | not measured here | 234 | 234 | 234 | 234 |
+
+Sonora goes 1.5 times as far as ours: its own copy makes it 4.5. A row for that is in
+[upstream.md](upstream.md).
+
+**How it is told** (`src/gpui.rs`). GPUI is linked into the program and maps no file of its own. Its
+panics carry its source paths into the program: `crates/gpui/src`, and `crates/gpui_platform_linux/src`
+(`crates/gpui_linux/src` in older ones). A program that holds the first and one of the others is GPUI's.
+
+- Only a program that no mapped file classes is read: its own executable, 256 MB at most, one at a
+  time, on a thread of its own. Nothing waits: the first window comes as before (1 ms in the check,
+  with a read of 1.5 s under way). The class counts from the client's next stroke.
+- The answer is remembered by the file (device, inode, size, both times), 64 of them.
+- **How it can be wrong.** A GPUI app whose build strips those paths, or takes GPUI from crates.io
+  (there the paths are `gpui-<version>/src`), is not told, and scrolls as before. A program that
+  holds both paths as text and is no GPUI app is divided by 3: its finger scroll goes a third as far,
+  and nothing else changes.
+
+@@MARKS@@
+
+Not measured: the Flatpak and AppImage of Sonora, a real touchpad, its own list views.
 
 ## wxWidgets (T1881)
 
