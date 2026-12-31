@@ -17,6 +17,7 @@
     "@rouge-kit/icons": "workspace:*",
     "@rouge-kit/intl": "workspace:*",
     "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-app-states": "workspace:*",
     "@rouge-kit/shell-feed": "workspace:*",
     "@rouge-kit/style": "workspace:*",
     "@rouge-kit/system": "workspace:*"
