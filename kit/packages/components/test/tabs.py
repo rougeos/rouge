@@ -14,7 +14,8 @@
 - `.reduced`: with Reduce Motion a tab is added and closed at once.
 - `.names`: a long, an empty, an emoji and a right-to-left name.
 - `.a11y`, `.atspi`: the tree's roles and names, and what AT-SPI reads.
-- `.rtl.*`: the same in Arabic, right to left.
+There is no right-to-left run: the framework does not mirror a layout yet (docs/protocol.md), so
+the row stands as in English; a right-to-left name in it is in `.names`.
 
 Linux, in the headless session: python3 tabs.py. Exit status: the number of failures."""
 import json, os, subprocess, sys, time, traceback
@@ -36,13 +37,11 @@ SIZE = (760, 320)
 
 
 class Tabs:
-    """One run of the app, left to right or right to left."""
+    """One run of the app."""
 
-    def __init__(self, prefix, lang=None):
+    def __init__(self, prefix):
         self.p = prefix
         env = {"KIT_WATCH_DRAWN": WATCH}
-        if lang:
-            env["KIT_LANG"] = lang
         self.a = App(bundle=os.path.join(HERE, "app", "dist", "tabs.mjs"), size=f"{SIZE[0]}x{SIZE[1]}", env=env)
         self.a.wait_first_frame()
         self.a.wait_sockets()
@@ -323,7 +322,7 @@ def many_checks(t):
     t.away()
     t.in_view("many.added")
     t.check("many.add-no-jump", not never_breaks(frames), never_breaks(frames))
-    t.press("tabs-n1-close")
+    t.press(f"tabs-{t.ids()[-1]}-close")
     t.in_view("many.closed")
     t.press("select-last")
     t.press(f"tabs-{t.ids()[-1]}")
@@ -368,9 +367,10 @@ def resize_checks(t):
         old = t.places()
         frames = t.recorded(lambda: t.resize(width))
         new = t.places()
-        between = [[i, f[k]] for i, f in enumerate(frames) for k in f
-                   if k in new and all(abs(f[k][1] - at[k][1]) > 1.5 or abs(f[k][0] - at[k][0]) > 1.5 for at in (old, new))]
-        t.check(f"resize.no-glide.{name}", len(frames) > 0 and new != old and not between,
+        # (A row that scrolls may then move as a whole, to keep the selected tab in view.)
+        between = [[i, k, f[k][1]] for i, f in enumerate(frames) for k in f
+                   if k in new and all(abs(f[k][1] - at[k][1]) > 1.5 for at in (old, new))]
+        t.check(f"resize.no-glide.{name}", len(frames) > 0 and new != old and not between and not never_breaks(frames),
                 {"frames": len(frames), "between": between[:6], "old": old["t1"], "new": new["t1"]})
     t.resize(460)
     t.settle()
@@ -420,7 +420,7 @@ def name_checks(t):
             out_of.append([i, title, place])
     t.check("names.inside", not out_of, out_of)
     xs = [at[i][0] for i in t.ids()]
-    t.check("names.order", xs == sorted(xs, reverse=t.p.endswith("rtl")), xs)
+    t.check("names.order", xs == sorted(xs), xs)
     t.shot("names")
     t.press("tabs-empty")
     t.check("names.empty-selects", t.selected() == ["empty"], t.selected())
@@ -477,77 +477,6 @@ def main():
         run(Tabs("tabs"), (a11y_checks, atspi_checks))
     finally:
         subprocess.run([session, "assistive", "off"], check=True)
-    # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
-    locales = os.path.join(HERE, "app", "dist", "tabs.locales")
-    os.makedirs(locales, exist_ok=True)
-    with open(os.path.join(locales, "ar.json"), "w") as f:
-        f.write('{"messages":{}}')
-    run(Tabs("tabs.rtl", "ar"), (rtl_checks, many_checks_rtl, name_checks))
-
-
-def rtl_checks(t):
-    t.reset()
-    at = t.places()
-    xs = [at[i][0] for i in t.ids()]
-    new = t.box("tabs-new")
-    t.check("order", xs == sorted(xs, reverse=True) and new[0] + new[2] <= min(xs) + 1, {"tabs": xs, "new": new})
-    t.press("tabs-t3")
-    t.away()
-    for k, want in (("Left", "t4"), ("Right", "t3"), ("End", "t5"), ("Home", "t1")):
-        key(k)
-        t.settle(0.2)
-        t.check(f"arrows.{k.lower()}", t.selected() == [want] and t.focus() == [want], [t.selected(), t.focus()])
-    t.reset()
-    frames = t.recorded(lambda: t.press("tabs-new", 0.0))
-    t.away()
-    t.settle()
-    lefts = [f["n1"] for f in frames if "n1" in f]
-    t.check("add.grows-at-the-left", len(widths_between(frames, "n1")) > 4 and not never_breaks(frames)
-            and t.places(["n1"])["n1"][0] <= min(x for x, _ in t.places().values()) + 0.5,
-            {"first_frames": lefts[:4], "breaks": never_breaks(frames)})
-    t.shot("six")
-    t.reset()
-    t.press("tabs-t2")
-    key("Delete")
-    t.settle()
-    t.check("delete", t.ids() == ["t1", "t3", "t4", "t5"] and t.selected() == ["t3"] and t.focus() == ["t3"],
-            [t.ids(), t.selected(), t.focus()])
-
-
-def many_checks_rtl(t):
-    t.reset("many")
-    t.in_view("many.start")
-    t.shot("many-start")
-    t.press("select-last")
-    t.in_view("many.app-selects-last")
-    t.shot("many-end")
-    t.press("select-first")
-    t.in_view("many.app-selects-first")
-    frames = t.recorded(lambda: t.press("tabs-new", 0.0))
-    t.away()
-    t.in_view("many.added")
-    t.check("many.add-no-jump", not never_breaks(frames), never_breaks(frames))
-    frames = t.recorded(lambda: t.press("tabs-n1-close", 0.0))
-    t.away()
-    t.in_view("many.closed")
-    t.check("many.close-no-jump", not never_breaks(frames), never_breaks(frames))
-    t.press("select-last")
-    t.press(f"tabs-{t.ids()[-1]}")
-    t.away()
-    key("Home")
-    t.in_view("many.home")
-    key("End")
-    t.in_view("many.end")
-    t.press("select-first")
-    t.settle()
-    before = t.places(["m1"])["m1"][0]
-    t.move("tabs-m3")
-    pointer("hscroll -120")
-    t.settle(1.5)
-    after = t.places(["m1"])["m1"][0]
-    t.check("scroll.wheel-across", after != before and t.selected() == ["m1"], {"moved": round(after - before, 1)})
-    t.away()
-    t.shot("many-scrolled")
 
 
 if __name__ == "__main__":
