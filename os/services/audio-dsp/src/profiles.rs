@@ -49,11 +49,15 @@ pub struct Stage2aModelBounds {
     /// Required lookahead window bounds in frames (e.g. `48..=192`).
     pub min_lookahead_frames: usize,
     pub max_lookahead_frames: usize,
+    /// Required lookahead release time bounds in milliseconds (for j313: `20..=250`).
+    pub min_lookahead_release_ms: u32,
+    pub max_lookahead_release_ms: u32,
     /// Required thermal time constant bounds in milliseconds (e.g. `1000..=10000`).
     pub min_thermal_tau_ms: u32,
     pub max_thermal_tau_ms: u32,
-    /// Minimum governor-to-verifier headroom in `cdB` (e.g. `>= 50` = `0.50 dB`).
+    /// Required governor-to-verifier headroom bounds in `cdB` (for j313: `50..=100`).
     pub min_verifier_headroom_cdb: i32,
+    pub max_verifier_headroom_cdb: i32,
     /// Maximum allowed sub-HP band ceiling in `cdB` (for j313: `-2200` = `-22.00 dBFS`).
     pub max_sub_hp_cdb: i32,
 }
@@ -108,9 +112,12 @@ pub const J313_MODEL_BOUNDS: KnownModelBounds = KnownModelBounds {
         min_excursion_hp_hz: 150,
         min_lookahead_frames: 48,
         max_lookahead_frames: 192,
+        min_lookahead_release_ms: 20,
+        max_lookahead_release_ms: 250,
         min_thermal_tau_ms: 1_000,
         max_thermal_tau_ms: 10_000,
         min_verifier_headroom_cdb: 50,
+        max_verifier_headroom_cdb: 100,
         max_sub_hp_cdb: -2200,
     },
     sample_rate_hz: 48_000,
@@ -493,17 +500,49 @@ impl SignalPathLimiterParams {
                 prot.lookahead_frames, s2.min_lookahead_frames, s2.max_lookahead_frames, b.id
             ));
         }
+        if prot.lookahead_frames >= self.period_frames {
+            return Err(format!(
+                "protection lookahead_frames {} must be strictly less than period_frames {} for '{}'",
+                prot.lookahead_frames, self.period_frames, b.id
+            ));
+        }
+        if !(s2.min_lookahead_release_ms..=s2.max_lookahead_release_ms)
+            .contains(&prot.lookahead_release_ms)
+        {
+            return Err(format!(
+                "protection lookahead_release_ms {} outside compiled {}..={} for '{}'",
+                prot.lookahead_release_ms,
+                s2.min_lookahead_release_ms,
+                s2.max_lookahead_release_ms,
+                b.id
+            ));
+        }
         if !(s2.min_thermal_tau_ms..=s2.max_thermal_tau_ms).contains(&prot.thermal_tau_ms) {
             return Err(format!(
                 "protection thermal_tau_ms {} outside compiled {}..={} for '{}'",
                 prot.thermal_tau_ms, s2.min_thermal_tau_ms, s2.max_thermal_tau_ms, b.id
             ));
         }
-        if prot.verifier_headroom_cdb < s2.min_verifier_headroom_cdb {
+        if !(s2.min_verifier_headroom_cdb..=s2.max_verifier_headroom_cdb)
+            .contains(&prot.verifier_headroom_cdb)
+        {
             return Err(format!(
-                "protection verifier_headroom_db {} cdB below compiled min {} cdB for '{}'",
-                prot.verifier_headroom_cdb, s2.min_verifier_headroom_cdb, b.id
+                "protection verifier_headroom_db {} cdB outside compiled {}..={} cdB for '{}'",
+                prot.verifier_headroom_cdb,
+                s2.min_verifier_headroom_cdb,
+                s2.max_verifier_headroom_cdb,
+                b.id
             ));
+        }
+        if let Some(dsp) = &self.dsp {
+            for (idx, band) in dsp.eq.iter().enumerate() {
+                if band.freq_hz < f64::from(prot.excursion_hp_hz) && band.gain_db > 0.0 {
+                    return Err(format!(
+                        "dsp eq[{idx}] boosts below protection excursion_hp_hz ({} Hz < {} Hz, gain_db={}) for '{}'",
+                        band.freq_hz, prot.excursion_hp_hz, band.gain_db, b.id
+                    ));
+                }
+            }
         }
         let max_sub_for_rms = prot
             .rms_ceiling_cdb
@@ -798,6 +837,15 @@ impl SignalPathProfile {
         self.limiter.validate()?;
         self.kernel_guard.validate_against_bounds(bounds)?;
         self.limiter.validate_against_bounds(bounds)?;
+
+        if let Some(prot) = &self.limiter.protection {
+            if prot.lookahead_frames >= self.limiter.period_frames {
+                return Err(format!(
+                    "protection lookahead_frames {} must be strictly less than period_frames {}",
+                    prot.lookahead_frames, self.limiter.period_frames
+                ));
+            }
+        }
 
         // Defense-in-depth timing cross-check: period must fit well inside refresh, and
         // hardware DMA buffer must fit strictly inside the lease duration.
@@ -1404,5 +1452,110 @@ mod tests {
                 "Stage 2a validation must fail closed on {label}"
             );
         }
+    }
+
+    #[test]
+    fn stage2a_rejects_positive_eq_boost_below_excursion_hp_hz() {
+        let mut stage2a_bounds = J313_MODEL_BOUNDS;
+        stage2a_bounds.max_ceiling_cdb = -1500;
+
+        let bad_sub_hp_boost = r#",
+    "dsp": {
+      "excursion_hp_hz": 150,
+      "eq": [{"kind": "peaking", "freq_hz": 100.0, "q": 1.0, "gain_db": 3.0}]
+    },
+    "protection": {
+      "excursion_hp_hz": 150,
+      "rms_ceiling_db": "-18.00",
+      "thermal_tau_ms": 3000,
+      "lookahead_frames": 96,
+      "lookahead_release_ms": 60,
+      "verifier_headroom_db": "0.50",
+      "sub_hp_ceiling_db": "-22.00"
+    }"#;
+        let bad_json = profile_json_with_ceiling_and_extra("-15.00", bad_sub_hp_boost);
+        assert!(
+            SignalPathProfile::from_json_str_with_bounds(&bad_json, &stage2a_bounds).is_err(),
+            "positive EQ boost below excursion_hp_hz must be rejected"
+        );
+
+        let ok_sub_hp_cut = r#",
+    "dsp": {
+      "excursion_hp_hz": 150,
+      "eq": [{"kind": "peaking", "freq_hz": 100.0, "q": 1.0, "gain_db": -3.0}]
+    },
+    "protection": {
+      "excursion_hp_hz": 150,
+      "rms_ceiling_db": "-18.00",
+      "thermal_tau_ms": 3000,
+      "lookahead_frames": 96,
+      "lookahead_release_ms": 60,
+      "verifier_headroom_db": "0.50",
+      "sub_hp_ceiling_db": "-22.00"
+    }"#;
+        let ok_json = profile_json_with_ceiling_and_extra("-15.00", ok_sub_hp_cut);
+        SignalPathProfile::from_json_str_with_bounds(&ok_json, &stage2a_bounds)
+            .expect("negative EQ cut below excursion_hp_hz must remain allowed");
+    }
+
+    #[test]
+    fn stage2a_bounds_enforce_lookahead_release_ms_verifier_headroom_max_and_period_relation() {
+        let mut stage2a_bounds = J313_MODEL_BOUNDS;
+        stage2a_bounds.max_ceiling_cdb = -1500;
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.min_lookahead_release_ms, 20);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.max_lookahead_release_ms, 250);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.min_verifier_headroom_cdb, 50);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.max_verifier_headroom_cdb, 100);
+
+        let bad_cases: &[(&str, &str)] = &[
+            (
+                "lookahead_release_ms below compiled min 20",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 19, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "lookahead_release_ms above compiled max 250",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 251, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
+                "verifier_headroom_db above compiled max 1.00 dB",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "1.01", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+        ];
+        for &(label, snippet) in bad_cases {
+            let json = profile_json_with_ceiling_and_extra("-15.00", snippet);
+            assert!(
+                SignalPathProfile::from_json_str_with_bounds(&json, &stage2a_bounds).is_err(),
+                "Stage 2a bounds must reject {label}"
+            );
+        }
+
+        // Edge values 20 ms, 250 ms, and 1.00 dB headroom must validate cleanly.
+        for snippet in [
+            r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 20, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 250, "verifier_headroom_db": "1.00", "sub_hp_ceiling_db": "-22.00"}"#,
+        ] {
+            let json = profile_json_with_ceiling_and_extra("-15.00", snippet);
+            SignalPathProfile::from_json_str_with_bounds(&json, &stage2a_bounds)
+                .expect("boundary release_ms / headroom must validate");
+        }
+
+        // lookahead_frames >= period_frames must fail closed in validate_with_bounds!
+        let mut small_period_bounds = stage2a_bounds;
+        small_period_bounds.period_frames = 96;
+        small_period_bounds.hw_buffer_frames = 768;
+        let mut p = SignalPathProfile::from_json_str_with_bounds(
+            &profile_json_with_ceiling_and_extra(
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            &stage2a_bounds,
+        )
+        .expect("construct base profile");
+        p.limiter.period_frames = 96;
+        p.limiter.hw_buffer_frames = 768;
+        assert!(
+            p.validate_with_bounds(&small_period_bounds).is_err(),
+            "lookahead_frames >= period_frames must fail closed"
+        );
     }
 }

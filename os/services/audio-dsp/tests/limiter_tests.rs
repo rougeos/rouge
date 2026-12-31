@@ -808,19 +808,31 @@ fn stage2a_burst_500ms_silence_burst_and_repeated_restarts_stay_strictly_bounded
             }
             now_ns += BLOCK_NS_48K;
         }
-        for _ in 0..94 {
+        // M3: Stage 2a flushes the 96-frame lookahead + HPF tail cleanly before counting
+        // 500 ms (94 blocks) of silent output toward silence release.
+        let mut released_this_cycle = false;
+        for sblk in 0..120 {
             let b = lim
                 .process_block_at(&silence, &mut out, now_ns)
                 .expect("silence block");
-            if b.should_release_for_silence() {
-                silence_releases += 1;
+            if sblk == 0 {
+                assert!(
+                    !b.is_silent(),
+                    "first silent input block must NOT report is_silent while flushing lookahead tail"
+                );
             }
             for frame in b.samples().as_chunks::<2>().0 {
                 let s = f64::from(frame[0]) / f64::from(i32::MAX);
                 indep_e = (1.0 - alpha) * indep_e + alpha * s * s;
             }
             now_ns += BLOCK_NS_48K;
+            if b.should_release_for_silence() {
+                silence_releases += 1;
+                released_this_cycle = true;
+                break;
+            }
         }
+        assert!(released_this_cycle, "expected silence release after lookahead tail flushed");
     }
     assert_eq!(silence_releases, 10, "expected 10 silence releases");
 
@@ -892,16 +904,17 @@ fn stage2a_lookahead_zero_replay_and_oldest_frame_timestamp_tracking() {
     );
     assert_eq!(b3.oldest_frame_t_capture_ns(), Some(t3));
 
-    // Backward timestamp tracking: if block B has t_b < t_a while lookahead holds frames from t_a,
-    // oldest_frame_t_capture_ns surfaces the future timestamp t_a (> t_b) so engine fails closed!
+    // Backward timestamp tracking (M5): if block B has t_b < t_a while lookahead holds
+    // frames from t_a, oldest_frame_t_capture_ns surfaces Some(u64::MAX) so frames_are_fresh
+    // ALWAYS fails closed even if `now` advances past `t_a` before the check!
     let t_a = 2_000_000_000_u64;
     let t_b = 1_500_000_000_u64; // backward jump!
     lim.process_block_at(&sq, &mut out, t_a).expect("block A");
     let b_back = lim.process_block_at(&sq, &mut out, t_b).expect("block B");
     assert_eq!(
         b_back.oldest_frame_t_capture_ns(),
-        Some(t_a),
-        "backward timestamp must surface t_a > t_b for fail-closed engine rejection"
+        Some(u64::MAX),
+        "M5: backward timestamp must surface Some(u64::MAX) for fail-closed engine rejection"
     );
 }
 
@@ -980,4 +993,39 @@ fn stage2a_adversarial_waveforms_asymmetric_stepped_40hz_and_plus_12db_eq() {
         assert!(channel_rms_db(b.samples(), 0) <= -17.5);
         now_ns += BLOCK_NS_48K;
     }
+}
+
+#[test]
+fn m3_stage2a_is_silent_reflects_output_and_m5_backward_clock_after_reset_surfaces_u64_max() {
+    let cfg = stage2a_j313_cap_cfg(None);
+    let n = cfg.block_samples();
+    let mut sq = vec![0_i32; n];
+    fill_6khz_square(&mut sq, true, true);
+    let silence = vec![0_i32; n];
+    let mut out = vec![0_i32; n];
+
+    // M3: after loud audio, the first silent input block flushes the 96-frame loud lookahead
+    // tail. ProcessedBlock::is_silent() MUST be false while peak_abs() > 1 LSB!
+    let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+    let t1 = 1_000_000_000_u64;
+    let t2 = t1 + BLOCK_NS_48K;
+    lim.process_block_at(&sq, &mut out, t1).expect("loud block");
+    let b_tail = lim.process_block_at(&silence, &mut out, t2).expect("tail block");
+    assert!(b_tail.peak_abs() > 1000, "expected loud lookahead tail");
+    assert!(
+        !b_tail.is_silent(),
+        "M3 FAIL: ProcessedBlock::is_silent() must be false while flushing loud lookahead tail"
+    );
+
+    // M5: strictly backward timestamp after reset() (empty ts_ring) MUST still surface Some(u64::MAX).
+    let t_a = 2_000_000_000_u64;
+    let t_b = 1_500_000_000_u64;
+    lim.process_block_at(&sq, &mut out, t_a).expect("block A");
+    lim.reset();
+    let b_back = lim.process_block_at(&sq, &mut out, t_b).expect("block B");
+    assert_eq!(
+        b_back.oldest_frame_t_capture_ns(),
+        Some(u64::MAX),
+        "M5 FAIL: backward clock after reset() must surface Some(u64::MAX)"
+    );
 }

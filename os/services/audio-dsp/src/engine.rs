@@ -224,11 +224,13 @@ struct EngineState {
     granted: bool,
     last_grant_ns: u64,
     last_trim_ns: u64,
+    last_boottime_ns: Option<u64>,
     last_rate_shift_raw: i64,
     grant_sleeps: Option<u32>,
     last_sleep_count: Option<u32>,
     loopback_running: bool,
     route_refused: bool,
+    fatal_safety_violation: bool,
     consecutive_xruns: u32,
     steady_steps: u32,
     stats: EngineStats,
@@ -240,16 +242,35 @@ impl EngineState {
             granted: false,
             last_grant_ns: 0,
             last_trim_ns: 0,
+            last_boottime_ns: None,
             last_rate_shift_raw: RATE_SHIFT_BASE,
             grant_sleeps: None,
             last_sleep_count: Some(initial_sleeps),
             // T5: open() only runs PREPARE (locking cable format); loop starts capture when active.
             loopback_running: false,
             route_refused: false,
+            fatal_safety_violation: false,
             consecutive_xruns: 0,
             steady_steps: 0,
             stats: EngineStats::default(),
         }
+    }
+
+    /// Read `CLOCK_BOOTTIME` enforcing strict monotonic non-decreasing progress across the engine.
+    /// Returns `Ok(Some(now))` when `now >= prev`, `Ok(None)` on any backward clock jump
+    /// (retaining the high-water mark so callers fail closed), or `Err` on clock I/O error.
+    fn read_monotonic_boottime<B: SignalPathBackend>(
+        &mut self,
+        backend: &mut B,
+    ) -> Result<Option<u64>, String> {
+        let now = backend.now_boottime_ns()?;
+        if let Some(prev) = self.last_boottime_ns {
+            if now < prev {
+                return Ok(None);
+            }
+        }
+        self.last_boottime_ns = Some(now);
+        Ok(Some(now))
     }
 
     /// Unified fail-safe release (`F1`, `F2`, `F6`, `R2`, `R8`): revokes lease (`write 0`) and
@@ -353,8 +374,15 @@ pub fn run_signal_path_service<B: SignalPathBackend>(
 ) -> Result<EngineStats, String> {
     profile.validate()?;
     let limiter_cfg = profile.to_limiter_config().map_err(|e| e.to_string())?;
-    let mut limiter = SpeakerLimiter::new(limiter_cfg).map_err(|e| e.to_string())?;
+    let limiter = SpeakerLimiter::new(limiter_cfg).map_err(|e| e.to_string())?;
+    run_signal_path_service_with_limiter(profile, backend, limiter)
+}
 
+fn run_signal_path_service_with_limiter<B: SignalPathBackend>(
+    profile: &SignalPathProfile,
+    backend: &mut B,
+    mut limiter: SpeakerLimiter,
+) -> Result<EngineStats, String> {
     // Safe floor at startup before entering idle/active loop.
     backend.revoke_lease()?;
     let _ = backend.drop_hw_playback();
@@ -371,8 +399,9 @@ pub fn run_signal_path_service<B: SignalPathBackend>(
 
     match (loop_res, teardown_res) {
         (Ok(()), Ok(())) => Ok(st.stats),
-        // R10: Clean SIGTERM/SIGINT mid-ioctl ends with success once teardown succeeded.
-        (Err(_), Ok(())) if backend.stop_requested() => Ok(st.stats),
+        // R10: Clean SIGTERM/SIGINT mid-ioctl ends with success once teardown succeeded,
+        // EXCEPT fatal limiter safety violations MUST NEVER be masked as exit 0.
+        (Err(_), Ok(())) if backend.stop_requested() && !st.fatal_safety_violation => Ok(st.stats),
         (Ok(()), Err(t)) => Err(format!("teardown revoke failed: {t}")),
         (Err(e), Ok(())) => Err(e),
         (Err(e), Err(t)) => Err(format!("{e}; teardown revoke failed: {t}")),
@@ -474,7 +503,12 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
         // R1: Single capture timestamp for this block; EVERY freshness check uses this value
         // (and, when Stage 2a lookahead is active, the oldest buffered frame's capture timestamp).
-        let t_capture_ns = backend.now_boottime_ns()?;
+        let Some(t_capture_ns) = st.read_monotonic_boottime(backend)? else {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            log!("rouge-audio-dsp: backward CLOCK_BOOTTIME jump at capture; released lease");
+            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+            continue;
+        };
 
         if backend.stop_requested() {
             st.release_lease_and_drop(backend, limiter, true)?;
@@ -501,9 +535,23 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             limiter.reset();
         }
 
-        let block: ProcessedBlock<'_> = limiter
-            .process_block_at(&in_buf, &mut out_buf, t_capture_ns)
-            .map_err(|e| format!("limiter processing failed: {e}"))?;
+        let block: ProcessedBlock<'_> =
+            match limiter.process_block_at(&in_buf, &mut out_buf, t_capture_ns) {
+                Ok(b) => b,
+                Err(e) => {
+                    // Immediately revoke lease and drop hardware playback BEFORE any heap
+                    // allocation / error formatting (zero-alloc fail-closed safety path).
+                    st.fatal_safety_violation = true;
+                    let drop_res = st.release_lease_and_drop(backend, limiter, true);
+                    log!("rouge-audio-dsp: fatal limiter safety violation: {e}");
+                    return match drop_res {
+                        Ok(()) => Err(format!("limiter processing failed: {e}")),
+                        Err(t) => Err(format!(
+                            "limiter processing failed: {e}; immediate revoke failed: {t}"
+                        )),
+                    };
+                }
+            };
         st.stats.blocks_processed = st.stats.blocks_processed.saturating_add(1);
 
         if block.should_release_for_silence() {
@@ -520,7 +568,12 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             .min(oldest_t_capture_ns.saturating_add(max_block_age_ns));
 
         // R1: Freshness check before grant or drift trim (anchored to oldest buffered frame).
-        let now = backend.now_boottime_ns()?;
+        let Some(now) = st.read_monotonic_boottime(backend)? else {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            log!("rouge-audio-dsp: backward CLOCK_BOOTTIME jump before grant/write; released lease");
+            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+            continue;
+        };
         if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
             log!(
@@ -540,12 +593,29 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 st,
             )? {
                 GrantOutcome::Granted => {}
+                GrantOutcome::BackwardClock => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump before lease grant; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    continue;
+                }
                 GrantOutcome::Stale => {
                     st.release_lease_and_drop(backend, limiter, true)?;
                     log!(
                         "rouge-audio-dsp: stale block before lease grant; released lease and restarting capture"
                     );
                     st.record_stall("stale block before lease grant")?;
+                    continue;
+                }
+                GrantOutcome::TimedOut => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: initial speaker protection lease timed out (-ETIMEDOUT); dropped hw PCM (lapses={})",
+                        st.stats.lease_lapses
+                    );
+                    st.record_stall("speaker protection lease timed out (-ETIMEDOUT)")?;
                     continue;
                 }
                 GrantOutcome::Retry => {
@@ -575,7 +645,15 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                     return Ok(());
                 }
                 // R1: Freshness check before EVERY prefill write.
-                let now_pre = backend.now_boottime_ns()?;
+                let Some(now_pre) = st.read_monotonic_boottime(backend)? else {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump during prefill; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    prefill_aborted = true;
+                    break;
+                };
                 if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_pre, max_block_age_ns) {
                     st.release_lease_and_drop(backend, limiter, true)?;
                     log!(
@@ -598,14 +676,24 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             if prefill_aborted {
                 continue;
             }
-        } else if now.saturating_sub(st.last_trim_ns) >= DRIFT_TRIM_INTERVAL_NS {
-            st.last_trim_ns = now;
-            let status = backend.hw_playback_status()?;
-            let ppm = compute_rate_shift_ppm(status.delay_frames, target_delay_frames);
-            let raw = ppm_to_rate_shift_raw(ppm);
-            if raw != st.last_rate_shift_raw {
-                backend.set_rate_shift_ppm(ppm)?;
-                st.last_rate_shift_raw = raw;
+        } else {
+            let Some(since_trim) = now.checked_sub(st.last_trim_ns) else {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                log!(
+                    "rouge-audio-dsp: backward CLOCK_BOOTTIME anomaly against last_trim_ns; released lease"
+                );
+                st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                continue;
+            };
+            if since_trim >= DRIFT_TRIM_INTERVAL_NS {
+                st.last_trim_ns = now;
+                let status = backend.hw_playback_status()?;
+                let ppm = compute_rate_shift_ppm(status.delay_frames, target_delay_frames);
+                let raw = ppm_to_rate_shift_raw(ppm);
+                if raw != st.last_rate_shift_raw {
+                    backend.set_rate_shift_ppm(ppm)?;
+                    st.last_rate_shift_raw = raw;
+                }
             }
         }
 
@@ -614,7 +702,12 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             return Ok(());
         }
         // R1: Freshness check right before writing the processed block to the speaker.
-        let now_wr = backend.now_boottime_ns()?;
+        let Some(now_wr) = st.read_monotonic_boottime(backend)? else {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            log!("rouge-audio-dsp: backward CLOCK_BOOTTIME jump before speaker write; released lease");
+            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+            continue;
+        };
         if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_wr, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
             log!(
@@ -624,88 +717,114 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             continue;
         }
 
-        match backend.write_hw_period(&block, block_deadline_ns) {
-            Ok(()) => st.record_healthy_step(),
-            Err(err) => match handle_hw_write_error(err, backend, limiter, st)? {
+        if let Err(err) = backend.write_hw_period(&block, block_deadline_ns) {
+            match handle_hw_write_error(err, backend, limiter, st)? {
                 WriteRecovery::Stop => return Ok(()),
                 WriteRecovery::Continue => continue,
-            },
+            }
         }
 
         // Conditional lease renewal (`R1`, `F5`, `F9`): read sleep_count and hw_playback_status,
         // THEN read `now_renew` AFTER both and verify oldest & newest frames are <= max_block_age_ns.
-        let now_after = backend.now_boottime_ns()?;
-        if st.granted && now_after.saturating_sub(st.last_grant_ns) >= refresh_interval_ns {
-            let sleeps = backend.read_sleep_count()?;
-            if Some(sleeps) != st.grant_sleeps {
-                st.last_sleep_count = Some(sleeps);
-                st.stats.sleep_releases = st.stats.sleep_releases.saturating_add(1);
+        let Some(now_after) = st.read_monotonic_boottime(backend)? else {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            log!("rouge-audio-dsp: backward CLOCK_BOOTTIME jump before renewal check; released lease");
+            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+            continue;
+        };
+        if st.granted {
+            let Some(since_grant) = now_after.checked_sub(st.last_grant_ns) else {
                 st.release_lease_and_drop(backend, limiter, true)?;
                 log!(
-                    "rouge-audio-dsp: system sleep counter changed ({:?} -> {sleeps}); released lease",
-                    st.grant_sleeps
+                    "rouge-audio-dsp: backward CLOCK_BOOTTIME anomaly against last_grant_ns; released lease"
                 );
+                st.record_stall("backward CLOCK_BOOTTIME jump")?;
                 continue;
-            }
-
-            let status = backend.hw_playback_status()?;
-            if !status.is_running || status.delay_frames <= 0 {
-                st.release_lease_and_drop(backend, limiter, true)?;
-                log!(
-                    "rouge-audio-dsp: refusing renewal on non-running/empty hw PCM (running={} delay={})",
-                    status.is_running, status.delay_frames
-                );
-                st.record_stall("hw PCM not running or empty at renewal")?;
-                continue;
-            }
-
-            if backend.stop_requested() {
-                st.release_lease_and_drop(backend, limiter, true)?;
-                return Ok(());
-            }
-
-            let now_renew = backend.now_boottime_ns()?;
-            if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_renew, max_block_age_ns) {
-                st.release_lease_and_drop(backend, limiter, true)?;
-                log!("rouge-audio-dsp: refusing renewal on stale block; released lease");
-                st.record_stall("stale block at renewal")?;
-                continue;
-            }
-
-            match backend.grant_or_renew_lease(lease_ms) {
-                Ok(()) => {
-                    st.last_grant_ns = now_renew;
-                    st.stats.renewals = st.stats.renewals.saturating_add(1);
-                }
-                Err(LeaseWriteError::TimedOut) => {
-                    st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
+            };
+            if since_grant >= refresh_interval_ns {
+                let sleeps = backend.read_sleep_count()?;
+                if Some(sleeps) != st.grant_sleeps {
+                    let prev_sleeps = st.grant_sleeps;
+                    st.last_sleep_count = Some(sleeps);
+                    st.stats.sleep_releases = st.stats.sleep_releases.saturating_add(1);
                     st.release_lease_and_drop(backend, limiter, true)?;
                     log!(
-                        "rouge-audio-dsp: speaker protection lease lapsed (-ETIMEDOUT); dropped hw PCM (lapses={})",
-                        st.stats.lease_lapses
+                        "rouge-audio-dsp: system sleep counter changed ({prev_sleeps:?} -> {sleeps}); released lease",
                     );
                     continue;
                 }
-                Err(LeaseWriteError::RouteMoved) => {
+
+                let status = backend.hw_playback_status()?;
+                if !status.is_running || status.delay_frames <= 0 {
                     st.release_lease_and_drop(backend, limiter, true)?;
                     log!(
-                        "rouge-audio-dsp: route conflict (-EBUSY) during renewal; released lease"
+                        "rouge-audio-dsp: refusing renewal on non-running/empty hw PCM (running={} delay={})",
+                        status.is_running, status.delay_frames
                     );
-                    st.record_stall("route conflict (-EBUSY) during renewal")?;
+                    st.record_stall("hw PCM not running or empty at renewal")?;
                     continue;
                 }
-                Err(LeaseWriteError::Interrupted) => {
+
+                if backend.stop_requested() {
                     st.release_lease_and_drop(backend, limiter, true)?;
-                    if backend.stop_requested() {
-                        return Ok(());
+                    return Ok(());
+                }
+
+                let Some(now_renew) = st.read_monotonic_boottime(backend)? else {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump at renewal; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    continue;
+                };
+                if !frames_are_fresh(oldest_t_capture_ns, t_capture_ns, now_renew, max_block_age_ns)
+                {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!("rouge-audio-dsp: refusing renewal on stale block; released lease");
+                    st.record_stall("stale block at renewal")?;
+                    continue;
+                }
+
+                match backend.grant_or_renew_lease(lease_ms) {
+                    Ok(()) => {
+                        st.last_grant_ns = now_renew;
+                        st.stats.renewals = st.stats.renewals.saturating_add(1);
                     }
-                    continue;
-                }
-                Err(LeaseWriteError::Io(msg)) => {
-                    return Err(format!("lease renewal failed: {msg}"));
+                    Err(LeaseWriteError::TimedOut) => {
+                        st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
+                        st.release_lease_and_drop(backend, limiter, true)?;
+                        log!(
+                            "rouge-audio-dsp: speaker protection lease lapsed (-ETIMEDOUT); dropped hw PCM (lapses={})",
+                            st.stats.lease_lapses
+                        );
+                        st.record_stall("speaker protection lease timed out (-ETIMEDOUT)")?;
+                        continue;
+                    }
+                    Err(LeaseWriteError::RouteMoved) => {
+                        st.release_lease_and_drop(backend, limiter, true)?;
+                        log!(
+                            "rouge-audio-dsp: route conflict (-EBUSY) during renewal; released lease"
+                        );
+                        st.record_stall("route conflict (-EBUSY) during renewal")?;
+                        continue;
+                    }
+                    Err(LeaseWriteError::Interrupted) => {
+                        st.release_lease_and_drop(backend, limiter, true)?;
+                        if backend.stop_requested() {
+                            return Ok(());
+                        }
+                        continue;
+                    }
+                    Err(LeaseWriteError::Io(msg)) => {
+                        return Err(format!("lease renewal failed: {msg}"));
+                    }
                 }
             }
         }
+
+        // Only count the step healthy AFTER both hardware write and any due lease renewal succeeded.
+        st.record_healthy_step();
     }
 }
 
@@ -761,7 +880,9 @@ fn handle_hw_write_error<B: SignalPathBackend>(
 
 enum GrantOutcome {
     Granted,
+    BackwardClock,
     Stale,
+    TimedOut,
     RouteRefused,
     Retry,
 }
@@ -782,9 +903,12 @@ fn acquire_new_grant<B: SignalPathBackend>(
     backend.verify_and_ensure_route()?;
     backend.prepare_hw_playback()?;
 
-    let now_grant = backend.now_boottime_ns()?;
+    let Some(now_grant) = st.read_monotonic_boottime(backend)? else {
+        backend.drop_hw_playback()?;
+        return Ok(GrantOutcome::BackwardClock);
+    };
     if !frames_are_fresh(oldest_t_capture_ns, newest_t_capture_ns, now_grant, max_block_age_ns) {
-        let _ = backend.drop_hw_playback();
+        backend.drop_hw_playback()?;
         return Ok(GrantOutcome::Stale);
     }
 
@@ -804,9 +928,220 @@ fn acquire_new_grant<B: SignalPathBackend>(
         }
         Err(LeaseWriteError::TimedOut) => {
             st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
-            Ok(GrantOutcome::Retry)
+            Ok(GrantOutcome::TimedOut)
         }
         Err(LeaseWriteError::Interrupted) => Ok(GrantOutcome::Retry),
         Err(LeaseWriteError::Io(msg)) => Err(format!("initial lease grant failed: {msg}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profiles::{
+        SignalPathGuardConfig, SignalPathLimiterParams, KERNEL_GUARD_KIND_ALSA_SIGNAL_PATH_LEASE,
+    };
+    use crate::protection::ProtectionConfig;
+
+    struct ViolationStopBackend {
+        stop: bool,
+        now_ns: u64,
+        lease_held: bool,
+        hw_prepared: bool,
+        reads: usize,
+        ops: Vec<&'static str>,
+        set_stop_on_revoke_after_grant: bool,
+    }
+
+    impl ViolationStopBackend {
+        fn new() -> Self {
+            Self {
+                stop: false,
+                now_ns: 1_000_000_000,
+                lease_held: false,
+                hw_prepared: false,
+                reads: 0,
+                ops: Vec::new(),
+                set_stop_on_revoke_after_grant: true,
+            }
+        }
+    }
+
+    impl SignalPathBackend for ViolationStopBackend {
+        fn stop_requested(&self) -> bool {
+            self.stop
+        }
+        fn now_boottime_ns(&self) -> Result<u64, String> {
+            Ok(self.now_ns)
+        }
+        fn is_loopback_active(&mut self) -> Result<bool, String> {
+            Ok(true)
+        }
+        fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+            Ok(WaitOutcome::StopRequested)
+        }
+        fn sleep_stoppable_ms(&mut self, _ms: u32) -> Result<WaitOutcome, String> {
+            Ok(WaitOutcome::StopRequested)
+        }
+        fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+            self.ops.push("prepare_start_lb");
+            Ok(())
+        }
+        fn drop_loopback_capture(&mut self) -> Result<(), String> {
+            self.ops.push("drop_lb");
+            Ok(())
+        }
+        fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+            if self.reads >= 200 {
+                self.stop = true;
+                return Err(PcmReadError::Interrupted);
+            }
+            self.now_ns += 5_333_333;
+            for (idx, s) in buf.iter_mut().enumerate() {
+                *s = if ((idx / 2) / 4).is_multiple_of(2) {
+                    i32::MAX
+                } else {
+                    -i32::MAX
+                };
+            }
+            self.reads += 1;
+            Ok(())
+        }
+        fn read_sleep_count(&mut self) -> Result<u32, String> {
+            Ok(0)
+        }
+        fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn grant_or_renew_lease(&mut self, _lease_ms: u32) -> Result<(), LeaseWriteError> {
+            self.ops.push("lease_grant");
+            self.lease_held = true;
+            Ok(())
+        }
+        fn revoke_lease(&mut self) -> Result<(), String> {
+            self.ops.push("lease_revoke");
+            if self.lease_held && self.set_stop_on_revoke_after_grant {
+                // Simulate concurrent SIGTERM arriving right as the safety violation revokes.
+                self.stop = true;
+            }
+            self.lease_held = false;
+            Ok(())
+        }
+        fn prepare_hw_playback(&mut self) -> Result<(), String> {
+            self.hw_prepared = true;
+            Ok(())
+        }
+        fn drop_hw_playback(&mut self) -> Result<(), String> {
+            self.ops.push("drop_hw");
+            self.hw_prepared = false;
+            Ok(())
+        }
+        fn write_hw_period(
+            &mut self,
+            _block: &ProcessedBlock<'_>,
+            _block_deadline_ns: u64,
+        ) -> Result<(), PcmWriteError> {
+            self.ops.push("write_hw");
+            Ok(())
+        }
+        fn write_hw_zero_period(&mut self, _block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+            Ok(())
+        }
+        fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+            Ok(HwPlaybackStatus {
+                is_running: true,
+                delay_frames: 1024,
+            })
+        }
+        fn set_rate_shift_ppm(&mut self, _ppm: i32) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn fatal_limiter_safety_violation_revokes_immediately_and_is_not_masked_by_sigterm() {
+        let profile = SignalPathProfile {
+            id: "j313".to_string(),
+            compatibles: vec!["apple,j313".to_string()],
+            model_name: "MacBook Air (M1, 2020)".to_string(),
+            kernel_guard: SignalPathGuardConfig {
+                kind: KERNEL_GUARD_KIND_ALSA_SIGNAL_PATH_LEASE.to_string(),
+                hw_card_id: "AppleJ313".to_string(),
+                hw_playback_device: 1,
+                loopback_card_id: "RougeSpkLoop".to_string(),
+                loopback_capture_device: 1,
+                interface_control: "Speaker Protection Interface".to_string(),
+                interface_value: "Speaker Protection".to_string(),
+                lease_control: "Speaker Protection".to_string(),
+                sleeps_control: "Speaker Protection Sleeps".to_string(),
+                lease_ms: 100,
+                refresh_interval_ms: 30,
+                route_control: "Speaker Playback Mux".to_string(),
+                route_value: "Secondary".to_string(),
+                crossover_control: "Speaker Protection Crossover".to_string(),
+                speaker_switch: "Speaker Switch".to_string(),
+                volume_controls: vec![
+                    "Left Speaker Playback Volume".to_string(),
+                    "Right Speaker Playback Volume".to_string(),
+                ],
+                amp_gain_controls: vec![
+                    "Left Amp Gain Volume".to_string(),
+                    "Right Amp Gain Volume".to_string(),
+                ],
+                sense_switches: vec![
+                    "Left ISENSE Switch".to_string(),
+                    "Left VSENSE Switch".to_string(),
+                    "Right ISENSE Switch".to_string(),
+                    "Right VSENSE Switch".to_string(),
+                ],
+            },
+            limiter: SignalPathLimiterParams {
+                sample_rate_hz: 48_000,
+                channels: 2,
+                period_frames: 256,
+                hw_buffer_frames: 2048,
+                ceiling_cdb: -3000,
+                dc_blocker_hz: 20,
+                idle_release_ms: 500,
+                dsp: None,
+                protection: Some(ProtectionConfig {
+                    excursion_hp_hz: 150,
+                    rms_ceiling_cdb: -3300,
+                    thermal_tau_ms: 3_000,
+                    lookahead_frames: 96,
+                    lookahead_release_ms: 60,
+                    verifier_headroom_cdb: 50,
+                    sub_hp_ceiling_cdb: -3700,
+                }),
+            },
+        };
+        let mut limiter =
+            SpeakerLimiter::new(profile.to_limiter_config().unwrap()).expect("construct");
+        // Force a cold-start governor bug so the independent verifier triggers ThermalViolation
+        // while the lease is granted, AND concurrent SIGTERM arrives during revoke.
+        limiter
+            .protection_mut_for_test()
+            .unwrap()
+            .force_cold_governor_for_test();
+        let mut backend = ViolationStopBackend::new();
+
+        let err = run_signal_path_service_with_limiter(&profile, &mut backend, limiter)
+            .expect_err("fatal limiter safety violation must NEVER be masked by SIGTERM as Ok");
+        assert!(
+            err.contains("thermal RMS violation"),
+            "unexpected error: {err}"
+        );
+        assert!(backend.stop_requested(), "test requires concurrent SIGTERM");
+        assert!(!backend.lease_held && !backend.hw_prepared);
+        let grant_pos = backend.ops.iter().position(|&o| o == "lease_grant").unwrap();
+        let revoke_pos = backend.ops[grant_pos..]
+            .iter()
+            .position(|&o| o == "lease_revoke")
+            .expect("must revoke immediately on fatal safety violation");
+        let drop_pos = backend.ops[grant_pos..]
+            .iter()
+            .position(|&o| o == "drop_hw")
+            .expect("must drop hw immediately on fatal safety violation");
+        assert!(revoke_pos < drop_pos, "revoke must precede drop_hw");
     }
 }

@@ -7,32 +7,39 @@
 //!
 //! 1. **Persistent hot-start thermal RMS governor**: tracks per-channel output
 //!    energy (`max` across channels, never stereo mean), initializes **HOT**
-//!    at the continuous thermal cap on process start (so repeated restarts
-//!    cannot bypass thermal limiting), persists across silence releases, lease
-//!    releases, and capture re-prepares, and decays ONLY with real elapsed
-//!    monotonic `CLOCK_BOOTTIME` (backward or anomalous timestamps fail closed
-//!    as 0 decay).
+//!    at `rms_target_sq = cdb_to_linear(rms_ceiling_cdb - verifier_headroom_cdb)^2`
+//!    (e.g., `89.1%` of the hard thermal cap at `50 cdB` headroom on `j313`) on
+//!    process start (so repeated restarts cannot bypass thermal limiting), persists
+//!    across silence releases, lease releases, and capture re-prepares, and decays
+//!    ONLY with real elapsed monotonic `CLOCK_BOOTTIME` (backward or anomalous
+//!    timestamps fail closed as 0 decay; first block grants 0 pre-elapsed cooling).
 //! 2. **Split stereo-linked lookahead brickwall peak limiter + post-limiter
 //!    excursion cleanup HPF**: fixed-capacity pre-allocated rings (`L1 + L2 =
-//!    lookahead_frames`, e.g. 96 frames = 2.0 ms @ 48 kHz) smoothly ramp gain
-//!    to `ceiling_cdb - verifier_headroom_cdb` so asymmetric waveforms and
-//!    +12 dB EQ peaks never hit the emergency hard clamp; a post-Lookahead-1
-//!    2nd-order Butterworth high-pass filter at `excursion_hp_hz` strips any
-//!    DC or sub-HP energy synthesized by fast gain modulation before Lookahead-2
-//!    absorbs phase-dispersion overshoots. Zeroed completely on every `reset()`
-//!    (zero-replay invariant) and tracks `oldest_frame_t_capture_ns` (`R1`/`R2`).
+//!    lookahead_frames`, e.g. 96 frames = 2.0 ms @ 48 kHz) in the order
+//!    `Lookahead-1 -> ThermalGovernor -> PostHP2 -> Lookahead-2`. Lookahead-1
+//!    smoothly ramps peaks to `ceiling_cdb - verifier_headroom_cdb` so asymmetric
+//!    waveforms and +12 dB EQ peaks never hit the emergency hard clamp; the
+//!    thermal governor runs before the post-limiter 2nd-order Butterworth high-pass
+//!    filter at `excursion_hp_hz` so all slow thermal gain modulation and fast
+//!    Lookahead-1 gain modulation are stripped of DC and sub-HP products before
+//!    Lookahead-2 absorbs any phase-dispersion overshoots. Zeroed completely on
+//!    every `reset()` (zero-replay invariant) and tracks `oldest_frame_t_capture_ns`
+//!    (`R1`/`R2`).
 //! 3. **Independent integer-sample output safety verifier**: computes peak,
 //!    per-channel continuous thermal RMS (with its own independent hot-start
-//!    boottime-decayed energy state), and per-channel sub-`excursion_hp_hz`
-//!    band + DC energy anew from the final quantized `i32` output samples
-//!    before any [`crate::limiter::ProcessedBlock`] token is issued. Any
-//!    violation zeroes the output buffer and fails closed.
+//!    boottime-decayed energy state initialized at `rms_target_sq`), an
+//!    LR4-weighted low-pass RMS check at `excursion_hp_hz` (`-6.02 dB` at
+//!    crossover, `-24 dB/oct` rolloff above crossover), and an independent leaky
+//!    DC mean anew from the final quantized `i32` output samples before any
+//!    [`crate::limiter::ProcessedBlock`] borrow-checked verified output token is
+//!    issued. Any violation zeroes the output buffer and fails closed.
 
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use crate::limiter::{
     cdb_to_linear, max_sample_for_cdb, BiquadCoeffs, BiquadState, LimiterError, MAX_CHANNELS,
-    MAX_SAMPLE_RATE_HZ, MIN_CEILING_CDB, MIN_SAMPLE_RATE_HZ, SUBNORMAL_FLOOR,
+    MAX_SAMPLE_RATE_HZ, MIN_CEILING_CDB, MIN_SAMPLE_RATE_HZ, SILENCE_THRESHOLD_LSB,
+    SUBNORMAL_FLOOR,
 };
 
 /// Maximum ceiling allowed under Stage 1 alone (`-30.00 dBFS`).
@@ -236,16 +243,14 @@ impl BoottimeTracker {
 
     /// Compute `(idle_ns, active_decay_ns)` for a block of duration `block_dur_ns`.
     ///
-    /// On the very first active (non-silent) block after process start (`last_ns == None`),
-    /// grants `active_decay_ns = block_dur_ns` (the block's own playback duration) and
-    /// `idle_ns = 0` so hot-start stays hot without spurious heating drift on block #1.
-    /// On a silent first block, grants `(0, 0)` so hot-start never cools prematurely.
+    /// On the very first call after process start (`last_ns == None`), returns `(0, 0)`
+    /// (ZERO cooling before any real elapsed `CLOCK_BOOTTIME` is observed).
     /// On backward or anomalous timestamps, returns `(0, 0)` (zero cooling, fail-closed).
     #[inline]
     fn advance_for_block(&mut self, now_ns: u64, block_dur_ns: u64, is_silent: bool) -> (u64, u64) {
         let Some(prev) = self.last_ns else {
             self.last_ns = Some(now_ns);
-            return if is_silent { (0, 0) } else { (0, block_dur_ns) };
+            return (0, 0);
         };
         let Some(dt) = now_ns.checked_sub(prev) else {
             return (0, 0);
@@ -390,6 +395,14 @@ impl LookaheadPeakStage {
             sum += g;
         }
         self.avg_sum = sum;
+    }
+
+    /// Returns `true` if every sample currently buffered in this lookahead ring is within
+    /// `threshold_lin` of zero.
+    fn is_silent(&self, ch_count: usize, threshold_lin: f64) -> bool {
+        self.audio_ring[..self.delay_frames]
+            .iter()
+            .all(|f| f[..ch_count].iter().all(|&s| s.abs() <= threshold_lin))
     }
 
     /// Process one multi-channel frame through this lookahead delay + gain stage.
@@ -585,7 +598,7 @@ impl ThermalGovernor {
         self.clock.last_ns()
     }
 
-    fn apply_idle_decay(&mut self, idle_ns: u64) {
+    fn apply_thermal_decay(&mut self, idle_ns: u64) {
         if idle_ns == 0 {
             return;
         }
@@ -598,7 +611,13 @@ impl ThermalGovernor {
             let next = *e * decay;
             *e = if next < SUBNORMAL_FLOOR { 0.0 } else { next };
         }
-        // Short-term pre-thermal mean-square estimator decays over idle silence too.
+    }
+
+    fn apply_short_power_decay(&mut self, idle_ns: u64) {
+        if idle_ns == 0 {
+            return;
+        }
+        let dt_sec = (idle_ns as f64) * 1.0e-9;
         let short_decay = (-dt_sec / (THERMAL_SHORT_TAU_MS * 1.0e-3)).exp();
         if short_decay.is_finite() && (0.0..=1.0).contains(&short_decay) {
             for p in &mut self.in_short_power {
@@ -608,14 +627,18 @@ impl ThermalGovernor {
         }
     }
 
-    /// Decay thermal energy purely by real elapsed monotonic boottime (fail-closed = 0).
+    /// Decay thermal energy and short-term estimator purely by real elapsed monotonic
+    /// boottime during genuine idle silence (fail-closed = 0).
     fn advance_clock(&mut self, now_boottime_ns: u64) {
         let dt_ns = self.clock.advance_idle(now_boottime_ns);
-        self.apply_idle_decay(dt_ns);
+        self.apply_thermal_decay(dt_ns);
+        self.apply_short_power_decay(dt_ns);
     }
 
     /// Prepare per-sample cooling factor for one block of `period_frames` frames.
-    /// Applies any preceding idle boottime decay first and returns `beta_cool` per frame.
+    /// Applies any preceding idle boottime decay to thermal energy first and returns
+    /// `beta_cool` per frame. Decays `in_short_power` ONLY on genuine silent blocks
+    /// (`is_silent == true`), NEVER on non-silent inter-burst delivery gaps (`H1`).
     fn begin_block(
         &mut self,
         now_boottime_ns: u64,
@@ -626,7 +649,10 @@ impl ThermalGovernor {
         let (idle_ns, active_decay_ns) =
             self.clock
                 .advance_for_block(now_boottime_ns, block_dur_ns, is_silent);
-        self.apply_idle_decay(idle_ns);
+        self.apply_thermal_decay(idle_ns);
+        if is_silent {
+            self.apply_short_power_decay(idle_ns);
+        }
         if active_decay_ns == 0 || period_frames == 0 {
             1.0
         } else {
@@ -687,10 +713,19 @@ impl ThermalGovernor {
             self.gain_release_coeff
         };
         self.gain += gc * (g_desired - self.gain);
+        if max_thermal >= self.rms_target_sq {
+            // Emergency instantaneous pullback bypassing the 10 ms attack smoother so
+            // legal step transitions (even at high crest ratios) cannot overshoot the verifier.
+            self.gain = self.gain.min(g_desired).min(g_pullback).clamp(1.0e-6, 1.0);
+        }
         if !self.gain.is_finite() || self.gain <= 0.0 || self.gain > 1.0 {
             return false;
         }
-        let g_apply = self.gain;
+        let g_apply = if max_thermal >= self.rms_target_sq {
+            self.gain.min(g_pullback)
+        } else {
+            self.gain
+        };
 
         for (ch, s) in frame.iter_mut().enumerate() {
             let y = *s * g_apply;
@@ -764,13 +799,15 @@ impl OutputSafetyVerifier {
         let thermal_tau_sec = f64::from(prot.thermal_tau_ms) * 1.0e-3;
         let thermal_alpha_heat = 1.0 - (-1.0 / (thermal_tau_sec * fs)).exp();
 
-        // HOT START: initialize verifier thermal state at half-headroom below the hard cap
-        // (e.g. -0.25 dB below hard cap for 0.50 dB headroom). Legal governor-controlled audio
-        // (at -0.50 dB) immediately cools it further, while a bypassed/cold-start governor trips
-        // within a fraction of a second on the very first burst.
+        // HOT START: initialize verifier thermal state at exact governor target
+        // `rms_target_sq = cdb_to_linear(rms_ceiling_cdb - verifier_headroom_cdb)^2`
+        // (89.1% of hard cap at 50 cdB headroom on j313; 94.4% at 25 cdB headroom).
+        // Matches ThermalGovernor's exact hot-start level, immediately catches any
+        // cold-start bypass within the first burst, and preserves full headroom against
+        // back-to-back startup bursts even at tau = 500 ms / 25 cdB headroom.
         let hot_start_cdb = prot
             .rms_ceiling_cdb
-            .saturating_sub(prot.verifier_headroom_cdb / 2);
+            .saturating_sub(prot.verifier_headroom_cdb);
         let hot_start_lin = cdb_to_linear(hot_start_cdb);
         let hot_start_sq = (hot_start_lin * hot_start_lin).min(rms_cap_sq);
 
@@ -835,7 +872,7 @@ impl OutputSafetyVerifier {
         }
     }
 
-    fn apply_idle_decay(&mut self, idle_ns: u64) {
+    fn apply_thermal_idle_decay(&mut self, idle_ns: u64) {
         if idle_ns == 0 {
             return;
         }
@@ -847,6 +884,13 @@ impl OutputSafetyVerifier {
                 *e = if next < SUBNORMAL_FLOOR { 0.0 } else { next };
             }
         }
+    }
+
+    fn apply_spectral_idle_decay(&mut self, idle_ns: u64) {
+        if idle_ns == 0 {
+            return;
+        }
+        let dt_sec = (idle_ns as f64) * 1.0e-9;
         let sub_decay = (-dt_sec / self.sub_hp_tau_sec).exp();
         if sub_decay.is_finite() && (0.0..=1.0).contains(&sub_decay) {
             for e in &mut self.sub_hp_energy[..self.channels] {
@@ -866,27 +910,34 @@ impl OutputSafetyVerifier {
     /// Advance verifier's independent thermal/sub-HP clocks during idle/silence gaps.
     pub(crate) fn advance_clock(&mut self, now_boottime_ns: u64) {
         let dt_ns = self.clock.advance_idle(now_boottime_ns);
-        self.apply_idle_decay(dt_ns);
+        self.apply_thermal_idle_decay(dt_ns);
+        self.apply_spectral_idle_decay(dt_ns);
     }
 
     /// Independently verify one final quantized `i32` output block.
     ///
-    /// On ANY peak, thermal RMS, sub-HP, DC, or non-finite violation, zeroes the entire
-    /// `output` slice before returning `Err(...)`.
+    /// On ANY slice-length mismatch, peak, thermal RMS, sub-HP, DC, or non-finite violation,
+    /// zeroes the entire `output` slice before returning `Err(...)`.
     pub(crate) fn verify_block(
         &mut self,
         output: &mut [i32],
         now_boottime_ns: u64,
     ) -> Result<u32, LimiterError> {
+        let expected = self.period_frames.saturating_mul(self.channels);
+        if output.len() != expected {
+            output.fill(0);
+            return Err(LimiterError::InvalidBufferLength {
+                expected,
+                got_in: expected,
+                got_out: output.len(),
+            });
+        }
+
         let mut peak_abs = 0_u32;
-        let mut all_zero = true;
 
         // 1. Exact integer per-sample peak verification across all channels.
         for (idx, &sample) in output.iter().enumerate() {
             let abs_s = sample.unsigned_abs();
-            if abs_s != 0 {
-                all_zero = false;
-            }
             if abs_s > peak_abs {
                 peak_abs = abs_s;
             }
@@ -900,23 +951,34 @@ impl OutputSafetyVerifier {
             }
         }
 
+        let out_is_silent = peak_abs <= SILENCE_THRESHOLD_LSB;
+
         // Advance verifier's own independent monotonic boottime tracker.
         let (idle_ns, active_decay_ns) =
             self.clock
-                .advance_for_block(now_boottime_ns, self.block_dur_ns, all_zero);
-        self.apply_idle_decay(idle_ns);
+                .advance_for_block(now_boottime_ns, self.block_dur_ns, out_is_silent);
+        self.apply_thermal_idle_decay(idle_ns);
+        // Spectral/DC meters run at the emitted sample rate across this block's frames,
+        // so only apply excess silence gap beyond this block's own emitted duration.
+        let spectral_idle_ns = if out_is_silent {
+            idle_ns.saturating_sub(self.block_dur_ns)
+        } else {
+            idle_ns
+        };
+        self.apply_spectral_idle_decay(spectral_idle_ns);
 
-        let (beta_th, beta_sub, beta_dc) = if active_decay_ns == 0 || self.period_frames == 0 {
-            (1.0, 1.0, 1.0)
+        // Thermal energy strictly decays via real CLOCK_BOOTTIME (`beta_th`).
+        // Sub-HP LR4 energy and leaky DC mean are waveform spectral/DC meters over the
+        // emitted sample stream and decay strictly at the audio sample rate during frames.
+        let beta_th = if active_decay_ns == 0 || self.period_frames == 0 {
+            1.0
         } else {
             let per_frame_sec =
                 (active_decay_ns as f64) * 1.0e-9 / (self.period_frames as f64);
-            (
-                (-per_frame_sec / self.thermal_tau_sec).exp().clamp(0.0, 1.0),
-                (-per_frame_sec / self.sub_hp_tau_sec).exp().clamp(0.0, 1.0),
-                (-per_frame_sec / self.dc_tau_sec).exp().clamp(0.0, 1.0),
-            )
+            (-per_frame_sec / self.thermal_tau_sec).exp().clamp(0.0, 1.0)
         };
+        let beta_sub = 1.0 - self.sub_hp_alpha_heat;
+        let beta_dc = 1.0 - self.dc_alpha;
 
         // 2 & 3. Independent per-channel thermal RMS, sub-HP band, and DC verification.
         let inv_full_scale = 1.0 / f64::from(i32::MAX);
@@ -1022,13 +1084,14 @@ pub(crate) struct ProtectionCore {
     /// provide one at `>= excursion_hp_hz`.
     pre_excursion_hp: Option<([BiquadState; MAX_CHANNELS], [BiquadState; MAX_CHANNELS])>,
     lookahead1: LookaheadPeakStage,
+    thermal_gov: ThermalGovernor,
     post_cleanup_hp: [BiquadState; MAX_CHANNELS],
     lookahead2: LookaheadPeakStage,
-    thermal_gov: ThermalGovernor,
     verifier: OutputSafetyVerifier,
     block_dur_ns: u64,
     period_frames: usize,
     channels: usize,
+    prev_out_is_silent: bool,
 }
 
 impl ProtectionCore {
@@ -1085,19 +1148,37 @@ impl ProtectionCore {
         Ok(Self {
             pre_excursion_hp,
             lookahead1,
+            thermal_gov,
             post_cleanup_hp,
             lookahead2,
-            thermal_gov,
             verifier,
             block_dur_ns,
             period_frames,
             channels,
+            prev_out_is_silent: true,
         })
     }
 
     #[inline]
     pub(crate) fn last_boottime_ns(&self) -> Option<u64> {
         self.thermal_gov.last_boottime_ns()
+    }
+
+    /// Returns `true` when the previous output block was silent AND both lookahead audio
+    /// rings hold only silence, so governor and verifier agree on taking the idle-silence
+    /// branch (`M3`).
+    #[inline]
+    pub(crate) fn is_tail_silent(&self) -> bool {
+        let silent_lin = 0.5 / f64::from(i32::MAX);
+        self.prev_out_is_silent
+            && self.lookahead1.is_silent(self.channels, silent_lin)
+            && self.lookahead2.is_silent(self.channels, silent_lin)
+    }
+
+    /// Record whether the verified quantized output block was silent (`peak_abs <= 1` LSB).
+    #[inline]
+    pub(crate) fn note_output_silence(&mut self, out_is_silent: bool) {
+        self.prev_out_is_silent = out_is_silent;
     }
 
     /// Reset acoustic filters and lookahead audio delay lines (zero-replay invariant).
@@ -1117,6 +1198,7 @@ impl ProtectionCore {
         }
         self.lookahead2.reset();
         self.verifier.reset_audio_filters();
+        self.prev_out_is_silent = true;
     }
 
     /// Advance persistent thermal clocks on BOTH governor and verifier by real boottime.
@@ -1155,8 +1237,10 @@ impl ProtectionCore {
         )
     }
 
-    /// Process one output-scaled frame through Lookahead1 -> PostHP2 -> Lookahead2 ->
-    /// ThermalGovernor. Returns `Some(exiting_frame_ts)` or `None` on non-finite error.
+    /// Process one output-scaled frame through Lookahead1 -> ThermalGovernor -> PostHP2 ->
+    /// Lookahead2. All slow thermal gain modulation and Lookahead1 gain modulation are stripped
+    /// by PostHP2 and any resulting phase-dispersion overshoot is absorbed by Lookahead2.
+    /// Returns `Some(exiting_frame_ts)` or `None` on non-finite error.
     #[inline]
     pub(crate) fn process_post_scale_frame(
         &mut self,
@@ -1165,13 +1249,13 @@ impl ProtectionCore {
         beta_cool: f64,
     ) -> Option<Option<u64>> {
         let ts1 = self.lookahead1.process_frame(frame, Some(in_ts))?;
+        if !self.thermal_gov.process_frame(frame, beta_cool) {
+            return None;
+        }
         for (ch, sample) in frame.iter_mut().enumerate() {
             *sample = self.post_cleanup_hp[ch].process_checked(*sample)?;
         }
         let ts2 = self.lookahead2.process_frame(frame, ts1)?;
-        if !self.thermal_gov.process_frame(frame, beta_cool) {
-            return None;
-        }
         Some(ts2)
     }
 
@@ -1291,12 +1375,13 @@ mod tests {
             "governor must initialize HOT at -18.50 dBFS"
         );
         assert!(
-            prot.verifier_thermal_energy()[0] > 0.90 * ver_cap_sq,
-            "verifier must initialize HOT near -18.00 dBFS"
+            (prot.verifier_thermal_energy()[0] - gov_target_sq).abs() < 1e-12
+                && prot.verifier_thermal_energy()[0] > 0.89 * ver_cap_sq,
+            "verifier must initialize HOT at exact rms_target_sq (89.1% of -18.00 dBFS cap)"
         );
 
         // Process 2 seconds of full-scale square wave from t=0: NEVER violates verifier,
-        // and block-by-block RMS stays strictly below -18.00 dBFS from block 1!
+        // and block-by-block RMS stays strictly below -18.00 dBFS from block 0!
         let mut now_ns = 1_000_000_000_u64;
         let max_peak_gov = max_sample_for_cdb(-1500);
         for blk in 0..375_u64 {
@@ -1304,19 +1389,17 @@ mod tests {
                 .process_block_at(&sq, &mut out, now_ns)
                 .expect("hot-start square wave must never violate");
             assert!(b.peak_abs() <= max_peak_gov);
-            if blk >= 2 {
-                // Compute independent per-channel RMS of emitted block.
-                let mut sum_sq_l = 0.0_f64;
-                for f in b.samples().as_chunks::<2>().0 {
-                    let s = f64::from(f[0]) / f64::from(i32::MAX);
-                    sum_sq_l += s * s;
-                }
-                let rms_db = 10.0 * (sum_sq_l / 256.0).log10();
-                assert!(
-                    rms_db <= -18.0,
-                    "hot-start block {blk} RMS {rms_db:.2} dBFS exceeded -18.00 dBFS!"
-                );
+            // Codex M5: compute independent per-channel RMS of emitted block from blk >= 0.
+            let mut sum_sq_l = 0.0_f64;
+            for f in b.samples().as_chunks::<2>().0 {
+                let s = f64::from(f[0]) / f64::from(i32::MAX);
+                sum_sq_l += s * s;
             }
+            let rms_db = 10.0 * (sum_sq_l / 256.0).log10();
+            assert!(
+                rms_db <= -18.0,
+                "hot-start block {blk} RMS {rms_db:.2} dBFS exceeded -18.00 dBFS!"
+            );
             now_ns += BLOCK_NS;
         }
 
@@ -1621,5 +1704,405 @@ mod tests {
             );
             now_ns += BLOCK_NS;
         }
+    }
+
+    #[test]
+    fn h1_three_period_burst_delivery_does_not_trip_thermal_violation() {
+        // Red-before-fix proof for H1: continuous 0 dBFS 6 kHz square wave delivered in
+        // 3-period PipeWire bursts (dt = [15.8 ms, 0.1 ms, 0.1 ms]) on j313 default Stage 2a
+        // config must NEVER falsely trip ThermalViolation (also checks 4-period 1024f quantum).
+        let cfg = stage2a_limiter_cfg(None);
+        let n = cfg.block_samples();
+        let sq = square_block(n, 2, 4, false);
+        let mut out = vec![0_i32; n];
+
+        let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct stage2a");
+        let burst_dts = [15_800_000_u64, 100_000_u64, 100_000_u64];
+        let mut now_ns = 1_000_000_000_u64;
+        let cap_sq = cdb_to_linear(-1800).powi(2);
+        let mut max_ver_ratio = 0.0_f64;
+        let mut max_gov_ratio = 0.0_f64;
+        let target_sq = cdb_to_linear(-1850).powi(2);
+        for blk in 0..2400_usize {
+            now_ns += burst_dts[blk % 3];
+            lim.process_block_at(&sq, &mut out, now_ns)
+                .unwrap_or_else(|e| panic!("H1 3-period burst block {blk} failed: {e}"));
+            let p = lim.protection_ref_for_test().unwrap();
+            max_ver_ratio = max_ver_ratio.max(p.verifier_thermal_energy()[0] / cap_sq);
+            max_gov_ratio = max_gov_ratio.max(p.governor_thermal_energy()[0] / target_sq);
+        }
+        // Governor thermal energy must stay tightly regulated near target (not inflated by
+        // spurious inter-burst in_short_power decay!).
+        assert!(
+            max_gov_ratio < 1.05 && max_ver_ratio < 1.0,
+            "H1: thermal ratio drifted under 3-period bursts (gov={max_gov_ratio:.4}, ver={max_ver_ratio:.4})"
+        );
+
+        // Also test 4-period PipeWire 1024-frame quantum bursts [21.0 ms, 0.1 ms, 0.1 ms, 0.1 ms].
+        let mut lim4 = SpeakerLimiter::new(cfg).expect("construct stage2a 4p");
+        let burst4_dts = [21_000_000_u64, 100_000_u64, 100_000_u64, 100_000_u64];
+        let mut now4 = 1_000_000_000_u64;
+        for blk in 0..2400_usize {
+            now4 += burst4_dts[blk % 4];
+            lim4.process_block_at(&sq, &mut out, now4)
+                .unwrap_or_else(|e| panic!("H1 4-period burst block {blk} failed: {e}"));
+        }
+    }
+
+    #[test]
+    fn h2_back_to_back_startup_bursts_at_min_tau_and_headroom_pass_and_cold_bypass_still_trips() {
+        // Red-before-fix proof for H2: back-to-back startup bursts (dt = 100_000 ns for 4 blocks
+        // after block 0) at minimum tau = 500 ms and minimum headroom = 25 cdB must NOT falsely
+        // trip ThermalViolation, while cold-start bypass STILL trips ThermalViolation.
+        let prot = ProtectionConfig {
+            excursion_hp_hz: 150,
+            rms_ceiling_cdb: -1800,
+            thermal_tau_ms: 500,
+            lookahead_frames: 96,
+            lookahead_release_ms: 60,
+            verifier_headroom_cdb: 25,
+            sub_hp_ceiling_cdb: -2200,
+        };
+        let cfg = LimiterConfig {
+            sample_rate_hz: 48_000,
+            channels: 2,
+            period_frames: 256,
+            ceiling_cdb: -1500,
+            dc_blocker_hz: 20,
+            idle_release_ms: 500,
+            dsp: None,
+            protection: Some(prot),
+        };
+        let n = cfg.block_samples();
+        let sq = square_block(n, 2, 4, false);
+        let mut out = vec![0_i32; n];
+
+        let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct min-tau stage2a");
+        // Verify first block does NOT grant spurious cooling before real elapsed boottime (Codex M1)
+        // and verifier hot-start matches governor's exact rms_target_sq (Codex H1).
+        let target_sq = cdb_to_linear(-1825).powi(2);
+        let ver_init = lim.protection_ref_for_test().unwrap().verifier_thermal_energy()[0];
+        assert!(
+            (ver_init - target_sq).abs() < 1e-12,
+            "H2/Codex H1: verifier must hot-start at exact rms_target_sq ({target_sq}), got {ver_init}"
+        );
+        let mut now_ns = 1_000_000_000_u64;
+        for blk in 0..5_usize {
+            if blk > 0 {
+                now_ns += 100_000;
+            }
+            lim.process_block_at(&sq, &mut out, now_ns)
+                .unwrap_or_else(|e| panic!("H2 startup burst block {blk} failed: {e}"));
+        }
+        for blk in 5..100_usize {
+            now_ns += BLOCK_NS;
+            lim.process_block_at(&sq, &mut out, now_ns)
+                .unwrap_or_else(|e| panic!("H2 post-startup block {blk} failed: {e}"));
+        }
+
+        // Cold-start governor bypass MUST still trip ThermalViolation promptly.
+        let mut broken = SpeakerLimiter::new(cfg).expect("construct");
+        broken
+            .protection_mut_for_test()
+            .unwrap()
+            .force_cold_governor_for_test();
+        let mut now_bad = 2_000_000_000_u64;
+        let mut caught = false;
+        for _ in 0..100 {
+            match broken.process_block_at(&sq, &mut out, now_bad) {
+                Ok(_) => now_bad += BLOCK_NS,
+                Err(LimiterError::ThermalViolation { channel: 0, .. }) => {
+                    assert!(out.iter().all(|&s| s == 0));
+                    caught = true;
+                    break;
+                }
+                Err(other) => panic!("unexpected error: {other}"),
+            }
+        }
+        assert!(caught, "cold-start governor bypass must still trip ThermalViolation");
+    }
+
+    #[test]
+    fn m2_sub_hp_and_dc_meters_decay_at_sample_rate_not_burst_dt() {
+        // Red-before-fix proof for Codex M2: legal -22.25 dBFS 40 Hz sine (below -22.00 dBFS
+        // sub-HP cap) warmed to steady state then delivered in burst timing [0.1 ms x 4, 21.0 ms]
+        // must NOT falsely trip SubHpViolation due to beta_sub ~= 1.0 during 0.1 ms bursts.
+        let prot = j313_stage2a_protection();
+        let mut v = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let n = 256 * 2;
+        let mut out = vec![0_i32; n];
+        let amp = cdb_to_linear(-2225) * std::f64::consts::SQRT_2 * f64::from(i32::MAX);
+        let burst_dts = [100_000_u64, 100_000_u64, 100_000_u64, 21_000_000_u64];
+        let mut now_ns = 1_000_000_000_u64;
+        for blk in 0..400_u64 {
+            now_ns += if blk < 150 {
+                BLOCK_NS
+            } else {
+                burst_dts[((blk - 150) as usize) % 4]
+            };
+            for (f, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let t = (blk * 256 + f as u64) as f64 / 48_000.0;
+                let s = ((2.0 * PI * 40.0 * t).sin() * amp).round() as i32;
+                frame[0] = s;
+                frame[1] = s;
+            }
+            v.verify_block(&mut out, now_ns)
+                .unwrap_or_else(|e| panic!("M2 burst sub-HP block {blk} failed: {e}"));
+        }
+    }
+
+    #[test]
+    fn m2_high_crest_step_transition_does_not_overshoot_verifier() {
+        // Red-before-fix proof for M2: high crest ratio (-15 dBFS peak / -25 dBFS RMS),
+        // short tau = 500 ms, tight headroom = 25 cdB; warm up at -25.5 dBFS so gain releases
+        // toward 1.0 while thermal_energy sits near target, then slam 0 dBFS square wave.
+        let prot = ProtectionConfig {
+            excursion_hp_hz: 150,
+            rms_ceiling_cdb: -2500,
+            thermal_tau_ms: 500,
+            lookahead_frames: 96,
+            lookahead_release_ms: 60,
+            verifier_headroom_cdb: 25,
+            sub_hp_ceiling_cdb: -2900,
+        };
+        let cfg = LimiterConfig {
+            sample_rate_hz: 48_000,
+            channels: 2,
+            period_frames: 256,
+            ceiling_cdb: -1500,
+            dc_blocker_hz: 20,
+            idle_release_ms: 500,
+            dsp: None,
+            protection: Some(prot),
+        };
+        let n = cfg.block_samples();
+        let sq = square_block(n, 2, 4, false);
+        // Input scaled by -10.5 dB -> after -15 dB Stage 1 gain = -25.5 dBFS (< -25.25 target),
+        // keeping thermal_energy at ~0.94 * target while gain releases all the way to 1.0!
+        let quiet_scale = cdb_to_linear(-1050);
+        let quiet_sq: Vec<i32> = sq
+            .iter()
+            .map(|&s| (f64::from(s) * quiet_scale).round() as i32)
+            .collect();
+        let mut out = vec![0_i32; n];
+        let mut lim = SpeakerLimiter::new(cfg).expect("construct high-crest limiter");
+
+        let mut now_ns = 1_000_000_000_u64;
+        for _ in 0..300 {
+            lim.process_block_at(&quiet_sq, &mut out, now_ns)
+                .expect("quiet prelude");
+            now_ns += BLOCK_NS;
+        }
+        for blk in 0..150_usize {
+            lim.process_block_at(&sq, &mut out, now_ns)
+                .unwrap_or_else(|e| panic!("M2 high-crest step block {blk} failed: {e}"));
+            now_ns += BLOCK_NS;
+        }
+    }
+
+    #[test]
+    fn verifier_rejects_mismatched_buffer_length_and_zeroes_output() {
+        let prot = j313_stage2a_protection();
+        let mut v = OutputSafetyVerifier::new(&prot, 48_000, 2, 256, -1500).unwrap();
+        let mut short_out = vec![123_456_i32; 256]; // expected 512
+        let err = v
+            .verify_block(&mut short_out, 1_000_000_000)
+            .expect_err("mismatched output length must fail closed");
+        assert_eq!(
+            err,
+            LimiterError::InvalidBufferLength {
+                expected: 512,
+                got_in: 512,
+                got_out: 256,
+            }
+        );
+        assert!(
+            short_out.iter().all(|&s| s == 0),
+            "verify_block must zero mismatched output buffer"
+        );
+    }
+
+    #[test]
+    fn codex_m5_reset_while_lookahead_loud_zeroes_rings_and_preserves_thermal() {
+        let cfg = stage2a_limiter_cfg(None);
+        let n = cfg.block_samples();
+        let sq = square_block(n, 2, 4, false);
+        let silence = vec![0_i32; n];
+        let mut out = vec![0_i32; n];
+        let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+        let mut now_ns = 1_000_000_000_u64;
+
+        // Drive loud audio so lookahead1 & lookahead2 are fully populated with loud frames.
+        for _ in 0..40 {
+            lim.process_block_at(&sq, &mut out, now_ns).expect("loud");
+            now_ns += BLOCK_NS;
+        }
+        assert!(
+            !lim.protection_ref_for_test()
+                .unwrap()
+                .lookahead_buffers_are_zeroed(),
+            "lookahead rings must be populated with loud audio before reset()"
+        );
+        let e_gov_before = lim.protection_ref_for_test().unwrap().governor_thermal_energy()[0];
+        let e_ver_before = lim.protection_ref_for_test().unwrap().verifier_thermal_energy()[0];
+
+        // Explicit reset() while lookahead is LOUD: must zero rings (zero-replay) AND preserve heat!
+        lim.reset();
+        assert!(
+            lim.protection_ref_for_test()
+                .unwrap()
+                .lookahead_buffers_are_zeroed(),
+            "reset() while loud must zero both lookahead rings"
+        );
+        assert_eq!(
+            lim.protection_ref_for_test().unwrap().governor_thermal_energy()[0],
+            e_gov_before,
+            "reset() while loud must preserve governor thermal energy"
+        );
+        assert_eq!(
+            lim.protection_ref_for_test().unwrap().verifier_thermal_energy()[0],
+            e_ver_before,
+            "reset() while loud must preserve verifier thermal energy"
+        );
+        let b_sil = lim
+            .process_block_at(&silence, &mut out, now_ns)
+            .expect("post-reset silence");
+        assert!(
+            b_sil.samples().iter().all(|&s| s == 0),
+            "zero-replay: silence after reset() while loud must emit exact zeros"
+        );
+    }
+
+    #[test]
+    fn codex_m5_independent_dc_and_sub_hp_checks_on_harmonics_transition_band_and_single_plus_12db_eq() {
+        // Independent residual DC and sub-HP LR4 RMS evaluator on quantized i32 output.
+        let lp_coeffs = butterworth_lowpass(48_000, 150).unwrap();
+        let inv_fs = 1.0 / f64::from(i32::MAX);
+        let sub_hp_cap_db = -22.0_f64;
+        let dc_cap_db = -28.0_f64;
+
+        let check_wave = |label: &str, dsp: Option<DspConfig>, gen: &dyn Fn(u64) -> f64| {
+            let cfg = stage2a_limiter_cfg(dsp);
+            let n = cfg.block_samples();
+            let mut input = vec![0_i32; n];
+            let mut output = vec![0_i32; n];
+            let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+            let hard_clamp = max_sample_for_cdb(-1500);
+            let gov_upper = max_sample_for_cdb(-1545);
+            let mut lp1 = BiquadState::new(lp_coeffs);
+            let mut lp2 = BiquadState::new(lp_coeffs);
+            let mut sum_dc = 0.0_f64;
+            let mut sum_sub_sq = 0.0_f64;
+            let mut measured_frames = 0_usize;
+            let mut now_ns = 1_000_000_000_u64;
+
+            for blk in 0..250_u64 {
+                for (f, frame) in input.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                    let s = (gen(blk * 256 + f as u64).clamp(-1.0, 1.0) * f64::from(i32::MAX))
+                        .round() as i32;
+                    frame[0] = s;
+                    frame[1] = s;
+                }
+                let b = lim
+                    .process_block_at(&input, &mut output, now_ns)
+                    .unwrap_or_else(|e| panic!("{label} block {blk} failed: {e}"));
+                assert!(
+                    b.peak_abs() <= gov_upper && b.peak_abs() < hard_clamp,
+                    "{label}: peak {} hit hard clamp {hard_clamp}",
+                    b.peak_abs()
+                );
+                for frame in b.samples().as_chunks::<2>().0 {
+                    let y = f64::from(frame[0]) * inv_fs;
+                    let v1 = lp1.process_checked(y).unwrap();
+                    let v2 = lp2.process_checked(v1).unwrap();
+                    if blk >= 50 {
+                        sum_dc += y;
+                        sum_sub_sq += v2 * v2;
+                        measured_frames += 1;
+                    }
+                }
+                now_ns += BLOCK_NS;
+            }
+            let dc_abs = (sum_dc / measured_frames as f64).abs();
+            let dc_db = if dc_abs > 0.0 {
+                20.0 * dc_abs.log10()
+            } else {
+                -200.0
+            };
+            let sub_rms_db = 10.0 * ((sum_sub_sq / measured_frames as f64).max(1e-20)).log10();
+            assert!(
+                dc_db < dc_cap_db,
+                "{label}: independent residual DC {dc_db:.2} dBFS exceeded {dc_cap_db:.2} dBFS"
+            );
+            assert!(
+                sub_rms_db < sub_hp_cap_db,
+                "{label}: independent sub-HP LR4 RMS {sub_rms_db:.2} dBFS exceeded {sub_hp_cap_db:.2} dBFS"
+            );
+        };
+
+        // 1. Asymmetric >= 200 Hz harmonic sum: sum_{k=1}^{10} cos(2*pi*200*k*t) (strongly
+        //    positive-peaked crest factor with zero input DC, testing nonlinear gain-mod DC!).
+        check_wave("asymmetric_200hz_harmonics", None, &|idx| {
+            let t = idx as f64 / 48_000.0;
+            let mut sum = 0.0_f64;
+            for k in 1..=10 {
+                sum += (2.0 * PI * 200.0 * (k as f64) * t).cos();
+            }
+            sum / 10.0
+        });
+
+        // 2. Transition-band 110 Hz and 130 Hz sines and squares with j313-style EQ above 150 Hz.
+        let j313_eq = DspConfig {
+            excursion_hp_hz: Some(150),
+            eq: vec![
+                EqBandConfig {
+                    kind: EqBandKind::Peaking,
+                    freq_hz: 220.0,
+                    q: 1.5,
+                    gain_db: 4.0,
+                },
+                EqBandConfig {
+                    kind: EqBandKind::Peaking,
+                    freq_hz: 800.0,
+                    q: 2.0,
+                    gain_db: -3.0,
+                },
+                EqBandConfig {
+                    kind: EqBandKind::HighShelf,
+                    freq_hz: 6_000.0,
+                    q: FRAC_1_SQRT_2,
+                    gain_db: 3.0,
+                },
+            ],
+            envelope: None,
+        };
+        check_wave("110hz_sine_j313_eq", Some(j313_eq.clone()), &|idx| {
+            (2.0 * PI * 110.0 * idx as f64 / 48_000.0).sin()
+        });
+        check_wave("130hz_sine_j313_eq", Some(j313_eq.clone()), &|idx| {
+            (2.0 * PI * 130.0 * idx as f64 / 48_000.0).sin()
+        });
+        check_wave("120hz_square_j313_eq", Some(j313_eq), &|idx| {
+            if (2.0 * PI * 120.0 * idx as f64 / 48_000.0).sin() >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            }
+        });
+
+        // 3. Single-frequency +12 dB peaking EQ band at 1 kHz (NOT two separate +6 dB bands!).
+        let single_plus_12db_eq = DspConfig {
+            excursion_hp_hz: Some(150),
+            eq: vec![EqBandConfig {
+                kind: EqBandKind::Peaking,
+                freq_hz: 1_000.0,
+                q: 2.0,
+                gain_db: 12.0,
+            }],
+            envelope: None,
+        };
+        check_wave("single_plus_12db_peaking_1khz", Some(single_plus_12db_eq), &|idx| {
+            (2.0 * PI * 1_000.0 * idx as f64 / 48_000.0).sin()
+        });
     }
 }

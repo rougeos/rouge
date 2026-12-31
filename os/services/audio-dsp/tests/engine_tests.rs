@@ -105,6 +105,7 @@ struct FakeSignalPathBackend {
     next_grant_results: VecDeque<Result<(), LeaseWriteError>>,
     next_hw_write_results: VecDeque<Result<(), PcmWriteError>>,
     stall_on_boottime_call: Option<(usize, u64)>,
+    backward_on_boottime_call: Option<(usize, u64)>,
     fail_now_boottime_on_call: Option<usize>,
     fail_is_active_after_reads: Option<usize>,
     fail_rate_shift_zero_once: bool,
@@ -142,6 +143,7 @@ impl FakeSignalPathBackend {
             next_grant_results: VecDeque::new(),
             next_hw_write_results: VecDeque::new(),
             stall_on_boottime_call: None,
+            backward_on_boottime_call: None,
             fail_now_boottime_on_call: None,
             fail_is_active_after_reads: None,
             fail_rate_shift_zero_once: false,
@@ -183,6 +185,11 @@ impl SignalPathBackend for FakeSignalPathBackend {
         self.now_boottime_calls.set(next);
         if self.fail_now_boottime_on_call == Some(next) {
             return Err("injected boottime clock error".into());
+        }
+        if let Some((target, sub)) = self.backward_on_boottime_call {
+            if next == target {
+                return Ok(self.now_ns.saturating_sub(sub));
+            }
         }
         if let Some((target, extra)) = self.stall_on_boottime_call {
             if next >= target {
@@ -911,7 +918,7 @@ enum JumpAfter {
 struct FreshnessProbeBackend {
     stop: bool,
     active: bool,
-    now_ns: u64,
+    now_ns: Cell<u64>,
     lease_held: bool,
     hw_prepared: bool,
     hw_status: HwPlaybackStatus,
@@ -925,7 +932,7 @@ struct FreshnessProbeBackend {
     jump_every_read: bool,
     jump_point: JumpAfter,
     jump_ns: u64,
-    jumped: bool,
+    jumped: Cell<bool>,
     stale_lease_writes: Vec<(u64, String)>,
     stale_hw_writes: Vec<(u64, bool, String)>,
     timeouts_delivered: usize,
@@ -937,7 +944,7 @@ impl FreshnessProbeBackend {
         Self {
             stop: false,
             active: true,
-            now_ns: 1_000_000_000,
+            now_ns: Cell::new(1_000_000_000),
             lease_held: false,
             hw_prepared: false,
             hw_status: HwPlaybackStatus {
@@ -954,7 +961,7 @@ impl FreshnessProbeBackend {
             jump_every_read: false,
             jump_point,
             jump_ns,
-            jumped: false,
+            jumped: Cell::new(false),
             stale_lease_writes: Vec::new(),
             stale_hw_writes: Vec::new(),
             timeouts_delivered: 0,
@@ -972,17 +979,17 @@ impl FreshnessProbeBackend {
         });
     }
 
-    fn maybe_jump(&mut self, point: JumpAfter) {
+    fn maybe_jump(&self, point: JumpAfter) {
         let on_target = self.jump_every_read || self.reads_completed == self.target_read;
-        if !self.jumped && on_target && self.jump_point == point {
-            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
-            self.jumped = true;
+        if !self.jumped.get() && on_target && self.jump_point == point {
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
     }
 
     fn current_block_age_ns(&self) -> u64 {
         self.last_capture_ns
-            .map(|t| self.now_ns.saturating_sub(t))
+            .map(|t| self.now_ns.get().saturating_sub(t))
             .unwrap_or(0)
     }
 }
@@ -995,14 +1002,15 @@ impl SignalPathBackend for FreshnessProbeBackend {
     fn now_boottime_ns(&self) -> Result<u64, String> {
         // AfterLimit fires on the first clock read after the post-read active check
         // (i.e. after `process_block` and after any immediate post-read `t_capture` sample).
-        if !self.jumped
+        if !self.jumped.get()
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
             && self.jump_point == JumpAfter::Limit
         {
-            return Ok(self.now_ns.saturating_add(self.jump_ns));
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
-        Ok(self.now_ns)
+        Ok(self.now_ns.get())
     }
 
     fn is_loopback_active(&mut self) -> Result<bool, String> {
@@ -1020,9 +1028,11 @@ impl SignalPathBackend for FreshnessProbeBackend {
     }
 
     fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
-        self.now_ns = self
-            .now_ns
-            .saturating_add(u64::from(ms).saturating_mul(1_000_000));
+        self.now_ns.set(
+            self.now_ns
+                .get()
+                .saturating_add(u64::from(ms).saturating_mul(1_000_000)),
+        );
         if self.stop {
             Ok(WaitOutcome::StopRequested)
         } else {
@@ -1045,7 +1055,8 @@ impl SignalPathBackend for FreshnessProbeBackend {
             self.stop = true;
             return Err(PcmReadError::Interrupted);
         };
-        self.now_ns = self.now_ns.saturating_add(step.advance_ns);
+        self.now_ns
+            .set(self.now_ns.get().saturating_add(step.advance_ns));
         if let Some(a) = step.set_active_after_read {
             self.active = a;
         }
@@ -1059,11 +1070,11 @@ impl SignalPathBackend for FreshnessProbeBackend {
             Ok(data) => {
                 buf.copy_from_slice(&data);
                 self.reads_completed += 1;
-                self.last_capture_ns = Some(self.now_ns);
+                self.last_capture_ns = Some(self.now_ns.get());
                 self.post_read_active_checked = false;
                 self.prefills_for_current_block = 0;
                 if self.jump_every_read {
-                    self.jumped = false;
+                    self.jumped.set(false);
                 }
                 Ok(())
             }
@@ -1078,13 +1089,13 @@ impl SignalPathBackend for FreshnessProbeBackend {
 
     fn read_sleep_count(&mut self) -> Result<u32, String> {
         // Materialize AfterLimit jump into `self.now_ns` if engine reached grant/renewal after it.
-        if !self.jumped
+        if !self.jumped.get()
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
             && self.jump_point == JumpAfter::Limit
         {
-            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
-            self.jumped = true;
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
         let s = self.sleep_count;
         self.maybe_jump(JumpAfter::SleepCount);
@@ -1096,13 +1107,13 @@ impl SignalPathBackend for FreshnessProbeBackend {
     }
 
     fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError> {
-        if !self.jumped
+        if !self.jumped.get()
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
             && self.jump_point == JumpAfter::Limit
         {
-            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
-            self.jumped = true;
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
         let age = self.current_block_age_ns();
         if age > 25_000_000 {
@@ -1141,15 +1152,15 @@ impl SignalPathBackend for FreshnessProbeBackend {
         _block: &ProcessedBlock<'_>,
         block_deadline_ns: u64,
     ) -> Result<(), PcmWriteError> {
-        if !self.jumped
+        if !self.jumped.get()
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
             && self.jump_point == JumpAfter::Limit
         {
-            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
-            self.jumped = true;
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
-        if self.now_ns >= block_deadline_ns {
+        if self.now_ns.get() >= block_deadline_ns {
             return Err(PcmWriteError::TimedOut);
         }
         let age = self.current_block_age_ns();
@@ -1170,15 +1181,15 @@ impl SignalPathBackend for FreshnessProbeBackend {
     }
 
     fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
-        if !self.jumped
+        if !self.jumped.get()
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
             && self.jump_point == JumpAfter::Limit
         {
-            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
-            self.jumped = true;
+            self.now_ns.set(self.now_ns.get().saturating_add(self.jump_ns));
+            self.jumped.set(true);
         }
-        if self.now_ns >= block_deadline_ns {
+        if self.now_ns.get() >= block_deadline_ns {
             return Err(PcmWriteError::TimedOut);
         }
         let age = self.current_block_age_ns();
@@ -1981,11 +1992,11 @@ fn test_stage2a_persistent_thermal_bounds_across_silence_release_in_engine() {
         .collect();
 
     let mut b = FakeSignalPathBackend::new(true);
-    // Burst 1 (50 blocks = ~267 ms) -> 500 ms silence (94 blocks -> silence release!) -> Burst 2 (200 blocks = ~1.07 s)
+    // Burst 1 (50 blocks = ~267 ms) -> silence until lookahead tail flushes + 500 ms release (105 blocks) -> Burst 2 (200 blocks = ~1.07 s)
     for _ in 0..50 {
         b.push_audio(loud_sq.clone(), PERIOD_NS_48K_256);
     }
-    for _ in 0..94 {
+    for _ in 0..105 {
         b.push_audio(silent_block(n), PERIOD_NS_48K_256);
     }
     for _ in 0..200 {
@@ -2026,5 +2037,173 @@ fn test_stage2a_persistent_thermal_bounds_across_silence_release_in_engine() {
     assert!(
         burst2_rms_db <= -33.0,
         "Burst 2 after 500 ms silence release exceeded -33.00 dBFS RMS cap: {burst2_rms_db:.2} dBFS"
+    );
+}
+
+#[test]
+fn test_round1_backward_clock_fails_closed_and_repeated_etimedout_exits_err() {
+    let profile = j313_test_profile();
+    let n = profile.limiter.period_frames * profile.limiter.channels;
+
+    // 1. Engine #3 (red-before-fix): backward CLOCK_BOOTTIME jump right at the renewal check
+    //    (now_after < last_boottime_ns) must fail closed (revoke lease & drop hw PCM), NOT
+    //    silently saturate to 0 and keep the lease held!
+    let mut b_back = FakeSignalPathBackend::new(true);
+    // Block 1: t_capture(1), now(2), now_grant(3), 4*now_pre(4..7), now_wr(8), now_after(9)
+    // Block 2 (35 ms later, renewal due!): t_capture(10), now(11), now_wr(12), now_after(13)
+    b_back.push_audio(full_scale_block(n, 0), PERIOD_NS_48K_256);
+    b_back.push_audio(full_scale_block(n, 256), 35_000_000);
+    b_back.backward_on_boottime_call = Some((13, 50_000_000)); // jump 50 ms backward at now_after!
+    let stats_back = run_signal_path_service(&profile, &mut b_back).expect("single backward clock handled");
+    assert_eq!(stats_back.renewals, 0, "backward clock must never renew");
+    // After block 2's write_hw, engine must have immediately revoked lease (lease:0) and dropped capture (drop_lb)
+    // BEFORE reading the next step (which triggers stop/teardown).
+    let second_write_pos = b_back
+        .ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.as_str() == "write_hw")
+        .nth(1)
+        .map(|(idx, _)| idx)
+        .expect("expected 2 write_hw calls");
+    assert!(
+        b_back.ops[second_write_pos..].iter().any(|o| o == "lease:0")
+            && b_back.ops[second_write_pos..].iter().any(|o| o == "drop_lb"),
+        "Engine #3 FAIL: backward clock at now_after must immediately release lease and drop capture: {:?}",
+        &b_back.ops[second_write_pos..]
+    );
+    // And verify 2 revokes total? Startup(1) + backward-clock immediate release(1) = 2 (teardown sees granted=false).
+    // If backward clock was ignored, release only happened at teardown (after read_script ended),
+    // which we detect by adding a 3rd audio block and asserting a fresh grant (grants == 2)!
+    let mut b_back2 = FakeSignalPathBackend::new(true);
+    b_back2.push_audio(full_scale_block(n, 0), PERIOD_NS_48K_256);
+    b_back2.push_audio(full_scale_block(n, 256), 35_000_000);
+    b_back2.push_audio(full_scale_block(n, 512), PERIOD_NS_48K_256);
+    b_back2.backward_on_boottime_call = Some((13, 50_000_000));
+    let stats_back2 = run_signal_path_service(&profile, &mut b_back2).expect("recovery ok");
+    assert_eq!(
+        stats_back2.grants, 2,
+        "Engine #3 FAIL: backward clock at renewal must release lease so block 3 requires a fresh grant (got grants={})",
+        stats_back2.grants
+    );
+
+    // 2. Engine #4 (red-before-fix): 5 consecutive LeaseWriteError::TimedOut on initial grant
+    //    must exit Err (no tight spin-loop!).
+    let mut b_to_init = FakeSignalPathBackend::new(true);
+    for i in 0..(MAX_CONSECUTIVE_XRUNS as usize + 2) {
+        b_to_init.push_audio(full_scale_block(n, i * 256), PERIOD_NS_48K_256);
+        b_to_init
+            .next_grant_results
+            .push_back(Err(LeaseWriteError::TimedOut));
+    }
+    let err_init = run_signal_path_service(&profile, &mut b_to_init)
+        .expect_err("Engine #4 FAIL: 5 consecutive initial -ETIMEDOUT must exit Err");
+    assert!(
+        err_init.contains("consecutive audio stalls") && err_init.contains("-ETIMEDOUT"),
+        "unexpected err: {err_init}"
+    );
+
+    // 3. Engine #4 (red-before-fix): 5 consecutive LeaseWriteError::TimedOut on renewal
+    //    must exit Err!
+    let mut b_to_ren = FakeSignalPathBackend::new(true);
+    for cycle in 0..(MAX_CONSECUTIVE_XRUNS as usize + 2) {
+        b_to_ren.push_audio(full_scale_block(n, cycle * 512), PERIOD_NS_48K_256);
+        b_to_ren.push_audio(full_scale_block(n, cycle * 512 + 256), 35_000_000);
+        b_to_ren.next_grant_results.push_back(Ok(())); // initial grant
+        b_to_ren
+            .next_grant_results
+            .push_back(Err(LeaseWriteError::TimedOut)); // renewal timeout
+    }
+    let err_ren = run_signal_path_service(&profile, &mut b_to_ren)
+        .expect_err("Engine #4 FAIL: 5 consecutive renewal -ETIMEDOUT must exit Err");
+    assert!(
+        err_ren.contains("consecutive audio stalls") && err_ren.contains("-ETIMEDOUT"),
+        "unexpected err: {err_ren}"
+    );
+}
+
+#[test]
+fn test_round1_pipewire_512f_burst_delivery_with_stage2a_lookahead_and_engine_hardening() {
+    let profile = j313_stage2a_optin_profile();
+    let n = profile.limiter.period_frames * profile.limiter.channels;
+    let loud_sq: Vec<i32> = (0..n)
+        .map(|i| {
+            if ((i / 2) / 4).is_multiple_of(2) {
+                i32::MAX
+            } else {
+                -i32::MAX
+            }
+        })
+        .collect();
+
+    // 1. PipeWire 512-frame quantum burst delivery (2 periods per 10.67 ms quantum:
+    //    [10_566_666 ns, 100_000 ns]) with Stage 2a 96-frame lookahead in the real engine:
+    //    zero stalls, single grant, multiple clean renewals, zero thermal/peak violations.
+    let mut b_512 = FakeSignalPathBackend::new(true);
+    b_512.hw_status = HwPlaybackStatus {
+        is_running: true,
+        delay_frames: 1024,
+    };
+    let dts_512 = [10_566_666_u64, 100_000_u64];
+    for blk in 0..300_usize {
+        b_512.push_audio(loud_sq.clone(), dts_512[blk % 2]);
+    }
+    let stats_512 = run_signal_path_service(&profile, &mut b_512)
+        .expect("PipeWire 512-frame burst delivery with Stage 2a must run cleanly");
+    assert_eq!(stats_512.grants, 1, "expected 1 uninterrupted grant under 512f bursts");
+    assert!(stats_512.renewals >= 40, "expected steady renewals, got {}", stats_512.renewals);
+    assert_eq!(stats_512.underrun_count, 0);
+    assert_eq!(stats_512.blocks_processed, 300);
+
+    // 2. Also verify 3-period PipeWire bursts [15.8 ms, 0.1 ms, 0.1 ms] inside the real engine
+    //    (H1 + Stage 2a lookahead oldest_frame_t_capture <= 25 ms stays fresh!).
+    let mut b_768 = FakeSignalPathBackend::new(true);
+    b_768.hw_status = HwPlaybackStatus {
+        is_running: true,
+        delay_frames: 1024,
+    };
+    let dts_768 = [15_800_000_u64, 100_000_u64, 100_000_u64];
+    for blk in 0..300_usize {
+        b_768.push_audio(loud_sq.clone(), dts_768[blk % 3]);
+    }
+    let stats_768 = run_signal_path_service(&profile, &mut b_768)
+        .expect("3-period burst delivery with Stage 2a must run cleanly");
+    assert_eq!(stats_768.grants, 1, "expected 1 uninterrupted grant under 3-period bursts");
+    assert!(stats_768.renewals >= 40);
+
+    // 3. Engine #8: 11 healthy writes followed by a 12th write whose renewal FAILS must NOT
+    //    clear consecutive_xruns (because record_healthy_step runs AFTER renewal succeeds!).
+    let plain_profile = j313_test_profile();
+    let mut b_h8 = FakeSignalPathBackend::new(true);
+    // 4 initial underruns -> consecutive_xruns = 4.
+    for i in 0..4 {
+        b_h8.push_audio(full_scale_block(n, i * 256), PERIOD_NS_48K_256);
+        for _ in 0..4 {
+            b_h8.next_hw_write_results.push_back(Ok(())); // prefill
+        }
+        b_h8.next_hw_write_results
+            .push_back(Err(PcmWriteError::Underrun));
+    }
+    // Now 11 healthy writes (< 12 -> stalls stay at 4) with small dt (no renewal yet: 10 * 2 ms = 20 ms < 30 ms),
+    // then 12th write crosses refresh_interval_ms (35 ms) AND its renewal hits RouteMoved!
+    // If record_healthy_step ran BEFORE renewal, step 12 would clear consecutive_xruns to 0 and
+    // RouteMoved would only set it to 1 (returning Ok). Because record_healthy_step runs AFTER
+    // renewal, RouteMoved increments 4 -> 5 and MUST exit Err!
+    for i in 0..11 {
+        b_h8.push_audio(full_scale_block(n, (4 + i) * 256), 2_000_000);
+    }
+    b_h8.push_audio(full_scale_block(n, 15 * 256), 15_000_000); // total 35 ms -> renewal due!
+    b_h8.next_grant_results.push_back(Ok(())); // grant 1 (underrun 1)
+    b_h8.next_grant_results.push_back(Ok(())); // grant 2 (underrun 2)
+    b_h8.next_grant_results.push_back(Ok(())); // grant 3 (underrun 3)
+    b_h8.next_grant_results.push_back(Ok(())); // grant 4 (underrun 4)
+    b_h8.next_grant_results.push_back(Ok(())); // grant 5 (11 healthy writes)
+    b_h8.next_grant_results
+        .push_back(Err(LeaseWriteError::RouteMoved)); // renewal fails on step 12!
+    let err_h8 = run_signal_path_service(&plain_profile, &mut b_h8)
+        .expect_err("Engine #8 FAIL: failed renewal on step 12 must NOT clear stall counter");
+    assert!(
+        err_h8.contains("consecutive audio stalls"),
+        "unexpected err: {err_h8}"
     );
 }
