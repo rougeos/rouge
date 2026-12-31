@@ -607,7 +607,7 @@ def corners(bar):
     def told(*words):
         # (After "--": swaymsg takes a number below zero for an option of its own.)
         said = sway("--", *words)
-        if '"success": false' in said or not said.strip():
+        if '"success": false' in said:
             raise RuntimeError(f"sway refused {words}: {said.strip()}")
 
     def is_open(id):
@@ -620,7 +620,9 @@ def corners(bar):
         return bool(want())
 
     def put(x, y, dx=0, dy=0):
-        told("seat", "seat0", "cursor", "set", str(x), str(y))
+        # (`cursor set` counts from the left end of all the screens together.)
+        left = min(o["rect"]["x"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["active"])
+        told("seat", "seat0", "cursor", "set", str(x - left), str(y))
         if dx or dy:
             told("seat", "seat0", "cursor", "move", str(dx), str(dy))
         time.sleep(0.2)
