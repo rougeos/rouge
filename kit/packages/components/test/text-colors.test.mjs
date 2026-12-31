@@ -40,6 +40,7 @@ const UNNAMED = [
   ["components/src/appIconVeil.tsx", "white", "on the black veil over an app's icon"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/appMenus.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/appMenus.tsx", "white/35", "the same, gray: the app does not answer"],
   ["shell-menubar/src/barItem.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/barItem.tsx", "white/58", "the same, secondary: not connected"],
   ["shell-menubar/src/sessionCover.tsx", "white/90", "on the black cover, white in light and dark"],

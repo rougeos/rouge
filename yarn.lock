@@ -1259,6 +1259,7 @@ __metadata:
     "@rouge-kit/intl": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/shell-app-menus": "workspace:*"
+    "@rouge-kit/shell-app-states": "workspace:*"
     "@rouge-kit/shell-controls": "workspace:*"
     "@rouge-kit/shell-db": "workspace:*"
     "@rouge-kit/shell-feed": "workspace:*"

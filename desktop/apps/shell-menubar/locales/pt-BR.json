@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:87"
+        "src/appMenus.tsx:86"
       ],
       "state": "draft",
       "translation": "Carregando…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:90"
+        "src/appMenus.tsx:89"
       ],
       "state": "draft",
       "translation": "Nenhum item"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:93"
+        "src/appMenus.tsx:92"
       ],
       "state": "draft",
       "translation": "Não responde"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:104"
+        "src/appMenus.tsx:103"
       ],
       "state": "draft",
       "translation": "Ocultar {$name}"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:105"
+        "src/appMenus.tsx:104"
       ],
       "state": "draft",
       "translation": "Ocultar Outros"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:106"
+        "src/appMenus.tsx:105"
       ],
       "state": "draft",
       "translation": "Mostrar Tudo"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:107"
+        "src/appMenus.tsx:106"
       ],
       "state": "draft",
       "translation": "Encerrar {$name}"
@@ -60,7 +60,7 @@
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
-        "src/appStatusItem.tsx:58"
+        "src/appStatusItem.tsx:44"
       ],
       "state": "draft",
       "translation": "{$title}, requer atenção"
@@ -68,16 +68,27 @@
     "iFPxU4ve": {
       "source": "Wants attention",
       "where": [
-        "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:72"
+        "src/appStatusItem.tsx:44",
+        "src/appStatusRest.tsx:59"
       ],
       "state": "draft",
       "translation": "Requer atenção"
     },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/appStatusMenu.ts:12",
+        "src/stuckAppsItem.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Forçar encerramento"
+    },
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:11"
+        "src/appStatusMenu.ts:13",
+        "src/stuckAppsItem.tsx:47",
+        "src/stuckAppsItem.tsx:83"
       ],
       "state": "draft",
       "translation": "{$name} não está respondendo"
@@ -85,7 +96,7 @@
     "cX-m1jvh": {
       "source": "{$name} could not quit",
       "where": [
-        "src/appStatusMenu.ts:14"
+        "src/appStatusMenu.ts:16"
       ],
       "state": "draft",
       "translation": "Não foi possível sair do {$name}"
@@ -93,23 +104,15 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/appStatusMenu.ts:15"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "Abrir"
     },
-    "h3wZdcxK": {
-      "source": "Force Quit",
-      "where": [
-        "src/appStatusMenu.ts:17"
-      ],
-      "state": "draft",
-      "translation": "Forçar encerramento"
-    },
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:17"
+        "src/appStatusMenu.ts:19"
       ],
       "state": "draft",
       "translation": "Sair"
@@ -123,7 +126,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:62"
+        "src/appStatusRest.tsx:48"
       ],
       "state": "draft",
       "translation": {
@@ -138,7 +141,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:73"
+        "src/appStatusRest.tsx:60"
       ],
       "state": "draft",
       "translation": "+{$count}"
@@ -250,7 +253,7 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothStatus.tsx:37"
+        "src/bluetoothStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "Bluetooth"
@@ -258,7 +261,7 @@
     "Q6nuVTSd": {
       "source": "Bluetooth off",
       "where": [
-        "src/bluetoothStatus.tsx:37"
+        "src/bluetoothStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "Bluetooth desativado"
@@ -266,8 +269,8 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:97",
-        "src/clock.tsx:99"
+        "src/clock.tsx:94",
+        "src/clock.tsx:96"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -275,7 +278,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:109"
+        "src/clock.tsx:106"
       ],
       "state": "draft",
       "translation": "Não Perturbe está ativado"
@@ -283,7 +286,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:112"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "Controles e notificações"
@@ -291,7 +294,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:112"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "{$words}, novas notificações"
@@ -299,7 +302,7 @@
     "tTyiKHRC": {
       "source": "Desktops",
       "where": [
-        "src/desktopDots.tsx:47"
+        "src/desktopDots.tsx:80"
       ],
       "state": "draft",
       "translation": "Áreas de trabalho"
@@ -307,7 +310,7 @@
     "SCW6HAK_": {
       "source": "Desktop {$number}",
       "where": [
-        "src/desktopDots.tsx:53"
+        "src/desktopDots.tsx:88"
       ],
       "state": "draft",
       "translation": "Área de trabalho {$number}"
@@ -339,7 +342,7 @@
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [
-        "src/nowPlayingItem.tsx:189"
+        "src/nowPlayingItem.tsx:169"
       ],
       "state": "draft",
       "translation": "Tocando agora: {$title}"
@@ -347,7 +350,7 @@
     "sByrEMuB": {
       "source": "Paused: {$title}",
       "where": [
-        "src/nowPlayingItem.tsx:190"
+        "src/nowPlayingItem.tsx:170"
       ],
       "state": "draft",
       "translation": "Em pausa: {$title}"
@@ -355,7 +358,7 @@
     "Gu5uIcWB": {
       "source": "Now Playing: {$title}, {$artist}",
       "where": [
-        "src/nowPlayingItem.tsx:192"
+        "src/nowPlayingItem.tsx:172"
       ],
       "state": "draft",
       "translation": "Tocando agora: {$title}, {$artist}"
@@ -363,7 +366,7 @@
     "Tc7bn52J": {
       "source": "Paused: {$title}, {$artist}",
       "where": [
-        "src/nowPlayingItem.tsx:193"
+        "src/nowPlayingItem.tsx:173"
       ],
       "state": "draft",
       "translation": "Em pausa: {$title}, {$artist}"
@@ -501,7 +504,7 @@
     "GSVM8t8D": {
       "source": "Microphone in use",
       "where": [
-        "src/recordingStatus.tsx:53"
+        "src/recordingStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "Microfone em uso"
@@ -509,7 +512,7 @@
     "7sI1Vtxm": {
       "source": "Microphone use not known",
       "where": [
-        "src/recordingStatus.tsx:53"
+        "src/recordingStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "Uso do microfone desconhecido"
@@ -517,7 +520,7 @@
     "6ZWlodf1": {
       "source": "Using the microphone",
       "where": [
-        "src/recordingStatus.tsx:56"
+        "src/recordingStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Usando o microfone"
@@ -525,7 +528,7 @@
     "i8SU2st6": {
       "source": "Your computer cannot tell whether the microphone is in use",
       "where": [
-        "src/recordingStatus.tsx:59"
+        "src/recordingStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Seu computador não consegue saber se o microfone está em uso"
@@ -699,7 +702,7 @@
       },
       "where": [
         "src/sessionQuestionDialog.tsx:77",
-        "src/sessionWaitingItem.tsx:56"
+        "src/sessionWaitingItem.tsx:45"
       ],
       "state": "draft",
       "translation": {
@@ -835,7 +838,7 @@
         "other": "Sign Out is waiting for {$appName}"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:59"
+        "src/sessionWaitingItem.tsx:48"
       ],
       "state": "draft",
       "translation": {
@@ -857,7 +860,7 @@
         "other": "Sign Out is waiting for a program"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:60"
+        "src/sessionWaitingItem.tsx:49"
       ],
       "state": "draft",
       "translation": {
@@ -872,8 +875,8 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/sessionWaitingItem.tsx:65",
-        "src/sessionWaitingItem.tsx:67"
+        "src/sessionWaitingItem.tsx:54",
+        "src/sessionWaitingItem.tsx:56"
       ],
       "state": "draft",
       "translation": "Cancelar"
@@ -910,10 +913,26 @@
       "state": "draft",
       "translation": "Volume {$percent}%"
     },
+    "aGxPQrjU": {
+      "source": "Force Quit {$packageName}",
+      "where": [
+        "src/stuckAppsItem.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Forçar encerramento de {$packageName}"
+    },
+    "duNmlagL": {
+      "source": "{$names} are not answering",
+      "where": [
+        "src/stuckAppsItem.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "{$names} não estão respondendo"
+    },
     "RF3zJcpf": {
       "source": "About This Computer",
       "where": [
-        "src/systemMenu.tsx:57"
+        "src/systemMenu.tsx:38"
       ],
       "state": "draft",
       "translation": "Sobre este computador"
@@ -921,7 +940,7 @@
     "uVbUP83i": {
       "source": "Settings…",
       "where": [
-        "src/systemMenu.tsx:58"
+        "src/systemMenu.tsx:39"
       ],
       "state": "draft",
       "translation": "Ajustes…"
@@ -929,7 +948,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/systemMenu.tsx:61"
+        "src/systemMenu.tsx:42"
       ],
       "state": "draft",
       "translation": "Repouso"
@@ -937,7 +956,7 @@
     "syqaxr0l": {
       "source": "Restart…",
       "where": [
-        "src/systemMenu.tsx:62"
+        "src/systemMenu.tsx:43"
       ],
       "state": "draft",
       "translation": "Reiniciar…"
@@ -945,7 +964,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/systemMenu.tsx:62"
+        "src/systemMenu.tsx:43"
       ],
       "state": "draft",
       "translation": "Reiniciar"
@@ -953,7 +972,7 @@
     "GpEeA0tp": {
       "source": "Shut Down…",
       "where": [
-        "src/systemMenu.tsx:63"
+        "src/systemMenu.tsx:44"
       ],
       "state": "draft",
       "translation": "Desligar…"
@@ -961,7 +980,7 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/systemMenu.tsx:63"
+        "src/systemMenu.tsx:44"
       ],
       "state": "draft",
       "translation": "Desligar"
@@ -969,7 +988,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/systemMenu.tsx:66"
+        "src/systemMenu.tsx:47"
       ],
       "state": "draft",
       "translation": "Bloquear tela"
@@ -977,7 +996,7 @@
     "JxM1yV0j": {
       "source": "Sign Out {$personName}…",
       "where": [
-        "src/systemMenu.tsx:67"
+        "src/systemMenu.tsx:48"
       ],
       "state": "draft",
       "translation": "Encerrar a sessão de {$personName}…"
@@ -985,7 +1004,7 @@
     "WU_o9Utm": {
       "source": "Sign Out {$personName}",
       "where": [
-        "src/systemMenu.tsx:67"
+        "src/systemMenu.tsx:48"
       ],
       "state": "draft",
       "translation": "Encerrar a sessão de {$personName}"
@@ -993,8 +1012,8 @@
     "oull3baR": {
       "source": "System menu",
       "where": [
-        "src/systemMenu.tsx:77",
-        "src/systemMenu.tsx:83"
+        "src/systemMenu.tsx:58",
+        "src/systemMenu.tsx:65"
       ],
       "state": "draft",
       "translation": "Menu do sistema"
@@ -1002,7 +1021,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:116"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -1010,7 +1029,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:122"
+        "src/topBar.tsx:128"
       ],
       "state": "draft",
       "translation": "Status"
@@ -1087,10 +1106,18 @@
       "state": "draft",
       "translation": "{$label} está usando o microfone"
     },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckApps.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Janela"
+    },
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:45"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Rede: conectado por cabo"
@@ -1098,7 +1125,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:46"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi desativado"
@@ -1106,7 +1133,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:47"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi, não conectado"
@@ -1114,7 +1141,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:48"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi, conectando a {$name}"
@@ -1122,7 +1149,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:49"
+        "src/wifiStatus.tsx:50"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, sem conexão com a internet"
@@ -1130,7 +1157,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:50"
+        "src/wifiStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, é necessário fazer login"
@@ -1138,7 +1165,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:51"
+        "src/wifiStatus.tsx:52"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"
