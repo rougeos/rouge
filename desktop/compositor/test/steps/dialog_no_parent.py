@@ -262,7 +262,7 @@ def step(hc, renderer, target, work):
         one = do("desktops")["rows"][0]["in_sight"]
         two = do("test_desktop_add")["desktop"]
         do("test_desktop_go", desktop=two)
-        a3 = new_window(app, "extra 2 200 150 888888")
+        a3 = new_window(app, "extra 1 200 150 888888")
         do("test_desktop_go", desktop=one)
         click(f)
         files, d = dialog(ask())
