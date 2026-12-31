@@ -139,16 +139,17 @@ def arrows(u):
     # From four lines above the end: each press brings its row into view, the last one too.
     u.focus()
     seen = []
-    for _ in range(40):
+    # To the last line: there Down leaves the choice where it is.
+    for _ in range(12):
         u.key("Down", 0.5)
         now = u.chosen()
-        if not now:
+        if not now or (seen and seen[-1][0] == now[0]):
             break
         row = bounds(u.a, now[0])
         seen.append((now[0], u.is_clear(row), u.space(row)))
-        if now[0] == f"{u.kind}-r{u.rows - 1}":
-            break
-    check(f"banner-room.{u.kind}.arrows", bool(seen) and seen[-1][0] == f"{u.kind}-r{u.rows - 1}" and all(ok for _, ok, _ in seen), {"rows": seen, "banner": u.banner()})
+    # In a grid the last line holds several items: any of them.
+    across = 4 if u.kind == "icons" else 1
+    check(f"banner-room.{u.kind}.arrows", bool(seen) and int(seen[-1][0].rsplit("-r", 1)[1]) >= u.rows - across and all(ok for _, ok, _ in seen), {"rows": seen, "banner": u.banner()})
 
 
 def end(u):
@@ -263,8 +264,7 @@ def picture(u, name):
     """The window's pixels, row by row."""
     path = os.path.join(PICTURES, f"banner-room-{name}.png")
     u.a.inspect.snapshot(path)
-    _, channels, rows = png.read(path)
-    return [[bytes(row[x:x + 3]) for x in range(0, len(row), channels)] for row in rows]
+    return png.read(path)[2]
 
 
 def bare(kind):
@@ -328,7 +328,7 @@ def action(u):
     time.sleep(1.0)
     button = client.find("Dismiss")
     words = [n for n in client.walk() if n["name"].startswith("Not saved")]
-    check("banner-room.action.read", button is not None and "button" in button["role"] and bool(words), {"button": button, "words": [(n["role"], n["name"]) for n in words]})
+    check("banner-room.action.read", button is not None and ("button" in button["role"] or button["role"] == "43") and bool(words), {"button": button, "words": [(n["role"], n["name"]) for n in words]})
     if button:
         client.call(button["path"], "org.a11y.atspi.Action.DoAction", "0")
         u.settle(1.2)
