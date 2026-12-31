@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T04:07Z
-blocked: Needs a signed Software package with c21330eeac on both architectures. Check the offer, first start, retained document after removal and recovery from a lost reply. T508 covers the access cards and artwork. T2851 covers bundled names.
+updated: 2026-12-31T04:10Z
+blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
 parent: T508
 ---
 
@@ -350,3 +350,8 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T04:07Z Landed at c21330eeac on main with Files. I sent OS the revision for the first available TEST image. Full run 52898727777 queued at 04:06 UTC. Check by 04:34 UTC.
 - 2026-12-31T04:07Z blocked: Needs a signed Software package with c21330eeac on both architectures. Check the offer, first start, retained document after removal and recovery from a lost reply. T508 covers the access cards and artwork. T2851 covers bundled names.
 - 2026-12-31T04:07Z OS confirmed that image 35 will use c21330eeac after image 34 lands. The package and installed behavior remain unchecked.
+- 2026-12-31T04:10Z unblocked: Preparing the image 35 check for the difference between an app’s request, a first-launch question and refused folder access. The older install check uses a catalog fixture that has no permission report.
+- 2026-12-31T04:10Z I checked the three image inputs for Software, its catalog reader and the framework. The image 34 candidate pins them together to c7b8a5e273. Prepared the image 35 checks against the Text Editor evidence and ProductAccess tests.
+  - Compare the offer, the expanded host request, separate refusals for the two virtual file system paths, first launch and the recorded answer. The older catalog fixture can still check a single install but cannot establish the permission wording.
+- 2026-12-31T04:10Z blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
+- 2026-12-31T04:10Z I checked the image 35 candidate at c042363850. The Software package, catalog reader, Kit host, Files and compositor test hooks all pin c21330eeac. Still need the TEST artifact and installed checks.
