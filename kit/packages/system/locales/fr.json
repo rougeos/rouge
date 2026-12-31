@@ -128,6 +128,209 @@
       "state": "draft",
       "translation": "Volume de {$size}"
     },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/folderAccess.ts:18"
+      ],
+      "state": "draft",
+      "translation": "Documents"
+    },
+    "fK7YOwEi": {
+      "source": "Downloads",
+      "where": [
+        "src/folderAccess.ts:19"
+      ],
+      "state": "draft",
+      "translation": "Téléchargements"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/folderAccess.ts:20"
+      ],
+      "state": "draft",
+      "translation": "Projets"
+    },
+    "swjn9IpC": {
+      "source": "Pictures",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:21"
+      ],
+      "state": "draft",
+      "translation": "Images"
+    },
+    "fxHJZj_n": {
+      "source": "Music",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:22"
+      ],
+      "state": "draft",
+      "translation": "Musique"
+    },
+    "i5YttGxl": {
+      "source": "Videos",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Vidéos"
+    },
+    "-nxLIhrI": {
+      "source": "Desktop",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:24"
+      ],
+      "state": "draft",
+      "translation": "Bureau"
+    },
+    "02wxf1bP": {
+      "source": "“{$inner}”",
+      "where": [
+        "src/folderAccess.ts:40"
+      ],
+      "state": "draft",
+      "translation": "« {$inner} »"
+    },
+    "U_ojl58K": {
+      "source": "“{$inner}” in {$folder}",
+      "where": [
+        "src/folderAccess.ts:40"
+      ],
+      "state": "draft",
+      "translation": "« {$inner} » dans {$folder}"
+    },
+    "He_dbWUB": {
+      "source": "the rest of {$folder}",
+      "where": [
+        "src/folderAccess.ts:59"
+      ],
+      "state": "draft",
+      "translation": "le reste de {$folder}"
+    },
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
+      "where": [
+        "src/folderAccess.ts:65"
+      ],
+      "state": "draft",
+      "translation": "Modifier les fichiers de vos dossiers"
+    },
+    "OF-oDbDg": {
+      "source": "See files in your folders",
+      "where": [
+        "src/folderAccess.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Voir les fichiers de vos dossiers"
+    },
+    "VzhuY13O": {
+      "source": "See and change files in {$changeable}\nOnly see files in your other folders",
+      "where": [
+        "src/folderAccess.ts:69"
+      ],
+      "state": "draft",
+      "translation": "Voir et modifier les fichiers dans {$changeable}\nSeulement voir les fichiers de vos autres dossiers"
+    },
+    "xrrWBtsX": {
+      "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:75"
+      ],
+      "state": "draft",
+      "translation": "Voir et modifier les fichiers dans {$changeable}\nSeulement voir les fichiers dans {$visible}"
+    },
+    "wTiclEQj": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Use files in {$count} of your folders",
+        "other": "Use files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:76"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Utiliser les fichiers de {$count} de vos dossiers",
+        "many": "Utiliser les fichiers de {$count} de vos dossiers",
+        "other": "Utiliser les fichiers de {$count} de vos dossiers"
+      }
+    },
+    "WHVDPC5W": {
+      "source": "See and change: {$changeable}\nOnly see: {$visible}",
+      "where": [
+        "src/folderAccess.ts:76"
+      ],
+      "state": "draft",
+      "translation": "Voir et modifier : {$changeable}\nVoir seulement : {$visible}"
+    },
+    "hGlzTYRj": {
+      "source": "See and change files in {$changeable}",
+      "where": [
+        "src/folderAccess.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Voir et modifier les fichiers dans {$changeable}"
+    },
+    "hpYGpQZd": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "See and change files in {$count} of your folders",
+        "other": "See and change files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:81"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Voir et modifier les fichiers de {$count} de vos dossiers",
+        "many": "Voir et modifier les fichiers de {$count} de vos dossiers",
+        "other": "Voir et modifier les fichiers de {$count} de vos dossiers"
+      }
+    },
+    "d52YRAxW": {
+      "source": "See files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:83"
+      ],
+      "state": "draft",
+      "translation": "Voir les fichiers dans {$visible}"
+    },
+    "NAOzmvaG": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "See files in {$count} of your folders",
+        "other": "See files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:83"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Voir les fichiers de {$count} de vos dossiers",
+        "many": "Voir les fichiers de {$count} de vos dossiers",
+        "other": "Voir les fichiers de {$count} de vos dossiers"
+      }
+    },
     "SwADpXYy": {
       "source": "Line Out",
       "note": "A sound output: the computer's socket for an amplifier or powered speakers",
@@ -222,7 +425,7 @@
       "source": "{$name} ({$number})",
       "note": "Two things, such as disks or devices, have the same name: this is the second, third and so on",
       "where": [
-        "src/strangerName.ts:26"
+        "src/strangerName.ts:62"
       ],
       "state": "draft",
       "translation": "{$name} ({$number})"

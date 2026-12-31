@@ -128,6 +128,209 @@
       "state": "draft",
       "translation": "Volume de {$size}"
     },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/folderAccess.ts:18"
+      ],
+      "state": "draft",
+      "translation": "Documentos"
+    },
+    "fK7YOwEi": {
+      "source": "Downloads",
+      "where": [
+        "src/folderAccess.ts:19"
+      ],
+      "state": "draft",
+      "translation": "Downloads"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/folderAccess.ts:20"
+      ],
+      "state": "draft",
+      "translation": "Projetos"
+    },
+    "swjn9IpC": {
+      "source": "Pictures",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:21"
+      ],
+      "state": "draft",
+      "translation": "Imagens"
+    },
+    "fxHJZj_n": {
+      "source": "Music",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:22"
+      ],
+      "state": "draft",
+      "translation": "Música"
+    },
+    "i5YttGxl": {
+      "source": "Videos",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Vídeos"
+    },
+    "-nxLIhrI": {
+      "source": "Desktop",
+      "context": "folder",
+      "where": [
+        "src/folderAccess.ts:24"
+      ],
+      "state": "draft",
+      "translation": "Área de trabalho"
+    },
+    "02wxf1bP": {
+      "source": "“{$inner}”",
+      "where": [
+        "src/folderAccess.ts:40"
+      ],
+      "state": "draft",
+      "translation": "“{$inner}”"
+    },
+    "U_ojl58K": {
+      "source": "“{$inner}” in {$folder}",
+      "where": [
+        "src/folderAccess.ts:40"
+      ],
+      "state": "draft",
+      "translation": "“{$inner}” em {$folder}"
+    },
+    "He_dbWUB": {
+      "source": "the rest of {$folder}",
+      "where": [
+        "src/folderAccess.ts:59"
+      ],
+      "state": "draft",
+      "translation": "{$folder} (o restante)"
+    },
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
+      "where": [
+        "src/folderAccess.ts:65"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar arquivos nas suas pastas"
+    },
+    "OF-oDbDg": {
+      "source": "See files in your folders",
+      "where": [
+        "src/folderAccess.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Ver arquivos nas suas pastas"
+    },
+    "VzhuY13O": {
+      "source": "See and change files in {$changeable}\nOnly see files in your other folders",
+      "where": [
+        "src/folderAccess.ts:69"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar arquivos em {$changeable}\nApenas ver arquivos nas suas outras pastas"
+    },
+    "xrrWBtsX": {
+      "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:75"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar arquivos em {$changeable}\nApenas ver arquivos em {$visible}"
+    },
+    "wTiclEQj": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Use files in {$count} of your folders",
+        "other": "Use files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:76"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Usar arquivos em {$count} das suas pastas",
+        "many": "Usar arquivos em {$count} das suas pastas",
+        "other": "Usar arquivos em {$count} das suas pastas"
+      }
+    },
+    "WHVDPC5W": {
+      "source": "See and change: {$changeable}\nOnly see: {$visible}",
+      "where": [
+        "src/folderAccess.ts:76"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar: {$changeable}\nApenas ver: {$visible}"
+    },
+    "hGlzTYRj": {
+      "source": "See and change files in {$changeable}",
+      "where": [
+        "src/folderAccess.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar arquivos em {$changeable}"
+    },
+    "hpYGpQZd": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "See and change files in {$count} of your folders",
+        "other": "See and change files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:81"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Ver e alterar arquivos em {$count} das suas pastas",
+        "many": "Ver e alterar arquivos em {$count} das suas pastas",
+        "other": "Ver e alterar arquivos em {$count} das suas pastas"
+      }
+    },
+    "d52YRAxW": {
+      "source": "See files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:83"
+      ],
+      "state": "draft",
+      "translation": "Ver arquivos em {$visible}"
+    },
+    "NAOzmvaG": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "See files in {$count} of your folders",
+        "other": "See files in {$count} of your folders"
+      },
+      "where": [
+        "src/folderAccess.ts:83"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Ver arquivos em {$count} das suas pastas",
+        "many": "Ver arquivos em {$count} das suas pastas",
+        "other": "Ver arquivos em {$count} das suas pastas"
+      }
+    },
     "SwADpXYy": {
       "source": "Line Out",
       "note": "A sound output: the computer's socket for an amplifier or powered speakers",
@@ -222,7 +425,7 @@
       "source": "{$name} ({$number})",
       "note": "Two things, such as disks or devices, have the same name: this is the second, third and so on",
       "where": [
-        "src/strangerName.ts:26"
+        "src/strangerName.ts:62"
       ],
       "state": "draft",
       "translation": "{$name} ({$number})"

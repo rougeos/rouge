@@ -8,6 +8,14 @@ import { followAlways } from "./followAlways.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
 
+/** A folder that `files` asks for (T2882). */
+export interface AskedFolder {
+  /** Flatpak's name: `xdg-download`, one inside it (`xdg-documents/Zoom`), one of the home
+   *  (`~/Projects`), or `user` for all. */
+  readonly name: string;
+  readonly level: "read" | "write";
+}
+
 export interface AskedPermission {
   /** `files`, `notifications`, `microphone`, `camera`, `location`, `background`, or one to come. */
   readonly word: string;
@@ -15,6 +23,9 @@ export interface AskedPermission {
   readonly isOn: boolean;
   /** Why, in the app's own words, which nobody has checked. */
   readonly reason?: string;
+  /** Only with `files`: the folders asked for, in the order to show them. Left out: all of them, to
+   *  see and change. For an `update`, only what is new. */
+  readonly folders?: readonly AskedFolder[];
 }
 
 export interface PermissionQuestion {

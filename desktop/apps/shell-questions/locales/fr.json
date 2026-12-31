@@ -1,18 +1,10 @@
 {
   "language": "fr",
   "messages": {
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
-      "where": [
-        "src/askedList.tsx:43"
-      ],
-      "state": "draft",
-      "translation": "Modifier les fichiers de vos dossiers"
-    },
     "xsjaRO2G": {
       "source": "Record video with the camera",
       "where": [
-        "src/askedList.tsx:44"
+        "src/askedList.tsx:47"
       ],
       "state": "draft",
       "translation": "Filmer avec la caméra"
@@ -20,7 +12,7 @@
     "7cO_hXZD": {
       "source": "Record sound with the microphone",
       "where": [
-        "src/askedList.tsx:45"
+        "src/askedList.tsx:48"
       ],
       "state": "draft",
       "translation": "Enregistrer le son avec le microphone"
@@ -28,7 +20,7 @@
     "wbDriw4Z": {
       "source": "Ask you to confirm it’s you",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:49"
       ],
       "state": "draft",
       "translation": "Vous demander de confirmer que c’est vous"
@@ -36,7 +28,7 @@
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:50"
       ],
       "state": "draft",
       "translation": "Savoir où vous êtes"
@@ -44,7 +36,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:51"
       ],
       "state": "draft",
       "translation": "Vous envoyer des notifications"
@@ -52,7 +44,7 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:49"
+        "src/askedList.tsx:52"
       ],
       "state": "draft",
       "translation": "Continuer après la fermeture"
@@ -60,7 +52,7 @@
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:53"
+        "src/askedList.tsx:56"
       ],
       "state": "draft",
       "translation": "Autorisations de l’app :"
@@ -68,7 +60,7 @@
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:58",
+        "src/askedList.tsx:61",
         "src/questionNotice.tsx:114"
       ],
       "state": "draft",
@@ -285,7 +277,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:245"
       ],
       "state": "draft",
       "translation": "Plus tard"
@@ -382,7 +374,7 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:151",
-        "src/questionCard.tsx:183",
+        "src/questionCard.tsx:186",
         "src/questionNotice.tsx:99"
       ],
       "state": "draft",
@@ -441,7 +433,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:187",
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "Terminé"
@@ -566,7 +558,7 @@
     "38_UVd9-": {
       "source": "Your default",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "Votre choix"
@@ -574,7 +566,7 @@
     "aTKNGUGa": {
       "source": "Used now",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "Utilisée actuellement"
@@ -582,8 +574,8 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/openWithDialog.tsx:112",
-        "src/questionCard.tsx:219"
+        "src/openWithDialog.tsx:113",
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "Depuis {$source}"
@@ -591,9 +583,9 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithDialog.tsx:113",
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
+        "src/openWithDialog.tsx:114",
+        "src/questionCard.tsx:199",
+        "src/questionCard.tsx:200",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -602,7 +594,7 @@
     "fRykXTwz": {
       "source": "Can’t be opened from a link.",
       "where": [
-        "src/openWithDialog.tsx:114"
+        "src/openWithDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "Impossible à ouvrir depuis un lien."
@@ -610,7 +602,7 @@
     "nyQWMb8o": {
       "source": "Suggested",
       "where": [
-        "src/openWithDialog.tsx:120"
+        "src/openWithDialog.tsx:121"
       ],
       "state": "draft",
       "translation": "Suggérées"
@@ -618,7 +610,7 @@
     "E4m8eDd7": {
       "source": "Other Apps",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "Autres apps"
@@ -626,7 +618,7 @@
     "LQ_fP_5l": {
       "source": "File type not listed",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "Type de fichier non indiqué"
@@ -634,7 +626,7 @@
     "l0O2F_U9": {
       "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "Votre app par défaut n’est pas disponible. Choisissez une autre app pour « {$fileName} »."
@@ -642,7 +634,7 @@
     "5M9VlQmu": {
       "source": "Choose an app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "Choisissez une app pour « {$fileName} »."
@@ -650,7 +642,7 @@
     "Ggnv1xR6": {
       "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
       "where": [
-        "src/openWithDialog.tsx:131"
+        "src/openWithDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "Votre app par défaut pour « {$fileName} » n’est pas disponible. Aucune autre app n’indique ce type de fichier."
@@ -658,7 +650,7 @@
     "8mYrNLb8": {
       "source": "No installed app lists this file type. One may still open “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:132"
+        "src/openWithDialog.tsx:133"
       ],
       "state": "draft",
       "translation": "Aucune app installée n’indique ce type de fichier. L’une d’elles peut tout de même ouvrir « {$fileName} »."
@@ -666,7 +658,7 @@
     "-VZmmw7K": {
       "source": "Can’t read your default app settings, so Always Open is off.",
       "where": [
-        "src/openWithDialog.tsx:133"
+        "src/openWithDialog.tsx:134"
       ],
       "state": "draft",
       "translation": "Impossible de lire vos réglages d’apps par défaut : « Toujours ouvrir » est désactivé."
@@ -674,7 +666,7 @@
     "skdJl5hw": {
       "source": "This is already your default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:135"
+        "src/openWithDialog.tsx:136"
       ],
       "state": "draft",
       "translation": "C’est déjà votre app par défaut pour ce type de fichier."
@@ -682,7 +674,7 @@
     "ygSwffEj": {
       "source": "This app may not open this file type.",
       "where": [
-        "src/openWithDialog.tsx:136"
+        "src/openWithDialog.tsx:137"
       ],
       "state": "draft",
       "translation": "Cette app ne peut peut-être pas ouvrir ce type de fichier."
@@ -690,7 +682,7 @@
     "jPQACEUg": {
       "source": "Always Open sets the default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:137"
+        "src/openWithDialog.tsx:138"
       ],
       "state": "draft",
       "translation": "« Toujours ouvrir » définit l’app par défaut pour ce type de fichier."
@@ -698,7 +690,7 @@
     "N-YfO6ol": {
       "source": "{$browser} wants to open this app.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} veut ouvrir cette app."
@@ -706,7 +698,7 @@
     "z9CiH_in": {
       "source": "{$browser} wants to open an app. Choose which one.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} veut ouvrir une app. Choisissez laquelle."
@@ -714,7 +706,7 @@
     "wvVhkwOq": {
       "source": "From now on, this type of link opens in the chosen app without asking.",
       "where": [
-        "src/openWithDialog.tsx:142"
+        "src/openWithDialog.tsx:143"
       ],
       "state": "draft",
       "translation": "Désormais, ce type de lien s’ouvrira dans l’app choisie sans demander."
@@ -722,7 +714,7 @@
     "6-d-oOyz": {
       "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
       "where": [
-        "src/openWithDialog.tsx:143"
+        "src/openWithDialog.tsx:144"
       ],
       "state": "draft",
       "translation": "« Toujours ouvrir » utilise désormais l’app choisie pour ce type de lien, sans demander."
@@ -730,7 +722,7 @@
     "j9TOKbjA": {
       "source": "Open With",
       "where": [
-        "src/openWithDialog.tsx:148"
+        "src/openWithDialog.tsx:149"
       ],
       "state": "draft",
       "translation": "Ouvrir avec"
@@ -738,8 +730,8 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/openWithDialog.tsx:150",
-        "src/questionCard.tsx:238"
+        "src/openWithDialog.tsx:151",
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "Ouvrir"
@@ -747,7 +739,7 @@
     "woZnDjJ7": {
       "source": "Open Once",
       "where": [
-        "src/openWithDialog.tsx:150"
+        "src/openWithDialog.tsx:151"
       ],
       "state": "draft",
       "translation": "Ouvrir une fois"
@@ -755,7 +747,7 @@
     "8cZ2tZgX": {
       "source": "Always Open",
       "where": [
-        "src/openWithDialog.tsx:151"
+        "src/openWithDialog.tsx:152"
       ],
       "state": "draft",
       "translation": "Toujours ouvrir"
@@ -763,7 +755,7 @@
     "t58FcjlD": {
       "source": "File type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "Type de fichier"
@@ -771,7 +763,7 @@
     "Yu2q-Kpp": {
       "source": "Link type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "Type de lien"
@@ -779,7 +771,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/openWithDialog.tsx:168"
+        "src/openWithDialog.tsx:169"
       ],
       "state": "draft",
       "translation": "Apps"
@@ -864,7 +856,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
       "translation": "Empaqueté par {$source}."
@@ -872,7 +864,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
       "translation": "Depuis {$source}."
@@ -880,7 +872,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "Publiée par {$publisher}, confirmé."
@@ -888,7 +880,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:195"
+        "src/questionCard.tsx:198"
       ],
       "state": "draft",
       "translation": "Ne demande aucune autorisation."
@@ -896,7 +888,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:200",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -905,7 +897,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:202"
       ],
       "state": "draft",
       "translation": "Cette app demande davantage"
@@ -913,7 +905,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:202"
       ],
       "state": "draft",
       "translation": "Ouvrir une nouvelle app"
@@ -921,15 +913,23 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "Cette app pourra utiliser vos fichiers à sa prochaine ouverture."
     },
+    "2Mkbeyw4": {
+      "source": "This app can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:208"
+      ],
+      "state": "draft",
+      "translation": "Cette app pourra utiliser ces fichiers à sa prochaine ouverture."
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "Empaqueté par {$source}"
@@ -937,7 +937,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:220"
+        "src/questionCard.tsx:225"
       ],
       "state": "draft",
       "translation": "Publiée par {$publisher}, confirmé"
@@ -945,15 +945,23 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:228"
+        "src/questionCard.tsx:236"
       ],
       "state": "draft",
       "translation": "{$name} pourra utiliser vos fichiers à sa prochaine ouverture."
     },
+    "S00UhCfU": {
+      "source": "{$name} can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:237"
+      ],
+      "state": "draft",
+      "translation": "{$name} pourra utiliser ces fichiers à sa prochaine ouverture."
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:230"
+        "src/questionCard.tsx:241"
       ],
       "state": "draft",
       "translation": "Ne demande aucune autorisation"
@@ -961,7 +969,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:245"
       ],
       "state": "draft",
       "translation": "Ne pas ouvrir"

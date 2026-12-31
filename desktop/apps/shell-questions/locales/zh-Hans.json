@@ -1,18 +1,10 @@
 {
   "language": "zh-Hans",
   "messages": {
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
-      "where": [
-        "src/askedList.tsx:43"
-      ],
-      "state": "draft",
-      "translation": "查看和更改你文件夹中的文件"
-    },
     "xsjaRO2G": {
       "source": "Record video with the camera",
       "where": [
-        "src/askedList.tsx:44"
+        "src/askedList.tsx:47"
       ],
       "state": "draft",
       "translation": "使用摄像头录制视频"
@@ -20,7 +12,7 @@
     "7cO_hXZD": {
       "source": "Record sound with the microphone",
       "where": [
-        "src/askedList.tsx:45"
+        "src/askedList.tsx:48"
       ],
       "state": "draft",
       "translation": "使用麦克风录音"
@@ -28,7 +20,7 @@
     "wbDriw4Z": {
       "source": "Ask you to confirm it’s you",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:49"
       ],
       "state": "draft",
       "translation": "要求你确认是本人"
@@ -36,7 +28,7 @@
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:50"
       ],
       "state": "draft",
       "translation": "了解你的位置"
@@ -44,7 +36,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:51"
       ],
       "state": "draft",
       "translation": "向你发送通知"
@@ -52,7 +44,7 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:49"
+        "src/askedList.tsx:52"
       ],
       "state": "draft",
       "translation": "关闭后继续运行"
@@ -60,7 +52,7 @@
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:53"
+        "src/askedList.tsx:56"
       ],
       "state": "draft",
       "translation": "应用权限："
@@ -68,7 +60,7 @@
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:58",
+        "src/askedList.tsx:61",
         "src/questionNotice.tsx:114"
       ],
       "state": "draft",
@@ -285,7 +277,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:245"
       ],
       "state": "draft",
       "translation": "以后再说"
@@ -382,7 +374,7 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:151",
-        "src/questionCard.tsx:183",
+        "src/questionCard.tsx:186",
         "src/questionNotice.tsx:99"
       ],
       "state": "draft",
@@ -441,7 +433,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:187",
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "完成"
@@ -566,7 +558,7 @@
     "38_UVd9-": {
       "source": "Your default",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "你的默认应用"
@@ -574,7 +566,7 @@
     "aTKNGUGa": {
       "source": "Used now",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "当前使用"
@@ -582,8 +574,8 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/openWithDialog.tsx:112",
-        "src/questionCard.tsx:219"
+        "src/openWithDialog.tsx:113",
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
@@ -591,9 +583,9 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithDialog.tsx:113",
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
+        "src/openWithDialog.tsx:114",
+        "src/questionCard.tsx:199",
+        "src/questionCard.tsx:200",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -602,7 +594,7 @@
     "fRykXTwz": {
       "source": "Can’t be opened from a link.",
       "where": [
-        "src/openWithDialog.tsx:114"
+        "src/openWithDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "无法通过链接打开。"
@@ -610,7 +602,7 @@
     "nyQWMb8o": {
       "source": "Suggested",
       "where": [
-        "src/openWithDialog.tsx:120"
+        "src/openWithDialog.tsx:121"
       ],
       "state": "draft",
       "translation": "推荐"
@@ -618,7 +610,7 @@
     "E4m8eDd7": {
       "source": "Other Apps",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "其他应用"
@@ -626,7 +618,7 @@
     "LQ_fP_5l": {
       "source": "File type not listed",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "未声明此文件类型"
@@ -634,7 +626,7 @@
     "l0O2F_U9": {
       "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "你的默认应用不可用。请为“{$fileName}”选择其他应用。"
@@ -642,7 +634,7 @@
     "5M9VlQmu": {
       "source": "Choose an app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "为“{$fileName}”选择一个应用。"
@@ -650,7 +642,7 @@
     "Ggnv1xR6": {
       "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
       "where": [
-        "src/openWithDialog.tsx:131"
+        "src/openWithDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "“{$fileName}”的默认应用不可用。没有其他应用声明支持此文件类型。"
@@ -658,7 +650,7 @@
     "8mYrNLb8": {
       "source": "No installed app lists this file type. One may still open “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:132"
+        "src/openWithDialog.tsx:133"
       ],
       "state": "draft",
       "translation": "已安装的应用均未声明支持此文件类型。可能仍有应用能打开“{$fileName}”。"
@@ -666,7 +658,7 @@
     "-VZmmw7K": {
       "source": "Can’t read your default app settings, so Always Open is off.",
       "where": [
-        "src/openWithDialog.tsx:133"
+        "src/openWithDialog.tsx:134"
       ],
       "state": "draft",
       "translation": "无法读取默认应用设置，因此“始终打开”不可用。"
@@ -674,7 +666,7 @@
     "skdJl5hw": {
       "source": "This is already your default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:135"
+        "src/openWithDialog.tsx:136"
       ],
       "state": "draft",
       "translation": "这已经是此文件类型的默认应用。"
@@ -682,7 +674,7 @@
     "ygSwffEj": {
       "source": "This app may not open this file type.",
       "where": [
-        "src/openWithDialog.tsx:136"
+        "src/openWithDialog.tsx:137"
       ],
       "state": "draft",
       "translation": "此应用可能无法打开此文件类型。"
@@ -690,7 +682,7 @@
     "jPQACEUg": {
       "source": "Always Open sets the default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:137"
+        "src/openWithDialog.tsx:138"
       ],
       "state": "draft",
       "translation": "“始终打开”会将其设为此文件类型的默认应用。"
@@ -698,7 +690,7 @@
     "N-YfO6ol": {
       "source": "{$browser} wants to open this app.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} 想打开此应用。"
@@ -706,7 +698,7 @@
     "z9CiH_in": {
       "source": "{$browser} wants to open an app. Choose which one.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} 想打开一个应用。请选择。"
@@ -714,7 +706,7 @@
     "wvVhkwOq": {
       "source": "From now on, this type of link opens in the chosen app without asking.",
       "where": [
-        "src/openWithDialog.tsx:142"
+        "src/openWithDialog.tsx:143"
       ],
       "state": "draft",
       "translation": "今后，此类链接将直接在所选应用中打开，不再询问。"
@@ -722,7 +714,7 @@
     "6-d-oOyz": {
       "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
       "where": [
-        "src/openWithDialog.tsx:143"
+        "src/openWithDialog.tsx:144"
       ],
       "state": "draft",
       "translation": "“始终打开”会在今后用所选应用打开此类链接，不再询问。"
@@ -730,7 +722,7 @@
     "j9TOKbjA": {
       "source": "Open With",
       "where": [
-        "src/openWithDialog.tsx:148"
+        "src/openWithDialog.tsx:149"
       ],
       "state": "draft",
       "translation": "打开方式"
@@ -738,8 +730,8 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/openWithDialog.tsx:150",
-        "src/questionCard.tsx:238"
+        "src/openWithDialog.tsx:151",
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "打开"
@@ -747,7 +739,7 @@
     "woZnDjJ7": {
       "source": "Open Once",
       "where": [
-        "src/openWithDialog.tsx:150"
+        "src/openWithDialog.tsx:151"
       ],
       "state": "draft",
       "translation": "仅打开一次"
@@ -755,7 +747,7 @@
     "8cZ2tZgX": {
       "source": "Always Open",
       "where": [
-        "src/openWithDialog.tsx:151"
+        "src/openWithDialog.tsx:152"
       ],
       "state": "draft",
       "translation": "始终打开"
@@ -763,7 +755,7 @@
     "t58FcjlD": {
       "source": "File type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "文件类型"
@@ -771,7 +763,7 @@
     "Yu2q-Kpp": {
       "source": "Link type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "链接类型"
@@ -779,7 +771,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/openWithDialog.tsx:168"
+        "src/openWithDialog.tsx:169"
       ],
       "state": "draft",
       "translation": "应用"
@@ -862,7 +854,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包。"
@@ -870,7 +862,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -878,7 +870,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
@@ -886,7 +878,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:195"
+        "src/questionCard.tsx:198"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
@@ -894,7 +886,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:200",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -903,7 +895,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:202"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -911,7 +903,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:202"
       ],
       "state": "draft",
       "translation": "打开新应用"
@@ -919,15 +911,23 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "下次打开此应用时，它可以使用你的文件。"
     },
+    "2Mkbeyw4": {
+      "source": "This app can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:208"
+      ],
+      "state": "draft",
+      "translation": "下次打开此应用时，它可以使用这些文件。"
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包"
@@ -935,7 +935,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:220"
+        "src/questionCard.tsx:225"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）"
@@ -943,15 +943,23 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:228"
+        "src/questionCard.tsx:236"
       ],
       "state": "draft",
       "translation": "下次打开时，{$name}即可使用你的文件。"
     },
+    "S00UhCfU": {
+      "source": "{$name} can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:237"
+      ],
+      "state": "draft",
+      "translation": "下次打开时，{$name}即可使用这些文件。"
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:230"
+        "src/questionCard.tsx:241"
       ],
       "state": "draft",
       "translation": "未请求任何权限"
@@ -959,7 +967,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:245"
       ],
       "state": "draft",
       "translation": "不打开"
