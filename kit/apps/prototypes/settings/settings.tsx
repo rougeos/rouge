@@ -18,7 +18,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Back, CommandWindow, defineShortcuts, Forward, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, useCommandRegistry } from "@rouge-kit/commands";
 import { PageCommands } from "./pageCommands.tsx";
 import { usePagePlace, type Place } from "./usePagePlace.ts";
-import { NavigationButtons, SearchField, SegmentedControl, Sidebar, SplitView, WindowContent, WindowFrame, WindowHeader, type SidebarSection } from "@rouge-kit/components";
+import { NavigationButtons, CrossFade, SearchField, SegmentedControl, Sidebar, SplitView, WindowContent, WindowFrame, WindowHeader, type SidebarSection } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
 import { areasOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
@@ -59,6 +59,8 @@ export interface SettingsProps {
   readonly initialMark?: string;
   /** Where the page is scrolled to when the window opens, in points (a canvas entry's). */
   readonly initialScroll?: number;
+  /** The page under the tabs cross-fades as well as their labels (to judge by hand). */
+  readonly isPageCrossFaded?: boolean;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
   readonly initialValues?: Readonly<Record<string, SettingValue>>;
   readonly width?: number;
@@ -70,6 +72,13 @@ export interface SettingsProps {
 //
 // Style.
 //
+
+// The content panel's size where the page cross-fades: what the window keeps of its width beside
+// the sidebar, and of its height under the header.
+const PageBox = tiwi.view`
+  flex
+  flex-col
+`;
 
 // What takes the keys typed with nothing clicked: everything but the search field.
 const Keys = tiwi.view`
@@ -140,12 +149,14 @@ const KEYS = ["*", "Backspace", "Escape", "Enter"];
 // are that entry's.
 const SWIPE: SwipeValues = { distance: 120, quickDistance: 40, quickSpeed: 600 };
 const SWIPE_ARROW = 28;
+const PANE_EDGE = 10;
+const PANE_TOP = 54;
 
 // The sidebar's widths, as Files has them.
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -360,18 +371,26 @@ export const Settings: FC<SettingsProps> = props => {
   }
   const tabs = hasTabs ? (
     <PinnedTabs isUnder={scrolled === pageKey} testID={`${testID}-pinned`}>
-      <SegmentedControl label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
+      <SegmentedControl isCrossFading label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
     </PinnedTabs>
   ) : null;
+
+  const scroller = (
+    <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null || openedKey !== pageKey ? undefined : { offset: initialScroll }}
+      onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
+      {hasTabs ? <TabsRoom role="none" /> : null}
+      {content}
+    </PageScroll>
+  );
 
   const scrolling = (
     <Page role="none" swipe={swipeTo} onSwipe={onSwipe} testID={`${testID}-swipes`}>
       <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-        <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null || openedKey !== pageKey ? undefined : { offset: initialScroll }}
-          onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
-          {hasTabs ? <TabsRoom role="none" /> : null}
-          {content}
-        </PageScroll>
+        {isPageCrossFaded ? (
+          <CrossFade contentKey={pageKey} resize="instant">
+            <PageBox role="none" style={{ w: width - sidebarWidth - PANE_EDGE, h: height - PANE_TOP }}>{scroller}</PageBox>
+          </CrossFade>
+        ) : scroller}
       </Keys>
       {tabs}
       <SwipeArrow way={-1} swipe={swipe} distance={SWIPE.distance} size={SWIPE_ARROW} />
