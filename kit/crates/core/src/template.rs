@@ -459,7 +459,11 @@ impl TNode {
         }
         if let Some(e) = &self.bind_description {
             let v = e.eval(rec, now_ms);
-            p.description = (!matches!(*v, Record::Null)).then(|| text_of(&v).into_owned());
+            // A record without the value leaves the node with what it had, and costs it nothing:
+            // no rare props are made for it.
+            if !matches!(*v, Record::Null) {
+                p.rare_mut().description = Some(text_of(&v).into_owned());
+            }
         }
         if let Some(e) = &self.bind_text {
             p.text = Some(text_of(&e.eval(rec, now_ms)).into_owned());
