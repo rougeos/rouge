@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T18:37Z
-blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
+updated: 2026-12-31T20:01Z
+blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -275,3 +275,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T16:38Z blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
 - 2026-12-31T18:37Z Settings in desktop 87 at 538424b461 matches e98c1e27b6. I verified the build also includes 1d1085a3fd for dialogs and linked app restarts. The installed check still needs image 38.
   - In VS Code use Ctrl+K followed by Ctrl+O. Try the Dock icon while the folder dialog is covered, then check the question after changing a setting. After linking, check that Start Again brings the editor forward. Record how long the editor takes to close because the focus request expires after ten seconds.
+- 2026-12-31T20:01Z I checked Kit run 53018120466 and desktop run 53018124087. Both succeeded for 538424b461 on both processors. Apps, Kit, desktop and the lock file match the landing 8c1d063d72. Settings matches e98c1e27b6, including the environment colors and the standard folder chooser.
+- 2026-12-31T20:01Z blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
