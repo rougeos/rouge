@@ -2,10 +2,10 @@
 id: T2943
 title: Choosing a folder: an app of the system asks for one with the standard dialog
 status: in-progress
-owner: t2943-choose-folder
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:05Z
+updated: 2026-12-31T19:58Z
 parent: T2726
 ---
 
@@ -50,3 +50,7 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T15:25Z Run 52983903661 read to its end on both processors: nothing red from this change. Each mechanism was taken out in turn and a check went red. In build 87.
   - Left: tried from Settings on an image that names the service for choosing files.
 - 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
+- 2026-12-31T18:45Z No agent is at work on it: the piece is finished and in build 87 (538424b461), whose last whole runs on both processors are going (kit 53018120466, desktop 53018124087). Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: tried once from Settings on image 38.

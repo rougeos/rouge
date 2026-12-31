@@ -1,11 +1,11 @@
 ---
 id: T2973
 title: TextInput — Tell setup when the person leaves Confirm password
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T18:16Z
+updated: 2026-12-31T19:58Z
 parent: T497
 ---
 
@@ -36,3 +36,9 @@ TextInput reports changes and Return. Its internal onBlur reaches the field erro
   - Green on arm64 and x86_64 (hosted 53012004059, 53012025804). Not looked at on macOS.
 - 2026-12-31T18:16Z checked: Check Tab and a click into another field on a secure row. Keep the field’s own error handling and Return behavior intact. Tell Apps which revision to use.
 - 2026-12-31T18:16Z Used by setup at 00dbc91619, joined into build 87. On arm64 the reader's bus had one announcement of the mismatch for Tab and one for a click elsewhere, none while typing (Apps, 53014963749). Closed when 87 is on main.
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+A field tells the app that the person left it, by Tab, a click elsewhere or a closed window, without its text. Not looked at on macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T17:04Z
+updated: 2026-12-31T20:45Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -403,3 +403,6 @@ Lean: 1
 - 2026-12-31T05:32Z assigned: kit-coordinator
 - 2026-12-31T17:04Z The long menus' check failed once in a new way on x86_64 (run 52987322341): the screen's picture still changed 0.8 to 1.3 s after the pointer had left the strip. Not seen again in six repeats (52998240779), nor in build 86's whole run on both processors. The cause is not known.
   - The check now keeps both pictures and says where they differ (in build 87).
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: the owner's look at the end of a long menu.
+- 2026-12-31T20:45Z The check of a long menu that is left at its arrow failed once more on main (x86_64). What changes is one row under the pointer, not the rows' place: it is looked into in T2975.

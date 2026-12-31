@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T17:48Z
+updated: 2026-12-31T20:01Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -187,3 +187,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - The x86_64 trial did not find a matching module and must build it. The deadline is 17:57 UTC.
 - 2026-12-31T17:48Z Read x86_64 run 53010646427 and compared both test reports. All 110 passed on each processor at fa814fb564 with no skips. Preparation took 71 seconds and building and running took 146 seconds on x86_64.
   - The reader is ready for the view after review of Original folders. The installed image trials are separate. Permanent actions remain in the preview.
+- 2026-12-31T20:01Z Desktop 87 landed at 8c1d063d72. Kit now supplies the single-item removal call and the flag for an interrupted removal (T2889). No permanent action is wired into Files. The Trash view and Put Back still await feedback on Original folders in iteration 4.

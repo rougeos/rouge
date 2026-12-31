@@ -117,7 +117,6 @@ if [ "$with_wayland" = wayland ]; then
     done
   done
 fi
-ln -s bash "$rt/usr/bin/sh"
 cat > "$rt/metadata" <<EOF
 [Runtime]
 name=org.rouge.Test.Platform

@@ -1,11 +1,11 @@
 ---
 id: T2940
 title: Environments: the library gives apps the images and the apps that can be linked
-status: in-progress
-owner: t2940-environments
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T17:57Z
+updated: 2026-12-31T19:58Z
 parent: T2937
 ---
 
@@ -55,3 +55,10 @@ It starts when the service's calls are final.
 - 2026-12-31T15:04Z Read whole, accepted and joined into build 87 (408e1a5202). Not tried against the real service yet: that comes with image 37.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
 - 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+The library gives the images, colors and linkable apps of the environments, and a stand-in. It was checked against the stand-in; the system's real service is looked at with Settings on an image (T2726).

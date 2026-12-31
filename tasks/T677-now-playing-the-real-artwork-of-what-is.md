@@ -2,10 +2,10 @@
 id: T677
 title: Now playing: the real artwork of what is playing
 status: in-progress
-owner: t677-web-artwork
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T16:42Z
+updated: 2026-12-31T20:47Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -212,3 +212,19 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T13:51Z Kit has accepted the second step (a cover picture from a web address) for desktop 87. With it, for image 38, the base adds: curl as a named part of the desktop, the service's description, and a test on the image with one real picture from the web. That starts when desktop 87 is named.
 - 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
   - Left: pictures from the web, in build 87, and the owner's look at the turn.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Covers that a player gives as a web address are in. Left: the image's lines for the service (OS), and the owner's look at the turn from one song to the next.
+- 2026-12-31T19:58Z assigned: kit-coordinator
+- 2026-12-31T20:01Z The coordinator of the OS has read the part of build 87 that fetches a picture from a web address, and finds it right. The base's half (the library it needs, the service's page and limits, the checks on the image) is being made for image 38.
+- 2026-12-31T20:03Z Base's half started: curl and certificates as runtime dependencies of kit/system.bst, the unit's limits against the fetch, the service's page, G14's web rows.
+- 2026-12-31T20:14Z Base's half written, local branch base/now-playing-web (6d8eb9b11c), not pushed: curl and certificates as runtime dependencies, the service's page, G14's web rows (40 of 40 against the built program in a container, each refusal and the fetch seen red; not run on an image). Note for image 38: G14's present crash row expects a crash-handler entry, which desktop 87 likely no longer gives.
+- 2026-12-31T20:16Z The base's half is in image 38's branch: the library the fetch needs, the service's page, and new rows of G14 that fetch a picture from a server of the test's own and see every refused address refused.
+  - The web rows passed on Linux in a container, 40 of 40; they have not run on an image.
+  - The two outside security readings that a service which reaches the network needs are being made now.
+- 2026-12-31T20:29Z Outside readings of the web covers: one is made, and its review points are repaired on the system's side in image 38's branch. The other reader declined the security part and is not asked again. A last reading of the final text, by a reader who has not seen it, is made before a product image has web covers.
+  - A run that fails or runs out of time no longer leaves a line in the journal, since its hour alone would say when a person listens. Tried on the test PC: a failed, a timed-out and a killed run each left one before and none after.
+- 2026-12-31T20:45Z Review points of the web covers are repaired and joined into build 88 (49053a5f92): 251 checks of the service pass on both processors. One more reading of the whole is under way on the OS side.
+- 2026-12-31T20:47Z The last outside reading is made, by a reader who had not seen the code: nothing high, and the desktop's build 88 can close with it. Its review points are repaired on the system's side in image 38's branch.
+  - A picture that takes all the memory is now slowed down until its time is over. Tried on the test PC: no line in the kernel's log, where the limit alone left one.
+  - A refused connection leaves no line either. The service's page says what the fetch cannot tell apart.
+  - Open: the new rows of G14 on an image.
