@@ -17,7 +17,8 @@
 //!   item before. The moves themselves still replace nothing.
 //!
 //! `files` and `info` are opened from the folder given, without following a link, and must be the
-//! person's own and on its volume. Nothing is copied, and nothing but a record is ever deleted.
+//! person's own and on its volume. Nothing is copied, and these two moves delete nothing but a
+//! record. Removing an item for good is `remove.rs`.
 //!
 //! The calls block, as `std::fs` does.
 
@@ -39,6 +40,8 @@ const DELETED: &str = "DeletionDate";
 /// The folder the item came from.
 const PARENT: &str = "X-Rouge-Parent";
 const ITEM: &str = "X-Rouge-Item";
+/// Removing a folder for good has begun: part of its content may be gone (`remove.rs`).
+pub(super) const PARTIAL: &str = "X-Rouge-Partial";
 
 /// What a record's name has after the item's.
 const ENDING: &[u8] = b".trashinfo";
@@ -128,6 +131,8 @@ pub struct TrashRecord {
     pub parent: Option<Vec<u8>>,
     /// The item's own.
     pub item: Option<Vec<u8>>,
+    /// Removing this folder for good was begun, so part of its content may be gone.
+    pub is_partial: bool,
 }
 
 /// Why there is no record to read.
@@ -202,6 +207,7 @@ fn move_to(
         deleted_at: Some(deleted_at.into()),
         parent: found.directory.ok().map(|i| i.as_bytes().to_vec()),
         item: own.ok().map(|i| i.as_bytes().to_vec()),
+        is_partial: false,
     };
     let record = write(&record);
     let mut number = 0;
@@ -276,7 +282,7 @@ impl From<io::Error> for TrashError {
 
 /// `files` or `info` of the Trash, open; None if it is not there, or is not the person's own folder
 /// on the Trash's volume.
-fn part(trash: BorrowedFd<'_>, name: &std::ffi::CStr) -> io::Result<Option<File>> {
+pub(super) fn part(trash: BorrowedFd<'_>, name: &std::ffi::CStr) -> io::Result<Option<File>> {
     // SAFETY: the name is NUL-terminated and lives through the call, and `trash` is borrowed for it.
     let fd = unsafe { libc::openat(trash.as_raw_fd(), name.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
     if fd < 0 {
@@ -317,20 +323,20 @@ fn create(directory: &File, name: &OsStr, content: &[u8]) -> io::Result<()> {
     written
 }
 
-fn remove(directory: &File, name: &OsStr) -> io::Result<()> {
+pub(super) fn remove(directory: &File, name: &OsStr) -> io::Result<()> {
     let name = entry_name(name).ok_or(io::ErrorKind::InvalidInput)?;
     // SAFETY: the name is NUL-terminated and lives through the call, and `directory` is borrowed.
     let r = unsafe { libc::unlinkat(directory.as_raw_fd(), name.as_ptr(), 0) };
     if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
-fn record_name(name: &OsStr) -> OsString {
+pub(super) fn record_name(name: &OsStr) -> OsString {
     OsString::from_vec([name.as_bytes(), ENDING].concat())
 }
 
 /// The name an item gets in the Trash at the `number`th try: its own, then "Map 2.jpg". Shortened,
 /// never within a letter, where its record's name would be too long.
-fn numbered(name: &OsStr, number: u32) -> OsString {
+pub(super) fn numbered(name: &OsStr, number: u32) -> OsString {
     let name = name.as_bytes();
     let dot = name.iter().rposition(|&b| b == b'.').filter(|&i| i > 0 && name.len() - i <= 32);
     let (stem, ending) = name.split_at(dot.unwrap_or(name.len()));
@@ -373,6 +379,7 @@ fn read(content: &[u8]) -> Option<TrashRecord> {
         deleted_at: text(DELETED).filter(|t| is_time(t)).map(String::from),
         parent: text(PARENT).and_then(unhex),
         item: text(ITEM).and_then(unhex),
+        is_partial: value(PARTIAL).is_some(),
     })
 }
 
@@ -536,6 +543,7 @@ mod tests {
                 deleted_at: Some(AT.into()),
                 parent: parent.map(|i| i.as_bytes().to_vec()),
                 item: item.clone(),
+                is_partial: false,
             });
             // What another program reads: the specification's three lines first.
             let text = fs::read_to_string(home.in_info(b"Map.jpg")).unwrap();
