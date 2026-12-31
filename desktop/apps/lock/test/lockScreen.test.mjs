@@ -139,14 +139,16 @@ function view(t, page, state) {
 const LAYOUT_NAMES = () => m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }));
 
 /** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
-function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
-  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
+function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" }, isAlone = false } = {}) {
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" }, hasOtherAccount: !isAlone })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
     m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), LAYOUT_NAMES()];
   let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   const s = view(t, page, state);
   return {
     ...s,
+    /** The computer has one account now, or another one besides. */
+    accounts: next => { isAlone = next === 1; s.now(state); },
     /** The computer's network is that one now. */
     joins: next => { network = next; s.now({}); },
     /** And those near by are these. */
@@ -239,6 +241,24 @@ test("somebody else is the bar's first stop, where there is a way to them", t =>
   s.now({ between: { hasField: false, hasOthers: true, isChanging: true, why: undefined } });
   s.key("tab");
   assert.deepEqual(s.ringed(), ["lock-power"]);
+});
+
+test("with no other account known there is nothing for somebody else, to press, to reach or to hear", t => {
+  const between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
+  const s = screen(t, { state: { between }, isAlone: true });
+  assert.equal(s.host("lock-somebody-else"), undefined);
+  assert.ok(!s.spoken().includes("Someone Else"), s.spoken());
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+  s.key("backtab");
+  s.said();
+  s.accounts(2);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["lock-somebody-else"]);
+  s.said();
+  // It goes with the keys on it: they are the field's again.
+  s.accounts(1);
+  assert.deepEqual([s.host("lock-somebody-else"), s.ringed(), s.said()], [undefined, [], ["bar is left"]]);
 });
 
 test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
