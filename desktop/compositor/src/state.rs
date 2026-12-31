@@ -249,6 +249,7 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    pub screen_sizes: crate::screen_size::Kept,
     /// Which apps of other makers are told Control where Command is held (translate.rs).
     pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
@@ -700,6 +701,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            screen_sizes: Default::default(),
             translate: Default::default(),
             unused: crate::unused::Unused::new(),
             tops: Default::default(),
