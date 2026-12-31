@@ -5,6 +5,7 @@
 //!
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
+//! - `keys`: the title ends in ` |` and each key's press and release with the code of its place.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
 //! - `refuses`: the address is not loaded, and the engine's page about it is shown, as the real engine does it: the
 //!   address stays the last document's, and that page loads once more.
@@ -298,7 +299,13 @@ mod stand_in {
 
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
+            let text = if p.has("writes") {
+                format!(" [{}|{}]", p.written, p.composed)
+            } else if p.has("keys") {
+                format!(" |{}", p.written)
+            } else {
+                String::new()
+            };
             let shown = if !p.has("shown") { "" } else if p.is_hidden { " hidden" } else { " shown" };
             p.title = title.unwrap_or_else(|| format!("{} {}{}{text}{shown}", std::process::id(), p.steps, p.answers));
             let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
@@ -319,6 +326,20 @@ mod stand_in {
             let Some(p) = self.pages.get_mut(&page).filter(|p| !p.is_hidden) else { return };
             let (size, blue) = (p.size.pixels(), p.steps as u8);
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
+        }
+
+        /// Each press and release of a key, in the title after ` |`: `d` or `u`, the key's own code, then its name,
+        /// `r` before that of a repeat.
+        fn note_key(&mut self, page: u32, input: &Input) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            let Input::Key { key, down, repeat, native, .. } = input else { return };
+            let name = match key {
+                kit_core::surface::Key::Text(t) => t.clone(),
+                other => format!("{other:?}"),
+            };
+            let kind = if !down { "u" } else if *repeat { "r" } else { "d" };
+            p.written.push_str(&format!("{kind}{native}:{name};"));
+            self.state(page, None, Life::Live, false);
         }
 
         fn write(&mut self, page: u32, input: &Input) {
@@ -399,6 +420,9 @@ mod stand_in {
             }
             if self.pages[&page].has("writes") {
                 self.write(page, input);
+            }
+            if self.pages[&page].has("keys") {
+                self.note_key(page, input);
             }
             if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
                 return self.state(page, None, Life::Crashed, false);
