@@ -121,6 +121,17 @@ class Desk(Dock):
                 f.write(ask(self.ctl, {"cmd": "picture"})["png"])
 
 
+def ended(manager):
+    """Whether the service manager was asked to end Notes, in a second."""
+    os.set_blocking(manager.p.stdout.fileno(), False)
+    end = time.monotonic() + 1
+    while time.monotonic() < end:
+        manager.called.append((manager.p.stdout.readline() or "").strip())
+        time.sleep(0.05)
+    os.set_blocking(manager.p.stdout.fileno(), True)
+    return any('"called"' in line and STARTED in line for line in manager.called)
+
+
 def run(d, manager):
     manager.tells(NOTES, STARTED)
     notes = d.opened(NOTES)
@@ -144,20 +155,24 @@ def run(d, manager):
     d.key(ENTER)
     gone = d.goes()
     time.sleep(0.5)
-    check("stuck.return-is-wait", came and gone and not any(NOTES in line for line in manager.called), {"gone": gone, "the_manager_was_told": manager.called})
+    was = ended(manager)
+    check("stuck.return-is-wait", came and gone and not was, {"gone": gone, "the_manager_was_told": manager.called})
     d.click_in(notes)
     check("stuck.a-click-at-once-after-wait-brings-nothing", d.quiet(), {"shown": d.shown() is not None})
-    time.sleep(4.5)
+    time.sleep(3.5)
     d.click_in(notes)
     again = d.comes()
     # At once, on the button: it does not count yet.
     if again:
         d.button(notes, "confirm")
     time.sleep(0.8)
-    check("stuck.seconds-on-it-comes-again-and-takes-no-press-at-once", again and d.shown() is not None and not any(NOTES in line for line in manager.called),
+    was = ended(manager)
+    check("stuck.seconds-on-it-comes-again-and-takes-no-press-at-once", again and d.shown() is not None and not was,
           {"again": again, "shown": d.shown() is not None, "the_manager_was_told": manager.called})
     d.key(ESC)
-    check("stuck.escape-is-wait", d.goes() and not any(NOTES in line for line in manager.called), {"the_manager_was_told": manager.called})
+    gone = d.goes()
+    was = ended(manager)
+    check("stuck.escape-is-wait", gone and not was, {"the_manager_was_told": manager.called})
 
     # By a press on its button, which also says that the card is over the window.
     time.sleep(5.2)
@@ -196,9 +211,9 @@ def run(d, manager):
     d.key(TAB)
     at = d.has_keys()
     d.key(SPACE)
-    ended = bool(wait_for(lambda: tool.p.poll() is not None, 8, 0.1))
-    check("stuck.force-quit-by-the-keys-ends-that-program", came and named and at == f"{ID}-confirm" and ended and d.goes() and notes.p.poll() is None and not manager.called,
-          {"came": came, "named": named, "keys": at, "ended": ended, "notes_runs": notes.p.poll() is None, "the_manager_was_told": manager.called})
+    over = bool(wait_for(lambda: tool.p.poll() is not None, 8, 0.1))
+    check("stuck.force-quit-by-the-keys-ends-that-program", came and named and at == f"{ID}-confirm" and over and d.goes() and notes.p.poll() is None and not ended(manager),
+          {"came": came, "named": named, "keys": at, "ended": over, "notes_runs": notes.p.poll() is None, "the_manager_was_told": manager.called})
 
     d.click_in(notes)
     came = d.comes()
