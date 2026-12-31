@@ -2,14 +2,15 @@
 // offset, on Resize. While held, the library's Draggable places the point of the top edge that the
 // pointer holds, on the drawing thread, so the window follows with no lag; the box hangs from that
 // point by a share of its width, so it stays under the pointer at the same share while its size
-// changes. A move renders this wrapper only: the picture inside is drawn again when its size changes
-// (halvesPicture.tsx).
+// changes. The window stops at the screen's sides and under the menu bar by the Draggable's own
+// limits: a limit applied by the app would be drawn a frame late, which is a jitter. A move renders
+// this wrapper only: the picture inside is drawn again when its size changes (halvesPicture.tsx).
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
-import { instantly, type DragEvent, type HostNode, type TrackEvent } from "@rouge-kit/react";
+import { instantly, within, type DragEvent, type HostNode, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { t, type Text } from "@rouge-kit/intl";
 import { Draggable, WINDOW_LIGHT_STEP } from "@rouge-kit/components";
-import { halfRect, heldAt, sideAt, UNDOCK_AFTER, WAIT_MS, type Gap, type Rect, type Screen, type Side } from "./halves-geometry.ts";
+import { halfRect, sideAt, WAIT_MS, type Gap, type Rect, type Screen, type Side } from "./halves-geometry.ts";
 import type { Kind } from "./halvesContent.tsx";
 import { HalvesPicture } from "./halvesPicture.tsx";
 
@@ -129,7 +130,6 @@ const Edge = tiwi.view`
 
 const Handle = tiwi.view`
   absolute
-  top-0
 `;
 
 const Cover = tiwi.view`
@@ -149,6 +149,8 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   // Where the drag left the box, for one commit before it goes to its place on the spring.
   const [from, setFrom] = useState<Rect | undefined>(undefined);
   const next = useRef<Place | undefined>(undefined);
+  // Where the last move put the box, for the release, which may come before the move is drawn.
+  const moved = useRef<readonly [number, number] | undefined>(undefined);
   const handle = useRef<HostNode | null>(null);
   const press = useRef<Held | undefined>(undefined);
   const placedAtDown = useRef<readonly [number, number]>([0, 0]);
@@ -204,19 +206,48 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     }
   };
 
-  // The press, told by the title bar's part: where the pointer is along the window.
+  // The title bar's part tells the press, and the pointer's own travel, which no limit holds back.
   const onTrack = (e: TrackEvent) => {
-    if (e.phase !== "down") {
+    if (e.phase === "down") {
+      onFocus(window.id);
+      const along = HANDLE_START + e.x;
+      const grab: Held = { share: along / w, pointerX: x + along, placed: placedAtDown.current, anchor: [x + along, y], start: place };
+      press.current = grab;
+      moved.current = undefined;
+      // The same picture, hung from the pointer: nothing moves.
+      instantly(() => {
+        setHeld(grab);
+        setAnchor(grab.anchor);
+      });
       return;
     }
-    onFocus(window.id);
-    const along = HANDLE_START + e.x;
-    const grab: Held = { share: along / w, pointerX: x + along, placed: placedAtDown.current, anchor: [x + along, y], start: place };
-    press.current = grab;
-    // The same picture, hung from the pointer: nothing moves.
+    const grab = press.current;
+    if (!grab) {
+      return;
+    }
+    // At the screen's edge, or past it.
+    const atEdge = sideAt(grab.pointerX + e.dx, screen);
+    if (e.phase === "move") {
+      point(atEdge);
+      return;
+    }
+    // The release, or Escape.
+    const side = aimed.current;
+    point(undefined);
+    press.current = undefined;
+    const to = moved.current;
+    const drawn: Rect = to ? [to[0], to[1], window.size[0], window.size[1]] : rect;
+    next.current = e.canceled
+      ? grab.start
+      : side
+      ? { x: grab.start.x, y: grab.start.y, side }
+      : to
+      ? { x: to[0], y: to[1], side: undefined }
+      : grab.start;
     instantly(() => {
-      setHeld(grab);
-      setAnchor(grab.anchor);
+      setHeld(undefined);
+      setAnchor(undefined);
+      setFrom(drawn);
     });
   };
 
@@ -226,46 +257,27 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
       return;
     }
     const grab = press.current;
-    if (!grab) {
+    if (!grab || e.phase !== "move") {
       return;
     }
     const travel: [number, number] = [e.placed[0] - grab.placed[0], e.placed[1] - grab.placed[1]];
-    if (e.phase === "move") {
-      const isStillDocked = place.side !== undefined && Math.hypot(...travel) < UNDOCK_AFTER;
-      if (isStillDocked) {
-        return;
-      }
-      const width = window.size[0];
-      const left = grab.anchor[0] + travel[0] - grab.share * width;
-      const top = Math.max(0, grab.anchor[1] + travel[1]);
-      // Past the screen is at its edge too.
-      point(sideAt(grab.pointerX + travel[0], screen));
-      setPlace({ x: left, y: top, side: undefined });
-      setAnchor([heldAt(left, width, screen) + grab.share * width, top]);
+    if (!travel[0] && !travel[1] && !moved.current) {
       return;
     }
-    // The release, or Escape.
-    const side = aimed.current;
-    point(undefined);
-    press.current = undefined;
-    const docked = place.side ? halfRect(place.side, gap, screen) : undefined;
-    const drawn: Rect = docked ?? [(anchor?.[0] ?? x) - grab.share * w, anchor?.[1] ?? y, w, h];
-    next.current = e.isCanceled
-      ? grab.start
-      : side
-      ? { x: grab.start.x, y: grab.start.y, side }
-      : place.side
-      ? place
-      : { x: drawn[0], y: drawn[1], side: undefined };
-    instantly(() => {
-      setHeld(undefined);
-      setAnchor(undefined);
-      setFrom(drawn);
-    });
+    const left = grab.anchor[0] + travel[0] - grab.share * window.size[0];
+    const top = grab.anchor[1] + travel[1];
+    moved.current = [left, top];
+    setPlace({ x: left, y: top, side: undefined });
+    setAnchor([left + grab.share * window.size[0], top]);
   };
 
+  // Where the held point may go, as travel from the press: the window stays between the screen's
+  // sides and under the menu bar, at the width it has once it moves.
+  const lowest = held ? held.share * window.size[0] - held.anchor[0] : 0;
+  const limits = held ? [within({ x: [lowest, lowest + screen.w - window.size[0]], y: [-held.anchor[1], undefined] })] : undefined;
+
   return (
-    <Anchor place={held && anchor ? anchor : [0, 0]} handle={handle} onDrag={onDrag}>
+    <Anchor place={held && anchor ? anchor : [0, 0]} handle={handle} constraints={limits} onDrag={onDrag}>
       <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [-share * w, 0] : [x, y] }}>
         <Clip role="none">
           <BarBeside role="none" />
@@ -273,7 +285,7 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
         </Clip>
         <Edge role="none" inert />
         {isActive ? null : <Cover role="button" aria-label={t`Bring ${title} Forward`} focusable={false} testID={`${testID}-cover`} onPress={() => onFocus(window.id)} />}
-        <Handle ref={handle} role="none" testID={`${testID}-handle`} onTrack={onTrack} style={{ start: HANDLE_START, w: Math.max(0, w - HANDLE_START), h: BAR_H }} />
+        <Handle ref={handle} role="none" testID={`${testID}-handle`} onTrack={onTrack} style={{ abs: [HANDLE_START, 0], w: Math.max(0, w - HANDLE_START), h: BAR_H }} />
       </Box>
     </Anchor>
   );

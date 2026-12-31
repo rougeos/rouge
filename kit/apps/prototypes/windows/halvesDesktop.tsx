@@ -117,9 +117,13 @@ export const HalvesDesktop: FC<HalvesDesktopProps> = props => {
       </MenuBar>
       <Area role="none" style={{ abs: [0, BAR_H], w: screen.w, h: areaH, radius: AREA_RADIUS }}>
         <WallpaperField wallpaper={chosen} w={screen.w} h={areaH} />
-        {order.slice(0, -1).map(windowOf)}
-        {target ? <HalvesTarget key={target} side={target} rect={halfRect(target, gap, screen)} spring={appear} /> : null}
-        {windowOf(front)}
+        {/* One list, so that a window brought forward keeps its state and its press: the target is
+            just under the front one. */}
+        {[
+          ...order.slice(0, -1).map(windowOf),
+          target ? <HalvesTarget key={`target-${target}`} side={target} rect={halfRect(target, gap, screen)} spring={appear} /> : null,
+          windowOf(front),
+        ]}
         <DockLayer role="none" style={{ abs: [dockX, dockY], w: layout.width, h: layout.height }}>
           <Dock ids={ids} metrics={m} choices={FIRST_CHOICES} material={chrome} state={dockState} onChange={() => {}} onBusy={() => {}} />
         </DockLayer>
