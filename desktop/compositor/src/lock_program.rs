@@ -76,7 +76,7 @@
 
 use std::{
     collections::VecDeque,
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read},
     os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
