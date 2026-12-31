@@ -5,7 +5,7 @@ status: in-progress
 owner: t2904-read-only-open
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:30Z
+updated: 2026-12-31T10:49Z
 parent: T625
 ---
 
@@ -39,3 +39,4 @@ To be there before Preview is in the image.
 - 2026-12-31T10:25Z blocked: The first Done-when item waits for the coordinator: a question about where the design reads the line is in the agent's report.
 - 2026-12-31T10:27Z unblocked
 - 2026-12-31T10:30Z Built the tag that the coordinator decided: kit-react package names opens-read-only in the package's metadata, and the opener and the file dialogs' backend read it from the installed entry (kit/t2904-read-only-open, ad12fcd854 and the docs after it). The real-portal check now packages its viewer with kit-react and changes nothing in the installed entry. Running on both processors, with the package and core checks.
+- 2026-12-31T10:49Z Real document portal and Flatpak, viewer packaged by kit-react, at a926ec8df5, both processors: with the tag the viewer reads and cannot write (gh-52948295554, gh-52948300774); with the tag left out of the package it writes and the check fails, as it should (gh-52949606412, gh-52949611603). Core 520 passed, clippy, portal and package checks passed; red with the tag not read or not written (gh-52948320830, gh-52948347550). Those two jobs did not run the apps' JavaScript checks, by a mistake in their command: running again (gh-52951037273, gh-52951060540).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2919-older-apps
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:36Z
+updated: 2026-12-31T10:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -70,3 +70,5 @@ Lean: 1
 - 2026-12-31T10:36Z Lost window after going back and forward: reproduced with the smallest repeat (a window that only refuses its launch).
   - An app that cannot use what it keeps answers the desktop's offer as usual, so the desktop drops the windows it offered and records only the refusing window; the next start is offered nothing.
   - Repair pushed on kit/t2919-older-apps (629cf97fe5): the kit remembers refused windows in the app's data folder for 30 days (64 at most) and offers them again. Unit test and clippy pass; the behaviour check with a compositor is running.
+- 2026-12-31T10:49Z Window repair checked on a hosted arm64 runner at 629cf97fe5: unit test, clippy, restore and window-names behaviour checks all pass, restore.refused included (it failed before the change).
+  - Still waiting for the full kit run of the desktop-store commits.

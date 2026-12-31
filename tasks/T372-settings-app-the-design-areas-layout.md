@@ -5,8 +5,8 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T10:43Z
-preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
+updated: 2026-12-31T10:51Z
+preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -596,3 +596,4 @@ Lean: 1
   - "I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs."
   - "Power page is good."
   - "Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page)."
+- 2026-12-31T10:51Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest

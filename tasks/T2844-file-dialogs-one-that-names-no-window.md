@@ -1,11 +1,11 @@
 ---
 id: T2844
 title: File dialogs: one that names no window comes in front when its app is in front
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:32Z
+updated: 2026-12-31T10:51Z
 parent: T659
 ---
 
@@ -24,7 +24,7 @@ A dialog that an app in the background asks for still opens behind and asks for 
 - [x] No program can use this to bring a window of its own forward
 - [x] Going to the asking app (its window, or its icon in the dock) brings its waiting dialog
 - [x] Checks for each of these in the compositor's and the portal's parts
-- [ ] Landed on main; Apps and OS told
+- [x] Landed on main; Apps and OS told
 
 ## Log
 
@@ -56,3 +56,9 @@ A dialog that an app in the background asks for still opens behind and asks for 
 - 2026-12-31T04:24Z Read by the coordinator, 0fef98f9ac to 1fe94dab67: right, accepted. A handle that stays while its window is unmapped is left as it is, since an app's own exported handle does the same. It joins the 84th build next
 - 2026-12-31T04:26Z Joined in kit/joint-84 (the 84th build)
 - 2026-12-31T05:32Z assigned: kit-coordinator
+- 2026-12-31T10:51Z checked: Landed on main; Apps and OS told
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 84th desktop build. A file dialog that names no window comes in front when its app is in front. Apps and OS are told.

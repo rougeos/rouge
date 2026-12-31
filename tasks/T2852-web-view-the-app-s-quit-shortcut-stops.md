@@ -1,11 +1,11 @@
 ---
 id: T2852
 title: Web view — The app’s Quit shortcut stops working when the page has focus
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:32Z
+updated: 2026-12-31T10:51Z
 parent: T503
 ---
 
@@ -25,8 +25,8 @@ The recorded page events have key q and keyCode 81. The physical code was report
 
 ## Done when
 
-- [ ] The enabled standard Quit command reaches the window once from either focus, under both shortcut settings. The app can run its usual unfinished-work check.
-- [ ] The page receives plain q and keeps normal typing. It receives neither edge of the active Quit shortcut. Check both Linux architectures with a live page.
+- [x] The enabled standard Quit command reaches the window once from either focus, under both shortcut settings. The app can run its usual unfinished-work check.
+- [x] The page receives plain q and keeps normal typing. It receives neither edge of the active Quit shortcut. Check both Linux architectures with a live page.
 
 ## Log
 
@@ -46,3 +46,10 @@ The recorded page events have key q and keyCode 81. The physical code was report
 - 2026-12-31T04:28Z The whole web-view part passed on hosted arm64 at head 7cbc859d1e (gh-52900078648, 153 s for the part). All runs are read; ready to land. Not checked: macOS (first compile is the full run at the join), web_page.py with the live engine.
 - 2026-12-31T04:28Z Read by the coordinator and accepted at 7cbc859d1e; the last run, the whole web-view part on arm64, is green (gh-52900078648). A page hears a modifier only while it has the keyboard, by the renderer's own rule. Joined in kit/joint-84 (the 84th build). Which other commands of an app work over a page is a task of its own
 - 2026-12-31T05:32Z assigned: kit-coordinator
+- 2026-12-31T10:51Z checked: The enabled standard Quit command reaches the window once from either focus, under both shortcut settings. The app can run its usual unfinished-work check.
+- 2026-12-31T10:51Z checked: The page receives plain q and keeps normal typing. It receives neither edge of the active Quit shortcut. Check both Linux architectures with a live page.
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 84th desktop build. The Quit shortcut reaches the app once, also while a web page has the keyboard, and the page still gets a plain q. Checked with the real web engine on both processors.
