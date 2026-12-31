@@ -5,7 +5,7 @@ status: in-progress
 owner: t2869-page-gestures
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T07:28Z
+updated: 2026-12-31T08:22Z
 parent: T2691
 ---
 
@@ -54,3 +54,11 @@ First step: a measurement. Record what the trackpad sends and what the page is g
   - Hosted arm64 (run 52921852683) and x86_64 (run 52921865153): kit-web 105 and 25 passed, surface 19 of 19, none failed. The engine builds on x86_64 (that run shows as failed only because its last search for build errors found none).
   - Not tried against a real old engine.
 - 2026-12-31T07:28Z The macOS glide is repaired so that an older web engine is never given what it does not know, read by the coordinator, and in the 85th build. Checked on both Linux processors: 105 and 25 tests of the web view, 19 of 19 of the surface. Not built on macOS since that repair: the build's own Mac job does it. The glide on Linux, which the owner's laptop needs, is the next piece and is under way.
+- 2026-12-31T08:22Z Linux glide measured with the real engine (hosted, arm64 and x86_64). Before: 0 pt after the lift, for strokes of 48, 120 and 225 pt.
+  - After: 107, 535 and 1575 pt after the lift. A list, same strokes: 107.3, 534.4 and 1575.6.
+  - A touch, a press or a wheel click stops it. Unit tests, clippy and the web-view behaviour part are green on both processors, and the new checks are red with the glide taken out.
+  - Head on kit/t2869-linux-glide: 48738942ea (the last commit only formats the test app). Not run: the kit workflow.
+  - Seen on the base branch: kit/packages/web/test/app/webGestures.tsx line 38 fails the typecheck (TS2554).
+- 2026-12-31T08:22Z The glide on Linux is read by the coordinator and joined to the 85th build. After a flick, a web page goes on as far as one of our lists does after the same stroke (107, 535 and 1575 points for three strokes, before: 0), with the real engine on both processors.
+  - A new touch, a press, a key or another page stops it.
+  - Not yet: a real trackpad, which the owner's laptop shows; the build on macOS, which is running now.

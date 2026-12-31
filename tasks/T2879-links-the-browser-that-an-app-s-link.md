@@ -5,7 +5,7 @@ status: in-progress
 owner: t2879-link-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T07:14Z
+updated: 2026-12-31T09:04Z
 parent: T2812
 ---
 
@@ -28,3 +28,12 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
 - 2026-12-31T07:09Z assigned: t2879-link-front
 - 2026-12-31T07:14Z started
 - 2026-12-31T07:14Z Where the press is lost, from the sources: the X11 bridge reads the token only from the browser's /proc environment, which its unit's own PID numbers hide, never reads the start-up id, and asks for a running window with an old press of its own. Written: the portal tells the compositor which app the link goes to, and that app's window comes forward. Next: hosted builds and checks.
+- 2026-12-31T08:12Z Repair on kit/t2879-link-front (d444103e6e), in the compositor and the portal only: the portal says which app the link goes to, and that app's window comes forward by the press's own rules.
+  - Cause, shown with the image's bridge: in PID numbers of its own it cannot read the browser's token, and the browser stays behind.
+  - Checks: desktop run 52927413766 green (arm64); the compositor step also on hosted x86_64, green with the repair and red without it. The portal's whole-way step run by hand on arm64, green.
+  - Left: land, then Log in with Affinity on the test PC. Not tried with a real Chromium.
+- 2026-12-31T08:54Z A browser that puts the link in a window other than the one we brought forward: the window it names with the press's token, or its new one, now wins, once. Head 794057bfc6. Desktop run 52933464607 green; the new cases also on hosted x86_64. Next: the two outside readings.
+- 2026-12-31T09:00Z The first of two outside readings is in. It found cases where the browser's window still stays behind after a link is pressed; the coordinator checked them against the code and they go to the agent, each as a check that fails first.
+  - Among them: a browser that still runs with no window open, a browser started from the dock and closed before, and a browser that shows a startup window before the page's own.
+  - The second reading is still running. The change is read again after the repairs, and does not land before that.
+- 2026-12-31T09:04Z The second outside reading is in. It confirms the first one's main faults and adds some, all in which window comes forward; the agent repairs them. The three notes that the desktop kept about one link become one, since most of the faults came from their not agreeing. A second round of reading follows.
