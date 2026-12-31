@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T06:02Z
+updated: 2026-12-31T06:13Z
 parent: T1668
 ---
 
@@ -94,3 +94,4 @@ Lean: 1
 - 2026-12-31T05:52Z The first two proof jobs proved nothing: the compositor did not compile there, a system library was missing. Started again with it: gh-52911535171 (arm64), gh-52911547533 (x86_64). The whole desktop run at the same commit: 52911558414.
 - 2026-12-31T06:02Z Proven: with the repaired check all 20 rounds pass on arm64 and on x86_64; without it 9 and 11 of 20 fail, each time because the menu was refused (gh-52911535171, gh-52911547533).
   - Both jobs say "failed": the script counted the old rounds among the new ones. The result files show the split. The compositor needs no change.
+- 2026-12-31T06:13Z The whole desktop run at the repaired commit is green on both processors (52911558414, part 8 on its second try for T2874).

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T05:50Z
-blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
+updated: 2026-12-31T07:05Z
+blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 waiting: the owner
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
@@ -398,3 +398,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T05:41Z I reviewed both warnings in light and dark, checked that the previous 16 pictures are identical and posted iteration 10. The preview retains its own version of the canvas. It lacks a combined desktop 83 change that the board says needs a merge. The live control in T2809 at 17b306fcae will require onConfirmPaste with lines and signal.
 - 2026-12-31T05:41Z blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
 - 2026-12-31T05:50Z OS started trial 52911273677 independently of image 35. I checked that Terminal, Notes and the Kit host share the trial pin c17d4e8784. T2872 covers the first-use download introduced in T2867. The trial uses an environment whose download is already complete.
+- 2026-12-31T07:02Z OS reports the image trial stopped on both processors before Terminal ran. The temporary shared Tabs control needs Close Tab and New Tab in the launcher’s seven translation catalogs. Check the launcher and every bundled app before sending a fresh trial revision.
+- 2026-12-31T07:03Z The image trial now has 23b9fabd6d on top of bdef6f784c. I reproduced 14 missing entries. Kit intl check --all and separate checks on the launcher and all eight apps passed with the two labels added. I compiled the component catalogs with the shell and each app and found both messages in all seven languages. OS has the new pin and Kit has the translations for T2814. The running image still needs its trial.
+- 2026-12-31T07:04Z Kit took the translations in 384a3938f3. I compared the 14 translations with the trial branch. They match. The shared Tabs design still awaits the owner’s answers in T2814.
+- 2026-12-31T07:05Z blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.

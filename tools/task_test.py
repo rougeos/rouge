@@ -1313,6 +1313,49 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(fields.get("waiting"), "the owner")
         self.ok("validate")
 
+    def test_settle_takes_a_task_out_of_the_inbox(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        self.fails("thread", "settle", tid, "nothing waits")
+        self.ok("thread", "say", tid, "it is built")
+        self.assertNotEqual(run(self.tasks, "thread", "settle", tid).returncode, 0)
+        self.fails("thread", "settle", tid, "no question to take back", "--withdraw")
+        self.assertIn(tid, self.ok("list", "--waiting").stdout)
+        self.ok("thread", "settle", tid, "asked in T001\nsidebar and table together")
+        text = self.read(path)
+        self.assertNotIn("waiting", dict(self.fields(text)))
+        self.assertNotIn(tid, self.ok("list", "--waiting").stdout)
+        # why, in the thread and in the log, and no answer in the owner's name
+        for part in text.split("## Log"):
+            self.assertRegex(part, r"- \S+Z (agent, state: )?no answer needed: asked in T001\n  - sidebar and table together\n")
+        self.assertNotIn("## Answer", text)
+        self.assertNotIn(" owner: ", text)
+        self.fails("thread", "say", tid, "a word", "--withdraw")
+        self.ok("validate")
+
+    def test_settle_leaves_an_open_question_unless_it_is_withdrawn(self):
+        tid, path = self.new()
+        self.ok("ask", tid, "Which gold?", "--option", "warm", "--option", "cool")
+        self.fails("thread", "settle", tid, "it is built")
+        self.assertEqual(dict(self.fields(self.read(path))).get("waiting"), "the owner")
+        self.ok("thread", "settle", tid, "the word came another way", "--withdraw")
+        text = self.read(path)
+        for field in ("waiting", "blocked"):
+            self.assertNotIn(field, dict(self.fields(text)))
+        self.assertNotIn("## Choice", text)
+        self.assertNotIn("## Answer", text)
+        # the question's words stay in the log
+        self.assertIn("asked: Which gold? (1: warm; 2: cool)", text)
+        self.assertIn("question withdrawn: the word came another way", text.split("## Log")[1])
+        self.ok("validate")
+        # an answered one needs no withdrawing, and stays
+        self.ok("ask", tid, "Which gold?", "--option", "warm", "--option", "cool")
+        self.ok("answer", tid, "--option", "1")
+        self.ok("thread", "iteration", tid, "warm it is")
+        self.ok("thread", "settle", tid, "on main")
+        self.assertIn("## Answer", self.read(path))
+        self.ok("validate")
+
     def test_thread_wait(self):
         tid, path = self.new()
         # nothing from the owner: times out, exit 3, one line

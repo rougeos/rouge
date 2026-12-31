@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T05:25Z
-blocked: Waiting for the owner to review the Developer Mode switch in General, the password step and the stop warning. OS is working on first-environment creation in T2867.
+updated: 2026-12-31T07:05Z
+blocked: Does the Developer Mode switch belong in Settings → General, and is the warning clear when you turn it off? In the preview you’re an administrator. The password prompt is just an example and accepts no input. Turning it off stops your running development tools and keeps your project folders.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account; Apps/Settings/Developer Mode account unavailable
@@ -44,3 +44,4 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T05:25Z preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account; Apps/Settings/Developer Mode account unavailable
 - 2026-12-31T05:25Z Reviewed the General pane, both dialogs, the enabled state and the unavailable and standard accounts. The password field is disabled in the example. When connecting the app, declare its canvas dependency directly and remove the preview hint from the live password dialog.
 - 2026-12-31T05:25Z blocked: Waiting for the owner to review the Developer Mode switch in General, the password step and the stop warning. OS is working on first-environment creation in T2867.
+- 2026-12-31T07:05Z blocked: Does the Developer Mode switch belong in Settings → General, and is the warning clear when you turn it off? In the preview you’re an administrator. The password prompt is just an example and accepts no input. Turning it off stops your running development tools and keeps your project folders.

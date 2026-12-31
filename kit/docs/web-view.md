@@ -549,6 +549,38 @@ in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
 with the stand-in engine, and `engine_tests.rs` holds what a hostile answer can do: one that nobody asked for, a
 late one, a second one, another page's, and a flood.
 
+## Scroll bars
+
+On Linux a page's bars are the engine's own **overlay** bars: they lie over the page, take no room, show
+with a scroll and fade after it. The engine is started with `enable-features=OverlayScrollbar:mode/overlay`
+(`on_before_command_line_processing`, `crates/web-cef/src/main.rs`); left to itself it follows a system
+setting that says nothing here, and draws classic bars. The `mode/overlay` is needed: the feature alone
+changes nothing. On macOS nothing is set: the engine follows the system's "Show scroll bars".
+
+Against ours ([scrolling.md](scrolling.md), "The overlay scroll bar"), measured at scale 1:
+
+| | A page | Ours |
+| --- | --- | --- |
+| Thumb | 4 wide, 3 from the edge | 6 wide, 3 from the edge |
+| Shortest | 17 | 26 |
+| Color | over white `#8d8d8d`, over `#121212` `#939393` | black at 0.50, white at 0.55 (within a few steps of those) |
+| Light or dark | by the page's own background, also with no `color-scheme` | by the appearance |
+| Pointer on a shown bar | widens into a track **with an arrow at each end** | widens to an 11 point pill track, no arrows |
+| Pointer alone over a hidden bar | nothing | nothing |
+
+The sizes, the arrows and the timing are constants of the engine's: changing them takes a patch of
+Chromium. Drawing our own bar over the view instead would cover only the page's own scrolling, not a box
+inside the page. A style sheet cannot do it: the engine takes none at a user's rank, and a
+`scrollbar-color` of ours at the author's rank would beat a site's own bar styles.
+
+A site's own styles stand: `::-webkit-scrollbar` draws the site's bar, which takes room as in any browser,
+and `scrollbar-color` colors the overlay bar. A page can tell that its bars take no room, as in a browser on a
+Mac with overlay bars, and nothing else.
+
+**Check.** `crates/web-cef/tests/scrollbars.rs` (its first lines say how to run it) reads real pages' pictures
+and widths: light, dark, a dark page that says no scheme, both kinds of site styles, boxes both ways round,
+a right-to-left page, a sideways one and another site's frame. No workflow runs it yet.
+
 ## In React
 
 A page is an object, and a view shows it (`@rouge-kit/web`; the design is

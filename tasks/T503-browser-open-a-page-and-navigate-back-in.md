@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T05:53Z
-blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
+updated: 2026-12-31T07:01Z
+blocked: Wait for Mac to verify page isolation on the Air with OS and Kit before account use. Test Quit from both the address field and a focused page on an installed image with desktop 84.
 parent: T118
 priority: high
 ---
@@ -390,3 +390,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T04:42Z Joined in kit/joint-84 (the 84th build): Apps' runs 52901799585 (arm64) and 52901822716 (x86_64) passed
 - 2026-12-31T04:46Z Kit joined the shortcut in 9cd163642c. I checked 0d38c2d19a after image 34 came in. Cosmos and its lockfile entry match 7391cef2c2. Kit will run both processors before the desktop 84 landing.
 - 2026-12-31T05:53Z The arm64 Software visit ran newer desktop checks on the image 33 disk. The Cosmos and link checks failed there. OS read image 34 on main at 52900441777 with G7 and G46 passing. The Air visit and Quit with desktop 84 are still needed.
+- 2026-12-31T06:03Z OS published image 34 at 7ce0fed8bb for both processors in run 52900441777. The update and account repeats remain separate. Record the Web runtime revision from the arm64 guest during T2069 and compare separately on the Air with its actual image. OS will send the PC revision.
+- 2026-12-31T06:03Z OS clarified that the commit tag 7ce0fed8bb identifies image 34. At 06:03 UTC latest still referred to image 33. Use run 52900441777 or the full image 34 commit until promotion is confirmed.
+- 2026-12-31T06:04Z Mac confirmed the installed Web revision check on the 16 KiB Air after the signed image build 52912880619 passes and the owner approves the update.
+- 2026-12-31T06:55Z OS reports that the second attempt of image 34 is promoted and installed on the test PC. Its Web extension is 058c3149241e253d2fa2546b73bc6ea3d7c7c5374cc532bf39eed91064c4bc87. I compared Cosmos on main at fe5e9bc3b7 with 7391cef2c2. All app files match. Quit landed at 4d92df1150. Image 34 still predates that binding.
+- 2026-12-31T06:55Z blocked: Desktop 84 is on main. Check the web runtime on the 16 KiB Air before using accounts. Check Quit from both the address field and the focused page once an installed image includes desktop 84.
+- 2026-12-31T07:00Z The x86_64 test PC on image 34 has Web 058c3149241e253d2fa2546b73bc6ea3d7c7c5374cc532bf39eed91064c4bc87 per OS. I read Web c71de6e7537e2768892965cb2144ebb1a77ae8524a701c02e6a032b232ca599a on installed arm64 image 34 in the 4 KiB VM. The 16 KiB laptop still needs its own check.
+- 2026-12-31T07:01Z Mac measured the same Web revision on signed image 34 on the Air with 16 KiB pages as in the 4 KiB arm64 VM. OS reports a public page opened from the launcher on the test PC and verified page isolation there.
+- 2026-12-31T07:01Z blocked: Wait for Mac to verify page isolation on the Air with OS and Kit before account use. Test Quit from both the address field and a focused page on an installed image with desktop 84.

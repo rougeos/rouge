@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T04:22Z
-blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
+updated: 2026-12-31T07:04Z
+blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -393,3 +393,6 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T23:25Z Compared the complete Task Manager folder on main at 3fe5ae3bbe with 75a85dac38. They match. The two desktop 82 runs passed. Image 33 still uses desktop 81.
 - 2026-12-30T23:25Z blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
 - 2026-12-31T04:22Z Image 34 landed at 7ce0fed8bb. The Task Manager folder at its c7b8a5e273 pin matches 75a85dac38. Check the installed launcher, sorting and Quit once the verified image is available on both processors.
+- 2026-12-31T06:03Z The first image with desktop 82 and the new Task Manager is published for both processors. OS is waiting for the image update repeat before the PC visit. The Air build starts from the published image.
+- 2026-12-31T07:04Z OS checked Task Manager on the x86_64 PC on image 34. Two VLC processes appeared as one group with a row for each start time. Quit removed only the chosen copy. The remaining window stayed open. Quit and Force Quit were available after changing rows.
+- 2026-12-31T07:04Z blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.

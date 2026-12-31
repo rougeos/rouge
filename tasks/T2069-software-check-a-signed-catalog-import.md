@@ -1,11 +1,11 @@
 ---
 id: T2069
 title: Software — Check a signed catalog import on both Linux targets
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T05:56Z
+updated: 2026-12-31T07:00Z
 parent: T1003
 ---
 
@@ -17,8 +17,8 @@ Verify the display and search against a known catalog, including the language an
 
 ## Done when
 
-- [ ] On x86_64 and aarch64, check access, the reader’s memory limit and termination on cancel and app exit, including a partial response.
-- [ ] Confirm a complete index survives cancellation, one shared read follows a changed catalog and unchanged sources need no read. Measure the installed cost including the importer and SQLite.
+- [x] On x86_64 and aarch64, check access, the reader’s memory limit and termination on cancel and app exit, including a partial response.
+- [x] Confirm a complete index survives cancellation, one shared read follows a changed catalog and unchanged sources need no read. Measure the installed cost including the importer and SQLite.
 
 ## Log
 
@@ -132,3 +132,27 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-31T05:56Z The 4 KiB arm64 VM finished in 363 seconds on image 33. I read the pictures, index counts, digests and sampled limits and returned its memory slot to OS. One changed source started one reader. The helper ran for 78 ms observed at 2,032 KiB peak under the 64 MiB and five CPU second limits. Opening through completed SQLite copy took 345 ms including sampling. The app then showed 212,348 KiB peak. The database and write log were 4,096 and 3,296,032 bytes.
   - After 16,262 output bytes we paused the reader and closed Software. The reader ended 636 ms after the pause. The complete previous 3,430 rows survived unchanged and one replacement reader loaded all 3,430 new listings on reopen. The new summary appeared with the same icon. Searches and unchanged relaunch never opened the catalog.
   - The generated English case excludes a different language and an untyped developer entry. A second locale remains untested. The independent cancellation check while the app stays open on arm64 is next.
+- 2026-12-31T05:59Z The 3.79 GB arm64 image 34 download reached 79% in just over three minutes. The disk build has yet to take the shared slot.
+- 2026-12-31T06:02Z The arm64 image 34 download and extraction took 322 seconds. The checksum, artifact ID and commit matched GitHub. Disk preparation requested the shared build slot at 06:02 UTC.
+- 2026-12-31T06:05Z Arm64 image 34 has waited three minutes for the single build slot. Base run 52900441777 is on its second attempt. The disk deadline remains 06:26 UTC.
+- 2026-12-31T06:07Z The arm64 image 34 disk build started around 06:07:33 UTC after about 5½ minutes in the shared queue.
+- 2026-12-31T06:11Z Loading image 34 for arm64 took 72 seconds and sealing took 170. The disk installer is running.
+- 2026-12-31T06:13Z The disk is ready. Requested the agreed 2,048 MB slot from OS for first boot and the installed service interruption check on image 34.
+- 2026-12-31T06:13Z Arm64 image 34 disk ready at 06:13 UTC in 1,021 seconds, including 116 seconds for installation. I verified the 32 GiB standalone disk against the sealed disk metadata and artifact checksum.
+  - The VM is stopped and has never booted. The coordinator has the disk for the next trial.
+- 2026-12-31T06:15Z The first image 34 boot queued for 2,048 MB at 06:15 UTC behind two OS trials. OS confirmed that the first slot goes to this check. Allow twelve minutes before rechecking the queue. The test uses a second boot with its own disposable copy.
+- 2026-12-31T06:16Z First boot completed on image 34. Running the service interruption with the app open using a disposable disk copy. Queue deadline 12 minutes. The previous guest ran for six minutes. The test stops after 17 minutes in the guest.
+- 2026-12-31T06:16Z First boot waited 12 seconds in the queue and reached SSH in 27.5 seconds. It stopped. The sealed-disk identity check passed. Another 1,536 MB trial started in the gap, leaving the measurement queued again at 06:16 UTC.
+- 2026-12-31T06:19Z The new trial has waited another three minutes for the shared VM allowance. Two 1,536 MB guests leave 1,024 MB free. The next two boots could avoid this second wait if the test could reserve the same slot across first boot and its copy.
+- 2026-12-31T07:00Z Image 34 from main run 52900441777 passed on installed arm64 with Software left open. I read the guest measurements, SQLite digests and pictures. The first changed catalog took 273 ms through the completed copy for 3,430 rows. The one reader lived 66 ms and peaked at 2,036 KiB with 64 MiB address space and 5 CPU seconds allowed.
+  - The next reader paused with 24,450 bytes in the pipe. It disappeared 9 ms after the service stop request. The old complete digest survived until the service returned. One new reader replaced it, and the original window found willow instead of juniper.
+  - The VM stopped after 377 seconds. I saved the 13 pictures and three result files and removed the stopped disk.
+- 2026-12-31T07:00Z checked: On x86_64 and aarch64, check access, the reader’s memory limit and termination on cancel and app exit, including a partial response.
+- 2026-12-31T07:00Z checked: Confirm a complete index survives cancellation, one shared read follows a changed catalog and unchanged sources need no read. Measure the installed cost including the importer and SQLite.
+- 2026-12-31T07:00Z done
+
+## Result
+
+Installed Software passed on both Linux targets using local signed catalogs. Closing the app and stopping the service during separate partial reads both retired the reader and preserved the complete index. A change took one reader. Search and an unchanged relaunch opened no catalogs.
+
+The measured import through SQLite took 177 ms on x86_64 and 273–345 ms on arm64. English search excluded the foreign translation and untyped development package. The installed checks covered one locale and a single window. The arm64 VM had 4 KiB pages.

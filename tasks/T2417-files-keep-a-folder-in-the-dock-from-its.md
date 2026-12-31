@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T05:15Z
+updated: 2026-12-31T07:07Z
 blocked: Waiting for desktop 85 to combine the Files actions and the dock’s removal command, run both architectures and land on main. Then check two folders with the same name across sign-in on the installed system.
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
@@ -106,3 +106,6 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-31T05:13Z blocked: Waiting for desktop 85 to combine the Files actions and the dock’s removal command, run both architectures and land on main. Then check two folders with the same name across sign-in on the installed system.
 - 2026-12-31T05:14Z Dock's half is ready for review on kit/t2417-dock-remove at 3c69e28ded: keepFolder.py and folders.py pass on arm64 (gh-52905081744) and x86_64 (gh-52905167325), and both faults put in on purpose went red. Not looked at on a running desktop by a person.
 - 2026-12-31T05:15Z Checked the dock action in 3c69e28ded. It uses Remove from Dock and keeps Open Folder and the two view choices. Kit confirmed the pair with 77521e4d12 for desktop 85.
+- 2026-12-31T05:32Z The dock's half (3c69e28ded) is read by Kit's coordinator and right: Remove from Dock in a folder's own menu, checked in the menu, in the dock, in the kept list and after a restart. It joins the 85th build together with Files' half, 77521e4d12.
+  - At the join its change note is corrected: the row in Files is called Add to Dock, not Keep in Dock.
+- 2026-12-31T07:07Z I checked the desktop 85 group at 8c8774d9c4. All twelve changed Files paths match 77521e4d12 and the three PDF chooser paths still match desktop 84. The combined run with Preview is pending.
