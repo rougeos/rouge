@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (8, 8)  # pixman and gles on a hosted runner, as the check prints them
 
 # The kernel's numbers.
 ESC, F2, F3, F4, N, Q, H, M, A, TAB, GRAVE, CTRL, SHIFT, ALT, META, LEFT, RIGHT, SPACE, VOLUME_UP = (
