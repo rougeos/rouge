@@ -154,6 +154,11 @@ const StillBox = tiwi.view`
   w-[440px]
 `;
 
+// The two appearances, close enough that both are in the preview's window at once.
+const Sheets = tiwi(Column)`
+  gap-2
+`;
+
 const Window = tiwi(Column)`
   items-center
   gap-3
@@ -170,7 +175,7 @@ const Sheet = tiwi(Row)`
 
 const Side = tiwi(Column)`
   w-[196px]
-  gap-2
+  gap-1
 `;
 
 const SideName = tiwi.text`
@@ -181,7 +186,7 @@ const SideName = tiwi.text`
 `;
 
 const SidePlaces = tiwi.view`
-  h-[176px]
+  h-[168px]
 `;
 
 const SideTable = tiwi.view`
@@ -289,7 +294,7 @@ export const HeadingsInWindow = entry("Headings: sidebar and table", () => <Head
   { group: "Components/List and Table", size: "content", padding: 24, center: true, background: "sunken" });
 
 export const HeadingsSideBySide = entry("Headings: styles side by side", () => (
-  <Entry>
+  <Sheets>
     {APPEARANCES.map(appearance => (
       <Sheet key={appearance} appearance={appearance}>
         {LOOKS.map(look => (
@@ -297,8 +302,8 @@ export const HeadingsSideBySide = entry("Headings: styles side by side", () => (
         ))}
       </Sheet>
     ))}
-  </Entry>
-), { group: "Components/List and Table", size: "content", padding: 16, background: "sunken" });
+  </Sheets>
+), { group: "Components/List and Table", size: "content", padding: 12, background: "sunken" });
 
 export const TableGroups = entry("Table: groups", () => (
   <Entry>
