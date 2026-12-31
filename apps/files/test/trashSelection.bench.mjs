@@ -1,6 +1,7 @@
 // Time Move to Trash and Undo of many files through the controller, with Kit's
 // file calls and the folder watcher, on Linux:
-//   node apps/files/test/trashSelection.bench.mjs [repeats]
+//   node apps/files/test/trashSelection.bench.mjs [repeats] [view]
+// With "view" it compares a move alone with one while another window shows Trash.
 // Each line is one run. "again" counts moves tried again after a later watch
 // event, and "stopped" is a move or Undo that ended before the last item.
 import { appendFileSync } from "node:fs";
@@ -26,13 +27,17 @@ await bundle({
       export { FilesWindows } from "./windowState.ts";
       export { FilesWindowContext, useWindowState } from "./useWindowState.ts";
       export { useTrashSelection } from "./useTrashSelection.ts";
+      export { useTrash } from "./useTrash.ts";
+      export { FolderCacheContext } from "./useFolder.ts";
     `,
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
   outfile, platform: "node", format: "esm", bundle: true,
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
-const { LiveDb, FilesWindows, FilesWindowContext, useWindowState, useTrashSelection } = await import(pathToFileURL(outfile).href);
+const {
+  LiveDb, FilesWindows, FilesWindowContext, FolderCacheContext, useWindowState, useTrash, useTrashSelection,
+} = await import(pathToFileURL(outfile).href);
 
 async function until(what, done) {
   const end = performance.now() + 120_000;
@@ -44,7 +49,12 @@ async function until(what, done) {
 
 const average = values => (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1);
 
-export async function run(size, count, writeEvery) {
+const cpu = since => {
+  const { user, system } = process.cpuUsage(since);
+  return Math.round((user + system) / 1000);
+};
+
+export async function run(size, count, writeEvery, isViewed) {
   const volume = await mkdtemp(join(dir, "volume-"));
   const work = join(volume, "files/Work");
   for (const path of ["files/Work", "trash/files", "trash/info"]) await mkdir(join(volume, path), { recursive: true });
@@ -72,6 +82,28 @@ export async function run(size, count, writeEvery) {
   const restore = cache.putBack.bind(cache);
   cache.putBack = (...args) => { starts.push(performance.now()); return restore(...args); };
 
+  // Another window on Trash, which reads it all again when it changes.
+  const reads = [];
+  let discarded;
+  cache.trashReader = {
+    get: cache.get.bind(cache),
+    preload: cache.preload.bind(cache),
+    openHomeTrash: cache.openHomeTrash,
+    listTrash: async (...args) => {
+      const begin = performance.now();
+      try {
+        return await cache.listTrash(...args);
+      } finally {
+        reads.push({ ms: performance.now() - begin, end: performance.now() });
+      }
+    },
+    putBack: cache.putBack.bind(cache),
+  };
+  const Viewer = () => {
+    discarded = useTrash(true, () => {}, () => {});
+    return null;
+  };
+
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const view = windows.open();
@@ -93,6 +125,8 @@ export async function run(size, count, writeEvery) {
     return null;
   };
   const root = create(createElement(FilesWindowContext.Provider, { value: view }, createElement(Read)));
+  const other = isViewed ? create(createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: view }, createElement(Viewer)))) : undefined;
   const result = {};
   let writing;
   try {
@@ -101,17 +135,35 @@ export async function run(size, count, writeEvery) {
     if (writeEvery) writing = setInterval(() => appendFileSync(join(work, "zz-download.part"), "data"), writeEvery);
     for (const kind of ["move", "undo"]) {
       starts = [];
+      reads.length = 0;
+      const used = process.cpuUsage();
       const begin = performance.now();
       await (kind === "move" ? trash.move() : trash.undo());
       const end = performance.now();
       await until("the answer", () => !trash.isPending && trash.answer);
       const gaps = starts.map((start, i) => (starts[i + 1] ?? end) - start);
       const left = (await readdir(work)).length - (writeEvery ? 1 : 0);
+      // How long the view takes to catch up, and what runs once it has.
+      const moving = cpu(used);
+      let viewed;
+      if (isViewed) {
+        await until("the view", () => discarded.items.length === (kind === "move" ? count : 0));
+        const caughtUp = Math.round(performance.now() - end);
+        await sleep(1000);
+        const idle = process.cpuUsage();
+        const before = reads.length;
+        await sleep(2000);
+        viewed = {
+          caughtUp, moving, reads: reads.length, late: reads.length - before, idle: cpu(idle),
+          slowest: Math.round(Math.max(0, ...reads.map(read => read.ms))),
+          total: Math.round(reads.reduce((sum, read) => sum + read.ms, 0)),
+        };
+      }
       result[kind] = {
         ms: Math.round(end - begin), first: average(gaps.slice(0, 10)), last: average(gaps.slice(-10)),
         stopped: trash.answer.kind !== (kind === "move" ? "trashed" : "restored")
           || left !== (kind === "move" ? size - count : size),
-        answer: trash.answer,
+        answer: trash.answer, moving, viewed,
       };
       if (result[kind].stopped) break;
       await sleep(200);
@@ -123,6 +175,7 @@ export async function run(size, count, writeEvery) {
   } finally {
     clearInterval(writing);
     root.unmount();
+    other?.unmount();
     unsubscribe();
     view.finish("ended");
     db.raw.close();
@@ -133,8 +186,23 @@ export async function run(size, count, writeEvery) {
 
 const repeats = Number(process.argv[2] ?? 5);
 let stops = 0;
+const isComparison = process.argv[3] === "view";
 try {
-  for (const [size, count, writeEvery] of [[100, 100], [500, 500], [2000, 50], [500, 100, 100], [500, 100, 5]]) {
+  for (let repeat = 1; isComparison && repeat <= repeats; repeat++) {
+    for (const isViewed of [false, true]) {
+      const { move, undo } = await run(500, 500, undefined, isViewed);
+      for (const [kind, value] of [["move", move], ["undo", undo]]) {
+        if (!value) continue;
+        if (value.stopped) stops++;
+        const { viewed } = value;
+        console.log(`BENCH 500 ${kind} run ${repeat}, Trash ${isViewed ? "shown" : "not shown"}: ${value.ms} ms, cpu ${value.moving} ms, stopped ${value.stopped}`
+          + (viewed ? `, list right ${viewed.caughtUp} ms after, reads ${viewed.reads} (${viewed.total} ms, slowest ${viewed.slowest}),`
+            + ` then reads ${viewed.late} and cpu ${viewed.idle} ms in 2 s` : ""));
+      }
+    }
+  }
+  const cases = isComparison ? [] : [[100, 100], [500, 500], [2000, 50], [500, 100, 100], [500, 100, 5]];
+  for (const [size, count, writeEvery] of cases) {
     for (let repeat = 1; repeat <= repeats; repeat++) {
       const { move, undo, again, most } = await run(size, count, writeEvery);
       for (const [kind, value] of [["move", move], ["undo", undo]]) {

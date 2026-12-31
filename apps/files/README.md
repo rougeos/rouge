@@ -50,9 +50,14 @@ Use **Edit → Undo** in the same window to put back everything from the
 most recent move, last moved first. If another file has taken a name,
 both items are kept and the rest stays in Trash. Rename the new file and
 try Undo again. Closing the window or switching to an external
-drive clears Undo. Browsing Trash and emptying it are still unavailable.
-An account without a private Trash gets an explanation. Files never
-deletes an item in place as a fallback.
+drive clears Undo.
+
+**Trash** under Locations in the sidebar lists what is there. Select an
+item and click **Put Back**, or choose it from the row's menu. A taken
+name offers to keep both. An item put back this way leaves the window's
+Undo. While Trash is shown, Move to Trash is off and Delete does nothing.
+Emptying Trash is still unavailable. An account without a private Trash
+gets an explanation. Files never deletes an item in place as a fallback.
 
 ## Offline build
 
