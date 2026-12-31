@@ -152,8 +152,9 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:57",
+        "src/questions.tsx:58",
         "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
@@ -466,8 +467,9 @@
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:57",
+        "src/questions.tsx:58",
         "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
@@ -477,7 +479,8 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:64",
+        "src/questions.tsx:65",
+        "src/stuckQuestion.tsx:59",
         "src/webLinkQuestion.tsx:45"
       ],
       "state": "draft",
@@ -566,7 +569,7 @@
     "38_UVd9-": {
       "source": "Your default",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "Tu predeterminada"
@@ -574,7 +577,7 @@
     "aTKNGUGa": {
       "source": "Used now",
       "where": [
-        "src/openWithDialog.tsx:92"
+        "src/openWithDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "En uso ahora"
@@ -582,7 +585,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/openWithDialog.tsx:112",
+        "src/openWithDialog.tsx:113",
         "src/questionCard.tsx:219"
       ],
       "state": "draft",
@@ -591,7 +594,7 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithDialog.tsx:113",
+        "src/openWithDialog.tsx:114",
         "src/questionCard.tsx:196",
         "src/questionCard.tsx:197",
         "src/questionNotice.tsx:106"
@@ -602,7 +605,7 @@
     "fRykXTwz": {
       "source": "Can’t be opened from a link.",
       "where": [
-        "src/openWithDialog.tsx:114"
+        "src/openWithDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "No se puede abrir desde un enlace."
@@ -610,7 +613,7 @@
     "nyQWMb8o": {
       "source": "Suggested",
       "where": [
-        "src/openWithDialog.tsx:120"
+        "src/openWithDialog.tsx:121"
       ],
       "state": "draft",
       "translation": "Sugeridas"
@@ -618,7 +621,7 @@
     "E4m8eDd7": {
       "source": "Other Apps",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "Otras apps"
@@ -626,7 +629,7 @@
     "LQ_fP_5l": {
       "source": "File type not listed",
       "where": [
-        "src/openWithDialog.tsx:121"
+        "src/openWithDialog.tsx:122"
       ],
       "state": "draft",
       "translation": "Tipo de archivo no indicado"
@@ -634,7 +637,7 @@
     "l0O2F_U9": {
       "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "Tu app predeterminada no está disponible. Elige otra app para “{$fileName}”."
@@ -642,7 +645,7 @@
     "5M9VlQmu": {
       "source": "Choose an app for “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:130"
+        "src/openWithDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "Elige una app para “{$fileName}”."
@@ -650,7 +653,7 @@
     "Ggnv1xR6": {
       "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
       "where": [
-        "src/openWithDialog.tsx:131"
+        "src/openWithDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "Tu app predeterminada para “{$fileName}” no está disponible. Ninguna otra app indica este tipo de archivo."
@@ -658,7 +661,7 @@
     "8mYrNLb8": {
       "source": "No installed app lists this file type. One may still open “{$fileName}”.",
       "where": [
-        "src/openWithDialog.tsx:132"
+        "src/openWithDialog.tsx:133"
       ],
       "state": "draft",
       "translation": "Ninguna app instalada indica este tipo de archivo. Puede que alguna aun así abra “{$fileName}”."
@@ -666,7 +669,7 @@
     "-VZmmw7K": {
       "source": "Can’t read your default app settings, so Always Open is off.",
       "where": [
-        "src/openWithDialog.tsx:133"
+        "src/openWithDialog.tsx:134"
       ],
       "state": "draft",
       "translation": "No se pueden leer tus ajustes de apps predeterminadas, así que “Abrir siempre” está desactivado."
@@ -674,7 +677,7 @@
     "skdJl5hw": {
       "source": "This is already your default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:135"
+        "src/openWithDialog.tsx:136"
       ],
       "state": "draft",
       "translation": "Esta ya es tu app predeterminada para este tipo de archivo."
@@ -682,7 +685,7 @@
     "ygSwffEj": {
       "source": "This app may not open this file type.",
       "where": [
-        "src/openWithDialog.tsx:136"
+        "src/openWithDialog.tsx:137"
       ],
       "state": "draft",
       "translation": "Puede que esta app no abra este tipo de archivo."
@@ -690,7 +693,7 @@
     "jPQACEUg": {
       "source": "Always Open sets the default app for this file type.",
       "where": [
-        "src/openWithDialog.tsx:137"
+        "src/openWithDialog.tsx:138"
       ],
       "state": "draft",
       "translation": "“Abrir siempre” establece la app predeterminada para este tipo de archivo."
@@ -698,7 +701,7 @@
     "N-YfO6ol": {
       "source": "{$browser} wants to open this app.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} quiere abrir esta app."
@@ -706,7 +709,7 @@
     "z9CiH_in": {
       "source": "{$browser} wants to open an app. Choose which one.",
       "where": [
-        "src/openWithDialog.tsx:140"
+        "src/openWithDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "{$browser} quiere abrir una app. Elige cuál."
@@ -714,7 +717,7 @@
     "wvVhkwOq": {
       "source": "From now on, this type of link opens in the chosen app without asking.",
       "where": [
-        "src/openWithDialog.tsx:142"
+        "src/openWithDialog.tsx:143"
       ],
       "state": "draft",
       "translation": "A partir de ahora, este tipo de enlace se abrirá en la app elegida sin preguntar."
@@ -722,7 +725,7 @@
     "6-d-oOyz": {
       "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
       "where": [
-        "src/openWithDialog.tsx:143"
+        "src/openWithDialog.tsx:144"
       ],
       "state": "draft",
       "translation": "“Abrir siempre” usa la app elegida para este tipo de enlace a partir de ahora, sin preguntar."
@@ -730,7 +733,7 @@
     "j9TOKbjA": {
       "source": "Open With",
       "where": [
-        "src/openWithDialog.tsx:148"
+        "src/openWithDialog.tsx:149"
       ],
       "state": "draft",
       "translation": "Abrir con"
@@ -738,7 +741,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/openWithDialog.tsx:150",
+        "src/openWithDialog.tsx:151",
         "src/questionCard.tsx:238"
       ],
       "state": "draft",
@@ -747,7 +750,7 @@
     "woZnDjJ7": {
       "source": "Open Once",
       "where": [
-        "src/openWithDialog.tsx:150"
+        "src/openWithDialog.tsx:151"
       ],
       "state": "draft",
       "translation": "Abrir una vez"
@@ -755,7 +758,7 @@
     "8cZ2tZgX": {
       "source": "Always Open",
       "where": [
-        "src/openWithDialog.tsx:151"
+        "src/openWithDialog.tsx:152"
       ],
       "state": "draft",
       "translation": "Abrir siempre"
@@ -763,7 +766,7 @@
     "t58FcjlD": {
       "source": "File type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "Tipo de archivo"
@@ -771,7 +774,7 @@
     "Yu2q-Kpp": {
       "source": "Link type",
       "where": [
-        "src/openWithDialog.tsx:163"
+        "src/openWithDialog.tsx:164"
       ],
       "state": "draft",
       "translation": "Tipo de enlace"
@@ -779,7 +782,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/openWithDialog.tsx:168"
+        "src/openWithDialog.tsx:169"
       ],
       "state": "draft",
       "translation": "Apps"
@@ -840,7 +843,8 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:49"
+        "src/pausedAppRow.tsx:49",
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "Forzar salida"
@@ -1069,6 +1073,38 @@
       ],
       "state": "draft",
       "translation": "No se pudo abrir una app. Control-Command-N lleva al mensaje."
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "No responde"
+    },
+    "k0WKIrQ7": {
+      "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$appName} no responde. Puedes esperar o forzar su salida. Se perderá lo que no se haya guardado."
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/stuckDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Esperar"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckQuestion.ts:85"
+      ],
+      "state": "draft",
+      "translation": "Ventana"
     }
   }
 }

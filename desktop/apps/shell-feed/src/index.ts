@@ -66,7 +66,11 @@
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
-//   and `"move"` at a press on an empty part of the card.
+//   and `"move"` at a press on an empty part of the card. `"stuck":{"n":3,"id":"org.example.Mail"}`, or
+//   `"program":7` in place of the id, is the person's click in a window of an app that does not answer
+//   (T2857), the app named as in `apps` and `programs`; it goes when the app answers or its window goes.
+//   The program says `{"question":"stuck","number":"stuck-3","of":3}` for the message of it, and
+//   `"closed"` once the person has answered.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -176,8 +180,17 @@ export interface QuestionFeed {
   readonly hidden: number;
   readonly up: string | undefined;
   readonly isAsked: boolean;
+  /** The person's click in a window of an app that does not answer, the oldest that is not answered. */
+  readonly stuck?: StuckPress | undefined;
   /** Its word on the last press it was asked about, by the piece's number for it. */
   readonly judged?: { readonly press: number; readonly counts: boolean };
+}
+
+/** A click in a window that does not answer: its number, and the app's id or else the program's number. */
+export interface StuckPress {
+  readonly number: number;
+  readonly appId: string | undefined;
+  readonly program: number | undefined;
 }
 
 /** One thing that is paused: a unit of the person's service manager. An app can have several. */
@@ -213,6 +226,9 @@ export type QuestionLine =
   | { readonly question: "answered"; readonly number: string; readonly press: number }
   /** The person pressed an empty part of the card: the compositor moves it while they hold. */
   | { readonly question: "move"; readonly number: string }
+  /** The message for the click `of` stands; and the person has answered it. */
+  | { readonly question: "stuck"; readonly number: string; readonly of: number }
+  | { readonly question: "closed"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
@@ -600,7 +616,7 @@ function publishReopening(value: unknown): void {
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
-  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press) {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press && next?.stuck?.number === question?.stuck?.number) {
     return;
   }
   question = next;
@@ -612,10 +628,17 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   if (value === null || typeof value !== "object") {
     return undefined;
   }
-  const { mayShow, hidden, up, asked, judged } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown };
+  const { mayShow, hidden, up, asked, judged, stuck } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown; stuck?: unknown };
   const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
   return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
-    judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
+    judged: typeof press === "number" ? { press, counts: counts === true } : undefined, stuck: stuckOf(stuck) };
+}
+
+function stuckOf(value: unknown): StuckPress | undefined {
+  const { n, id, program } = (value !== null && typeof value === "object" ? value : {}) as { n?: unknown; id?: unknown; program?: unknown };
+  return typeof n === "number" && (typeof id === "string" || typeof program === "number")
+    ? { number: n, appId: typeof id === "string" ? id : undefined, program: typeof program === "number" ? program : undefined }
+    : undefined;
 }
 
 function publishMemory(next: PausedMemory | undefined): void {
