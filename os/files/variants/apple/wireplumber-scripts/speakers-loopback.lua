@@ -29,10 +29,11 @@
 --     that keeps slow passes running indefinitely while RougeSpkLoop exists
 --     or access was refused until attached, and stops cleanly on non-J313
 --     Macs where RougeSpkLoop is never loaded.
---   - In stateless voice/greeter profiles where hooks.stream.state is
---     disabled (e.g. 90-rouge-voice.conf), applies the configured
---     device.routes.default-sink-volume unmuted on bind; in normal sessions
---     hooks.stream.state persists and restores user volume/mute.
+--   - Sets `state.default-volume = "0.512"` (80% on PipeWire's cubic slider,
+--     -5.8 dB) on `rouge_apple_speakers` only so fresh sessions start clearly
+--     audible under the Stage 1 -30.00 dBFS speaker-protection ceiling without
+--     overwriting user-saved volume or affecting headphones/HDMI/Bluetooth;
+--     stateless voice/greeter profiles apply the same default unmuted on bind.
 
 local log = Log.open_topic("s-rouge-apple-speakers")
 
@@ -41,6 +42,14 @@ local PROC_ASOUND = "/proc/asound"
 local PROC_CARD_PATH = PROC_ASOUND .. "/" .. CARD_ID
 local SND_DIR = "/dev/snd"
 local MAX_CARD_INDEX = 31
+-- Initial volume for rouge_apple_speakers only (linear SPA channelVolumes
+-- scale = slider^3: 0.512 == 80% on the cubic slider == -5.8 dB). Used by
+-- WirePlumber's state-stream.lua via `state.default-volume` ONLY when no
+-- user-saved volume exists yet (never overwrites a person's chosen level),
+-- and by stateless greeter/voice profiles. Keeps normal apps and games
+-- clearly audible under the Stage 1 -30.00 dBFS speaker-protection ceiling
+-- while leaving 20% upward travel and leaving headphones/HDMI/BT untouched.
+local DEFAULT_SPEAKERS_VOLUME = 0.512
 
 -- Fast backoff catches transient uaccess races or EBUSY during fast seat
 -- switches; slow fallback keeps watching while the card exists or access was
@@ -146,11 +155,12 @@ local function apply_stateless_default_volume(node)
   if Core.test_feature("hooks.stream.state") then
     return
   end
-  local ok, vol = pcall(function()
+  local vol = DEFAULT_SPEAKERS_VOLUME
+  local ok, configured = pcall(function()
     return Settings.get_float("device.routes.default-sink-volume")
   end)
-  if not ok or type(vol) ~= "number" or vol < 0.0 or vol > 1.0 then
-    return
+  if ok and type(configured) == "number" and configured > vol and configured <= 1.0 then
+    vol = configured
   end
   local param = Pod.Object {
     "Spa:Pod:Object:Param:Props", "Props",
@@ -158,7 +168,7 @@ local function apply_stateless_default_volume(node)
     channelVolumes = Pod.Array { "Spa:Float", vol, vol },
   }
   node:set_param("Props", param)
-  log:info("Applied stateless default-sink-volume " .. tostring(vol) .. " to rouge_apple_speakers")
+  log:info("Applied stateless default volume " .. tostring(vol) .. " to rouge_apple_speakers")
 end
 
 local reconcile
@@ -227,6 +237,7 @@ local function attach_speakers(idx)
     ["latency.internal.rate"] = 1536,
     ["priority.session"] = 1009,
     ["priority.driver"] = 1009,
+    ["state.default-volume"] = tostring(DEFAULT_SPEAKERS_VOLUME),
   })
   if not node then
     log:warning("Failed to create adapter node for RougeSpkLoop hw:" .. tostring(idx) .. ",0")
