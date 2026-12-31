@@ -1,5 +1,5 @@
-// The accents of a held letter (T2699): the material of the list of words (wordList.tsx), laid as one row
-// beside the caret. Each has the number that is its key; past the tenth there is none, and the arrows and the
+// The accents of a held letter (T2699): a small menu with the material of the list of words (wordList.tsx),
+// laid as one row beside the caret. It is low, so it keeps half the list's padding and a smaller corner. Each has the number that is its key; past the tenth there is none, and the arrows and the
 // pointer reach them.
 import type { FC } from "react";
 import { Row } from "@rouge-kit/components";
@@ -29,9 +29,9 @@ export interface AccentBarProps {
 //
 
 const Plate = tiwi(Row)`
-  p-1
+  p-0.5
   gap-0.5
-  rounded-xl
+  rounded-lg
   corner-continuous
   bg-chrome
   translucent:bg-material
