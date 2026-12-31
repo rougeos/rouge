@@ -82,7 +82,7 @@ fn judge(globals: &[String]) -> Result<(), &'static str> {
 
 /// The names of the globals on a new connection: `wl_display.get_registry`
 /// and `wl_display.sync`, then every event up to the sync's answer.
-fn globals(mut s: UnixStream) -> io::Result<Vec<String>> {
+fn globals(mut s: impl Read + Write) -> io::Result<Vec<String>> {
     let mut hello = Vec::new();
     for (opcode, new_id) in [(1u32, REGISTRY), (0, CALLBACK)] {
         // To object 1, 12 bytes long.
@@ -98,7 +98,10 @@ fn globals(mut s: UnixStream) -> io::Result<Vec<String>> {
         if room == 0 {
             return Err(io::Error::other("no end to its answer"));
         }
-        let n = s.read(&mut chunk[..room])?;
+        let n = match s.read(&mut chunk[..room]) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            read => read?,
+        };
         if n == 0 {
             return Err(io::Error::other("it closed the connection"));
         }
@@ -252,6 +255,35 @@ mod tests {
         let e = globals(ours).unwrap_err();
         assert_eq!(e.to_string(), "no end to its answer");
         writer.join().unwrap();
+    }
+
+    /// A connection whose first read a signal interrupts.
+    struct Interrupted(UnixStream, bool);
+
+    impl Read for Interrupted {
+        fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.1) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.0.read(b)
+        }
+    }
+
+    impl Write for Interrupted {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            self.0.write(b)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_read_that_a_signal_interrupts_is_made_again() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        theirs.write_all(&event(CALLBACK, 0, &1u32.to_ne_bytes())).unwrap();
+        assert_eq!(globals(Interrupted(ours, true)).unwrap(), Vec::<String>::new());
     }
 
     #[test]

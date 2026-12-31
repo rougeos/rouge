@@ -13,6 +13,9 @@ export interface OpenOptions {
   /** No press of the person's goes with it, whatever they pressed last: what opens comes up behind
    *  what they are doing. For what the desktop opens by itself. */
   readonly isWithoutPress?: boolean;
+  /** Of an open: the app is asked to show what is opened in a window of its own, and to leave those
+   *  it has as they are (`Launch.isInNewWindow`). One that does not know the word opens as ever. */
+  readonly isInNewWindow?: boolean;
   /** Of `startApp`, by one that sees that the app runs: an app reached on the bus is asked once more,
    *  and one that only its command line reaches is not started a second time (`activated`) and leaves
    *  the keyboard with the window in front. */
@@ -45,6 +48,12 @@ export async function ask(
       throw new Error("the native module is older than @rouge-kit/apps; build it again");
     }
     request.withoutPress();
+  }
+  if (options?.isInNewWindow) {
+    if (!request?.inNewWindow) {
+      throw new Error("the native module is older than @rouge-kit/apps; build it again");
+    }
+    request.inNewWindow();
   }
   if (options?.isAlreadyRunning) {
     if (!request?.runsAlready) {

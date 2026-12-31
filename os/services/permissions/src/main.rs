@@ -462,25 +462,16 @@ impl Service {
         }
     }
 
-    /// Waits until it is time to ask for an app. Of several, one that was not
-    /// asked about yet comes first, then the one where that is longest ago.
+    /// Waits until it is time to ask for an app.
     fn next_alone(&self, tried: &mut BTreeMap<Program, Tried>) -> Program {
         let mut uses = self.uses();
         loop {
             let now = Instant::now();
-            let waiting = uses.waiting();
             tried.retain(|_, t| now < t.at + self.put_off);
-            // Each with when it was asked about last, and when it may be now.
-            let due = waiting.iter().map(|(p, came)| match tried.get(p) {
-                Some(t) => (Some(t.at), t.again.max(*came), p),
-                None => (None, *came, p),
-            });
-            if let Some((.., program)) = due.clone().filter(|(_, at, _)| *at <= now).min() {
-                return program.clone();
-            }
-            uses = match due.map(|(_, at, _)| at).min() {
-                Some(at) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
-                None => self.told.wait(uses).unwrap_or_else(|e| e.into_inner()),
+            uses = match first_due(&uses.waiting(), tried, now) {
+                Ok(program) => return program,
+                Err(Some(at)) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
+                Err(None) => self.told.wait(uses).unwrap_or_else(|e| e.into_inner()),
             };
         }
     }
@@ -510,6 +501,21 @@ impl Service {
                 None => return true,
             }
         }
+    }
+}
+
+/// Which of the apps that wait is asked about now. Of several, one that was not
+/// asked about yet comes first, then the one where that is longest ago. Err:
+/// none is yet, and when the next one will be.
+fn first_due(waiting: &[(Program, Instant)], tried: &BTreeMap<Program, Tried>, now: Instant) -> Result<Program, Option<Instant>> {
+    // Each with when it was asked about last, and when it may be now.
+    let due = waiting.iter().map(|(p, came)| match tried.get(p) {
+        Some(t) => (Some(t.at), t.again.max(*came), p),
+        None => (None, *came, p),
+    });
+    match due.clone().filter(|(_, at, _)| *at <= now).min() {
+        Some((.., program)) => Ok(program.clone()),
+        None => Err(due.map(|(_, at, _)| at).min()),
     }
 }
 

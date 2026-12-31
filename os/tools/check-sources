@@ -122,10 +122,13 @@ CHECKS = [
     # Which cache entries are deleted (T2107).
     check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
     # What is saved under an exact name, and that name (T2107).
+    check("self-test of os/tools/ci-keys", ["os/tools/ci-keys", "self-test"]),
     check("self-test of os/tools/own-cache and os/tools/ci-blobs-key",
           ["os/tools/own-cache", "self-test"], ["os/tools/ci-blobs-key", "self-test"]),
     # The count of the Mac's virtual machines and the wait for room (T2639).
     check("self-test of os/tools/mac-vm", PY + ["os/tools/mac-vm", "self-test"]),
+    # A compositor build tried on a running TEST machine (T210).
+    check("self-test of os/tools/desktop-loop", PY + ["os/tools/desktop-loop", "self-test"]),
     # The dev image's publishing and start check (D189, T214).
     check("self-test of os/tools/dev-publish", PY + ["os/tools/dev-publish", "self-test"]),
     # The Mac's published image holds no firmware of Apple's or of its radio
@@ -161,6 +164,10 @@ CHECKS = [
     check("self-test of rouge-cable-write (test_cable_write.py)", PY + ["os/tests/test_cable_write.py"]),
     # G46's own parts, with no machine (T2055).
     check("self-test of the web link rows (test_links.py)", PY + ["os/tests/test_links.py"]),
+    # Which links the portal's front end lets through, from our patch (T2597).
+    check("unit tests of the portal patch's judging of links (test_portal_links.py)", PY + ["os/tests/test_portal_links.py"]),
+    # The machine area's limits: none missing, and their sum fits (T2653).
+    check("self-test of the machine area's limits (test_area_limits.py)", PY + ["os/tests/test_area_limits.py"]),
     # GitHub refuses a workflow with a step's script over 21,000 characters.
     check("no step of base.yml is too long for GitHub",
           PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),

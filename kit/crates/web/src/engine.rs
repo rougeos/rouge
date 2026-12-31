@@ -10,10 +10,10 @@
 //! - It ends [`IDLE`] after the last page closed. Asked to end, it has [`GRACE`]; then it is killed,
 //!   with all that it started.
 //! - When it has not answered for [`ANSWER`] its pages say so ([`Standing::Silent`]), and what a
-//!   person does over them meanwhile is not done later. Nothing is asked of an engine that is left
-//!   alone, so an idle app has no timer.
+//!   person does over them meanwhile is not done later. After [`SILENCE`] without that same answer
+//!   the engine is ended. Nothing is asked of an engine that is left alone, so an idle app has no timer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io;
 use std::mem::replace;
@@ -26,25 +26,31 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
-use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
+use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
+use crate::serve::OPEN_PAGES;
 
-/// How long the engine may take to answer.
+/// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
+/// How long in all to wait for the engine's thread, independently of any page load.
+pub const SILENCE: Duration = Duration::from_secs(30);
 /// How long it may take to say its first word.
 pub const START: Duration = Duration::from_secs(30);
 /// How long it stays without a page.
 pub const IDLE: Duration = Duration::from_secs(10);
 /// How long it has to end by itself.
 pub const GRACE: Duration = Duration::from_secs(3);
+/// How long the drawing thread waits to hear whether a page has a use for a sideways stroke, once a stroke
+/// (docs/web-view.md, "A sideways stroke", has the measurements). With no answer the stroke is the page's.
+pub const STROKE: Duration = Duration::from_millis(100);
 
 /// All that the engine's program gets of the app's variables.
 #[cfg(target_os = "macos")]
@@ -68,8 +74,12 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// What a page is told when the engine's program never said its first word.
+const NOT_STARTED: &str = "the web engine did not start";
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
+/// How long the engine has to give what a copy or a cut asked for. A later answer is not taken.
+const COPY_WITHIN: Duration = Duration::from_secs(2);
 /// An engine that ends by itself sooner than this after its start is started once more, in software.
 const SOON: Duration = Duration::from_secs(30);
 /// Most lines a minute on pages' processes that ended, before one that says there were more.
@@ -110,13 +120,26 @@ pub struct PageState {
     pub is_loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    /// Why the page did not get where it was going: set while the engine's page about that is what it shows,
+    /// and for an address that was not opened at all. `address` stays the last document's.
+    pub error: Option<PageError>,
+    /// The newest failure that the engine told of, and whether its page about it is shown.
+    failed: Option<PageError>,
+    shows_error: bool,
+}
+
+/// An address that was not loaded, and the engine's word for why: for a log, not for a person.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PageError {
+    pub address: String,
+    pub reason: String,
 }
 
 /// What a page does, in its order. Only the newest [`PageState`] waits, where an older one stood.
 #[derive(Clone, PartialEq)]
 pub enum Event {
     State(PageState),
-    /// Milliseconds since the view was opened.
+    /// Milliseconds from opening the view to its surface receiving the page’s first main picture.
     FirstPicture { ms: f64 },
     LoadFailed { address: String, reason: String },
     /// To be answered with [`View::answer`], now or later.
@@ -157,6 +180,8 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
+    /// Wakes the drawing thread, which waits for the answer about a stroke.
+    answered: Condvar,
 }
 
 #[derive(Default)]
@@ -174,6 +199,8 @@ struct State {
     sleeps_until: Option<Instant>,
     has_quit: bool,
     journal: Journal,
+    /// The checks' own wait for a stroke's answer, in place of [`STROKE`].
+    stroke_wait: Option<Duration>,
     /// Whether an engine was started once more: once an app, and every program from then on draws in software.
     is_again: bool,
     /// The views that had a page in the program whose line closed by itself.
@@ -188,6 +215,8 @@ struct Run {
     shown_by: HashMap<u32, u64>,
     offers: HashMap<u64, Offer>,
     questions: HashMap<u64, Question>,
+    /// Keyed by the app's number. A save survives the loss of the page and its view.
+    downloads: HashMap<u64, Download>,
     has_greeted: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
@@ -196,14 +225,44 @@ struct Run {
     is_silent: bool,
     /// Since when it has no page.
     idle: Option<Instant>,
+    /// The person's last copy or cut, until it is answered. One at a time: a new one takes its place.
+    copying: Option<Copying>,
+}
+
+/// What an answer must fit to be taken: it is the only way from a page to the clipboard.
+struct Copying {
+    page: u32,
+    ticket: u64,
+    is_cut: bool,
+    until: Instant,
+    /// The parts that came, and how long they were on the line.
+    text: String,
+    length: usize,
 }
 
 /// What is the surface's to do.
-type ForSurface = (Arc<dyn SurfaceHold>, ToApp);
+enum ForSurface {
+    Say(Arc<dyn SurfaceHold>, ToApp),
+    /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
+    Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
+}
 
 struct Offer {
     page: u32,
     state: PageState,
+    /// Its opener's.
+    profile: Profile,
+    /// What this one opened before the app could take it, including when it has already closed.
+    pending: VecDeque<Event>,
+    bytes: usize,
+}
+
+type Finished = Box<dyn FnOnce(bool) + Send>;
+
+struct Download {
+    /// The number in this engine only.
+    number: u64,
+    finished: Option<Finished>,
 }
 
 /// One that waits for its answer. It goes with its page.
@@ -224,9 +283,20 @@ struct Slot {
     /// Its page in the program at work; none before it has one, and when it was stopped or closed.
     page: Option<u32>,
     size: SurfaceSize,
+    /// The app wants the strokes that its page has no use for.
+    wants_strokes: bool,
+    /// How many strokes were asked about, and the answer that is awaited: the stroke's number and what came.
+    strokes: u32,
+    asked: Option<(u32, Option<bool>)>,
+    /// It did not answer about a stroke in time: none is waited for until it has answered, or has a new document.
+    is_late: bool,
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
+    /// The page's caret is in a password's field, as the engine last said.
+    is_secret: bool,
+    /// Whether a view shows it.
+    is_shown: bool,
     state: PageState,
     opened: Instant,
     has_picture: bool,
@@ -248,6 +318,7 @@ struct After {
     /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
     emptied: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
+    downloads: Vec<(Finished, bool)>,
     gone: Vec<Slot>,
     error: Option<String>,
 }
@@ -261,6 +332,9 @@ impl After {
             hold.caret(None);
         }
         self.wakes.iter().for_each(|wake| wake());
+        for (finished, saved) in self.downloads {
+            finished(saved);
+        }
         if let Some(error) = &self.error {
             eprintln!("kit: {error}");
         }
@@ -324,11 +398,12 @@ impl Journal {
 
 impl PageState {
     fn new(address: String) -> PageState {
-        PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
+        PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false, error: None, failed: None, shows_error: false }
     }
 
     /// True when the page stops with this.
-    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) -> bool {
+    #[allow(clippy::too_many_arguments)]
+    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool, shows_error: bool) -> bool {
         let standing = match life {
             Life::Live => Standing::Live,
             Life::Crashed => Standing::Stopped,
@@ -337,8 +412,21 @@ impl PageState {
         // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
         let address = address.unwrap_or_else(|| std::mem::take(&mut self.address));
         let stops = standing == Standing::Stopped && self.standing != Standing::Stopped;
-        *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
+        // Another document took the engine's page about a failure, or a new loading what was not opened at all.
+        let is_over = !shows_error && (self.shows_error || (is_loading && !self.is_loading));
+        let failed = self.failed.take().filter(|_| !(self.shows_error && !shows_error));
+        let error = if shows_error { failed.clone() } else { self.error.take().filter(|_| !is_over) };
+        *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward, error, failed, shows_error };
         stops
+    }
+
+    /// The engine tells of a failure. True when it is already what the page shows.
+    fn fails(&mut self, error: PageError) -> bool {
+        if self.shows_error {
+            self.error = Some(error.clone());
+        }
+        self.failed = Some(error);
+        self.shows_error
     }
 }
 
@@ -347,7 +435,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -370,10 +458,26 @@ impl Engine {
         // Dropped again when the page has closed since.
         self.0.with(|s, after| {
             let run = s.run.as_mut()?;
-            let Offer { page, state } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
+            let Offer { page, state, profile, pending, bytes } = run.offers.remove(&offer)?;
+            let closed = matches!(pending.back(), Some(Event::Closed));
+            if !closed && !run.ledger.adopt(page) {
+                return None;
+            }
             let slot = s.views.get_mut(&view.id)?;
-            (slot.page, slot.state) = (Some(page), state);
-            self.0.give_page(s, view.id, after);
+            (slot.state, slot.options.profile) = (state, profile);
+            if closed {
+                slot.leave(after);
+            } else {
+                slot.page = Some(page);
+                slot.unheard = pending.len() as u32;
+                slot.unheard_bytes = bytes;
+            }
+            for event in pending {
+                slot.tell(event, after);
+            }
+            if !closed {
+                self.0.give_page(s, view.id, after);
+            }
             Some(())
         })?;
         Some(view)
@@ -386,13 +490,48 @@ impl Engine {
         });
     }
 
+    /// Start a download that was offered, into a fresh file the app provides. The answer may come
+    /// on any thread. False also when the engine has gone in the meantime.
+    pub fn save(&self, download: u64, path: String, finished: impl FnOnce(bool) + Send + 'static) {
+        self.0.with(|s, after| {
+            let item = s.run.as_mut().and_then(|r| r.downloads.get_mut(&download));
+            if let Some(item) = item.filter(|i| i.finished.is_none())
+                && written(&path) <= ADDRESS && path.starts_with('/') && !path.contains('\0')
+            {
+                let number = item.number;
+                item.finished = Some(Box::new(finished));
+                self.0.say(s, ToEngine::Save { download: number, path });
+            } else {
+                s.refuse_download(download);
+                after.downloads.push((Box::new(finished), false));
+                self.0.settle(s);
+            }
+        });
+    }
+
+    /// Before a save this declines the offer. During a save it asks the engine to stop it.
+    pub fn cancel(&self, download: u64) {
+        self.0.with(|s, _| {
+            if let Some(run) = &mut s.run {
+                let is_saving = run.downloads.get(&download).is_some_and(|d| d.finished.is_some());
+                run.cancel(download);
+                // Even with its last page gone, a save still needs the engine's answer.
+                if is_saving {
+                    self.0.ask(s);
+                }
+            }
+            self.0.settle(s);
+        });
+    }
+
     /// Asks the engine to end, for an app that is about to. Waits for nothing: an engine whose app
     /// is gone ends by itself.
     pub fn quit(&self) {
-        self.0.with(|s, _| {
+        self.0.with(|s, after| {
             s.has_quit = true;
             if let Some(run) = s.run.take() {
                 run.line.send(ToEngine::End, vec![]).ok();
+                after.downloads.extend(run.downloads.into_values().filter_map(|d| Some((d.finished?, false))));
             }
             self.0.minder.notify_all();
         });
@@ -439,6 +578,18 @@ impl View {
         });
     }
 
+    /// Whether the strokes that the page has no use for are for what is around the view
+    /// ([`SurfaceClient::is_free_stroke`]). Off until it is asked for: the page is then watched from here on.
+    pub fn set_free_strokes(&self, is_wanted: bool) {
+        self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            slot.wants_strokes = is_wanted;
+            if let (true, Some(run), Some(page)) = (is_wanted, &s.run, slot.page) {
+                run.line.send(ToEngine::Watch { page }, vec![]).ok();
+            }
+        });
+    }
+
     pub fn state(&self) -> Option<PageState> {
         self.shared.lock().views.get(&self.id).map(|v| v.state.clone())
     }
@@ -467,7 +618,7 @@ impl View {
         if written(address) > ADDRESS {
             return self.shared.with(|s, after| {
                 if let Some(slot) = s.views.get_mut(&self.id) {
-                    slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+                    slot.refuses(TOO_LONG, after);
                 }
             });
         }
@@ -556,17 +707,40 @@ impl View {
             }
             // Nobody will hear of these any more.
             for event in &slot.heard {
-                if let Event::Offered { offer, .. } = event {
-                    s.refuse(*offer);
+                match event {
+                    Event::Offered { offer, .. } => s.refuse(*offer),
+                    Event::Download { download, .. } => s.refuse_download(*download),
+                    _ => {}
                 }
             }
             self.shared.settle(s);
+            self.shared.answered.notify_all();
             after.gone.push(slot);
         });
         // By its client, as the hold is gone with a page that stopped. The surface may be taken right now for a page
         // that this view was about to get: this waits for that.
         let place = self.place();
         place.host.leave(&*place.client);
+    }
+
+    /// Whether a view shows the page now. A page that none shows keeps running, draws nothing and has no
+    /// keyboard; its surface keeps the last picture, and loses the list, cursor and caret it had there.
+    pub fn show(&self, on: bool) {
+        let hold = self.shared.with(|s, _| {
+            let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
+            slot.is_shown = on;
+            let had_focus = !on && replace(&mut slot.has_focus, false);
+            let (page, hold) = (slot.page?, slot.hold.clone());
+            if had_focus {
+                self.shared.say(s, ToEngine::Input { page, input: Input::Focus { on: false } });
+            }
+            self.shared.say(s, ToEngine::Show { page, on });
+            hold.filter(|_| !on)
+        });
+        // With nothing held, as the surface gives pictures back.
+        if let Some(hold) = hold {
+            clear(&*hold);
+        }
     }
 
     fn command(&self, what: Do) {
@@ -589,6 +763,14 @@ impl Drop for View {
 }
 
 const TOO_LONG: &str = "the address is too long";
+const TOO_MANY: &str = "too many profiles are open";
+
+/// Takes from a surface what a page had put there beside its picture.
+fn clear(surface: &dyn SurfaceHold) {
+    surface.popup(None);
+    surface.cursor(Cursor::Default);
+    surface.caret(None);
+}
 
 // ---------------------------------------------------------------------------------------------
 // The surface's side
@@ -618,6 +800,48 @@ impl SurfaceClient for Client {
         self.shared.lock().views.get(&self.id).is_some_and(|v| v.state.standing == Standing::Live)
     }
 
+    fn takes_free_strokes(&self) -> bool {
+        self.shared.lock().views.get(&self.id).is_some_and(|v| v.wants_strokes)
+    }
+
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        let shared = &self.shared;
+        let mut s = shared.lock();
+        let State { views, run, .. } = &mut *s;
+        // Nothing is waited for of an engine that would not answer.
+        let slot = views.get_mut(&self.id).filter(|v| v.wants_strokes && v.state.standing == Standing::Live);
+        let Some((slot, page)) = slot.and_then(|v| v.page.map(|page| (v, page))).filter(|_| run.as_ref().is_some_and(|r| r.has_greeted && !r.is_silent)) else {
+            drop(s);
+            self.input(movement);
+            return false;
+        };
+        slot.strokes = slot.strokes.wrapping_add(1);
+        let stroke = slot.strokes;
+        slot.asked = Some((stroke, None));
+        let is_late = slot.is_late;
+        let until = Instant::now() + s.stroke_wait.unwrap_or(STROKE);
+        shared.say(&mut s, ToEngine::Stroke { page, stroke, input: movement });
+        // Asked all the same, as its answer is how it is known to answer again.
+        if is_late {
+            return false;
+        }
+        let is_free = loop {
+            let answer = s.views.get(&self.id).filter(|v| v.page == Some(page)).and_then(|v| v.asked.filter(|a| a.0 == stroke));
+            match (answer, until.checked_duration_since(Instant::now())) {
+                (Some((_, None)), Some(left)) => s = shared.answered.wait_timeout(s, left).unwrap_or_else(PoisonError::into_inner).0,
+                // One that is found once the time is up is not used.
+                (answer, left) => break left.is_some() && answer.and_then(|a| a.1) == Some(true),
+            }
+        };
+        if let Some(slot) = s.views.get_mut(&self.id).filter(|v| v.page == Some(page)) {
+            slot.is_late = slot.asked == Some((stroke, None));
+            if !slot.is_late {
+                slot.asked = None;
+            }
+        }
+        is_free
+    }
+
     fn input(&self, input: Input) {
         self.shared.with(|s, _| {
             let Some(slot) = s.views.get_mut(&self.id) else { return };
@@ -630,6 +854,52 @@ impl SurfaceClient for Client {
                 in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
+    }
+
+    fn takes_edits(&self) -> bool {
+        true
+    }
+
+    /// Only the person gets here, by a key or a menu in this process: so a copy is noted here, and nowhere
+    /// else.
+    fn edit(&self, edit: Edit) {
+        self.shared.with(|s, _| {
+            s.given += 1;
+            let ticket = s.given;
+            let Some(slot) = s.views.get(&self.id).filter(|v| v.state.standing == Standing::Live) else { return };
+            let is_secret = slot.is_secret;
+            let (Some(run), Some(page)) = (&mut s.run, slot.page) else { return };
+            // Not kept for later, as other input.
+            if !run.has_greeted || run.is_silent {
+                return;
+            }
+            let edit = match edit {
+                Edit::Copy | Edit::Cut => {
+                    // A password gives nothing to the clipboard.
+                    run.copying = (!is_secret).then(|| Copying { page, ticket, is_cut: edit == Edit::Cut, until: Instant::now() + COPY_WITHIN, text: String::new(), length: 0 });
+                    match (is_secret, edit) {
+                        (true, _) => return,
+                        (false, Edit::Cut) => Editing::Cut { ticket },
+                        (false, _) => Editing::Copy { ticket },
+                    }
+                }
+                Edit::SelectAll => Editing::SelectAll,
+                Edit::Undo => Editing::Undo,
+                Edit::Redo => Editing::Redo,
+            };
+            self.shared.say(s, ToEngine::Edit { page, edit });
+        });
+    }
+
+    fn paste(&self, text: &str) {
+        // A part of what was copied, put in without a word, could pass for all of it.
+        if written(text) > CLIPPED {
+            eprintln!("kit: what was to be pasted into a web page is longer than it takes");
+            return;
+        }
+        if !text.is_empty() {
+            self.input(Input::Commit { text: text.into() });
+        }
     }
 }
 
@@ -690,8 +960,14 @@ impl Slot {
             wake,
             page: None,
             size: UNSEEN,
+            wants_strokes: false,
+            strokes: 0,
+            asked: None,
+            is_late: false,
             largest: UNSEEN.pixels(),
             has_focus: false,
+            is_secret: false,
+            is_shown: true,
             state,
             opened: Instant::now(),
             has_picture: false,
@@ -701,6 +977,13 @@ impl Slot {
             unheard_bytes: 0,
             is_woken: false,
         }
+    }
+
+    /// An address that is not opened at all: the page says so, and keeps what it shows.
+    fn refuses(&mut self, reason: &str, after: &mut After) {
+        self.state.error = Some(PageError { address: String::new(), reason: reason.into() });
+        self.tell(Event::State(self.state.clone()), after);
+        self.tell(Event::LoadFailed { address: String::new(), reason: reason.into() }, after);
     }
 
     fn tell(&mut self, event: Event, after: &mut After) {
@@ -718,7 +1001,7 @@ impl Slot {
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
     fn leave(&mut self, after: &mut After) {
-        self.page = None;
+        (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -727,6 +1010,7 @@ impl Slot {
     fn stand(&mut self, standing: Standing, after: &mut After) {
         if self.state.standing != standing {
             self.state.standing = standing;
+            self.state.is_loading &= standing != Standing::Stopped;
             self.tell(Event::State(self.state.clone()), after);
         }
     }
@@ -741,26 +1025,63 @@ impl Run {
             shown_by: HashMap::new(),
             offers: HashMap::new(),
             questions: HashMap::new(),
+            downloads: HashMap::new(),
             has_greeted: false,
             asked: Some(Instant::now()),
             asks_again: false,
             is_silent: false,
             idle: None,
+            copying: None,
+        }
+    }
+
+    fn cancel(&mut self, download: u64) {
+        let Some(item) = self.downloads.get(&download) else { return };
+        self.line.send(ToEngine::Cancel { download: item.number }, vec![]).ok();
+        if item.finished.is_none() {
+            self.downloads.remove(&download);
         }
     }
 
     fn forget(&mut self, page: u32) {
         self.shown_by.remove(&page);
         self.questions.retain(|_, q| q.page != page);
+        self.copying.take_if(|c| c.page == page);
     }
 }
 
 impl State {
+    /// Whether a page of this profile may be opened beside those that are there, offered ones too.
+    fn has_room(&self, profile: &Profile) -> bool {
+        let shown = self.run.iter().flat_map(|run| run.shown_by.values()).filter_map(|id| self.views.get(id)).map(|v| &v.options.profile);
+        let offered = self.run.iter().flat_map(|run| run.offers.values()).map(|o| &o.profile);
+        let open: HashSet<&Profile> = shown.chain(offered).collect();
+        open.contains(profile) || open.len() < PROFILES
+    }
+
+    fn refuse_download(&mut self, download: u64) {
+        if let Some(run) = &mut self.run
+            && run.downloads.get(&download).is_some_and(|item| item.finished.is_none())
+        {
+            run.cancel(download);
+        }
+    }
+
     fn refuse(&mut self, offer: u64) {
         let Some(run) = &mut self.run else { return };
-        let Some(Offer { page, .. }) = run.offers.remove(&offer) else { return };
-        if run.ledger.close(page) {
-            run.line.send(ToEngine::Close { page }, vec![]).ok();
+        let mut refused = vec![offer];
+        while let Some(offer) = refused.pop() {
+            let Some(Offer { page, pending, .. }) = run.offers.remove(&offer) else { continue };
+            if run.ledger.close(page) {
+                run.line.send(ToEngine::Close { page }, vec![]).ok();
+            }
+            for event in pending {
+                match event {
+                    Event::Offered { offer, .. } => refused.push(offer),
+                    Event::Download { download, .. } => run.cancel(download),
+                    _ => {}
+                }
+            }
         }
     }
 }
@@ -809,7 +1130,14 @@ impl Shared {
         // Before a program is started, which would have no page and nobody to end it.
         let address = slot.state.address.clone();
         if written(&address) > ADDRESS {
-            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+            slot.refuses(TOO_LONG, after);
+            return slot.stand(Standing::Stopped, after);
+        }
+        // An offered page has its opener's, which is counted already.
+        let (is_new, profile) = (slot.page.is_none(), slot.options.profile.clone());
+        if is_new && !s.has_room(&profile) {
+            let Some(slot) = s.views.get_mut(&id) else { return };
+            slot.refuses(TOO_MANY, after);
             return slot.stand(Standing::Stopped, after);
         }
         if s.run.is_none() && !s.has_quit {
@@ -824,16 +1152,24 @@ impl Shared {
             Some(page) => (page, ToEngine::Adopt { page, size }),
             None => {
                 let Some(page) = run.ledger.open() else { return slot.stand(Standing::Stopped, after) };
-                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size })
+                let profile = slot.options.profile.clone();
+                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size, profile })
             }
         };
         slot.page = Some(page);
+        let is_watched = slot.wants_strokes;
         run.shown_by.insert(page, id);
         if run.is_silent && slot.state.standing == Standing::Live {
             slot.stand(Standing::Silent, after);
         }
-        let has_focus = slot.has_focus;
+        let (has_focus, is_shown) = (slot.has_focus, slot.is_shown);
         self.say(s, message);
+        if !is_shown {
+            self.say(s, ToEngine::Show { page, on: false });
+        }
+        if is_watched {
+            self.say(s, ToEngine::Watch { page });
+        }
         if has_focus {
             self.say(s, ToEngine::Input { page, input: Input::Focus { on: true } });
         }
@@ -843,7 +1179,7 @@ impl Shared {
     /// Starts counting when the last page is gone, and stops when there is one again.
     fn settle(&self, s: &mut State) {
         let Some(run) = &mut s.run else { return };
-        let is_idle = run.ledger.pages() == 0;
+        let is_idle = run.ledger.pages() == 0 && run.downloads.is_empty();
         if is_idle != run.idle.is_some() {
             run.idle = is_idle.then(Instant::now);
             self.minder.notify_all();
@@ -854,6 +1190,8 @@ impl Shared {
     fn stop(&self, s: &mut State, why: End, after: &mut After) {
         let Some(run) = s.run.take() else { return };
         run.line.end(why);
+        after.downloads.extend(run.downloads.into_values().filter_map(|d| Some((d.finished?, false))));
+        self.answered.notify_all();
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
                 slot.leave(after);
@@ -862,6 +1200,22 @@ impl Shared {
             }
         }
         self.minder.notify_all();
+    }
+
+    /// Stops the pages of a program that never said its first word, and tells each that.
+    fn fail_start(&self, s: &mut State, why: End, after: &mut After) {
+        let pages: Vec<u64> = s.run.iter().flat_map(|run| run.shown_by.values().copied()).collect();
+        self.stop(s, why, after);
+        for id in pages {
+            if let Some(slot) = s.views.get_mut(&id) {
+                let (address, reason) = (slot.state.address.clone(), NOT_STARTED.to_string());
+                // The page's state says it too, as of an address that failed.
+                slot.state.shows_error = true;
+                slot.state.fails(PageError { address: address.clone(), reason: reason.clone() });
+                slot.tell(Event::State(slot.state.clone()), after);
+                slot.tell(Event::LoadFailed { address, reason }, after);
+            }
+        }
     }
 
     // -----------------------------------------------------------------------------------------
@@ -910,7 +1264,7 @@ impl Shared {
         let software = cfg!(target_os = "linux") && drawn_in_software(painter, is_at_work, PAINTER);
         let again = self.lock().is_again;
         let software = software || again;
-        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software, again });
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![crate::line::message::DOWNLOADS.into()], folder: folder.path.clone(), is_new: folder.is_new, software, again });
         let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {
@@ -920,10 +1274,18 @@ impl Shared {
         drop(theirs);
         let started = Instant::now();
         let mut was_asked = false;
+        let mut after = After::default();
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
             let now = Instant::now();
             let answer = run.asked.filter(|_| !run.is_silent).map(|t| t + if run.has_greeted { ANSWER } else { START });
+            // Only an outstanding StillThere counts. Its numbered answer clears both limits under this lock.
+            let silence = run.asked.filter(|_| run.has_greeted && run.is_silent).map(|t| t + SILENCE);
+            if silence.is_some_and(|t| t <= now) {
+                self.stop(&mut s, End::Broken("it does not answer"), &mut after);
+                was_asked = true;
+                break;
+            }
             let idle = run.idle.map(|t| t + IDLE);
             if idle.is_some_and(|t| t <= now) {
                 run.line.send(ToEngine::End, vec![]).ok();
@@ -932,10 +1294,19 @@ impl Shared {
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
+                // One that has not said its first word in that time will say none: it is ended.
+                if !run.has_greeted {
+                    let mut after = After::default();
+                    self.fail_start(&mut s, End::Broken("it does not answer"), &mut after);
+                    drop(s);
+                    after.tell();
+                    s = self.lock();
+                    break;
+                }
                 s = self.fall_silent(s);
                 continue;
             }
-            s = self.sleep(s, [answer, idle].into_iter().flatten().min());
+            s = self.sleep(s, [answer, silence, idle].into_iter().flatten().min());
         }
         let until = Instant::now() + GRACE;
         while line.ended().is_none() && Instant::now() < until {
@@ -943,6 +1314,7 @@ impl Shared {
         }
         was_asked |= s.has_quit;
         drop(s);
+        after.tell();
         // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
         let went = !was_asked && line.ended() == Some(End::Closed);
         let ran = started.elapsed();
@@ -1017,7 +1389,8 @@ impl Shared {
             }
         };
         self.with(|s, after| {
-            if s.run.as_ref().is_some_and(|r| r.number == number) {
+            if let Some(run) = s.run.as_ref().filter(|r| r.number == number) {
+                let has_greeted = run.has_greeted;
                 // In words of ours, with nothing in them that a page wrote.
                 after.error = Some(match why {
                     End::Closed => "the web engine is gone".into(),
@@ -1028,7 +1401,11 @@ impl Shared {
                     s.lost = s.run.as_ref().map(|r| r.shown_by.values().copied().collect()).unwrap_or_default();
                     s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
                 }
-                self.stop(s, why, after);
+                if has_greeted {
+                    self.stop(s, why, after);
+                } else {
+                    self.fail_start(s, why, after);
+                }
             }
             // Also for a program that was asked to end, and did.
             self.minder.notify_all();
@@ -1038,8 +1415,31 @@ impl Shared {
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
-        let Some((surface, message)) = for_surface else { return Ok(()) };
+        let (surface, message) = match for_surface {
+            None => return Ok(()),
+            Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Copy { surface, text, cut }) => {
+                let me = self.clone();
+                surface.copy(
+                    text,
+                    Box::new(move |is_taken| {
+                        let Some((page, ticket)) = cut.filter(|_| is_taken) else { return };
+                        me.with(|s, _| {
+                            if s.run.as_ref().is_some_and(|r| r.number == number) {
+                                me.say(s, ToEngine::Edit { page, edit: Editing::Delete { ticket } });
+                            }
+                        });
+                    }),
+                );
+                return Ok(());
+            }
+        };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
+        // What was on its way to a page that is hidden by now does not come back to its surface.
+        let page = message.page().unwrap_or_default();
+        if !matches!(message, ToApp::Picture(_)) && self.lock().shown(number, page).is_none() {
+            return Ok(());
+        }
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
@@ -1048,12 +1448,18 @@ impl Shared {
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
+        // Hidden while it was told, after what hiding cleared: cleared once more.
+        if self.lock().shown(number, page).is_none() {
+            clear(&*surface);
+        }
         Ok(())
     }
 
     fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
+        // Given back at once, by what would have held it.
+        let Some(has_picture) = self.lock().shown(run, p.page).map(|slot| slot.has_picture) else { return Ok(()) };
         #[cfg(target_os = "macos")]
         let handle = FrameHandle::IoSurface(opened.as_ptr());
         #[cfg(target_os = "linux")]
@@ -1068,11 +1474,27 @@ impl Shared {
             _ => return Ok(()),
         };
         surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied, form: Default::default() }, Some(held));
+        // Only a main picture the app has received. A list can arrive before it, and the surface can
+        // give the picture back, hide the page or close it during the call.
+        if !has_picture && p.layer == Layer::Main {
+            self.with(|s, after| {
+                if let Some(slot) = s.shown(run, p.page) {
+                    slot.has_picture = true;
+                    let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
+                    slot.tell(Event::FirstPicture { ms }, after);
+                }
+            });
+        }
         Ok(())
     }
 }
 
 impl State {
+    fn shown(&mut self, number: u64, page: u32) -> Option<&mut Slot> {
+        let run = self.run.as_ref().filter(|run| run.number == number)?;
+        self.views.get_mut(run.shown_by.get(&page)?).filter(|slot| slot.is_shown)
+    }
+
     fn each_page(&mut self, mut f: impl FnMut(&mut Slot)) {
         let Some(run) = &self.run else { return };
         for id in run.shown_by.values() {
@@ -1088,6 +1510,9 @@ impl State {
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
         }
+        if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
+            eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
+        }
         if matches!(message, ToApp::Hello { .. } | ToApp::Here { .. }) {
             run.has_greeted = true;
             run.asked = None;
@@ -1100,16 +1525,30 @@ impl State {
             }
             return Ok(None);
         }
+        if let ToApp::Downloaded { download, saved } = message {
+            let Some(id) = run.downloads.iter().find_map(|(id, d)| (d.number == download).then_some(*id)) else {
+                return Err(End::Broken("a result for no download"));
+            };
+            let finished = run.downloads.remove(&id).and_then(|d| d.finished).ok_or(End::Broken("a download that was never accepted"))?;
+            after.downloads.push((finished, saved));
+            shared.settle(self);
+            return Ok(None);
+        }
         let Some(page) = message.page() else { return Ok(None) };
         let (is_event, bytes) = (message.is_event(), message.event_bytes());
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
-            ToApp::State { life, address, title, loading, can_back, can_forward, ended, .. } => {
+            ToApp::State { life, address, title, loading, can_back, can_forward, ended, shows_error, .. } => {
                 // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
                 let mut stops = false;
                 if let Some(slot) = slot {
-                    stops = slot.state.take(life, address, title, loading, can_back, can_forward);
+                    let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
+                    stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
+                    // A new document has not been late yet.
+                    if (loading && !was_loading) || slot.state.address != was_at {
+                        slot.is_late = false;
+                    }
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
@@ -1118,22 +1557,28 @@ impl State {
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
                 } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
-                    stops = offer.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = offer.state.take(life, address, title, loading, can_back, can_forward, shows_error);
                 }
                 if let Some(ended) = ended.filter(|_| stops) {
                     after.error = self.journal.line(ended, Instant::now());
                 }
                 return Ok(None);
             }
-            ToApp::Offered { page, address, from_press, .. } => {
+            ToApp::Offered { page, opener, address, from_press } => {
+                // Its opener may itself be on offer. Without either, nobody can be asked.
+                let profile = slot.map(|slot| &slot.options.profile).or_else(|| run.offers.values().find(|o| o.page == opener).map(|o| &o.profile));
+                let Some(profile) = profile.cloned() else {
+                    if run.ledger.close(page) {
+                        run.line.send(ToEngine::Close { page }, vec![]).ok();
+                    }
+                    return Ok(None);
+                };
                 self.given += 1;
                 let offer = self.given;
-                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()) });
-                if slot.is_none() {
-                    // Its opener's view is gone, so nobody can be asked.
-                    self.refuse(offer);
-                    return Ok(None);
+                if run.offers.len() >= 2 * crate::line::PAGES {
+                    return Err(End::Broken("too many pending offers"));
                 }
+                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()), profile, pending: VecDeque::new(), bytes: 0 });
                 Some(Event::Offered { offer, address, from_press })
             }
             ToApp::Question { question, asks: Asks::Unknown, .. } => {
@@ -1148,16 +1593,48 @@ impl State {
                 run.questions.insert(self.given, Question { view, page, number });
                 Some(Event::Question { question: self.given, asks })
             }
-            ToApp::LoadFailed { address, reason, .. } => Some(Event::LoadFailed { address, reason }),
+            ToApp::LoadFailed { address, reason, .. } => {
+                let error = PageError { address: address.clone(), reason: reason.clone() };
+                if let Some(view) = shown_by.and_then(|id| self.views.get_mut(&id)) {
+                    if view.state.fails(error) {
+                        view.tell(Event::State(view.state.clone()), after);
+                    }
+                } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
+                    offer.state.fails(error);
+                }
+                Some(Event::LoadFailed { address, reason })
+            }
             ToApp::Visit { address, .. } => Some(Event::Visit { address }),
-            ToApp::Download { address, name, .. } => {
+            ToApp::Download { download, address, name, .. } => {
+                if slot.is_none() && !run.offers.values().any(|o| o.page == page) {
+                    run.line.send(ToEngine::Cancel { download }, vec![]).ok();
+                    return Ok(None);
+                }
+                if run.downloads.len() >= 2 * crate::serve::DOWNLOADS {
+                    return Err(End::Broken("too many open downloads"));
+                }
                 self.given += 1;
+                run.downloads.insert(self.given, Download { number: download, finished: None });
                 Some(Event::Download { download: self.given, address, name })
+            }
+            ToApp::Stroke { stroke, free, .. } => {
+                // Once, and only while it is waited for.
+                if let Some(slot) = slot.filter(|v| v.asked == Some((stroke, None))) {
+                    // Too late to be used: it says only that the page answers.
+                    slot.asked = (!replace(&mut slot.is_late, false)).then_some((stroke, Some(free)));
+                    shared.answered.notify_all();
+                }
+                return Ok(None);
             }
             ToApp::Closed { .. } => {
                 run.forget(page);
-                // One that nobody has taken yet is on offer no more.
-                run.offers.retain(|_, o| o.page != page);
+                shared.answered.notify_all();
+                // A closed page may have a download or a child for its taker.
+                run.offers.retain(|_, o| o.page != page || !o.pending.is_empty());
+                if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
+                    offer.state.standing = Standing::Closed;
+                    offer.pending.push_back(Event::Closed);
+                }
                 if let Some(slot) = slot {
                     slot.leave(after);
                     slot.stand(Standing::Closed, after);
@@ -1171,11 +1648,7 @@ impl State {
                 if p.width > most.0 || p.height > most.1 {
                     return Err(End::Broken("a picture larger than its view"));
                 }
-                if !replace(&mut slot.has_picture, true) {
-                    let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
-                    slot.tell(Event::FirstPicture { ms }, after);
-                }
-                return Ok(slot.hold.clone().map(|surface| (surface, message)));
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
             // Only a page that has the focus can give it up, and once: a person gives it again.
             ToApp::FocusLeaves { .. } => {
@@ -1183,12 +1656,52 @@ impl State {
                     v.has_focus = false;
                     v.hold.clone()
                 });
-                return Ok(had.map(|surface| (surface, message)));
+                return Ok(had.map(|surface| ForSurface::Say(surface, message)));
             }
-            _ => return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| (surface, message))),
+            // Taken only as the one answer to the person's own copy or cut, of the page that it was asked of, in
+            // its time. Any other is left.
+            ToApp::Copied { ticket, text, more, too_long, .. } => {
+                let now = Instant::now();
+                let Some(copy) = run.copying.as_mut().filter(|c| c.page == page && c.ticket == ticket && now <= c.until) else { return Ok(None) };
+                if too_long {
+                    run.copying = None;
+                    after.error = Some("what a web page had selected is more than can be copied".into());
+                    return Ok(None);
+                }
+                copy.length += written(&text);
+                if copy.length > CLIPPED {
+                    return Err(End::Broken("more than can be copied"));
+                }
+                copy.text.push_str(&text);
+                if more {
+                    return Ok(None);
+                }
+                let Some(Copying { text, is_cut, .. }) = run.copying.take() else { return Ok(None) };
+                let Some(surface) = slot.filter(|v| !v.is_secret && !text.is_empty()).and_then(|v| v.hold.clone()) else { return Ok(None) };
+                return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
+            }
+            _ => {
+                let Some(slot) = slot else { return Ok(None) };
+                if let ToApp::Caret { is_secret, .. } = message {
+                    slot.is_secret = is_secret;
+                }
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
+            }
         };
-        let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
-        let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };
+        let run = self.run.as_mut().expect("the same program");
+        let held: usize = self.views.values().map(|v| v.unheard_bytes).chain(run.offers.values().map(|o| o.bytes)).sum();
+        let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else {
+            if let Some(event @ (Event::Download { .. } | Event::Offered { .. })) = event
+                && let Some(offer) = run.offers.values_mut().find(|o| o.page == page)
+            {
+                if offer.pending.len() >= UNHEARD as usize || held + bytes > WAITING_BYTES {
+                    return Err(End::Broken("too many events before adoption"));
+                }
+                offer.bytes += bytes;
+                offer.pending.push_back(event);
+            }
+            return Ok(None);
+        };
         if is_event && (slot.unheard >= UNHEARD || held + bytes > WAITING_BYTES) {
             return Err(End::Broken("more events than the app has heard"));
         }

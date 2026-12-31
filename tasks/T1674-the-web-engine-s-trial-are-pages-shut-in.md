@@ -1,11 +1,11 @@
 ---
 id: T1674
 title: The web engine's trial: are pages shut in on our system without a new permission
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-29T19:55Z
+updated: 2026-12-30T05:32Z
 parent: T1662
 ---
 
@@ -22,7 +22,7 @@ It comes before all other work on the engine, because its answer decides which w
 ## Done when
 
 - [x] The six steps of the desktop's page are run on x86_64 with an image from main, each with its pass or fail
-- [ ] The same on the image with 16 KiB memory pages
+- [x] The same on the image with 16 KiB memory pages
 - [x] The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
 
 ## Log
@@ -43,3 +43,23 @@ It comes before all other work on the engine, because its answer decides which w
 - 2026-12-26T14:06Z checked: The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
 - 2026-12-26T14:06Z Answer to the desktop's coordinator: the plan stands on x86_64 and nothing is missing from the system for it. The comparison of memory with a build outside a sandbox is dropped, agreed with the desktop: nothing of ours runs a program outside a sandbox for a number.
 - 2026-12-29T19:55Z No run has a 16 KiB aarch64 image among its artifacts, so nothing was run. It needs a base run by hand with variant pages16k.
+- 2026-12-30T02:12Z The image with 16 KiB pages is being built by hand from image 30's branch (run 52660840838). The six steps follow on it in a virtual machine.
+- 2026-12-30T03:45Z 16 KiB round: making a virtual machine on the Mac of the run's image-pages16k-aarch64.
+- 2026-12-30T04:05Z Image downloaded. The disk's making waits for the shared build slot.
+- 2026-12-30T04:29Z Still waiting for the shared build slot to make the disk (over an hour).
+- 2026-12-30T04:53Z The machine with 16 KiB pages runs on the Mac (page size 16384, kernel 7.4.0-pages16k). Next: Chromium from Flathub.
+- 2026-12-30T05:03Z 16 KiB: the first start of Chromium waited on the system's own question for a new app. Answered Open with both switches off, so nothing is added.
+- 2026-12-30T05:08Z 16 KiB, in the Mac machine: Chromium 159 from Flathub starts under the ceiling; steps 1, 2, 3 (14 of 14) and 6 pass. Steps 4 and 5 run next.
+- 2026-12-30T05:26Z 16 KiB: all six steps pass (4: killed 200 times, nothing left; 5: replaced with a window open, ten new pages of the old version). With 2 GB the desktop paused everything as out of memory during the update; it went on after Resume. Next: our apps and Node, then two store apps.
+- 2026-12-30T05:31Z 16 KiB round finished, in a virtual machine on the Mac with the image of run 52660840838; machine and disks deleted. All six steps pass as on x86_64.
+  - Node and the framework start there: Tasks, Demo, Files, Messages draw; so do Firefox and Obsidian (an Electron app) from Flathub.
+  - Not shown: real hardware and its graphics; web pages over the network.
+- 2026-12-30T05:31Z checked: The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
+- 2026-12-30T05:31Z checked: The same on the image with 16 KiB memory pages
+- 2026-12-30T05:32Z done
+
+## Result
+
+The plan stands. Web pages are shut in on both kinds of processor, also with memory pages of 16 KiB as an M1 laptop has them.
+All six steps pass there: the engine starts with its own protection on, a page reaches nothing outside, 200 killed pages leave nothing behind, and a new page takes 34 to 62 ms.
+Tried in a virtual machine with Chromium from Flathub. Our own engine follows with T1662; a real Mac was not tried.

@@ -17,6 +17,7 @@ use crate::record::{valid_language, Record};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, RwLock};
@@ -51,15 +52,6 @@ const WRITE_TIME: std::time::Duration = std::time::Duration::from_secs(10);
 
 fn cap(uid: u32) -> usize {
     if uid == 0 { ROOT_MAX } else { PER_UID_MAX }
-}
-
-fn peer_uid(s: &UnixStream) -> Option<u32> {
-    use std::os::fd::AsRawFd;
-    // SAFETY: getsockopt fills one ucred of the size given.
-    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut c as *mut libc::ucred).cast(), &mut len) };
-    (r == 0).then_some(c.uid)
 }
 
 /// Connections held, per UID.
@@ -406,8 +398,11 @@ fn start_at(path: &str, snap: Snapshot) -> Result<(), String> {
                         continue;
                     }
                 };
+                // Every user is answered, so the user ID only counts the
+                // connection; the whole caller check would refuse some who
+                // look up users (os/docs/service.md, "Who is calling").
                 // Over a limit: closed at once (dropped).
-                let Some(slot) = peer_uid(&s).and_then(|u| Slot::take(&held, u)) else { continue };
+                let Some(slot) = rouge_peer::peer_uid(s.as_fd()).and_then(|u| Slot::take(&held, u.number())) else { continue };
                 let snap = snap.clone();
                 // A thread that cannot be made costs this connection only;
                 // the listener goes on.
@@ -668,6 +663,29 @@ mod tests {
         c.set_read_timeout(Some(std::time::Duration::from_secs(secs))).unwrap();
         let mut b = [0u8; 64];
         matches!(c.read(&mut b), Ok(0)) || matches!(c.read(&mut b), Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset)
+    }
+
+    // Task T309: every user is answered, whatever kind; the caller check proper would refuse
+    // `nobody` and whoever runs in a control group it does not know.
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn every_kind_of_user_is_answered() {
+        let (d, path) = server("userdb-kinds");
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Root, a person, a system service's user, `nobody`.
+        for uid in [0, 1000, 850, 65534] {
+            let found = crate::util::as_user(uid, || lookup(&path));
+            assert_eq!(found.map(|v| v["parameters"]["record"]["userName"].clone()), Some(json!("u1")), "{uid}");
+        }
+        // Counted by that user ID: a person's seventeenth is closed, another
+        // person and root are not. A user who has not asked yet: the place of
+        // a lookup above may still be held for a moment after its answer.
+        let held: Vec<UnixStream> = crate::util::as_user(1002, || (0..PER_UID_MAX).map(|_| UnixStream::connect(&path).unwrap()).collect());
+        assert!(crate::util::as_user(1002, || lookup(&path)).is_none(), "over the cap");
+        assert!(crate::util::as_user(1001, || lookup(&path)).is_some());
+        assert!(lookup(&path).is_some());
+        drop(held);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     // Security review finding 3: a request that never ends is cut off at a

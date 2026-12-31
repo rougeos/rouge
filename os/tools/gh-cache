@@ -32,8 +32,9 @@ GITHUB_REPOSITORY, as on a runner; deleting needs `actions: write`.
     gh-cache sweep [--dry-run]
         Delete the entries of branches that no longer exist or are merged
         into main, and of pull requests that are closed; on a live branch,
-        entries superseded (see superseded()). Entries created in the last
-        two hours are kept.
+        entries superseded (see superseded()); on main, freedesktop-sdk
+        entries of a hash it has left. Entries created in the last two hours
+        are kept.
 """
 import datetime
 import json
@@ -44,6 +45,8 @@ import time
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RECENT = datetime.timedelta(hours=2)
+# How long main keeps a freedesktop-sdk entry whose name has a hash it has left.
+LEFT = datetime.timedelta(days=3)
 
 
 def api(path, method="GET", check=True):
@@ -141,6 +144,16 @@ def superseded(c, entries):
     - an entry of our own elements or kernel (own-...-HASH) beyond the two
       newest of its family on its ref."""
     if c["ref"] == "refs/heads/main":
+        # An entry of a hash main has left: a newer one of the same family
+        # under another hash. A run restores it only where the newer is
+        # missing, and it held 3 GB for six days (T321).
+        if c["key"].startswith("fdsdk-") and "-run-" in c["key"] and age(c) > LEFT:
+            name = c["key"].split("-run-")[0]
+            family = name.rsplit("-", 1)[0]
+            if any(e["ref"] == c["ref"] and "-run-" in e["key"] and e["created_at"] > c["created_at"]
+                   and e["key"].split("-run-")[0] != name
+                   and e["key"].split("-run-")[0].rsplit("-", 1)[0] == family for e in entries):
+                return True
         # The first freedesktop-sdk entries, named with the plain key (both
         # families), once main has one named after its run (KEY-run-...):
         # nothing restores them.
@@ -232,6 +245,21 @@ def self_test():
     one(el, old)
     expect("main keeps two, as before", sorted(gone), [7])
     expect("the sweep keeps two of a branch's family", sorted(c["id"] for c in listed if superseded(c, listed)), [1, 4])
+
+    def fdsdk(n, name, day, ref="refs/heads/main"):
+        return {"id": n, "key": f"{name}-run-{n}-1", "ref": ref, "created_at": day, "size_in_bytes": 1}
+
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    x = "fdsdk-x86_64-"
+    listed = [fdsdk(1, x + "old", "2026-01-01T00:00:00Z"), fdsdk(2, x + "new", "2026-01-02T00:00:00Z"),
+              fdsdk(3, "fdsdk-all-x86_64-old", "2026-01-01T00:00:00Z"),
+              fdsdk(4, "fdsdk-aarch64-old", "2026-01-01T00:00:00Z")]
+    expect("main lets go of a hash it has left, in that family only",
+           [c["id"] for c in listed if superseded(c, listed)], [1])
+    listed = [fdsdk(1, x + "old", now), fdsdk(2, x + "new", now[:-1] + "9Z")]
+    expect("but not one saved in the last days", [c["id"] for c in listed if superseded(c, listed)], [])
+    listed = [fdsdk(1, x + "old", "2026-01-01T00:00:00Z"), fdsdk(2, x + "new", now, "refs/heads/base/a")]
+    expect("and not for a branch's newer one", [c["id"] for c in listed if superseded(c, listed)], [])
 
     class Said:
         def __init__(self, code, out="", err=""):

@@ -30,7 +30,7 @@ yoke = "0.8"
 libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 
 [dev-dependencies]
 kit-intl-data.path = "data"

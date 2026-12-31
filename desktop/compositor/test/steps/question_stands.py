@@ -58,6 +58,7 @@ def step(hc, renderer, target, work):
         drawing(hc, c, q, say, asks[0])
         if renderer == "gles":
             return
+        mid_word(hc, c, q, say, asks[0])
         answers(hc, c, q, say, asks, secret)
         presses(hc, c, q, say, asks, secret)
         locks(hc, c, q, say, asks[0], right, secret)
@@ -140,7 +141,8 @@ class Question:
         """One that is seen, and has the keys."""
         n = self.puts_one(ask)
         assert self.until(number=str(n)) and self.says({"op": "asked", "question": n}), f"question {n} is not shown: {self.words()[-2:]}"
-        assert self.hc.wait_for(lambda: self.state("counts"), 3, 0.02), "no key counts"
+        # (It has the keys by itself, and waits for a pause in them too.)
+        assert self.hc.wait_for(lambda: self.state("types"), 3, 0.02), "no key counts"
         return n
 
     def types(self, text):
@@ -209,7 +211,7 @@ def drawing(hc, c, q, say, ask):
     people = [{**p, "own": p.get("own", False)} for p in ask["people"]]
     by = [{**p, "own": p.get("own", False)} for p in ask["by"]]
     main = hc.ask(c.ctl, {"cmd": "scale"})["outputs"][0]["name"]
-    want = {"number": str(number), "screen": main, "what": "restart", "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
+    want = {"number": str(number), "screen": main, "what": "restart", "app": None, "keys": True, "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
             "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None, "layouts": {"names": LAYOUTS, "on": 0}}
     say(q.told() == want, f"the program is told what it asks: {q.told()}")
     q.d.answers()
@@ -233,7 +235,7 @@ def drawing(hc, c, q, say, ask):
     say(hc.close(empty, other, 3) and not hc.close(hc.pixel(c.look(output=second), *ON_IT), GREEN), f"a second screen is dimmed the same, and has no block: {empty}, {other}")
 
     # What comes later is under it.
-    assert hc.wait_for(lambda: q.state("counts"), 3), "no key counts"
+    assert hc.wait_for(lambda: q.state("types"), 3), "no key counts"
     n = c.keys()
     c.menu("layer over overlay 0 0 ff00ff anchor=tlbr screen=0 keyboard=exclusive")
     time.sleep(0.2)
@@ -256,6 +258,43 @@ def drawing(hc, c, q, say, ask):
 def layout_of(c):
     """The one that the window has, by its name."""
     return c.win("typed").split(" ", 7)[7]
+
+
+def mid_word(hc, c, q, say, ask):
+    """An administrator's card comes while the person types: the rest of the word is nobody's, until a pause or a
+    press."""
+    a = c.accounts
+    for how in ("a pause", "a press"):
+        sent = len(a.approved)
+        hc.press(c.ctl, hc.KEYS["v"])
+        n = q.puts_one(ask)
+        began = time.monotonic()
+        # Over its first picture and the half second after it, and on.
+        while time.monotonic() - began < 1.6:
+            hc.press(c.ctl, hc.KEYS["v"])
+            q.d.answers()
+            time.sleep(0.05)
+        hc.press(c.ctl, hc.ENTER)
+        # And the key for the next layout, which goes on from what was typed like any other.
+        hc.press(c.ctl, SPACE, held=(hc.CONTROL,))
+        time.sleep(0.1)
+        q.d.answers()
+        on = q.told().get("layouts")
+        say(on == {"names": LAYOUTS, "on": 0}, f"the key for the next layout does nothing while the card waits for a pause: {on}")
+        got = q.until(number=str(n), typed=0), q.state("counts"), len(a.approved) - sent
+        say(got == (True, True, 0), f"what is typed on as the card comes is not in its field, and its Return sends nothing: {got}, {q.told().get('typed')}")
+        if how == "a pause":
+            time.sleep(PAUSE + 0.2)
+        else:
+            while time.monotonic() - began < 2.4:
+                hc.press(c.ctl, hc.KEYS["v"])
+                time.sleep(0.05)
+            q.click()
+        say(q.types("vex"), f"after {how} what is typed is its own: {q.told().get('typed')}")
+        hc.press(c.ctl, hc.ESCAPE)
+        q.says({"op": "asked", "question": n}, {"op": "decline", "question": n, "why": "person"})
+        q.ended(n)
+        time.sleep(PAUSE)
 
 
 def answers(hc, c, q, say, asks, secret):

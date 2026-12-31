@@ -59,6 +59,13 @@ pub struct FirstClick {
     pub wait: Duration,
 }
 
+impl FirstClick {
+    /// Whether a release waits (taken.rs).
+    pub fn is_waiting(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
 impl Default for FirstClick {
     fn default() -> Self {
         Self { held: None, wait: WAIT }

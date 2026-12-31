@@ -22,6 +22,7 @@ const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
   joinFailed: wifiOff,
   appsLeft: rotateCcwClock,
   disk: hardDrive,
+  fileDialog: appWindow,
 };
 
 //
@@ -66,7 +67,7 @@ export const NoticeTile: FC<NoticeTileProps> = props => {
   const { kind, icon, isCritical } = props;
   // An app that has no icon, or whose notice names none, has the sign of an app's: the control's own.
   // A critical notice keeps its red tile.
-  return icon || (!isCritical && (kind === "app" || kind === "appQuit")) ? (
+  return icon || (!isCritical && (kind === "app" || kind === "appQuit" || kind === "fileDialog")) ? (
     <AppIcon icon={icon} size={SIDE} />
   ) : (
     <Tile role="none" $critical={isCritical} $plain={!isCritical}>

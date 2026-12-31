@@ -1118,7 +1118,7 @@ mod tests {
         assert_eq!(folders.check_own(&own(&[link])), Ok(launch::Launch::Link { uri: link.into() }));
         assert_eq!(folders.check_own(&own(&[link, "/tmp"])), Err(Refusal::BadLink));
         assert_eq!(folders.check_own(&own(&["rouge-settings:a b"])), Err(Refusal::BadLink));
-        assert_eq!(folders.check_own(&own(&["file:///tmp"])), Ok(launch::Launch::Open { paths: vec!["/tmp".into()] }));
+        assert_eq!(folders.check_own(&own(&["file:///tmp"])), Ok(launch::Launch::Open { paths: vec!["/tmp".into()], is_in_new_window: false }));
         assert_eq!(folders.check_own(&own(&["file://elsewhere/tmp"])), Err(Refusal::NotAFile));
         for other in ["https://example.org/", "other-scheme:x", "file:relative"] {
             assert_eq!(folders.check_own(&own(&[other])), Err(Refusal::NotAFile), "{other}");
@@ -1169,7 +1169,7 @@ mod tests {
         // Answered at 3 s: delivered.
         assert_eq!(
             judge.check_uris_with(uris(&["file:///a", "file:///slow/b"]), within, slow_fs),
-            Ok(launch::Launch::Open { paths: vec!["/a".into(), "/slow/b".into()] })
+            Ok(launch::Launch::Open { paths: vec!["/a".into(), "/slow/b".into()], is_in_new_window: false })
         );
         // Never answered: refused at the bound, naming the path being read then.
         let t = std::time::Instant::now();
@@ -1206,7 +1206,7 @@ mod tests {
         assert_eq!(judge.stuck.count(), MAX_STUCK);
         std::thread::sleep(Duration::from_millis(2500));
         assert_eq!(judge.stuck.count(), 0);
-        assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()] }));
+        assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }));
     }
 
     #[test]
@@ -1218,7 +1218,7 @@ mod tests {
             Ok(PathKind::Folder)
         }
         let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
-        let open = |p: &str| launch::Launch::Open { paths: vec![p.into()] };
+        let open = |p: &str| launch::Launch::Open { paths: vec![p.into()], is_in_new_window: false };
         // Answered within the first wait (longer here than JUDGE_INLINE, so that a busy machine
         // does not make it flaky).
         let quick = judge.begin_with(vec!["file:///a".into()], JUDGE_WITHIN, short_fs);

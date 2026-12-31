@@ -5,8 +5,9 @@
 // Return was pressed, at the sign-in screen which person was, and what of the bar's menu. There is no word
 // that opens the screen, here or there.
 //
-// A state may have a question for an administrator in it (T2380), which stands over the open desktop. What is
-// typed for that is a count here too, and nothing here can say yes to it.
+// A state may have a question for a password in it, which stands over the open desktop: one for an
+// administrator (T2380), or one whether it is really the person, which an app asks for (T2530). What is typed for
+// that is a count here too, and nothing here can say yes to it.
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
 // answer, and shows its cover. Of several that come together the newest state alone is read, and the newest
@@ -32,6 +33,9 @@ const STARTS = ["sleep", "restart", "shutDown"] as const;
 const JOINS = ["goes", "failed"] as const;
 const LEAVES = ["asks", "goes", "begun", "work", "people", "held", "failed"] as const;
 const WHATS = ["restart", "shutDown", "forgetNetwork", "forgetDevice", "appData"] as const;
+/** The sentences of the question whether it is them; `else`: the general one. */
+const OWN_WHATS = ["reauthenticate", "unlock", "commandLine", "sshAgent", "else"] as const;
+const SURE = ["catalogue", "appSays", "notKnown"] as const;
 const WORDS = ["up", "down", "left", "right", "tab", "backtab", "return"] as const;
 
 /** What can be started here without the password: the compositor's whole list. */
@@ -132,13 +136,27 @@ export interface Between {
   readonly why: string | undefined;
 }
 
-/** A question that wants an administrator's password. */
-export interface AdministratorQuestion {
+/** Who asks whether it is the person, and how sure the computer is of its name: `catalogue`, the signed catalogue
+ *  has the app, and the line brings the catalogue's `name` for it; `appSays`, a name is the app's own word;
+ *  `notKnown`, a program outside a sandbox. */
+export interface AskingApp {
+  /** The app's id; undefined for a program that nothing names. */
+  readonly id: string | undefined;
+  readonly sure: (typeof SURE)[number];
+  readonly name: string | undefined;
+}
+
+/** A question that wants a password: an administrator's, or with an `app` the person's own. */
+export interface AskedQuestion {
   /** Which one it is: no two have the same. */
   readonly number: string;
   /** The display that it is on, by name. */
   readonly screen: string;
-  readonly what: (typeof WHATS)[number];
+  readonly what: (typeof WHATS)[number] | (typeof OWN_WHATS)[number];
+  /** Undefined: it is a question for an administrator. */
+  readonly app: AskingApp | undefined;
+  /** It has the keys. False: they are another window's until it is pressed. Undefined until that is known. */
+  readonly hasKeys: boolean | undefined;
   /** The name of the network or the device that is to be forgotten. */
   readonly thing: string | undefined;
   /** Who else is signed in, or who saved the network or paired the device; there may be nobody to name. */
@@ -179,6 +197,9 @@ export interface LockState {
   /** The screen comes and goes with a move. Not with reduced motion, nor where there is no graphics card: the
    *  compositor fades it then, in its place. */
   readonly hasMoves: boolean;
+  /** This person has just signed in: their desktop is about to come to the front, or opens now. The picture is the
+   *  one that the sign-in screen left, which the move then takes away (T2765). */
+  readonly isArriving: boolean;
   /** The displays, by name: the main one first, which has the time and the person. */
   readonly screens: readonly string[];
   readonly typed: number;
@@ -204,7 +225,10 @@ export interface LockState {
   /** Undefined: there is no way to another person. */
   readonly between: Between | undefined;
   /** Over the open desktop. */
-  readonly question: AdministratorQuestion | undefined;
+  readonly question: AskedQuestion | undefined;
+  /** While the screen reader is on: how often it has come on. What this screen has to be heard is then said,
+   *  and all of it again as the number changes (heard.tsx). Undefined: it is off. */
+  readonly readerTurn: number | undefined;
 }
 
 //
@@ -212,6 +236,9 @@ export interface LockState {
 //
 
 const VERSION = 1;
+/** The bytes of a sentence to be said that the voice takes. With no control character in it, its line is
+ *  within what the compositor takes of one, whatever it holds. */
+const SAID_MOST = 1000;
 /** The compositor tells of no more characters. */
 const TYPED_MOST = 13;
 /** In a state's text. (In a name the quotes would be escaped.) */
@@ -343,23 +370,34 @@ function namedOf(all: unknown): readonly NamedPerson[] | undefined {
   return people.map((p, i) => ({ ...p, isNameShared: shared[i]! }));
 }
 
-/** What a line tells of a question for an administrator; undefined where it does not tell it whole. */
-function questionOf(value: unknown): AdministratorQuestion | undefined {
-  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
+/** Who asks whether it is the person; null for no such question, undefined where it is not told whole. */
+function askingOf(value: unknown): AskingApp | null | undefined {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const { id, sure, name } = value as Record<string, unknown>;
+  const isSure = SURE.find(s => s === sure);
+  return isSure !== undefined && (typeof id === "string" || (id === null && isSure === "notKnown")) ? { id: id ?? undefined, sure: isSure, name: typeof name === "string" ? name : undefined } : undefined;
+}
+
+/** What a line tells of a question for a password; undefined where it does not tell it whole. */
+function questionOf(value: unknown): AskedQuestion | undefined {
+  const { number, screen, what, app: asking, keys, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
   const [people, administrators] = [namedOf(all), namedOf(by)];
-  const [isWhat, isCheck] = [WHATS.find(w => w === what), CHECKS.find(c => c === check)];
-  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && isCheck !== undefined && isTextOrNull(thing)
+  const app = askingOf(asking);
+  const [isWhat, isCheck] = [(app ? OWN_WHATS : WHATS).find(w => w === what), CHECKS.find(c => c === check)];
+  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && app !== undefined && (typeof keys === "boolean" || keys === null) && isCheck !== undefined && isTextOrNull(thing)
     && people !== undefined && administrators !== undefined && isCount(more) && isCount(moreBy) && isCount(chosen) && chosen < administrators.length
     && isCount(typed) && typed <= TYPED_MOST && typeof caps === "boolean" && (until === null || isCount(until)) && isTextOrNull(why);
   return isWhole ? {
-    number, screen, what: isWhat, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
+    number, screen, what: isWhat, app: app ?? undefined, hasKeys: keys ?? undefined, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
     typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined, layouts: layoutsOf(layouts),
   } : undefined;
 }
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
+  const { n, stage, rests, moves, arriving, screens, typed, caps, layout, layouts, check, until, leave, join, reader } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
@@ -371,7 +409,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, isArriving: arriving === true, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question, readerTurn: typeof reader === "number" ? reader : undefined } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */
@@ -463,6 +501,25 @@ const say = (line: object): void => void socket?.write(`${JSON.stringify(line)}\
 
 /** The pictures of a state are with the compositor, on every display. */
 export const sayDrawn = (number: number): void => say({ drawn: number });
+
+/** What is there to hear of the state `of`, in the language `lang`: the compositor has it said, while the screen
+ *  reader is on, at the lock and at the sign-in screen (spoken.rs). */
+export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: cutToBytes(text.replace(/\p{Cc}/gu, " ").replace(/\p{Surrogate}/gu, ""), SAID_MOST) } });
+
+/** The longest start of `text` in whole characters that UTF-8 writes in `most` bytes. */
+function cutToBytes(text: string, most: number): string {
+  let bytes = 0;
+  let end = 0;
+  for (const c of text) {
+    const at = c.codePointAt(0)!;
+    bytes += at < 0x80 ? 1 : at < 0x800 ? 2 : at < 0x10000 ? 3 : 4;
+    if (bytes > most) {
+      break;
+    }
+    end += c.length;
+  }
+  return text.slice(0, end);
+}
 
 /** Return, by the pointer, at the lock or at a question for an administrator: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });

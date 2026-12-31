@@ -1,12 +1,11 @@
 ---
 id: T1704
 title: Files — Keep installed window checks working with the single-process database
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-29T21:36Z
-blocked: All points are checked. Closed when its branch lands with image 31.
+updated: 2026-12-30T14:39Z
 parent: T1694
 ---
 
@@ -41,3 +40,11 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 - 2026-12-29T21:00Z checked: Check the new reader under the installed app on both architectures as the pins move. A failed observation must remain distinguishable from a successful empty result.
 - 2026-12-29T21:00Z Coordinator: checked on both architectures at the same image (run 52568480452). A read that fails is told as a failure, by the code; it was not forced this time.
 - 2026-12-29T21:36Z blocked: All points are checked. Closed when its branch lands with image 31.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392).

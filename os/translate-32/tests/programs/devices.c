@@ -34,6 +34,8 @@ static void terminals(void)
     printf("%d %d\n", got.ws_row, got.ws_col);
     SHOW(ioctl(one, TIOCGPTN, &number) == 0 && number >= 0);
     write(one, "typed", 5);
+    /* The terminal hands it over a moment later. */
+    poll(&(struct pollfd){ two, POLLIN }, 1, 1000);
     SHOW(ioctl(two, FIONREAD, &number));
     NUMBER("waits", number);
     number = 1;

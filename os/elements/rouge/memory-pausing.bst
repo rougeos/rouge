@@ -30,8 +30,11 @@ config:
     to="%{install-root}%{indep-libdir}/systemd"
     mkdir -p "$to"
     cp -R system user oomd.conf.d "$to/"
+    mkdir "$to/system/sysinit.target.wants"
+    ln -s ../rouge-memory-small.service "$to/system/sysinit.target.wants/"
     for f in system/rouge-memory.socket system/rouge-memory-accounts.socket system/rouge-memory.service.d/60-rouge-pausing.conf \
              user/session.slice.d/60-rouge-memory.conf oomd.conf.d/60-rouge-memory.conf \
-             system/user@.service.d/60-rouge-memory.conf system/rouge-session@.service.d/60-rouge-memory.conf; do
+             system/user@.service.d/60-rouge-memory.conf system/rouge-session@.service.d/60-rouge-memory.conf \
+             system/sysinit.target.wants/rouge-memory-small.service; do
       test -f "$to/$f" || { echo "not installed: $f"; exit 1; }
     done

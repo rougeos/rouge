@@ -75,8 +75,6 @@ enable systemd-oomd.socket
 enable rouge-memory.service
 
 # --- Security, TPM, audit -----------------------------------------------------
-# polkit's authentication helper.
-enable polkit-agent-helper.socket
 # Kernel crash records saved from pstore at boot: systemd-pstore copies them
 # into the journal, and rouge-crash-logs keeps them in the machine area and
 # then erases them from the firmware's store (D157, spec 22 section 11).

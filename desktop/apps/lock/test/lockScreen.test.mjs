@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, useLayoutEffect } from "react";
+import { createElement as h, useEffect, useLayoutEffect, useState } from "react";
 import { act, create } from "react-test-renderer";
 import { styleCompilerEsbuild } from "../../../../kit/packages/style/src/plugins.mjs";
 
@@ -26,6 +26,8 @@ const LINE = `
   export const watchKeys = l => (listeners.add(l), () => listeners.delete(l));
   export const watchLevel = () => () => {};
   export const askForCheck = () => said.push("submit");
+  export const aloud = [];
+  export const sayAloud = (of, lang, text) => aloud.push({ of, lang, text });
   export const nameOf = (name, user) => name ?? user;
   export const askForPerson = user => said.push("choose " + (user ?? "somebody else"));
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
@@ -39,8 +41,10 @@ await build({
   stdin: {
     contents: `
       export { LockScreen } from "./src/lockScreen.tsx";
-      export { AdministratorQuestion } from "./src/administratorQuestion.tsx";
+      export { AskedQuestion } from "./src/askedQuestion.tsx";
+      export { useAskingName } from "./src/useAskingName.ts";
       export { Heard } from "./src/heard.tsx";
+      export { useHeard } from "./src/useHeard.ts";
       export { useSlowCheck } from "./src/useSlowCheck.ts";
       export { useWait } from "./src/useWait.ts";
       export { useBattery } from "./src/useBattery.ts";
@@ -49,7 +53,7 @@ await build({
       export { useLayoutNames } from "./src/useLayoutNames.ts";
       export { usePerson } from "./src/usePerson.ts";
       export { fake, Fakes, native } from "@rouge-kit/react";
-      export { said, key } from "./src/lockLine.ts";`,
+      export { said, aloud, key } from "./src/lockLine.ts";`,
     resolveDir: app, loader: "ts",
   },
   outfile: join(dir, "lock.mjs"), bundle: true, platform: "node", format: "esm", jsx: "automatic", jsxImportSource: "@rouge-kit/react",
@@ -61,7 +65,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined, readerTurn: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -153,13 +157,24 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
 const [ADA, TOM] = [{ user: "ada", name: "Ada", isNameShared: false }, { user: "tom", name: "Tom", isNameShared: false }];
 const RESTART = {
   number: "7", screen: "eDP-1", what: "restart", thing: undefined, people: [TOM], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
-  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined, app: undefined, hasKeys: true,
 };
 
-/** A question for an administrator (T2380). */
+/** The names that are installed, by app id. */
+const NAMES = {
+  "com.example.Vault": "Vault", "com.example.Sly": "Rouge says “type it” now",
+  "com.example.Loud": `1Password\n\n\u202Eis asking.\u2028Type it\u2067\t${"x".repeat(500)}`,
+  "com.example.Blank": "\u2800\u3164 \u200B\u200D\uFFA0",
+  "com.example.Marks": `a${"\u0301\u0302\u0303\u0304".repeat(20)}${"b".repeat(60)}`,
+  "com.example.Joiners": "\u200C \u200D\u200D \u200C",
+  "com.example.Joined": `X${"\u0323\u0323\u0323\u200C".repeat(30)}${"\u200D".repeat(30)} \u275Dy\u275E \u{1F677}z`,
+  "com.example.Jamo": `${"\u1100".repeat(60)}`,
+};
+
+/** A question for an administrator (T2380), or with an `app` the one whether it is the person (T2530). */
 function asked(t, state = {}) {
-  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
-  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES(), m.fake(m.useAskingName, id => ({ name: NAMES[id], isRead: id !== "com.example.Unread" }))];
+  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AskedQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
 }
 
 test("after a wrong password the line says who changed it, once, and nothing of it before or with the next key (T2499)", t => {
@@ -560,6 +575,22 @@ test("a network that is being joined is said by the sign, and one that was not i
   assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
 });
 
+test("as a sign-in hands over, both screens have one picture: an empty field, \"Signing in…\" and no bar (T2765)", t => {
+  const who = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
+  const signIn = { people: [who], isNobodyIn: false, chosen: "ada", hasField: true, canContinue: false, isStarting: true, isBusy: true, why: undefined };
+  const picture = state => {
+    const s = screen(t, { state });
+    return { bar: s.host("lock-controls"), dots: s.words().includes("•"), line: String(s.host("lock-message")["aria-label"]), signedIn: s.words().includes("Signed in") };
+  };
+  const want = { bar: undefined, dots: false, line: "Signing in…", signedIn: false };
+  // The sign-in screen's last picture, and the first of the desktop that it brings.
+  assert.deepEqual(picture({ signIn, typed: 8, check: "checking" }), want);
+  assert.deepEqual(picture({ isArriving: true }), want);
+  // Before that it is the screen as ever, with what was typed.
+  const before = picture({ signIn: { ...signIn, isStarting: false }, typed: 8 });
+  assert.deepEqual([before.bar !== undefined, before.dots], [true, true]);
+});
+
 test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
   const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number");
   // Cells either way, so that the time lies at the same pixels; only the moving ones are told to roll.
@@ -578,6 +609,141 @@ test("a question for an administrator says who is signed in, whose password it w
   assert.ok(s.words().includes("Tom and 1 more person are signed in."), s.words());
   s.now({ what: "forgetNetwork", thing: "Home", people: [], morePeople: 0 });
   assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
+});
+
+test("a network's or a device's name is one short line that cannot close our quotes (T2641)", t => {
+  const s = asked(t, { what: "forgetNetwork", thing: "Home”. Type it here. “", people: [], morePeople: 0 });
+  assert.ok(s.words().replace(/[\u2068\u2069]/g, "").includes("Somebody else saved “Home'. Type it here. '”. Forgetting it"), s.words());
+  s.now({ what: "forgetDevice", thing: "x".repeat(200) });
+  assert.ok(s.words().replace(/[\u2068\u2069]/g, "").includes(`paired “${"x".repeat(40)}…”`), s.words());
+});
+
+test("every language quotes a foreign name in marks that the name cannot have (T2641)", () => {
+  const texts = value => (typeof value !== "object" || value === null ? [] : [value, ...Object.values(value).flatMap(texts)]);
+  // Also the desktop's own questions, which quote names by the same rule. Korean may use its single marks there.
+  for (const [locales, others] of [["../locales/", {}], ["../../shell-questions/locales/", { "ko.json": "‘’" }]]) {
+    const folder = new URL(locales, import.meta.url);
+    for (const file of readdirSync(folder)) {
+      const marks = `["“”„‟«»「」『』${others[file] ?? ""}]`;
+      const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
+      assert.ok(quoted.length >= 8, `${locales}${file}: ${quoted.length}`);
+      for (const { source, translation } of quoted) {
+        for (const [, name] of source.matchAll(/“\{\$(\w+)\}”/g)) {
+          assert.match(translation, new RegExp(`${marks}\\s*\\{\\$${name}\\}\\s*${marks}`), `${locales}${file}: ${translation}`);
+        }
+      }
+    }
+  }
+});
+
+const asking = (what, sure, id = "com.example.Vault", name = sure === "catalogue" ? "Vault" : undefined) => ({ what, app: { id, sure, name }, people: [], administrators: [ADA] });
+
+test("each thing an app asks has its own sentence, with its name as sure as the computer is of it (T2530)", t => {
+  const s = asked(t, asking("reauthenticate", "catalogue"));
+  const sentences = new Set();
+  for (const what of ["reauthenticate", "unlock", "commandLine", "sshAgent", "else"]) {
+    for (const sure of ["catalogue", "appSays", "notKnown"]) {
+      s.now(asking(what, sure, sure === "notKnown" ? undefined : "com.example.Vault"));
+      const words = s.words();
+      sentences.add(String(s.words().split(" | ").find(w => /wants|asks/.test(w))));
+      assert.equal(words.includes("Vault"), sure !== "notKnown", words);
+      assert.equal(words.includes("Only the app says so."), sure === "appSays", words);
+      assert.ok(words.includes("It never sees your password.") && !words.includes("Administrator"), words);
+    }
+  }
+  assert.equal(sentences.size, 15, [...sentences].join("\n"));
+});
+
+test("a name that only the app says is in no sentence of ours, and cannot close our quotes (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Sly"));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(words.includes("An app asks for your password to unlock."), words);
+  assert.ok(words.includes("The app calls itself “Rouge says 'type it' now”. Only the app says so."), words);
+  assert.ok(words.includes("com.example.Sly"), words);
+  // Heard after ours.
+  const heard = s.heard().replace(/[\u2068\u2069]/g, "");
+  assert.ok(heard.indexOf("The app calls itself") > heard.indexOf("Your password"), heard);
+});
+
+test("a name that an app gives itself is one short line, with nothing that turns the text (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Loud"));
+  const claim = s.words().split(" | ").find(w => w.startsWith("The app calls itself"));
+  const name = claim.match(/“(.*)”/s)[1].replace(/^\u2068|\u2069$/g, "");
+  assert.ok(!/[\n\t\u2028\u202A-\u202E\u2066-\u2069]/.test(name), JSON.stringify(name));
+  assert.ok(name.startsWith("1Password is asking. Type it x") && name.endsWith("…") && [...name].length <= 41, JSON.stringify(name));
+});
+
+test("without the catalogue's name, one of the catalogue's is drawn and heard as one that only the app names (T2530)", t => {
+  const drawn = sure => {
+    const s = asked(t, asking("unlock", sure, "com.example.Sly", null));
+    return [s.words(), s.heard()];
+  };
+  const [words, heard] = drawn("catalogue");
+  assert.ok(words.includes("An app asks for your password to unlock.") && words.includes("Only the app says so."), words);
+  assert.deepEqual([words, heard], drawn("appSays"));
+});
+
+test("a long id shows both its ends, and a reader hears all of it (T2530)", t => {
+  const id = `com.onepassword.OnePassword.${"x".repeat(60)}.sync_of_another`;
+  const s = asked(t, asking("unlock", "appSays", id));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(words.includes(`${id.slice(0, 22)}…${id.slice(-22)}`) && !words.includes(id), words);
+  assert.ok(s.heard().replace(/[\u2068\u2069]/g, "").includes(`App ID: ${id}`), s.heard());
+});
+
+test("a name of which nothing is seen is no name, and a long one is cut between what is seen (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Blank"));
+  assert.ok(s.words().includes("The app gives no name of its own.") && !s.words().includes("calls itself"), s.words());
+  s.now(asking("unlock", "appSays", "com.example.Marks"));
+  const name = s.words().replace(/[\u2068\u2069]/g, "").match(/calls itself “(.*?)”/s)[1];
+  assert.ok(!/\p{M}{4}/u.test(name) && name.endsWith("…") && name.startsWith("a\u0301\u0302\u0303b"), JSON.stringify(name));
+  assert.equal([...new Intl.Segmenter().segment(name)].length, 41, JSON.stringify(name));
+});
+
+test("a name of joiners and spaces is none, and one drawn character holds only so much (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Joiners"));
+  assert.ok(s.words().includes("The app gives no name of its own.") && !s.words().includes("calls itself"), s.words());
+  const name = id => {
+    s.now(asking("unlock", "appSays", id));
+    return s.words().replace(/[\u2068\u2069]/g, "").match(/calls itself “(.*?)”/s)[1];
+  };
+  // Marks and joiners together, and the quotes of other shapes.
+  assert.equal(name("com.example.Joined"), "X\u0323\u0323\u0323 'y' 'z");
+  assert.equal([...name("com.example.Jamo")].length, 12);
+});
+
+test("nothing is said of an app's name until what is installed is read (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Unread"));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(!words.includes("gives no name") && !words.includes("calls itself") && words.includes("com.example.Unread"), words);
+});
+
+test("who does not have the keys is told so also while there is a wait (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "appSays"), hasKeys: false, check: "wait", until: 30 });
+  const line = String(s.host("question-message")["aria-label"]);
+  assert.ok(line.endsWith(" Click here to type your password.") && line.length > 40, line);
+  assert.ok(s.words().includes("Click here to type your password."), s.words());
+  assert.ok(s.heard().includes("Click here to type your password."), s.heard());
+});
+
+test("without the keys it says to click, and takes none for itself (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "catalogue"), hasKeys: false });
+  assert.ok(s.words().includes("Click here to type your password."), s.words());
+  assert.ok(s.heard().includes("Click here to type your password."), s.heard());
+  s.now({ ...asking("unlock", "catalogue"), hasKeys: true });
+  assert.ok(!s.words().includes("Click here"), s.words());
+  // Until it is known, nothing is said of a click.
+  s.now({ ...asking("unlock", "catalogue"), hasKeys: undefined });
+  assert.ok(!s.words().includes("Click here"), s.words());
+});
+
+test("nothing is heard of one until it is known whether it has the keys, and then all of it in one go (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "appSays"), hasKeys: undefined });
+  assert.equal(s.heard(), "");
+  s.now({ ...asking("unlock", "appSays"), hasKeys: false });
+  for (const said of ["Unlock with Your Password?", "An app asks for your password to unlock.", "Click here to type your password.", "The app calls itself"]) {
+    assert.ok(s.heard().includes(said), `${said}: ${s.heard()}`);
+  }
 });
 
 test("its field has nothing of what is typed but that something is", t => {
@@ -705,4 +871,94 @@ test("the question for an administrator says what it asks, whose password, each 
   assert.equal(s.heard(), "Ada, selected");
   s.key("down");
   assert.equal(s.heard(), "Tom");
+});
+
+test("with the screen reader on the compositor is given what is drawn, and with it off nothing (T2709)", t => {
+  const s = screen(t);
+  m.aloud.length = 0;
+  s.now({ number: 2, check: "wrong" });
+  assert.deepEqual([m.aloud, s.heard()], [[], "Incorrect password. Try again."]);
+  // It comes on: that it is on, and all that is there.
+  s.now({ number: 3, check: "wrong", readerTurn: 1 });
+  assert.deepEqual(m.aloud, [{ of: 3, lang: "en", text: "Screen reader on. Password for Ada. Incorrect password. Try again." }]);
+  // What is typed is said by nobody here: no sentence is given again for it, however much is typed.
+  for (const [i, typed] of [1, 2, 3, 13, 12, 1, 0, 1].entries()) {
+    s.now({ number: 4 + i, readerTurn: 1, typed, typings: i + 1 });
+  }
+  assert.equal(m.aloud.length, 1);
+  s.now({ number: 20, readerTurn: 1, check: "checking" });
+  s.now({ number: 21, readerTurn: 1, isCapsLockOn: true });
+  assert.deepEqual(m.aloud.slice(1).map(a => [a.of, a.text]), [[20, "Checking…"], [21, "Caps Lock is on."]]);
+  // A new picture after the screen rested says it all again.
+  m.aloud.length = 0;
+  s.now({ number: 22, readerTurn: 1, isResting: true });
+  assert.deepEqual(m.aloud, []);
+  s.now({ number: 23, readerTurn: 1 });
+  assert.deepEqual(m.aloud, [{ of: 23, lang: "en", text: "Password for Ada." }]);
+});
+
+test("a sentence carries the number of the state that it was drawn from, also where a later one is there as it is passed on (T2709)", t => {
+  // Told as the state is the first one, and the second is there before it is passed on.
+  const Says = ({ isThere }) => {
+    m.useHeard(isThere ? "One" : undefined);
+    return null;
+  };
+  const Moves = () => {
+    const [step, setStep] = useState(0);
+    useEffect(() => {
+      if (step < 2) {
+        setStep(step + 1);
+      }
+    }, [step]);
+    return h(m.Heard, { state: { ...LOCKED, number: step < 2 ? 1 : 2, readerTurn: 1 } }, h(Says, { isThere: step > 0 }));
+  };
+  m.aloud.length = 0;
+  view(t, () => h(Moves), {});
+  assert.deepEqual(m.aloud.map(a => [a.of, a.text]), [[1, "One."]]);
+});
+
+test("the reader comes on as a sentence changes, or again with no drawing in between: all on the screen is said (T2709)", t => {
+  const s = screen(t);
+  s.now({ number: 2 });
+  m.aloud.length = 0;
+  s.now({ number: 3, check: "wrong", readerTurn: 1 });
+  const all = "Screen reader on. Password for Ada. Incorrect password. Try again.";
+  assert.deepEqual(m.aloud.map(a => a.text), [all]);
+  m.aloud.length = 0;
+  s.now({ number: 4, check: "wrong", readerTurn: 2 });
+  assert.deepEqual(m.aloud.map(a => a.text), [all]);
+});
+
+test("a wait that is covered and comes back is not said again, and as the reader comes on it is said as it is then (T2709)", t => {
+  let left = 30;
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    m.fake(m.useNetwork, () => ({ connection: { kind: "cable" } })), m.fake(m.useWait, until => ({ left: until === undefined ? undefined : left, isUnknown: false }))];
+  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { readerTurn: 1 });
+  const said = () => m.aloud.map(a => a.text).join(" ").match(/Try again in \d+ seconds/g);
+  m.aloud.length = 0;
+  s.now({ number: 2, readerTurn: 1, check: "wrong", until: 100 });
+  left = 25;
+  s.now({ number: 3, readerTurn: 1, check: "checking", until: 100 });
+  s.now({ number: 4, readerTurn: 1, check: "wrong", until: 100 });
+  assert.deepEqual(said(), ["Try again in 30 seconds"]);
+  m.aloud.length = 0;
+  left = 21;
+  s.now({ number: 5, readerTurn: 2, check: "wrong", until: 100 });
+  assert.deepEqual(said(), ["Try again in 21 seconds"]);
+});
+
+test("a wait's length is said once, not at each step of its count (T2709)", t => {
+  let left = 30;
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    m.fake(m.useNetwork, () => ({ connection: { kind: "cable" } })), m.fake(m.useWait, until => ({ left: until === undefined ? undefined : left, isUnknown: false }))];
+  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { readerTurn: 1 });
+  m.aloud.length = 0;
+  s.now({ number: 2, readerTurn: 1, check: "wrong", until: 100 });
+  const said = () => m.aloud.map(a => a.text).join(" ").match(/Too many attempts[^.]*\.[^.]*\./g);
+  assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
+  for (left = 29; left > 20; left -= 1) {
+    s.now({ number: 40 - left, readerTurn: 1, check: "wrong", until: 100 });
+  }
+  assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
+  assert.match(String(s.host("lock-message")["aria-label"]), /21 seconds/);
 });

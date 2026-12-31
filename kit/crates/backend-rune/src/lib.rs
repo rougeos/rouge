@@ -26,6 +26,7 @@ mod at_once;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
+mod capture;
 mod busy;
 mod clip_box;
 mod closing;
@@ -47,6 +48,7 @@ mod group_focus;
 mod group_press;
 mod caret;
 mod carried;
+mod document;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
@@ -113,6 +115,9 @@ mod signals;
 #[cfg(target_os = "linux")]
 mod start;
 mod template;
+mod terminal;
+pub use terminal::act as terminal_act;
+pub use terminal::choose_engine as choose_terminal_engine;
 mod unfinished;
 mod view;
 mod view_size;
@@ -509,7 +514,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         })
         .on_window_released(move |_: &rune::WindowHandle| windows::released(slot));
     // Text that an input method makes, where no field of ours takes it (surface.rs).
-    let app = app.on_ime(surface::composed);
+    let app = app.on_ime(|h, ime, tx| terminal::composed(h, ime, tx) || surface::composed(h, ime, tx));
     // The display server's word on whether the window is the active one (activation.rs).
     app.on_activated(activation::activated)
 }
@@ -891,7 +896,17 @@ impl Backend for RuneBackend {
             Request::Unfinished { summary, window } => json!(unfinished::set(summary, window)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
-                if asks { h.app.request_quit() } else { h.quit() }
+                if !asks {
+                    h.quit()
+                } else if closing::runs_without_window() {
+                    // Quit is not this app's end: its windows close, and it stays (closing.rs).
+                    h.app.update_if(|_, _| {
+                        windows::ask_close_all();
+                        false
+                    });
+                } else {
+                    h.app.request_quit()
+                }
                 json!(true)
             }
             Request::Launched { ask, answer } => {

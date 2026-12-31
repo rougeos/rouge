@@ -1,10 +1,50 @@
 {
   "language": "ko",
   "messages": {
+    "WXrsKqoD": {
+      "source": "Is It Really You?",
+      "where": [
+        "src/askedQuestion.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "정말 본인이 맞습니까?"
+    },
+    "Dy-iW5j2": {
+      "source": "Unlock with Your Password?",
+      "where": [
+        "src/askedQuestion.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "암호로 잠금을 해제하겠습니까?"
+    },
+    "pZdWn1mN": {
+      "source": "Allow a Command in a Terminal?",
+      "where": [
+        "src/askedQuestion.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "터미널의 명령을 허용하겠습니까?"
+    },
+    "nFa4Gpjy": {
+      "source": "Allow the Use of a Key?",
+      "where": [
+        "src/askedQuestion.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "키 사용을 허용하겠습니까?"
+    },
+    "dEB_2KYP": {
+      "source": "Enter Your Password?",
+      "where": [
+        "src/askedQuestion.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "암호를 입력하겠습니까?"
+    },
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:31"
+        "src/askedQuestion.tsx:55"
       ],
       "state": "draft",
       "translation": "컴퓨터를 재시동하겠습니까?"
@@ -12,7 +52,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:32"
+        "src/askedQuestion.tsx:56"
       ],
       "state": "draft",
       "translation": "컴퓨터를 종료하겠습니까?"
@@ -20,7 +60,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/administratorQuestion.tsx:33"
+        "src/askedQuestion.tsx:57"
       ],
       "state": "draft",
       "translation": "네트워크를 지우겠습니까?"
@@ -28,7 +68,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/administratorQuestion.tsx:34"
+        "src/askedQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "기기를 지우겠습니까?"
@@ -36,10 +76,130 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/administratorQuestion.tsx:35"
+        "src/askedQuestion.tsx:59"
       ],
       "state": "draft",
       "translation": "앱 데이터를 표시하겠습니까?"
+    },
+    "bVZh1j01": {
+      "source": "“{$name}” wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”에서 본인인지 확인하려고 합니다."
+    },
+    "H4pCZYqc": {
+      "source": "An app wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "어떤 앱에서 본인인지 확인하려고 합니다."
+    },
+    "-iFW-X_1": {
+      "source": "A program on this computer wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 프로그램에서 본인인지 확인하려고 합니다."
+    },
+    "B9zblFdU": {
+      "source": "“{$name}” asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”에서 잠금을 해제하기 위해 암호를 요청합니다."
+    },
+    "R-y2kGGe": {
+      "source": "An app asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "어떤 앱에서 잠금을 해제하기 위해 암호를 요청합니다."
+    },
+    "2bq9-w8p": {
+      "source": "A program on this computer asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 프로그램에서 잠금을 해제하기 위해 암호를 요청합니다."
+    },
+    "rujxCR_c": {
+      "source": "“{$name}” wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”에서 터미널에 입력한 명령이 자신을 사용하도록 허용하려고 합니다."
+    },
+    "I4I2rssN": {
+      "source": "An app wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "어떤 앱에서 터미널에 입력한 명령이 자신을 사용하도록 허용하려고 합니다."
+    },
+    "fi_Twd_W": {
+      "source": "A program on this computer wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 프로그램에서 터미널에 입력한 명령이 자신을 사용하도록 허용하려고 합니다."
+    },
+    "PQwMPmz5": {
+      "source": "“{$name}” wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”에서 다른 컴퓨터에 로그인하기 위해 사용자의 키 중 하나를 사용하려고 합니다."
+    },
+    "mBty-iE7": {
+      "source": "An app wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "어떤 앱에서 다른 컴퓨터에 로그인하기 위해 사용자의 키 중 하나를 사용하려고 합니다."
+    },
+    "JncNNtZK": {
+      "source": "A program on this computer wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 프로그램에서 다른 컴퓨터에 로그인하기 위해 사용자의 키 중 하나를 사용하려고 합니다."
+    },
+    "5dkozk8s": {
+      "source": "“{$name}” asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”에서 암호를 입력해 달라고 요청합니다."
+    },
+    "DP8H5bAO": {
+      "source": "An app asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "어떤 앱에서 암호를 입력해 달라고 요청합니다."
+    },
+    "mOfSb7PN": {
+      "source": "A program on this computer asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "이 컴퓨터의 프로그램에서 암호를 입력해 달라고 요청합니다."
     },
     "t4soKQxn": {
       "source": {
@@ -50,7 +210,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/administratorQuestion.tsx:43"
+        "src/askedQuestion.tsx:97"
       ],
       "state": "draft",
       "translation": {
@@ -63,7 +223,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:46"
+        "src/askedQuestion.tsx:100"
       ],
       "state": "draft",
       "translation": "이 작업에는 관리자 암호가 필요합니다."
@@ -71,7 +231,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/askedQuestion.tsx:103"
       ],
       "state": "draft",
       "translation": "지우려면 관리자 암호가 필요합니다."
@@ -79,7 +239,7 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:50",
+        "src/askedQuestion.tsx:104",
         "src/lockLeave.tsx:102"
       ],
       "state": "draft",
@@ -88,18 +248,18 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/askedQuestion.tsx:105"
       ],
       "state": "draft",
-      "translation": "{$who} 님이 ‘{$thing}’을(를) 저장했습니다. {$needed}"
+      "translation": "{$who} 님이 “{$thing}”을(를) 저장했습니다. {$needed}"
     },
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/askedQuestion.tsx:105"
       ],
       "state": "draft",
-      "translation": "{$who} 님이 ‘{$thing}’을(를) 페어링했습니다. {$needed}"
+      "translation": "{$who} 님이 “{$thing}”을(를) 페어링했습니다. {$needed}"
     },
     "YokU4KUf": {
       "source": {
@@ -110,7 +270,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/administratorQuestion.tsx:53"
+        "src/askedQuestion.tsx:107"
       ],
       "state": "draft",
       "translation": {
@@ -130,7 +290,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/administratorQuestion.tsx:57"
+        "src/askedQuestion.tsx:111"
       ],
       "state": "draft",
       "translation": {
@@ -144,7 +304,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:59"
+        "src/askedQuestion.tsx:113"
       ],
       "state": "draft",
       "translation": "{$needed} {$then}"
@@ -158,7 +318,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/administratorQuestion.tsx:61"
+        "src/askedQuestion.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -171,7 +331,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:62"
+        "src/askedQuestion.tsx:116"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -179,7 +339,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/administratorQuestion.tsx:68"
+        "src/askedQuestion.tsx:122"
       ],
       "state": "draft",
       "translation": "암호를 확인하기에 메모리가 부족합니다. 열려 있는 항목을 닫고 다시 시도하십시오."
@@ -187,7 +347,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/administratorQuestion.tsx:72"
+        "src/askedQuestion.tsx:126"
       ],
       "state": "draft",
       "translation": "{$name}의 계정을 확인할 수 없습니다({$why})."
@@ -195,7 +355,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/administratorQuestion.tsx:73"
+        "src/askedQuestion.tsx:127"
       ],
       "state": "draft",
       "translation": "{$name} 님은 더 이상 관리자가 아닙니다."
@@ -203,7 +363,7 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/administratorQuestion.tsx:74",
+        "src/askedQuestion.tsx:128",
         "src/lockPassword.tsx:32"
       ],
       "state": "draft",
@@ -212,7 +372,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/administratorQuestion.tsx:212",
+        "src/askedQuestion.tsx:307",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -221,7 +381,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/administratorQuestion.tsx:212",
+        "src/askedQuestion.tsx:307",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -230,7 +390,7 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/administratorQuestion.tsx:214",
+        "src/askedQuestion.tsx:309",
         "src/lockPassword.tsx:108"
       ],
       "state": "draft",
@@ -239,7 +399,7 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/administratorQuestion.tsx:216",
+        "src/askedQuestion.tsx:311",
         "src/lockPassword.tsx:109"
       ],
       "state": "draft",
@@ -248,7 +408,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/administratorQuestion.tsx:217",
+        "src/askedQuestion.tsx:312",
         "src/lockPassword.tsx:110"
       ],
       "state": "draft",
@@ -257,11 +417,43 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/administratorQuestion.tsx:218",
+        "src/askedQuestion.tsx:313",
         "src/lockPassword.tsx:113"
       ],
       "state": "draft",
       "translation": "다른 확인이 진행 중입니다. 잠시 후 다시 시도하십시오."
+    },
+    "N4q4QgZA": {
+      "source": "Click here to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:316"
+      ],
+      "state": "draft",
+      "translation": "암호를 입력하려면 여기를 클릭하십시오."
+    },
+    "KwdX8Wf6": {
+      "source": "It never sees your password.",
+      "where": [
+        "src/askedQuestion.tsx:318"
+      ],
+      "state": "draft",
+      "translation": "암호는 절대 전달되지 않습니다."
+    },
+    "Z3Q-huvb": {
+      "source": "The app gives no name of its own.",
+      "where": [
+        "src/askedQuestion.tsx:322"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 자체 이름을 제공하지 않습니다."
+    },
+    "AYodlw8M": {
+      "source": "The app calls itself “{$appName}”. Only the app says so.",
+      "where": [
+        "src/askedQuestion.tsx:323"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 스스로를 “{$appName}”(이)라고 부릅니다. 앱의 주장일 뿐입니다."
     },
     "0nbIV9K3": {
       "source": {
@@ -272,7 +464,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:221"
+        "src/askedQuestion.tsx:325"
       ],
       "state": "draft",
       "translation": {
@@ -282,7 +474,7 @@
         "other": "다른 관리자 {$moreAdministrators}명이 자신의 계정에서 할 수 있습니다."
       }
     },
-    "wsV8Rzmc": {
+    "U4Vjxie6": {
       "source": {
         "match": [
           "what"
@@ -290,10 +482,15 @@
         "restart": "Restart",
         "shutDown": "Shut Down",
         "appData": "Show",
+        "reauthenticate": "Confirm",
+        "unlock": "Unlock",
+        "commandLine": "Allow",
+        "sshAgent": "Allow",
+        "else": "Confirm",
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:222"
+        "src/askedQuestion.tsx:326"
       ],
       "state": "draft",
       "translation": {
@@ -302,15 +499,38 @@
         ],
         "restart": "재시동",
         "shutDown": "시스템 종료",
-        "appData": "표시",
+        "appData": "보기",
+        "reauthenticate": "확인",
+        "unlock": "잠금 해제",
+        "commandLine": "허용",
+        "sshAgent": "허용",
+        "else": "확인",
         "other": "지우기"
       }
+    },
+    "9TO8nTka": {
+      "source": "Your password",
+      "where": [
+        "src/askedQuestion.tsx:327"
+      ],
+      "state": "draft",
+      "translation": "내 암호"
+    },
+    "NKoWUdA0": {
+      "source": "Password for {$name}",
+      "where": [
+        "src/askedQuestion.tsx:327",
+        "src/lockPassword.tsx:118",
+        "src/lockPassword.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "{$name}의 암호"
     },
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/administratorQuestion.tsx:229",
-        "src/administratorQuestion.tsx:258"
+        "src/askedQuestion.tsx:338",
+        "src/askedQuestion.tsx:380"
       ],
       "state": "draft",
       "translation": "관리자: {$name}"
@@ -318,29 +538,18 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:230",
-        "src/administratorQuestion.tsx:294",
+        "src/askedQuestion.tsx:339",
+        "src/askedQuestion.tsx:417",
         "src/lockLeave.tsx:109",
         "src/lockLeave.tsx:126"
       ],
       "state": "draft",
       "translation": "취소"
     },
-    "NKoWUdA0": {
-      "source": "Password for {$name}",
-      "where": [
-        "src/administratorQuestion.tsx:232",
-        "src/administratorQuestion.tsx:276",
-        "src/lockPassword.tsx:118",
-        "src/lockPassword.tsx:138"
-      ],
-      "state": "draft",
-      "translation": "{$name}의 암호"
-    },
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/administratorQuestion.tsx:235",
+        "src/askedQuestion.tsx:345",
         "src/lockStatus.tsx:142",
         "src/lockStatus.tsx:146",
         "src/lockStatus.tsx:173"
@@ -348,11 +557,19 @@
       "state": "draft",
       "translation": "키보드 배열: {$layout}"
     },
+    "KzuNQWsU": {
+      "source": "App ID: {$id}",
+      "where": [
+        "src/askedQuestion.tsx:347"
+      ],
+      "state": "draft",
+      "translation": "앱 ID: {$id}"
+    },
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/administratorQuestion.tsx:245",
-        "src/administratorQuestion.tsx:248"
+        "src/askedQuestion.tsx:367",
+        "src/askedQuestion.tsx:370"
       ],
       "state": "draft",
       "translation": "관리자"
@@ -360,7 +577,7 @@
     "jWIftGiA": {
       "source": "Keyboard Layout",
       "where": [
-        "src/administratorQuestion.tsx:270",
+        "src/askedQuestion.tsx:392",
         "src/lockStatus.tsx:142"
       ],
       "state": "draft",
@@ -369,8 +586,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/administratorQuestion.tsx:277",
-        "src/lockPassword.tsx:139",
+        "src/askedQuestion.tsx:399",
+        "src/lockPassword.tsx:142",
         "src/lockStatus.tsx:169"
       ],
       "state": "draft",
@@ -489,6 +706,14 @@
       ],
       "state": "draft",
       "translation": "{$date}에 새 암호가 설정되었습니다."
+    },
+    "Gn3l8znc": {
+      "source": "Screen reader on",
+      "where": [
+        "src/heard.tsx:63"
+      ],
+      "state": "new",
+      "translation": "화면 읽기가 켜졌습니다"
     },
     "fvg2KTA4": {
       "source": "Restarting…",
@@ -784,7 +1009,7 @@
       "source": "Continue as {$name}",
       "where": [
         "src/lockPassword.tsx:118",
-        "src/lockPassword.tsx:134"
+        "src/lockPassword.tsx:137"
       ],
       "state": "draft",
       "translation": "{$name}(으)로 계속"
@@ -792,7 +1017,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:140",
+        "src/lockPassword.tsx:143",
         "src/lockScreen.tsx:75"
       ],
       "state": "draft",
@@ -1022,7 +1247,7 @@
     "SeKdpzpu": {
       "source": "{$label}, button",
       "where": [
-        "src/useHeard.ts:22"
+        "src/useHeard.ts:26"
       ],
       "state": "draft",
       "translation": "{$label}, 버튼"
@@ -1030,7 +1255,7 @@
     "s6AU5rIj": {
       "source": "{$label}, menu",
       "where": [
-        "src/useHeard.ts:23"
+        "src/useHeard.ts:27"
       ],
       "state": "draft",
       "translation": "{$label}, 메뉴"
@@ -1038,7 +1263,7 @@
     "w3gbewhL": {
       "source": "{$label}, selected",
       "where": [
-        "src/useHeard.ts:24"
+        "src/useHeard.ts:28"
       ],
       "state": "draft",
       "translation": "{$label}, 선택됨"

@@ -1917,8 +1917,9 @@ NOT_OURS = ("This update could not be shown to come from us, so it was not insta
 # case by.
 REFUSALS = (
     ("sig-unsigned", "not signed", ("A signature was required, but no signature exists",)),
-    ("sig-other", "signed with a key the image does not accept",
-     ("cryptographic signature verification failed", "None of the signatures were accepted")),
+    ("sig-other", "signed with a key whose certificate another root issued",
+     ("veryfing leaf certificate failed",)),
+    ("sig-bare", "signed with a key and no certificate", ("missing dev.sigstore.cosign/certificate annotation",)),
     ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
     ("sig-elsewhere", "signed with an accepted key as another repository's", ('Signature for identity "',)),
     ("sig-bad", "a signature that cannot be read", ("base64 decoding: illegal base64 data",)),
@@ -1926,8 +1927,8 @@ REFUSALS = (
 
 
 def t_signature(good, two="sig-two"):
-    """TS1 to TS4: the images accept two keys (task T1546), for their own
-    repository. Every tag of REFUSALS has the files of GOOD (which is signed
+    """TS1 to TS4: the images accept the keys of two roots (tasks T1546 and
+    T2294), for their own repository. Every tag of REFUSALS has the files of GOOD (which is signed
     with key one and differs from what runs) under another manifest, so only
     the signature keeps it from being staged. TWO is signed with key two, and
     sig-index is an index of two architectures over it."""
@@ -4945,6 +4946,81 @@ def t_trial_no_entry():
            "marked good", "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_odd_entry():
+    """G10 (task T2626): bootc cannot be asked while a start entry is one it
+    cannot read. The updater moves aside what is not this system's, and our
+    own empty entry where it is surely neither version's; a damaged one of
+    ours stays and is named."""
+    tid = "G10"
+    ev, ok = [], False
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    entries, aside = "/boot/loader/entries", "/boot/loader/entries.aside"
+    foreign = {"other-valid.conf": "title Another system\\nversion 7\\nefi /EFI/other.efi\\n",
+               "other-noversion.conf": "title Another system\\nefi /EFI/other.efi\\n", "other-empty.conf": ""}
+
+    def put(files):
+        v.run("ls /boot >/dev/null; " + "; ".join(f"printf '{t}' >{entries}/{n}" for n, t in files.items())
+              + "; sync", check=True)
+
+    def refused(what, names):
+        rc = v.run("bootc status >/dev/null 2>&1")[0]
+        rs, said = v.run("rouge-update status 2>&1", timeout=300)
+        there = entry_names(v)
+        ev.append(f"{what}: bootc status {rc}; rouge-update status {rs}, entries {there}:\n{said}")
+        return rc != 0 and rs != 0 and all(n in said for n in names) and set(names) <= set(there)
+
+    def moved(names):
+        _, said = v.run("rouge-update status 2>&1", timeout=300)
+        kept_aside = v.run(f"ls {aside}")[1].split()
+        lines = [l for l in said.splitlines() if aside in l]
+        ev.append(f"aside {kept_aside}; status says: {lines}")
+        return (set(names) <= set(kept_aside) and not set(names) & set(entry_names(v))
+                and len(lines) == 1 and all(n in lines[0] for n in names))
+
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a, verity = image_digest(v), booted_digest(v)
+        put(foreign)
+        ok = refused("a valid foreign entry, one without a version line, an empty one", list(foreign))
+        x = first_version(v, ev)
+        ok &= moved(list(foreign))
+
+        own = {"bootc_rouge-0-9.conf": ""}
+        put(own)
+        put({"other-again.conf": foreign["other-valid.conf"]})
+        ok &= refused("our own empty entry and a foreign one", [*own, "other-again.conf"])
+        rc, said = v.run("rouge-update back 2>&1", timeout=900)
+        ev.append(f"rouge-update back {rc}:\n{said}")
+        ok &= rc == 0 and moved([*own, "other-again.conf"])
+        ok &= reboot_until_login(v)[0] and uncounted(v)[0] and image_digest(v) == a
+
+        kept = v.run(f"ls /boot >/dev/null; grep -L {verity} {entries}/bootc_*.conf")[1].strip().splitlines()[-1]
+        v.run(f"sed -i '/^version /d' {kept} && sync", check=True)
+        before = v.run(f"sha256sum {kept}")[1].strip()
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ev.append(f"our kept entry without its version line: rouge-update --again {rc}:\n{said}")
+        ok &= rc != 0 and "is damaged" in said and before == v.run(f"sha256sum {kept}")[1].strip()
+        v.run(f"echo 'version 1' >>{kept} && sync", check=True)
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ran = reboot_until_login(v)[0] and uncounted(v)[0]
+        now = image_digest(v) if ran else None
+        ev.append(f"the line added: rouge-update --again {rc}; after the restart runs {now} (first {a}, then {x}); "
+                  f"entries {entry_names(v)}:\n{said}")
+        ok &= rc == 0 and now == x
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A start entry that bootc cannot read does not stop updates or going back",
+           "`status` names it and writes nothing; an update and `back` move aside what is not ours and our spare empty "
+           "entry, delete none, and `status` then names them; our damaged entry stays as it is and is named; with its "
+           "line added, the computer changes version again", "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_never():
     """G3: a version that comes up and never gets good (multi-user.target is
     never reached; the deadline cut to 60 s in this image) is left after three
@@ -5017,6 +5093,24 @@ def stick_guest(tid):
     with open(os.path.join(HERE, "stick-guest.py"), "rb") as f, open(os.path.join(HERE, "windows_drive.py"), "rb") as w:
         script = f.read().replace(b"from windows_drive import windows_drive\n", w.read(), 1)
     return credential("rouge.test", script.replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
+
+
+def stick_voice(V):
+    """I9's rows on sound and voice (task T2650): the stick on a computer with 1 GiB of memory, the least that is
+    installed onto, with a sound card and an empty disk. os/tests/stick-voice-guest.py runs on it."""
+    with open(os.path.join(HERE, "stick-voice-guest.py"), "rb") as f:
+        guest = credential("rouge.test", f.read())
+    disk = os.path.join(A.work, "is-v.raw")
+    with open(disk, "wb") as f:
+        f.truncate(24 << 30)
+    m = Machine("I9-voice", overlay("I9-voice", A.stick), memory=1024, extra_args=[
+        "-drive", f"file={disk},format=raw,if=none,id=v,discard=unmap", "-device", "nvme,serial=i9-v,drive=v",
+        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-audiodev", "none,id=i9",
+        "-device", "intel-hda,id=i9", "-device", "hda-duplex,bus=i9.0,audiodev=i9", *guest])
+    try:
+        stick_says(V, "I9", m, 5400)
+    finally:
+        m.stop()
 
 
 def without_kernel(text):
@@ -5212,7 +5306,19 @@ def t_stick():
                          "no word of windows once its disk was erased",
                          "the plan says the swap", "the installed disk starts", "swap made, empty and off",
                          "switched off", "closed: a mount fails",
-                         "closed: no list"]})
+                         "closed: no list",
+                         *(f"voice: {k}" for k in (
+                             "the screen is up",
+                             "before the ask nothing of sound runs", "the same user is refused every unit and verb",
+                             "another user cannot reach the voice or the sound", "the first line starts it",
+                             "a line is heard from a card", "outputs only at 60 percent",
+                             "the volume tool reads the level from the screen's environment", "only what may run",
+                             "the folders are root's and the sockets the screen's alone", "one limit holds all four together",
+                             *(f"when the {p} program dies the voice ends and comes back" for p in ("wireplumber", "pulse", "pipewire")),
+                             "when the compositor dies nothing of sound stays", "from nothing with cold caches",
+                             "nothing is left once nobody speaks",
+                             "installed with no voice on 1 gib", "installed while the voice speaks on 1 gib",
+                             "switched off with the voice gone"))]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
     for n, path in disks.items():
@@ -5284,6 +5390,7 @@ def t_stick():
             stick_says(V, "I9", m, 3300, look)
         finally:
             m.stop()
+        stick_voice(V)
 
         # What it installed, started alone with Secure Boot on.
         m = Machine("I9-installed", disks["t"])
@@ -5338,7 +5445,9 @@ def t_stick():
            "disk came after the plan, and a paused one is told to the end; a watcher joins again, a second start is Busy, a killed "
            "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
            "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
-           "start and switches off",
+           "start and switches off. On a computer with 1 GiB: nothing of sound runs until a line is asked of the "
+           "voice's socket, which starts it; the line is in the recording of the output; the screens' user may start "
+           "and stop no unit; with the screen killed nothing of sound stays; and it is installed while lines are said",
            "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
 
 
@@ -5403,7 +5512,7 @@ TABLE = [
     Part("ST", ("--between", "between,newest,later"), numbered("ST", 1, 3)),
     # A version on trial, and signatures (task T1546), in a part with room
     # that every run has.
-    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8") + numbered("TS", 1, 4)),
+    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8", "G10") + numbered("TS", 1, 4)),
     Part("GF", ("--trial", "failed"), numbered("G", 4, 7) + ("G9",)),
     Part("GP", ("--trial", "panic"), ("G2",)),
     Part("GN", ("--trial", "never"), ("G3",)),
@@ -5623,6 +5732,7 @@ def main():
         if A.trial == "good":
             t_trial_good()
             t_trial_no_entry()
+            t_trial_odd_entry()
         if A.trial == "failed":
             t_trial_failed()
             t_trial_failed("G5", "D")

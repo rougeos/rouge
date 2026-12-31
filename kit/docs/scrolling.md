@@ -541,7 +541,9 @@ was replaced by `scroll.replay.native-flicks`, against what a native list drew.
 ## The overlay scroll bar
 
 Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual
-list and a template list. An element turns its bar off with `scrollBar={false}` (the core's
+list, a template list and a multi-line text field, whose text scrolls in a box of its own (T2738;
+the bar reads and sets that box's place, so there is one; a press on it leaves the field its focus, caret and
+selection; `scroll-bar.field.*`). An element turns its bar off with `scrollBar={false}` (the core's
 `no_scroll_bar`). Its size, timing and colours are the `--scroll-bar-*` tokens of
 `design/theme.css`, which the core reads (`theme::scroll_bar`) as it reads the caret's. The
 backend draws it with the renderer's scroll bar component set to those tokens
@@ -720,6 +722,20 @@ continuous corners and one under a 44 point bar, the knob stays between the inse
 at the end, dragged up past the top, and stretched past either end, where it is held against the
 inset end.
 
+## The scroll area's role
+
+Leave the role off `<scroll>` to expose a scroll area to assistive technology. On a plain
+`<scroll role="none">`, the contents still appear in the accessibility tree but the area itself
+does not. Trackpad and touch drags scroll it as usual, including the stretch and return when
+`bounce-always-y` is set and the content fits.
+
+**Known limitation (T2801).** With `role="none"`, the accessibility tree can report the contents
+at their original positions even after they move. Leave the role off when those positions matter.
+To check movement, ask the [inspect interface](backend.md#the-inspect-interface) for the child’s
+drawn bounds with `drawn`.
+The backend test `scroll_with_role_none` (T2792) compares drawn positions with and without the
+role for both inputs, during a drag and after release.
+
 ## Bounce when the content fits
 
 `bounce-always-y`, `bounce-always-x` and `bounce-always` (off by default) let a `<scroll>` whose
@@ -737,9 +753,13 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), and
+  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), or, when
+  they have none, on the area their empty state stands in, and
   Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
   fit.
+- A multi-line field scrolls inside itself, and `bounce-always-y` on it does the same there:
+  `<DocumentEditor shouldBounce>` (off by default). A drag of the pointer over the text still
+  selects it: only a trackpad or a touch scroll stretches.
 - Which views stretch when their content fits, kind by kind, is in one table under "Both ways"
   ("One behavior, one way or both").
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
@@ -753,7 +773,12 @@ over a five-row list with `bounce-always-y`, the same list without it, and a 100
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
 the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
-list with `bounce-always-y`, each beside the same list without it.
+list with `bounce-always-y`, each beside the same list without it. `bounce.always.empty` does it on
+"Bounce when it fits: empty": a List and a Table with no rows and `shouldBounce`, each beside the
+same without it, the stretch read from where the empty text is drawn. `bounce.always.editor` does it on
+"Bounce when it fits: editor", a `DocumentEditor` of one line with `shouldBounce` beside one
+without, and then `.selects` (a drag of the pointer over that line selects it, moves nothing, and
+what is typed replaces it) and `.long-bar` (100 lines with `shouldBounce` keep their bar).
 
 ## Both ways
 
@@ -891,7 +916,7 @@ wider than the view; "allowed" stretches either way, "none" neither.
 
 | View | Pulled vertically, content fits | Pulled horizontally, content fits | Content larger than the view |
 |---|---|---|---|
-| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
+| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table, with rows or none: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
 | Scrolls one way, horizontally (`<scroll horizontal>`) | | stretches only with `bounce-always-x` | stretches at both ends |
 | Both ways, locked (the default `panning`) | stretches only with `bounce-always-y` | stretches only with `bounce-always-x` | each axis at both ends |
 | Both ways, free (`panning="free"`, the canvas's stage) | **stretches, as AppKit's** | **never** (with `bounce-always-x`, it does) | each axis at both ends |

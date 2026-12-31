@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { serveFileRequests } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { Children, createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
@@ -43,7 +44,7 @@ await build({
   bundle: true,
   external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-  plugins: [{
+  plugins: [styleCompilerEsbuild(), {
     name: "files-launch",
     setup(b) {
       b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
@@ -71,6 +72,7 @@ await build({
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
+          export const useViewSize = () => host.shownSize;
           export const Window = ({ id, children, initialSize, onResizeEnd, onClose, isShown = true }) => {
             const surface = useRef({}).current;
             useLayoutEffect(() => {
@@ -709,6 +711,125 @@ test("a refused first Open leaves no row and retires the provisional window", as
   assert.equal(windows.size(next), undefined);
 });
 
+for (const windowless of [false, true]) {
+  test("dock Open Folder leaves a separate visit even for the same folder, windowless " + windowless,
+    { timeout: 5000 }, async t => {
+      const { windows, user, shown } = await sizeSession(t, { windowless, retired: true });
+      const request = { kind: "open", paths: [user], isInNewWindow: true };
+      let reply;
+      await act(async () => { reply = host.launch(request); await shown; });
+      const first = host.windows.get(await reply);
+      assert.ok(first);
+      assert.deepEqual([...host.windows.keys()], [first.id]);
+      first.window.activate();
+      await act(() => first.navigation.setSearch("Wo"));
+      await act(() => first.navigation.select(["Work"]));
+      assert.equal(await host.launch({ kind: "open", paths: [user] }), first.id);
+      assert.equal(await host.launch({ ...request, paths: [join(user, "missing")] }), false);
+      assert.deepEqual(windows.keys(), [first.window.key]);
+
+      const ready = nextDraw(2);
+      await act(async () => { reply = host.launch(request); await Promise.race([ready, reply]); });
+      const second = host.windows.get(await reply);
+      assert.ok(second);
+      assert.notEqual(second, first);
+      await act(() => { host.launch(activate); });
+      assert.deepEqual([...host.windows.keys()], [first.id, second.id]);
+      assert.deepEqual(windows.keys(), [first.window.key, second.window.key]);
+      assert.deepEqual(first.window.get().selected, ["Work"]);
+      assert.equal(first.navigation.search, "Wo");
+      assert.equal(second.window.get().path, "");
+      assert.deepEqual(second.window.get().selected, []);
+      assert.equal(second.navigation.search, "");
+    });
+}
+
+test("dock Open Folder cannot take a first window's place while it loads", { timeout: 5000 }, async t => {
+  const { user, session, key } = await sizeSession(t, { retired: true });
+  const release = holdRead(t, session, "prepareRequest");
+  let first, second;
+  await act(() => { first = host.launch({ kind: "open", paths: [user] }); });
+  assert.equal(host.browserId, key);
+  const ready = nextDraw();
+  await act(async () => {
+    second = host.launch({ kind: "open", paths: [join(user, "Work")], isInNewWindow: true });
+    await ready;
+  });
+  const id = await second;
+  assert.notEqual(id, key);
+  assert.equal(host.windows.get(id).window.get().path, "Work");
+  const both = nextDraw(2);
+  await act(async () => { release(); await both; });
+  assert.equal(await first, key);
+  assert.deepEqual([...host.windows.keys()], [key, id]);
+});
+
+for (const retired of [false, true]) {
+  test("New Window matches a desktop-fitted size without saving it over the original, retired " + retired, async t => {
+    const { session, windows, key, saved } = await sizeSession(t, { retired });
+    const fitted = { width: 1100, height: 665 };
+    host.shownSize = fitted;
+    t.after(() => { delete host.shownSize; });
+    await act(() => session.open(retired ? undefined : key));
+    const first = host.windows.get(key);
+    assert.deepEqual(first.initialSize, retired ? undefined : saved);
+    delete host.shownSize;
+    const second = await newWindow(first);
+    assert.deepEqual(second.initialSize, fitted);
+    assert.deepEqual(windows.size(second.window.key), fitted);
+    assert.deepEqual(windows.size(first.window.key), retired ? undefined : saved);
+  });
+}
+
+test("New Window copies the focused browser's size once and keeps a separate placement", { timeout: 5000 }, async t => {
+  const { session, windows, key, user } = await sizeSession(t);
+  await act(() => session.open(key));
+  const first = host.windows.get(key);
+  const wide = { width: 1160.5, height: 640 };
+  const tall = { width: 780, height: 810.25 };
+  first.window.activate();
+  first.resize(wide);
+  const second = await newWindow(first);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(second.initialSize, wide);
+  second.window.activate();
+  second.resize(tall);
+  const third = await newWindow(second);
+  assert.deepEqual(third.initialSize, tall);
+  first.window.activate();
+  const fourth = await newWindow(first);
+  assert.deepEqual(fourth.initialSize, wide);
+  fourth.resize({ width: 705, height: 500 });
+  assert.deepEqual(windows.size(key), wide);
+  assert.deepEqual(windows.size(second.window.key), tall);
+
+  second.window.activate();
+  const ready = nextDraw(5);
+  const reply = host.launch({ kind: "open", paths: [user], isInNewWindow: true });
+  await act(async () => { await Promise.race([ready, reply]); });
+  assert.deepEqual(host.windows.get(await reply).initialSize, tall);
+});
+
+test("dock Open Folder keeps the size at dispatch after the focused window closes", { timeout: 5000 }, async t => {
+  const { user, session, windows, key } = await sizeSession(t);
+  await act(() => session.open(key));
+  const first = host.windows.get(key);
+  const size = { width: 840, height: 550 };
+  first.resize(size);
+  const release = holdRead(t, session, "prepareRequest");
+  const reply = host.launch({ kind: "open", paths: [Buffer.from(join(user, "Work"))], isInNewWindow: true });
+  first.resize({ width: 900, height: 640 });
+  await act(() => first.close());
+  const ready = nextDraw();
+  await act(async () => { release(); await Promise.race([ready, reply]); });
+  const second = host.windows.get(await reply);
+  assert.ok(second);
+  assert.notEqual(second, first);
+  assert.deepEqual(second.initialSize, size);
+  assert.deepEqual(windows.keys(), [second.window.key]);
+  assert.equal(second.window.get().path, "Work");
+});
+
 for (const shouldClose of [false, true]) {
   test("each Open stays with the window focused at dispatch, close target " + shouldClose, { timeout: 5000 }, async t => {
     const { session, user, windows, key } = await sizeSession(t);
@@ -1067,8 +1188,22 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   });
 });
 
+function isolateSelectionReads(t) {
+  // macOS can deliver fixture creation events after selection. Keep the
+  // controlled identity reads independent of them. Linux keeps its watches.
+  if (process.platform === "darwin") {
+    t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+  }
+}
+
 for (const end of ["unsupported", "navigate", "quit"]) {
-  test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async () => {
+  test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async t => {
+    isolateSelectionReads(t);
     const home = await mkdtemp(join(dir, "pending-"));
     await mkdir(join(home, "user", "Work"), { recursive: true });
     await writeFile(join(home, "user", "note"), "generated");
@@ -1207,16 +1342,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
 }
 
 async function windowlessSession(t, identify, serve) {
-  // macOS can deliver fixture creation events after selection. Keep the
-  // controlled identity reads independent of them. Linux keeps its watches.
-  if (identify && process.platform === "darwin") {
-    t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
-    syncBuiltinESMExports();
-    t.after(() => {
-      t.mock.restoreAll();
-      syncBuiltinESMExports();
-    });
-  }
+  if (identify) isolateSelectionReads(t);
   const home = await mkdtemp(join(dir, "dialog-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });

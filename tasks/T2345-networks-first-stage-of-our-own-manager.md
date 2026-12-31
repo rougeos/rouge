@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T00:08Z
+updated: 2026-12-30T06:38Z
 parent: T1901
 ---
 
@@ -121,3 +121,14 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T23:31Z The word that says who holds the cables: both outside readings are read, and the review points are being repaired. Nothing on a computer changes meanwhile: the word is `present` everywhere.
 - 2026-12-29T23:45Z The network word: review points repaired on base/network-word; trials on x86_64 and arm64 running
 - 2026-12-30T00:08Z The network word: the first x86_64 trial with faults at each step found one more fault of the way back; repaired, trials run again
+- 2026-12-30T01:06Z The network word: the trials with faults at each step pass on x86_64 and arm64; section 5 of spec 42 proposed on the branch, for the coordinator to read
+- 2026-12-30T01:07Z The switch between the two network managers and its way back are repaired and accepted, for image 32.
+  - An administrator's command gives the cables to the new manager. Unless it is confirmed within ten minutes, or if the new one does not hold a cable, the computer goes back by itself.
+  - Tried with restarts, power cuts and killed programs on both processors: 66 checks each, all pass.
+  - Every image keeps today's manager as its default.
+  - Left: a run on an image that was built with it, then the test PC, sleep during the ten minutes, and USB modems.
+- 2026-12-30T02:47Z The first stage is written and reviewed, and waits for image 32, whose run holds its tests on an image. Nobody is at work on it until then.
+- 2026-12-30T03:19Z Built and accepted; it waits for image 32, the one after next.
+- 2026-12-30T04:58Z assigned: os-coordinator
+- 2026-12-30T04:58Z Finished as far as it goes now. Nobody works on it; it waits for the image after the M1 laptop's needs (specs/os-plan.md).
+- 2026-12-30T06:38Z The branch is finished and waits for the thirty-third image, behind the work for the first M1 laptop. Nobody works on it meanwhile.

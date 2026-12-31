@@ -49,6 +49,9 @@ export interface QuestionView {
 export interface QuestionFlow {
   readonly view: () => QuestionView | undefined;
   readonly subscribe: (listener: () => void) => () => void;
+  /** A question stands, seen or not, or one is being answered: another question of the system's waits,
+   *  as the compositor knows one at a time (linkFlow.ts). */
+  readonly isTaken: () => boolean;
   /** The card of this `drawing` is with the display server. */
   readonly drawn: (drawing: number) => void;
   readonly change: (word: string, isAllowed: boolean, input: InputBegan | undefined) => void;
@@ -352,6 +355,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   return {
     view: () => view,
+    isTaken: () => question !== undefined || sending !== undefined,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

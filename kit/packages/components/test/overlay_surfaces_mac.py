@@ -37,7 +37,7 @@ own three buttons, which lie over the content's top left in a window without its
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
 Exit status: 1 with any failure, 2 with any group UNJUDGED, else 0. The workflow's macOS job runs
-it after `npm ci` and the bundle's build, and takes 2 as a warning."""
+it after `yarn install` and the bundle's build, and takes 2 as a warning."""
 import json, os, shutil, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))

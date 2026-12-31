@@ -10,6 +10,7 @@
 //! of spec 26 section 6.8 (it pauses only when a root-only file asks it to);
 //! in the unit tests it crashes the operation there, or checks invariants.
 
+use crate::area_key;
 use crate::events::{Event, What};
 use crate::pair::{self, Pair};
 use crate::record::{Key, Record, KIND_ADMINISTRATOR, KIND_PASSWORD, KIND_RECOVERY};
@@ -248,6 +249,10 @@ pub enum Ended {
     /// The account is gone. Its user ID, where the record could be read, and its own
     /// ID, empty where nothing says it any more.
     Gone(Option<u32>, String),
+    /// The account, by its own ID, is about to lose its key to the machine
+    /// area with its right to one. Told before the record says so, so that after
+    /// a cut the recovery tells it again.
+    NoAreaKey(String),
 }
 
 /// A recovery key in memory: zeroed when dropped, whatever the path, but for
@@ -782,6 +787,10 @@ fn finish_update(ctx: &Ctx, keys: &dyn Keys, rec: &Record, slots: &[u32], entry:
     let user = &rec.user_name;
     if let Some(entry) = entry {
         ctx.area.add_event(user, entry)?;
+    }
+    let had_none = matches!(ctx.area.read_record(user), Ok(Some(old)) if !area_key::holds_a_key(&old));
+    if !area_key::holds_a_key(rec) && !had_none {
+        (ctx.ended)(user, Ended::NoAreaKey(rec.luks_uuid.clone()));
     }
     write_copies(ctx, keys, rec, op, step)?;
     if !slots.is_empty() {

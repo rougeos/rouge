@@ -1,11 +1,11 @@
 ---
 id: T2650
 title: Screen reader before anyone is signed in: what the base gives the sign-in screen, setup and the installer
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T00:02Z
+updated: 2026-12-30T14:39Z
 ---
 
 ## Goal
@@ -25,10 +25,10 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
 
 ## Done when
 
-- [ ] A page says how each of the six is met, with its size, and Kit agrees with it
-- [ ] On an image, the voice speaks at the sign-in screen after the key, and nothing of sound runs before it
-- [ ] The same on the installer's stick
-- [ ] A check shows that no sandboxed app reaches the voice
+- [x] A page says how each of the six is met, with its size, and Kit agrees with it
+- [x] On an image, the voice speaks at the sign-in screen after the key, and nothing of sound runs before it
+- [x] The same on the installer's stick
+- [x] A check shows that no sandboxed app reaches the voice
 
 ## Log
 
@@ -54,3 +54,19 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
   - The three red rows of the whole I9 are not this branch's: a control run with the image's own stick files is red on the same three. They get a look of their own (T2622's test).
 - 2026-12-29T23:26Z Review points of two readings are being repaired.
 - 2026-12-30T00:02Z Repairs on the work branch pass on a trial image: both screens' rows and the stick's sound and voice rows. Longer runs follow.
+- 2026-12-30T00:52Z Review points repaired on the work branch; both screens' and the stick's trial rows are green. Waits for the coordinator's reading.
+- 2026-12-30T00:54Z The review points are repaired and accepted; the voice is in image 31.
+  - Its tests found two more faults, also repaired: the voice could stay on after a screen's crash, and the speech program crashed when it was stopped in the middle of a sentence.
+  - The rows on an installed computer and on the installer's stick pass on x86_64. The full run of image 31 covers the rest and arm64.
+- 2026-12-30T02:10Z The voice on the stick starts through the pause that other services have. The pause cost a second at each start; it now holds back only a start within a second of the last one. In a trial with systemd a start then costs 10 to 30 ms, and a caller without pause still causes one a second at most. To be measured with the voice itself in image 31's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: A page says how each of the six is met, with its size, and Kit agrees with it
+- 2026-12-30T14:39Z checked: On an image, the voice speaks at the sign-in screen after the key, and nothing of sound runs before it
+- 2026-12-30T14:39Z checked: The same on the installer's stick
+- 2026-12-30T14:39Z checked: A check shows that no sandboxed app reaches the voice
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). The voice speaks at the sign-in screen after its key, and on the installer's stick; no sandboxed app reaches it. How loud 60 % is, a person still has to hear.

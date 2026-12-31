@@ -119,11 +119,13 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
-    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface) {
+    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface | Kind::Terminal) {
         let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A terminal's screen changes outside the tree too.
+        ver = mix(ver, crate::terminal::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
         // A zoomed content's box is laid out again (zoom_view.rs).
@@ -272,6 +274,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
+        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), env.dark, h.window_in_use),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -340,8 +343,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
             }
-            let mut e = text_input(edit, paint::text_style(&ts));
+            let style = if p.document { crate::document::text_style(&ts, edit.text.is_empty()) } else { paint::text_style(&ts) };
+            let mut e = text_input(edit, style);
             e = paint::apply_text(e, &st, &inh2, dark);
+            if p.document {
+                let ink = color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark)));
+                e = e
+                    .rich_style(crate::document::rich_style(style.size, ink, dark))
+                    .on_input_press(move |h: &mut Host, press: &rune::InputPress, _tx: &mut Tx| press.task().is_some_and(|line| h.press_task(id, line)))
+                    .on_input_copy(move |h: &mut Host, _is_cut, _tx: &mut Tx| h.copied_document(id));
+            }
             if let Some(ph) = &p.placeholder {
                 crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
@@ -391,15 +402,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
+            // The renderer moves the focus itself on Control+Tab, by the order Tab goes in.
+            if p.inserts_tab {
+                e = e.tab_inserts(true)
+            }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.password.is_some() {
                 e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::admits(h, id, content.text()));
             }
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
-                    let seq = h.tree().inputs.get(&id).map(|i| i.seq);
-                    if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        let v = if h.is_password(id) { String::new() } else { ed.text.clone() };
+                    let told = h.tree().inputs.get(&id).map(|i| (i.seq, i.document.then(|| i.value.clone())));
+                    if let (Some(ed), Some((seq, document))) = (h.editors.get(&id), told) {
+                        let v = if h.is_password(id) { String::new() } else { document.unwrap_or_else(|| ed.text.clone()) };
                         emit(Event::Submit { id, v, seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
@@ -442,7 +457,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
     // ring that the app did not give it: the renderer's default went around the whole page.
-    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+    if matches!(n.kind, Kind::Surface | Kind::Terminal) && st.focus.is_none() && st.focus_visible.is_none() {
         e = e.no_focus_ring()
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
@@ -498,6 +513,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     }
+    // A password field stays out of captures (capture.rs).
+    e = crate::capture::element(e, h.slot, n, id);
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -1023,13 +1040,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p)
+        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
+        // the box itself is given, which the bar's wrapper does not take. A press on the bar
+        // leaves the field its focus, caret and selection.
+        if !p.no_scroll_bar {
+            e = crate::scroll_bar::attach(e, &crate::multiline::box_key(&n.key), dark, false, &st).preserve_focus_on_press(true);
+            e = motion::presence_timing(e, &plan)
+        }
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
     // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
     // surface does with a press is not ours to know, so it gets none (surface.rs).
     let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
-    if (matches!(n.kind, Kind::Input | Kind::Surface) || is_text || p.is_destructive) && !crate::shell::active() {
+    if (matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
     e
@@ -1153,11 +1177,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     crate::accent::before_view(h);
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.program.reduced_motion_override.get() {
+        cx.reduced_motion(on);
+    }
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1169,13 +1197,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
-    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
-    // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.program.reduced_motion_override.get() {
-        cx.reduced_motion(on);
-    }
     // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
     // waits before one, take 1 / scale times as long.
     // Said at every run: the renderer keeps the last value it was given.
@@ -1236,6 +1260,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     crate::motion_reduced::after_view(h);
     crate::image::prune(h);
+    crate::document::tell(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
@@ -1260,11 +1285,12 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    changed
 }
 
 #[cfg(test)]
@@ -1300,5 +1326,79 @@ mod whole_tests {
         ] {
             assert!(!is_whole(&e), "{how}");
         }
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::Host;
+    use rune::{App, AppSpec, Env, GesturePhase, Runtime, TouchPhase, WheelEvent};
+
+    /// Move a finger up 100 points, hold and release. Read where the content is drawn, even
+    /// when the scroll area itself is left out of the accessibility tree (T2792).
+    fn drag(is_touch: bool, is_short: bool, is_presentational: bool) -> (f32, f32) {
+        let mut scroll = serde_json::json!({"id":"area", "tw":{"w":200, "h":300, "bounce_y":is_short}});
+        if is_presentational {
+            scroll["role"] = "none".into();
+        }
+        let height = if is_short { 100 } else { 900 };
+        let batch = serde_json::json!({"ops":[
+            ["c",1,"scroll",scroll], ["c",2,"view",{"id":"content", "role":"status", "tw":{"h":height, "shrink":0}}],
+            ["a",1,2,0], ["a",0,1,0]
+        ]});
+        let size = (200.0, 300.0);
+        let spec = AppSpec::<Host>::new("scroll", size, Host::default, super::view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        let tree = rt.accessibility_tree();
+        let includes = |id| tree.nodes.iter().any(|(_, n)| n.author_id() == Some(id));
+        assert_eq!(includes("area"), !is_presentational);
+        assert!(includes("content"));
+
+        let y = |rt: &Runtime<Host>| rt.presented("content").unwrap().0[1];
+        let start = y(&rt);
+        rt.pointer_move(100.0, 200.0);
+        for i in 0..=5 {
+            if is_touch {
+                let phase = if i == 0 { TouchPhase::Started } else { TouchPhase::Moved };
+                rt.touch(1, phase, 100.0, 200.0 - i as f32 * 20.0, i as f64 * 0.016);
+            } else {
+                let (phase, dy) = if i == 0 { (GesturePhase::Began, 0.0) } else { (GesturePhase::Moved, -20.0) };
+                rt.wheel_event(WheelEvent::new(0.0, dy).at(100.0, 200.0).phase(phase).precise(true));
+            }
+            rt.frame(0.016);
+        }
+        let moved = start - y(&rt);
+        // Lift at rest, so only the short area moves after the lift.
+        for _ in 0..19 {
+            rt.frame(0.016);
+        }
+        if is_touch {
+            rt.touch(1, TouchPhase::Ended, 100.0, 100.0, 0.4);
+        } else {
+            rt.wheel_event(WheelEvent::new(0.0, 0.0).at(100.0, 200.0).phase(GesturePhase::Ended).precise(true));
+        }
+        for _ in 0..100 {
+            rt.frame(0.016);
+        }
+        (moved, start - y(&rt))
+    }
+
+    #[test]
+    fn scroll_with_role_none() {
+        rune::credentials::scoped_headless(|| {
+            for is_touch in [false, true] {
+                for is_short in [false, true] {
+                    let plain = drag(is_touch, is_short, false);
+                    let none = drag(is_touch, is_short, true);
+                    let (held, released) = plain;
+                    assert!(held > 0.0, "touch={is_touch}, short={is_short}, held={held}");
+                    assert_eq!(released, if is_short { 0.0 } else { held }, "touch={is_touch}, short={is_short}");
+                    assert_eq!(none, plain, "touch={is_touch}, short={is_short}");
+                }
+            }
+        });
     }
 }

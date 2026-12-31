@@ -97,7 +97,7 @@ export const UserTile: FC<UserTileProps> = props => {
   return (
     <Tile label={strings.userLabel(user.name, user.isSignedIn)} isSelected={isChosen} isFocusable={false} style={{ w: TILE_W[size] }} testID={testID} $dim={!isChosen && !isEqual} onPress={onPress}>
       <Ring role="none" style={{ w: ring, h: ring }} $chosen={isChosen ? "yes" : "no"}>
-        <Avatar name={user.name} color={user.color} size={AVATAR[size]} />
+        <Avatar name={user.name} color={user.color} size={AVATAR[size]} isOnWallpaper />
       </Ring>
       <Name role="none" style={{ max_w: TILE_W[size] - 8 }} $size={text}>{user.name}</Name>
       {user.isSignedIn ? <Session role="none" $size={text}>{strings.signedIn}</Session> : null}

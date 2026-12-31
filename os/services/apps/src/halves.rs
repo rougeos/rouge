@@ -16,9 +16,11 @@ use crate::failure::{is_offline, of_network, reason};
 use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Transaction, Watcher};
 use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
+use crate::data::{self, Has};
 use crate::lock;
 use crate::open;
 use crate::permissions;
+use crate::records;
 use crate::rules;
 use crate::settings;
 use crate::sources::Source;
@@ -26,7 +28,7 @@ use crate::wire::{Ask, Reason};
 use crate::worker::{next, words, Limits};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
@@ -64,6 +66,11 @@ pub enum Task {
     Remove { id: String, installations: BTreeSet<String> },
     /// What a removal that was cut may have left of its app.
     Leftovers { id: String },
+    /// Brings the apps' records up to what is installed, and finishes the
+    /// removals that were cut.
+    Records,
+    /// Which of these apps have data (data.rs).
+    Data { ids: BTreeSet<String> },
     /// `keeps_pulls`: a second half is still to come.
     Clean { keeps_pulls: bool },
 }
@@ -85,6 +92,9 @@ pub enum Word {
     /// `is_gone`: no installation has the app any more, the image's neither.
     Removed { is_gone: bool },
     Cleaned,
+    /// `is_removed`: a removal that was cut is made now.
+    Recorded { is_removed: bool },
+    Data(BTreeMap<String, Has>),
     Failed(Reason, Option<TooOld>),
 }
 
@@ -400,7 +410,17 @@ impl Watcher for Placing<'_> {
 }
 
 /// The second half of an install or an update. `home`: the person's folder.
+/// The apps' records are written before the job is said to be done, also
+/// after one that put only a part of it in place.
 pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> {
+    let word = put_in_place(apps, home, parts);
+    if let Ok(account) = apps.in_account() {
+        records::sync(apps, home, &account);
+    }
+    word
+}
+
+fn put_in_place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let image = if apps.has_image() { Some(Installation::at(&apps.image).map_err(|e| of_job("the image's apps", &e))?) } else { None };
@@ -483,25 +503,60 @@ pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<Strin
     if apps.installations(&branches) != *installations {
         return Err(only(Reason::Changed));
     }
+    take_away(apps, home, id, &installation, &account)
+}
+
+/// The removal itself, once it is clear which app goes.
+fn take_away(apps: &Apps, home: &Path, id: &str, installation: &Installation, account: &[Installed]) -> Result<Word, Failure> {
+    let branches = apps.branches(account, id);
     let exported = |i: &&Installed| std::fs::read_dir(apps.folder(&i.piece).join("active/export/share/applications")).into_iter().flatten().flatten().filter_map(|f| f.file_name().into_string().ok()).collect::<Vec<_>>();
     let entries: Vec<String> = branches.iter().flat_map(exported).collect();
-    let transaction = Transaction::new(&installation, Half::Place, None).map_err(|e| of_job("a transaction", &e))?;
-    for app in &branches {
-        transaction.remove(&app.piece.to_string()).map_err(|e| of_job(id, &e))?;
-    }
-    let mut watcher = Removing(None);
-    let result = transaction.run(&mut watcher);
-    if let (Err(e), failure) = (result, watcher.0) {
-        return Err(failure.unwrap_or_else(|| of_job(id, &e)));
+    // Before the program goes: a power cut from here on is a removal that is
+    // finished at the next start.
+    let before = records::removing(apps, home, id, account);
+    let transaction = Transaction::new(installation, Half::Place, None).map_err(|e| of_job("a transaction", &e))?;
+    let run = || {
+        for app in &branches {
+            transaction.remove(&app.piece.to_string()).map_err(|e| of_job(id, &e))?;
+        }
+        let mut watcher = Removing(None);
+        let result = transaction.run(&mut watcher);
+        match (result, watcher.0) {
+            (Err(e), failure) => Err(failure.unwrap_or_else(|| of_job(id, &e))),
+            (Ok(()), _) => Ok(()),
+        }
+    };
+    if let Err(failure) = run() {
+        if let Some(before) = &before {
+            records::put_back(home, before);
+        }
+        return Err(failure);
     }
     // The app is gone. What follows are leftovers: one that stays is said in
     // the journal, and does not make it a removal that failed.
-    remove_unused(&installation);
+    remove_unused(installation);
     let is_gone = |entry: &String| ![&apps.account, &apps.image].iter().any(|i| i.join("exports/share/applications").join(entry).exists());
     let gone: Vec<String> = entries.into_iter().filter(is_gone).collect();
     let folder = home.join("config/xdg");
     stays(&folder.join(DEFAULTS), forget_defaults(&folder, &gone));
-    leftovers(apps, home, id)
+    let word = leftovers(apps, home, id);
+    records::sync(apps, home, &apps.in_account().map_err(only)?);
+    word
+}
+
+/// What the service has done at each of its starts, before any job: the
+/// removals that were cut are made, and the records say what is installed.
+pub fn record(apps: &Apps, home: &Path) -> Result<Word, Failure> {
+    let installation = apps.open().map_err(only)?;
+    let mut is_removed = false;
+    for id in records::cut_removals(apps, home, &apps.in_account().map_err(only)?) {
+        match take_away(apps, home, &id, &installation, &apps.in_account().map_err(only)?) {
+            Ok(_) => is_removed = true,
+            Err(e) => rouge_peer::log!("rouge-apps: the removal of {id} that was cut is not finished: {e:?}"),
+        }
+    }
+    records::sync(apps, home, &apps.in_account().map_err(only)?);
+    Ok(Word::Recorded { is_removed })
 }
 
 fn stays(what: &Path, result: std::io::Result<()>) {
@@ -736,6 +791,8 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
     let last = match (half, task) {
         (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &say).map_or_else(failed, Word::Pulled),
         (Half::Place, Task::Place(parts)) => place(apps, home, &parts).unwrap_or_else(failed),
+        (Half::Place, Task::Records) => record(apps, home).unwrap_or_else(failed),
+        (Half::Place, Task::Data { ids }) => Word::Data(data::of_all(home, &ids)),
         (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
         (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
         (Half::Place, Task::Clean { keeps_pulls }) => clean(apps, keeps_pulls).map_or_else(failed, |()| Word::Cleaned),

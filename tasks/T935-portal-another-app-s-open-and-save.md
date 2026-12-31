@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T08:43Z
+updated: 2026-12-30T15:33Z
 blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
@@ -294,3 +294,6 @@ Lean: 1
 - 2026-12-26T18:02Z blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 - 2026-12-28T08:43Z To try on that image, moved here from T1016 by the kit coordinator: canceled picture reads in Files' real sandbox. In the chooser, step quickly through large pictures with Quick Look open, then dismiss it.
   - Seen so far only in a Flatpak on hosted runners (T1016): afterwards no picture helper may be left running, and the file last chosen is the one drawn.
+- 2026-12-30T11:20Z Agreed with OS for a choice with a read-only file among others: the others stay writable. The front end registers a refused file again for reading only (T2782, OS); our service then says writable when changes are allowed and at least one file can be written. Ours lands with or after T2782, never before.
+- 2026-12-30T11:24Z Kit's half is written on kit/t935-own-rights (239236252e), with its checks and the refinement of D239. Not run yet; for Build 82, with or after OS's T2782.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

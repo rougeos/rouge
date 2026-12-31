@@ -23,6 +23,7 @@ pub mod bindings;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;
+pub mod document;
 pub mod drag;
 pub mod drive_hold;
 pub mod entries;
@@ -63,6 +64,7 @@ pub mod style;
 pub mod styles;
 pub mod surface;
 pub mod system_menu;
+pub mod terminal;
 pub mod template;
 pub mod theme;
 pub mod tree;

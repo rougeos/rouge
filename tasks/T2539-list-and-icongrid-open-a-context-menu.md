@@ -1,11 +1,11 @@
 ---
 id: T2539
 title: List and IconGrid — Open a context menu for the item under the pointer
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T09:53Z
+updated: 2026-12-30T05:33Z
 parent: T2536
 ---
 
@@ -35,3 +35,8 @@ Please support the same ContextMenu and CommandContextMenu around either control
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
 - 2026-12-29T09:53Z checked: Check secondary press on an unselected item, several selected items, blank space and an active edit in each control, and share the commit with Apps for T2536.
+- 2026-12-30T05:33Z done
+
+## Result
+
+Lists and icon grids open a menu for the item under the pointer, as tables do. On main with the 70th build (6ef2b4a888).

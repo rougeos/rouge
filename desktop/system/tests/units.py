@@ -11,7 +11,7 @@ a list that fails; six hundred units that are over; the end of one start: at onc
 never, refused, of one that is over, of one that only the manager knows to be over, asked for before
 the list has come, of a manager that is slow, that does not answer and that goes, and seen through
 once the app has gone, or once nobody reads any more; the manager going and coming back; a burst,
-told in few lines; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
+told in few lines; the bus going, also before the helper has read that the manager came or went; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
 """
 import json, os, select, shutil, signal, subprocess, sys, tempfile, time
 
@@ -34,8 +34,9 @@ def report(ok, name, detail=""):
 class Process:
     """A program, its lines one at a time, and lines to it."""
 
-    def __init__(self, argv):
-        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+    def __init__(self, argv, bus=None):
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     env=env if bus is None else dict(env, DBUS_SESSION_BUS_ADDRESS=bus))
         self.fd, self.buf = self.proc.stdout.fileno(), b""
 
     def next(self, timeout=5.0):
@@ -59,8 +60,8 @@ class Process:
 class Manager(Process):
     """The stand-in, and the words it was told about a start."""
 
-    def __init__(self):
-        super().__init__([FAKE])
+    def __init__(self, bus=None):
+        super().__init__([FAKE], bus)
         self.called = []
         assert self.next() == "fake-units: ready", "the stand-in did not start"
 
@@ -88,8 +89,8 @@ class Manager(Process):
 class Helper(Process):
     """The helper, its last state and its answers."""
 
-    def __init__(self):
-        super().__init__([HELPER, "units"])
+    def __init__(self, bus=None):
+        super().__init__([HELPER, "units"], bus)
         self.state, self.answers, self.lines = None, {}, 0
 
     def take(self, timeout):
@@ -122,8 +123,8 @@ class Helper(Process):
         return ([(r["id"].split(".")[-1], r["start"][0], r["state"]) for r in value["runs"]],
                 [(e["id"].split(".")[-1], e["start"][0], e["how"], e["status"]) for e in value["ends"]])
 
-    def end(self, write, start):
-        self.tell({"write": "apps.runs", "id": write, "value": {"end": start}})
+    def end(self, write, start, **more):
+        self.tell({"write": "apps.runs", "id": write, "value": {"end": start, **more}})
 
     def answer(self, write, timeout):
         self.until(lambda: write in self.answers, timeout)
@@ -135,9 +136,56 @@ def start(digit):
     return str(digit) * 32
 
 
+def wait_for(process, seconds=3):
+    try:
+        return process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def is_running(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as stat:
+            return stat.read().rpartition(")")[2].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def bus_goes_unread(name, has_manager):
+    """The manager comes or goes, and the bus goes before the helper has read either: it is held still
+    meanwhile. One that comes is then asked about on a bus that has gone, every time. One that goes may
+    instead be where it first reads that the bus has ended."""
+    other = f"unix:path={os.path.join(state, name)}"
+    daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={other}"],
+                            capture_output=True, text=True, check=True)
+    pid = int(daemon.stdout)
+    manager = Manager(other) if has_manager else None
+    helper = Helper(other)
+    is_there = helper.until(lambda: helper.state and ("value" in helper.state if has_manager else helper.state["state"] == "noService"))
+    helper.proc.send_signal(signal.SIGSTOP)
+    if has_manager:
+        manager.proc.kill()
+        manager.proc.wait()
+    else:
+        manager = Manager(other)
+    os.kill(pid, signal.SIGTERM)
+    end = time.monotonic() + 5
+    while is_running(pid) and time.monotonic() < end:
+        time.sleep(0.01)
+    helper.proc.send_signal(signal.SIGCONT)
+    try:
+        ended = helper.proc.wait(5)
+    except subprocess.TimeoutExpired:
+        ended = None
+        helper.proc.kill()
+    manager.proc.kill()
+    report(is_there and ended == 0, f"the-bus-goes.{name}", f"{is_there}, {ended}")
+
+
 state = tempfile.mkdtemp(prefix="t662-units-")
 address = f"unix:path={os.path.join(state, 'bus')}"
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2", KIT_SYSTEM_IMAGE=os.path.join(state, "usr"))
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2", KIT_SYSTEM_IMAGE=os.path.join(state, "usr"),
+           KIT_SYSTEM_CGROUP=os.path.join(state, "cgroup"))
 bus_pid = None
 try:
     # No bus: no service, and tried again.
@@ -442,6 +490,51 @@ try:
     report(helper.answer(8, 2) == ("refused", "not this one"), "end.the-manager-refuses", str(helper.answers.get(8)))
     manager.step({"refuses": None})
 
+    # Asked gently: its processes are signalled, the sandbox's own not, and nothing is stopped or killed.
+    group = os.path.join(state, "cgroup", "chat")
+    os.makedirs(group, exist_ok=True)
+    named = os.path.join(state, "bwrap")
+    shutil.copy(shutil.which("sleep"), named)
+    scope = "app-flatpak-org.example.Chat-1.scope"
+
+    def chat(start_of, *commands):
+        """A start of a sandboxed app whose group has these processes."""
+        processes = [subprocess.Popen(command) for command in commands]
+        time.sleep(0.2)
+        with open(os.path.join(group, "cgroup.procs"), "w") as f:
+            f.writelines(f"{p.pid}\n" for p in processes)
+        manager.step(dict(unit=scope, active="active", sub="running", start=start_of, group="/chat"))
+        # The helper has heard of it: of one that it has not, a write says that it is over.
+        helper.until(lambda: ("Chat", start_of[0], "running") in (helper.now() or ([], []))[0])
+        manager.called.clear()
+        return processes
+
+    sandbox, app = chat(start("d"), [named, "60"], ["sleep", "60"])
+    helper.end(30, start("d"), gently=True)
+    ended = wait_for(app)
+    report(ended == -signal.SIGTERM and sandbox.poll() is None, "end.gently-signals-the-app-and-not-its-sandbox", f"{ended}, {sandbox.poll()}")
+    manager.step({"removed": scope})
+    word = manager.word(0.5)
+    report(helper.answer(30, 2) == ("done", None) and word is None, "end.gently-is-done-once-it-is-over", f"{helper.answers.get(30)}, {word}")
+    sandbox.kill()
+
+    stays = ["sh", "-c", "trap '' TERM; exec sleep 60"]
+    (app,) = chat(start("e"), stays)
+    at = time.monotonic()
+    helper.end(31, start("e"), gently=True)
+    result, took, word = helper.answer(31, 14), time.monotonic() - at, manager.word(0.5)
+    report(result == ("refused", "it goes on") and 9.5 < took < 12 and app.poll() is None and word is None, "end.one-that-declines-is-left",
+           f"{result}, {took:.2f} s, {app.poll()}, {word}")
+    helper.end(32, start("e"), gently=True)
+    time.sleep(0.3)
+    helper.end(33, start("e"))
+    first, second_word = manager.word(2), manager.word(4)
+    report([first and first["called"], second_word and second_word["called"]] == ["Stop", "Kill"], "end.the-persons-own-word-takes-its-place",
+           f"{first}, {second_word}")
+    manager.step({"removed": scope})
+    report(helper.answer(32, 2) == helper.answer(33, 2) == ("done", None), "end.both-are-told", f"{helper.answers.get(32)}, {helper.answers.get(33)}")
+    app.kill()
+
     # The id of all zeros is no start: the manager takes it for the unit of whoever asks, the app's own.
     manager.step(dict(unit=PHOTOS, active="active", sub="running", start=start(6), caller=True))
     manager.step({"holds": "ListUnitsByPatterns"})
@@ -537,13 +630,18 @@ try:
     manager.proc.kill()
     report(held == {"held": "GetUnitByInvocationID"} and helper.answer(40, 2) == ("unknown", None), "end.the-manager-goes", f"{held}, {helper.answers.get(40)}")
 
-    # The bus goes: so does the helper, and the package starts another.
+    # The bus goes while the helper waits for a manager: so does the helper, and the package starts another.
+    # (It has seen the manager go and asked who has its name: the orders where it has not are below.)
+    report(helper.until(lambda: helper.state["state"] == "noService"), "the-manager-has-gone", json.dumps(helper.state))
     os.kill(bus_pid, signal.SIGTERM)
     bus_pid = None
     try:
         report(helper.proc.wait(5) == 0, "the-bus-goes")
     except subprocess.TimeoutExpired:
         report(False, "the-bus-goes", "the helper is still there")
+
+    bus_goes_unread("as-a-manager-comes", has_manager=False)
+    bus_goes_unread("as-the-manager-goes", has_manager=True)
 finally:
     if bus_pid:
         os.kill(bus_pid, signal.SIGTERM)

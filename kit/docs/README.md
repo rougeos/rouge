@@ -40,9 +40,11 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [zoom.md](zoom.md) | A view that zooms and pans what is in it (`ZoomView`): using it, what moves how, why each drawn frame is within the edges, its check | `crates/core/src/zoom_view.rs`, `crates/backend-rune/src/zoom_view.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
 | [video.md](video.md) | `useVideo` and `<Video>`: what an app is told, how the picture is fitted, what plays (T2632) | `packages/components/src/useVideo.ts`, `video.tsx`, `crates/node-host/src/video.rs`, `crates/video` |
+| [terminal.md](terminal.md) | A terminal inside an app: the control, its contract, what is built | `crates/core/src/terminal`, `crates/backend-rune/src/terminal.rs` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |
 | [environment.md](environment.md) | Every environment variable, by group | the whole tree |
+| [installer-by-ear.md](installer-by-ear.md) | What the screen reader says on each page of the installer, and how it is walked (T2710) | `desktop/apps/installer`, `desktop/apps/installer/test/orca-walk.py` |
 | [on-our-image.md](on-our-image.md) | What the apps and a compositor of ours need from our OS image, checked against it; the plan for kit as image elements (a proposal) | `os/elements` (the image), `crates/node-host` |
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the

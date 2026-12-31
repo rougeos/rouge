@@ -12,7 +12,7 @@ from accounts_lib import *  # noqa: E402,F401,F403
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17", "SV18"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -74,11 +74,17 @@ SV_TITLES = {
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
+    "SV17": ("A service that cannot start costs little and comes back", "its start made to fail by a drop-in and the "
+             "socket called without pause for a minute: no call is answered, at most 30 starts and 10 s of processor "
+             "time over the idle machine's; the reason taken away, one call is answered, the socket never stopped"),
+    "SV18": ("A start stopped before the program costs little", "by an assert, then by a required unit that fails, the "
+             "socket called without pause for 20 s: at most 40 tries and 5 s of processor time over the idle machine's; "
+             "the reason taken away, a call is answered; the machine area's unit is paced the same way"),
 }
 
 
 def part_sv():
-    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV18: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -142,7 +148,8 @@ AN_TITLES = {
             "area, 0700, with a declared limit of 1 MiB"),
     "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
             "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
-            "nothing (Changed); all of it is there in the next process after a kill"),
+            "nothing (Changed); all of it is there in the next process after a kill; "
+            "an app chosen for a kind of link is that person's alone, and goes when it is forgotten"),
     "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
             "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
             "closed without an answer while another person is served, and the first is served again after it; stopped, the "
@@ -162,7 +169,7 @@ AN_TITLES = {
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
     "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
             "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
-            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "after a kill the folder is the same one, the file from before is gone and the next answer has one with the true number; with no room for the file two "
             "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
             "gone when the account is removed"),
 }

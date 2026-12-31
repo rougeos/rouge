@@ -95,6 +95,7 @@ use smithay::{
 
 use crate::app_scale::Placed;
 use crate::screens::ScreenId;
+use crate::capture::{Capture, Mark, shown};
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
 use crate::fill::{Colors, FillElement, Tone};
@@ -277,6 +278,8 @@ pub struct Gone {
     parent: WlSurface,
     /// Its surface's place from its window's, in points.
     from: Point<i32, Logical>,
+    /// What of it stays out of captures, as it was when it went, with its window's.
+    mark: Mark,
     kept: Kept,
 }
 
@@ -289,6 +292,8 @@ pub struct GoneWindow {
     over: Option<u64>,
     /// It is on the way to the dock that this window is on (to_dock.rs), its own or the one it is a dialog of.
     along: Option<u64>,
+    /// What of it stays out of captures, as it was when it went.
+    mark: Mark,
     kept: Kept,
 }
 
@@ -347,8 +352,9 @@ impl Kept {
         self.picture.pixels() < pixels(self.at)
     }
 
-    fn report(&self) -> serde_json::Value {
-        serde_json::json!({ "strength": self.look.strength, "size": self.look.size, "halved": self.is_halved() })
+    fn report(&self, mark: &Mark) -> serde_json::Value {
+        let capture: serde_json::Map<_, _> = Capture::ALL.iter().map(|&(c, name)| (name.to_string(), shown(mark, c).report())).collect();
+        serde_json::json!({ "strength": self.look.strength, "size": self.look.size, "halved": self.is_halved(), "capture": capture })
     }
 }
 
@@ -645,10 +651,10 @@ impl Leaving {
         serde_json::json!({
             "stats": self.stats,
             "pixels": self.gone.iter().map(|g| pixels(g.kept.at)).sum::<u64>(),
-            "leaving": self.gone.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
+            "leaving": self.gone.iter().map(|g| g.kept.report(&g.mark)).collect::<Vec<_>>(),
             "window_stats": self.window_stats,
             "window_pixels": self.windows_pixels(),
-            "windows": self.windows.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
+            "windows": self.windows.iter().map(|g| g.kept.report(&g.mark)).collect::<Vec<_>>(),
         })
     }
 }
@@ -823,13 +829,18 @@ impl Comp {
         let place = Rectangle::new((place.loc.x.saturating_sub(at.x), place.loc.y.saturating_sub(at.y)).into(), place.size);
         // The middle of the popup's window geometry, so without the room of a shadow; kept inside
         // the picture, since the geometry is the client's to name.
-        let geo = crate::shape::sane_rect(PopupKind::Xdg(popup).geometry());
+        let geo = crate::shape::sane_rect(PopupKind::Xdg(popup.clone()).geometry());
         let mid = |g: i32, gs: i32, p: i32, ps: i32| {
             let (p, end) = (f64::from(p), f64::from(p) + f64::from(ps));
             if geo.is_empty() { (p + end) / 2.0 } else { ((f64::from(g) + f64::from(gs) / 2.0) * scale).clamp(p, end) }
         };
         let middle = (mid(geo.loc.x, geo.size.w, place.loc.x, place.size.w), mid(geo.loc.y, geo.size.h, place.loc.y, place.size.h));
-        Ok(Gone { screen, root, parent, from, kept: Kept::new(scale, place, middle, picture, (exit, AT_REST), now) })
+        // Its own mark, and whether its window is hidden.
+        let window = self.window_for_surface(&root);
+        let corner = window.as_ref().map(|w| crate::shape::sane_rect(w.geometry()).loc).unwrap_or_default();
+        let mut mark = crate::capture::mark_of_popup(surface, from - corner);
+        mark.is_whole = window.is_some_and(|w| crate::capture::is_hidden_whole(&w));
+        Ok(Gone { screen, root, parent, from, mark, kept: Kept::new(scale, place, middle, picture, (exit, AT_REST), now) })
     }
 
     /// A shown window is about to go, by `watch` or as its toplevel is destroyed: still among the
@@ -851,6 +862,9 @@ impl Comp {
         let screen = self.leaving.windows_shown.iter().find(|s| s.id == id).map(|s| s.screen);
         let from = self.entering.take(id).unwrap_or(AT_REST);
         let kept = self.keep_window(w, id, from, is_whole);
+        // Its picture has its popups, those leaving too: what is hidden of them stays hidden.
+        let mut of_gone = Mark::default();
+        self.leaving.gone.iter().filter(|g| g.root == *root).for_each(|g| of_gone.add(&g.mark));
         // Its popups are in its picture, or go at once with it.
         self.leaving.gone.retain(|g| g.root != *root);
         self.leaving.shown.retain(|s| s.root != *root);
@@ -861,7 +875,9 @@ impl Comp {
         if let Some(kept) = self.leaving.window_stats.count("a window", t0, kept)
             && let Some(screen) = screen
         {
-            self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, along: None, kept });
+            let mut mark = self.capture_mark(w);
+            mark.add(&of_gone);
+            self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, along: None, mark, kept });
             self.let_go_later(KEPT);
         }
     }

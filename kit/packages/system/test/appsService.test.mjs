@@ -48,6 +48,7 @@ test("List: the page's example", async (t) => {
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
       catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200, mark: { kind: "value", value: "4c1f" }, sourceMark: { kind: "value", value: "a07b" } } },
+      catalogueFetch: undefined,
       mark: { kind: "value", value: "a07b" },
     }],
     openMark: { kind: "value", value: "5e1f" },
@@ -77,7 +78,28 @@ test("List: no apps is an empty list, and what is left out says why", () => {
   ]);
   const { catalogue, branch, mark, ...source } = SOURCE;
   assert.deepEqual(read({ apps: [], sources: [{ ...source, state: "off", branch_missing: "not-given", catalogue_missing: "never-fetched" }] }).sources[0],
-    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" }, mark: UNKNOWN });
+    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" }, catalogueFetch: undefined, mark: UNKNOWN });
+});
+
+test("List: why there is no catalogue yet, or no newer one; an older service says nothing", () => {
+  const read = (fields) => appsService.list.read({ apps: [], sources: [{ ...SOURCE, ...fields }] }).sources[0];
+  for (const word of ["fetching", "offline", "failed", "metered"]) {
+    const missing = read({ catalogue: undefined, catalogue_missing: "never-fetched", catalogue_fetch: word });
+    assert.deepEqual([missing.catalogue, missing.catalogueFetch], [{ kind: "missing", reason: "never-fetched" }, word]);
+    // An old catalogue is still there beside it.
+    const old = read({ catalogue_fetch: word });
+    assert.deepEqual([old.catalogue.kind, old.catalogueFetch], ["value", word]);
+  }
+  assert.equal(read({}).catalogueFetch, undefined);
+  assert.equal(read({ catalogue_fetch: "a word of tomorrow" }).catalogueFetch, "not-known");
+  for (const catalogue_fetch of [null, 1, true]) assert.throws(() => read({ catalogue_fetch }), `${catalogue_fetch}`);
+});
+
+test("Access, as Software is answered: the person was asked or not is not known, never a no", () => {
+  const { isFirstStart, asks } = appsService.access.read({
+    id: "a", place: "account", source: "s", branch: "stable", commit: "c", first_start_missing: "not-for-you", asks: ["files"],
+  });
+  assert.deepEqual([isFirstStart, asks], [UNKNOWN, { kind: "value", value: ["files"] }]);
 });
 
 test("the apps that come with the system: read, none, not readable, and an older service", async (t) => {
@@ -711,9 +733,20 @@ test("what changes something: the call as the service takes it, its job, and its
 //
 
 const SERVICE = new URL("../../../../os/", import.meta.url);
+const OWN = readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8");
+// The base's file says `catalogue_fetch` from image 32 on (branch base/store-installs, T516). Until
+// that is on this branch, these tests hold our readers to the copy of it beside them. Once it is, they
+// read the base's own: then delete apps-next.varlink, NEXT, isBehind and the test of the copy.
+const NEXT = readFileSync(new URL("apps-next.varlink", import.meta.url), "utf8");
+const isBehind = !OWN.includes("catalogue_fetch");
+const INTERFACE = isBehind ? NEXT : OWN;
+
+test("the copy of the interface file is the base's", { skip: isBehind && "the base's file of image 32 is not on this branch yet" }, () => {
+  assert.equal(NEXT, OWN);
+});
 
 test("the readers and the interface file name the same fields, words and errors", () => {
-  const { name, types, methods, errors } = readInterface(readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8"));
+  const { name, types, methods, errors } = readInterface(INTERFACE);
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -736,6 +769,7 @@ test("the readers and the interface file name the same fields, words and errors"
     }
     if (path === "List.image_apps") return pick.words[path] ?? "known";
     if (path.endsWith(".has_data")) return "yes";
+    if (path.endsWith(".catalogue_fetch")) return "fetching";
     if (path.endsWith(".kept_apps")) return "known";
     return { string: "text", int: 7, bool: true, object: {} }[type.name] ?? make(types[type.name], path, pick);
   };
@@ -757,6 +791,14 @@ test("the readers and the interface file name the same fields, words and errors"
     ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
     ...(methods.Read?.answer.fields.image_apps ? [] : ["Read.image_apps", "Read.kept_apps", "Read.open_mark", "Read.open_mark_missing"]),
   ];
+  // `catalogue_fetch` has no `_missing` beside it: its words are in its own comment.
+  const fetches = types.Source.fields.catalogue_fetch.above.replace(/\([^)]*\)/g, "").split(":")[1].split(".")[0].split(/,| or /).map((w) => w.trim());
+  assert.deepEqual(fetches, ["fetching", "offline", "failed", "metered"]);
+  for (const catalogue_fetch of fetches) {
+    assert.equal(appsService.list.read({ apps: [], sources: [{ ...SOURCE, catalogue_fetch }] }).sources[0].catalogueFetch, catalogue_fetch);
+  }
+  // Software is not told the person's answers: nothing that an app must tell apart from not known.
+  const untold = { "Access.first_start_missing": "not-for-you" };
   // Their words are not in a `_missing` field's comment as the others are: without a hyphen.
   const plain = { "Watch.jobs.id_missing": ["many", "shared"] };
   for (const method of Object.values(appsService)) {
@@ -795,7 +837,10 @@ test("the readers and the interface file name the same fields, words and errors"
     assert.ok(all.length > 0);
     for (const [path, words] of all) {
       if (plain[path]) for (const word of plain[path]) assert.ok(methods[method.method].answer && says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
-      for (const word of words ?? []) assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      for (const word of words ?? []) {
+        if (untold[path] === word) assert.deepEqual(ask({ isMissing: true, words: { [path]: word } }).isFirstStart, UNKNOWN);
+        else assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      }
     }
   }
   // What only a NoFramework failure has.

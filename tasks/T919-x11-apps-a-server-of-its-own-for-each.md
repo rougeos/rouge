@@ -1,11 +1,11 @@
 ---
 id: T919
 title: X11 apps: a server of its own for each, the base's half
-status: in-progress
-owner: t919-x11
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T23:53Z
+updated: 2026-12-30T14:39Z
 parent: T346
 ---
 
@@ -23,7 +23,7 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 
 - [x] The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
 - [x] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
-- [ ] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
+- [x] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
 - [x] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
 - [x] Memory and start time of one server measured on the lab PC
 - [x] Read by both outside harnesses before it merges
@@ -88,3 +88,13 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-29T22:55Z The whole trial of F35 and F36 runs again with the repaired call (gh-52631807771), with a Flatpak broken on purpose for the rows about sub-sandboxes.
 - 2026-12-29T23:52Z Whole trial of F35 and F36 passes on x86_64 (gh-52637126803, 55 of 55); the three copy rows are seen red with a Flatpak broken on purpose. One row, the sub-sandbox of an app x11 was taken from, has not been seen red yet.
 - 2026-12-29T23:53Z The sub-sandbox rows are explained and green: the test sent the portal other bytes than it meant to, the portal and our Flatpak do their part. The whole trial is green on x86_64 (55 checks). Accepted for image 31. Not tried: aarch64, a computer with a graphics card.
+- 2026-12-30T01:33Z The base's half is finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:13Z Nothing left to build: it is in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). Seen on the test PC: Affinity, which needs X11, opens and is drawn; Minecraft, whose package does not ask for X11, gets no X11 server.

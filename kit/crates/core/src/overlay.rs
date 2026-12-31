@@ -57,13 +57,16 @@ pub struct Overlay {
     pub outside: bool,
     /// When it closes, focus goes back to the anchor (without the keyboard ring).
     pub restore: bool,
+    /// The key of the control that opened it, where that is not its anchor (a bar's item, whose menu
+    /// is placed against the shape it draws): focus goes back to it.
+    pub opener: Option<String>,
     /// The pointer and the keyboard pass through it (a tooltip).
     pub passive: bool,
 }
 
 impl Default for Overlay {
     fn default() -> Self {
-        Overlay { anchor: None, at: None, side: Side::Bottom, align: Align::Start, gap: 0.0, margin: 8.0, fit: false, within: None, modal: false, outside: true, restore: true, passive: false }
+        Overlay { anchor: None, at: None, side: Side::Bottom, align: Align::Start, gap: 0.0, margin: 8.0, fit: false, within: None, modal: false, outside: true, restore: true, opener: None, passive: false }
     }
 }
 

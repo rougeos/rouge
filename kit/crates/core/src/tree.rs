@@ -48,10 +48,10 @@ impl Node {
     }
 
     /// Whether the element itself can take the keyboard's focus: what its props say
-    /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
+    /// ([`Props::focusable`]), else a field, a range control, a surface or a terminal. Never a disabled one.
     pub fn takes_focus(&self) -> bool {
         !self.props.disabled
-            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface) || self.props.listens(crate::protocol::listen::ADJUST))
+            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface | Kind::Terminal) || self.props.listens(crate::protocol::listen::ADJUST))
     }
 }
 
@@ -68,6 +68,8 @@ pub struct InputState {
     pub password: Option<Password>,
     /// What the interface was last told of the password.
     pub told: PasswordTold,
+    /// `value` is a document's string (document.rs).
+    pub document: bool,
 }
 
 /// What the interface knows of a password field.
@@ -127,7 +129,7 @@ pub enum Effect {
     AutoFocusCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
     InputReplaced(NodeId),
-    /// An input's `secure` or `multiline` changed.
+    /// An input's `secure`, `multiline` or `document` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
     /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
@@ -448,7 +450,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, ..InputState::default() };
+                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, document: props.document, ..InputState::default() };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -529,7 +531,7 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password)
+                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password || i.document != props.document)
                 {
                     // An ordinary input from here on asks for one: what is in it is none.
                     if i.password != props.password {
@@ -540,6 +542,7 @@ impl Tree {
                     i.revealed = props.revealed;
                     i.multiline = props.multiline;
                     i.password = props.password;
+                    i.document = props.document;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
                 if was.draggable != props.draggable {
@@ -973,13 +976,14 @@ impl Tree {
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.
     pub fn takes_edits(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input) && !self.is_disabled_within(id)
+        // A surface: a web page. Its backend knows whether whoever draws on it takes any.
+        self.nodes.get(&id).is_some_and(|n| matches!(n.kind, Kind::Input | Kind::Surface)) && !self.is_disabled_within(id)
     }
 
     /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
     /// which the app reads and writes as a whole only.
     pub fn takes_insert(&self, id: NodeId) -> bool {
-        self.takes_edits(id) && !self.nodes[&id].props.secure
+        self.takes_edits(id) && self.nodes[&id].kind == Kind::Input && !self.nodes[&id].props.secure
     }
 
     /// The keys of virtual list `list`'s rows, as its children are now. Rows that went since they

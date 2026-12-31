@@ -2620,13 +2620,15 @@ where
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // Behind its popups.
-            let pictures = s.pictures.elements(r, s.ways, l.wl_surface(), geo.size, loc, scale);
+            let (pictures, over_way) = s.pictures.elements(r, s.ways, l.wl_surface(), geo.size, loc, scale);
             let is_dock = s.pictures.is_dock(l.wl_surface());
             if is_dock || !pictures.is_empty() {
                 let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
                 out.splice(own..own, pictures);
                 if is_dock {
                     along(r, out, s, own, scale);
+                    // (In front of the window that arrives.)
+                    out.splice(own..own, over_way);
                 }
             }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));

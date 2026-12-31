@@ -2,7 +2,7 @@
 //! What is known of each disk: whether everything that was written is on it, and if not, whether
 //! anybody was told. The next process of this service takes it over.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -92,6 +92,9 @@ pub struct Records {
     of: BTreeMap<u64, Account>,
     /// Below this number, a disk that is not in here may have been.
     lost_below: u64,
+    /// The volumes, by disk and place, of which a round of the writing out is under way.
+    #[serde(default)]
+    writing: BTreeSet<(u64, u32)>,
 }
 
 impl Records {
@@ -103,10 +106,21 @@ impl Records {
     }
 
     /// As the next process takes them over. It does not know how far an opening or a closing has
-    /// come: the kernel says once that it could not write something, and not again.
+    /// come: the kernel says once that it could not write something, and not again. Nor what a
+    /// round of the writing out has heard, if one was under way.
     pub fn taken_over(mut self) -> Records {
         self.of.values_mut().filter(|a| matches!(a, Closing(Some(_)))).for_each(|a| *a = Lost);
+        std::mem::take(&mut self.writing).into_iter().for_each(|(seq, _)| self.set(seq, Lost));
         self
+    }
+
+    /// A round of the writing out of a volume is about to begin, or has ended and its end is
+    /// taken note of.
+    pub fn writes(&mut self, seq: u64, place: u32, is_under_way: bool) {
+        match is_under_way {
+            true => self.writing.insert((seq, place)),
+            false => self.writing.remove(&(seq, place)),
+        };
     }
 
     /// Whether anything is known of it: nothing is of one that was never opened here.
@@ -261,6 +275,20 @@ mod tests {
                 assert!(!records.ends(1, now), "nothing was opened since");
             }
         }
+    }
+
+    #[test]
+    fn a_round_that_was_under_way_is_a_loss_for_the_next_process() {
+        let mut records = Records::default();
+        records.opens(1, true, Count::Nothing);
+        records.is_open_to_write(1, Clean);
+        records.writes(1, 1, true);
+        records.writes(1, 2, true);
+        records.writes(1, 2, false);
+        assert_eq!(records.get(1), Written(Count::Nothing), "in this process nothing is lost by it");
+        assert_eq!(records.clone().taken_over().get(1), Lost);
+        records.writes(1, 1, false);
+        assert_eq!(records.taken_over().get(1), Written(Count::Nothing), "between rounds nothing is");
     }
 
     #[test]

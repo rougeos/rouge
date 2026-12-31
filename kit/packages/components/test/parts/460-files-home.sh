@@ -2,7 +2,7 @@
 # check restarts it under our compositor, which has it bring its window back (T426).
 part files-home 7
 build() {
-  (cd "$kit/../apps/files" && timeout 120 npm run build &&
+  (cd "$kit/../apps/files" && timeout 120 "$kit/../tools/yarn" run build &&
     timeout 120 node "$cli" build --entry test/reopen.ts --css src/app.css --out dist/reopen.mjs)
 }
 run() {

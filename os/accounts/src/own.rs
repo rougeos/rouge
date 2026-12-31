@@ -16,8 +16,10 @@ use crate::greet;
 use crate::keyboard;
 use crate::memory_guard;
 use crate::mounts;
+use crate::area_key;
 use crate::pair::{self, Pair};
 use crate::procs;
+use crate::reauth;
 use crate::question;
 use crate::signin;
 use crate::slow;
@@ -32,13 +34,15 @@ use crate::tries;
 use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Created, Ctx, Ended, Images, NewAccount, NotDone, Res};
-use crate::store::{Area, Note};
+use crate::store::Area;
+#[cfg(test)]
+use crate::store::Note;
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -116,11 +120,26 @@ fn ctx() -> Ctx<'static> {
 
 /// `Ctx::ended`: the wrong tries were at a password that is gone.
 fn ended(name: &str, what: Ended) {
+    ended_at(&way(), &svc().area, name, what);
+}
+
+/// The same, on the area's image and records given: what a test can hand it.
+fn ended_at(way: &area_key::Way, area: &Area, name: &str, what: Ended) {
+    // The area's key slot goes with the right to one, and with the account: by
+    // the account's ID, whatever record cannot be read.
+    if let Ended::NoAreaKey(account) | Ended::Gone(_, account) = &what {
+        if let Err(e) = way.drop_account(account) {
+            rouge_peer::log!("{name}: their key slot in the machine area was not removed: {e}");
+        }
+    }
+    if let Ended::NoAreaKey(_) = what {
+        return;
+    }
     tries::forget(name);
     if let Ended::Gone(uid, id) = what {
         question::forget(&id);
         // Not of the account's existence: a name made again starts without it.
-        if let Err(e) = svc().area.remove_note(name) {
+        if let Err(e) = area.remove_note(name) {
             rouge_peer::log!("{name}: the note: {e}");
         }
         uid.into_iter().for_each(|uid| forget_notice(name, uid));
@@ -252,7 +271,19 @@ fn refresh_now() {
         }
         Err(e) => rouge_peer::log!("records: {e}"),
     }
+    // The slots of accounts that are gone or no administrator any more.
+    match way().sweep(|| key_holders(&svc().area)) {
+        Ok(0) => {}
+        Ok(n) => rouge_peer::log!("the machine area: {n} key slot(s) that were no administrator's are gone"),
+        Err(e) => rouge_peer::log!("the machine area's key slots: {e}"),
+    }
     tell_people();
+}
+
+/// Whose the area's key slots may be, from one reading of the records. An error
+/// where one of them cannot be read, so that no slot goes: it may be theirs.
+fn key_holders(area: &Area) -> Res<Vec<String>> {
+    Ok(area.all_records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect())
 }
 
 /// What each signed-in account is told of the accounts (people.rs): nothing
@@ -795,6 +826,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             note_public(&rec, &vk);
             drop(vk);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
+            if area_key::holds_a_key(&rec) {
+                area_key_in_open_folder(name);
+            }
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
@@ -859,6 +893,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 found = None;
             }
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
+            if sized.is_ok() {
+                keep_area_key(&top, name);
+            }
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
             let size = sized.and_then(|s| folder::attach(name, Some((rec.uid, rec.gid))).map(|_| s))?;
@@ -952,6 +989,13 @@ pub(crate) fn accounts_to_be() -> Res<Vec<Record>> {
 pub(crate) fn check_administrator(by: (u32, &str), caller: &UnixStream, secret: &[u8]) -> Answer {
     serving(caller);
     check_password(by.1, caller, secret, Instant::now() + CHECK_WAIT, || still_administrator(by), |_, _| still_administrator(by))
+}
+
+/// The password of the person `name` for the question whether it is them: the
+/// lock's check.
+pub(crate) fn check_own(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
+    serving(caller);
+    check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), |_, _| Ok(()))
 }
 
 /// A change that a person's program asks for, of the account `name`: their own, or
@@ -1352,7 +1396,11 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     // The locks of `op_admin`, in its order.
     let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };
     give_copies(caller, end, pair.as_ref());
-    let said = asked_change(op, caller, end, &name, |begin| ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin));
+    let said = asked_change(op, caller, end, &name, |begin| {
+        let said = ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin);
+        area_key_in_open_folder(&name);
+        said
+    });
     drop(pair);
     drop(admins);
     // What an administrator is told of the disk's space is another file's.
@@ -1590,8 +1638,8 @@ fn note_signin(name: &str, by_key: bool) {
     }
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
-    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false, ..area.read_note(name) };
-    if let Err(e) = area.write_note(name, &note) {
+    let signin = Some(last.map_or(1, |n| n.saturating_add(1)));
+    if let Err(e) = area.change_note(name, |n| (n.signin, n.unsaved) = (signin, false)) {
         rouge_peer::log!("{name}: the note of the sign-in: {e}");
     }
 }
@@ -1601,8 +1649,7 @@ fn note_signin(name: &str, by_key: bool) {
 fn note_unsaved(name: &str) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let area = &svc().area;
-    let note = Note { unsaved: true, ..area.read_note(name) };
-    if let Err(e) = area.write_note(name, &note) {
+    if let Err(e) = area.change_note(name, |n| n.unsaved = true) {
         rouge_peer::log!("{name}: the note of what was not saved: {e}");
     }
 }
@@ -1611,11 +1658,8 @@ fn note_unsaved(name: &str) {
 /// a clean sign-out after it was told, so that it is said again after a crash.
 fn note_lost(area: &Area, name: &str, lost: Option<bool>) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let note = area.read_note(name);
-    if note.lost != lost {
-        if let Err(e) = area.write_note(name, &Note { lost, ..note }) {
-            rouge_peer::log!("{name}: the note of the log set aside: {e}");
-        }
+    if let Err(e) = area.change_note(name, |n| n.lost = lost) {
+        rouge_peer::log!("{name}: the note of the log set aside: {e}");
     }
 }
 
@@ -1663,6 +1707,63 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
         });
     }
     None
+}
+
+fn way() -> area_key::Way<'static> {
+    area_key::Way { image: Path::new(area_key::IMAGE), keeper: &area_key::keeper_key }
+}
+
+/// The key to the machine area in the folder of `name`, its top level mounted at
+/// `top` (area_key.rs). The account's lock is held. Nothing here keeps anybody
+/// out: what fails is said, and tried again at the next sign-in.
+fn keep_area_key(top: &Path, name: &str) {
+    use area_key::Found;
+    let done = slow::timed("keeping the key to the machine area", || record(name).and_then(|r| way().upkeep(top, &r, &svc().key)));
+    let wrong = match done {
+        Ok(Found::Opens | Found::Nothing) => None,
+        Ok(Found::Added) => {
+            rouge_peer::log!("{name}: their key to the machine area was added");
+            None
+        }
+        Ok(Found::Removed) => {
+            rouge_peer::log!("{name}: no administrator; their key to the machine area is gone");
+            None
+        }
+        Ok(Found::DoesNotOpen) => {
+            rouge_peer::log!("{name}: the key in their folder does not open the machine area of this computer. It is not the area that the key was made for, and nothing was added to it (D110: it is not set aside yet)");
+            Some("does_not_open")
+        }
+        Ok(Found::NoRoom) => {
+            rouge_peer::log!("{name}: the machine area has no free key slot for another administrator");
+            Some("no_room")
+        }
+        Ok(Found::NoArea) => {
+            rouge_peer::log!("{name}: no machine area to keep a key to");
+            return;
+        }
+        Err(e) => {
+            rouge_peer::log!("{name}: their key to the machine area was not kept up: {e}");
+            return;
+        }
+    };
+    if let Err(e) = svc().area.change_note(name, |n| n.area_key = wrong.map(String::from)) {
+        rouge_peer::log!("{name}: the note: {e}");
+    }
+}
+
+/// The same for an account whose folder is open already: its top level is
+/// mounted for the moment. The account's lock is held.
+fn area_key_in_open_folder(name: &str) {
+    if !matches!((folder::is_open(name), folder::is_closing(name)), (Ok(true), Ok(false))) {
+        return;
+    }
+    let done = folder::mount_top(name).and_then(|top| {
+        keep_area_key(&top, name);
+        folder::unmount_top(name)
+    });
+    if let Err(e) = done {
+        rouge_peer::log!("{name}: their key to the machine area: {e}");
+    }
 }
 
 /// All the sign-out waits for the compositor's answer, the start of the unit
@@ -2086,6 +2187,7 @@ fn op_admin(req: &Value) -> R {
         let mut after = rec;
         pair::set_right(&mut after, on, None)?;
         steps::update(&ctx(), name, |r| *r = after)?;
+        area_key_in_open_folder(name);
         Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
     })
 }
@@ -2216,7 +2318,7 @@ fn op_list(_req: &Value) -> R {
             let note = svc().area.read_note(&r.user_name);
             json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
                    "real_name": r.real_name, "provisional": r.provisional,
-                   "last_signin": note.signin, "unsaved": note.unsaved})
+                   "last_signin": note.signin, "unsaved": note.unsaved, "area_key": note.area_key})
         })
         .collect();
     Ok(json!({"users": v}))
@@ -2427,25 +2529,15 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
-/// The user ID of the process at the other end, as the kernel recorded it
-/// when it connected (`SO_PEERCRED`); None if it cannot be read.
-fn peer_uid(s: &UnixStream) -> Option<u32> {
-    // SAFETY: getsockopt into a ucred of the size given.
-    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let r = unsafe {
-        libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut c as *mut libc::ucred as *mut libc::c_void, &mut len)
-    };
-    (r == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(c.uid)
-}
-
 /// `room BYTES` (task T262): keep BYTES of the partition free for an update
 /// while the caller keeps this connection open. Root only: the socket is
 /// already root's alone (0600 in a 0700 folder); the caller's user ID is
 /// read from the socket all the same, so that a change of the socket's mode
 /// cannot open this request to others. Where a root caller runs is not
 /// checked: root can be anywhere and claim anything (os/peer, "What it
-/// cannot tell").
+/// cannot tell"), so the user ID alone is asked (`rouge_peer::peer_uid`),
+/// not the whole check, which refuses a root process in a control group it
+/// does not know (os/docs/service.md, "Who is calling").
 ///
 /// The hold lasts until the caller closes the connection, sends anything
 /// more (a protocol error: F15), or `space::HOLD_CEILING` from its start.
@@ -2453,13 +2545,18 @@ fn peer_uid(s: &UnixStream) -> Option<u32> {
 /// (H4). The caller must not half-close its end (shutdown for writing): the
 /// service reads that as the end of the hold.
 fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
-    match peer_uid(stream) {
-        Some(0) => {}
-        Some(u) => return Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
-        None => return Err(json!({"error": "NotAllowed: the caller could not be identified"})),
-    }
+    root_alone(rouge_peer::peer_uid(stream.as_fd()).map(rouge_peer::UncheckedUid::number))?;
     let (bytes, want) = room_args(req)?;
     space::hold_room(bytes, want)
+}
+
+/// Who `room` takes, by the caller's user ID.
+fn root_alone(uid: Option<u32>) -> Result<(), Value> {
+    match uid {
+        Some(0) => Ok(()),
+        Some(u) => Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
+        None => Err(json!({"error": "NotAllowed: the caller could not be identified"})),
+    }
 }
 
 /// A room request's (bytes, want): `bytes` what must be free (what bootc
@@ -2706,6 +2803,7 @@ pub fn run() {
     *PEOPLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(people::Files::new(Path::new(people::DIR)));
     commit_and_publish();
     space::start_loop(rewatch_again, commit_and_publish);
+    crate::spare::start();
     if let Err(e) = userdb::start(snap) {
         rouge_peer::log!("userdb: {e}");
     }
@@ -2727,6 +2825,9 @@ pub fn run() {
     }
     if let Err(e) = question::start() {
         rouge_peer::log!("question: {e}");
+    }
+    if let Err(e) = reauth::start() {
+        rouge_peer::log!("whether it is them: {e}");
     }
     if let Err(e) = greet::start() {
         rouge_peer::log!("greet: {e}");
@@ -2786,6 +2887,132 @@ pub(crate) mod tests {
         steps::passwd_proven(&ctx, "ben", key.as_bytes(), b"another", || Ok(())).unwrap();
         assert_eq!(said(), Some((json!("password_by_recovery_key"), Value::Null, true)));
         assert_eq!(password_set(&b.area, "nobody"), None);
+    }
+
+    /// ann and ben, administrators, with their slots in a real area, and `ended`
+    /// as the service has it, on that area.
+    fn with_area_keys(tag: &str, then: impl FnOnce(&crate::steps::tests::Bed, &crate::area_key::tests::Bed, &dyn Fn(&str, Ended))) {
+        use crate::area_key::tests as area;
+        let b = crate::steps::tests::Bed::new(tag);
+        crate::steps::tests::ann_and_ben(&b);
+        let Some(a) = area::bed(&format!("{tag}-area")) else { return };
+        for name in ["ann", "ben"] {
+            let mut rec = b.area.read_record(name).unwrap().unwrap();
+            rec.admin = true;
+            b.area.write_record(&rec).unwrap();
+            assert_eq!(a.upkeep(&a.folder(name), &rec), area_key::Found::Added);
+        }
+        let ended = |name: &str, what: Ended| {
+            let way = area_key::Way { image: &a.image, keeper: &area::keeper };
+            ended_at(&way, &b.area, name, what);
+        };
+        then(&b, &a, &ended);
+    }
+
+    fn whose(a: &crate::area_key::tests::Bed) -> Vec<String> {
+        a.slots().into_iter().map(|s| s.1).collect()
+    }
+
+    // The folders are shut here: nothing is mounted, and no sweep runs.
+    #[test]
+    fn a_demotion_takes_the_accounts_slot_with_it() {
+        use crate::steps::tests::Imgs;
+        for broken in [false, true] {
+            with_area_keys(&format!("own-demote-{broken}"), |b, a, ended| {
+                if broken {
+                    std::fs::write(b.dir.join("accounts/users/other.json"), "{").unwrap();
+                    assert!(b.area.all_records().is_err());
+                }
+                let images = Imgs(b.disk.clone());
+                let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+                let ann = b.area.read_record("ann").unwrap().unwrap().luks_uuid;
+                steps::update(&ctx, "ben", |r| r.admin = false).unwrap();
+                assert_eq!(whose(a), [ann]);
+            });
+        }
+    }
+
+    // A demotion cut before the record was written, finished by the recovery.
+    #[test]
+    fn a_demotion_that_was_cut_takes_the_slot_when_it_is_finished() {
+        use crate::steps::tests::Imgs;
+        with_area_keys("own-demote-cut", |b, a, ended| {
+            let images = Imgs(b.disk.clone());
+            let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+            let mut after = b.area.read_record("ben").unwrap().unwrap();
+            (after.admin, after.generation) = (false, after.generation + 1);
+            b.area.write_intent("ben", &crate::store::Intent::Update { record: after, sweep: vec![], entry: None }).unwrap();
+            steps::recover(&ctx, "ben").unwrap();
+            assert_eq!(a.slots().len(), 1);
+        });
+    }
+
+    #[test]
+    fn an_erasure_takes_the_accounts_slot_with_it() {
+        use crate::steps::tests::Imgs;
+        for broken in ["", "other", "ben"] {
+            with_area_keys(&format!("own-erase-{broken}"), |b, a, ended| {
+                let ann = b.area.read_record("ann").unwrap().unwrap().luks_uuid;
+                if !broken.is_empty() {
+                    std::fs::write(b.dir.join(format!("accounts/users/{broken}.json")), "{").unwrap();
+                }
+                let images = Imgs(b.disk.clone());
+                let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+                steps::wipe(&ctx, "ben").unwrap();
+                assert_eq!(whose(a), [ann], "{broken}");
+            });
+        }
+    }
+
+    #[test]
+    fn the_sweep_hears_of_administrators_or_nothing() {
+        use crate::steps::tests::{ann_and_ben, Bed};
+        let b = Bed::new("own-holders");
+        ann_and_ben(&b);
+        let mut ben = b.area.read_record("ben").unwrap().unwrap();
+        ben.admin = false;
+        b.area.write_record(&ben).unwrap();
+        let mut ann = b.area.read_record("ann").unwrap().unwrap();
+        ann.admin = true;
+        b.area.write_record(&ann).unwrap();
+        assert_eq!(key_holders(&b.area), Ok(vec![ann.luks_uuid]));
+        std::fs::write(b.dir.join("accounts/users/ben.json"), "{").unwrap();
+        assert!(key_holders(&b.area).is_err());
+    }
+
+    // Task T309: who `room` takes, kind by kind, as before the read moved to
+    // os/peer: root wherever it runs, nobody else.
+    #[test]
+    fn room_takes_root_alone() {
+        assert!(root_alone(Some(0)).is_ok());
+        // A person, the setup, a system service's user, the overflow user
+        // (`nobody`), the kernel's "no user", and one that cannot be read.
+        for other in [Some(1000), Some(855), Some(850), Some(65534), Some(u32::MAX), None] {
+            let said = root_alone(other).unwrap_err().to_string();
+            assert!(said.contains("NotAllowed"), "{other:?}: {said}");
+        }
+    }
+
+    // The request itself, not only the rule: who is not root hears so before
+    // anything of what was asked is read.
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn room_says_who_may_before_it_reads_what_is_asked() {
+        let (ours, _theirs) = crate::util::as_user(1000, || UnixStream::pair().unwrap());
+        let said = op_room(&ours, &json!({"bytes": "all of it"})).map(|_| ()).unwrap_err().to_string();
+        assert!(said.contains("NotAllowed"), "{said}");
+    }
+
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn room_takes_root_alone_by_the_real_socket() {
+        // The socket's credentials are those of whoever made it.
+        for uid in [0, 1000, 850, 65534] {
+            let (ours, _theirs) = crate::util::as_user(uid, || UnixStream::pair().unwrap());
+            let read = rouge_peer::peer_uid(ours.as_fd()).map(rouge_peer::UncheckedUid::number);
+            assert_eq!(read, Some(uid));
+            assert_eq!(root_alone(read).is_ok(), uid == 0, "{uid}");
+        }
     }
 
     #[test]
@@ -2935,7 +3162,7 @@ pub(crate) mod tests {
         std::fs::write(d.join("area/notes/ann.json"), b"{\"lost\": tr").unwrap();
         assert_eq!(area.read_note("ann").lost, None);
         area.write_note("ann", &Note { signin: Some(4), ..area.read_note("ann") }).unwrap();
-        assert_eq!(area.read_note("ann"), Note { signin: Some(4), unsaved: false, lost: None });
+        assert_eq!(area.read_note("ann"), Note { signin: Some(4), unsaved: false, lost: None, area_key: None });
         // No note can be written: the sign-in that set the log aside says so.
         std::fs::remove_dir_all(d.join("area/notes")).unwrap();
         std::fs::write(d.join("area/notes"), b"").unwrap();

@@ -336,6 +336,8 @@ pub struct WindowProps {
     pub size: Option<(f32, f32)>,
     /// `size` with `height: "content"`: the width, the height being that of its `<WindowFit>`.
     pub size_content: Option<f32>,
+    /// Changes of the size of an open window take the standard resize motion.
+    pub should_animate_resize: bool,
     /// The size its content has, for its first size (`initialContentSize`;
     /// docs/proposals/window-content-size.md).
     pub content_size: Option<crate::backend::ContentSize>,
@@ -353,12 +355,14 @@ pub struct WindowProps {
     /// The desktop keeps its place for when it is opened again (`isRestorable`), by its `id`. One with a
     /// `parent` has none.
     pub restorable: bool,
+    /// It stays out of captures as a whole (`isHiddenFromCaptures`).
+    pub hidden_from_captures: bool,
 }
 
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, size, size_content, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, size, size_content, should_animate_resize, content_size, min_size, tells_late_size, parent, modal, restorable, hidden_from_captures } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -368,12 +372,14 @@ impl std::fmt::Debug for WindowProps {
             .field("first_size", first_size)
             .field("size", size)
             .field("size_content", size_content)
+            .field("should_animate_resize", should_animate_resize)
             .field("content_size", content_size)
             .field("min_size", min_size)
             .field("tells_late_size", tells_late_size)
             .field("has_parent", &parent.is_some())
             .field("modal", modal)
             .field("restorable", restorable)
+            .field("hidden_from_captures", hidden_from_captures)
             .finish()
     }
 }
@@ -389,12 +395,14 @@ impl Default for WindowProps {
             first_size: None,
             size: None,
             size_content: None,
+            should_animate_resize: false,
             content_size: None,
             min_size: None,
             tells_late_size: false,
             parent: None,
             modal: false,
             restorable: true,
+            hidden_from_captures: false,
         }
     }
 }
@@ -546,9 +554,15 @@ pub struct Props {
     /// field has. Only of an input that asks for a `password`.
     pub revealed: bool,
     pub multiline: bool,
+    /// A multi-line field whose text is a document (document.rs, T791): its first line is drawn as
+    /// the title, `value` carries its lists as marks, and typing a mark starts one.
+    pub document: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// A multi-line field where Tab types a tab and Control+Tab moves the focus on (Shift+Control+Tab
+    /// or Shift+Tab back), as in a document. Nothing in a one-line or a secure field.
+    pub inserts_tab: bool,
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,

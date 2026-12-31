@@ -99,6 +99,8 @@ export function followStateFile<T>(
   let hasNewWatch = false;
   let last: string | undefined;
   let waiting: (() => void)[] = [];
+  /** Those of the reading that is under way: the watch's end settles them too. */
+  let asked: (() => void)[] = [];
   let cancelCheck: (() => void) | undefined;
   let checksTold = 0;
 
@@ -182,7 +184,7 @@ export function followStateFile<T>(
     isReading = true;
     isDirty = false;
     hasNewWatch = false;
-    const asked = waiting;
+    asked = waiting;
     waiting = [];
     cancelCheck?.();
     const before = checksTold;
@@ -213,7 +215,7 @@ export function followStateFile<T>(
       cancelCheck?.();
       clearTimeout(timer);
       for (const folder of [...watched.keys()]) drop(folder);
-      for (const resolve of waiting) resolve();
+      for (const resolve of [...asked, ...waiting]) resolve();
       waiting = [];
     },
     refresh: () => new Promise<void>((resolve) => {

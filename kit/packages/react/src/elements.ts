@@ -341,6 +341,8 @@ export interface OverlaySpec {
   outside?: boolean;
   /** Focus goes back to the anchor when it closes (default true). */
   restore?: boolean;
+  /** The key of the control that opened it, where that is not its anchor: focus goes back to it. */
+  opener?: string;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
 }
@@ -479,8 +481,19 @@ export interface InputProps extends BaseProps {
    *  its own. */
   password?: Password;
   multiline?: boolean;
+  /** A multi-line field whose text is a document: its first line is drawn as the title, and the value
+   *  carries its lists as marks at a line's start, two spaces before them for each level: `- `, `1. `,
+   *  `- [ ] ` and `- [x] `. The field draws them, and typing one starts a list. A backslash before what
+   *  looks like a mark says that it is text. The value is this field's own to read: it looks like
+   *  Markdown and is not, so give it to no Markdown reader. Every offset (`initialSelection`,
+   *  `onSelectionChange`) is the value's. */
+  document?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** A multi-line field where Tab types a tab, as in a document, and Control-Tab goes on to the next
+   *  control (Shift-Tab or Shift-Control-Tab to the one before). A person cannot guess that, so say
+   *  it in `aria-description`. Nothing in a one-line or a secure field. */
+  insertsTab?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker: nothing
    *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
@@ -625,6 +638,11 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
+export interface TerminalElementProps extends BaseProps {
+  source: string;
+}
+
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
  *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
  *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
@@ -656,7 +674,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "shouldAnimateResize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
@@ -687,6 +705,7 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  terminal: TerminalElementProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;

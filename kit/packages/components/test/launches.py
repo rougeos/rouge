@@ -523,6 +523,13 @@ def plain(work):
             {"kind": "activate"}, {"kind": "open", "paths": [f"{base}/a b/../c", f"{base}/d"]}, {"kind": "action", "name": "echo", "input": "hello"}],
             {"calls": r, "launches": s.launches()[before:]})
 
+        # The word for a new window (T2760) reaches the app with its open.
+        before = len(s.launches())
+        code, said = gdbus("Open", f"['file://{base}/d']", "{'x-rouge-new-window': <true>}")
+        s.wait_launches(before + 1)
+        check("launches.calls.new-window", code == 0 and s.launches()[before:] == [{"kind": "open", "paths": [f"{base}/d"], "isInNewWindow": True}],
+              {"said": said, "launches": s.launches()[before:]})
+
         # Refused, each with its name, and none reaches the app.
         pause()
         before = len(s.launches())

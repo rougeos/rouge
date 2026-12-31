@@ -2,12 +2,12 @@
 id: T372
 title: Settings app: the design (areas, layout, first screens)
 status: in-progress
-owner: kit-coordinator
+owner: Kit design agent (Settings, round 12)
 area: kit
 created: 2026-12-22
-updated: 2026-12-29T11:12Z
+updated: 2026-12-30T14:25Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: search; Settings: Screen; Settings: Screen, gone into one of several; Settings: Agents; Settings: Agents, a third tab or none (compare); Settings: Maintenance; Settings: Appearance; Settings: Wallpaper; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -188,6 +188,27 @@ Lean: 1
   - I lean to A: one place to follow their work, and Settings keeps who they are and what they can reach.
   - your turn: A, B or C for Agents, and what is wrong elsewhere?
 - 2026-12-29T11:11Z agent: Repaired: a screen's place now names the screen it stands beside, and the search field (now the small size) has room around it.
+- 2026-12-30T11:39Z owner: - Let's have internet accounts be at the end of You.
+  - Can we try 1px more of space between title and subtitle in the rows?
+  - Help with public wifi desc is too long. Also, no semi colons.
+  - Screen is good. But the scale picker looks too much like the theme picker. Let's have a zoomed out top left corner of a window maybe, with some text visible inside?
+  - Appearance should have automatic first.
+  - Wallpaper screen is good. Let's have an agent curate some high quality wallpapers on unsplash so that we also have real photos. Ideally in various dominant colors so that they can match accent colors. Let's scrollfade the horizontal wallpaper strips.
+  - Keyboard: let's integrate typing into keyboard. Only three tabs.
+  - The battery bar should look more like the storage bar.
+  - Rest is pretty good.
+- 2026-12-30T11:42Z agent, state: All of it is in hand: the changes on screen as the next round, and an agent looking for wallpaper photos.
+- 2026-12-30T11:55Z agent, iteration 12: Your points are drawn. Press Open Preview.
+  - Account: Internet Accounts is at the end of You. Two tabs are left, You and Other Users.
+  - Rows: 1 px more between title and subtitle. It is a change to the shared row, so every app would get it. Keep it?
+  - Help With Public Wi-Fi now says "Opens a café or hotel network's sign-in page for you." No semicolons are left in Settings.
+  - Screen: the sizes are now the top left corner of a window with some text in it. A screen turned upright gets upright pictures.
+  - Appearance: Automatic is first. The small windows also have our own window buttons now.
+  - Wallpaper: the strips fade where there is more. Photos has its place and is empty until the photos are found.
+  - Keyboard: three tabs, Keyboard, Trackpad and Mouse. Typing is a section of Keyboard, "Help While Typing".
+  - Battery: its bar is the storage bar.
+  - Your turn: is the 1 px right, and which for Agents? A: no third tab. B: Usage, what each account used and a limit. C: While Away, when it tells you. I would take A.
+- 2026-12-30T14:25Z agent: The Wallpaper page has real photos now: 35, sorted by color. To choose from them, see the task "Wallpapers: curate real photos" (T2788).
 
 ## Done when
 
@@ -459,3 +480,17 @@ Lean: 1
 - 2026-12-29T11:11Z Two repairs after the coordinator's look, pushed to kit/t372-settings-design: a screen's place names its neighbor (list and Position row); the header's search field is the small size, 4 pt above and to the right.
   - Checked: types; several screens, one of them, and Account at 720 wide, light and dark.
 - 2026-12-29T11:12Z assigned: kit-coordinator
+- 2026-12-30T11:42Z assigned: Kit design agent (Settings, round 12)
+- 2026-12-30T11:42Z The owner, 2026-12-30T11:39Z, of iteration 11:
+  - "Let's have internet accounts be at the end of You."
+  - "Can we try 1px more of space between title and subtitle in the rows?"
+  - "Help with public wifi desc is too long. Also, no semi colons."
+  - "Screen is good. But the scale picker looks too much like the theme picker. Let's have a zoomed out top left corner of a window maybe, with some text visible inside?"
+  - "Appearance should have automatic first."
+  - "Wallpaper screen is good. Let's have an agent curate some high quality wallpapers on unsplash so that we also have real photos. Ideally in various dominant colors so that they can match accent colors. Let's scrollfade the horizontal wallpaper strips."
+  - "Keyboard: let's integrate typing into keyboard. Only three tabs."
+  - "The battery bar should look more like the storage bar."
+  - "Rest is pretty good."
+  - Not answered: A, B or C for Agents. It is asked again with the next round.
+- 2026-12-30T11:53Z Iteration 12 is pushed to kit/t372-settings-design (fa1072cfa9), not yet shown to the owner: the nine remarks of 2026-12-30, rendered off screen, 49 prototype tests and the type check pass. One point between title and subtitle is a trial in the library's SectionRow. A, B or C for Agents is still open. No photos yet for the wallpaper strip.
+- 2026-12-30T11:55Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest

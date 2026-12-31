@@ -472,6 +472,8 @@ impl Comp {
     /// Another person is chosen, or nobody: nothing that was typed, said or to be
     /// waited for is theirs.
     fn greet_other(&mut self) {
+        self.spoken_hushes();
+        self.voice_hush();
         self.password.wipe();
         self.lock.said = None;
         self.lock.until = None;

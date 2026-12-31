@@ -34,6 +34,8 @@ git -C build/worktrees/NAME checkout
 
 The files stay in the branch; only the copy on disk lacks them. A piece that touches one folder can leave out more, but the source checks (`os/tools/check-sources`) read the whole tree but for `tasks/`. A merge is made in a full worktree.
 
+The packages of a new worktree are copied, not installed: `cp -cR` of the main checkout's `node_modules` and `build/yarn` (Yarn's cache), then `tools/yarn install --immutable`, which checks them against the worktree's own lock and downloads nothing that the copied cache holds (D567). `node_modules` alone also runs, but the next install fetches every package again.
+
 ## Worktrees that are finished
 
 Every worktree is read by the editor's file watcher and the system's search index; 581 of them were registered on the owner's Mac on 2026-12-24, about half of that machine's load the day before (T1275). `tools/folders list` (about half a minute, changes nothing) says of each whether it `can go`, to `ask` first (something would be lost or could not be read, it was used in the last 3 hours, or another worktree links into it) or to `keep` (somebody is or may be using it, its task is open, it has a design round, or it is one that stays), and why. `tools/folders remove PATH` removes one that can go, by its whole path, after judging it again; `--yes-ask PATH` removes that one folder though it is `ask`, after printing what is lost. It never deletes a branch, and writes each removal to `build/folders-removed.txt`.

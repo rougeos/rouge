@@ -13,6 +13,11 @@
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
+//!   {"cmd":"input"}     who takes the pointer and the keys now and since when
+//!                       (`pointer`, `keys`: `by` a state, "app", "desktop" or
+//!                       "nobody"; `since_s`), where the pointer is (`at`), and
+//!                       every state that holds or drops input (`states`;
+//!                       taken.rs). No key and no text is said
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
@@ -97,7 +102,7 @@
 //!                       alone, tints the grips over every window
 //!   {"cmd":"alignment"} how a dragged window resists where it lines up
 //!                       (align.rs): `hold`, `pass_speed`, `gap`, the defaults
-//!   {"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}
+//!   {"cmd":"set_alignment","hold":32,"pass_speed":300,"gap":1}
 //!                       any of them set now, the others kept (a drag in
 //!                       progress takes them at its next motion);
 //!                       "default":true alone for the defaults; hold 0: off
@@ -128,7 +133,9 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
-//!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
+//!   {"cmd":"voice_say","text":"…","lang":"de"}  for the check: the sentence said by the voice (voice.rs);
+//!                       answers `said`
+//!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
 //!                       `in_front`, and whether it `may_open` once by itself.
 //!                       `program`: the program that draws it (lock_program.rs),
@@ -140,7 +147,7 @@
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
 //!
-//! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! Test input only (the check's): `test_click`, `test_drag`, `test_key` (with `time_us`, pressed then),
 //! `test_motion` (to a place, or by an amount as a touchpad moves the
 //! pointer), `test_button`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
@@ -213,6 +220,8 @@ const DEADLINE: Duration = Duration::from_secs(5);
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Info,
+    /// Who takes the pointer and the keys now (taken.rs).
+    Input,
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
@@ -331,6 +340,9 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
+    /// the screen and the reader were such that it is.
+    VoiceSay { text: String, #[serde(default)] lang: String },
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
@@ -377,7 +389,7 @@ enum Request {
     /// The card never has a window's first rows (top_edge.rs), or has them again.
     TestTopHeld { on: bool },
     /// A key pressed and released, or only pressed or released (`state`).
-    TestKey { code: u32, state: Option<String> },
+    TestKey { code: u32, state: Option<String>, time_us: Option<u64> },
     /// A scroll where the pointer stands, as a device reports it
     /// (scroll.rs): `source` finger, continuous, wheel or wheel_tilt; the
     /// amount on each axis (`dx`, `dy`; a finger's 0 is its stop); a
@@ -884,7 +896,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestSwipe { .. }
         )
     {
-        state.person_input();
+        state.person_input(matches!(req, Request::TestKey { .. }));
     }
     let answer = match req {
         Request::Info => {
@@ -915,6 +927,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
             })
         }
+        Request::Input => state.taken_report(),
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Desktops => {
             let row = |s: ScreenId| {
@@ -1113,8 +1126,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
+        Request::VoiceSay { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
+            "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),
             "layout": state.layouts.has().name, "move_pictures": state.backend.move_pictures(),
         }),
         Request::Material => json!({
@@ -1457,7 +1473,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             json!({"ok": true, "cursor": cursor, "client": client, "edges": edges})
         }
-        Request::TestKey { code, state: which } => {
+        Request::TestKey { code, state: which, time_us } => {
             use smithay::backend::input::{InputTime, KeyState};
             // An evdev code; XKB's are 8 more.
             let key = smithay::input::keyboard::Keycode::new(code.saturating_add(8));
@@ -1468,7 +1484,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
             if press {
-                state.key_input(key, KeyState::Pressed, InputTime::now());
+                state.key_input(key, KeyState::Pressed, time_us.map_or_else(InputTime::now, InputTime::from_micros));
             }
             if release {
                 state.key_input(key, KeyState::Released, InputTime::now());
@@ -1932,6 +1948,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
+                // What each kind of capture shows of it (capture.rs).
+                "capture": crate::capture::Capture::ALL.iter().map(|&(c, name)| (name.to_string(), state.capture_of(w, c).report())).collect::<serde_json::Map<_, _>>(),
                 // Light or dark by its picture (top_edge.rs).
                 "top": state.top_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),

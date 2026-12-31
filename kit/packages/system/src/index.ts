@@ -1,7 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper desktop/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
-export { cleaned, isolated } from "./strangerName.ts";
+export { cleaned, foreignName, isolated, unquoted } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
@@ -9,7 +9,7 @@ export { readAppMenuRows } from "./appMenuRows.ts";
 export type { AppMenuRow } from "./appMenuRows.ts";
 export { startMenusReader } from "./menusReader.ts";
 export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
-export { forceQuit } from "./forceQuit.ts";
+export { askToEnd, forceQuit } from "./forceQuit.ts";
 export { quit } from "./quit.ts";
 export type { QuitAnswer, QuitAnswering } from "./quit.ts";
 export { openStatusMenu } from "./statusMenu.ts";
@@ -20,9 +20,9 @@ export { keyboardLayouts, layoutName, translatedLayout } from "./keyboardLayouts
 export type { KeyboardLayout } from "./keyboardLayouts.ts";
 export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
-export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
+export { appearance, appReopening, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
 export type {
-  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ScreenSettings, ScreenWrite, SessionNotices,
+  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ReopenSettings, ReopenWrite, ScreenSettings, ScreenWrite, SessionNotices,
   SessionWork, SoundDevice, SoundDeviceKind, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StatusMenu, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export { soundDeviceName } from "./soundNames.ts";
@@ -40,6 +40,8 @@ export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { openServiceStream } from "./serviceStream.ts";
+export type { ServiceStream, StreamEnd, StreamRead, StreamResult, StreamWrite } from "./serviceStream.ts";
 export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
@@ -51,6 +53,8 @@ export type { AnswersList } from "./answersList.ts";
 export type {
   Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
+export { fileDialogFailure } from "./fileDialogFailure.ts";
+export type { FileDialogFailure } from "./fileDialogFailure.ts";
 export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { catalogueOf, readCatalogueArt, readCatalogueText, readInstalledArt } from "./appsCatalogue.ts";
@@ -60,7 +64,7 @@ export { followAppChanges } from "./appChanges.ts";
 export type { AppChanges } from "./appChanges.ts";
 export type {
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppGap, AppJob, AppJobs, AppPermission, AppPermissions, AppReading, AppReason, AppsServiceError, AppSource,
-  CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
+  CatalogueFetch, CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
   RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";

@@ -15,15 +15,19 @@
     "./disk-holders": "./src/diskHolders.ts",
     "./disks": "./src/disks.ts",
     "./dock-folders": "./src/dockFolders.ts",
+    "./environments": "./src/environments.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts",
     "./installer": "./src/installer.ts"
   },
   "dependencies": {
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/intl": "*"
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/intl": "workspace:*"
   },
   "scripts": {
     "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
   }
 }

@@ -2,11 +2,11 @@
 id: T1120
 title: Preview — Animate zoom commands and follow two-finger gestures with Kit
 status: in-progress
-owner: Preview interaction agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T16:28Z
-blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.
+updated: 2026-12-30T22:59Z
+blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
 parent: T643
 ---
 
@@ -23,8 +23,8 @@ Keep this design round on T643. The first window and launch checks can continue 
 ## Done when
 
 - [x] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
-- [ ] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
-- [ ] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
+- [x] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
+- [x] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
 
 ## Log
 
@@ -107,3 +107,34 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-28T16:17Z Kit supplied the combined T1118 and T2336 branch at ddc09b941. Kit reports 67,522 frames checked across three seeds. The four existing Preview examples passed types at efbef34e1. The matching Mac module build is 52335006824.
 - 2026-12-28T16:28Z T643 iteration 9 uses efbef34e1 with T1118 at ddc09b941. The four examples and their View menus passed offscreen review in light and dark at 1× and 2×. Zoom crosses 100% freely. J saves the last frames locally in this trial if the picture jumps.
 - 2026-12-28T16:28Z blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.
+- 2026-12-30T03:32Z unblocked: The owner reproduced the jump and reported zoom-in moving away from the pointer in T643 iteration 9.
+- 2026-12-30T03:32Z T643 has the physical recording and the image source details. The large SVG stays fixed through all nine pinches. The existing bounds check misses a 384 pt change in the detail under the pointer when zooming out along the left edge.
+  - Kit is comparing real pixels and pointer positions in T1118. Keep the shared movement there and retest the same Preview sample.
+- 2026-12-30T03:32Z blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
+- 2026-12-30T03:50Z T1118 matched 24 of 24 gestures by inspecting pixels. A fractional offset left the picture drawn inside the unscaled width after release. The next pinch picked up that shifted picture. Check image landmarks after lift and again at the next pinch. Outer bounds alone miss both failures.
+- 2026-12-30T16:26Z assigned: apps-coordinator
+- 2026-12-30T16:26Z unblocked: Desktop 81 includes the Kit zoom repair and T2749. The original lighthouse sample is back in T643 for iteration 10.
+- 2026-12-30T16:26Z I checked the 347 captured frames from the macOS VM. During 76 pinch samples the sun stayed within 0.56 pixels per axis of the predicted position. It moved less than 0.6 pixels after release at both measured scales. Three pointer moves after idle left the image visible and unchanged.
+  - The gestures were simulated. Fit used the inspection command. The physical trackpad, keyboard shortcuts and installed Linux checks remain open.
+- 2026-12-30T16:26Z blocked: Waiting for feedback on the physical trackpad in T643 iteration 10. After approval, verify both Linux targets, motion interruption, reduced motion, zoom and pan at the edges, keyboard commands and document reads.
+- 2026-12-30T22:19Z unblocked: The owner approved T643 iteration 10. Compare the approved branch with main and check live zoom coverage on Linux.
+- 2026-12-30T22:19Z The owner in T643, 2026-12-30
+  - “Yes, that works. Ship it!”
+  - The Kit fix 0ff453ad14 is on main. The Preview app matches the approved desktop 81 branch at c0b80c9d85. I’m checking which Linux checks remain.
+- 2026-12-30T22:20Z The renderer fix is on main. The approved lighthouse uses ZoomView in motion/preview.tsx. Preview’s document window in preview.tsx still uses a scroll view. Integrate the approved motion there before claiming an app result.
+- 2026-12-30T22:24Z The document viewer now uses the approved zoom control locally on kit/t1120-zoom81. The first 26 reader checks passed with two native skips. Next verify one detail read after zoom settles and no read while panning.
+- 2026-12-30T22:31Z I verified d7c751856c with the full Preview type, component and message checks. The unit run passed 30 tests with two native skips. They cover changing direction, keyboard zoom, retry, page turns, obsolete reads and refining once after a zoom settles.
+  - The Preview tree is identical in 70974afd5f on kit/apps-transfer-zoom. Started gh-52853442342 on arm64 and gh-52853442713 on x86_64. The document window uses generated pages with a substitute reader. The packaged decoder is separate.
+  - Check both trials by 22:45 UTC and run 52853406710 by 22:47 UTC.
+- 2026-12-30T22:31Z blocked: Waiting for the two Linux motion trials and run 52853406710. T643 keeps the page sizing trial separate.
+- 2026-12-30T22:33Z checked: Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
+- 2026-12-30T22:33Z checked: After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
+- 2026-12-30T22:33Z Both Linux trials on 70974afd5f passed. I read the pictures, frame measurements and six reads on each processor. Each ran 31 unit checks with one absent-decoder case skipped. With generated pages in Preview’s real document window, the point under the pinch drifted 0.013 pixels or less over 23 frames. No read during the pinch. The previous page remained visible while one sharper image arrived.
+  - Keyboard zoom, Fit interrupting Actual Size, all four edges and changing pages passed. Reduced motion took one step for each of Actual Size and Fit. The owner approved the separate trackpad example in T643 on December 30. The generated file reader and test window do not verify installed decoding, window chrome or grants.
+- 2026-12-30T22:33Z blocked: Both live Linux checks passed. Waiting for run 52853406710 and the Apps landing with desktop 82. T643 keeps the page sizing trial separate.
+- 2026-12-30T22:38Z I read run 52853406710 at 70974afd5f. Apps unit and screen checks passed on both architectures. Units took 7m32s on x86_64 and 7m19s on arm64. Screens took 6m11s and 4m51s respectively. The Apps run reused the built Kit files from main. Kit will signal when desktop 82 lands.
+- 2026-12-30T22:38Z blocked: The combined run passed. Waiting for desktop 82 to land the Apps group. T643 and Kit T2816 cover the new PDF layout and navigation.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82. Continuous PDF navigation follows in T643 with Kit T2816.
+- 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
+- 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.

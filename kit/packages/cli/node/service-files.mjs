@@ -39,6 +39,8 @@
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
 //
+// `kit.usesNetwork` writes nothing here either: it too is a request to a package's sandbox.
+//
 // `kit.usesAppsService` writes nothing here. It is a request to a package's sandbox, and an app of
 // the image runs outside any: it reaches the service's socket as any program of the person does
 // (os/docs/apps-service.md). It is not refused, so that one declaration serves both.

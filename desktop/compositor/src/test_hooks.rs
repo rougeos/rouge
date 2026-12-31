@@ -71,6 +71,9 @@ hooks! {
     PlacesMs = "ROUGE_COMPOSITOR_TEST_PLACES_MS",
     Pointer = "ROUGE_COMPOSITOR_TEST_POINTER",
     PressMs = "ROUGE_COMPOSITOR_TEST_PRESS_MS",
+    ReaderKeeper = "ROUGE_COMPOSITOR_TEST_READER_KEEPER",
+    ReaderKept = "ROUGE_COMPOSITOR_TEST_READER_KEPT",
+    ReaderLateMs = "ROUGE_COMPOSITOR_TEST_READER_LATE_MS",
     ReaderPid = "ROUGE_COMPOSITOR_TEST_READER_PID",
     RecordMs = "ROUGE_COMPOSITOR_TEST_RECORD_MS",
     RecordWriteMs = "ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS",
@@ -92,6 +95,8 @@ hooks! {
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    VoiceUnitDelayMs = "ROUGE_COMPOSITOR_TEST_VOICE_UNIT_DELAY_MS",
+    VolumeTool = "ROUGE_COMPOSITOR_TEST_WPCTL",
     WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.
     ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
@@ -110,6 +115,7 @@ hooks! {
     ScanoutSee = "ROUGE_SCANOUT_CHECK_SEE",
     #[cfg(feature = "scanout-check")]
     ScanoutUntold = "ROUGE_SCANOUT_CHECK_UNTOLD",
+    WokeByFile = "ROUGE_COMPOSITOR_TEST_WOKE_BY_FILE",
 }
 
 pub fn var_os(hook: Hook) -> Option<OsString> {

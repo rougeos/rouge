@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: lead-coordinator
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D481]
 refines: [D240, D263]
 specs:
   - os/docs/apps.md

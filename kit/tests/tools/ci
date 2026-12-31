@@ -33,7 +33,9 @@
                                                 parent if not given), or when the module is kept already
     kit/tests/tools/ci module --branch kit/NAME after a push that changes Rust: has the macOS module of
                                                 the branch's pushed head made, so that its preview takes
-                                                it and compiles nothing on the Mac. Says the run
+                                                it and compiles nothing on the Mac. Says the run.
+                                                `--features terminal-engine` after it: the module
+                                                for a preview whose app names that feature
 
 BRANCH defaults to the current branch. The runs' states are read from one answer that every agent
 shares and that is at most a minute old (github_runs.py, T918), so `status` straight after a push
@@ -157,7 +159,7 @@ def report(run, asked=None, patient=False):
     x86_builds = [j for j in jobs if j["name"].startswith("build (x86_64")]
     x86_skipped = bool(x86_builds) and all(j["conclusion"] == "skipped" for j in x86_builds)
     for j in jobs:
-        if ("x86_64" in j["name"] or j["name"].startswith(("macos-27", "apps "))) and j["conclusion"] == "skipped":
+        if ("x86_64" in j["name"] or j["name"].startswith(("macos-27", "apps ", "catalog reader "))) and j["conclusion"] == "skipped":
             continue
         res = j["conclusion"] or j["status"]
         took = ""
@@ -257,8 +259,9 @@ def short_path(jobs):
 
 
 def counts(job):
-    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path x86_64 does)."""
-    return job["name"].startswith("apps ") or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
+    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path, for the catalog
+    reader and for the web engine's compile x86_64 does)."""
+    return job["name"].startswith(("apps ", "web engine ", "catalog reader ")) or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
 
 
 def failed(jobs):
@@ -276,6 +279,9 @@ COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (
 
 
 def counted_done(jobs):
+    # Listed from the run's start when it has them, on the short path too (T2717).
+    if any(j["name"].startswith("catalog reader ") and j["status"] != "completed" for j in jobs):
+        return False
     if short_path(jobs):
         return all(j["status"] == "completed" for j in short_path(jobs))
     by = {j["name"]: j for j in jobs}
@@ -285,7 +291,8 @@ def counted_done(jobs):
         return done("macos (arm64)")  # nothing else on arm64 will run
     # Listed together with the jobs they were split from, from T2140 on; a run of an older commit
     # has none of them to wait for. `unit-first` is listed from the run's start (T1394).
-    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)")):
+    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)",
+                                             "web engine (arm64)", "web engine (x86_64)")):
         return False
     return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 
@@ -326,7 +333,11 @@ def module(old):
     return 0
 
 
-def branch_module(branch):
+def branch_module(branch, features=""):
+    # The key and the name of what is asked for hold the features (dev/addon-inputs).
+    os.environ["KIT_ADDON_FEATURES"] = features
+    if features not in ("", "terminal-engine"):
+        sys.exit("ci: module --features takes terminal-engine")
     if not branch.startswith("kit/"):
         sys.exit("ci: module --branch is for kit/ branches (`ci module` makes main's)")
     ref = f"refs/remotes/origin/{branch}"
@@ -347,7 +358,8 @@ def branch_module(branch):
     if p.returncode != 1:
         print(f"ci: not known: {p.stderr.strip()}", file=sys.stderr)
         return UNKNOWN
-    said = gh("workflow", "run", "kit-mac-module.yml", "--ref", branch).strip()
+    ask = ["-f", f"features={features}"] if features else []
+    said = gh("workflow", "run", "kit-mac-module.yml", "--ref", branch, *ask).strip()
     print(f"module: started kit-mac-module.yml on {branch} at {head[:9]}: {said or 'gh gave no address for the run'}")
     return 0
 
@@ -411,6 +423,8 @@ def main():
         sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
     if cmd == "module" and len(rest) == 2 and rest[0] == "--branch":
         return branch_module(rest[1])
+    if cmd == "module" and len(rest) == 4 and rest[0] == "--branch" and rest[2] == "--features":
+        return branch_module(rest[1], rest[3])
     if cmd == "module" and len(rest) <= 1:
         return module(rest[0] if rest else None)
     kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}

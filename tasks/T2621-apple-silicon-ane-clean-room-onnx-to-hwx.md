@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-30T00:25Z
+updated: 2026-12-30T19:42Z
 parent: T605
 ---
 
@@ -38,3 +38,15 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-29T21:23Z Verified Team A clean-room spec (5 docs under build/t2621/spec/) and Team B zero-dependency pure-Rust compiler + progressive small-model ONNX test suite + macOS parity benchmark harness (17/17 cargo test --release PASS, 99.61% Cohere Transcribe 2.0 encoder ANE coverage, 0 warnings, 35 MB total under build/t2621/). Item 3 (os-coordinator security/service review and bare-metal M1 verification) queued behind the primary M1 matrix release window.
 - 2026-12-30T00:15Z Aligned with os-coordinator (#18978) on the ANE security and service contract for D146 dictation: dedicated non-root OS service in os/services/ (root:rouge-accel 0660, no uaccess, no Flatpak access, audio via fd, one worker per job), Rouge-signed/AOT-compiled models only, ane.ko blacklisted by default until both outside security reviews and unprivileged/Flatpak refusal tests pass, H14+ kept out until tested, and GPL-3.0-only (D477) + independent D193 audit before any tracked landing.
 - 2026-12-30T00:25Z Waiting on build/locks/heavy (slots=1, >10 min behind earlier jobs) to run the 3 ANE KUnit test suites on rouge-apple-7.4.0-rev9.
+- 2026-12-30T00:35Z Completed bounded prep deliverables:
+  - ANE KUnit on rouge-apple-7.4.0-rev9 (arm64, all 3 configs): 527 ANE tests ran (526 passed, 0 failed, 1 skipped for 16K pages); 546 total incl. Apple core suites (544 passed, 2 skipped, 0 errors). Build dir cleaned.
+  - Cross-compiled aarch64 ane-bench release binary to build/t2621/aarch64/ane-bench (1.6M, zero external crates, glibc max symbol 2.34 <= Platform 2.44 via check-helper).
+  - Audited Apple kernel Kconfig/modprobe/lockdown for DRM_ACCEL_ANE + INET_DIAG + os-coordinator #18978 conditions (flagged apple-isp.ko <-> ane_t6021.ko symbol dependency on unpatched rev9).
+- 2026-12-30T00:36Z Completed ANE kernel KUnit verification (526/527 passed across all 3 ANE KUnit configs on rev9, 0 failed, 1 skipped on 4 KiB KUnit page size) and cross-compiled aarch64 ane-bench (1.6 MB, passes check-helper against Platform glibc 2.44). Found that CONFIG_DRM_ACCEL_ANE=m currently couples apple-isp.ko to ane_t6021.ko; preparing a 1-commit Kconfig split (CONFIG_DRM_ACCEL_ANE_T6021) for local review so M1 ships only blacklisted ane.ko while keeping H14+ omitted and webcam intact per os-coordinator #18978.
+- 2026-12-30T00:52Z Completed independent D193/D195/D477 audit and cleanup of build/t2621/compiler/: removed all 4 local machine paths, flipped all 36 manifests/source files to GPL-3.0-only + LICENSE, resolved all D193/D195 comment/citation findings, separated Hardware vs SimAnnotated emit targets, passed 18/18 release cargo tests (0 warnings), and rebuilt aarch64 ane-bench cleanly.
+- 2026-12-30T01:43Z Signed and pushed rouge-apple-7.4.0-rev10 (15052e09a8be) to rougeos/linux-apple after os-coordinator (#19024) and independent D195 review passed. Pushed mac/kernel-rev10-ane (06851f4905) pinning kernel + kernel-licenses to rev10, enabling M1 ane.ko (blacklisted from auto-load) + INET_DIAG=m, omitting H14+ ane_t6021.ko, and adding the built-image guard in base.yml; standalone Apple variant-only CI run 52656798276 is running.
+- 2026-12-30T03:17Z Apple variant-only CI run 52656798276 on mac/kernel-rev10-ane (06851f4905) passed 100% green (93.6 min: lint sources + variant apple aarch64 incl. kernel-check, variant-check, initramfs-check, built-image ANE blacklist/omission guard, and seal-image). Handed to os-coordinator for D186 merge onto main.
+- 2026-12-30T03:18Z os-coordinator (#19086) read and accepted mac/kernel-rev10-ane (06851f4905) into image 31 (joint-31); keeping mac/kernel-rev10-ane caches until joint-31 lands on main.
+- 2026-12-30T19:42Z Verified kernel rev10 (1.20261230.10080) live on the M1 laptop:
+  - ane.ko stays blacklisted on default boot while apple-isp (/dev/video0) loads independently; manual modprobe ane initializes /dev/accel/accel0 cleanly with DART containment armed and zero extra taint.
+  - Aligned local clean-room Rust compiler and ane-bench UAPI/TD emission (21/21 release tests pass, added --model and --stop-on-first-fail for safe single-job hardware bring-up); queued next live M1 Level 0 execution once the laptop is free for a quick reboot.

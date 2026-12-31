@@ -480,6 +480,14 @@ jobs:
         imgs=(oci/image.bst)
         [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
         BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
+    # rouge-media's decoders are built from the FFmpeg the junction builds
+    # (T2628): here, before anything builds, so a junction that moved it is
+    # known in seconds.
+    - name: Check the decoder's FFmpeg is the junction's
+      run: |
+        set -o pipefail
+        os/tools/media-ffmpeg-check self-test
+        BST_SHOW="sudo -E $BST" os/tools/media-ffmpeg-check
     # The tests of our cargo-vendor source (docs/cargo-source.md), which need
     # BuildStream and cargo: in the builder image, pulled by the step above.
     # One architecture: nothing in them depends on it. A skipped test fails
@@ -1600,6 +1608,14 @@ jobs:
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
           --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+        if [ "${VARIANT}" = "apple" ]; then
+          sudo podman run --rm localhost/rouge-test:unsigned sh -eu -c '
+            grep -qx "blacklist ane" /usr/lib/modprobe.d/50-rouge-apple.conf
+            [ -f /usr/lib/modules/*/kernel/drivers/accel/ane/ane.ko ]
+            [ ! -e /usr/lib/modules/*/kernel/drivers/accel/ane/ane_t6021.ko ]
+            ! grep -q "/accel/ane/ane_t6021\.ko" /usr/lib/modules/*/modules.dep
+          '
+        fi
     # For the publishing job (task T1877): what the two sources of firmware
     # hold, which the image it pushes is read against.
     - name: The firmware the image may hold

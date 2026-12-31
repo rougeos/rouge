@@ -9,6 +9,11 @@
 //!   is named. Not named within `NAMED`: it goes no further, and fades there.
 //! - **In front** of the other windows and of the dock, under the dock's menus and the bar (render.rs, `along`).
 //!   The dock's small picture is not drawn meanwhile.
+//! - **The app's icon** at the small picture's corner is the dock's own drawing. It comes at the end of the way
+//!   there alone: until the window is `ICON_COMES` times its place in the dock the dock is told that it is on its
+//!   way (dock.rs, `coming`), and draws none. From there the dock fades it in, and what it has in front of the
+//!   place (pictures.rs) is drawn over the window too, whole from `ICON_WHOLE` on. On the way back the icon goes
+//!   with the dock's item, at once.
 //! - **Called back on its way** it turns round, both ways. One that its app closes on its way fades where it is.
 //! - **For all else it is where it goes**: away, it is minimized from the first moment, and what lies under its
 //!   picture takes the pointer; back, it is at its place, with the keyboard.
@@ -28,6 +33,10 @@ use crate::screens::ScreenId;
 use crate::state::{Comp, win_id};
 use crate::way::{Points, Way, carried};
 
+/// The icon begins to come as the window is this many times as large as its place in the dock, by its longer
+/// side, and what is over the window of it is whole at this.
+const ICON_COMES: f64 = 2.5;
+const ICON_WHOLE: f64 = 1.25;
 /// How long the dock has to name a window's place.
 const NAMED: Duration = Duration::from_millis(250);
 /// The most on their way at once, as many as may leave at once (leaving.rs). One more fades in its place.
@@ -67,6 +76,17 @@ impl OnWay {
     fn strength(&self) -> f64 {
         self.fades.map_or(1.0, |t| faded(t.elapsed().as_secs_f64()))
     }
+
+    /// How many times as large as its place in the dock the window is now.
+    fn over_slot(&self) -> f64 {
+        let body = self.way.body();
+        (body.size.w / self.slot.size.w).max(body.size.h / self.slot.size.h)
+    }
+
+    /// On its way there, and not yet near enough for its icon.
+    fn is_coming(&self) -> bool {
+        self.is_away && self.fades.is_none() && self.over_slot() > ICON_COMES
+    }
 }
 
 #[derive(Default)]
@@ -74,6 +94,8 @@ pub struct Ways {
     all: Vec<OnWay>,
     /// The check's: each is as it is this long after it set off, and stays so.
     held: Option<Duration>,
+    /// Those that the dock was last told are coming.
+    told: Vec<u64>,
     /// Since start: how many set off, turned round, and faded on their way.
     set_off: u64,
     turned: u64,
@@ -88,6 +110,26 @@ impl Ways {
     /// Whether the window is on its way, and so not in the dock.
     pub fn has(&self, root: u64) -> bool {
         self.of(root).is_some()
+    }
+
+    /// Whether the window is on its way to the dock and far from it: the dock draws no icon for it yet.
+    pub fn is_coming(&self, root: u64) -> bool {
+        self.of(root).is_some_and(OnWay::is_coming)
+    }
+
+    /// How strong what the dock has in front of the window's place is drawn over the window, near the end of its
+    /// way there. None: it is not.
+    pub fn front_strength(&self, root: u64) -> Option<f64> {
+        let w = self.of(root).filter(|w| w.is_away && w.fades.is_none() && w.waits.is_none())?;
+        Some(((ICON_COMES - w.over_slot()) / (ICON_COMES - ICON_WHOLE)).min(1.0)).filter(|s| *s > 0.0)
+    }
+
+    /// Whether those that are coming are others than at the last call.
+    pub fn coming_changed(&mut self) -> bool {
+        let now: Vec<u64> = self.all.iter().filter(|w| w.is_coming()).map(|w| w.root).collect();
+        let is_other = now != self.told;
+        self.told = now;
+        is_other
     }
 
     /// Where a picture is drawn that belongs at `rect`, in the pixels of a pass at `scale`, of the window on its
@@ -124,7 +166,7 @@ impl Ways {
     pub fn report(&self) -> serde_json::Value {
         let four = |r: Points| [r.loc.x, r.loc.y, r.size.w, r.size.h];
         let all = self.all.iter().map(|w| {
-            serde_json::json!({ "window": w.root, "away": w.is_away, "at": four(w.way.body()), "place": four(w.place), "slot": four(w.slot), "named": w.waits.is_none(), "strength": w.strength() })
+            serde_json::json!({ "window": w.root, "away": w.is_away, "at": four(w.way.body()), "place": four(w.place), "slot": four(w.slot), "named": w.waits.is_none(), "strength": w.strength(), "coming": w.is_coming(), "front": self.front_strength(w.root) })
         });
         serde_json::json!({ "windows": all.collect::<Vec<_>>(), "set_off": self.set_off, "turned": self.turned, "faded": self.faded })
     }

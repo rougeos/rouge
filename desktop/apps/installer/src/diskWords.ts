@@ -26,3 +26,7 @@ export function diskHolds({ holds, serial: told }: InstallerDisk): readonly Text
   const serial = cleaned(told ?? "");
   return serial ? [...words, t`Serial number ${serial}`] : words;
 }
+
+export function isOffered({ verdict }: InstallerDisk): boolean {
+  return verdict === "erase" || verdict === "erase_named" || verdict === "erase_shared";
+}

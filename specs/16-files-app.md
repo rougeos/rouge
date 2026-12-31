@@ -33,6 +33,10 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 On an external volume (T2031), give the new window its own reader for the same opening through `opened.again()`. Keep the folder path in memory. Its saved Home location starts at Home. Neither opening this window nor restoring its saved row may remount the drive. If the opening has ended, leave the new window in Home.
 
+**Open Folder from the dock (T2760).** Open the requested folder in a new Files window, even when another window already shows it. Keep each existing window’s selection, search and history. With no browser open, show just the requested folder. Return the new window’s ID to the desktop. Other folder requests keep their current behavior.
+
+**Window size trial (T2769).** New Window copies the visible size of the browser that received the command. Open Folder from the dock takes the front browser’s size when the request arrives. Give the new window its own position. With no browser open, reuse the last closed window’s size and position (D245, T1490).
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
@@ -47,7 +51,7 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 **Access and scope ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), T2034).** The owner chose four rules on 28 December 2026.
 
-1. Two people signed in at once can use the same disk. Each must first click to open it at the computer. Until then, that person’s apps cannot read it, even if someone else has already opened it. If the other person is still using the disk, the desktop refuses to eject it, names that person and leaves their work alone.
+1. Two people signed in at once can use the same disk. Each opens it for themselves at the computer: a new drive asks once, and then opens by itself ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), owner, 29 December 2026; until it is built, each time needs a click). Until then, that person’s apps cannot read it, even if someone else has already opened it. If the other person is still using the disk, the desktop refuses to eject it, names that person and leaves their work alone.
 2. Open a disk even if someone else owns files on it. Respect the permissions on the disk and never change file ownership.
 3. In the first version, a person can give an app a file or a folder on a drive. They cannot grant access to the whole drive.
 4. The first version of Files leaves out erasing and formatting disks.
@@ -208,7 +212,11 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 - In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
 - Count a pending read through the last child folder’s close (T2139). In the T2215 Linux arm64 trial the idle reader had no open descriptors or watches by 0.496 ms. When the trial held a completed metadata reply for 1.25 seconds, the root closed in 0.086 ms but a child folder was still open at one second. The last scan confirmed release 0.2 ms after delivery. This measures a delayed reply on tmpfs. The installed trial still needs service delivery and a blocked device read.
 
-**Open.** Try the first click on an installed system before revisiting it with the owner. [Q542](open-questions.md) asks whether a previously used volume should reopen automatically after USB power loss during sleep (T2036). [Q402](open-questions.md) covers how an app asks for a drive, what access survives reconnection and how an agent might use one without a click (T2332).
+**Opening by itself ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), T2036).** The desktop asks each person whether to use a new drive. After No, the drive stays closed. The person can still open it later in Files.
+
+After Yes, Files shows the volumes the disk service opens when the drive connects or regains power after sleep. A drive connected while the screen is locked waits for unlock. After a restart it waits for sign-in. Locking the screen leaves an already open drive open.
+
+**Known drives (T2718).** Files and Settings list the drives this person approved. “Forget this drive” brings back the question next time for that person. It leaves app folder permissions alone. See [external drives for apps](45-external-drives-for-apps.md) for how to review and remove those separately (T2332).
 
 Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
@@ -310,7 +318,7 @@ When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start
 
 **Choosing a folder on an external drive (T2669, T2668).** Under [D456](../decisions/D456-two-people-use-an-external-disk-together.md), a person can share a folder inside a volume. At the top of the volume, explain the limit before confirmation. With no folder selected there, keep Choose disabled and ignore Return. The portal checks the volume independently. This restriction leaves Open and Save available for individual files at the top.
 
-The Files preview uses a sample drive. The installed dialog does not yet accept app requests for folders or browse external volumes. Copy and Move use a separate request within Files. Remembering access when the drive returns is still under [review](45-external-drives-for-apps.md) in Q402.
+The Files preview uses a sample drive. The installed dialog does not yet accept app requests for folders or browse external volumes. Copy and Move use a separate request within Files. Remembering access when the drive returns is designed in [spec 45](45-external-drives-for-apps.md), not built.
 
 **Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
@@ -356,7 +364,7 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 
 [Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
 
-T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+The desktop owns the Open With dialog shared by Files and links from a web page (T2658). Files asks for a choice through Kit (T644, T625), keeps the folder and selection on cancellation or failure, and reports the outcome of opening separately from saving a default. The first read-only window opens folders only.
 
 A downloaded AppImage or executable cannot be launched from Files ([D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)). Explain the restriction when someone tries to start one. Never offer Run Anyway. Opening a document in an installed app is a separate action. The base system tracks enforcement in T276.
 
@@ -405,7 +413,15 @@ In a trial with a simulated host, the proposed Finish change saved the result wh
 
 **Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
 
-Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
+Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count. Center the regular × button that stops a copy on the bar, with equal spacing above and below the bar between the title and speed.
+
+**Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
+
+**Approved in T797 on December 30, 2026.** Show Finished for three seconds. Use 13 pt text throughout the window and sidebar, a plain chevron in the sidebar summary and a round Stop button. For a single transfer, show the name below the window controls, directly above the bar.
+
+When a name is taken, keep the copy or move title and include the source folder so two originals with the same name are distinguishable. Put the existing destination path and “already exists” in place of the progress bar, beside Skip and Keep Both. Show the proposed name alone on the third line. Each button describes its action and the full paths.
+
+If two rows offer the same name in the same folder, choosing Keep Both on one should update the other suggestion. The second transfer still needs a choice. An earlier choice cannot authorize a newly suggested name. Another writer can still take that name, so check again when creating the destination.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 

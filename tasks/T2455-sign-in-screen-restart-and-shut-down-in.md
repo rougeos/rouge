@@ -1,12 +1,11 @@
 ---
 id: T2455
 title: Sign-in screen: Restart and Shut Down in its bar
-status: in-progress
+status: done
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T08:51Z
-blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
+updated: 2026-12-30T14:39Z
 parent: T1276
 ---
 
@@ -98,3 +97,8 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-29T08:51Z checked: With others signed in it asks for an administrator (D422), or says that others are signed in until that is built
 - 2026-12-29T08:51Z checked: Each has a line in the check, seen to fail once
 - 2026-12-29T08:51Z On main with image 24, the desktop's part with image 25. Left before this is closed: once by hand on the test computer, with image 25.
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). Seen on the test PC: Sleep, Restart and Shut Down are in the bar's menu.

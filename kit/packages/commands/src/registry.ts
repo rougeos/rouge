@@ -27,12 +27,14 @@
 //   A button is not a menu: a press on it takes the focus, so the field has it no more.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
+// - In an app that runs without a window, Command-Q is Quit though the table has no Quit (T2754): it
+//   closes the app's windows and ends nothing. An app's own Quit, and its own use of the key, go first.
 import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
-import type { Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, Undo } from "./standard.ts";
+import { defineShortcuts, type Keymap } from "./shortcuts.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
 import { matches } from "./stroke.ts";
 
@@ -103,6 +105,9 @@ interface Resolution {
 //
 // Constants.
 //
+
+/** Command-Q, for an app that runs without a window and names no Quit. */
+const QUIT_KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
 
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
@@ -611,7 +616,7 @@ export class CommandRegistry {
       return false;
     }
     if (!live.length) {
-      return false;
+      return this.quitByKey(e);
     }
     const [id, r] = live[0]!;
     if (r.conflict) {
@@ -619,6 +624,16 @@ export class CommandRegistry {
       return false;
     }
     r.handler!.run(undefined);
+    return true;
+  }
+
+  /** Command-Q that no command of the window took, in an app that runs without a window. */
+  private quitByKey(e: KeyPress): boolean {
+    const isQuit = QUIT_KEYMAP.strokes(Quit.id, this.platform).some((s) => matches(s, e, this.platform));
+    if (!isQuit || !this.actions?.isQuitByClose || this.keymap.commands.has(Quit.id)) {
+      return false;
+    }
+    this.actions.quit();
     return true;
   }
 

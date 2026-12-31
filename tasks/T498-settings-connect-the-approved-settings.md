@@ -5,14 +5,30 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T01:46Z
-blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
+updated: 2026-12-30T23:17Z
 parent: T118
+preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
 
 ## Goal
 
 Kit is designing the layout in T372. Start with one real setting or status, such as battery state from OS T379. Keep provider experiments in T489 separate.
+
+## Thread
+
+- 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
+  - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
+- 2026-12-30T23:02Z owner: The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.
+- 2026-12-30T23:06Z agent, state: I’ll keep just the first sentence for Devices on the Same Network and remove the background switch. I’ll check the other app pages for that switch too.
+- 2026-12-30T23:09Z agent, iteration 2: The network warning now ends after “even on public Wi-Fi.” I removed Keep Running in the Background from every app page in this preview. Open at Sign-In stays.
+  - The Checkers example uses sample permissions.
+  - your turn: Does the shorter warning explain who can connect?
+- 2026-12-30T23:13Z owner: Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?
+- 2026-12-30T23:13Z agent, state: Yes, this switch covers connections coming in to the app. I’m checking what the system allows in the other direction and will follow up here.
+- 2026-12-30T23:14Z agent: Yes. This switch lets another device start a connection to the app, like a phone joining a game you’re hosting.
+  - There’s no separate switch today for the other direction. An app with network access can look for a TV or connect to a printer even when this switch is off.
+  - I’d separate them. You could let a video player find your TV without letting other devices connect to the player. I’ll take that to the OS coordinator so we can check what the system can enforce before offering another switch.
 
 ## Done when
 
@@ -402,3 +418,40 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T01:36Z blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
 - 2026-12-30T01:42Z OS expects the desktop visit only after the separate signed update from image 24 to 29 and then an ordinary update to 30. The arm64 trial used image 30. The permission and hardware checks can run on either 29 or 30.
 - 2026-12-30T01:46Z Prepared a short test PC checklist and offline samples for OS. The visit needs no new account access for Apps. OS holds the lab slot. The 4 GiB guest is stopped and its 5.2 GiB disposable disk was removed.
+- 2026-12-30T05:03Z Image 30 includes the answer for letting devices at home reach an app (T2334). Kit tracks the question and switch together in T2719.
+  - The Kit reader still omits `reached` from its list of permissions. Asked Kit to expose it for Settings.
+  - A game that uses UDP may never trigger a question. Check that a person can make the first choice from the app’s page and later withdraw it.
+- 2026-12-30T05:10Z T2719 now includes the answer in build 79 at 511d66b7d2. A game can use this switch even before the desktop can prompt.
+  - Kit asked to see the switch first. Use the per-app design from T372 in a separate preview. An unanswered choice starts off. No app receives permission from this preview.
+- 2026-12-30T05:10Z unblocked: Kit has exposed the home network permission. Start with the individual app page while the automatic question waits for T2725. The PC check is still pending.
+- 2026-12-30T05:14Z preview: canvas kit/t498-reached: Settings: Devices on your network
+- 2026-12-30T05:15Z The preview on kit/t498-reached at a73321edf7 uses the T372 app page. Under Notifications, Devices on the Same Network starts off for Checkers.
+  - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
+  - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
+- 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+- 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
+- 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
+- 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z Reviewed the desktop 77 pictures from the image 31 test PC. Settings showed the saved microphone refusal and let the person turn it on. When OS restarted the apps service, the page reported that permissions were unavailable. Both switches returned within 12 seconds. The microphone was on and identity confirmation was off. OS found revision 6 both before and after the restart.
+- 2026-12-30T14:29Z blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on the Checkers page
+  - “The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.”
+- 2026-12-30T23:07Z All the app pages in this preview share one switch. The same switch is present in Kit’s T372 design branch. I found no such switch in Settings on main.
+  - The Defaults and Privacy summaries identify apps already running in the background. Neither summary grants permission.
+- 2026-12-30T23:08Z The preview now uses the first sentence for every app, including the warning about public Wi-Fi. Open at Sign-In is the only option under Starting.
+  - The focused type check passed. I inspected Checkers in light and dark at 1× and 2×. The text fits on one line and the network switch starts off.
+  - This is still a preview with sample permissions. No real permission changed.
+- 2026-12-30T23:09Z I reviewed the shared app page at 17131abcdd in both appearances. The warning ends after “even on public Wi-Fi.” Open at Sign-In is the only switch in Starting. Kit confirmed the same removal for T372. Lists showing which apps are running remain available.
+- 2026-12-30T23:09Z blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
+- 2026-12-30T23:13Z unblocked: The owner approved the warning and asked what protects connections that the app starts.
+- 2026-12-30T23:13Z The owner, 2026-12-30, on iteration 2
+  - “Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?”
+  - The approved entry is Settings: Devices on your network at 17131abcdd on kit/t498-reached. One sentence, off when unanswered, with no background switch.
+- 2026-12-30T23:14Z The current switch controls incoming connections (D454, T2719). There is no separate saved answer for an app finding and contacting a printer or TV. Sent the owner’s question about that direction to OS in T2820.
+  - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
+- 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
+  - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.

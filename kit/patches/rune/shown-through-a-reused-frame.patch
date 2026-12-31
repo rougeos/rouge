@@ -1,0 +1,123 @@
+diff --git a/crates/rune-image/src/atlas.rs b/crates/rune-image/src/atlas.rs
+index 0c5669207..969e5d715 100644
+--- a/crates/rune-image/src/atlas.rs
++++ b/crates/rune-image/src/atlas.rs
+@@ -154,6 +154,7 @@ pub struct ImageAtlas {
+     pub(super) touched_slots: Vec<crate::slots::SlotKey>,
+     /// Slots marked `shown = true` in the last completed frame (O(visible) end_frame / checks).
+     pub(super) shown_slots: Vec<crate::slots::SlotKey>,
++    pub(super) hold_shown: bool,
+     /// Pages marked `touched = true` in the current frame.
+     pub(super) touched_pages: Vec<usize>,
+     /// Pages marked `shown = true` in the last completed frame.
+diff --git a/crates/rune-image/src/atlas/budget.rs b/crates/rune-image/src/atlas/budget.rs
+index 822b4cf68..e56861177 100644
+--- a/crates/rune-image/src/atlas/budget.rs
++++ b/crates/rune-image/src/atlas/budget.rs
+@@ -40,6 +40,7 @@ impl Default for ImageAtlas {
+             has_cpu_page_data: false,
+             touched_slots: Vec::new(),
+             shown_slots: Vec::new(),
++            hold_shown: false,
+             touched_pages: Vec::new(),
+             shown_pages: Vec::new(),
+             head_slots_by_source: FxHashMap::default(),
+diff --git a/crates/rune-image/src/atlas/hold.rs b/crates/rune-image/src/atlas/hold.rs
+index c6a3fa8ad..435821f71 100644
+--- a/crates/rune-image/src/atlas/hold.rs
++++ b/crates/rune-image/src/atlas/hold.rs
+@@ -145,6 +145,14 @@ impl ImageAtlas {
+         true
+     }
+ 
++    /// The frame being built draws the last frame's instances as they are, placing no image: what
++    /// that frame showed is still shown, and the next `end_frame` keeps it so. Without this the
++    /// slots go `Cold`, and the next idle rest frees what is on the screen.
++    #[doc(hidden)]
++    pub fn hold_shown(&mut self) {
++        self.hold_shown = true;
++    }
++
+     /// Whether the atlas currently holds a slot for `pixels` at mip `level`.
+     #[doc(hidden)]
+     pub fn has_slot(&self, pixels: &Pixels, level: usize) -> bool {
+diff --git a/crates/rune-image/src/atlas/lifecycle.rs b/crates/rune-image/src/atlas/lifecycle.rs
+index 5150754a6..8a0393916 100644
+--- a/crates/rune-image/src/atlas/lifecycle.rs
++++ b/crates/rune-image/src/atlas/lifecycle.rs
+@@ -14,6 +14,18 @@ use crate::slots::SlotExposure;
+ impl ImageAtlas {
+     #[inline(never)]
+     pub(super) fn end_frame_impl(&mut self) {
++        if std::mem::take(&mut self.hold_shown) {
++            for key in std::mem::take(&mut self.shown_slots) {
++                if let Some(s) = self.slots.get(&key)
++                    && s.exposure.is_shown()
++                {
++                    let (generation, id) = (s.generation, key.0);
++                    if let Some(page) = self.touch_slot_key(key) {
++                        self.touch_held_budget_head(id, page, generation);
++                    }
++                }
++            }
++        }
+         if self.gpu_budget_active() {
+             self.ensure_budget_indices();
+             self.end_frame_budgeted();
+diff --git a/crates/rune-image/src/runtime_stub/atlas.rs b/crates/rune-image/src/runtime_stub/atlas.rs
+index 3b7f762ff..88bbda46c 100644
+--- a/crates/rune-image/src/runtime_stub/atlas.rs
++++ b/crates/rune-image/src/runtime_stub/atlas.rs
+@@ -500,6 +500,10 @@ impl ImageAtlas {
+         held.is_empty()
+     }
+ 
++    #[doc(hidden)]
++    #[inline]
++    pub fn hold_shown(&mut self) {}
++
+     #[doc(hidden)]
+     #[inline]
+     pub fn has_slot(&self, _pixels: &Pixels, _level: usize) -> bool {
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build.rs b/crates/rune-runtime-paint/src/runtime/paint/build.rs
+index a37ed869a..f5597c3ce 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build.rs
+@@ -41,7 +41,11 @@ impl PaintBuildCoreExt for RuntimeCore {
+         if spatial::spatial_nodes_enabled() && self.paint.spatial.pure_scroll_stamp.is_some()
+             && !self.paint.is_masked_snapshot_pass()
+             && let Some(anim) = cold::try_spatial_pure_scroll_frame(self, s)
+-        { return anim; }
++        {
++            // The instances of the last frame, unrepainted: their images stay on the screen.
++            self.images.hold_shown();
++            return anim;
++        }
+         let snap_scale = rune_motion::snap::SnapScale::new(s);
+         let (snap_px, mut retry, mut retained_retried) = (|v: f32| snap_scale.grid(v) * s, false, false);
+         loop {
+diff --git a/crates/rune-runtime/src/runtime/frame/idle_paint.rs b/crates/rune-runtime/src/runtime/frame/idle_paint.rs
+index 0b0b77d66..caf27cd09 100644
+--- a/crates/rune-runtime/src/runtime/frame/idle_paint.rs
++++ b/crates/rune-runtime/src/runtime/frame/idle_paint.rs
+@@ -549,6 +549,7 @@ impl RuntimeCore {
+         self.instances.truncate(base_len);
+         self.update_help();
+         if self.images.copies != prev_images {
++            self.images.hold_shown();
+             self.images.end_frame();
+         }
+         if self.track_marks {
+diff --git a/crates/rune-runtime/src/runtime/rest.rs b/crates/rune-runtime/src/runtime/rest.rs
+index d9c46f83a..7961f25a8 100644
+--- a/crates/rune-runtime/src/runtime/rest.rs
++++ b/crates/rune-runtime/src/runtime/rest.rs
+@@ -559,6 +559,8 @@ impl RuntimeCore {
+         }
+         self.trim_idle_node_paragraphs();
+         if rune_core::render_used::image_used() {
++            // The rest may free an image that is painted out of view: a scroll builds it anew.
++            self.paint.spatial.pure_scroll_stamp = None;
+             if unseen_budgeted {
+                 self.images.rest_unseen();
+             } else {

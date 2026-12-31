@@ -10,16 +10,18 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/commands": "*",
-    "@rouge-kit/components": "*",
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/pictures": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/pictures": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
-    "react-test-renderer": "19.3.1"
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1",
+    "typescript": "7.1.2"
   }
 }

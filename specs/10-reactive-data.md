@@ -40,6 +40,8 @@ A request is different from a directory listing. The listing can be rebuilt from
 
 [Reserve space for window state](../decisions/D554-window-state-reserve.md) (T1207). Set aside about 1 MB per app for window placement, open folders and panel sizes, outside history and backups. Keep durable work such as drafts and pending transfers in backed-up data. The call is `LiveDb.openState` (T2063): its room is taken when the file is first made, so a full disk does not stop the state from being saved.
 
+[Room for a small write in every app database](../decisions/D486-room-for-a-small-write.md) (T2781, decided by the owner on 2026-12-30). `LiveDb.open` keeps 1 MiB for each app in `reserved`, outside history, for a database in `data`, which stays backed up. A write that is told the disk is full gives it up and is made once more, so the function given to `transaction` may run twice. The limits: it is no promise against a program that goes on filling the disk, it lasts a few snapshots at most, and it is no backup of a draft.
+
 **Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.
 
 The test for a new screen is simple. If the app restarted between this action and the next, what would the person have to retype, find or arrange again?

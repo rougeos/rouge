@@ -6,6 +6,12 @@
 // is the solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
+//
+// `row` is the value of a settings row, typed where it stands (sectionRow.tsx; T2787): no box, no
+// fill and no ring in any state, its text and hint ending where a row's value ends. It takes the
+// row's room after the label, at the row's height, so a click there puts the caret in it. The caret,
+// the hint and, on the first focus by Tab, the whole value selected show where typing goes. A value
+// that cannot be used is in the danger color.
 import { useState, type FC, type ReactNode } from "react";
 import type { Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -24,6 +30,8 @@ import { t, type Text } from "@rouge-kit/intl";
 //
 
 const BORDER = 1;
+/** A section row's least height (sectionRow.tsx, `min-h-10`), which a `row` field fills. */
+const ROW = 40;
 
 //
 // Props.
@@ -35,8 +43,10 @@ export interface TextInputProps {
   readonly value?: string;
   readonly defaultValue?: string;
   readonly placeholder?: Text;
-  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
-  readonly variant?: "base" | "light";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). `row`:
+   *  bare, ending at the end of a `SectionRow`, as its child; for one line of text, without
+   *  `leading`, `trailing` or `isClearable`. */
+  readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
   /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
@@ -110,9 +120,21 @@ export interface TextInputProps {
 // wrapper when an accessory comes or goes (the clear button with the first character typed, an
 // icon an app toggles) would remount the input and drop its focus and selection.
 const Layout = tiwi.view`
-  w-full
   min-w-0
   shrink
+
+  ${{
+    fill: {
+      line: "w-full",
+      // The room beside a row's label. The row's padding is inside the field, so that a click
+      // there is the field's too.
+      row: `
+        flex-1
+        min-w-2/5
+        -my-1.5
+      `,
+    },
+  }}
 `;
 
 const Field = tiwi.input`
@@ -157,6 +179,32 @@ const Field = tiwi.input`
     // The light field on a window's material (material-context.ts), where its fill is see-through.
     material: "placeholder:text-secondary-material",
     $defaultVariants: { variant: "base" },
+  }}
+`;
+
+// A `row` field: the text alone. A line longer than it rests at its start, faded at its end (the
+// renderer's doing, for a one-line field). A class list of its own, since a ring or a border written in the
+// other's could only be taken away by one more variant, and a ring is one value.
+const RowField = tiwi.input`
+  w-full
+  min-w-0
+  outline-none
+
+  bg-transparent
+  text-primary-solid
+  text-end
+
+  placeholder:text-secondary
+  selection:bg-selection
+
+  disabled:opacity-disabled
+
+  ${{
+    // It has no edge to turn red.
+    refused: `
+      text-danger
+      caret-danger
+    `,
   }}
 `;
 
@@ -225,6 +273,12 @@ function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTr
   return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? side + m.icon + m.gap : side, pr: hasTrailing ? m.height : side };
 }
 
+// A row's field: as tall as the row, its line centred, with no padding at its sides.
+function rowStyle(m: ReturnType<typeof useMetrics>) {
+  const pad = (ROW - m.line) / 2;
+  return { h: ROW, size: m.text, lh: m.line, pt: pad + m.lower, pb: pad - m.lower, pl: 0, pr: 0 };
+}
+
 // The keys the field takes before its own editing: Escape for a cancel, the arrows while empty.
 function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
   const keys = [...(hasCancel ? ["Escape"] : []), ...(hasArrows ? ["ArrowLeft", "ArrowRight"] : [])];
@@ -234,6 +288,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 export const TextInput: FC<TextInputProps> = props => {
   const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
+  const isRow = variant === "row";
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
@@ -242,23 +297,27 @@ export const TextInput: FC<TextInputProps> = props => {
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
   const change = (next: string) => { if (value === undefined) { setOwn(next); } onChange?.(next); };
+  const [hasBeenFocused, setHasBeenFocused] = useState(false);
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
     <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
       <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
     </Clear>
   ) : trailingGiven;
 
-  const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
+  const style = isRow ? rowStyle(m) : fieldStyle(m, !!leading, !!trailing || !!isClearable);
   // The field's side padding and its border, without its height.
   const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + BORDER, pr: style.pr + BORDER };
 
+  const Input = isRow ? RowField : Field;
+
   return (
-    <Layout>
-      <Field
-        $variant={variant}
+    <Layout $fill={isRow ? "row" : "line"}>
+      <Input
+        $variant={isRow ? undefined : variant}
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}
         $invalid={isInvalid}
+        $refused={isRow && isInvalid}
         style={style}
         role="textbox"
         aria-label={label}
@@ -267,12 +326,15 @@ export const TextInput: FC<TextInputProps> = props => {
         value={isClearable ? text : value}
         defaultValue={isClearable ? undefined : defaultValue}
         placeholder={placeholder}
-        onChangeText={isClearable ? change : onChange}
+        onChangeText={isClearable || isRow ? change : onChange}
         onSubmit={onSubmit && (next => {
           onSubmit(next);
           refusal.sayAgain();
         })}
-        onFocus={refusal.onFocus}
+        onFocus={() => {
+          setHasBeenFocused(true);
+          refusal.onFocus();
+        }}
         onBlur={refusal.onBlur}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
@@ -293,12 +355,13 @@ export const TextInput: FC<TextInputProps> = props => {
         password={password}
         revealed={isRevealed}
         spelling={spelling}
-        initialSelection={initialSelection}
+        // The first Tab into a `row` field selects its whole value, as on macOS; a click places its caret.
+        initialSelection={initialSelection ?? (isRow && !hasBeenFocused && text !== "" ? { start: 0, end: text.length } : undefined)}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={error === undefined ? testID : refusal.anchor}
       />
-      {placeholder ? (
+      {placeholder && !isRow ? (
         <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
       ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
@@ -310,7 +373,7 @@ export const TextInput: FC<TextInputProps> = props => {
         {/* The slot fades with the field; a control in it should also be given `isDisabled`. */}
         {trailing ? <Slot $side="trailing" $off={isDisabled}>{trailing}</Slot> : undefined}
       </IconContext.Provider>
-      {error !== undefined ? <FieldReason anchor={refusal.anchor} text={error} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
+      {error !== undefined ? <FieldReason anchor={refusal.anchor} text={error} align={isRow ? "end" : "start"} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
     </Layout>
   );
 };

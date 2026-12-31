@@ -50,7 +50,7 @@ fn what_does_not_fit_is_made_to_or_left_out() {
     assert_eq!(name(&format!("{}.tar.gz", "é".repeat(NAME))), format!("{}.gz", "é".repeat(NAME / 2 - 1)));
     assert_eq!(name(&format!("a.{}", "x".repeat(NAME))), format!("a.{}", "x".repeat(NAME - 2)), "that is no ending");
     // As the line counts them.
-    let title = |title: &str| match fit(ToApp::State { page: 1, life: crate::line::message::Life::Live, address: None, title: title.into(), loading: false, can_back: false, can_forward: false, ended: None }) {
+    let title = |title: &str| match fit(ToApp::State { page: 1, life: crate::line::message::Life::Live, address: None, title: title.into(), loading: false, can_back: false, can_forward: false, ended: None, shows_error: false }) {
         Some(ToApp::State { title, .. }) => title,
         _ => panic!("left out"),
     };
@@ -61,6 +61,29 @@ fn what_does_not_fit_is_made_to_or_left_out() {
     let asks = |origin: String| ToApp::Question { page: 1, question: 1, asks: crate::line::message::Asks::Permission { wants: vec![], origin, top: String::new() } };
     assert!(fit(asks("https://a.example".into())).is_some());
     assert!(fit(asks(format!("https://{}.a.example", "x".repeat(WORDS)))).is_none(), "a part of who asks is somebody else");
+}
+
+#[test]
+fn downloads_have_room_across_pages_until_canceled_or_finished() {
+    let (ours, _theirs) = crate::line::pair().unwrap();
+    let line = Line::new(Way::new(ours).unwrap());
+    let mut pages = Pages::default();
+    let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let download = |page, download| ToApp::Download { page, download, address: "a:file".into(), name: "sample".into() };
+    for page in [1, 3] {
+        assert!(pages.hear(&ToEngine::NewPage { page, address: "a:b".into(), transparent: false, rate: 0, size, profile: Profile::default() }, &line));
+    }
+    for n in 1..=DOWNLOADS as u64 {
+        assert!(pages.say(download(1, n), vec![], &line));
+        pages.hear(&ToEngine::Heard { page: 1, count: 1 }, &line);
+    }
+    pages.say(ToApp::Closed { page: 1 }, vec![], &line);
+    let next = DOWNLOADS as u64 + 1;
+    assert!(!pages.say(download(3, next), vec![], &line));
+    assert!(pages.hear(&ToEngine::Cancel { download: 1 }, &line));
+    assert!(pages.say(download(3, next), vec![], &line));
+    assert!(pages.say(ToApp::Downloaded { download: 2, saved: true }, vec![], &line));
+    assert!(pages.say(download(3, next + 1), vec![], &line));
 }
 
 #[test]
@@ -83,7 +106,7 @@ fn pictures_go_in_the_order_of_their_numbers() {
     let app: Line<ToEngine, ToApp> = Line::new(Way::new(ours).unwrap());
     let served = Arc::new(Served::new(Line::new(Way::new(theirs).unwrap())));
     let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
-    assert!(served.keep(ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size }));
+    assert!(served.keep(ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size, profile: Profile::default() }));
     served.hear();
     let small = || {
         // SAFETY: a new block of memory, taken over at once.
@@ -120,7 +143,7 @@ fn a_page_that_waits_for_anothers_room_gets_it() {
     let far = |page: u32| ToApp::Visit { page, address: format!("x:{}", "x".repeat(32_000)) };
     let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
     for page in [1, 3, 5, 7, 9, 11] {
-        pages.hear(&ToEngine::NewPage { page, address: String::new(), transparent: false, rate: 0, size }, &line);
+        pages.hear(&ToEngine::NewPage { page, address: String::new(), transparent: false, rate: 0, size, profile: Profile::default() }, &line);
     }
     for page in [1, 3, 5, 7, 9] {
         (0..UNHEARD).for_each(|_| assert!(pages.say(far(page), vec![], &line)));
@@ -136,6 +159,32 @@ fn a_page_that_waits_for_anothers_room_gets_it() {
     assert_eq!(of(&pages), (1, 1), "it waits again");
     assert!(pages.say(ToApp::Closed { page: 3 }, vec![], &line));
     assert_eq!(of(&pages), (2, 0));
+}
+
+/// An app in order has pages of half as many, at most ([`PROFILES`]).
+#[test]
+fn an_app_with_too_many_profiles_ends_the_line() {
+    let (ours, theirs) = crate::line::pair().unwrap();
+    let line = Line::new(Way::new(ours).unwrap());
+    let app: Line<ToEngine, ToApp> = Line::new(Way::new(theirs).unwrap());
+    let mut pages = Pages::default();
+    let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let open = |page: u32, profile: u32| ToEngine::NewPage { page, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse(&format!(":{profile}")).unwrap() };
+    let most = 2 * PROFILES as u32;
+    for n in 0..most {
+        assert!(pages.hear(&open(2 * n + 1, n), &line));
+    }
+    // A second page of one of them, and one in place of a page that was closed, whether or not the engine has
+    // said so yet.
+    assert!(pages.hear(&open(1001, 0), &line));
+    assert!(pages.hear(&ToEngine::Close { page: 3 }, &line) && pages.hear(&open(1003, most), &line));
+    // A page that is offered has its opener's, which is counted until both are closed.
+    assert!(pages.say(ToApp::Offered { page: 2, opener: 5, address: String::new(), from_press: true }, vec![], &line));
+    assert!(pages.hear(&ToEngine::Close { page: 5 }, &line));
+    assert_eq!(line.ended(), None);
+    assert!(!pages.hear(&open(1005, most + 1), &line), "the offered page's profile is still open");
+    assert_eq!(line.ended(), Some(End::Broken("too many profiles")));
+    drop(app);
 }
 
 /// What the engine cannot take in ends the line at once: the app has to know, and not when the program goes.

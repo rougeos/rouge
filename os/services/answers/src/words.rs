@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn the_images_list() {
-        assert_eq!(of_the_image(), ["notifications", "files", "microphone", "reauthentication"]);
+        assert_eq!(of_the_image(), ["notifications", "files", "microphone", "reauthentication", "reached"]);
     }
 
     #[test]

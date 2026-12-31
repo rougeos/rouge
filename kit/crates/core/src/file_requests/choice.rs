@@ -13,8 +13,8 @@
 //!   as gone. What is not held is compared by what was shown, alone.
 //! - A link is never an item. Any program that can write in the folder could have put it there, to a file that
 //!   it may not read itself.
-//! - A folder is given with all that is in it, so not every folder can be ([`may_be_given`]). The dialog is still
-//!   open here and can say so.
+//! - A folder is given with all that is in it, so not every folder can be ([`may_be_given`]): never an external disk
+//!   as a whole, for one. The dialog is still open here and can say so.
 //!
 //! A disk may never answer. [`Looks`] has one look at a time for each, waits while it gets on, and gives it up
 //! once it stands still.
@@ -32,7 +32,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
-use crate::fs::{Held, IdentityError, Room, identify_entries, identify_pinned, is_refused, room_to_save_over};
+use crate::fs::{Held, IdentityError, Room, identify_entries, identify_pinned, is_refused, mount_of, room_to_save_over};
 use crate::opens::HOME_FOLDER;
 
 /// A look that has made no step for so long stands still: a step is the folder, or one item. The service counts
@@ -240,8 +240,9 @@ fn path_of(open: &File) -> io::Result<PathBuf> {
 }
 
 /// Whether an app may be given this open folder with all that is in it: one inside the person's Home, unless it is
-/// hidden there, or a mounted disk and what is on it. Never Home as a whole, nor what is beside it: the settings, the
-/// keys, the folders of apps. What cannot be told is not given.
+/// hidden there, a folder on an external disk, or a disk or a share in /var/mnt and what is on it. Never Home as a
+/// whole, nor what is beside it: the settings, the keys, the folders of apps. Never an external disk as a whole
+/// (D456). What cannot be told is not given.
 ///
 /// The service has the same list, and the last word (desktop/portal/docs/file-dialogs.md, section 5).
 fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
@@ -250,7 +251,8 @@ fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
     let id = |facts: std::fs::Metadata| (facts.dev(), facts.ino());
     let up = |from: &File| pin(from, c"..", libc::O_DIRECTORY);
     let (Ok(home), Ok(mut here), Ok(mut above)) = (std::fs::metadata(home).map(id), folder.metadata().map(id), up(folder)) else { return false };
-    if here == home {
+    // By what it is, wherever it shows. The path's own rule, below, has to agree.
+    if here == home || is_a_disks_top(folder) != Some(false) {
         return false;
     }
     let mut last = Ok(path.to_owned());
@@ -267,9 +269,49 @@ fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
     }
 }
 
-/// Where the disks are that a person puts in: by account and name, and by name alone.
+/// Whether this open folder is the top of an external disk: the root of a mount that shows what is mounted in
+/// /run/media, there or at any other place. None when that cannot be told. The kernel alone is asked, and no disk:
+/// one that does not answer holds nothing up here.
+fn is_a_disks_top(folder: &File) -> Option<bool> {
+    let mut facts = std::mem::MaybeUninit::<libc::statx>::uninit();
+    let how = libc::AT_EMPTY_PATH | libc::AT_STATX_DONT_SYNC;
+    // SAFETY: the path is NUL-terminated, and `statx` writes one `statx` to the pointer, or fails.
+    if unsafe { libc::statx(folder.as_raw_fd(), c"".as_ptr(), how, 0, facts.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: the call succeeded, so it is filled.
+    let facts = unsafe { facts.assume_init() };
+    let is_root = libc::STATX_ATTR_MOUNT_ROOT as u64;
+    if facts.stx_attributes_mask & is_root == 0 {
+        return None;
+    }
+    // A folder on a disk is not, and neither is a btrfs subvolume, which is no mount.
+    if facts.stx_attributes & is_root == 0 {
+        return Some(false);
+    }
+    // Read as bytes: a mount's path need not be text.
+    shows_a_disk(&std::fs::read("/proc/self/mountinfo").ok()?, mount_of(folder.as_raw_fd()).ok()?)
+}
+
+/// Of the kernel's list of mounts (proc_pid_mountinfo(5)): whether what the mount `id` shows is also what a mount in
+/// /run/media shows. That is the same file system, from the same folder in it. None when the list does not have `id`.
+fn shows_a_disk(mounts: &[u8], id: u64) -> Option<bool> {
+    // The mount's number, its file system, the folder in that which it shows, and where.
+    let lines = mounts.split(|&byte| byte == b'\n').filter_map(|line| {
+        let mut fields = line.split(|&byte| byte == b' ');
+        let number = std::str::from_utf8(fields.next()?).ok()?.parse::<u64>().ok()?;
+        let _parent = fields.next()?;
+        Some((number, (fields.next()?, fields.next()?), fields.next()?))
+    });
+    let (_, shown, _) = lines.clone().find(|line| line.0 == id)?;
+    let mut lines = lines;
+    Some(lines.any(|(_, other, place)| other == shown && place.starts_with(b"/run/media/")))
+}
+
+/// Where the disks are that a person puts in, by the path: below a disk's own folder, which is by account and name,
+/// and in /var/mnt by name alone.
 fn is_on_disk(folder: &Path) -> bool {
-    [("/run/media", 2), ("/var/mnt", 1)].into_iter().any(|(place, least)| folder.strip_prefix(place).is_ok_and(|rest| rest.components().count() >= least))
+    [("/run/media", 3), ("/var/mnt", 1)].into_iter().any(|(place, least)| folder.strip_prefix(place).is_ok_and(|rest| rest.components().count() >= least))
 }
 
 /// Whether it is the item that was shown, as far as can be told.
@@ -518,6 +560,7 @@ mod tests {
     use super::*;
     use crate::fs::{Holds, Identities, NTFS, Ticket, hold_entries, room_in, windows_refuses};
     use std::fs;
+    use std::process::Command;
     use std::sync::mpsc::channel;
 
     const REAL: Volume = Volume { is_refused, room: room_to_save_over };
@@ -789,7 +832,8 @@ mod tests {
         assert!(!is_given(&home.join("Photos"), &account.0.join("no home")), "with no Home, nothing is in it");
         // Home can also be reached through a disk that is mounted a second time, or be on one.
         assert!(!may_be_given(&open(&home), Path::new("/run/media/anna/DISK/user"), &home), "Home itself, whatever its path");
-        assert!(may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK"), &home), "a disk");
+        assert!(may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK/folder"), &home), "on a disk");
+        assert!(!may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK"), &home), "a disk's own place");
         // The account's folder can have a link above it, as /home is one to /var/home.
         let beside = Scratch::new("beside");
         std::os::unix::fs::symlink(&account.0, beside.0.join("home")).expect("a link");
@@ -801,11 +845,11 @@ mod tests {
     }
 
     #[test]
-    fn a_disk_is_given_and_not_the_place_of_all_disks() {
-        for yes in ["/run/media/anna/STICK", "/run/media/anna/STICK/DCIM", "/var/mnt/nas", "/var/mnt/nas/a"] {
+    fn a_path_of_a_disk_is_below_its_own_folder() {
+        for yes in ["/run/media/anna/STICK/DCIM", "/run/media/anna/STICK/DCIM/a", "/var/mnt/nas", "/var/mnt/nas/a"] {
             assert!(is_on_disk(Path::new(yes)), "{yes}");
         }
-        for no in ["/", "/run", "/run/media", "/run/media/anna", "/run/mediator/anna/STICK", "/var/mnt", "/var/lib/a/b"] {
+        for no in ["/", "/run", "/run/media", "/run/media/anna", "/run/media/anna/STICK", "/run/mediator/anna/STICK/a", "/var/mnt", "/var/lib/a/b"] {
             assert!(!is_on_disk(Path::new(no)), "{no}");
         }
     }
@@ -921,6 +965,92 @@ mod tests {
             inner.write("a");
             assert!(matches!(look(&picked), Looked::FolderUnavailable));
         }
+    }
+
+    #[test]
+    fn a_disks_top_is_told_from_the_kernels_list() {
+        let list = b"1 0 8:1 / / rw - ext4 a rw\n2 1 8:2 / /run/media/anna/My\\040Stick rw - vfat b rw\n3 1 8:2 / /home/a/Stick rw - vfat b rw\n\
+            4 1 8:2 /DCIM /home/a/DCIM rw - vfat b rw\n5 1 0:7 / /var/mnt/\xff rw - nfs d rw\n6 1 0:9 /@disk /run/media/anna/B rw - btrfs e rw\n7 1 0:9 /@disk /mnt rw - btrfs e rw\n";
+        for (id, expected) in [(1, Some(false)), (2, Some(true)), (3, Some(true)), (4, Some(false)), (5, Some(false)), (6, Some(true)), (7, Some(true)), (8, None), (0, None)] {
+            assert_eq!(shows_a_disk(list, id), expected, "{id}");
+        }
+    }
+
+    /// The disks are real mounts, in a user and a mount namespace of their own, in which the test runs itself again.
+    /// Where a system refuses that, the test says UNJUDGED; with KIT_MOUNTS set (tests/ci/fs-volumes.sh), it fails.
+    #[test]
+    fn an_external_disk_is_never_given_whole() {
+        const INSIDE: &str = "KIT_IN_A_NAMESPACE";
+        if std::env::var_os(INSIDE).is_none() {
+            let namespace = ["--user", "--map-root-user", "--mount"];
+            if !Command::new("unshare").args(namespace).arg("true").status().is_ok_and(|status| status.success()) {
+                assert!(std::env::var_os("KIT_MOUNTS").is_none(), "no namespace of its own can be made");
+                // Past the test runner, which keeps what a test prints.
+                let said = format_args!("UNJUDGED an_external_disk_is_never_given_whole: no namespace of its own can be made here\n");
+                _ = std::io::Write::write_fmt(&mut std::io::stderr(), said);
+                return;
+            }
+            let module = module_path!().split_once("::").map_or("", |(_, module)| module);
+            let name = format!("{module}::an_external_disk_is_never_given_whole");
+            let run = Command::new("unshare").args(namespace).arg(std::env::current_exe().expect("this program")).args(["--exact", &name, "--nocapture"]).env(INSIDE, "1").output().expect("it runs");
+            let said = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+            return;
+        }
+
+        let mount = |arguments: &[&str], place: &Path| {
+            fs::create_dir_all(place).expect("a folder to mount on");
+            assert!(Command::new("mount").args(arguments).arg(place).status().is_ok_and(|status| status.success()), "mount {arguments:?} {place:?}");
+        };
+        let account = Scratch::new("disks");
+        let home = account.0.join("user");
+        fs::create_dir(&home).expect("Home");
+        let at = |place: &str| place.strip_prefix("~/").map_or_else(|| PathBuf::from(place), |rest| home.join(rest));
+        let open = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(path).expect("a folder");
+        let is_given = |path: &Path| {
+            let folder = open(path);
+            may_be_given(&folder, &path_of(&folder).expect("its path"), &home)
+        };
+        let mut asked = 0;
+        for line in include_str!("disk-folders.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            match line.split(' ').collect::<Vec<_>>()[..] {
+                ["tmpfs", place] => mount(&["-t", "tmpfs", "none"], &at(place)),
+                ["dir", place] => fs::create_dir(at(place)).expect("a folder"),
+                ["bind", from, to] => mount(&["--bind", from], &at(to)),
+                [word @ ("yes" | "no"), place] => {
+                    assert_eq!(is_given(&at(place)), word == "yes", "{place}");
+                    asked += 1;
+                }
+                _ => panic!("{line}"),
+            }
+        }
+        assert!(asked > 10);
+
+        // A btrfs subvolume on a disk is a folder of it, where a volume with one is given (tests/ci/fs-volumes.sh).
+        if let Ok(volume) = std::env::var("KIT_FS_SUBVOLUME") {
+            let (volume, subvolume) = volume.split_once(':').expect("a volume and a subvolume of it");
+            let disk = Path::new("/run/media/anna/BTRFS");
+            mount(&["--bind", volume], disk);
+            assert_ne!(fs::metadata(disk.join(subvolume)).expect("the subvolume").dev(), fs::metadata(disk).expect("the disk").dev());
+            assert!(!is_given(disk) && is_given(&disk.join(subvolume)));
+        }
+
+        // The whole look: the disk is not allowed, and a file at its top is opened and saved as before.
+        let stick = Scratch(PathBuf::from("/run/media/anna/STICK"));
+        stick.write("file");
+        let mut folders = stick.shown(&[""; 0]);
+        folders.items.push((Vec::new(), folders.folder_shown.clone()));
+        folders.are_folders = true;
+        folders.home.clone_from(&home);
+        assert_eq!(not_allowed(look(&folders)), [0]);
+        let mut folders = stick.shown(&["DCIM"]);
+        folders.are_folders = true;
+        folders.home.clone_from(&home);
+        assert_eq!(same(look(&folders)).items.len(), 1);
+        let mut files = stick.shown(&["file", "new"]);
+        files.home.clone_from(&home);
+        files.may_be_new = true;
+        assert_eq!(same(look(&files)).items.len(), 2);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 # How the locked screen, sign-in and setup speak
 
-A study for task T2603, with one trial. Nothing here is built.
+A study for task T2603, with one trial. Built of section 6: pieces 1 to 4 (pieces 3 and 4: T2709, which also
+has sign-in remember that the reader was on).
 
 The screen reader, Orca, reads the desktop aloud. Three screens must speak without it: the **locked screen**, **sign-in** and **setup** (the installer on a USB stick, and an installed computer's first setup). The **compositor** owns the screen and the keys. At the lock and sign-in a second program draws the picture over the compositor's plain **cover**. The **voice** is a speech server (speech-dispatcher) with the eSpeak NG synthesizer.
 
@@ -15,7 +16,7 @@ The screen reader, Orca, reads the desktop aloud. Three screens must speak witho
 
 **A gap in the third point.** The code starts the two keys in a person's session only (`desktop/compositor/src/main.rs`, line 779), not at sign-in or in setup. So that is the first piece below.
 
-Everything from here on is a recommendation.
+Everything from here on was written as a recommendation.
 
 ## 1. Which program speaks
 
@@ -46,7 +47,7 @@ Requests to the base:
 1. At sign-in and first setup, let the sound server and the voice start **when the compositor asks**, and stop again. With the reader off, nothing of sound runs, as today.
 2. For the stick, give the same voice without a user manager: system units as `rouge-setup`, a socket at a fixed path, started on demand, and on the stick's list of what may run.
 3. There, play only: no microphone, camera or Bluetooth.
-4. An audible volume when nobody is signed in.
+4. An audible volume when nobody is signed in. On the stick the volume keys (a later piece) would run `wpctl` with `XDG_RUNTIME_DIR=/run/rouge-voice`, while a connection to the voice is held.
 5. Keep the voice's socket out of every app's sandbox, with a check.
 6. Ship reader and voice in product images; they are in test images only (`os/files/product-absent`).
 7. Keep what the units already do: no network, no log of what is spoken, no core file.
@@ -68,7 +69,22 @@ The sentences are the ones drawn, from the same translations (`desktop/apps/lock
 | The reader turned on | All that is on the screen now, so the drawing program must be told the reader came on |
 | The reader turned off | "Screen reader off", once |
 
-A new sentence cuts off the old one. Control alone stops speech. Unlock, sleep and reader-off cancel at once.
+What is drawn at once, or within a tenth of a second, is said as one, as much as the voice takes at once (1,000 bytes: of
+more, the oldest goes, and the end of a longer single text is cut). A later sentence cuts off the old one. Control
+alone stops speech. Unlock, a right password taken back, sleep, the screen going dark, another person chosen and
+reader-off cancel at once.
+
+**What this does, though one might expect otherwise:**
+
+- Several characters cleared at once (Escape, the idle time) are one mark.
+- "Caps Lock is on" is said each time it comes on, also amid a password: a person who cannot see needs it.
+- The mark for what goes by the idle time is heard while the screen is lit.
+- The clock and the battery are not read out by themselves.
+- A wait's length is said again when the screen wakes, and when the reader comes on, as it is then.
+- That the reader was on is kept in one file in `/run`, which is in memory. It is read before the first picture: a few
+  bytes, never a pipe or a device that would be waited for. The last part of its path is never followed as a link; only
+  root can write the folders above it.
+- It is the computer's one word. Only a press of the two keys tells it; of presses that wait to be sent the last alone is.
 
 **Language and voice.** The language is that of the text drawn: the person's at the lock; at sign-in the computer's (`rouge-greeter.service` reads it), or US English before it has one. Setup sends the language just chosen. The voice is eSpeak NG at its normal speed.
 
@@ -122,6 +138,7 @@ adds it.
 - One thread owns the socket. It takes the newest sentence and drops older ones. Connecting and writing give up after one second.
 - On failure: silence, one log line without words, and a new try at the next sentence. The socket unit restarts a voice that crashed.
 - A muted computer or no sound device gives silence. The volume keys work at the lock.
+- Where nobody is signed in and the reader is on, the compositor takes the volume keys itself (T2675): 5 percent a press, never below 30 (to be chosen by ear on a real computer), the mute key only unmutes, and each press says the figure. It runs `wpctl`, as in a person's session.
 
 ## 6. The pieces of the build, in order
 
@@ -156,7 +173,8 @@ Without that patch, the second sentence never sounded (job `gh-52594745778`). No
 
 - Row 7: a person who cannot see needs the new recovery key read to them, and a program of theirs on the accessibility bus
   can hear it then ([the password field](password-field.md), 4).
-- Should sign-in remember that the reader was on, after a restart, and carry it into the session signed into? It needs the base: nobody signed in has nowhere to keep it today.
-- Setup and installer: keep "they speak for themselves", or run Orca there?
+- Sign-in remembers that the reader was on (the owner, 2026-12-30; T2712 for the base). Open: carrying it into the
+  session signed into.
+- Setup and the installer run Orca itself (the owner, 2026-12-30; T2710).
 - A person's own speed and voice at the lock (T2604).
 - A key that says the screen again.

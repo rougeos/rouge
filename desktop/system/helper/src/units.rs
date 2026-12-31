@@ -15,6 +15,12 @@
 //! which it then does not start again, and what is left 2 s after it took that word is killed. It is
 //! `done` once it is over. What was asked for is seen through, even once the app has gone.
 //!
+//! With `"gently":true` the app is asked and no more: each process of its unit is sent the signal that
+//! ends a program in good order (SIGTERM), and nothing is stopped or killed, then or later. The
+//! sandbox's own processes are left out: one of them ending takes the app with it at once. `done` once
+//! it is over, `refused` where it goes on after 10 s. Not by the manager's `Kill` of the whole unit,
+//! which would reach those too.
+//!
 //! The manager says each change to whoever subscribed, with all that is read here in the one
 //! signal. Any program of the session can send a signal of that form, so only the manager's own
 //! connection is heard. A unit's name says whose it is; a program outside a sandbox can take any
@@ -52,6 +58,7 @@ const UNITS: &str = "/org/freedesktop/systemd1/unit/";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const SERVICE: &str = "org.freedesktop.systemd1.Service";
+const SCOPE_UNIT: &str = "org.freedesktop.systemd1.Scope";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// The most units kept, and the most ends.
@@ -62,6 +69,10 @@ const MAX_WRITES: usize = 64;
 /// How long an app has to end once the manager has taken the word, and then what was killed.
 const TO_END: Duration = Duration::from_secs(2);
 const TO_DIE: Duration = Duration::from_secs(3);
+/// How long one that was asked gently has to end: it may be saving.
+const TO_HEED: Duration = Duration::from_secs(10);
+/// A Flatpak's own processes in an app's unit.
+const SANDBOX_OWN: [&str; 2] = ["bwrap", "xdg-dbus-proxy"];
 /// How long the manager has to answer a word, and how often it is told one that it does not answer.
 const CALL_LIMIT: Duration = Duration::from_secs(2);
 const MAX_TRIES: u32 = 3;
@@ -89,13 +100,15 @@ type GroupOf = fn(i32) -> Option<String>;
 struct Programs {
     proc: PathBuf,
     usr: PathBuf,
+    cgroup: PathBuf,
 }
 
 impl Programs {
-    /// `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks, as for the other families.
+    /// `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks, as for the other families, and
+    /// `KIT_SYSTEM_CGROUP` for the folder of the control groups.
     fn of_the_session() -> Programs {
-        let usr = std::env::var_os("KIT_SYSTEM_IMAGE").map(PathBuf::from).filter(|p| p.is_absolute());
-        Programs { proc: "/proc".into(), usr: usr.unwrap_or_else(|| "/usr".into()) }
+        let folder = |name, default: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| default.into());
+        Programs { proc: "/proc".into(), usr: folder("KIT_SYSTEM_IMAGE", "/usr"), cgroup: folder("KIT_SYSTEM_CGROUP", "/sys/fs/cgroup") }
     }
 }
 
@@ -134,7 +147,16 @@ pub async fn run(group_of: GroupOf) {
     loop {
         let failure = match connect().await {
             Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries, group_of).await {
-                Some(failure) => failure,
+                Some(failure) => {
+                    said.state(failure.state);
+                    // A step also fails because the bus has gone, before that was read anywhere else. It
+                    // ends the helper here too: trying again is for a bus that stays.
+                    let pause = tokio::time::sleep(tries.failed(failure));
+                    if without_a_manager(is_bus_ended(&mut owners, pause), &mut input).await {
+                        return;
+                    }
+                    continue;
+                }
                 None => return,
             },
             Err(failure) => failure,
@@ -167,6 +189,20 @@ async fn on_bus(
             }
         }
     }
+}
+
+/// Waits for `pause`, and says at once when the bus ends meanwhile.
+async fn is_bus_ended(owners: &mut MessageStream, pause: impl Future<Output = ()>) -> bool {
+    let ended = async {
+        // An error is the connection's last word.
+        while let Some(Ok(_)) = owners.next().await {}
+        true
+    };
+    future::or(ended, async {
+        pause.await;
+        false
+    })
+    .await
 }
 
 /// Does `work`, and answers the app meanwhile: with no manager, nothing can be ended. The process
@@ -439,6 +475,8 @@ async fn subscribe(conn: &Connection, manager: &str) -> zbus::Result<()> {
 enum Word {
     Stop,
     Kill,
+    /// The gentle one, to the processes themselves.
+    Ask,
 }
 
 /// Asks whether the service at `path` is of `Type=exec`, within `CALL_LIMIT`.
@@ -493,21 +531,53 @@ async fn say_word(conn: &Connection, manager: &str, word: &ToSay) -> zbus::Resul
     let reply = conn.call_method(Some(manager), ROOT, Some(MANAGER), "GetUnitByInvocationID", &(id,)).await?;
     let path: OwnedObjectPath = reply.body().deserialize()?;
     match word.word {
-        Word::Stop => {
+        Word::Stop | Word::Ask => {
             // It may be asked for before the list was read, and is then not known to be an app's.
-            let reply = conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "Get", &(UNIT, "Id")).await?;
-            let name = match &*reply.body().deserialize::<OwnedValue>()? {
-                Value::Str(name) => name.to_string(),
-                _ => String::new(),
-            };
+            let name = property(conn, manager, &path, UNIT, "Id").await?;
             if app_of(&name).is_none() {
                 return Ok(Answer::Refused("it is no app's".into()));
             }
-            conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Stop", &("replace",)).await?;
+            if word.word == Word::Stop {
+                conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Stop", &("replace",)).await?;
+            } else {
+                let kind = if name.ends_with(".scope") { SCOPE_UNIT } else { SERVICE };
+                let group = property(conn, manager, &path, kind, "ControlGroup").await?;
+                if ask_processes(&Programs::of_the_session(), &group) == 0 {
+                    return Ok(Answer::Refused("it has no process to ask".into()));
+                }
+            }
         }
         Word::Kill => drop(conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Kill", &("all", 9i32)).await?),
     }
     Ok(Answer::Taken)
+}
+
+/// A property of a unit that is text; empty where it is none.
+async fn property(conn: &Connection, manager: &str, path: &OwnedObjectPath, interface: &str, name: &str) -> zbus::Result<String> {
+    let reply = conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "Get", &(interface, name)).await?;
+    Ok(match &*reply.body().deserialize::<OwnedValue>()? {
+        Value::Str(text) => text.to_string(),
+        _ => String::new(),
+    })
+}
+
+/// Sends SIGTERM to the processes of the control group `group` but the sandbox's own; to how many.
+fn ask_processes(programs: &Programs, group: &str) -> usize {
+    if group.is_empty() || group.split('/').any(|part| part == "..") {
+        return 0;
+    }
+    let list = programs.cgroup.join(group.trim_start_matches('/')).join("cgroup.procs");
+    let pids = || std::fs::read_to_string(&list).unwrap_or_default().lines().filter_map(|line| line.parse::<i32>().ok()).collect::<HashSet<_>>();
+    pids()
+        .into_iter()
+        .filter(|&pid| {
+            let Some(pid_of) = rustix::process::Pid::from_raw(pid) else { return false };
+            let Ok(process) = rustix::process::pidfd_open(pid_of, rustix::process::PidfdFlags::empty()) else { return false };
+            let name = std::fs::read_to_string(programs.proc.join(pid.to_string()).join("comm")).unwrap_or_default();
+            // Its number may have been another's by now: it is signalled only while it is in the group.
+            !SANDBOX_OWN.contains(&name.trim_end()) && pids().contains(&pid) && rustix::process::pidfd_send_signal(&process, rustix::process::Signal::TERM).is_ok()
+        })
+        .count()
 }
 
 fn answer_of(error: zbus::Error) -> Answer {
@@ -1094,12 +1164,12 @@ impl Endings {
         self.all.is_empty()
     }
 
-    fn begin(&mut self, start: String, write: u64, model: &mut Model) -> ToSay {
+    fn begin(&mut self, start: String, write: u64, word: Word, model: &mut Model) -> ToSay {
         self.count += 1;
-        let ending = Ending { number: self.count, writes: vec![write], word: Word::Stop, tries: 1, due: None, was_run: model.has(&start) };
+        let ending = Ending { number: self.count, writes: vec![write], word, tries: 1, due: None, was_run: model.has(&start) };
         self.all.insert(start.clone(), ending);
         model.ours.insert(start.clone());
-        ToSay { start, ending: self.count, word: Word::Stop }
+        ToSay { start, ending: self.count, word }
     }
 
     /// Those that are over are done.
@@ -1123,8 +1193,10 @@ impl Endings {
             if ending.due.is_none_or(|due| due > now) {
                 return true;
             }
-            if ending.word == Word::Kill {
-                ending.tell(&json!({ "result": "refused", "detail": "it does not end" }));
+            // (One that was asked gently is never killed for it.)
+            if ending.word != Word::Stop {
+                let detail = if ending.word == Word::Ask { "it goes on" } else { "it does not end" };
+                ending.tell(&json!({ "result": "refused", "detail": detail }));
                 return false;
             }
             (ending.word, ending.tries, ending.due) = (Word::Kill, 1, None);
@@ -1146,7 +1218,11 @@ impl Endings {
         let ending = self.all.get_mut(&word.start).filter(|ending| ending.number == word.ending && ending.word == word.word)?;
         let result = match answer {
             Answer::Taken => {
-                ending.due = Some(now + if word.word == Word::Stop { TO_END } else { TO_DIE });
+                ending.due = Some(now + match word.word {
+                    Word::Stop => TO_END,
+                    Word::Kill => TO_DIE,
+                    Word::Ask => TO_HEED,
+                });
                 return None;
             }
             Answer::Late if ending.tries < MAX_TRIES => {
@@ -1187,15 +1263,22 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     let (id, result) = match parse(line) {
         Err((id, detail)) => (id, json!({ "result": "invalid", "detail": detail })),
         // It was shown, so it was there: it is over.
-        Ok((id, start)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
-        Ok((id, start)) => {
+        Ok((id, start, _)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
+        Ok((id, start, word)) => {
             let is_full = endings.all.len() >= MAX_WRITES;
             match endings.all.get_mut(&start) {
+                // The person's own word to end it takes the place of the gentle one.
+                Some(ending) if ending.word == Word::Ask && word == Word::Stop && ending.writes.len() < MAX_WRITES => {
+                    let writes = std::mem::take(&mut ending.writes);
+                    let said = endings.begin(start.clone(), id, word, model);
+                    endings.all.get_mut(&start).expect("just begun").writes.extend(writes);
+                    return Some(said);
+                }
                 Some(ending) if ending.writes.len() < MAX_WRITES => {
                     ending.writes.push(id);
                     return None;
                 }
-                None if !is_full => return Some(endings.begin(start, id, model)),
+                None if !is_full => return Some(endings.begin(start, id, word, model)),
                 _ => (Some(id), json!({ "result": "refused", "detail": "too many at once" })),
             }
         }
@@ -1204,14 +1287,15 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     None
 }
 
-fn parse(line: &[u8]) -> Result<(u64, String), (Option<u64>, &'static str)> {
+fn parse(line: &[u8]) -> Result<(u64, String, Word), (Option<u64>, &'static str)> {
     let o: Json = serde_json::from_slice(line).map_err(|_| (None, "not a line of JSON"))?;
     let id = o["id"].as_u64().ok_or((None, "a write needs a numeric id"))?;
     if o["write"] != json!(SOURCE) {
         return Err((Some(id), "no such source in this family"));
     }
     let start = o["value"]["end"].as_str().filter(|start| bytes_of(start).is_some());
-    Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string()))
+    let word = if o["value"]["gently"] == json!(true) { Word::Ask } else { Word::Stop };
+    Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string(), word))
 }
 
 fn answer(id: Option<u64>, mut result: Json) -> Json {
@@ -1369,7 +1453,7 @@ mod tests {
         }
 
         fn programs(&self) -> Programs {
-            Programs { proc: self.0.join("proc"), usr: self.0.join("usr") }
+            Programs { proc: self.0.join("proc"), usr: self.0.join("usr"), cgroup: self.0.join("cgroup") }
         }
 
         /// The process `pid` runs the file `program`, and calls itself `command`.
@@ -1767,7 +1851,8 @@ mod tests {
     #[test]
     fn a_write_names_one_start() {
         let line = |value: Json| json!({ "write": SOURCE, "id": 7, "value": value }).to_string().into_bytes();
-        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3))));
+        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3), Word::Stop)));
+        assert_eq!(parse(&line(json!({ "end": hex(3), "gently": true }))), Ok((7, hex(3), Word::Ask)));
         for bad in [json!({}), json!({ "end": "org.example.Photos" }), json!({ "end": hex(3).to_uppercase().replace('0', "A") }), json!({ "end": "" }), json!(null)] {
             assert!(matches!(parse(&line(bad)), Err((Some(7), _))));
         }
@@ -1810,6 +1895,64 @@ mod tests {
         endings.settle(&mut m.model);
         assert!(endings.is_empty() && m.model.ours.is_empty());
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    fn asks_gently(id: u64, start: u8) -> Vec<u8> {
+        json!({ "write": SOURCE, "id": id, "value": { "end": hex(start), "gently": true } }).to_string().into_bytes()
+    }
+
+    #[test]
+    fn one_asked_gently_is_never_killed() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        let ask = write(&asks_gently(7, 1), &mut m.model, &mut endings).unwrap();
+        assert_eq!(ask, word(1, 1, Word::Ask));
+        let now = Instant::now();
+        assert_eq!(endings.told(ask, Answer::Taken, &mut m.model, now), None);
+        assert!(endings.due(now + TO_HEED - Duration::from_millis(1)).is_empty() && !endings.is_empty());
+        assert!(endings.due(now + TO_HEED).is_empty(), "nothing is said of it any more");
+        assert!(endings.is_empty());
+    }
+
+    #[test]
+    fn the_persons_own_word_takes_the_place_of_the_gentle_one() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        write(&asks_gently(7, 1), &mut m.model, &mut endings);
+        assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), Some(word(1, 2, Word::Stop)));
+        assert_eq!(endings.all[&hex(1)].writes, [8, 7]);
+        // A gentle one after it takes nothing back.
+        assert_eq!(write(&asks_gently(9, 1), &mut m.model, &mut endings), None);
+        assert_eq!(endings.all[&hex(1)].word, Word::Stop);
+    }
+
+    #[test]
+    fn the_gentle_signal_is_for_the_app_and_not_its_sandbox() {
+        use std::os::unix::process::ExitStatusExt;
+        let computer = Computer::new("gently");
+        let programs = computer.programs();
+        let mut processes: Vec<_> = ["app", "bwrap", "xdg-dbus-proxy", "another"]
+            .map(|name| (name, std::process::Command::new("sleep").arg("60").spawn().unwrap()))
+            .into();
+        for (name, process) in &processes {
+            let folder = programs.proc.join(process.id().to_string());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("comm"), format!("{name}\n")).unwrap();
+        }
+        // (The last is in another group.)
+        std::fs::create_dir_all(programs.cgroup.join("chat")).unwrap();
+        let group: String = processes[..3].iter().map(|(_, process)| format!("{}\n", process.id())).collect();
+        std::fs::write(programs.cgroup.join("chat/cgroup.procs"), group).unwrap();
+        assert_eq!((ask_processes(&programs, ""), ask_processes(&programs, "/../cgroup/chat")), (0, 0));
+        assert_eq!(ask_processes(&programs, "/chat"), 1);
+        assert_eq!(processes[0].1.wait().unwrap().signal(), Some(15));
+        for (name, process) in &mut processes[1..] {
+            assert!(process.try_wait().unwrap().is_none(), "{name}");
+            process.kill().unwrap();
+            process.wait().unwrap();
+        }
     }
 
     #[test]

@@ -18,27 +18,35 @@
 //! surface, and Chromium leaves one in use alone, most of the time.
 //!
 //! `KIT_WEB_FLAGS` has extra Chromium switches for a trial, separated by spaces.
+//!
+//! On Linux Chromium shuts each page's process in, or no page is shown (`walls.rs`).
 
+mod download;
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod page;
+mod paint;
+mod profile;
+mod stroke;
 mod view;
+#[cfg(target_os = "linux")]
+mod walls;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
 use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Ended, Life, ToApp, ToEngine};
+use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, Served, serve, shorten};
+use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -51,6 +59,8 @@ thread_local! {
 static SERVED: OnceLock<Arc<Served>> = OnceLock::new();
 /// A task that hears what came is posted and has not begun.
 static IS_POSTED: AtomicBool = AtomicBool::new(false);
+/// The newest number of a page that a page opened: the engine's are even.
+static OFFERED: AtomicU32 = AtomicU32::new(0);
 static IS_ENDING: AtomicBool = AtomicBool::new(false);
 
 fn main() {
@@ -69,18 +79,40 @@ fn main() {
     if code >= 0 {
         std::process::exit(code);
     }
-    let (served, folder) = match serve(wake) {
+    let main_thread = std::thread::current();
+    let (served, folder) = match serve(move || {
+        main_thread.unpark();
+        wake();
+    }) {
         Ok(served) => served,
         Err(e) => {
             eprintln!("kit-web-engine: {e}");
             std::process::exit(1);
         }
     };
-    let _ = SERVED.set(served);
+    let _ = SERVED.set(served.clone());
+    // Chromium reads the program's own arguments too.
+    #[cfg(target_os = "linux")]
+    let walls = walls::look(&beside, &std::env::args().skip(1).chain([trial_flags()]).collect::<Vec<_>>().join(" "));
+    #[cfg(target_os = "linux")]
+    if let walls::Walls::None(why) = walls {
+        walls::refuse(&served, why);
+        folder.remove();
+        return;
+    }
+    // On macOS nothing is shut in yet.
+    #[cfg(target_os = "macos")]
+    let is_open = false;
+    #[cfg(target_os = "linux")]
+    let is_open = matches!(walls, walls::Walls::Down);
+    if is_open {
+        eprintln!("kit-web-engine: pages are not shut in here");
+    }
+    profile::keeps_in(&folder.path);
     #[cfg(target_os = "macos")]
     mac::install_app_protocol();
     let settings = Settings {
-        no_sandbox: 1,
+        no_sandbox: (cfg!(target_os = "macos") || is_open).into(),
         windowless_rendering_enabled: 1,
         #[cfg(target_os = "linux")]
         resources_dir_path: CefString::from(beside.as_str()),
@@ -100,14 +132,24 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        served.hello(vec![]);
+        served.hello(if is_open { vec![OPEN_PAGES.into()] } else { vec![] });
     }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);
     wake();
     run_message_loop();
+    profile::let_go();
     shutdown();
     folder.remove();
+}
+
+/// A trial's switches, `KIT_WEB_FLAGS`. A package reads none: a switch can take the walls away.
+fn trial_flags() -> String {
+    #[cfg(target_os = "linux")]
+    if walls::is_packaged() {
+        return String::new();
+    }
+    std::env::var("KIT_WEB_FLAGS").unwrap_or_default()
 }
 
 wrap_app! {
@@ -119,11 +161,11 @@ wrap_app! {
             // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
             // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
             let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
-            let extra = std::env::var("KIT_WEB_FLAGS").unwrap_or_default();
+            let extra = trial_flags();
             // Set for a program that takes the place of one that ended by itself.
             let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
             for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
-                let s = s.trim_start_matches("--");
+                let s = s.trim_start_matches('-');
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),
@@ -179,35 +221,132 @@ fn hear() {
 fn take(message: ToEngine) {
     let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
-        ToEngine::NewPage { page, address, transparent, rate, size } => open(page, size, &ViewOptions { url: address, transparent, frame_rate: rate }),
+        ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
         ToEngine::End => end(),
+        ToEngine::Save { download, path } => download::save(download, &path),
+        ToEngine::Cancel { download } => download::cancel(download),
         ToEngine::Go { page, address } => _ = on(page).map(|v| v.go(&address)),
         ToEngine::Script { page, script } => _ = on(page).map(|v| v.script(&script)),
         ToEngine::Input { page, input } => _ = on(page).map(|v| v.input(input)),
         ToEngine::Close { page } => _ = on(page).map(|v| v.close()),
         ToEngine::Resize { page, size } => _ = on(page).map(|v| v.resized(size)),
         ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
+        ToEngine::Edit { page, edit } => _ = on(page).map(|v| v.edit(edit)),
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
-        // It asks no questions and offers no pages yet.
-        ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
+        ToEngine::Show { page, on: is_shown } => _ = on(page).map(|v| v.show(is_shown)),
+        ToEngine::Adopt { page, size } => _ = on(page).map(|v| v.adopt(size)),
+        ToEngine::Watch { page } => _ = on(page).map(|v| v.watch()),
+        ToEngine::Stroke { page, stroke, input } => _ = on(page).map(|v| v.stroke(stroke, input)),
+        // It asks no questions yet.
+        ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
 }
 
-fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
-    let view = Arc::new(CefView::new(Sent { page, lender: Mutex::default(), blocks: Mutex::default() }, size, events(page)));
-    PAGES.with(|p| p.borrow_mut().insert(page, view.clone()));
-    if !view.open(options) {
+fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
+    CefView::new(Sent { page, is_held: AtomicBool::new(false), lender: Mutex::default(), blocks: Mutex::default() }, size, events(page), options)
+}
+
+/// The view of a page that `opener` is about to open, under a number of the engine's own.
+fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool, is_nested: bool) -> Arc<CefView> {
+    let page = OFFERED.fetch_add(2, Ordering::Relaxed) + 2;
+    // In its opener's profile, where Chromium makes it.
+    let options = ViewOptions { url: address.clone(), profile, transparent: false, frame_rate: 0 };
+    Arc::new(view(page, size, options).offered(opener, address, from_press, is_nested))
+}
+
+/// A page that another may open and that Chromium has not made yet. It is counted into its profile already.
+struct Coming {
+    opener: u32,
+    /// What Chromium calls it, of its opener.
+    popup: i32,
+    profile: Profile,
+}
+
+/// How long after its opener has closed one is still waited for. Chromium does not say of every one that it
+/// gave up on that it did.
+const COMES_WITHIN_MS: i64 = 10_000;
+
+thread_local! {
+    /// By the number that it is to have.
+    static COMING: RefCell<HashMap<u32, Coming>> = RefCell::default();
+}
+
+/// Whether `opener` may open one more: as many wait for the app as the line takes, those that are not there
+/// yet among them.
+fn may_open(opener: u32) -> bool {
+    let coming = COMING.with(|c| c.borrow().values().filter(|c| c.opener == opener).count());
+    let there = PAGES.with(|p| p.borrow().values().filter(|v| v.waits_for(opener)).count());
+    coming + there < OPEN
+}
+
+/// One is allowed. False when it may not be after all.
+fn is_coming(page: u32, opener: u32, popup: i32, profile: &Profile) -> bool {
+    let is_counted = profile::count(profile);
+    if is_counted {
+        COMING.with(|c| c.borrow_mut().insert(page, Coming { opener, popup, profile: profile.clone() }));
+    }
+    is_counted
+}
+
+/// Those of `opener` that will not come: all of them, or the one that Chromium calls `popup`.
+fn will_not_come(opener: u32, popup: Option<i32>) {
+    let gone: Vec<Profile> = COMING.with(|c| {
+        let mut coming = c.borrow_mut();
+        let pages: Vec<u32> = coming.iter().filter(|(_, c)| c.opener == opener && popup.is_none_or(|p| p == c.popup)).map(|(page, _)| *page).collect();
+        pages.iter().filter_map(|page| coming.remove(page)).map(|c| c.profile).collect()
+    });
+    gone.iter().for_each(profile::leave);
+}
+
+/// The opener has closed. What it was opening may still come, for a while.
+fn opener_closed(opener: u32) {
+    if COMING.with(|c| c.borrow().values().any(|c| c.opener == opener)) {
+        let mut task = Run::new(Arc::new(Mutex::new(Some(Box::new(move || will_not_come(opener, None)) as UiTask))));
+        post_delayed_task(ThreadId::UI, Some(&mut task), COMES_WITHIN_MS);
+    }
+}
+
+/// The page is there, and the app is asked whether it takes it. False when it may not be: it is then to be
+/// closed, and it is one of its profile's pages until it has ([`closed`]).
+fn say_offered(view: Arc<CefView>, context: Option<RequestContext>, opener: u32, address: &str, from_press: bool) -> bool {
+    let page = view.page();
+    if COMING.with(|c| c.borrow_mut().remove(&page)).is_none() {
+        // Counted back meanwhile. With no store of its own it is in no profile, and is not kept.
+        let Some(context) = context else { return false };
+        profile::count_again(view.profile(), context);
+    }
+    PAGES.with(|p| p.borrow_mut().insert(page, view));
+    // The line takes nothing more of one whose offer it did not take.
+    let is_said = SERVED.get().is_some_and(|served| served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]));
+    if is_said {
+        say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false });
+    }
+    is_said
+}
+
+fn open(page: u32, size: SurfaceSize, options: ViewOptions) {
+    let profile: Profile = options.profile.clone();
+    PAGES.with(|p| p.borrow_mut().insert(page, Arc::new(view(page, size, options))));
+    profile::join(&profile, page);
+}
+
+/// Its profile's store takes pages.
+fn start(page: u32, context: &mut RequestContext) {
+    let view = PAGES.with(|p| p.borrow().get(&page).cloned());
+    if let Some(view) = view.filter(|view| !view.open(context)) {
+        say(ToApp::LoadFailed { page, address: view.address(), reason: "the web engine could not make the page".into() });
         closed(page);
     }
 }
 
 fn closed(page: u32) {
-    let was_there = PAGES.with(|p| p.borrow_mut().remove(&page)).is_some();
-    if was_there {
+    let was_there = PAGES.with(|p| p.borrow_mut().remove(&page));
+    if let Some(view) = was_there {
         say(ToApp::Closed { page });
+        profile::leave(view.profile());
     }
-    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) {
+    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) && !download::has_closing() {
         quit_message_loop();
     }
 }
@@ -216,8 +355,9 @@ fn end() {
     if IS_ENDING.swap(true, Ordering::AcqRel) {
         return;
     }
+    download::end();
     let views: Vec<_> = PAGES.with(|p| p.borrow().values().cloned().collect());
-    if views.is_empty() {
+    if views.is_empty() && !download::has_closing() {
         quit_message_loop();
     }
     views.iter().for_each(|v| v.close());
@@ -230,6 +370,7 @@ fn events(page: u32) -> Events {
         address: Option<String>,
         title: String,
         loading: [bool; 3],
+        shows_error: bool,
         /// Why the process is gone, while `life` says that it is.
         ended: Option<Ended>,
     }
@@ -238,8 +379,11 @@ fn events(page: u32) -> Events {
         shorten(&mut address);
         address
     };
-    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], ended: None });
+    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], shows_error: false, ended: None });
     Box::new(move |event| {
+        if matches!(event, Event::Loading { loading: false, .. }) {
+            paint::loaded(page);
+        }
         let mut n = now.lock().unwrap();
         match event {
             Event::Address(address) => n.address = Some(short(address)),
@@ -250,19 +394,26 @@ fn events(page: u32) -> Events {
                     n.life = Life::Live;
                 }
             }
-            Event::Crashed(ended) => (n.life, n.ended) = (Life::Crashed, Some(ended)),
+            Event::Crashed(ended) => (n.life, n.ended, n.loading[0]) = (Life::Crashed, Some(ended), false),
+            Event::ErrorPage(shows) => {
+                if std::mem::replace(&mut n.shows_error, shows) == shows {
+                    return;
+                }
+            }
             Event::LoadFailed { address, reason } => return say(ToApp::LoadFailed { page, address, reason }),
             Event::Closed => return closed(page),
         }
         let [loading, can_back, can_forward] = n.loading;
         let ended = n.ended.filter(|_| n.life == Life::Crashed);
-        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward, ended });
+        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward, ended, shows_error: n.shows_error });
     })
 }
 
 /// A view's surface: the app's, over the line.
 struct Sent {
     page: u32,
+    /// Nothing but its state may be said of a page that nobody has taken.
+    is_held: AtomicBool,
     lender: Mutex<Lender>,
     /// Without a graphics card: the memory that pictures go in, and which picture is in it now.
     blocks: Mutex<Vec<Block>>,
@@ -276,7 +427,7 @@ struct Block {
 
 impl Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>) {
-        let Some(served) = SERVED.get() else { return };
+        let Some(served) = SERVED.get().filter(|_| !self.is_held()) else { return };
         let mut number = None;
         let size = (frame.width, frame.height);
         let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, size, |picture| {
@@ -293,19 +444,38 @@ impl Sent {
     }
 
     fn popup(&self, place: Option<[f32; 4]>) {
-        say(ToApp::Popup { page: self.page, place });
+        if !self.is_held() {
+            say(ToApp::Popup { page: self.page, place });
+        }
     }
 
     fn cursor(&self, cursor: Cursor) {
-        say(ToApp::Cursor { page: self.page, cursor });
+        if !self.is_held() {
+            say(ToApp::Cursor { page: self.page, cursor });
+        }
     }
 
     fn focus_next(&self, forward: bool) {
-        say(ToApp::FocusLeaves { page: self.page, forward });
+        if !self.is_held() {
+            say(ToApp::FocusLeaves { page: self.page, forward });
+        }
     }
 
     fn caret(&self, caret: Option<Caret>) {
-        say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+        if !self.is_held() {
+            say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+        }
+    }
+
+    fn is_held(&self) -> bool {
+        self.is_held.load(Ordering::Relaxed)
+    }
+
+    /// What the page had selected, for a copy or a cut.
+    fn copied(&self, ticket: u64, text: &str) {
+        if let Some(served) = SERVED.get() {
+            served.copied(self.page, ticket, text);
+        }
     }
 
     fn done(&self, picture: u64) -> Option<Layer> {

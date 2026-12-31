@@ -14,6 +14,9 @@ selected, an empty search field and no history. The original window
 keeps its selection, search and history. On a PC keyboard the logo key
 serves as Command.
 
+Choose **Open Folder** in the dock to open that folder in a new window.
+Any Files windows already open keep their place.
+
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts
@@ -55,7 +58,7 @@ The launcher reads `app-id` to provision this app’s own folders. Keep
 catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
 draft. Files uses English by default.
 
-Files adds no external npm or Cargo packages. The bundle uses the
+Files adds no external JavaScript or Cargo packages. The bundle uses the
 workspace’s React, React Reconciler and Scheduler. Kit supplies their
 licenses, the shared fonts and the runtime. Keep
 [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
@@ -131,9 +134,11 @@ that new window points to Home, so restoring it cannot reopen the drive.
 Volume browsing leaves Home edits, external file requests and the
 Open and Save dialogs unchanged.
 
-Eject in the sidebar or toolbar applies to the entire drive. The desktop
-handles a busy drive. Files shows “Safe to unplug” only while the drive
-is present and Kit confirms the current safe interval for this showing.
+Eject in the sidebar or toolbar applies to the entire drive. A spinner
+stands in the button meanwhile. An ejected drive leaves the sidebar, also
+a card that stays in its reader, until a volume of it is opened again.
+The desktop handles a drive that an app is using. Files says in a dialog
+that a drive could not be ejected or opened.
 
 The Linux `files-home` checks include the three External disks canvas
 scenes and a test service with different files in Home and on the drive.

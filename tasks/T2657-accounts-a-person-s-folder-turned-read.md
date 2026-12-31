@@ -1,11 +1,11 @@
 ---
 id: T2657
 title: Accounts: a person's folder turned read-only on a completely full disk, though its room was set aside
-status: in-progress
-owner: full-disk-write
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T23:59Z
+updated: 2026-12-30T14:39Z
 parent: T178
 ---
 
@@ -22,7 +22,7 @@ It is rare: the same test passed in the full run of image 29 before it. A folder
 ## Done when
 
 - [x] What refused the write is known, shown with the kernel's own lines, and how often it happens
-- [ ] It is known whether a person can get there in daily use, or only the test, which fills the disk as the system itself
+- [x] It is known whether a person can get there in daily use, or only the test, which fills the disk as the system itself
 - [x] Repaired with a test that fails without the repair, or a proposal with its cost is with the coordinator
 
 ## Log
@@ -40,3 +40,13 @@ It is rare: the same test passed in the full run of image 29 before it. A folder
 - 2026-12-29T23:45Z Correction: this is the fault that T2629 repairs already, with the room it keeps for the disk's own bookkeeping. So no second reserve is built.
   - The sharper form of the test runs now on the image that has T2629. If it passes there, this task closes with image 31.
 - 2026-12-29T23:59Z The sharper test (settled files, exact sizes, five rounds) passes on the image with T2629's reserve: hosted run 52639541550, no failure. This task closes when image 31 is on main.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: It is known whether a person can get there in daily use, or only the test, which fills the disk as the system itself
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). A folder no longer turns read-only on a completely full disk; the reserve of T2629 is the repair.

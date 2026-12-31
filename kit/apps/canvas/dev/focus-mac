@@ -57,14 +57,17 @@ fail() { put failed $$ "reason=$1"; mdie "$1"; }
 trap 'fail "the preview script stopped (see its log)"' ERR
 
 top=$(git -C "$KIT" rev-parse --show-toplevel)
-# An entry that shows a web view needs the native module built with its `web` feature, and the
+# What the asked entries' app says the module must be built with (dev/addon-features): none for most.
+export KIT_ADDON_FEATURES
+KIT_ADDON_FEATURES=$("$CANVAS_DEV/addon-features" "$top" "${entries[@]}") || fail "a canvas file names a feature no preview may ask for"
+# An entry that shows a web view needs the native module built with its `web` feature too, and the
 # engine's program (docs/web-view.md). Which entries do is read from this checkout's sources
 # (dev/web-engine). The module with the feature has a folder of its own, beside the one without,
 # which every other preview and this checkout's canvas go on using.
 needs_web=false
 if "$CANVAS_DEV/web-engine" shown "$top" "${entries[@]}"; then
   needs_web=true
-  export KIT_ADDON_FEATURES=web
+  KIT_ADDON_FEATURES=${KIT_ADDON_FEATURES:+$KIT_ADDON_FEATURES,}web
   # The path with the feature (mac-env.sh).
   source "$CANVAS_DEV/mac-env.sh"
   # Said by dev/preview-mac of the other module.
