@@ -13,6 +13,7 @@
 //
 // In handlers the record reads the real record's fields (`f.id` is the pressed row's id), as
 // long as they are read before the handler returns.
+import { currentLanguage } from "@rouge-kit/intl";
 import { memo, useCallback, useMemo, useRef, type ReactNode, type Ref } from "react";
 import { capture, withRecord, type Captured, type Fields } from "./template.ts";
 import { toWire, type HostNode } from "./reconciler.ts";
@@ -97,9 +98,11 @@ export interface TemplateListReorder<T extends object> {
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow, onOfferStart, onOfferEnd } = props;
-  // Made once, at the first render; an error names what the template cannot express.
-  const cap = useRef<Captured | null>(null);
-  cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
+  // Made at the first render, and again in another language, for its words; an error names what the
+  // template cannot express.
+  const language = currentLanguage();
+  const cap = useRef<(Captured & { readonly language: string }) | null>(null);
+  if (cap.current?.language !== language) cap.current = { ...capture(row as (r: unknown) => ReactNode, toWire), language };
   const byKey = useMemo(() => {
     let m: Map<string, T> | undefined;
     return (k: string) => {
