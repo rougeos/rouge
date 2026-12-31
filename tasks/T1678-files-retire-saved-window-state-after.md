@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T01:03Z
+updated: 2026-12-31T01:14Z
 blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
 parent: T1490
 ---
@@ -156,3 +156,5 @@ Lean: 1
 - 2026-12-31T01:00Z blocked: Waiting for Kit to confirm the result after a failed read in T2835 and for desktop 83. Check refusal, partial restore, Close, manual launch and expiry on the installed desktop.
 - 2026-12-31T01:03Z I checked the fix in c2f6c26a8f. Kit now treats a final read failure with the record still present as uncertain. Its regression covers a refused update, a refused removal and a failed final read together. Never use that result to reopen a folder.
 - 2026-12-31T01:03Z blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
+- 2026-12-31T01:14Z Kit reproduced the focus loss in T2827 on image 33, run 52870999233. Both a session stop and an account sign-out preserved the keyboard focus record. An app that opened at sign-in took focus first.
+  - Kit is testing the desktop repair. For the next installed check, observe all windows before typing. Files should leave keyboard focus to the desktop.
