@@ -44,7 +44,9 @@
         that of Flatpak's sandbox with that id, as in ask. Which of its windows
         is brought is the compositor's guess: a token of the same press that
         the app then uses for another of its windows brings that one, once:
-        a window that it names with a token of that press ends this.
+        a window that it names with a token of that press ends this. Where
+        the window brought forward could not be shown, naming it tries
+        once more.
       </description>
       <arg name="token" type="string"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>

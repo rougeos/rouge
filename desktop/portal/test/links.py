@@ -145,8 +145,30 @@ def links_answer(scheme, kind="app", ids=(TALK,), place="account"):
     return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
-# Where Flatpak puts the entries of the person's apps, which the session's folders of data name.
-EXPORTS = "home/.local/share/flatpak/exports/share"
+# The person's installation of Flatpak, and where it puts the entries of its apps, which the session's
+# folders of data name.
+INSTALLATION = "home/.local/share/flatpak"
+EXPORTS = f"{INSTALLATION}/exports/share"
+
+
+def install(work, id, text):
+    """An entry as Flatpak lays one out: in the app's installed copy, with a link to it."""
+    file = Path(f"app/{id}/current/active/export/share/applications/{id}.desktop")
+    (work / INSTALLATION / file).parent.mkdir(parents=True, exist_ok=True)
+    (work / INSTALLATION / file).write_text(text)
+    entry = work / EXPORTS / f"applications/{id}.desktop"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.unlink(missing_ok=True)
+    entry.symlink_to(Path("../../..") / file)
+
+
+def flatpak(work):
+    """What the program asks of Flatpak: whether an app can write in a folder. Those listed in
+    `writes` can, and no other."""
+    program = work / "bin/flatpak"
+    program.parent.mkdir(exist_ok=True)
+    program.write_text(f'#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nif grep -qxsF "$2" {work}/writes; then echo read-write; else echo hidden; fi\n')
+    program.chmod(0o755)
 
 
 def apps(work, *browsers, chosen=None, plain=()):
@@ -158,6 +180,7 @@ def apps(work, *browsers, chosen=None, plain=()):
     (work / "home/.config").mkdir(parents=True, exist_ok=True)
     for entry in folder.glob("*.desktop"):
         entry.unlink()
+    flatpak(work)
     for id in (*browsers, LIAR):
         program = work / f"bin/{id}"
         program.parent.mkdir(exist_ok=True)
@@ -165,7 +188,7 @@ def apps(work, *browsers, chosen=None, plain=()):
         program.chmod(0o755)
         declares = "" if id == LIAR else f"MimeType={WEB};{HTTPS};\nCategories=Network;WebBrowser;\n"
         of = "" if id in plain else f"X-Flatpak={id}\n"
-        (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{of}{declares}")
+        install(work, id, f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{of}{declares}")
     offered = ";".join(f"{id}.desktop" for id in (LIAR, *browsers))
     (folder / "mimeinfo.cache").write_text(f"[MIME Cache]\n{WEB}={offered};\n{HTTPS}={offered};\n")
     default = f"[Default Applications]\n{WEB}={chosen}.desktop\n{HTTPS}={chosen}.desktop\n" if chosen else ""
@@ -365,6 +388,21 @@ def opens(desk):
         answer = desk.choose()
         check(f"{what}: the link goes to it, and the compositor is not told", answer[1].get("choice") == BROWSER and not desk.compositor.gone, (answer, desk.compositor.gone))
         over.unlink()
+    # In Flatpak's own folder of the person's installation, the entry counts as Flatpak lays it out, and
+    # where Flatpak says that the app cannot write there.
+    entry = desk.work / EXPORTS / f"applications/{BROWSER}.desktop"
+    for what, is_file in (("Flatpak's folder, the first case", True), ("Flatpak's folder, the second case", False)):
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        if is_file:
+            entry.unlink()
+            entry.write_text(exported)
+        else:
+            (desk.work / "writes").write_text(f"{BROWSER}\n")
+        desk.compositor.gone.clear()
+        desk.press()
+        answer = desk.choose()
+        check(f"{what}: the link goes to it, and the compositor is not told", answer[1].get("choice") == BROWSER and not desk.compositor.gone, (answer, desk.compositor.gone))
+        (desk.work / "writes").unlink(missing_ok=True)
     # (Another sorts before Browser.)
     for what, chosen in (("two browsers and none chosen", None), ("the chosen browser is gone", "org.example.Gone")):
         apps(desk.work, BROWSER, OTHER, chosen=chosen)
@@ -711,8 +749,7 @@ def of_a_kind(desk, id, name, scheme="example"):
     program = desk.work / f"bin/{id}"
     program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {desk.work}/opened-{id}.part\nmv {desk.work}/opened-{id}.part {desk.work}/opened-{id}\n')
     program.chmod(0o755)
-    folder = desk.work / EXPORTS / "applications"
-    (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nX-Flatpak={id}\nMimeType=x-scheme-handler/{scheme};\n")
+    install(desk.work, id, f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nX-Flatpak={id}\nMimeType=x-scheme-handler/{scheme};\n")
 
 
 def asked(desk):

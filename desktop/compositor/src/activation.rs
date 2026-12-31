@@ -944,10 +944,8 @@ impl Comp {
             tracing::debug!("a service says who the person's press {press} goes to: it counts no more");
             return;
         }
-        // What was noted of an older start of the app is over, and of a token of this press that named
-        // an app: the window that is named for the link is the one that comes, not the app's nearest.
+        // What was noted of an older start of the app is over.
         self.activation.named.take_if(|(_, a)| a == app);
-        self.activation.for_app.take_if(|p| *p == press);
         let at = match &shown {
             Some(surface) => Stage::Guessed { surface: surface.clone(), moved: None, is_failed: false },
             None => Stage::Waiting,
@@ -1013,7 +1011,7 @@ impl Comp {
     }
 
     /// Whether a window of the last session's came back where the person made the link's press.
-    fn is_where_pressed(&self, window: &Window) -> bool {
+    pub(crate) fn is_where_pressed(&self, window: &Window) -> bool {
         let Some(press) = self.activation.link.as_ref().map(|l| l.press) else { return false };
         let screen = self.window_screen(window);
         self.space.away(window).unwrap_or(self.screens[screen].row.in_sight()) == self.desktop_at(screen, press)
@@ -1288,12 +1286,15 @@ impl Comp {
         let asked = client.as_ref().and_then(|c| c.get_data::<ClientState>()?.asked.clone());
         // Last: the app of its sandbox may be the one that the shell's token
         // named, though the window shows none.
-        let named = client.filter(|_| is_first).and_then(|c| self.activation.named_for(c.get_data::<ClientState>()?));
+        let named = client.clone().filter(|_| is_first).and_then(|c| self.activation.named_for(c.get_data::<ClientState>()?));
+        // One of the last session's asks for nothing, unless a link waits for its app: the person
+        // clicked, and it is not brought to them.
+        let is_quiet = is_back && !client.as_ref().and_then(|c| self.activation.link_of(c.get_data::<ClientState>()?)).is_some_and(|l| matches!(l.at, Stage::Waiting));
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer, false) => {}
             _ if named.is_some() => self.activation_use(named, surface),
-            _ if is_back => {}
+            _ if is_quiet => {}
             _ => self.ask_attention(window, Refusal::NoToken),
         }
     }

@@ -3974,7 +3974,9 @@ impl Comp {
         match in_front {
             None => self.open_unasked(window, is_first, back.is_some()),
             Some(how) => {
-                self.link_has(window);
+                if back.is_none() || self.is_where_pressed(window) {
+                    self.link_has(window);
+                }
                 self.takes_keyboard(window, how);
             }
         }

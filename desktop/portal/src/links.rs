@@ -296,8 +296,9 @@ async fn brings_forward(bus: &Connection, turn: Arc<Semaphore>, name: &str, toke
         return;
     }
     let name = name.to_owned();
+    let Some(until) = Instant::now().checked_add(GOES_TO_WITHIN) else { return };
     let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
-        match on_a_thread(turn, move || entry::app_of(&name)).await.flatten() {
+        match on_a_thread(turn, move || entry::app_of(&name, until)).await.flatten() {
             Some(app) => press::goes_to(bus, token, &app).await,
             None => Ok(()),
         }

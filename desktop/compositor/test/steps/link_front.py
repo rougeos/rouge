@@ -592,27 +592,6 @@ def step(hc, renderer, target, work):
         f = opened(film, "55aa33", 500)
         a = opened(app, "aa3355")
 
-        # The shell's token names the app: what the app then names is what comes, not its nearest window.
-        fresh()
-        browser = one_browser()
-        b = opened(browser, "3355aa", 400)
-        put_away(browser, b)
-        n = one_more("11cc11")
-        dock("layer bar top 800 28 336699 anchor=tlr")
-        time.sleep(0.3)
-        before = int(dock("pointer").split()[3])
-        do("test_click", x=10, y=10)
-        assert hc.wait_for(lambda: int(dock("pointer").split()[3]) > before, 3), "the bar has not the press"
-        r = dock(f"token last {BROWSER}")
-        assert r.startswith("token "), r
-        token = r.split()[1]
-        goes(token)
-        assert is_front(n), seen()
-        browser(f"activate {token}")
-        say(is_front(b), f"(e) with a token of the shell's that names the app, the minimized window that the app names comes back: {seen()}, not {b}")
-        dock("layer-destroy bar")
-        gone_extras()
-
         # Our guess could not be brought: the person's desktop was turned meanwhile. Named, it is tried again.
         fresh()
         there = do("test_desktop_add", output=row["output"])["desktop"]
@@ -626,6 +605,49 @@ def step(hc, renderer, target, work):
         do("test_desktop_go", desktop=here)
         browser(f"activate {token}")
         say(is_front(b), f"(g) the window we guessed could not be shown, the app names it: it is tried once more: {seen()}, not {b}")
+
+        # The word is for one window, for a while, and gives the app nothing else.
+        fresh()
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        put_away(browser, b)
+        n = one_more("11cc11")
+        token = pressed()
+        goes(token)
+        assert is_front(n), seen()
+        r = service(f"press-ask {BROWSER}")
+        say(not r.startswith("pressed "), f"(p3) the app that came has no press of its own: {r.split()[0]}")
+        own = browser("token last")
+        assert own.startswith("token "), own
+        browser(f"activate {own.split()[1]}")
+        say(stays(n) and minimized(b), f"(p3) its own token then brings no window of its: {seen()}, not {n}")
+        click(a)
+        token = pressed()
+        goes(token)
+        assert is_front(n), seen()
+        time.sleep(3.2)
+        browser(f"activate {token}")
+        say(stays(n) and minimized(b), f"(p3) the app's word after the press's time names no window: {seen()}, not {n}")
+        gone_extras()
+
+        # Only the portal's unit says where a link goes, by what the kernel says of the connection.
+        fresh()
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        click(a)
+        engine = f"{MANAGER}/app.slice/rouge-environments-engine@dev.service"
+        portal = f"{MANAGER}/session.slice/rouge-portal.service"
+        for who, group, sandboxed in (("a program in a development environment", f"{engine}/libpod-1.scope/container", False),
+                                      ("one there under a unit named like the portal's", f"{engine}/user@1000.service/session.slice/rouge-portal.service", False),
+                                      ("an app in a sandbox whose process is in the portal's unit", portal, True)):
+            do("test_units", entries=entries, group=group)
+            other = sandbox(FILM) if sandboxed else probe(bare)
+            offered = other("globals")
+            do("test_units", entries=entries, group=None)
+            others.append(other)
+            token = pressed()
+            r = other(f"press-goes-to {token} {BROWSER}")
+            say("rouge_press_manager_v1" not in offered and r.startswith("refused") and stays(a), f"(p2) {who} is not offered it and is refused: {r[:40]}, {seen()}")
 
         # A lock ends it.
         fresh()
@@ -727,6 +749,7 @@ def restored(hc, renderer, target, rt, say):
                 end()
                 continue
             say(not back["focused"], f"(c) a window of its last session comes back on another desktop than the press's: it does not take the keyboard: {back['focused']}")
+            say(back["attention"] and do("desktops")["rows"][0]["in_sight"] == there, f"(c) and it asks for attention, and no desktop is turned: {back['attention']}")
             do("test_desktop_go", desktop=here)
             browser("extra 1 300 200 11cc11")
             new = hc.wait_for(lambda: next((w for w in shown(do) if w["id"] not in (a["id"], back["id"])), None), 5)
