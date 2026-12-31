@@ -240,7 +240,7 @@ const Pane = tiwi(Column)`
 
 const Shade = tiwi(Column)`
   p-3
-  bg-window
+  bg-surface-1
 `;
 
 const Lines = tiwi(Column)`
