@@ -44,6 +44,7 @@ function desktop({ isLocked = false, isHeld = false, result = { kind: "done" }, 
   d.tell = async (question, check) => (tell(question === null ? undefined : { question, check }), await settled());
   d.feed = async (told) => (feed({ mayShow: true, hidden: 0, ...told }), await settled());
   d.lock = async (is) => (lock(is), await settled());
+  d.unfeed = async () => (feed(undefined), await settled());
   d.hold = async (is) => ((d.isHeld = is), held(), await settled());
   d.up = () => d.said.filter((line) => line.question === "up");
   d.shows = () => d.feed({ up: d.up().at(-1).number });
@@ -303,4 +304,37 @@ test("the yes waits only so long for its token, and then goes without one", asyn
   await d.after(TOKEN_WAIT);
   assert.deepEqual(d.calls, [["answer", ONE.number, "org.example.Chat", undefined]]);
   assert.equal(d.flow.view(), undefined);
+});
+
+test("without the compositor's feed the screen is told as locked, and as it is once the feed is back", async () => {
+  const d = desktop();
+  await d.tell(undefined);
+  await d.unfeed();
+  assert.deepEqual(d.screens.at(-1), [true, undefined]);
+  await d.tell(undefined, 4);
+  assert.deepEqual(d.screens.at(-1), [true, 4]);
+  await d.feed({});
+  assert.deepEqual(d.screens.at(-1), [false, undefined]);
+});
+
+test("the feed going drops an answer under way", async () => {
+  let give;
+  const d = await asked({ token: () => new Promise((resolve) => (give = resolve)) });
+  d.flow.open(0, d.press());
+  await d.judge();
+  await d.unfeed();
+  give("answer-token");
+  await settled();
+  assert.deepEqual(d.calls, []);
+});
+
+test("a lock between the counted press and the token answers nothing", async () => {
+  let give;
+  const d = await asked({ token: () => new Promise((resolve) => (give = resolve)) });
+  d.flow.open(0, d.press());
+  await d.judge();
+  await d.lock(true);
+  give("answer-token");
+  await settled();
+  assert.deepEqual(d.calls, [["close", ONE.number]]);
 });

@@ -7,6 +7,7 @@ import { iconShape, useAppIcons } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { native, TemplateList, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { alikeNames } from "./alikeNames.ts";
 import type { OpenWithApp, OpenWithAsked, OpenWithLinkApp } from "./openWith.ts";
 import { ICON, OpenWithRow, type OpenWithRec } from "./openWithRow.tsx";
 import { asker, plain } from "./plainText.ts";
@@ -96,11 +97,9 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
   const { pictures } = useAppIcons(ids, icons, ICON);
 
   const rows = useMemo(() => {
-    // The names that more than one app is shown under, whatever their case or the width of their
-    // letters: those rows say their ids. Unseen characters and extra spaces are gone already
-    // (`asker`). Letters of other alphabets that look alike are told as different.
-    const alike = (name: string) => name.normalize("NFKC").toLowerCase();
-    const names = apps.map(app => alike(asker(app.name, app.id).name));
+    // The apps whose names look like another's, or are of two alphabets: their rows say their ids.
+    // Unseen characters and extra spaces are gone already (`asker`).
+    const isAlike = alikeNames(apps.map(app => asker(app.name, app.id).name));
     const appRow = (app: OpenWithApp): OpenWithRec => {
       const said = asker(app.name, app.id);
       const picture = pictures.get(app.id);
@@ -112,7 +111,7 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
       const source = link ? plain(link.source) : "";
       const appId = plain(app.id);
       const isTitleId = said.isId || app.name === app.id;
-      const isNoteId = !isTitleId && names.indexOf(alike(said.name)) !== names.lastIndexOf(alike(said.name));
+      const isNoteId = !isTitleId && isAlike[apps.indexOf(app)] === true;
       const isRefused = link !== undefined && !link.canOpen;
       const title = isTitleId ? appId : said.name;
       // Where a link's app is from and its id are heard, and not written.

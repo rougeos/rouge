@@ -113,6 +113,8 @@ pub trait Store {
     fn keep(&self, scheme: &str, choice: &Kept) -> impl Future<Output = Result<(), Unanswered>> + Send;
     /// False while the last keeping found the store full.
     fn keeps(&self) -> bool;
+    /// What was found of a full store is forgotten: the next choice is kept again, if it can be.
+    fn try_again(&self);
 }
 
 /// What is asked of the computer.
@@ -163,7 +165,8 @@ where
         Some(kept) => (kept, token),
         None => {
             let named: Vec<Named> = apps.iter().map(named).collect();
-            let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named, is_kept: store.keeps() };
+            let is_kept = store.keeps();
+            let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named, is_kept };
             let reply = timeout(QUESTION_WITHIN, card.ask(question, token.clone())).await.ok().flatten().ok_or("the person did not choose an app")?;
             let app = apps.get(reply.index).filter(|app| entry(app).is_some()).ok_or("the answer names no app that can be opened")?;
             let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone() };
@@ -171,7 +174,12 @@ where
             still(computer, scheme, &choice).await?;
             // Looked at before the choice is kept.
             unlocked(card).await?;
-            timeout(STORE_WITHIN, store.keep(scheme, &choice)).await.ok().and_then(Result::ok).ok_or("the choice could not be kept")?;
+            // A choice is kept only where the question said that it would be. The next one says it again.
+            if is_kept {
+                timeout(STORE_WITHIN, store.keep(scheme, &choice)).await.ok().and_then(Result::ok).ok_or("the choice could not be kept")?;
+            } else {
+                store.try_again();
+            }
             (choice, reply.token.filter(|token| !token.is_empty()).unwrap_or(token))
         }
     };
@@ -273,6 +281,7 @@ mod tests {
         /// What the store was given, each time.
         given: Mutex<Vec<Kept>>,
         is_store_full: bool,
+        is_known_full: Mutex<bool>,
         /// The store's reading, or its keeping, fails; or neither is ever answered.
         is_store_unread: bool,
         is_store_unkept: bool,
@@ -333,7 +342,11 @@ mod tests {
 
     impl Store for World {
         fn keeps(&self) -> bool {
-            !self.is_store_full
+            !*self.is_known_full.lock().expect("a lock")
+        }
+
+        fn try_again(&self) {
+            *self.is_known_full.lock().expect("a lock") = false;
         }
 
         async fn kept(&self, _scheme: &str) -> Result<Option<Kept>, Unanswered> {
@@ -348,6 +361,7 @@ mod tests {
             if self.is_store_unkept {
                 return Err(Unanswered);
             }
+            *self.is_known_full.lock().expect("a lock") = self.is_store_full;
             if !self.is_store_full {
                 *self.kept.lock().expect("a lock") = Some(choice.clone());
             }
@@ -567,10 +581,12 @@ mod tests {
         // Where the store is full, the person is asked each time.
         let full = World { is_store_full: true, ..world(&[app(CHAT)]) };
         says(&full, CHAT);
-        assert_eq!((pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT)));
-        assert_eq!((questions(&full), kept(&full)), (2, None));
+        assert_eq!((pressed_link(&full), pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT), opened(CHAT)));
+        assert_eq!((questions(&full), kept(&full)), (3, None));
+        // A choice is given to the store only where the question said that it would be kept.
+        assert_eq!(full.given.lock().expect("a lock").len(), 2);
         let promised = |world: &World| world.questions.lock().expect("a lock").iter().map(|question| question.is_kept).collect::<Vec<_>>();
-        assert_eq!((promised(&full), promised(&one)[0]), (vec![false, false], true));
+        assert_eq!((promised(&full), promised(&one)[0]), (vec![true, false, true], true));
     }
 
     #[test]

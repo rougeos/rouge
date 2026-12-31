@@ -1,17 +1,24 @@
 {
-  "parameters": {
-    "question": {
-      "number": "weblink-abc-1",
-      "browser": "org.example.Browser",
-      "scheme": "example",
-      "token": "press-token",
-      "apps": [
-        { "id": "org.example.Chat", "name": "Chat", "source": "flathub", "can_open": true },
-        { "id": "org.example.Other", "name": null, "source": "flathub", "can_open": false }
-      ],
-      "kept": true
+  "told": {
+    "parameters": {
+      "question": {
+        "number": "weblink-abc-1",
+        "browser": "org.example.Browser",
+        "scheme": "example",
+        "token": "press-token",
+        "apps": [
+          { "id": "org.example.Chat", "name": "Chat", "source": "flathub", "can_open": true },
+          { "id": "org.example.Other", "name": null, "source": "flathub", "can_open": false }
+        ],
+        "kept": true
+      },
+      "check": null
     },
-    "check": null
+    "continues": true
   },
-  "continues": true
+  "calls": [
+    { "method": "com.rougeos.LinkQuestions.Answer", "parameters": { "number": "weblink-abc-1", "app": "org.example.Chat", "token": "answer-token" } },
+    { "method": "com.rougeos.LinkQuestions.Close", "parameters": { "number": "weblink-abc-2" } },
+    { "method": "com.rougeos.LinkQuestions.Screen", "parameters": { "locked": false, "check": 1 } }
+  ]
 }

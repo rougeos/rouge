@@ -99,6 +99,10 @@ impl Store for Answers {
     fn keeps(&self) -> bool {
         !self.is_full.load(Ordering::Relaxed)
     }
+
+    fn try_again(&self) {
+        self.is_full.store(false, Ordering::Relaxed);
+    }
 }
 
 #[cfg(test)]
@@ -155,6 +159,9 @@ mod tests {
             assert!(store.keeps());
             assert_eq!(keep(&own, r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#).await.0, Ok(()), "full");
             assert!(!store.clone().keeps(), "known to be full, by every copy");
+            store.try_again();
+            assert!(store.keeps());
+            assert_eq!(keep(&own, r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#).await.0, Ok(()));
             assert_eq!(keep(&own, link).await.0, Ok(()));
             assert!(store.keeps(), "and not once a choice is kept again");
             for bad in ["Failed", "NotAllowed", "BadRequest", "SomethingNew"] {

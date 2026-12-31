@@ -226,7 +226,8 @@ def answers():
 
         # One app: Return never answers; a press at once does nothing; Return held from before nothing.
         q.d.key(ENTER, "press")
-        came = q.ask([app(CHAT, "Chat")], q.token())
+        given = q.token()
+        came = q.ask([app(CHAT, "Chat")], given)
         q.d.key(ENTER, "release")
         q.click("open-with-confirm")
         q.d.key(ENTER)
@@ -237,7 +238,7 @@ def answers():
         q.click("open-with-confirm")
         ends = q.ended()
         said = ends and ends[0][1]
-        check("web-link.a-yes-names-the-app-and-carries-a-token", len(ends) == 1 and ends[0][0] == "Answer" and said["app"] == CHAT and said["number"] == "weblink-t-2" and len(said.get("token", "")) > 8 and said["token"] != "no-press" and q.goes(),
+        check("web-link.a-yes-names-the-app-and-carries-a-token", len(ends) == 1 and ends[0][0] == "Answer" and said["app"] == CHAT and said["number"] == "weblink-t-2" and len(said.get("token", "")) > 8 and said["token"] != given and q.goes(),
               {"ends": [(m, p.get("app")) for m, p in ends]})
 
         came = q.ask([app(CHAT, "Chat")], q.token())

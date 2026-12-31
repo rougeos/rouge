@@ -1,6 +1,6 @@
 // A row of the Open With dialog's list (openWithList.tsx): a heading, or an app to choose. A file's app
 // and a link's are one row: the picture and the name. At its end, a file's default says that it is;
-// apps shown under the same name say their ids there instead. An app that cannot be chosen is faded.
+// apps whose names look the same say their ids there instead. An app that cannot be chosen is faded.
 // It is a row of a template list: it uses no hook, and what it draws is in the record's fields.
 import type { FC } from "react";
 import { AppIconPicture, Row } from "@rouge-kit/components";

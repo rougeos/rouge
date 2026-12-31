@@ -333,14 +333,9 @@ struct Parameters {
     check: Option<u64>,
 }
 
-async fn serve(stream: &UnixStream, desk: &Desk) {
-    let Ok(Ok(call)) = timeout(PATIENCE, wire::read(stream, LONGEST_CALL)).await else { return };
-    let Ok(Call { method, parameters }) = serde_json::from_slice::<Call>(&call) else {
-        answer(stream, &refusal(Refusal::BadRequest)).await;
-        return;
-    };
-    let done = match method.strip_prefix("com.rougeos.LinkQuestions.") {
-        Some("Watch") => return follow(stream, desk).await,
+/// Every call but `Watch`.
+fn done(desk: &Desk, method: &str, parameters: Parameters) -> Result<(), Refusal> {
+    match method.strip_prefix("com.rougeos.LinkQuestions.") {
         Some("Answer") => match (&parameters.number, &parameters.app) {
             (Some(number), Some(app)) => desk.answer(number, Some(app), parameters.token),
             _ => Err(Refusal::BadRequest),
@@ -348,7 +343,19 @@ async fn serve(stream: &UnixStream, desk: &Desk) {
         Some("Close") => parameters.number.as_deref().ok_or(Refusal::BadRequest).and_then(|number| desk.answer(number, None, None)),
         Some("Screen") => parameters.locked.map(|is_locked| desk.screen(is_locked, parameters.check)).ok_or(Refusal::BadRequest),
         _ => Err(Refusal::MethodNotFound),
+    }
+}
+
+async fn serve(stream: &UnixStream, desk: &Desk) {
+    let Ok(Ok(call)) = timeout(PATIENCE, wire::read(stream, LONGEST_CALL)).await else { return };
+    let Ok(Call { method, parameters }) = serde_json::from_slice::<Call>(&call) else {
+        answer(stream, &refusal(Refusal::BadRequest)).await;
+        return;
     };
+    if method == "com.rougeos.LinkQuestions.Watch" {
+        return follow(stream, desk).await;
+    }
+    let done = done(desk, &method, parameters);
     let message = match done {
         Ok(()) => br#"{"parameters":{}}"#.to_vec(),
         Err(why) => refusal(why),
@@ -423,13 +430,24 @@ mod tests {
     }
 
     #[test]
-    fn what_a_follower_is_told() {
+    fn what_a_follower_is_told_and_what_it_calls() {
         run(async {
+            let example: Value = serde_json::from_str(EXAMPLE).expect("JSON");
             let (desk, follower) = desk();
             assert_eq!(desk.told(follower), Some(json!({"parameters": {"question": null, "check": null}, "continues": true})));
-            let mut ask = pin!(desk.ask(question(), "press-token".into()));
-            assert!(turn(ask.as_mut()).await.is_none());
-            assert_eq!(desk.told(follower), Some(serde_json::from_str::<Value>(EXAMPLE).expect("JSON")));
+            let (mut first, mut second) = (pin!(desk.ask(question(), "press-token".into())), pin!(desk.ask(question(), "press-token".into())));
+            assert!(turn(first.as_mut()).await.is_none() && turn(second.as_mut()).await.is_none());
+            assert_eq!(desk.told(follower), Some(example["told"].clone()));
+            let mut screen = pin!(desk.is_unlocked());
+            assert!(turn(screen.as_mut()).await.is_none());
+            // The calls of the example, as the desktop's check makes them.
+            for call in example["calls"].as_array().expect("the calls") {
+                let Call { method, parameters } = serde_json::from_value(call.clone()).expect("a call");
+                assert_eq!(done(&desk, &method, parameters), Ok(()), "{call}");
+            }
+            assert_eq!(turn(first.as_mut()).await, Some(Some(Reply { index: 0, token: Some("answer-token".into()) })));
+            assert_eq!(turn(second.as_mut()).await, Some(None));
+            assert_eq!(turn(screen.as_mut()).await, Some(true));
         });
     }
 

@@ -11,6 +11,7 @@
 //   that press, so that the app comes forward.
 // - A question is raised only once the screen is known to be open. A lock ends it: it is closed, and it
 //   is not drawn again. A no and a closing are said again until the portal has taken them.
+// - Without the compositor's feed the screen is told as locked, and an answer under way is dropped.
 // - The portal is told how the screen is at each change and when it asks: one call at a time, in order,
 //   a lock before anything else, and again until the portal has taken it.
 // - The activation token is waited for only so long: the yes goes without it, and the portal then has
@@ -132,13 +133,17 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     listeners.forEach((listener) => listener());
   };
 
+  /** How the screen is told: without the compositor's feed, as locked. */
+  const screenNow = () => (feed ? isLocked : true);
+
   const sayScreen = () => {
-    if (isTelling || !isReached || isLocked === undefined) {
+    const now = screenNow();
+    if (isTelling || !isReached || now === undefined) {
       return;
     }
-    const is = isLockOwed || isLocked;
+    const is = isLockOwed || now;
     // (An asking is answered by how the screen is now, never by a lock that is over.)
-    const check = is === isLocked ? owed : undefined;
+    const check = is === now ? owed : undefined;
     if (!isLockOwed && check === undefined && toldLocked === is) {
       return;
     }
@@ -199,9 +204,14 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     }
   };
 
-  const clear = () => {
+  /** The answer under way, if any, is not given. */
+  const drop = () => {
     sending?.stop?.();
     sending = undefined;
+  };
+
+  const clear = () => {
+    drop();
     if (item && isUpSaid) {
       say({ question: "down", number: item.number });
     }
@@ -264,7 +274,18 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     if (!told) {
       isUpSaid = false;
     }
+    const isGone = feed !== undefined && told === undefined;
+    const isBack = feed === undefined && told !== undefined;
     feed = told;
+    if (isGone) {
+      // Told as a lock, which is not taken back before the portal has it.
+      isLockOwed ||= isReached;
+      drop();
+      restartWait();
+    }
+    if (isGone || isBack) {
+      sayScreen();
+    }
     if (was !== isSeen() || (told !== undefined && wasHidden !== undefined && told.hidden !== wasHidden)) {
       restartWait();
     }

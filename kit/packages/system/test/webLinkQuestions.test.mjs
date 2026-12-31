@@ -20,7 +20,7 @@ async function until(isSo, what = "it") {
 }
 
 test("what the portal tells is read", () => {
-  const { question, check } = readWebLinkTold(EXAMPLE.parameters);
+  const { question, check } = readWebLinkTold(EXAMPLE.told.parameters);
   assert.equal(check, undefined);
   assert.deepEqual(question, {
     number: "weblink-abc-1",
@@ -34,11 +34,11 @@ test("what the portal tells is read", () => {
     isKept: true,
   });
   assert.deepEqual(readWebLinkTold({ question: null, check: 3 }), { question: undefined, check: 3 });
-  assert.equal(readWebLinkTold({ question: { ...EXAMPLE.parameters.question, kept: false } }).question.isKept, false);
+  assert.equal(readWebLinkTold({ question: { ...EXAMPLE.told.parameters.question, kept: false } }).question.isKept, false);
 });
 
 test("what is not a question is not read", () => {
-  const { question } = EXAMPLE.parameters;
+  const { question } = EXAMPLE.told.parameters;
   for (const bad of [{ ...question, apps: [] }, { ...question, number: 1 }, { ...question, apps: [{ id: "a", source: "b" }] }]) {
     assert.throws(() => readWebLinkTold({ question: bad }));
   }
@@ -49,7 +49,7 @@ test("it follows, answers, closes and says how the screen is", async (context) =
   const service = { interface: INTERFACE, socket: { perPerson: WEB_LINKS_SOCKET } };
   const fake = await startFakeService(service, (call) => {
     calls.push([call.method, call.parameters]);
-    if (call.method === "Watch") return call.progress(EXAMPLE.parameters);
+    if (call.method === "Watch") return call.progress(EXAMPLE.told.parameters);
     if (call.parameters.number === "gone") return call.fail("Gone");
     if (call.parameters.number === "bad") return call.fail("BadRequest");
     call.answer({});
@@ -61,6 +61,11 @@ test("it follows, answers, closes and says how the screen is", async (context) =
   context.after(stop);
   await until(() => told.length > 0, "the question");
   assert.equal(told[0].question.number, "weblink-abc-1");
+  // The calls of the example, as the portal's check takes them.
+  assert.deepEqual(await links.answer("weblink-abc-1", "org.example.Chat", "answer-token"), { kind: "done" });
+  assert.deepEqual(await links.close("weblink-abc-2"), { kind: "done" });
+  assert.deepEqual(await links.screen(false, 1), { kind: "done" });
+  assert.deepEqual(calls.splice(1), EXAMPLE.calls.map((call) => [call.method.slice(INTERFACE.length + 1), call.parameters]));
   assert.deepEqual(await links.answer("n", "org.example.Chat", "token"), { kind: "done" });
   assert.deepEqual(await links.answer("n", "org.example.Chat", undefined), { kind: "done" });
   assert.deepEqual(await links.close("gone"), { kind: "gone" });

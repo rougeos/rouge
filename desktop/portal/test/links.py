@@ -11,7 +11,7 @@ front end's place.
 With `--any-caller` (the program built with the feature `any-caller`, for a machine of the workflow's has
 no login session) the step `asked` runs too: the whole way of the question about an app's link, with a
 stand-in browser and two stand-in apps, and this check in the desktop's place. There `--program` is the
-build without the feature, and the step `shut` shows that it lets nobody else in.
+build without the feature, and the step `shut` shows that it refuses a program that is in no login session.
 
 Needs what check.py needs, and bubblewrap for `through`. With `--compositor` (the folder of a built
 compositor with its test hooks and probe) the step `whole` runs too: the real compositor in the stand-in's
@@ -215,7 +215,7 @@ class Answers:
     """rouge-answers' socket, with the two calls about links. `kept`: by kind, the choice."""
 
     def __init__(self, path):
-        self.kept, self.calls = {}, []
+        self.kept, self.calls, self.is_full = {}, [], False
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -232,6 +232,9 @@ class Answers:
                     message = json.loads(data.split(b"\0")[0])
                     method, parameters = message["method"].rpartition(".")[2], message["parameters"]
                     self.calls.append(method)
+                    if method == "SaveLink" and self.is_full:
+                        connection.sendall(json.dumps({"error": "com.rougeos.Answers.Full", "parameters": {}}).encode() + b"\0")
+                        continue
                     if method == "SaveLink":
                         self.kept[parameters["scheme"]] = parameters
                     link = self.kept.get(parameters["scheme"])
@@ -443,7 +446,8 @@ SAID = [
 
 def own(desk):
     """An app's own kind of link: who may ask, the press, what rouge-apps says, and the bounds. No
-    question is drawn yet, so whatever gets as far as asking the person opens nothing. The store of
+    question is drawn here, with no desktop's program following, so whatever gets as far as asking the
+    person opens nothing. The store of
     kept choices has a fixed place, and no stand-in here: where it is not there, a link gets as far as
     reading it (`cargo test` has its calls, with a stand-in)."""
     service = Apps(desk.work / "run/rouge-apps/apps")
@@ -459,7 +463,7 @@ def own(desk):
     canceled = (CANCELED, {})
 
     answer = link()
-    check("from the person's browser, after a press: rouge-apps is asked, and with no question card nothing opens",
+    check("from the person's browser, after a press: rouge-apps is asked, and with nothing that draws the question nothing opens",
           answer == canceled and desk.compositor.asked == [BROWSER] and service.asked == ["example"], (answer, desk.compositor.asked, service.asked))
     stored = os.path.exists("/run/rouge-answers/answers")
     why = "the person did not choose an app" if stored else "the kept choice could not be read"
@@ -693,7 +697,20 @@ def asked(desk):
         code, got = ends(), started(desk, MAIL)
         check("the kept choice opens with no question, with the browser's press", code == str(DONE) and got == (address, "press-two") and shell.question is None, (code, got and got[1]))
 
+        # A full store: a yes opens all the same, and the next question promises nothing and keeps nothing.
         desk.answers.kept.clear()
+        desk.answers.is_full = True
+        said = []
+        for token in ("press-full", "press-full-again", "press-full-after"):
+            ask(token)
+            question = shell.asked()
+            desk.answers.calls.clear()
+            shell.say("Answer", number=question["number"], app=MAIL, token=token)
+            code, got = ends(), started(desk, MAIL)
+            said.append((question["kept"], code, got == (address, token), "SaveLink" in desk.answers.calls))
+        desk.answers.is_full = False
+        check("a full store: said to the desktop once it is known, and no choice is kept that was not promised", said == [(True, str(DONE), True, True), (False, str(DONE), True, False), (True, str(DONE), True, True)], said)
+
         ask("press-three")
         number = shell.asked()["number"]
         shell.say("Close", number=number)
