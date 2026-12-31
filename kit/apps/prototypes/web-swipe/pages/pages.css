@@ -55,7 +55,24 @@ a {
   font-size: 17px;
 }
 
-/* The three things that scroll sideways. */
+/* A page wider than its window: it scrolls sideways itself. */
+.board {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+  padding: 24px;
+}
+
+.board section {
+  width: 280px;
+  min-height: 340px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+/* The three things in a page that scroll sideways. */
 .carousel {
   display: flex;
   gap: 12px;
