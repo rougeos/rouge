@@ -34,7 +34,8 @@
 # for host commands, and a linked one is given its environments' folders
 # (os/services/environments/README.md, task T2356); 0022, before an app's first
 # copy starts, lock files that an ended one left in its /tmp are removed (task
-# T2802). Replaces
+# T2802); 0023, an app that names folders of the person's is asked about each
+# and given those alone (task T2882). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).
