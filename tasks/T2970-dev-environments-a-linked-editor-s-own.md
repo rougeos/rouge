@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T16:50Z
+updated: 2026-12-31T21:47Z
 parent: T826
 ---
 
@@ -38,3 +38,4 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 - 2026-12-31T16:45Z checked: A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
 - 2026-12-31T16:45Z checked: Without a terminal it runs the app's own shell
 - 2026-12-31T16:50Z Read whole and accepted; it is in image 37's working branch. Still open: its rows on a built image, and VS Code and Zed from Flathub on the test PC with no setting changed.
+- 2026-12-31T21:47Z Repaired in image 37: the change added a line to the tests' Flatpak repository that was there already, and the second one stops the repository from being built, so every test with a Flatpak app would have failed. Found by the agent of the file dialogs in a virtual machine, before the image's run came to those tests. The run was started again.

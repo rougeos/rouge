@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:41Z
+updated: 2026-12-31T22:28Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ Scope:
   - KDE 6.10 and 6.11 both stand on freedesktop 25.08, so a second set of graphics and video parts is needed for either.
   - Another runtime is added when Flatport takes in an app that needs it; on other computers it goes on coming from Flathub.
   - To be written into the decision record: a runtime from Flatport also runs under apps from Flathub, so more depends on Flatport than today; the list of names in the image bounds it.
+- 2026-12-31T22:28Z Tried on the test PC by the Flatpak coordinator, with our own repository alone and nothing from Flathub: the freedesktop and GNOME runtimes, the Nvidia driver's part and the codecs install and run.
+  - Seven apps and games ran with the graphics card, on Wayland; a recorder's question for the microphone came as it should.
+  - Still to come from the Flatpak side: the KDE runtime, being rebuilt, and the drivers' versions in use. No image points at the repository before that.

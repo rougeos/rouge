@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T16:22Z
+updated: 2026-12-31T20:16Z
 parent: T863
 ---
 
@@ -41,3 +41,10 @@ Not in image 36. The first one is the image whose desktop version has the progra
   - Its package goes into the TEST image at its final place; the stand-in stays what a new computer starts.
   - A test of its own has the setup start the real program, goes through it with keys to a signed-in person, and checks from outside what was saved, and that a restart does not come back to the setup.
   - It needs an image at desktop 87's commit, so image 38's branch. Apps sends the checked revision, the keys for each page and how a page is recognized.
+- 2026-12-31T20:11Z The TEST stack of the next image holds Apps' setup program; nothing starts it there, the stand-in keeps the setup's program path.
+  - New test G52, in the setup group, walks the real program by the machine's keyboard on a computer with no account, with no network and with a cable, and judges the result from outside its panels. It keeps no typed value, recovery key, tree or picture.
+  - Tried without an image: the walk and the judging against a made-up program, with faults planted that it reports; the source checks pass. It has never run on an image.
+- 2026-12-31T20:11Z Read and accepted, in image 38's branch: the TEST image holds the real setup program, and a new check, G52, walks it with real keys on two computers without an account, one with no network and one with a cable.
+  - It judges from outside: the account, the language, the keyboard, the zone, the privacy answers, the computer's name, and the sign-in screen after a restart.
+  - It has not run on an image. New computers still start the stand-in, until this walk is green.
+- 2026-12-31T20:16Z Repaired after a remark of the Apps' coordinator: in G52 a judge that stopped after some true checks still counted as finished. It must now come to its last line and end without an error; tried with a judge that is interrupted, one that leaves early and one with a false check.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Housekeeping of the repository's GitHub Actions cache (task T084).
 
-The cache has a limit (50 GB since 2026-12-22; os/docs/ci.md, "The cache's
+The cache has a limit (100 GB since 2026-12-31; os/docs/ci.md, "The cache's
 limit"); past it GitHub either evicts or, with
 a spending budget reached, makes the whole cache read only, and then no run
 saves anything (seen on 2026-12-17). So the workflows keep it small and say

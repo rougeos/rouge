@@ -1,11 +1,11 @@
 ---
 id: T2958
 title: Dev environments: a command that is ended while it starts must not run
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T13:39Z
+updated: 2026-12-31T21:56Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ It matters for image 36, which has the service in it.
 - 2026-12-31T13:39Z checked: The service or the check is repaired, and the row is green in a long series
 - 2026-12-31T13:39Z assigned: os-coordinator
 - 2026-12-31T13:39Z Read and taken into the branch of image 36 (2626650b21). The fault was in the check and not in the system: it sent the end a fixed moment later, and by then the program had at times run. It was red 14 times in 107 and is now green 150 times in 150, and it still goes red when the service ignores an end. It closes when image 36 is on main.
+- 2026-12-31T21:56Z done
+
+## Result
+
+On main with image 36 (ac8e24c499). The fault was in the check, not in the system: it sent the end a moment too late. It was red 14 times in 107 and is now green 150 times in 150, and it still goes red when the service ignores an end.
