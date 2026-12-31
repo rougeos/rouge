@@ -600,10 +600,20 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
         let go = AtomicU64::new(0);
         let done = AtomicU64::new(0);
         let (mut removed, mut put, mut changed) = (0_u64, 0_u64, 0_u64);
+        /// Ends the other side's wait, also when a round's assertion failed.
+        struct Over<'a>(&'a AtomicU64);
+        impl Drop for Over<'_> {
+            fn drop(&mut self) {
+                self.0.store(u64::MAX, Ordering::Release);
+            }
+        }
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 for round in 1..=ROUNDS {
                     while go.load(Ordering::Acquire) != round {
+                        if go.load(Ordering::Acquire) == u64::MAX {
+                            return;
+                        }
                         std::thread::yield_now();
                     }
                     (0..(round * 37 % 2000)).for_each(|_| std::hint::spin_loop());
@@ -619,6 +629,7 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
                     done.store(round, Ordering::Release);
                 }
             });
+            let _over = Over(&go);
             for round in 1..=ROUNDS {
                 bin.work.write(b"a", &format!("ours {round}"));
                 let (work, trash) = (bin.work.dir(), bin.trash.dir());
