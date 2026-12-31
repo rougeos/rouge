@@ -100,6 +100,10 @@ The panel keeps its corners and its edge.
 - **Sizes in a replay** take effect in order with the output: each `setSize` among the writes. A view
   that changes size during the replay of a session that says its sizes is taken when the replay ends,
   so that no line of the history is read at another width.
+  Each change of width lays the whole history out again, about 1 ms over a full one: 256 changes are
+  parsed in 0.2 to 0.36 s where one size takes 5 ms (hosted runners, both processors; the figures are
+  `figures_for_a_replay_with_many_sizes`). A drawing waits 2 ms at most meanwhile, and the frames show
+  the history as it comes.
 - **Titles** lose control characters, marks that turn the direction of text and line separators, and are
   cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
