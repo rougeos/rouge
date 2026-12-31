@@ -717,9 +717,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   });
   const isFocused = (menu ? menu.isFocused : isFocusedOwn) || !!forced.forceState?.includes("focus") || isPreview;
   // A row the user moved, or may move from its menu: once it has another place, a screen reader is
-  // told which, once. One moved by the keys is also brought into view there, for an app that gives
-  // the new order only later.
-  const keyed = useRef<string | null>(null);
+  // told which, once.
   const places = useRef(placesOf(sections));
   const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
   useEffect(() => {
@@ -730,10 +728,6 @@ export const Sidebar: FC<SidebarProps> = props => {
     if (onReorder && was && is && was.at !== is.at) {
       moving.current = null;
       setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
-      if (keyed.current === key) {
-        keyed.current = null;
-        keep(key);
-      }
     }
   }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
@@ -885,7 +879,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         const to = at + (e.key === "ArrowUp" ? -1 : 1);
         keep(row.key);
         if (to < 0 || to >= peers.length) return;
-        moving.current = keyed.current = row.key;
+        moving.current = row.key;
         if (isUnplaced) setStood(row.key);
         // Before the row above, or before the one after the row below.
         onReorder(row.key, peers[e.key === "ArrowUp" ? to : to + 1]?.key ?? null);
