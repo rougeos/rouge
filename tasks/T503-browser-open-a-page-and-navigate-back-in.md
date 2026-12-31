@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:24Z
-blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
+updated: 2026-12-31T03:11Z
 parent: T118
 priority: high
 ---
@@ -341,3 +340,22 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T00:00Z OS has started image 34 in run 52866406580 at e38ed988ab. Cosmos and its framework both point to c7b8a5e273 with desktop 82. Check the installed engine, helper, launcher and page isolation together on the Air. Keep the image 33 navigation check separate and use no personal accounts.
 - 2026-12-31T00:00Z blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
 - 2026-12-31T00:24Z OS reports that the Cosmos checks passed on desktop 82 in a 16 KiB arm64 virtual machine with the final engine, run 52845632728 (T2783). This was a separate test pair. Still verify the matching image 34 build and the real Air. The Software catalog picture in that run predates the image 33 test repair.
+- 2026-12-31T03:03Z OS coordinator: checked on the test PC with image 33. The first page, the second page and Back work. A wrong address stays in the field, can be corrected, and the page then loads. One finding for the app: Ctrl+Q does not quit it, and its menu shows no key.
+- 2026-12-31T03:04Z unblocked: The image 33 PC trial passed navigation and retry. OS also found that Ctrl-Q does nothing, although the app menu can quit Cosmos.
+- 2026-12-31T03:04Z started: Check which component provides the Quit shortcut and whether the newer shared menus have already addressed the missing Ctrl-Q binding.
+- 2026-12-31T03:04Z I reviewed all six browser captures from the image 33 test PC. Cosmos showed both local pages, returned to the first with Back, kept the unavailable address focused and showed the second page after correcting the address. OS counted one request for the first page and two for the second. No account was used.
+- 2026-12-31T03:05Z The desktop supplies Quit Cosmos and deliberately leaves the shortcut blank because it cannot tell which apps handle the key (T2537). D489 covers showing the focused app’s menus.
+  - Cosmos has no command registry or Quit binding. Its sources, the menu and Kit’s command dispatch match across f148979be1, c7b8a5e273, 8ae83a9a08 and main.
+- 2026-12-31T03:06Z Apps can bind Kit’s standard Quit command under CommandWindow and call the window’s normal Quit action. T2537 says to keep one Quit row. T2754 grants the automatic key only to apps that run without a window.
+  - Kit’s web view consumes the key while a live page has focus. Check both shortcut modes in the address field and a page that tries to keep the key. Verify the page sees neither press nor release.
+  - This was a source comparison. No apps, builds or tests ran.
+- 2026-12-31T03:06Z Give Cosmos the standard Quit shortcut without adding a second menu entry. Check the address field and a focused local page separately. A page should still receive an ordinary Q. Only an observed difference with the command bound goes to Kit as a routing fault.
+- 2026-12-31T03:07Z started: Wiring the standard app Quit command in Cosmos on kit/t503-quit. Covering the command and window action locally while the live page check is prepared separately.
+- 2026-12-31T03:08Z The registry only falls back to a window’s Quit action when the app supplies a Quit menu role or runs without a window. Cosmos does neither.
+  - I will bind the standard shortcut to the window’s own action so Kit still asks before ending unfinished work. The menu stays with the desktop.
+- 2026-12-31T03:08Z The hosted trial will use the earlier Cosmos development engine recipe and Kit’s headless compositor. For each keyboard setting, record the active Quit command, a plain Q, the page’s events and the app’s exit.
+- 2026-12-31T03:09Z The new Cosmos regression failed on the old window because no CommandWindow was mounted. The test uses a fake web page and exercises the app’s actual command registry with and without field focus.
+- 2026-12-31T03:10Z The regression now passes. Mod+Q requests Quit with and without an editing field. Plain Q, Mod+Shift+Q and a preview without window actions leave the handler alone. The app adds no menu.
+  - The immutable offline install, lock check, Cosmos types, component structure, lint and all 54 Kit command tests passed. The new test passes vp check.
+  - Default vp formatting already flags the browser and manifest on this revision. I kept existing formatting to avoid unrelated changes. Native key delivery is a separate check.
+- 2026-12-31T03:11Z Signed ff31cc42bf on kit/t503-quit over 8ae83a9a08. Only Cosmos and its three dependency references in yarn.lock changed. The branch is local for the coordinator to review and run.
