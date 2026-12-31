@@ -133,6 +133,11 @@ impl OnVolume {
     pub(super) fn identify(&self, directory: BorrowedFd<'_>, name: &CStr) -> Result<Identity, IdentityError> {
         self.0.identify_in(directory.as_raw_fd(), name)
     }
+
+    /// The same of an item held open, also by a descriptor that only leads there.
+    pub(super) fn identify_held(&self, item: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
+        self.0.identify_pinned(item.as_raw_fd())
+    }
 }
 
 /// The same reason again, for the next entry.

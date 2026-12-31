@@ -48,9 +48,10 @@ export interface Left {
   readonly name: Uint8Array;
   readonly removed: number;
   readonly listed: number;
-  /** The item's record says that it is partly gone (`isPartial` of `readTrashRecord`). False where
-   *  nothing is gone, where it has no record, and where the record could not be written: keep this
-   *  answer for as long as the person is to be told, since after a restart nothing says it. */
+  /** The item's record says that something in it may be gone: a removal of it began and did not end
+   *  (`isPartial` of `readTrashRecord`). False where nothing is gone, where it has no record, and
+   *  where the record could not be written: keep this answer for as long as the person is to be
+   *  told, since after a restart nothing says it. What is sure is here: `removed` above 0. */
   readonly isMarked: boolean;
 }
 
@@ -85,15 +86,15 @@ export async function removeFromTrash(trash: OpenDirectory, name: EntryName, opt
   if (!host.removeFromTrash || !host.NativeRemoveControl) {
     throw new Error("removeFromTrash: the native module is older than @rouge-kit/fs; build it again");
   }
-  if (signal?.aborted) {
-    // Nothing is opened: whether an earlier removal marked it, `readTrashRecord` says.
-    return { kind: "stopped", name: bytes, removed: 0, listed: 0, isMarked: false };
-  }
   const control = new host.NativeRemoveControl();
   const reporter = onProgress && reportProgress(control, onProgress);
   const cancel = () => control.cancel();
   // Heard also where an earlier listener of the signal stops the event.
   const listening = signal && addAbortListener(signal, cancel);
+  // Already aborted: the item is still compared and its record read, and nothing is removed.
+  if (signal?.aborted) {
+    cancel();
+  }
   try {
     const answer = await host.removeFromTrash(directory, bytes, item, record, control);
     reporter?.read();

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use super::super::tests::{Scratch, volumes};
 use super::super::{Item, identify_entries, move_to_trash, put_back, read_trash_record};
-use super::linux::{AHEAD, At, remove};
+use super::linux::{AHEAD, At, remove, volume_now};
 use super::*;
 
 /// A made-up Trash, and a folder outside it for what must never be touched.
@@ -88,10 +88,6 @@ impl Bin {
         self.trash.path(b"info")
     }
 
-    fn removing(&self) -> PathBuf {
-        self.trash.path(b"removing")
-    }
-
     fn at(&self, path: &str) -> PathBuf {
         self.files().join(path)
     }
@@ -112,19 +108,23 @@ impl Bin {
     }
 
     fn run(&self, what: &Confirmed, control: &RemoveControl, at: impl FnMut(At)) -> Removal {
-        remove(self.trash.dir().as_fd(), &what.name, &what.item, what.record.as_deref(), control, at)
+        remove(self.trash.dir().as_fd(), &what.name, &what.item, what.record.as_deref(), control, MOST_ENTRIES, at)
     }
 
     fn remove(&self, what: &Confirmed) -> Removal {
         self.run(what, &RemoveControl::new(), |_| ())
     }
 
-    fn recover(&self) -> Recovery {
-        recover_trash_removals(self.trash.dir().as_fd()).unwrap()
+    fn is_empty(&self) -> bool {
+        names(&self.files()).is_empty() && names(&self.info()).is_empty()
     }
 
-    fn is_empty(&self) -> bool {
-        names(&self.files()).is_empty() && names(&self.info()).is_empty() && names(&self.removing()).is_empty()
+    fn record(&self, name: &str) -> String {
+        fs::read_to_string(self.info().join(format!("{name}.trashinfo"))).unwrap()
+    }
+
+    fn mode(&self, path: &str) -> u32 {
+        fs::metadata(self.at(path)).unwrap().mode() & 0o777
     }
 
     fn is_partial(&self, name: &str) -> bool {
@@ -191,6 +191,11 @@ fn files_and_folders_of_every_kind_go_and_nothing_outside_does() {
         // Read-only itself, once it is in the Trash.
         set_mode(&bin.at("all"), 0o500);
 
+        // An item that is a link itself.
+        symlink(bin.outside.path(b"target"), bin.work.path(b"ln")).unwrap();
+        let ln = bin.discard(b"ln");
+
+        expect_removed(bin.remove(&ln), 1);
         expect_removed(bin.remove(&all), entries);
         expect_removed(bin.remove(&one), 1);
         assert!(bin.is_empty(), "{:?}", tree(&bin.trash.path(b"")));
@@ -218,8 +223,8 @@ fn tree_count(folder: &Path) -> u64 {
 
 #[test]
 fn a_very_deep_folder_and_a_very_wide_one_go_on_a_small_stack() {
-    // A path of 6 KB: longer than one call takes. (AppArmor refuses to make one over 8 KB.)
-    const DEEP: u64 = 3000;
+    // Each folder on the way to an entry is opened and compared: the time grows with the square.
+    const DEEP: u64 = 1500;
     const WIDE: u64 = 4000;
     for volume in volumes() {
         let bin = Bin::within(&volume, "deep");
@@ -271,7 +276,7 @@ fn only_what_was_confirmed_is_touched() {
         let other_record = Confirmed { record: later.record.clone(), ..first.clone() };
         let no_record = Confirmed { record: None, ..first.clone() };
         for what in [other_item, other_record, no_record] {
-            assert!(matches!(bin.remove(&what), Removal::Changed { now: Some(_) }));
+            assert!(matches!(bin.remove(&what), Removal::Changed));
         }
         assert_eq!(names(&bin.files()), ["a", "a 2", "b"]);
         expect_removed(bin.remove(&first), 1);
@@ -282,7 +287,7 @@ fn only_what_was_confirmed_is_touched() {
         // Replaced under its name.
         fs::write(bin.at("new"), "new").unwrap();
         fs::rename(bin.at("new"), bin.at("b")).unwrap();
-        assert!(matches!(bin.remove(&b), Removal::Changed { .. }));
+        assert!(matches!(bin.remove(&b), Removal::Changed));
         assert_eq!(fs::read_to_string(bin.at("b")).unwrap(), "new");
 
         // An item that has no record.
@@ -300,31 +305,57 @@ fn only_what_was_confirmed_is_touched() {
 
 #[test]
 fn a_trash_that_is_a_link_or_has_none_of_its_folders_is_refused() {
-    let bin = Bin::within(&volumes()[0], "links");
-    bin.work.write(b"a", "a");
-    let a = bin.discard(b"a");
-    symlink(bin.outside.path(b""), bin.removing()).unwrap();
-    assert!(matches!(bin.remove(&a), Removal::Failed { error: RemoveError::NoTrash, .. }));
-    assert_eq!(names(&bin.files()), ["a"]);
-    assert!(names(&bin.outside.path(b"")).is_empty());
+    for part in ["files", "info"] {
+        let bin = Bin::within(&volumes()[0], "links");
+        bin.work.write(b"a", "a");
+        let a = bin.discard(b"a");
+        let elsewhere = bin.outside.path(b"moved");
+        fs::rename(bin.trash.path(part.as_bytes()), &elsewhere).unwrap();
+        assert!(matches!(bin.remove(&a), Removal::Failed { error: RemoveError::NoTrash }));
+        symlink(&elsewhere, bin.trash.path(part.as_bytes())).unwrap();
+        assert!(matches!(bin.remove(&a), Removal::Failed { error: RemoveError::NoTrash }));
+        assert_eq!(names(&elsewhere).len(), 1);
+    }
 }
 
 #[test]
-fn what_takes_the_name_right_before_the_move_is_given_back() {
+fn what_takes_the_name_after_the_comparison_stays() {
     for volume in volumes() {
         let bin = Bin::within(&volume, "swapped");
         bin.work.write(b"a", "confirmed");
         let a = bin.discard(b"a");
+        let text = bin.record("a");
         let removal = bin.run(&a, &RemoveControl::new(), |step| {
             if step == At::Compared {
                 fs::rename(bin.at("a"), bin.outside.path(b"taken")).unwrap();
                 fs::write(bin.at("a"), "not asked about").unwrap();
             }
         });
-        assert!(matches!(&removal, Removal::Changed { now: Some(now) } if now == "a"), "{removal:?}");
+        assert!(matches!(removal, Removal::Changed), "{removal:?}");
         assert_eq!(fs::read_to_string(bin.at("a")).unwrap(), "not asked about");
         assert_eq!(bin.outside.read(b"taken").as_deref(), Some("confirmed"));
-        assert!(names(&bin.removing()).is_empty());
+        assert_eq!(bin.record("a"), text);
+    }
+}
+
+/// Permissions are changed through what was compared, so a folder that takes the name gets none.
+#[test]
+fn a_folder_that_takes_the_name_keeps_its_permissions() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "modes");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        set_mode(&bin.at("f"), 0o500);
+        let removal = bin.run(&f, &RemoveControl::new(), |step| {
+            if step == At::Compared {
+                set_mode(&bin.at("f"), 0o700);
+                fs::rename(bin.at("f"), bin.outside.path(b"taken")).unwrap();
+                fs::create_dir(bin.at("f")).unwrap();
+                set_mode(&bin.at("f"), 0o300);
+            }
+        });
+        assert!(matches!(removal, Removal::Changed), "{removal:?}");
+        assert_eq!(bin.mode("f"), 0o300);
     }
 }
 
@@ -332,7 +363,7 @@ fn what_takes_the_name_right_before_the_move_is_given_back() {
 fn what_comes_into_a_folder_after_the_start_stays() {
     for volume in volumes() {
         // Before the list is made, and after it.
-        for when in [At::Aside, At::Listed] {
+        for when in [At::Started, At::Listed] {
             let bin = Bin::within(&volume, "added");
             bin.make_folder("f");
             // One that nobody touches: it goes.
@@ -350,17 +381,18 @@ fn what_comes_into_a_folder_after_the_start_stays() {
                     fs::write(through.join("a/new"), "new in a folder").unwrap();
                     fs::write(through.join("top"), "written after").unwrap();
                     fs::rename(bin.outside.path(b"old"), through.join("b/old")).unwrap();
+                    // The folders' own times move on, past those of what came first.
+                    settle();
+                    fs::write(through.join("later"), "later").unwrap();
                 }
             });
-            let Removal::Partial { now, reason: Reason::Kept, .. } = &removal else { panic!("{when:?}: {removal:?}") };
-            assert_eq!(now.as_deref(), Some(OsStr::new("f")), "{when:?}");
+            assert!(matches!(removal, Removal::Partial { is_marked: true, reason: Reason::Kept, .. }), "{when:?}: {removal:?}");
             assert_eq!(fs::read_to_string(bin.at("f/new")).unwrap(), "new");
             assert_eq!(fs::read_to_string(bin.at("f/a/new")).unwrap(), "new in a folder");
             assert_eq!(fs::read_to_string(bin.at("f/top")).unwrap(), "written after");
             assert_eq!(fs::read_to_string(bin.at("f/b/old")).unwrap(), "moved in");
             assert!(bin.is_partial("f"));
             assert_eq!(identity(&bin.info(), OsStr::new("f.trashinfo")), f.record);
-            assert!(names(&bin.removing()).is_empty());
             // Asked again, it goes whole.
             settle();
             assert!(matches!(bin.remove(&bin.confirm(b"f")), Removal::Removed { .. }), "{when:?}");
@@ -403,25 +435,84 @@ fn a_listed_entry_that_is_replaced_and_a_folder_that_is_moved_away_stay() {
     }
 }
 
+/// The way to an entry is compared folder by folder, the item's own included: a folder that takes
+/// the item's name and gets one of its folders loses nothing.
 #[test]
-fn a_folder_with_something_kept_takes_its_record_to_a_free_name() {
+fn another_folder_under_the_items_name_loses_nothing() {
     for volume in volumes() {
-        let bin = Bin::within(&volume, "carried");
+        let bin = Bin::within(&volume, "other");
         bin.make_folder("f");
         let f = bin.discard(b"f");
         let removal = bin.run(&f, &RemoveControl::new(), |step| {
             if step == At::Listed {
-                fs::write(bin.removing().join("f/late"), "late").unwrap();
-                fs::write(bin.at("f"), "somebody's").unwrap();
-                fs::write(bin.info().join("f 2.trashinfo"), "somebody's record").unwrap();
+                let moved = bin.outside.path(b"moved");
+                fs::rename(bin.at("f"), &moved).unwrap();
+                fs::create_dir(bin.at("f")).unwrap();
+                fs::rename(moved.join("a"), bin.at("f/a")).unwrap();
             }
         });
-        let Removal::Partial { now: Some(now), .. } = &removal else { panic!("{removal:?}") };
-        assert_eq!(now, "f 3");
-        assert_eq!(names(&bin.files()), ["f", "f 3"]);
-        assert_eq!(names(&bin.info()), ["f 2.trashinfo", "f 3.trashinfo"]);
-        assert_eq!(identity(&bin.info(), OsStr::new("f 3.trashinfo")), f.record);
-        assert_eq!(fs::read_to_string(bin.at("f")).unwrap(), "somebody's");
+        assert!(matches!(removal, Removal::Changed), "{removal:?}");
+        assert_eq!(tree(&bin.at("f")), ["a", "a/in"]);
+        assert_eq!(tree(&bin.outside.path(b"moved")), ["b", "b/in", "top"]);
+    }
+}
+
+/// Whatever step it ends at without removing all, the item is in `files` under its name, with its
+/// record: it never moves, so there is nothing to bring back.
+#[test]
+fn the_item_never_leaves_files() {
+    for volume in volumes() {
+        for stop in [At::Compared, At::Started, At::Listed, At::Marked, At::Entry(0), At::Entry(3), At::Ending] {
+            let bin = Bin::within(&volume, "stays");
+            bin.make_folder("f");
+            let f = bin.discard(b"f");
+            let control = RemoveControl::new();
+            let mut seen = Vec::new();
+            let removal = bin.run(&f, &control, |step| {
+                if step == stop {
+                    control.cancel();
+                }
+                if step != At::Ending {
+                    seen.push((names(&bin.files()), names(&bin.info()), names(&bin.trash.path(b""))));
+                }
+            });
+            for (files, info, trash) in seen {
+                assert_eq!((files, info, trash), (vec!["f".to_owned()], vec!["f.trashinfo".to_owned()], vec!["files".to_owned(), "info".to_owned()]));
+            }
+            if !matches!(removal, Removal::Removed { .. }) {
+                assert_eq!(identity(&bin.files(), OsStr::new("f")), Some(f.item.clone()), "{stop:?}: {removal:?}");
+                assert_eq!(identity(&bin.info(), OsStr::new("f.trashinfo")), f.record);
+            }
+        }
+    }
+}
+
+#[test]
+fn only_the_owners_bits_are_added_and_what_stays_gets_its_own_back() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "owner");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        set_mode(&bin.at("f/a"), 0o055);
+        set_mode(&bin.at("f"), 0o505);
+        // SAFETY: the call takes nothing and cannot fail.
+        let is_root = unsafe { libc::geteuid() } == 0;
+        let control = RemoveControl::new();
+        let mut seen = None;
+        let removal = bin.run(&f, &control, |step| {
+            if step == At::Listed {
+                seen = Some((bin.mode("f"), bin.mode("f/a")));
+                control.cancel();
+            }
+        });
+        assert!(matches!(removal, Removal::Stopped { removed: 0, is_marked: false, .. }), "{removal:?}");
+        assert_eq!(seen, Some((0o705, 0o755)));
+        assert_eq!(bin.mode("f"), 0o505);
+        if !is_root {
+            set_mode(&bin.at("f"), 0o700);
+        }
+        assert_eq!(bin.mode("f/a"), 0o055);
+        set_mode(&bin.at("f/a"), 0o700);
     }
 }
 
@@ -435,24 +526,165 @@ fn a_stop_leaves_the_rest_in_the_trash_and_says_how_much_went() {
             let f = bin.discard(b"f");
             let control = RemoveControl::new();
             let removal = bin.run(&f, &control, |step| {
-                if step == stop_at.map_or(At::Aside, At::Entry) {
+                if step == stop_at.map_or(At::Started, At::Entry) {
                     control.cancel();
                 }
             });
             // The entry it was stopped before still goes.
             let gone = stop_at.map_or(0, |n| n + 1);
-            let Removal::Stopped { now: Some(now), removed, .. } = &removal else { panic!("{removal:?}") };
-            assert_eq!((now.as_os_str(), *removed), (OsStr::new("f"), gone));
+            let Removal::Stopped { removed, is_marked, .. } = removal else { panic!("{removal:?}") };
+            assert_eq!((removed, is_marked), (gone, gone > 0));
             assert_eq!(tree(&bin.at("f")).len() as u64, 5 - gone);
-            assert_eq!(bin.is_partial("f"), stop_at.is_some());
-            assert!(names(&bin.removing()).is_empty());
+            assert_eq!(bin.is_partial("f"), gone > 0);
             if bin.at("f/a").is_dir() {
-                assert_eq!(fs::metadata(bin.at("f/a")).unwrap().mode() & 0o777, 0o500);
+                assert_eq!(bin.mode("f/a"), 0o500);
             }
             settle();
             assert!(matches!(bin.remove(&bin.confirm(b"f")), Removal::Removed { .. }));
             assert!(bin.is_empty());
         }
+    }
+}
+
+/// Stops after the first entry has gone.
+fn stop_after_one(bin: &Bin, what: &Confirmed) -> Removal {
+    let control = RemoveControl::new();
+    bin.run(what, &control, |step| {
+        if step == At::Entry(0) {
+            control.cancel();
+        }
+    })
+}
+
+#[test]
+fn a_mark_that_cannot_be_written_stops_nothing() {
+    for volume in volumes() {
+        for why in ["read only", "another link", "too long", "no record"] {
+            // SAFETY: the call takes nothing and cannot fail.
+            if why == "read only" && unsafe { libc::geteuid() } == 0 {
+                continue;
+            }
+            let bin = Bin::within(&volume, "unmarked");
+            bin.make_folder("f");
+            let mut f = bin.discard(b"f");
+            let record = bin.info().join("f.trashinfo");
+            let copy = bin.outside.path(b"copy");
+            match why {
+                "read only" => set_mode(&record, 0o400),
+                "another link" => fs::hard_link(&record, &copy).unwrap(),
+                "too long" => {
+                    let mut text = bin.record("f");
+                    text.push_str(&"#".repeat(64 * 1024 - text.len() - 5));
+                    fs::write(&record, text).unwrap();
+                }
+                _ => {
+                    fs::remove_file(&record).unwrap();
+                    f.record = None;
+                }
+            }
+            let before = fs::read(&record).ok();
+            let removal = stop_after_one(&bin, &f);
+            assert!(matches!(removal, Removal::Stopped { removed: 1, is_marked: false, .. }), "{why}: {removal:?}");
+            assert_eq!(fs::read(&record).ok(), before, "{why}");
+            settle();
+            let mut again = bin.confirm(b"f");
+            again.record = f.record.clone();
+            expect_removed(bin.remove(&again), 5);
+            assert!(bin.is_empty(), "{why}");
+            if why == "another link" {
+                assert_eq!(fs::read(&copy).ok(), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_mark_is_read_after_another_section_and_is_written_once() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "section");
+        bin.make_folder("f");
+        let _ = bin.discard(b"f");
+        fs::write(bin.info().join("f.trashinfo"), format!("{}[Other]\nk=v\n", bin.record("f"))).unwrap();
+        for _ in 0..2 {
+            settle();
+            let removal = stop_after_one(&bin, &bin.confirm(b"f"));
+            assert!(matches!(removal, Removal::Stopped { is_marked: true, .. }), "{removal:?}");
+            assert!(bin.is_partial("f"));
+            assert_eq!(bin.record("f").matches("Partial").count(), 1);
+        }
+        // Marked before: said also where this call removed nothing.
+        let control = RemoveControl::new();
+        control.cancel();
+        let removal = bin.run(&bin.confirm(b"f"), &control, |_| ());
+        assert!(matches!(removal, Removal::Stopped { removed: 0, is_marked: true, .. }), "{removal:?}");
+    }
+}
+
+#[test]
+fn a_folder_of_which_nothing_went_is_not_left_marked() {
+    for volume in volumes() {
+        // SAFETY: the call takes nothing and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            println!("as root nothing is refused");
+            return;
+        }
+        let bin = Bin::within(&volume, "uncut");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let text = bin.record("f");
+        let removal = bin.run(&f, &RemoveControl::new(), |step| {
+            if step == At::Marked {
+                assert!(bin.is_partial("f"));
+                for folder in ["f/a", "f/b", "f"] {
+                    set_mode(&bin.at(folder), 0o500);
+                }
+            }
+        });
+        assert!(matches!(removal, Removal::Failed { error: RemoveError::Other(_) }), "{removal:?}");
+        assert_eq!(bin.record("f"), text);
+        for folder in ["f", "f/a", "f/b"] {
+            set_mode(&bin.at(folder), 0o700);
+        }
+    }
+}
+
+/// A volume with no room, which the runner makes and names: the folder still goes.
+#[test]
+fn on_a_full_volume_a_folder_still_goes() {
+    let Ok(volume) = std::env::var("KIT_TRASH_FULL") else { return };
+    let bin = Bin::within(Path::new(&volume), "full");
+    bin.make_folder("f");
+    bin.make_folder("g");
+    let (f, g) = (bin.discard(b"f"), bin.discard(b"g"));
+    let mut filler = File::create(bin.outside.path(b"filler")).unwrap();
+    for size in [1 << 20, 4096, 1] {
+        while filler.write_all(&vec![1; size]).and_then(|()| filler.sync_all()).is_ok() {}
+    }
+    let removal = stop_after_one(&bin, &f);
+    let Removal::Stopped { removed: 1, is_marked, .. } = removal else { panic!("{removal:?}") };
+    println!("full volume: marked {is_marked}");
+    assert_eq!(bin.is_partial("f"), is_marked);
+    expect_removed(bin.remove(&g), 6);
+    settle();
+    assert!(matches!(bin.remove(&bin.confirm(b"f")), Removal::Removed { .. }));
+    assert!(bin.is_empty());
+}
+
+#[test]
+fn a_folder_too_large_to_list_is_refused_untouched() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "most");
+        bin.make_folder("f");
+        set_mode(&bin.work.path(b"f").join("a"), 0o500);
+        let f = bin.discard(b"f");
+        // The item and five entries; a folder with more names than the bound, and levels that add up.
+        for most in [2, 5] {
+            let removal = remove(bin.trash.dir().as_fd(), &f.name, &f.item, f.record.as_deref(), &RemoveControl::new(), most, |_| ());
+            assert!(matches!(removal, Removal::Failed { error: RemoveError::TooMany }), "{removal:?}");
+            assert_eq!(tree(&bin.at("f")).len(), 5);
+            assert_eq!(bin.mode("f/a"), 0o500);
+        }
+        expect_removed(bin.remove(&f), 6);
     }
 }
 
@@ -465,7 +697,7 @@ fn what_the_system_refuses_is_said_and_left() {
         // The folder `a` can no longer be written to once it is listed.
         let removal = bin.run(&f, &RemoveControl::new(), |step| {
             if step == At::Listed {
-                set_mode(&bin.removing().join("f/a"), 0o500);
+                set_mode(&bin.at("f/a"), 0o500);
             }
         });
         // SAFETY: the call takes nothing and cannot fail.
@@ -488,7 +720,8 @@ fn a_process_that_is_killed() {
     };
     let step = match step.as_str() {
         "compared" => At::Compared,
-        "aside" => At::Aside,
+        "started" => At::Started,
+        "marked" => At::Marked,
         "listed" => At::Listed,
         "ending" => At::Ending,
         n => At::Entry(n.parse().unwrap()),
@@ -497,7 +730,7 @@ fn a_process_that_is_killed() {
     let name = OsStr::new("f");
     let item = identity(&Path::new(&trash).join("files"), name).unwrap();
     let record = identity(&Path::new(&trash).join("info"), OsStr::new("f.trashinfo"));
-    let removal = remove(folder.as_fd(), name, &item, record.as_deref(), &RemoveControl::new(), |now| {
+    let removal = remove(folder.as_fd(), name, &item, record.as_deref(), &RemoveControl::new(), MOST_ENTRIES, |now| {
         if now == step {
             // SAFETY: ends this process at once, as a crash does.
             unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
@@ -513,80 +746,55 @@ fn this_test(name: &str) -> Command {
 }
 
 #[test]
-fn after_a_kill_at_each_step_recovery_shows_what_is_left_and_removes_nothing() {
+fn after_a_kill_at_each_step_the_same_call_removes_the_rest() {
     use std::os::unix::process::ExitStatusExt;
     for volume in volumes() {
-        for step in ["compared", "aside", "listed", "0", "1", "2", "3", "4", "5", "ending"] {
+        for step in ["compared", "started", "listed", "marked", "0", "1", "2", "3", "4", "5", "ending"] {
             for with_record in [true, false] {
                 let bin = Bin::within(&volume, "killed");
+                // Others in the same Trash, which nothing may change.
+                bin.make_folder("other");
+                let _ = bin.discard(b"other");
+                bin.work.write(b"more", "more");
+                let _ = bin.discard(b"more");
                 bin.make_folder("f");
                 let _ = bin.discard(b"f");
                 if !with_record {
                     fs::remove_file(bin.info().join("f.trashinfo")).unwrap();
                 }
+                let others = || {
+                    let files: Vec<_> = tree(&bin.files()).into_iter().filter(|p| p != "f" && !p.starts_with("f/")).collect();
+                    (files, names(&bin.info()).contains(&"other.trashinfo".to_owned()), bin.record("other"), bin.record("more"))
+                };
+                let before = others();
                 let status = this_test("fs::remove::tests::a_process_that_is_killed")
                     .env("KIT_TRASH_KILL_IN", bin.trash.path(b""))
                     .env("KIT_TRASH_KILL_AT", step)
                     .stdout(Stdio::null())
                     .status()
                     .unwrap();
+                // A folder without a record has no step of marking, but the hook is there all the same.
                 assert_eq!(status.signal(), Some(libc::SIGKILL), "{step}");
-                let count = || {
-                    let aside = if bin.removing().join("f").exists() { tree(&bin.removing()).len() } else { 0 };
-                    aside + if bin.at("f").exists() { tree(&bin.files()).len() } else { 0 }
-                };
-                let before = count();
-                let Recovery::Done(recovered) = bin.recover() else { panic!("busy") };
-                assert_eq!(count(), before, "{step}: recovery removes nothing");
-                assert!(names(&bin.removing()).is_empty(), "{step}");
-                let is_aside = !matches!(step, "compared" | "ending");
-                assert_eq!(recovered.len(), usize::from(is_aside), "{step}");
-                let is_there = step != "ending";
-                assert_eq!(bin.at("f").exists(), is_there, "{step}");
-                // Nothing is removed before the first step at an entry, five entries after it.
+                assert_eq!(others(), before, "{step}");
+                assert_eq!(names(&bin.trash.path(b"")), ["files", "info"], "{step}");
                 let gone: usize = step.parse().unwrap_or(0);
-                if is_there {
-                    assert_eq!(tree(&bin.at("f")).len(), 5 - gone, "{step}");
+                if step == "ending" {
+                    assert!(!bin.at("f").exists());
+                    // A record without an item is left: other programs ignore it.
+                    assert_eq!(bin.info().join("f.trashinfo").exists(), with_record);
+                    continue;
                 }
+                assert_eq!(tree(&bin.at("f")).len(), 5 - gone, "{step}");
                 if with_record {
-                    assert_eq!(names(&bin.info()), ["f.trashinfo"], "{step}");
-                    // Marked before the first entry goes, so also where the kill came right after.
-                    assert_eq!(bin.is_partial("f"), gone > 0 || step == "ending", "{step}");
+                    let is_marked = step == "marked" || step.parse::<u64>().is_ok_and(|n| n > 0);
+                    assert_eq!(bin.is_partial("f"), is_marked, "{step}");
                 }
-                if is_there {
-                    settle();
-                    assert!(matches!(bin.remove(&bin.confirm(b"f")), Removal::Removed { .. }), "{step}");
-                    assert!(bin.is_empty(), "{step}");
-                }
+                settle();
+                assert!(matches!(bin.remove(&bin.confirm(b"f")), Removal::Removed { is_record_left: false, .. }), "{step}");
+                assert_eq!(others(), before, "{step}");
+                assert!(!bin.at("f").exists() && !bin.info().join("f.trashinfo").exists(), "{step}");
             }
         }
-    }
-}
-
-#[test]
-fn recovery_keeps_off_a_removal_that_runs_and_finds_a_free_name() {
-    for volume in volumes() {
-        let bin = Bin::within(&volume, "recover");
-        bin.make_folder("f");
-        let f = bin.discard(b"f");
-        expect_removed(
-            bin.run(&f, &RemoveControl::new(), |step| {
-                if step == At::Aside {
-                    assert!(matches!(bin.recover(), Recovery::Busy));
-                }
-            }),
-            6,
-        );
-        // Left behind, and its name taken since.
-        bin.make_folder("f");
-        let f = bin.discard(b"f");
-        fs::rename(bin.at("f"), bin.removing().join("f")).unwrap();
-        fs::write(bin.at("f"), "somebody's").unwrap();
-        let Recovery::Done(recovered) = bin.recover() else { panic!("busy") };
-        assert_eq!(recovered, [Recovered { name: "f".into(), now: Some("f 2".into()) }]);
-        assert_eq!(names(&bin.info()), ["f 2.trashinfo"]);
-        assert_eq!(identity(&bin.info(), OsStr::new("f 2.trashinfo")), f.record);
-        assert_eq!(identity(&bin.files(), OsStr::new("f 2")), Some(f.item));
     }
 }
 
@@ -599,7 +807,7 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
         let bin = Bin::within(&volume, "race");
         let go = AtomicU64::new(0);
         let done = AtomicU64::new(0);
-        let (mut removed, mut put, mut changed) = (0_u64, 0_u64, 0_u64);
+        let (mut removed, mut put, mut changed, mut lost) = (0_u64, 0_u64, 0_u64, 0_u64);
         /// Ends the other side's wait, also when a round's assertion failed.
         struct Over<'a>(&'a AtomicU64);
         impl Drop for Over<'_> {
@@ -657,16 +865,23 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
                         }
                     }
                 } else {
-                    // The other program's file is never removed, whenever it came.
-                    assert_eq!(there, Some(format!("theirs {round}")), "{round}: {removal:?}");
+                    // The other program's file stays, but in the last moment between the comparison
+                    // and the removal, which the system has no call to close (the page).
+                    match there {
+                        Some(there) => assert_eq!(there, format!("theirs {round}")),
+                        None => {
+                            assert!(matches!(removal, Removal::Removed { .. }), "{round}: {removal:?}");
+                            lost += 1;
+                        }
+                    }
                     changed += u64::from(!matches!(removal, Removal::Removed { .. }));
                 }
-                assert!(names(&bin.removing()).is_empty(), "{round}: {removal:?}");
                 let _ = fs::remove_file(bin.at("a"));
                 let _ = fs::remove_file(bin.info().join("a.trashinfo"));
             }
         });
-        println!("race on {}: removed first {removed}, put back first {put}, replacement came first {changed}", volume.display());
+        println!("race on {}: removed first {removed}, put back first {put}, replacement came first {changed}, lost in the last moment {lost}", volume.display());
+        assert!(lost < ROUNDS / 50, "the last moment is not that long");
         assert!(removed > 0 && put > 0, "both orders happen");
     }
 }
@@ -727,7 +942,7 @@ fn another_process_that_adds_all_the_while_loses_nothing_added_after_the_start()
             let (removal, added) = std::thread::scope(|scope| {
                 let reader = scope.spawn(|| lines.by_ref().filter_map(|l| l.strip_prefix("added ")?.parse::<u64>().ok()).collect::<Vec<_>>());
                 let removal = bin.run(&f, &RemoveControl::new(), |step| {
-                    if step == At::Aside {
+                    if step == At::Started {
                         start = now_ns();
                         ready.store(true, Ordering::Relaxed);
                         std::thread::sleep(Duration::from_millis(5));
@@ -780,6 +995,16 @@ fn what_is_mounted_inside_is_left_alone() {
         let status = Command::new("mount").arg("--bind").arg(from).arg(to).status().unwrap();
         assert!(status.success());
     };
+    // `info` as a mount of the same file system: no part of the Trash is reached across one.
+    let info = bin.outside.path(b"info");
+    fs::create_dir(&info).unwrap();
+    fs::rename(bin.info().join("f.trashinfo"), info.join("f.trashinfo")).unwrap();
+    bind(&info, &bin.info());
+    let mounted = bin.confirm(b"f");
+    assert!(matches!(bin.remove(&mounted), Removal::Failed { error: RemoveError::NoTrash }));
+    assert!(Command::new("umount").arg(bin.info()).status().unwrap().success());
+    fs::rename(info.join("f.trashinfo"), bin.info().join("f.trashinfo")).unwrap();
+    fs::remove_dir(info).unwrap();
     bind(&bin.outside.path(b""), &bin.at("f/a"));
     bind(&bin.outside.path(b"precious"), &bin.at("f/bound-file"));
     let removal = bin.remove(&f);
@@ -831,7 +1056,7 @@ fn an_item_with_the_longest_name_keeps_it_and_can_be_removed() {
         let what = bin.confirm(name.as_bytes());
         let control = RemoveControl::new();
         let removal = bin.run(&what, &control, |step| {
-            if step == At::Aside {
+            if step == At::Started {
                 control.cancel();
             }
         });
@@ -854,7 +1079,7 @@ fn a_file_from_a_clock_that_was_ahead_goes() {
         let held = File::open(bin.at("f")).unwrap();
         let through = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
         let removal = bin.run(&f, &RemoveControl::new(), |step| {
-            if step == At::Aside {
+            if step == At::Started {
                 settle();
                 fs::write(through.join("new"), "new").unwrap();
             }
@@ -865,29 +1090,97 @@ fn a_file_from_a_clock_that_was_ahead_goes() {
     }
 }
 
+/// The kind of file system a folder is on.
+fn kind_of(folder: &Path) -> String {
+    let path = std::ffi::CString::new(folder.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the path is NUL-terminated; the call writes one `statfs`.
+    let mut stat: libc::statfs = unsafe { std::mem::zeroed() };
+    assert_eq!(unsafe { libc::statfs(path.as_ptr(), &raw mut stat) }, 0);
+    #[allow(clippy::unnecessary_cast)]
+    match stat.f_type as u32 {
+        0xEF53 => "ext4".into(),
+        0x9123_683E => "btrfs".into(),
+        0x0102_1994 => "tmpfs".into(),
+        other => format!("{other:#x}"),
+    }
+}
+
+fn changed(file: &Path) -> (i64, i64) {
+    let m = fs::symlink_metadata(file).unwrap();
+    (m.ctime(), m.ctime_nsec())
+}
+
+/// Keeps changing a file and asking its time, which is what has a kernel give finer times.
+fn hammer(file: &Path, until: &AtomicBool) {
+    while !until.load(Ordering::Relaxed) {
+        fs::write(file, "x").unwrap();
+        let _ = changed(file);
+    }
+}
+
+/// Run by the check below in a process of its own: for each start it is told, changes files at once
+/// and counts those whose time of change is before the start.
 #[test]
-fn recovery_does_not_give_an_item_the_record_of_another() {
-    for volume in volumes() {
-        for is_said in [true, false] {
-            let bin = Bin::within(&volume, "anothers");
-            bin.work.write(b"a", "mine");
-            let a = bin.discard(b"a");
-            fs::rename(bin.at("a"), bin.removing().join("a")).or_else(|_| {
-                fs::create_dir(bin.removing())?;
-                fs::rename(bin.at("a"), bin.removing().join("a"))
-            })
-            .unwrap();
-            let other = if is_said { "X-Rouge-Item=0102\n" } else { "" };
-            let text = format!("[Trash Info]\nPath=other\nDeletionDate=2026-02-03T04:05:06\n{other}");
-            fs::write(bin.info().join("a.trashinfo"), &text).unwrap();
-            let Recovery::Done(recovered) = bin.recover() else { panic!("busy") };
-            // One that names no item is left as the item's.
-            let now = if is_said { "a 2" } else { "a" };
-            assert_eq!(recovered, [Recovered { name: "a".into(), now: Some(now.into()) }]);
-            assert_eq!(identity(&bin.files(), OsStr::new(now)), Some(a.item));
-            assert_eq!(names(&bin.info()), ["a.trashinfo"]);
-            assert_eq!(fs::read_to_string(bin.info().join("a.trashinfo")).unwrap(), text);
+fn a_process_that_changes_after_the_start() {
+    let Ok(folder) = std::env::var("KIT_TRASH_CLOCK_IN") else { return };
+    let folder = PathBuf::from(folder);
+    let is_over = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| hammer(&folder.join("theirs"), &is_over));
+        for (round, line) in std::io::stdin().lines().enumerate() {
+            let line = line.unwrap();
+            let (seconds, nanos) = line.split_once(' ').unwrap();
+            let start: (i64, i64) = (seconds.parse().unwrap(), nanos.parse().unwrap());
+            let at = |name: &str| folder.join(name);
+            fs::write(at("written"), "more").unwrap();
+            fs::write(at(&format!("new {round}")), "new").unwrap();
+            fs::rename(at("here"), at("there")).unwrap();
+            set_mode(&at("mode"), 0o600);
+            let older = [at("written"), at(&format!("new {round}")), at("there"), at("mode")].iter().filter(|f| changed(f) < start).count();
+            println!("older {older}");
+            fs::rename(at("there"), at("here")).unwrap();
+            fs::remove_file(at(&format!("new {round}"))).unwrap();
         }
+        is_over.store(true, Ordering::Relaxed);
+    });
+}
+
+/// What is changed after the start never has a time of change before it, on each file system.
+#[test]
+fn nothing_changed_after_the_start_has_an_earlier_time() {
+    const ROUNDS: u32 = 3000;
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "clock");
+        let folder = bin.work.path(b"");
+        for name in ["written", "here", "mode"] {
+            bin.work.write(name.as_bytes(), "x");
+        }
+        let mut child = this_test("fs::remove::tests::a_process_that_changes_after_the_start")
+            .env("KIT_TRASH_CLOCK_IN", &folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut to = child.stdin.take().unwrap();
+        let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines().map(Result::unwrap);
+        let files = File::open(bin.files()).unwrap();
+        let is_over = AtomicBool::new(false);
+        let older = std::thread::scope(|scope| {
+            scope.spawn(|| hammer(&bin.work.path(b"ours"), &is_over));
+            let mut older = 0;
+            for _ in 0..ROUNDS {
+                let start = volume_now(&files).unwrap();
+                writeln!(to, "{} {}", start.0, start.1).unwrap();
+                let answer = lines.by_ref().find_map(|l| l.split_once("older ").map(|(_, n)| n.parse::<u32>().unwrap()));
+                older += answer.expect("the other process answered");
+            }
+            is_over.store(true, Ordering::Relaxed);
+            older
+        });
+        drop(to);
+        child.wait().unwrap();
+        println!("clock on {} ({}): {ROUNDS} starts, {older} later changes with an earlier time", kind_of(&volume), volume.display());
+        assert_eq!(older, 0, "{}", volume.display());
     }
 }
 
@@ -901,15 +1194,26 @@ fn measure() {
             File::create(at.join(i.to_string())).unwrap();
         }
     };
-    // As packages of JavaScript lie: 500 folders of 4, each of 49 files.
-    let packages = |at: &Path| {
+    // 100,000 files in 500 folders ten deep, 20 at each level: as a tree of sources or packages.
+    let ordinary = |at: &Path| {
         for package in 0..500 {
-            for part in 0..4 {
-                let folder = at.join(format!("package-{package}/part-{part}"));
-                fs::create_dir_all(&folder).unwrap();
-                for file in 0..49 {
+            let mut folder = at.join(format!("package-{package}"));
+            for level in 0..10 {
+                fs::create_dir(&folder).unwrap();
+                for file in 0..20 {
                     File::create(folder.join(format!("module-{file}.js"))).unwrap();
                 }
+                folder.push(format!("level-{level}"));
+            }
+        }
+    };
+    // The same, all the files at the tenth level.
+    let bottom = |at: &Path| {
+        for package in 0..500 {
+            let folder = at.join(format!("package-{package}/a/b/c/d/e/f/g/h/i"));
+            fs::create_dir_all(&folder).unwrap();
+            for file in 0..200 {
+                File::create(folder.join(format!("module-{file}.js"))).unwrap();
             }
         }
     };
@@ -922,7 +1226,7 @@ fn measure() {
         }
     };
     type Make<'a> = &'a dyn Fn(&Path);
-    let kinds: [(&str, Make); 3] = [("100000 in one folder", &flat), ("100000 as packages", &packages), ("1000 levels", &deep)];
+    let kinds: [(&str, Make); 4] = [("100000 ten deep", &ordinary), ("100000 at the tenth", &bottom), ("100000 in one folder", &flat), ("1000 levels", &deep)];
     let sync = || assert!(Command::new("sync").status().unwrap().success());
     for (kind, make) in kinds {
         for round in 0..3 {

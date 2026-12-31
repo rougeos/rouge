@@ -177,6 +177,15 @@ for fs in btrfs ext4; do
   check "$fs.remove.mounts-inside" "$([ $ok = yes ] && grep -q '^mounts inside' <<<"$out" && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
 
+# A Trash on a volume with no room left: a folder still goes (T2889).
+for fs in ext4 btrfs; do
+  mkdir "$dir/full-$fs"; truncate -s 200M "$dir/full-$fs.img"; "mkfs.$fs" -q "$dir/full-$fs.img"
+  sudo mount -o loop "$dir/full-$fs.img" "$dir/full-$fs"; sudo chown "$(id -u):$(id -g)" "$dir/full-$fs"
+  out=$(inside env KIT_TRASH_FULL="/v/full-$fs" bash -c "$program" test fs::remove::tests::on_a_full_volume_a_folder_still_goes --exact --nocapture 2>&1) && ok=yes || ok=no
+  check "$fs.remove.full-volume" "$([ $ok = yes ] && grep -q '^full volume' <<<"$out" && echo yes || echo no)" "$(grep -E '^full volume|^test result|panicked' <<<"$out" | tr '\n' ' ' || echo 'no result')"
+  sudo umount "$dir/full-$fs"
+done
+
 # A disk pulled out while a copy writes to it: a device in front of the image that from then on
 # answers every read and write with an error.
 for fs in vfat exfat; do

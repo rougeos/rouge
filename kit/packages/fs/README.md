@@ -348,7 +348,7 @@ record are still in the Trash.
 | `deletedAt` | `YYYY-MM-DDThh:mm:ss`, in the person's time. |
 | `parent` | The identity of the folder it was in, to compare with the folder of that path today ([`identifyEntries`](#identifyentriesdirectory-names)). |
 | `item` | The item's own. |
-| `isPartial` | [`removeFromTrash`](#removing-for-good-removefromtrash-recovertrashremovals) began on this folder, so part of its content may be gone. Say so. |
+| `isPartial` | True: something in it may be gone: a removal of it began and did not end ([`removeFromTrash`](#removing-for-good-removefromtrash)). False means nothing: the mark is written only where the record can be written. |
 
 - **Each can be `undefined`.** Another program's record has no identities, nor has one from a volume
   that gives none, and a `path` or a date that cannot be meant is left out. Ask the person where the
@@ -372,7 +372,7 @@ The other answers:
 - The layout is the freedesktop Trash specification's, so other programs read these records and these
   calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
   which the specification has other programs skip.
-- Not here: listing. Deleting for good is [`removeFromTrash`](#removing-for-good-removefromtrash-recovertrashremovals).
+- Not here: listing. Deleting for good is [`removeFromTrash`](#removing-for-good-removefromtrash).
 
 ### What the two moves promise
 
@@ -395,16 +395,13 @@ If it is another item:
 - **After `restored`**, it is in the destination and its record is gone. The item that was meant is wherever the other
   program put it.
 
-## Removing for good: `removeFromTrash`, `recoverTrashRemovals`
+## Removing for good: `removeFromTrash`
 
 For Delete Immediately and Empty Trash. **There is no way back.** Linux only. What it promises and
 what it cannot is in [docs/proposals/trash-removal.md](../../docs/proposals/trash-removal.md); read
-it before using these.
+it before using it.
 
 ```ts
-// When the app starts, before it lists the Trash: brings back what a crash left set aside.
-await recoverTrashRemovals(trash);
-
 // When the person is asked: note each item's identity and its record's.
 const own = await identifyEntries(files, names);
 const records = await identifyEntries(info, names.map(name => `${name}.trashinfo`));
@@ -430,18 +427,20 @@ for (const [i, name] of names.entries()) {
 | `removed` | The item is gone, `entries` in all. `isRecordLeft`: its record could not be removed. | Nothing. |
 | `missing` | No item of that name. | |
 | `changed` | The item or its record is not the confirmed one. | All of it. |
-| `partial` | `removed` of `listed` entries went. `reason`: `kept` (content that was not there, or not so, when the removal started), `otherVolume` (a mount inside) or `failed` with `code`. | The rest, with its record. |
-| `stopped` | `signal`. `removed` of `listed` entries went. | The rest, with its record. |
-| `failed` | Nothing was removed. `reason`: `noTrash`, `invalidName`, `otherVolume`, `unsupported`, `tooMany` (over two million entries) or `system` with `code` (`EEXIST`: an item of that name is still set aside; recover first). | All of it. |
+| `partial` | `removed` of `listed` entries went. `isMarked`. `reason`: `kept` (content that was not there, or not so, when the removal started), `otherVolume` (a mount inside) or `failed` with `code`. | The rest, with its record. |
+| `stopped` | `signal`. `removed` of `listed` entries went. `isMarked`. | The rest, with its record. |
+| `failed` | Nothing was removed. `reason`: `noTrash`, `invalidName`, `otherVolume`, `unsupported`, `tooMany` (over two million entries) or `system` with `code`. | All of it. |
 
-- What is left is in `files` again, under `name` of the answer: its own, or the next free one, with
-  its record. Without a `name` it is still set aside; `recoverTrashRemovals` brings it back.
+- **The item never moves.** What is left of it is in `files` under its name, with its record. There
+  is nothing to call at start, and nothing is started again by itself. To remove the rest, ask the
+  person again and call again, with the identities of that moment.
+- **`isMarked`** is on every `partial` and `stopped`: the record says that something in the item may
+  be gone: a removal of it began and did not end (`isPartial` of `readTrashRecord`). The mark is
+  written only where the record can be written, and never stands in the way of the removal. What is
+  sure comes only from the answer: `removed` above 0.
+- **While an item is being removed, turn Open and Put Back off for it**, in every window, Undo
+  included. A Put Back would take a half removed folder out of the Trash.
 - A confirmed folder is that folder with what is in it when its removal starts.
-- The item is set aside in `removing`, a folder of the Trash beside `files` and `info`. Count and
-  list `files` only.
-
-**`recoverTrashRemovals(trash)`** gives `done` with `items` (`name`, and `now` in `files`), `busy`
-while a removal runs, or `failed`. It removes nothing.
 
 ## `openRegularFile(directory, name)`
 

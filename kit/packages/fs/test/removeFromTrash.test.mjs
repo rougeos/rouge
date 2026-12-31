@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import { identifyEntries, moveToTrash, readTrashRecord, recoverTrashRemovals, removeFromTrash } from "../src/index.ts";
+import { identifyEntries, moveToTrash, readTrashRecord, removeFromTrash } from "../src/index.ts";
 import { folder, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
@@ -61,6 +61,7 @@ test("another item under the name stays, and a signal that is aborted removes no
   stop.abort();
   const stopped = await removeFromTrash(h.trash.handle, "a", { ...confirmed, signal: stop.signal });
   assert.equal(stopped.kind, "stopped");
+  assert.equal(stopped.isMarked, false);
   writeFileSync(join(h.work.path, "other"), "other");
   renameSync(join(h.work.path, "other"), join(h.files, "a"));
   const result = await removeFromTrash(h.trash.handle, "a", confirmed);
@@ -68,16 +69,20 @@ test("another item under the name stays, and a signal that is aborted removes no
   assert.equal(readFileSync(join(h.files, "a"), "utf8"), "other");
 });
 
-test("an item that was left set aside comes back, and nothing is removed", options, async t => {
+test("a stop says how much went and whether the record says so, and the rest goes when asked again", options, async t => {
   const h = await home(t);
-  h.work.write("a", "left");
-  await h.discard("a");
-  mkdirSync(join(h.trash.path, "removing"));
-  renameSync(join(h.files, "a"), join(h.trash.path, "removing", "a"));
-  const result = await recoverTrashRemovals(h.trash.handle);
-  assert.equal(result.kind, "done");
-  assert.deepEqual(result.items.map(i => [Buffer.from(i.name).toString(), Buffer.from(i.now).toString()]), [["a", "a"]]);
-  assert.equal(readFileSync(join(h.files, "a"), "utf8"), "left");
-  const record = await readTrashRecord(h.trash.handle, "a");
+  mkdirSync(join(h.work.path, "f"));
+  writeFileSync(join(h.work.path, "f", "a"), "a");
+  writeFileSync(join(h.work.path, "f", "b"), "b");
+  const confirmed = await h.discard("f");
+  const stop = new AbortController();
+  // A listener added before the call, which stops the event for the ones after it.
+  stop.signal.addEventListener("abort", event => event.stopImmediatePropagation());
+  stop.abort();
+  const stopped = await removeFromTrash(h.trash.handle, "f", { ...confirmed, signal: stop.signal });
+  assert.deepEqual([stopped.kind, stopped.removed, stopped.isMarked], ["stopped", 0, false]);
+  assert.deepEqual(readdirSync(join(h.files, "f")).sort(), ["a", "b"]);
+  const record = await readTrashRecord(h.trash.handle, "f");
   assert.equal(record.isPartial, false);
+  assert.equal((await removeFromTrash(h.trash.handle, "f", confirmed)).kind, "removed");
 });

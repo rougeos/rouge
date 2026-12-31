@@ -40,7 +40,7 @@ const DELETED: &str = "DeletionDate";
 /// The folder the item came from.
 const PARENT: &str = "X-Rouge-Parent";
 const ITEM: &str = "X-Rouge-Item";
-/// Removing a folder for good has begun: part of its content may be gone (`remove.rs`).
+/// Something in it may be gone: a removal of it began and did not end (`remove.rs`).
 pub(super) const PARTIAL: &str = "X-Rouge-Partial";
 
 /// What a record's name has after the item's.
@@ -48,7 +48,7 @@ const ENDING: &[u8] = b".trashinfo";
 /// The longest name of an entry, on every file system the Trash can be on.
 const LONGEST: usize = 255;
 /// A record is some hundred bytes; a path is 4 KiB at most, three times that when escaped.
-const LARGEST_RECORD: u64 = 64 * 1024;
+pub(super) const LARGEST_RECORD: u64 = 64 * 1024;
 
 /// Why an item was not moved to the Trash or back. It is where it was in each case.
 #[derive(Debug)]
@@ -131,7 +131,8 @@ pub struct TrashRecord {
     pub parent: Option<Vec<u8>>,
     /// The item's own.
     pub item: Option<Vec<u8>>,
-    /// Removing this folder for good was begun, so part of its content may be gone.
+    /// True: something in it may be gone: a removal of it began and did not end. False means
+    /// nothing: the mark is written only where the record can be written.
     pub is_partial: bool,
 }
 
@@ -336,7 +337,7 @@ pub(super) fn record_name(name: &OsStr) -> OsString {
 
 /// The name an item gets in the Trash at the `number`th try: its own, then "Map 2.jpg". Shortened,
 /// never within a letter, where its record's name would be too long.
-pub(super) fn numbered(name: &OsStr, number: u32) -> OsString {
+fn numbered(name: &OsStr, number: u32) -> OsString {
     let name = name.as_bytes();
     let dot = name.iter().rposition(|&b| b == b'.').filter(|&i| i > 0 && name.len() - i <= 32);
     let (stem, ending) = name.split_at(dot.unwrap_or(name.len()));
@@ -379,8 +380,15 @@ fn read(content: &[u8]) -> Option<TrashRecord> {
         deleted_at: text(DELETED).filter(|t| is_time(t)).map(String::from),
         parent: text(PARENT).and_then(unhex),
         item: text(ITEM).and_then(unhex),
-        is_partial: value(PARTIAL).is_some(),
+        is_partial: says_partial(content),
     })
+}
+
+/// Whether a record says that something in its item may be gone. The line counts wherever it stands: it is
+/// added at the end, which may be after another program's section.
+pub(super) fn says_partial(content: &[u8]) -> bool {
+    let key = format!("{PARTIAL}=");
+    content.split(|&b| b == b'\n').any(|line| line.starts_with(key.as_bytes()))
 }
 
 /// Whether bytes can be an item's place: a path that goes down only.

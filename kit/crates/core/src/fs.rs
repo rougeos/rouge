@@ -76,7 +76,7 @@ pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_en
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
 pub use open::{OpenError, open_regular_file};
-pub use remove::{MOST_ENTRIES, Recovered, Recovery, Removal, RemoveControl, RemoveError, Reason, recover_trash_removals, remove_from_trash};
+pub use remove::{MOST_ENTRIES, Removal, RemoveControl, RemoveError, Reason, remove_from_trash};
 pub use trash::{RecordError, TrashError, TrashRecord, move_to_trash, put_back, read_trash_record};
 
 /// Which of the two names of a rename or a move.

@@ -25,8 +25,8 @@ Each step, and what a crash just after it leaves. There is nothing to run at the
 | 2. Open the item and the record, and compare their identities with the confirmed ones. A difference: nothing is changed. Both stay held open. | All as it was. |
 | 3. Take the start from the volume's clock: the change time it gives `files` now, by setting that folder's own permissions again. | All as it was. |
 | 4. A folder: list the whole tree, each entry with its identity and change time. What has a change time at or after the start is not listed. A folder that the person may not write to, read or enter gets the owner's permission bits for that, through a descriptor whose identity was compared. | The item whole. Such folders may have the owner's extra bits. |
-| 5. A folder with a record: write `X-Rouge-Partial=true` through the held record, and sync it. Where that cannot be done, go on without it. | The whole item, marked as partly gone if the mark was written. |
-| 6. Remove what is listed, deepest first. Before each entry, walk to its folder from `files`, one name at a time, comparing the identity of every folder on the way, the item included. Then compare the entry's identity, and last its change time. | Part of the item, in `files`, with its record, marked if step 5 could. |
+| 5. A folder with a record: write `X-Rouge-Partial=true` through the held record, and sync it. Where that cannot be done, go on without it. | The whole item, with the mark if it was written. |
+| 6. Remove what is listed, deepest first. Before each entry, walk to its folder from `files`, one name at a time, comparing the identity of every folder on the way, the item included. Then compare the entry's identity, and last its change time. | Part of the item, in `files`, with its record, and the mark if step 5 could write it. |
 | 7. Something is left: give the folders their permissions back through descriptors. Nothing at all was removed: cut off the mark that this call wrote. | As after step 6. |
 | 8. Nothing is left: remove the record, if the name in `info` is still the held one. | Before: a record without an item, which other programs ignore. It keeps its name taken. After: done. |
 
@@ -42,15 +42,18 @@ does is what `fdatasync` gives; the order of the later removals among themselves
 
 ## The mark, and what its absence means
 
-The mark never stands in the way of the removal. People empty the Trash because the disk is full,
-and then a folder must go. It is written **where the record can be written**: there is none, or it
-is not writable, or it has another hard link (then it is never written into), or there is no room
-for a few more bytes: the removal goes on without it.
+The mark says: **something in it may be gone: a removal of it began and did not end.** It never
+stands in the way of the removal. People empty the Trash because the disk is full, and then a folder
+must go. It is written **where the record can be written**: there is none, or it is not writable, or
+it has another hard link (then it is never written into), or there is no room for a few more bytes:
+the removal goes on without it.
 
 - Every answer that leaves part of a folder behind says in `isMarked` whether the record says so.
-- `readTrashRecord`'s `isPartial` means **known to be partly gone**. Its absence means nothing:
-  after a restart nobody can tell a whole folder from one whose mark could not be written.
-- A crash between step 5 and the first removal marks a folder that is whole.
+- `readTrashRecord`'s `isPartial` true: something in it may be gone: a removal of it began and did
+  not end. A crash between saving the mark and the first removal leaves a whole folder with it.
+- `isPartial` false means nothing: after a restart nobody can tell a whole folder from a partly
+  removed one whose mark could not be written.
+- What is sure comes only from the answer: `removed` above 0 with `partial` or `stopped`.
 
 ## What it promises
 
