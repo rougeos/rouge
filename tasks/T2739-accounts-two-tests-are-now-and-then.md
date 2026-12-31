@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:54Z
+updated: 2026-12-31T04:34Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ Both stop at the same place: a folder that the test has just made cannot be open
 
 ## Done when
 
-- [ ] The cause is shown: the failure is brought about at will, or in many repeats at a measured rate
-- [ ] If the service itself can do it, the service is repaired; if only the tests can, the tests are
+- [x] The cause is shown: the failure is brought about at will, or in many repeats at a measured rate
+- [x] If the service itself can do it, the service is repaired; if only the tests can, the tests are
 - [ ] The whole test program passes 100 times in a row as the image's build runs it
 
 ## Log
@@ -38,3 +38,5 @@ Both stop at the same place: a folder that the test has just made cannot be open
   - Two root tests that fail on that runner fail the same way without the repair.
   - The image's own build is the last proof: it runs these tests on both processors.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-31T04:34Z checked: The cause is shown: the failure is brought about at will, or in many repeats at a measured rate
+- 2026-12-31T04:34Z checked: If the service itself can do it, the service is repaired; if only the tests can, the tests are

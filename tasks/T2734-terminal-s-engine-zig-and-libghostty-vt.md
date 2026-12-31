@@ -1,11 +1,11 @@
 ---
 id: T2734
 title: Terminal's engine: Zig and libghostty-vt built from source
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:59Z
+updated: 2026-12-31T04:34Z
 parent: T2721
 ---
 
@@ -17,10 +17,10 @@ Zig may be built from its official source with the one compiled file in it (D468
 
 ## Done when
 
-- [ ] Zig is built from source on aarch64, without a network and without an LLVM of its own, and libghostty-vt with it; or it is shown what stops it
-- [ ] Both are elements of the base for both processors, pinned, with their licences recorded and no part of Zig on an image
-- [ ] Kit has a static library and its header at one release, with its safety checks on, the same in the image's build and in Kit's workflows, and has called it from Rust
-- [ ] It is written down whether the fast paths of the processor (SIMD) are on, and how fast it is
+- [x] Zig is built from source on aarch64, without a network and without an LLVM of its own, and libghostty-vt with it; or it is shown what stops it
+- [x] Both are elements of the base for both processors, pinned, with their licences recorded and no part of Zig on an image
+- [x] Kit has a static library and its header at one release, with its safety checks on, the same in the image's build and in Kit's workflows, and has called it from Rust
+- [x] It is written down whether the fast paths of the processor (SIMD) are on, and how fast it is
 
 ## Log
 
@@ -58,3 +58,12 @@ Zig may be built from its official source with the one compiled file in it (D468
   - A tag that is there is never built again (about 17 s for the run); a missing one takes 24 to 29 minutes.
   - The image goes on building the engine from source itself.
 - 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).
+- 2026-12-31T04:34Z checked: Zig is built from source on aarch64, without a network and without an LLVM of its own, and libghostty-vt with it; or it is shown what stops it
+- 2026-12-31T04:34Z checked: Both are elements of the base for both processors, pinned, with their licences recorded and no part of Zig on an image
+- 2026-12-31T04:34Z checked: Kit has a static library and its header at one release, with its safety checks on, the same in the image's build and in Kit's workflows, and has called it from Rust
+- 2026-12-31T04:34Z checked: It is written down whether the fast paths of the processor (SIMD) are on, and how fast it is
+- 2026-12-31T04:34Z done
+
+## Result
+
+Zig and the terminal engine are built from source for both processors, and no part of Zig is on an image. SIMD is off; the speeds are in the log. Terminal uses the engine since image 34 (T2811).

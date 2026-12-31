@@ -5,7 +5,7 @@ status: in-progress
 owner: t2811-term-link
 area: os
 created: 2026-12-30
-updated: 2026-12-30T23:50Z
+updated: 2026-12-31T04:20Z
 parent: T507
 ---
 
@@ -33,3 +33,6 @@ T2722 covers permission to reach sessions. T507 covers the Terminal app and its 
 - 2026-12-30T23:49Z DL1's terminal check: with the engine the typed line reached the shell and the answer filled the screen; without it neither happened. The engine's tests passed on a 16 KiB kernel. A last run with the check's own closing step repaired is going.
 - 2026-12-30T23:50Z Coordinator: accepted for image 34. In the installed system typed text reaches the shell and its answer changes the screen; without the engine the same check fails. The engine's own tests pass with 16 KiB pages. Open: the terminal itself on the M1's processor.
 - 2026-12-30T23:50Z checked: The native module in the installed framework uses the terminal engine from T2734 on both architectures. Its build and its licence check agree on the enabled features.
+- 2026-12-31T01:30Z Coordinator: the work is done and in image 34, whose full run is going. The agent has ended. Open is the terminal itself on an arm64 image.
+- 2026-12-31T03:10Z Coordinator: waits for image 34, whose full run is at its last groups. Then the terminal is tried on its arm64 image.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.

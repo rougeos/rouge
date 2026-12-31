@@ -101,6 +101,8 @@ impl Comp {
     pub fn menu_key_pressed(&mut self) {
         let Some(bar) = self.menu_surface() else { return };
         self.menu_key_forget();
+        // The visit does not cost the window its press (pointer_hold.rs).
+        self.hold_lends();
         self.focus_layer(&bar);
         self.bar_comes_for_the_key(self.surface_screen(&bar));
         let timer = self.handle.insert_source(Timer::from_duration(self.menu_key.patience.unwrap_or(PATIENCE)), |_, _, state| {

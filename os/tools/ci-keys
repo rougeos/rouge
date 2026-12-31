@@ -113,10 +113,10 @@ self_test() (
   one os/project.conf 'option: 2' "${k[@]}" "${sdk[@]}"
   one os/elements/rouge/nodejs.bst '# more' NODE_KEY
   one os/elements/rouge/other.bst '# more'
-  one os/elements/rouge/zig.bst '# more' VT_TAG
-  one os/elements/rouge/libghostty-vt.bst '# more' VT_TAG
-  one os/patches/zig/p 2 VT_TAG
-  one os/patches/ghostty/p 2 VT_TAG
+  one os/elements/rouge/zig.bst '# more' KIT_KEY VT_TAG
+  one os/elements/rouge/libghostty-vt.bst '# more' KIT_KEY VT_TAG
+  one os/patches/zig/p 2 KIT_KEY VT_TAG
+  one os/patches/ghostty/p 2 KIT_KEY VT_TAG
   one os/elements/kit/node-host.bst '# more' KIT_KEY
   one os/files/kit/k 2 KIT_KEY
   one os/plugins/cargo-vendor.py 2 KIT_KEY KIT_TOOLS_KEY
@@ -140,6 +140,10 @@ self_test() (
     if "${self}" x86_64 > /dev/null 2>&1; then echo "FAIL without ${f}: no error"; bad=1; else echo "ok   without ${f}: an error"; fi
     mv "${tmp}/.git/away" "${f}"; git add -A
   done
+  # A variant whose kernel elements name no folder of its own still has names.
+  put os/elements/variants/w/kernel.bst '    path: files/kernel'
+  put os/elements/variants/w/relink-kit.bst 'kind: filter'
+  git add -A; "${self}" x86_64 w | grep -qE '^VARIANT_KERNEL_KEY=own-x86_64-vkernel-w-[0-9a-f]{20}$' || { echo "FAIL: no name for a variant with no folder of its own"; bad=1; }
   if [ "${bad}" = 0 ]; then echo "self-test: all passed"; else echo "self-test: FAILED"; return 1; fi
 )
 
@@ -175,9 +179,10 @@ f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugin
 echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
 echo "NODE_KEY=own-${arch}-node-$({ inputs os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
-echo "KIT_KEY=own-${arch}-kit-$({ inputs os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ inputs os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 vt_inputs=(os/elements/rouge/zig.bst os/elements/rouge/libghostty-vt.bst os/patches/zig os/patches/ghostty)
+# The framework's module links libghostty-vt (T2811), so its inputs are the module's too.
+echo "KIT_KEY=own-${arch}-kit-$({ inputs os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/elements/rouge/zig.bst os/elements/rouge/libghostty-vt.bst os/patches/zig os/patches/ghostty os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 for p in os/elements/freedesktop-sdk.bst os/elements/plugins "${vt_inputs[@]}"; do
   [ -e "${p}" ] && [ -n "$(git ls-files -- "${p}")" ] || { echo "ci-keys: ${p} is missing" >&2; exit 1; }
 done
@@ -187,8 +192,8 @@ if [ "${variant}" != generic ]; then
   vkernel=("os/elements/variants/${variant}/kernel.bst" "os/elements/variants/${variant}/relink-kit.bst")
   # Read from the elements, so that a folder added to one of them is in the
   # name too: an entry found by its exact name is never saved again.
-  vfiles=($(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | grep -vx 'os/files/kernel' | sort -u))
-  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" "${vfiles[@]}")"
+  vfiles=($(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | { grep -vx 'os/files/kernel' || true; } | sort -u))
+  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" ${vfiles[@]+"${vfiles[@]}"})"
   # Variant-specific build-only tools (e.g. arm-none-eabi cross-GCC for T603),
   # keyed on their elements, aliases, and freedesktop-sdk hash so kernel or
   # other variant edits never rebuild them.

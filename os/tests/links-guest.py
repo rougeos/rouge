@@ -9,6 +9,7 @@ the same folder.
     links-guest.py USER APP browsers on|off  two stand-in web browsers in the person's own apps, or none
     links-guest.py USER APP choose ID        the person's browser
     links-guest.py USER APP ask JSON         APP asks the portal, from inside its sandbox: [[method, argument], ...]
+    links-guest.py USER APP front            what the portal's front end holds: requests, descriptors, memory
     links-guest.py USER APP claimers N       N of the two apps that declare one kind of link installed (T2597)
     links-guest.py USER APP declare SCHEME   what the apps service says declares it
     links-guest.py USER APP got              the links that the two apps were given
@@ -51,7 +52,11 @@ printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$1" "$2" "$token" "$sandbox" "$group" >> {OP
 
 # What the app runs in its sandbox: it speaks the bus's own form, as the runtime has no library for it. For each
 # [method, argument] of its argument it says "yes"/"no" (SchemeSupported), "error NAME", or "response N", the
-# portal's answer to the request ("response none": none came).
+# portal's answer to the request ("response none": none came). "Leave" asks to open a link as the runtime's xdg-open
+# does: on a connection of its own, which ends as soon as the request has been taken ("left"). "Crowd" is N such
+# callers, one after the other ("left N"). "Bolt" leaves without waiting to hear that the request was taken ("gone"):
+# the portal may not know by then who asked, and gives nothing. "Close" asks, stays and closes the request at once
+# ("closed", or "not closed" where it was over by then).
 ASKS = r'''
 import json, os, socket, struct, sys, time
 DESKTOP, PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop"
@@ -104,12 +109,12 @@ def opens(method, argument):
     none = struct.pack("<I", 0)
     if method == "SchemeSupported":
         return "sa{sv}", pad(pad(text(argument), 4) + none, 8), None
-    if method == "OpenURI":
+    if method in ("OpenURI", "Leave", "Bolt", "Close"):
         return "ssa{sv}", pad(pad(pad(text(""), 4) + text(argument), 4) + none, 8), None
     fd = os.open(argument, os.O_RDONLY)
     return "sha{sv}", pad(pad(text(""), 4) + struct.pack("<I", 0) + none, 8), fd
 
-def main(asked):
+def main(asked, quiet=False):
     bus = socket.socket(socket.AF_UNIX)
     bus.settimeout(10)
     bus.connect(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0])
@@ -157,20 +162,40 @@ def main(asked):
     assert reply(call(BUS, "/org/freedesktop/DBus", BUS, "Hello"))
     said = []
     for method, argument in asked:
+        if method == "Crowd":
+            count, link = argument.split(" ", 1)
+            left = sum(main([["Leave", link]], True) == ["left"] for _ in range(int(count)))
+            said.append(f"left {left}")
+            continue
         sig, body, fd = opens(method, argument)
-        got = reply(call(DESKTOP, PATH, "org.freedesktop.portal.OpenURI", method, sig, body, fd))
+        member = "OpenURI" if method in ("Leave", "Bolt", "Close") else method
+        sent = call(DESKTOP, PATH, "org.freedesktop.portal.OpenURI", member, sig, body, fd)
+        if method == "Bolt":
+            said.append("gone")
+            break
+        got = reply(sent)
         if got is None:
             said.append("no reply")
         elif got[0] == 3:
             said.append("error " + got[1][4])
         elif method == "SchemeSupported":
             said.append("yes" if struct.unpack_from("<I", got[2])[0] else "no")
+        elif method == "Leave":
+            said.append("left")
+            break  # and nothing more on this connection: it ends below
         else:
             n, = struct.unpack_from("<I", got[2])
             handle = got[2][4:4 + n].decode()
+            if method == "Close":
+                closed = reply(call(DESKTOP, handle, "org.freedesktop.portal.Request", "Close"))
+                said.append("closed" if closed and closed[0] == 2 else "not closed")
+                continue
             end = wait(lambda m: m[0] == 4 and m[1].get(1) == handle and m[1].get(3) == "Response")
             said.append("response " + (str(struct.unpack_from("<I", end[2])[0]) if end else "none"))
-    print(json.dumps(said))
+    bus.close()
+    if not quiet:
+        print(json.dumps(said))
+    return said
 
 if __name__ == "__main__":
     main(json.loads(sys.argv[1]))
@@ -311,11 +336,21 @@ class Person:
         except (IndexError, ValueError):
             raise RuntimeError(f"the app could not ask: {r.returncode}: {(r.stdout + r.stderr)[-800:]}") from None
         # A browser that is started writes a moment after the answer; where none is due, the moment is given all the same.
-        due = answers.count("response 0")
+        due = sum(answer in ("response 0", "gone") or answer.startswith("left") for answer in answers)
+        # A link that was closed is given the same time to open all the same.
+        due = due or any(answer.endswith("closed") for answer in answers)
         end = time.monotonic() + (10 if due else 1)
         while (due == 0 or len(self.opened()) - before < due) and time.monotonic() < end:
             time.sleep(0.2)
         return {"answers": answers, "opened": self.opened()[before:], "seconds": round(took, 1)}
+
+    def front(self):
+        pid = self.session("systemctl --user show -p MainPID --value xdg-desktop-portal.service")
+        tree = self.session("busctl --user --list tree org.freedesktop.portal.Desktop")
+        with open(f"/proc/{pid}/status") as f:
+            memory = next(int(line.split()[1]) for line in f if line.startswith("VmRSS:"))
+        return {"pid": int(pid), "requests": sum("/portal/desktop/request/" in line and line.count("/") > 6 for line in tree.splitlines()),
+                "descriptors": len(os.listdir(f"/proc/{pid}/fd")), "kib": memory}
 
     def installed(self):
         r = self.run(*self.lent.IN_MANAGER, "--", "flatpak", "list", "--user", "--app", "--columns=application")
@@ -464,7 +499,7 @@ def read_request(body):
 
 def standin(choices_path):
     """In the desktop's place on the bus: answers ChooseApplication for a link of an app's own kind by chosen(), and
-    everything else with nothing."""
+    everything else with nothing. A link with /hold/ in it gets no answer at all."""
     a = {"__name__": "asks"}
     exec(ASKS, a)
     pad, text, parse, message = a["pad"], a["text"], a["parse"], a["message"]
@@ -512,6 +547,11 @@ def standin(choices_path):
         member, sender = fields.get(3), fields[7]
         if member == "GetAll":
             reply(number, sender, "a{sv}", struct.pack("<II", 0, 0))
+        elif member == "ChooseApplication" and b"/hold/" in body:
+            print("holding", flush=True)
+        elif member == "Close":
+            print("closed by the front end", flush=True)
+            reply(number, sender)
         elif member == "ChooseApplication":
             asker, choices, content = read_request(body)
             entry = None
@@ -540,7 +580,7 @@ def main(user, app, what, *rest):
     person = Person(user, app)
     steps = {"setup": person.setup, "windows": person.windows, "done": person.done,
              "browsers": lambda: person.browsers(rest[0] == "on"), "choose": lambda: person.choose(rest[0]),
-             "ask": lambda: person.ask(json.loads(rest[0])), "claimers": lambda: person.claimers(int(rest[0])),
+             "ask": lambda: person.ask(json.loads(rest[0])), "front": person.front, "claimers": lambda: person.claimers(int(rest[0])),
              "declare": lambda: person.declare(rest[0]), "got": person.got, "stand": lambda: person.stand(rest[0] == "on")}
     print(json.dumps(steps[what]()))
 

@@ -15,6 +15,8 @@
 //!   confinement's region changed, the window moved from under it) does not.
 //! - **A banner** ends nothing: it came by itself. While a window holds the pointer, the pointer
 //!   goes through it (`surface_under`). What the person opens takes the keyboard, and ends it.
+//! - **A visit to the menu** by its key ([`Comp::hold_lends`]) ends a hold hard too, but the press
+//!   counts again if the keyboard comes straight back, with nothing in between.
 
 use smithay::{
     backend::input::InputTime,
@@ -43,6 +45,9 @@ pub struct Hold {
     front: Option<u64>,
     /// The window the person last pressed a button in, with nothing since that led away.
     pressed: Option<u64>,
+    /// The window whose press stood as the menu's key gave the bar the keyboard. It counts again
+    /// as the keyboard comes back to it; anything else in between drops this.
+    lent: Option<u64>,
     held: Option<Held>,
     /// The windows whose cursor is the arrow, whatever they ask: the pointer was taken back from
     /// them. Until a press in that window, or its end.
@@ -97,16 +102,7 @@ impl Comp {
     /// The window that may hold the pointer now, but for the press in it: it has the keyboard, is
     /// seen, and nothing else has the input.
     fn hold_window(&self) -> Option<Window> {
-        if self.input_is_taken()
-            || self.paused.question().is_some()
-            || self.switching().is_some()
-            || self.exclusive_layer().is_some()
-            || self.edge_is_wanted()
-            || self.dock_move.is_some()
-            || self.drag.is_some()
-            || self.swipe.is_some()
-            || self.held_press.is_some()
-        {
+        if self.hold_is_elsewhere() {
             return None;
         }
         let keyboard = self.seat.get_keyboard()?;
@@ -116,9 +112,36 @@ impl Comp {
             return None;
         }
         let window = self.window_of(&keyboard.current_focus()?)?;
-        let is_seen = self.windows_in_sight().any(|w| w == &window);
-        let is_deaf = client_id(&window).is_none_or(|id| self.out_of_reach(&id));
-        (is_seen && !is_deaf && self.holder(&window).is_none()).then_some(window)
+        self.hold_fits(&window).then_some(window)
+    }
+
+    /// Whether something of the desktop's has the input.
+    fn hold_is_elsewhere(&self) -> bool {
+        self.input_is_taken()
+            || self.paused.question().is_some()
+            || self.switching().is_some()
+            || self.exclusive_layer().is_some()
+            || self.edge_is_wanted()
+            || self.dock_move.is_some()
+            || self.drag.is_some()
+            || self.swipe.is_some()
+            || self.held_press.is_some()
+    }
+
+    /// Whether the window is seen, its app answers, and no dialog holds it.
+    fn hold_fits(&self, window: &Window) -> bool {
+        let is_seen = self.windows_in_sight().any(|w| w == window);
+        let is_deaf = client_id(window).is_none_or(|id| self.out_of_reach(&id));
+        is_seen && !is_deaf && self.holder(window).is_none()
+    }
+
+    /// The menu's key is about to give the bar the keyboard. (Pressed again, the bar has it: what
+    /// was lent stays.)
+    pub fn hold_lends(&mut self) {
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        if let Some(window) = focus.and_then(|f| self.window_of(&f)) {
+            self.hold.lent = self.hold.pressed.filter(|id| *id == win_id(&window));
+        }
     }
 
     /// The surface's corner, if the pointer at `pos` would be over it and in the region.
@@ -179,6 +202,10 @@ impl Comp {
             return;
         }
         self.hold.front = front;
+        // Another window in between: what the menu's key lent is gone.
+        if front.is_some() && self.hold.lent != front {
+            self.hold.lent = None;
+        }
         if self.hold.pressed != front && !self.hold_is_coming() {
             self.hold.pressed = None;
         }
@@ -217,10 +244,18 @@ impl Comp {
         let front = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| self.window_of(&f)).map(|w| win_id(&w));
         self.hold_front_is(front);
         self.hold_cursor(&pointer);
-        if self.hold.held.is_none() && self.hold.pressed.is_none() {
+        if self.hold.held.is_none() && self.hold.pressed.is_none() && self.hold.lent.is_none() {
             return;
         }
         let allowed = self.hold_window();
+        if let Some(lent) = self.hold.lent {
+            // (A menu's grab may outlast its keyboard by a turn: it is waited out.)
+            if allowed.as_ref().map(win_id) == Some(lent) {
+                self.hold_counts(lent);
+            } else if self.hold_is_elsewhere() || !self.windows().any(|w| win_id(w) == lent && self.hold_fits(w)) {
+                self.hold.lent = None;
+            }
+        }
         // (What ends a hold hard forgets the press also with nothing held.)
         if self.hold.pressed != allowed.as_ref().map(win_id) && self.hold.held.is_none() && !self.hold_is_coming() {
             self.hold.pressed = None;
@@ -347,6 +382,7 @@ impl Comp {
     /// The person used a way out: a key or a gesture of the desktop's, or the take-out.
     pub fn hold_leaves(&mut self) {
         self.hold.pressed = None;
+        self.hold.lent = None;
         self.hold_end(true);
     }
 
@@ -365,8 +401,17 @@ impl Comp {
 
     /// A button went down: in this window, or in none.
     pub fn hold_pressed(&mut self, window: Option<Window>) {
-        self.hold.pressed = window.as_ref().map(win_id);
-        let Some(id) = self.hold.pressed else { return };
+        self.hold.pressed = None;
+        self.hold.lent = None;
+        if let Some(window) = window {
+            self.hold_counts(win_id(&window));
+        }
+    }
+
+    /// The press in window `id` counts: it may be held, and has its own cursor.
+    fn hold_counts(&mut self, id: u64) {
+        self.hold.pressed = Some(id);
+        self.hold.lent = None;
         let Some(i) = self.hold.arrows.iter().position(|a| a.window == id) else { return };
         let asked = self.hold.arrows.remove(i).asked;
         if self.hold.over == Some(id) {

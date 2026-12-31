@@ -1,11 +1,11 @@
 ---
 id: T2853
 title: Notes — Include the sandboxed app in a test image for the launcher check
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T03:29Z
+updated: 2026-12-31T04:32Z
 parent: T496
 ---
 
@@ -32,3 +32,5 @@ Apps will check editing and recovery in T496. This can follow the current image 
   - Kit writes Name=Notes, Exec=start and <name>Notes</name> for com.rougeos.Notes.desktop. Check the installed name through T2851. No release is declared.
   - Notes opens notes.sqlite in its own data folder. A missing private data folder shows a library error, so check that editing is possible. Neither packaging on the image nor launch has been verified yet.
 - 2026-12-31T03:29Z Coordinator: the image's test types into a note and finds it after reopening. A window alone proves nothing, as one also opens when the app's own data folder is missing.
+- 2026-12-31T04:28Z started
+- 2026-12-31T04:32Z Element delivery/notes.bst, its rights list and the G7 rows written on base/notes-app (local, not pushed). Packaging at the image's pin gives Name=Notes and asks for Wayland and DRI only; the rights check refuses each of five added lines. Nothing has run on an image.

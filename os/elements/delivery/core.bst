@@ -12,9 +12,9 @@
 # apps (delivery/repo.bst: Software and the TEST app), and Cosmos
 # (delivery/cosmos.bst) with the web engine's extension (delivery/web-engine.bst).
 # Those two are not in delivery/repo.bst: the engine is not our build of
-# Chromium yet and it shuts no page in. It is on the TEST/dev image only (D570),
-# never on a product image, and nobody signs in to an account with it until
-# pages are shut in (T2732).
+# Chromium yet. It is on the TEST/dev image only (D570), never on a product
+# image. Its pages are shut in by the engine's own protection through a helper
+# (delivery/zypak.bst, T2783).
 #
 # An app is in it only when its whole metadata is what its list under
 # files/delivery/core/rights says: a new right, or a new app, stops the build.

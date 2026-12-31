@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-join
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T03:14Z
+updated: 2026-12-31T03:59Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -119,6 +119,10 @@ Lean: 1
   - Measured in every frame while a menu opens and scrolls, in a window and on the desktop, on both processors.
   - It goes into the 83rd build, together with the repair for the list that scrolled by itself while you held still.
   - If you want to look first: Open Preview, "Menu: long". It has to build on your Mac first, some minutes. No answer is needed.
+- 2026-12-31T03:59Z agent: It comes with the 84th build, not the 83rd as I told you.
+  - Its new checks found two more faults, both repaired: an arrow key at the end of a very long menu could jump a whole page, and a long list of choices did not open with the chosen one over its button.
+  - The mask is as you chose it, one row high from the first frame.
+  - No answer is needed.
 
 ## Done when
 
@@ -386,3 +390,10 @@ Lean: 1
   - Short-of-the-end checks: since the arrow fades in over a row, its strip is there only from half a row short of the end (the row showing is the pointer's before that), and the list rests on whole rows. The check moved it 0.3 pt. It now moves it past half a row, a second check holds the other side of the rule, and docs/overlays.md says it.
 - 2026-12-31T02:57Z A cause in the renderer, not yet repaired: when a key moves past the end of a long menu's view, the snap of the reveal can fall short of the row, and the renderer then takes the snap point nearest the far end of the allowed range (runtime/scroll/snap.rs, resolve_snap_reveal_hit): the list jumps a page and the row lands at the other end. Seen in a menu in a surface of its own, by the arrows and by typing a name. Measuring what makes the list's height miss the rows by a point.
 - 2026-12-31T03:14Z Found it: a menu in a surface of its own was held 1 pt short of whole rows at scale 1 (its half-point edge is laid out as a whole pixel), so a key that passed the view's end fell short of the snap point and the renderer threw the list to the other end. view.rs list_step counts the edge as laid out; a new check holds the row at the end it left by. Runs on both processors started.
+- 2026-12-31T03:49Z State for whoever picks this up: branch kit/t1543-join at c6b31f92d7, pushed.
+  - Repaired: the reveal that threw a long menu a page (list height a point short of whole rows at scale 1); a long select's chosen row over its trigger; six wrong assumptions in the long menus' checks.
+  - Checked: on 54bb566716 shell-menus, slow-press, overlay-surfaces and assistive green on both processors; faults put in turn the checks red (mask height, held scroll, list height, select, resting scroll, wheel, T2801's view.rs check).
+  - Left: read long-menus runs gh-52895140083 (arm64), gh-52895152118 (x86_64) and the near-end red proof gh-52895163780; then merge origin/kit/joint-84 and run long-menus and its neighbours again; take the pictures from the long runs' files.
+- 2026-12-31T03:59Z Long menus' part green on both processors before the new base: gh-52895140083 (arm64) and gh-52895152118 (x86_64), 150 passed, none red, none unjudged, on c6b31f92d7. kit/joint-84 is merged in: head d2b25dc4ac, pushed (typecheck and component unit tests green here).
+  - Still to read on d2b25dc4ac: gh-52897743861 (static, arm64), gh-52897753861 and gh-52897764301 (long menus, arm64 and x86_64), gh-52897774287 and gh-52897784434 (slow press, overlay surfaces, shell menus, assistive).
+- 2026-12-31T03:59Z Looked at by the coordinator, light and dark, in a window and in a surface of its own; accepted for the 84th build at d2b25dc4ac once its five runs on the new base are read

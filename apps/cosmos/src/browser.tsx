@@ -1,9 +1,17 @@
 // Live engine trial (T503) using the tab positions and profiles from the T2058 preview.
-import { useState, type FC } from "react";
+import { useContext, useState, type FC } from "react";
+import {
+  CommandWindow,
+  defineShortcuts,
+  Quit,
+  STANDARD_SHORTCUTS,
+  useCommandHandler,
+  useCommandRegistry,
+} from "@rouge-kit/commands";
 import { Button, Column, Icon, IconButton, JoinedButtons, Menu, Row, SegmentedControl, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { briefcase, chevronLeft, chevronRight, globe, house, panelLeft, panelTop, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { Window } from "@rouge-kit/react";
+import { Window, WindowActionsContext } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { WebView } from "@rouge-kit/web";
 import { useBrowser, type Profile } from "./useBrowser.ts";
@@ -14,6 +22,7 @@ import { useBrowser, type Profile } from "./useBrowser.ts";
 
 // The app ends with its only window.
 const onClose = () => {};
+const KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
 
 //
 // Props.
@@ -93,8 +102,16 @@ const PageTitle = tiwi.text`
 // Component.
 //
 
+// The desktop supplies the menu item. The window's Quit action checks for unfinished work.
+const BrowserCommands: FC = () => {
+  const actions = useContext(WindowActionsContext);
+  useCommandHandler(Quit, () => actions?.quit(), { isEnabled: !!actions });
+  return undefined;
+};
+
 export const Browser: FC<BrowserProps> = props => {
   const { defaultAddress, testID } = props;
+  const registry = useCommandRegistry(KEYMAP);
   const [position, setPosition] = useState<"left" | "top">("top");
   const [selected, setSelected] = useState<Profile>("personal");
   const isTop = position === "top";
@@ -154,84 +171,87 @@ export const Browser: FC<BrowserProps> = props => {
 
   return (
     <Window title={pageTitle} isLoading={isLoading} onClose={onClose}>
-      <WindowFrame
-        title={pageTitle}
-        isAppWindow
-        layout="unified"
-        testID={testID}
-        toolbar={
-          <Toolbar label={name}>
-            <JoinedButtons label={t`Navigation`}>
-              <IconButton label={t`Back`} icon={chevronLeft} isDisabled={!canGoBack} testID={`${testID}-back`} onPress={back} />
-              <IconButton label={t`Forward`} icon={chevronRight} isDisabled={!canGoForward} testID={`${testID}-forward`} onPress={forward} />
-            </JoinedButtons>
-            <IconButton
-              label={isLoading ? t`Stop` : t`Reload`}
-              icon={isLoading ? x : rotateCw}
-              testID={isLoading ? `${testID}-stop` : `${testID}-reload`}
-              onPress={isLoading ? stop : reload}
-            />
-            {isTop && switcher}
-            <Address role="none" onFocusWithin={hasFocus => { if (!hasFocus) { edit(undefined); } }}>
-              <TextInput
-                label={t`Address`}
-                value={draft ?? idleAddress}
-                placeholder={t`Enter a web address`}
-                variant="light"
-                error={isInvalid ? t`Enter an HTTP or HTTPS address without a username or password.` : undefined}
-                spelling="off"
-                shouldAutoFocus={isInitiallyBlank}
-                leading={globe}
-                testID={`${testID}-address`}
-                onChange={edit}
-                onSubmit={submit}
-                onCancel={() => edit(undefined)}
+      <CommandWindow registry={registry}>
+        <BrowserCommands />
+        <WindowFrame
+          title={pageTitle}
+          isAppWindow
+          layout="unified"
+          testID={testID}
+          toolbar={
+            <Toolbar label={name}>
+              <JoinedButtons label={t`Navigation`}>
+                <IconButton label={t`Back`} icon={chevronLeft} isDisabled={!canGoBack} testID={`${testID}-back`} onPress={back} />
+                <IconButton label={t`Forward`} icon={chevronRight} isDisabled={!canGoForward} testID={`${testID}-forward`} onPress={forward} />
+              </JoinedButtons>
+              <IconButton
+                label={isLoading ? t`Stop` : t`Reload`}
+                icon={isLoading ? x : rotateCw}
+                testID={isLoading ? `${testID}-stop` : `${testID}-reload`}
+                onPress={isLoading ? stop : reload}
               />
-            </Address>
-            <SegmentedControl
-              label={t`Tab Position`}
-              options={[{ value: "left", icon: panelLeft, label: t`Left` }, { value: "top", icon: panelTop, label: t`Top` }]}
-              value={position}
-              testID={`${testID}-position`}
-              onChange={setPosition}
-            />
-          </Toolbar>
-        }
-      >
-        <Layout role="none">
-          {!isTop && (
-            <Side role="navigation" aria-label={t`Profiles and Tabs`} testID="left-tabs">
-              {tab}
-              <Space role="none" />
-              <Footer role="group" aria-label={t`Switch Profile`}>
-                {switcher}
+              {isTop && switcher}
+              <Address role="none" onFocusWithin={hasFocus => { if (!hasFocus) { edit(undefined); } }}>
+                <TextInput
+                  label={t`Address`}
+                  value={draft ?? idleAddress}
+                  placeholder={t`Enter a web address`}
+                  variant="light"
+                  error={isInvalid ? t`Enter an HTTP or HTTPS address without a username or password.` : undefined}
+                  spelling="off"
+                  shouldAutoFocus={isInitiallyBlank}
+                  leading={globe}
+                  testID={`${testID}-address`}
+                  onChange={edit}
+                  onSubmit={submit}
+                  onCancel={() => edit(undefined)}
+                />
+              </Address>
+              <SegmentedControl
+                label={t`Tab Position`}
+                options={[{ value: "left", icon: panelLeft, label: t`Left` }, { value: "top", icon: panelTop, label: t`Top` }]}
+                value={position}
+                testID={`${testID}-position`}
+                onChange={setPosition}
+              />
+            </Toolbar>
+          }
+        >
+          <Layout role="none">
+            {!isTop && (
+              <Side role="navigation" aria-label={t`Profiles and Tabs`} testID="left-tabs">
+                {tab}
                 <Space role="none" />
-                <IconButton
-                  icon={chevronLeft}
-                  label={t`Previous Profile`}
-                  isDisabled={selected === "personal"}
-                  testID={`${testID}-previous-profile`}
-                  onPress={() => selectProfile("personal")}
-                />
-                <IconButton
-                  icon={chevronRight}
-                  label={t`Next Profile`}
-                  isDisabled={selected === "studio"}
-                  testID={`${testID}-next-profile`}
-                  onPress={() => selectProfile("studio")}
-                />
-              </Footer>
-            </Side>
-          )}
-          <Content role="none">
-            {isTop && <Bar role="tablist" aria-label={t`Tabs`} testID="top-tabs">{tab}</Bar>}
-            <WindowContent isAlone={isTop}>
-              {/* Reattach a fresh viewer to the existing page on each change of layout or profile. */}
-              <WebView key={`${position}-${selected}`} page={page} testID={`${testID}-page`} />
-            </WindowContent>
-          </Content>
-        </Layout>
-      </WindowFrame>
+                <Footer role="group" aria-label={t`Switch Profile`}>
+                  {switcher}
+                  <Space role="none" />
+                  <IconButton
+                    icon={chevronLeft}
+                    label={t`Previous Profile`}
+                    isDisabled={selected === "personal"}
+                    testID={`${testID}-previous-profile`}
+                    onPress={() => selectProfile("personal")}
+                  />
+                  <IconButton
+                    icon={chevronRight}
+                    label={t`Next Profile`}
+                    isDisabled={selected === "studio"}
+                    testID={`${testID}-next-profile`}
+                    onPress={() => selectProfile("studio")}
+                  />
+                </Footer>
+              </Side>
+            )}
+            <Content role="none">
+              {isTop && <Bar role="tablist" aria-label={t`Tabs`} testID="top-tabs">{tab}</Bar>}
+              <WindowContent isAlone={isTop}>
+                {/* Reattach a fresh viewer to the existing page on each change of layout or profile. */}
+                <WebView key={`${position}-${selected}`} page={page} testID={`${testID}-page`} />
+              </WindowContent>
+            </Content>
+          </Layout>
+        </WindowFrame>
+      </CommandWindow>
     </Window>
   );
 };

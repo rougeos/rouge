@@ -21,6 +21,19 @@ def kv(out):
 M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
 M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
 M1_HOG_END_S = 180           # the hog's scope is ended within this many seconds
+# What a web browser needs in one app's scope (T2808): 400 pages at about 27
+# processes and threads each, on a computer of 8 GB (about 7600 MiB usable).
+M1_BROWSER_TASKS = 400 * 27
+M1_BROWSER_MEMORY_MIB = 7600
+
+
+def tasks_limits_ok(limit, app_slice, peak, memtotal_mib):
+    """M1's judgement of an app's tasks limit, as read in this machine: the
+    bomb reached it, all apps together have more (so another app still starts),
+    and, being a share of a limit that grows with memory, it holds the browser
+    on an 8 GB computer."""
+    return (0 < limit < app_slice and 0.9 * limit <= peak <= limit
+            and limit * M1_BROWSER_MEMORY_MIB >= M1_BROWSER_TASKS * memtotal_mib)
 
 
 def probe_beside(pk, answers):
@@ -45,7 +58,8 @@ def t_memory():
             "the scope, the user's manager logs that systemd-oomd killed its processes, result oom-kill) within {M1_HOG_END_S} s, two smaller app scopes and the stand-in in session.slice keep "
             f"running, the stand-in's worst delay stays under {M1_PROBE_WORST_MS} ms and the root shell answers "
             f"every command within {M1_SHELL_WORST_S} s; a fork bomb in an app scope stops at the scope's tasks "
-            "limit and the session can still start a process")
+            "limit, which is below all apps' together and, scaled to an 8 GB computer, at least a browser's "
+            f"{M1_BROWSER_TASKS} tasks, and the session can still start a process")
     d = overlay("M1")
     ev, ok = [], True
     with vm(d, "M1", memory=4096) as v:
@@ -113,9 +127,12 @@ def t_memory():
 
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
-        f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+        app_slice = re.search(r"^app\.slice:.*\bTasksMax=(\d+)", s, re.M)
+        f_ok = (fk.get("bomb_tasks_max", "").isdigit()
                 and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
-                and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
+                and app_slice is not None
+                and tasks_limits_ok(int(fk["bomb_tasks_max"]), int(app_slice[1]),
+                                    int(fk.get("bomb_tasks_peak", 0)), mem)
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
                 and float(fk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS)
@@ -459,7 +476,9 @@ def t_delivery():
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
                 "JPEG and a PNG; started without that sandbox it refuses (T1017). The framework's own call for each, from inside the app, "
                 "gives the file's size and then its pixels, within 5 and 10 s; both times are recorded (T1016). The app's own appHelper() names the compiled program its package "
-                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
+                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Started to show the "
+                "framework's terminal control, the app takes what the keyboard types to a real program in its sandbox, and the "
+                "program's answer, escape codes that fill the screen red, is what the screen then shows (T2811). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
@@ -505,7 +524,7 @@ def t_delivery():
     # Written to by the test, for the room: QEMU throws the changes away.
     v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
                        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
-                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
+                       "-device", "usb-tablet", "-device", "usb-kbd", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
     done, place = set(), {}
 
@@ -520,12 +539,41 @@ def t_delivery():
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
         place["close"] = r.get("close")
+        place["window"] = r.get("window")
         return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
 
     def judge(tid, checks, ev):
         done.add(tid)
         record(tid, *crits[tid], bool(checks) and all(checks.values()),
                "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    def red(rect):
+        """How much of the window's place on the screen is red, from 0 to 1."""
+        w, _, px = screendump(qsock, "DL1-terminal")
+        x0, y0, wide, high = rect
+        n = 0
+        for y in range(y0, y0 + high):
+            row = px[(y * w + x0) * 3:(y * w + x0 + wide) * 3]
+            n += sum(r > 120 and r > 2 * g and r > 2 * b for r, g, b in zip(row[::3], row[1::3], row[2::3]))
+        return n / (wide * high)
+
+    def terminal():
+        """The terminal control of the installed app (T2811): open, typed into from the machine's keyboard, read."""
+        checks, ev = phase(f"terminal {user} open", 300)
+        rect = place["window"]
+        if not rect:
+            return checks, ev
+        time.sleep(2)
+        before = red(rect)
+        press(qsock, rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        keys(qsock, *strokes(["r", "o", "u", "g", "e", "ret"]))
+        end, after = time.time() + 20, 0
+        while after < 0.5 and time.time() < end:
+            time.sleep(1)
+            after = red(rect)
+        checks["the program's answer changes the screen"] = before < 0.05 and after >= 0.5
+        c, e = phase(f"terminal {user} read", 120)
+        return {**checks, **c}, f"{ev}\nred part of the window: {before:.2f} before the keys, {after:.2f} after\n{e}"
 
     try:
         v.start()
@@ -543,7 +591,8 @@ def t_delivery():
         c, e = phase(f"install {user}", 3600 if stock else 900)
         with contextlib.suppress(Exception):
             screendump(qsock, "DL1-window")
-        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        t, et = terminal()
+        judge("DL1", {**checks, **c, **{f"terminal: {n}": ok for n, ok in t.items()}}, ev + "\n" + e + "\n=== the terminal\n" + et)
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
         judge("DL4", *phase(f"folder {user}", 600))

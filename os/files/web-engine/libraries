@@ -33,6 +33,8 @@ libnssutil3.so
 libpango-1.0.so.0
 libsmime3.so
 libudev.so.1
+# The helper's that shuts pages in.
+libsystemd.so.0
 libX11.so.6
 libxcb.so.1
 libXcomposite.so.1

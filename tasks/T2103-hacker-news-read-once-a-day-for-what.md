@@ -5,8 +5,8 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-29T10:34Z
-blocked: The next reading is on 2026-12-29.
+updated: 2026-12-31T04:34Z
+blocked: The next reading is on 2026-12-31.
 ---
 
 ## Goal
@@ -50,3 +50,10 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
   - The rule itself is made clearer in four points.
 - 2026-12-28T08:00Z blocked: The next reading is on 2026-12-29.
 - 2026-12-29T10:34Z 2026-12-29: six items read. To act on: OpenSSH 10.7 (written in T1693). To keep in mind: the registry of Ansible was broken into, and our build takes nothing from a registry without a pinned sum (AGENTS.md's rule; not checked again today); the Linux manual pages have lost their paid maintainer. The rest changes nothing for us.
+- 2026-12-31T04:29Z 2026-12-30: daily reading started.
+- 2026-12-31T04:32Z Reading of 30 December done: 336 stories fetched, 237 unseen, 3 finds. Passed to the OS coordinator.
+- 2026-12-31T04:34Z Coordinator: the reading of 30 December is in and passed on. 237 new stories, three finds.
+  - niri 26.12 changed what it tells covered windows, since a browser lowered its video quality: to Kit, with a test to try.
+  - New dates from NIST for signature methods: Ed25519 and RSA are to be replaced in the coming years for US federal use. Noted in T2182; our formats should be able to carry a second method before they are fixed.
+  - A vendor's desktop app collected facts about the computer and its security chip, and has taken that out again: noted in T082.
+- 2026-12-31T04:34Z blocked: The next reading is on 2026-12-31.

@@ -1,12 +1,11 @@
 ---
 id: T2782
 title: Portal: of several files opened at once, each keeps its own right to be saved
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:59Z
-blocked: Finished and green; it lands with image 33.
+updated: 2026-12-31T04:34Z
 parent: T659
 ---
 
@@ -54,3 +53,8 @@ So the base needs no change. What is left is a test on the image that holds this
   - Not tried: arm64, and a press in the real Open dialog, which comes with the desktop's half (T935).
 - 2026-12-30T14:51Z blocked: Finished and green; it lands with image 33.
 - 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).
+- 2026-12-31T04:34Z done
+
+## Result
+
+On main with image 33, whose full run on main is green.
