@@ -330,7 +330,9 @@ export async function startFiles(
       trash: process.platform === "linux" ? {
         get: cache.get.bind(cache),
         openHomeTrash: cache.openHomeTrash.bind(cache),
+        identifyForTrash: cache.identifyForTrash.bind(cache),
         moveToTrash: cache.moveToTrash.bind(cache),
+        prepareForOpen: cache.prepareForOpen.bind(cache),
         putBack: cache.putBack.bind(cache),
       } : undefined,
       get: cache.get.bind(cache),
