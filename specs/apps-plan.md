@@ -12,7 +12,9 @@
 
 - **Open and Save (T659).** Pair the Files listener with the desktop provider and the OS change at the same desktop revision as the next image (T935, T1701). Check from a sandboxed caller on the Air path, including cancellation, editing and replacement. Keep the trial private.
 
-- **Going back to the previous system (T2920, T2919).** Check Files across images 34 and 35 and desktop 85. After going back, the older app needs to understand closed windows and later visits at the same position. Check the next upgrade too. A database marked 7 with the columns from 8 would ask Files in image 35 to add the columns twice. Preserve the original visits and transfer records. Coordinate with the move to reserved storage in T2370.
+- **Going back to the previous system (T2920, T2919).** Files stays at database version 8. In the controller check, going back to 34 refused the newer library and left both files intact. Returning to 35 restored the two expected windows and started no transfers. On a copy relabeled 7, Files in 35 replaced the backup and failed to add the same columns again. OS checks going back on the test PC. Prepare temporary browsing after refusal with T2370.
+
+- **Saved window details (T2923).** Before adding fields, have Settings and Task Manager update only the fields they know. Check that a window saved in either app keeps an extra field added by a later version. Join the changes together in desktop 86.
 
 **A phone finding a music app on the Air (T2914).** Wait for the owner’s choice in T2909 about finding devices, being found and accepting connections (also T2820). All four options in T2909 include a Settings switch for an app that has never asked. This matters for an app that starts listening later without announcing itself. Check that it can be found in App Permissions even without a saved answer. Coordinate the wording with Kit (T2910) and keep the warning about public Wi-Fi. Check granting and withdrawing access on a second device with OS.
 
@@ -34,7 +36,7 @@ With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal ch
 
 **Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. The first combined build of Notes, Terminal and the first environment stopped before launch (52911273677, T2866, T2867). The launcher needed two tab labels in seven languages. With those labels in `23b9fabd6d`, both images built (52920740012). On x86_64, Notes launched with an empty library and reopened with the text that was typed. Repeat on a clean installation from main on both processors, checking the selection as well as the text.
 
-Prepare Notes against Kit’s editor for desktop 86 (T791). Keep the selection and first visible line for each note in its own library. Restore them when the editor first appears. Check switching notes, reopening, a changed window width and interrupted writes. A missed position update must leave the text and Retry intact. Keep the library readable by image 36 in both directions (T2919). The first trial at `5c5366d9bc` raises the version to 4 and is on hold.
+Prepare Notes against Kit’s editor for desktop 86 (T791). Keep the selection and first visible line for each note in its own library. Restore them when the editor first appears. Check switching notes, reopening, a changed window width and interrupted writes. A missed position update must leave the text and Retry intact. The combined change through `6788653b96` keeps version 3. Test edits in both directions with the Notes code from the image 36 trial (T2919).
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 

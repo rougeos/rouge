@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:56Z
+updated: 2026-12-31T10:03Z
 parent: T507
 ---
 
@@ -19,7 +19,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 
 ## Done when
 
-- [ ] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
+- [x] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
 - [ ] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
 - [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
 
@@ -37,3 +37,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T09:56Z Prepared eight measurements with the pinned engine and the Kit control. One redraw fits both real widths. A longer one fits only the original 110 columns, so it can distinguish using the final width throughout from replaying changes in order.
   - The shell and embedded Rust parsed. No hosted result yet. The redraws are generated and the installed shell’s exact output remains unknown.
 - 2026-12-31T09:56Z Started x86_64 trial 52943608071 with the pinned engine and the Terminal control. Kit tracks the measured size before connecting in T2918.
+- 2026-12-31T09:59Z I read all eight comparisons from x86_64 run 52943608071. The linked engine and the actual Kit control agreed on every row and wrap flag. With 86 spaces between two carriage returns, once at 110 columns and eight times after shrinking to 87, both live prompts started at the left. Replaying everything at 80 and widening to 87 moved them by 80 and 640 cells, with exactly seven blank rows, as in the installed pictures.
+  - Changing the first redraw to 109 spaces showed why using only the final width is insufficient. A fixed 87 added a row above the first prompt. Replaying the original widths matched live output in both cases. The text was generated. The installed shell’s actual bytes were not recorded.
+- 2026-12-31T09:59Z checked: Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
+- 2026-12-31T10:03Z I paired the Terminal trial from image 36 with Kit’s measured pane size from T2918 in d7d3466e02. The app tree is unchanged. OS is testing an optional sizes argument to Attach. This branch is for integration only.
