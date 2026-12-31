@@ -560,6 +560,12 @@ pub(crate) mod tests {
         let off: Vec<Answer> = kept.iter().map(|(w, _)| Answer { word: w.clone(), yes: false }).chain(answer("files", false)).collect();
         assert!(off.len() <= WORDS_MAX);
         s.save(ANN, MAPS, Origin::Settings, &off, Some(4), None, &there).unwrap();
+        // As many others as are kept, all named at once: none of the old stays.
+        let others: Vec<Answer> = (100..100 + FOLDERS_MAX).map(|n| Answer { word: folder(n), yes: n % 2 == 0 }).collect();
+        s.save(ANN, MAPS, Origin::First, &others, None, None, &there).unwrap();
+        let now = states(&s, MAPS);
+        let named: Vec<(String, State)> = others.iter().map(|a| (a.word.clone(), if a.yes { State::Yes } else { State::No })).collect();
+        assert_eq!(now.iter().filter(|(w, _)| w != "files").cloned().collect::<Vec<_>>(), named);
         // One call with more than are kept of an app.
         let many: Vec<Answer> = (0..=FOLDERS_MAX).map(|n| Answer { word: folder(n), yes: true }).collect();
         assert_eq!(s.save(ANN, "org.x.Y", Origin::First, &many, None, None, &there), Err(Error::Full));
