@@ -728,6 +728,8 @@ def over_the_bar(w):
         out = hc.wait_for(lambda: at(rows_of(hc, d.ask, 0), 400, 590) == DOCK_C, 3)
         say(out, "(set-up) the dock that hides is out on the desktop")
         swipe(d, up=30, lift=False)
+        # (The dock is looked at again as the pointer moves.)
+        d.ask("test_motion", x=401, y=599)
         says("held on its way back, with a dock that hides")
     finally:
         d.close()
