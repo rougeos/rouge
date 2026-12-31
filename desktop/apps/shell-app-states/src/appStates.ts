@@ -5,7 +5,7 @@ import { watchFailedStarts } from "@rouge-kit/shell-launcher/starts";
 import { apps, current, forceQuit, ownAppStartsKeeper, watch } from "@rouge-kit/system";
 import { appStatesJoiner, type AppState, type AppStates } from "./joinAppStates.ts";
 
-export type { AppStates };
+export type { AppState, AppStates };
 
 const joiner = appStatesJoiner();
 const listeners = new Set<(states: AppStates) => void>();

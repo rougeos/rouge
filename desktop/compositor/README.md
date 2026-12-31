@@ -1419,7 +1419,7 @@ shares no build with the renderer.
     for last, through either protocol and also while it was hidden, stands as the window is shown again.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
-    window marked not answering is only logged; Force Quit is stage 5.
+    window marked not answering is only logged; a click in the window asks (T2857).
   - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
     the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
     to change it (a painter's set may carry it later).

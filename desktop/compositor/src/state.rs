@@ -596,6 +596,8 @@ pub struct Comp {
     /// A server frame's button held, and the last press on a bar
     /// (decorations.rs).
     pub bar_held: Option<crate::decorations::Held>,
+    /// The window that does not answer and is held by the first button, not yet moved (T2857).
+    pub stuck_pressed: Option<Window>,
     /// The pointer's buttons held now (pressed, not yet released).
     pub buttons_down: Vec<u32>,
     pub bar_last: Option<crate::decorations::LastBarPress>,
@@ -866,6 +868,7 @@ impl Comp {
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
             bar_held: None,
+            stuck_pressed: None,
             buttons_down: Vec::new(),
             bar_last: None,
         })
@@ -2003,6 +2006,7 @@ impl Comp {
             p.answering = true;
             tracing::info!("{} answers again", self.client_named(&id));
             self.stuck_over(&id);
+            self.stuck_answers(&id);
         }
         // (In this order: both may ask again, one ping serves one of them, and the menu asks until its own went.)
         self.typing_app_answers(&id);
@@ -2106,6 +2110,7 @@ impl Comp {
     /// edges, from a press of `button` that goes to no client.
     pub fn window_grab(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime, edges: u32) {
         use smithay::input::pointer::GrabStartData;
+        self.stuck_pressed = None;
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
         let Some(loc) = self.space.element_location(w) else { return };
@@ -4958,7 +4963,12 @@ impl WlrLayerShellHandler for Comp {
             return;
         }
         let output = match &wl_output {
-            None => self.screens[self.main_screen()].output.clone(),
+            None => {
+                // The message of a press on a window that does not answer is made on that window's screen.
+                let is_questions = self.shell.iter().any(|p| p.questions.as_deref() == Some(layer.namespace()));
+                let of_stuck = self.stuck_screen().filter(|_| is_questions);
+                self.screens[of_stuck.unwrap_or_else(|| self.main_screen())].output.clone()
+            }
             Some(o) => {
                 layer.user_data().insert_if_missing(|| crate::backend::NamesOutput);
                 // One that has gone is still answered to for a while, or no longer at all:
