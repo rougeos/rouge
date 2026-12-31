@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-31T03:10Z
+updated: 2026-12-31T04:23Z
 blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
 ---
 
@@ -173,3 +173,4 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-31T00:00Z Image 34 at e38ed988ab pins Task Manager to c7b8a5e273. It is the candidate for repeating the image 33 Quit trial with T2798.
 - 2026-12-31T02:57Z OS is taking the image 33 test PC checks after run 52864449733. The image pins Task Manager and the compositor to f148979be1, before desktop 82. Confirmed with OS that this check is the baseline for the repeat with T2798 on image 34.
 - 2026-12-31T03:10Z blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
+- 2026-12-31T04:23Z OS confirmed the x86_64 PC check on image 34 for the selected X11 window. Image 34 is on main at 7ce0fed8bb with the desktop 82 fix. The repeat on arm64 is separate.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:49Z
+updated: 2026-12-31T04:22Z
 blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
 waiting: the owner
 parent: T118
@@ -321,3 +321,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T03:49Z Reviewed T2819 on desktop 83 at 6d5310e686. A pane can keep its screen, selection and incoming output when its view disappears. Hidden panes lose keyboard and clipboard access.
   - For the live app, keep each pane’s terminal hook mounted above the selected tab’s split view. The scripted preview at ac1a91c0d9 replaces that view on a switch. Closing the window should detach and leave the environment’s shell running.
   - This was a source and test review. The live switch, focus, clipboard and reattachment checks remain open.
+- 2026-12-31T04:22Z The Kit host in image 34 on main at 7ce0fed8bb enables terminal-engine and depends on the Ghostty library. This confirms the build inputs only. The installed arm64 engine trial and the live Terminal app are separate checks.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:25Z
+updated: 2026-12-31T04:22Z
 blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -392,3 +392,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
 - 2026-12-30T23:25Z Compared the complete Task Manager folder on main at 3fe5ae3bbe with 75a85dac38. They match. The two desktop 82 runs passed. Image 33 still uses desktop 81.
 - 2026-12-30T23:25Z blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
+- 2026-12-31T04:22Z Image 34 landed at 7ce0fed8bb. The Task Manager folder at its c7b8a5e273 pin matches 75a85dac38. Check the installed launcher, sorting and Quit once the verified image is available on both processors.

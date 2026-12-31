@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T04:12Z
+updated: 2026-12-31T04:23Z
 blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
 parent: T1490
 ---
@@ -216,3 +216,6 @@ Lean: 1
   - The local preflight accepted c042363850 and rejected image 33. Shell, Python and the generated read-only G8 reader passed syntax checks. The focus sampling routines are unchanged. No hosted job or guest ran.
 - 2026-12-31T04:12Z I compared the focus and observation routines with the image 33 follow-up. They are unchanged. I ran the revised preflight against three revisions. It accepts the image 35 candidate and rejects both image 34 and image 33. No installed result yet.
 - 2026-12-31T04:12Z blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
+- 2026-12-31T04:14Z Full run 52898727777 was still queued after seven minutes behind desktop 83. I checked the earlier run. Kit has the one failed Pages sample. The Apps jobs on the short branch passed.
+- 2026-12-31T04:22Z OS started full image 35 run 52900457815 at c042363850. I asked for the TEST artifact and matching work branch for the x86_64 check. Our full Kit run started at 04:17 UTC after 11 minutes in the queue.
+- 2026-12-31T04:23Z OS confirmed base/joint-35 at c042363850 for the trial. Run it once the x86_64 image job in 52900457815 has passed and its TEST artifact is available. OS will send the result of the image job.

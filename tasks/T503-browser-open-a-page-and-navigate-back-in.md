@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:32Z
+updated: 2026-12-31T04:22Z
 blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
 parent: T118
 priority: high
@@ -378,3 +378,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - All four page cases typed one trusted q but reported Digit3 on both edges. Separately, both Quit edges reached the page without input. One window stayed mapped. Each address retry in that window exited with code 0 and no window left.
   - The combined revision still needs a live run. No new job started.
 - 2026-12-31T03:32Z blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
+- 2026-12-31T04:22Z On image 34 at 7ce0fed8bb the Cosmos, web engine, framework and node host elements all use c7b8a5e273. OS will send the matching image and web runtime after main run 52900441777. Keep personal accounts out of the Air trial until the installed pair is checked.

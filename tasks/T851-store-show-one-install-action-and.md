@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T04:10Z
+updated: 2026-12-31T04:23Z
 blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
 parent: T508
 ---
@@ -355,3 +355,4 @@ Show when an update is installed while the earlier version is still running. Kee
   - Compare the offer, the expanded host request, separate refusals for the two virtual file system paths, first launch and the recorded answer. The older catalog fixture can still check a single install but cannot establish the permission wording.
 - 2026-12-31T04:10Z blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
 - 2026-12-31T04:10Z I checked the image 35 candidate at c042363850. The Software package, catalog reader, Kit host, Files and compositor test hooks all pin c21330eeac. Still need the TEST artifact and installed checks.
+- 2026-12-31T04:23Z OS will check Text Editor on the x86_64 PC with its permission report on image 35. The full image run is 52900457815 at c042363850. The arm64 check and recovery after a lost reply remain separate.
