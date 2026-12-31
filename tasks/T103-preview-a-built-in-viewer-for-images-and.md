@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T10:50Z
-blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
+updated: 2026-12-31T11:04Z
+blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
 ---
 
 ## Goal
@@ -140,3 +140,5 @@ Lean: 1
 - 2026-12-31T09:11Z blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
 - 2026-12-31T10:50Z Read the T2904 packaging change at a926ec8df5. Rebuild the viewer package with the matching desktop 86 tools. A package made with the earlier tools lacks the installed read-only entry even when its source requested one.
   - Kit reports read-only handoff from Files with the rebuilt test viewer on both processors. The actual Preview package, neighboring file check, PDF launch and two-window trial are pending with OS.
+- 2026-12-31T11:04Z I compared the changed Kit and desktop paths in desktop 86 candidate ae74e6f850 with the T2904 revision a926ec8df5. They match. Repackage Preview with those tools once they land. Image 37 must verify the actual grant, including that an adjacent file stays unreadable.
+- 2026-12-31T11:04Z blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.

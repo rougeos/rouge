@@ -207,6 +207,8 @@ Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropd
 
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
 
+Warn before pasting only when the text contains a line break and the program has not requested bracketed paste (owner, T507, December 31, 2026). A single command ending in a line break counts. Show the number of lines and make Cancel the default. Only Paste sends the waiting text. Drop the request if its pane or connection goes away.
+
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.

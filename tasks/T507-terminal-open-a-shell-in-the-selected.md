@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:51Z
-blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
-waiting: the owner
+updated: 2026-12-31T11:01Z
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -107,6 +105,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - I used Codex 0.180.0 in a terminal with a local recorder in place of the model. The paste used the exact bytes our Terminal tests send. With that signal our Terminal skips the warning.
   - Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another.
   - I removed the tab counts in “Switch sessions”.
+- 2026-12-31T10:57Z owner: "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:57Z agent, state: seen
+- 2026-12-31T10:57Z agent: I’ll connect the approved warning. It will appear only for a paste with a line break when the program hasn’t requested bracketed paste. I checked T2870. We’ll compare text sizes with Commit Mono once Kit has it in T2934.
 
 ## Done when
 
@@ -466,3 +468,17 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The three linked engine tests passed on both. A marked paste skips the warning. The image trial still declines an unmarked paste containing any line break pending review. Sent the menu commit to Kit for image 36. The combined run and installed checks remain.
 - 2026-12-31T10:48Z blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
 - 2026-12-31T10:51Z Kit took the menu change. I compared the Terminal files in the combined image 36 candidate a5f51c6c77 with e4659d5dac. They match. The combined runs 52949869768 and 52949873917 cover the parent ecfaf25ace. Wait for Kit to name the revision on main before the installed trial.
+- 2026-12-31T10:55Z Desktop run 52949873917 on ecfaf25ace passed all eight parts on each processor. Kit run 52949869768 was still running at 10:55 UTC. The session menu follow-up is covered separately by the two Terminal trials. Await the final revision on main.
+- 2026-12-31T10:57Z Owner in T507, December 31, 2026
+  - "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:58Z unblocked: Paste warning approved. Connect the dialog to live Terminal and check both choices. Revisit text size with Commit Mono in T2934.
+- 2026-12-31T10:58Z Preparing the live warning on kit/t507-paste above a5f51c6c77. Keep the approved title, copy and Cancel default. Check both choices, a canceled request, a disappearing pane and a later request. Kit owns the release timing.
+  - I confirmed the owner chose Commit Mono in T2870. T2934 supplies it. Keep the current sample size until it can be compared with the new font.
+- 2026-12-31T10:59Z The connection can stay live when its tab is hidden. Keeping the confirmation with its visible pane lets a tab change cancel the question without detaching the shell. The tests will drive the real Kit hook with paste events and record the replies at the native boundary.
+- 2026-12-31T10:59Z Kit accepted an app-only change above a5f51c6c77 for image 36 if both processors pass before run 52949869768 finishes. Otherwise join desktop 86 with the resize fix. OS will not hold the image.
+  - T2934 changes the default width from 0.615 to 0.600 of the font size after image 36. Compare real prompt and table text at that point.
+- 2026-12-31T11:00Z All three mounted regressions failed against the interim refusal. They now pass with the approved dialog. A single line ending in Return and a multiline paste both wait. Cancel is the default. The hook reports one answer, and the old button cannot confirm a later request after a drop, tab switch or connection loss.
+- 2026-12-31T11:00Z Connected the approved PasteDialog unchanged to the live shell on kit/t507-paste. Scoped macOS type checking and all 48 Terminal tests passed with no skips. The bundle built with zero warnings. I compared the dialog with the approved preview byte for byte.
+  - The mounted tests use the actual Kit terminal hook and dialog. They simulate the native paste events, including a dropped request, tab switch, unmount and reconnect. Linux, real clipboard and installed checks remain with the coordinator.
+- 2026-12-31T11:01Z I checked the warning against the approved preview and reviewed all three new tests. Signed ccb26e2734 is on kit/t507-paste. Hosted runs 52952546721 on arm64 and 52952553666 on x86_64 exercise the real app, terminal engine, keyboard and clipboard with a test session service.

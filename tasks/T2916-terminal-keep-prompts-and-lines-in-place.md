@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:47Z
-blocked: Waiting for the app to join Kit T2918 after image 36 and OS T2917 in image 37. Repeat the installed resize and reopen trial with the running shell, including both Linux architectures.
+updated: 2026-12-31T11:03Z
 parent: T507
 ---
 
@@ -63,3 +62,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T10:30Z I compared T2918 at b9a6ba3168 against decb0bef62. Only tests and documentation changed. Kit measured 200 to 360 ms for 256 changes in 10,000 lines, compared with 5 ms for a single size. Kit asked OS to bound the count at 64. The app accepts any count in sequence. When dropping older sizes check the first retained text and the final grid.
 - 2026-12-31T10:31Z OS confirmed 999b873e37 limits each screen to 64 changes, up to 128 across both screens. It joins changes with no intervening output and keeps the sizes of the first retained byte and the current grid. At the limit an intermediate change with the least output is dropped. Check real redraws at that boundary in image 37.
 - 2026-12-31T10:47Z I checked the three-way merge of the new session menu in e4659d5dac with the resize work in 24c8eb9336. It is clean. Keep resize replay for desktop 86 after image 36.
+- 2026-12-31T11:01Z unblocked: The new paste approval changes the same shell and mounted test as the resize branch. Supply Kit with one clean resize change on top of the approved paste code.
+- 2026-12-31T11:01Z A trial merge of 24c8eb9336 onto ccb26e2734 found two conflicts. The old branch adds the interim paste refusal, which would override the new dialog. Each branch also registers terminal events separately in the mounted test. Keep the approved shell and share one event listener per terminal. Asked Kit to hold the old revision.
+- 2026-12-31T11:02Z I paired the approved paste change with Kit’s measurement support at b9a6ba3168. The six resize paths include the merged test listener. The live dialog and menu match ccb26e2734. The size and replay sources match 24c8eb9336. All 52 local tests, the type check and bundle passed.
+- 2026-12-31T11:03Z Hosted runs 52952885619 and 52952890762 are checking 9a0688740d on kit/t2916-paste. Check both prompt coordinates before and after reconnect. In a split, cancel a multiline paste with Return, then after reconnect confirm a new one-line paste and require the input only in the selected pane.
