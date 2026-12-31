@@ -368,7 +368,7 @@ def player_checks():
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         wait(label, lambda l: l == "Now Playing: Salt, Nord")
         time.sleep(0.6)
-        bar.action(item)
+        bar.inspect.act(item, "press", "menu-bar")
         is_out = wait(lambda: there("bar-now-playing-panel"), bool)
         time.sleep(0.8)
         player.stop()
