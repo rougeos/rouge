@@ -56,7 +56,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 ../desktop/apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
+import glob, json, math, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -1442,17 +1442,22 @@ def meets():
                     def look():
                         window.say("frame 100")
                         output = ask(d.ctl, {"cmd": "scale"})["outputs"][0]
-                        w = next(w for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES)
-                        bar = (d.bar() or {}).get("bounds")
-                        if not bar or w["width"] != output["logical"][0]:
-                            return None
-                        # (The surface: the bar, 8 under it and 36 over it, for a name.)
-                        drawn = output["logical"][1] - (bar[3] + 8 + 36) + bar[1]
-                        seen.update(scale=output["scale"], screen=output["logical"][1], window_ends=w["y"] + w["height"], dock_drawn_from=drawn, gap=drawn - w["y"] - w["height"])
-                        return seen["gap"] == 1
+                        rows = d.picture()
+                        # In pixels, up from the screen's bottom in its middle, where the dock is: the window's
+                        # own color, and over its rows the first that is the dock's, which is light.
+                        column = len(rows[0]) // 8
+                        colors = [pixel(rows, column, y) for y in range(len(rows))]
+                        ends = next((y + 1 for y in reversed(range(len(colors))) if near(colors[y], (0x33, 0x55, 0xAA), 2)), None)
+                        starts = next((y for y in range(ends, len(colors)) if min(colors[y]) > 150), None) if ends else None
+                        if starts is None:
+                            return False
+                        scale = output["scale"]
+                        seen.update(scale=scale, window_ends_px=ends, dock_drawn_from_px=starts, gap_px=starts - ends, gap=round((starts - ends) / scale, 2))
+                        # A point, to the whole pixel on either side.
+                        return int(scale) <= seen["gap_px"] <= math.ceil(scale)
 
-                    wait_for(look, 5, 0.1)
-                    check(f"dock.a-maximized-window-meets-it.{renderer}.{size}.{scale}", seen.get("gap") == 1, seen)
+                    meets_it = bool(wait_for(look, 5, 0.1))
+                    check(f"dock.a-maximized-window-meets-it.{renderer}.{size}.{scale}", meets_it, seen)
                     print(f"MEASURE dock meets {renderer} {size} {scale}: {seen}", flush=True)
                     if (files := os.environ.get("KIT_JOB_FILES")) and renderer == "pixman" and size == "regular":
                         for look_as in ("light", "dark"):
