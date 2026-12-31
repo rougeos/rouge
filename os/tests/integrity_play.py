@@ -4528,10 +4528,14 @@ def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, a
     was_admin = row.get("administrator") is True
     if not was_admin:
         rcrun(f"rouge-accounts admin {u} on", lines=3)
-    env, folder, session = "", "", ""
+    env, folder, session, its = "", "", "", []
     try:
         _, o_i = v.run("python3 -I /run/g7/terminal-guest.py image /run/g7/term.tar 2>&1 | tail -3", timeout=300)
         dev = guest("dev-on", f"--setenv=PW='{password}'")
+        first = dev.get("first") or {}
+        its = first.get("made") or []
+        checks["the switch of development mode makes the first environment, with the folder Projects"] = (
+            first.get("mark") is True and first.get("folder") is True and [e.get("name") for e in its] == ["Development"])
         made = guest("env", timeout=600)
         env, folder = made.get("id", ""), made.get("folder", "")
         ready = dev.get("dev_mode") is True and bool(folder) and "error" not in made
@@ -4618,7 +4622,7 @@ def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, a
         # Only what this made: the window, the environment, dev mode and the mark of an administrator.
         if not app_gone(app):
             rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
-        removed = guest(f"remove {env}") if env else None
+        removed = guest(" ".join(["remove", *([env] if env else []), *(e["id"] for e in its if e.get("id"))]))
         off = guest("dev-off")
         if not was_admin:
             rcrun(f"rouge-accounts admin {u} off", lines=3)
