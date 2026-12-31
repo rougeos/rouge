@@ -1,7 +1,7 @@
 //! The glide after a flick, for apps of other toolkits (T755, D222;
 //! docs/proposals/touchpad.md, section 7.4). Our own apps glide by
 //! themselves, from the plain scroll and its stop (kit/docs/scrolling.md); so
-//! does an app of an unknown toolkit, by its own rules. For the toolkits we
+//! does an app of an unknown toolkit, by its own rules (`Toolkit::is_corrected`). For the toolkits we
 //! know (toolkit.rs) the compositor glides: it goes on sending the finger's
 //! scroll after the lift, along the same curve as our apps', and holds the
 //! scroll's stop back until the glide is over. Every toolkit follows that,
@@ -20,7 +20,8 @@
 //! - whatever else ends it (a key, a button), and a lift too slow to glide:
 //!   nothing more is sent, so the content stands still, and the stop follows
 //!   `QUIET_US` after the last movement. For GTK 3 and Firefox, which the hold
-//!   event does not stop or not always, that is every ending (`rests`);
+//!   event does not stop or not always, and for GPUI, that is every ending
+//!   (`rests`);
 //! - a pointer that leaves is as fingers put down, or for those two no stop.
 //!
 //! **KDE's views** glide on from any stop, at the speed of the last frames,
@@ -217,9 +218,10 @@ fn heading(by: [f64; 2]) -> [f64; 2] {
 
 /// Whether an app of this toolkit ends its own glide at the hold event, if the
 /// stop and the hold come together. GTK 3 does not know the event; Firefox
-/// does, and glided on all the same in 2 tries of 9.
+/// does, and glided on all the same in 2 tries of 9. GPUI apps may glide on
+/// by themselves from a stop that follows a movement within 40 ms (Sonora).
 fn rests(toolkit: Toolkit) -> bool {
-    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Wx | Toolkit::Firefox)
+    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Wx | Toolkit::Firefox | Toolkit::Gpui)
 }
 
 impl Comp {
@@ -249,7 +251,7 @@ impl Comp {
         let GlideOf { axes: moved, heading, .. } = std::mem::take(&mut self.glide_of);
         let surface = self.seat.get_pointer().and_then(|p| p.current_focus()).map(|f| f.0);
         let toolkit = surface.as_ref().map_or(Toolkit::Unknown, crate::toolkit::of);
-        if toolkit == Toolkit::Unknown {
+        if !toolkit.is_corrected() {
             self.glides = Glides::default();
             return false;
         }

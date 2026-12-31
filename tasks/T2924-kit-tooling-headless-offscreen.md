@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T16:42Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ Design and build a headless offscreen capture runner/API (using offscreen Metal/
 - 2026-12-31T11:23Z Read by the coordinator and joined to the 86th build, with the rule in AGENTS.md. Left: the build's whole runs.
 - 2026-12-31T11:50Z assigned: kit-coordinator
 - 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: a last look at the agents' instructions.

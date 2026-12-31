@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T13:24Z
+updated: 2026-12-31T15:30Z
 blocked: Should the Files menu say “Add to Favorites” or “Add Desktop to Favorites”? Leave Documents selected and right-click Desktop. Which wording makes clear which folder will be added?
 waiting: the owner
 parent: T658
-preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+preview: canvas kit/t1690-away: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
 ---
 
 ## Goal
@@ -37,6 +37,9 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-31T01:07Z agent, iteration 3: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
   - Close the old preview and press Open Preview. In the list on the right, right-click Desktop. The yellow outline shows which folder you’re adding while Documents stays selected. The longer label would name that folder in the menu too.
   - You can also drag Home below Downloads in Favorites on the left. Home can move anywhere and always stays in the list. Only sample shortcuts change.
+- 2026-12-31T15:30Z agent, iteration 4: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
+  - In Add and remove favorites, leave Documents selected and right-click Desktop. The yellow outline marks the folder the menu acts on.
+  - In An unavailable favorite, hover over Vault. Its icon and minus button replace the badge. The minus removes only the sample shortcut.
 
 ## Done when
 
@@ -128,3 +131,8 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-31T13:23Z Use the changed icon and a Remove button only for a missing folder. Keep the context menu and omit the Unavailable badge at every width. Kit is adding a row tooltip in T1974. The wording of Add to Favorites is still open.
 - 2026-12-31T13:24Z I checked iteration 3 at 39a3ae4ac3. The missing row already has the crossed folder icon. Its status for a screen reader currently comes from the word badge, and the row action handler only ejects disks.
   - Asked Kit to confirm how the tooltip will describe a missing folder to a screen reader. Keep the preview intact until the shared row can carry the explanation. Check that Remove acts on that shortcut alone.
+- 2026-12-31T13:24Z Kit confirmed SidebarItem.tooltip in T1974. It takes localized text and doubles as the screen reader description. The implementation is still pending on kit/t1974-row-tooltip. When available, route the Remove action to the favorite and keep Eject specific to disks.
+- 2026-12-31T15:26Z Kit supplied the row tooltip in desktop 87. Preparing a separate canvas with Kit’s tested sidebar from 81c25517e4. Keep iteration 3 in place until the new entry draws. The question about the Add label stays open.
+- 2026-12-31T15:30Z preview: canvas kit/t1690-away: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-31T15:30Z Posted iteration 4 from kit/t1690-away at d79d9a302f. The preview keeps Add and Remove in the context menus and adds a minus button to the missing Vault shortcut. The button and Eject use different actions. The sample edits only its own favorites.
+  - The Files type check passed. I inspected offscreen results at 160 and 200 points, with light and dark appearances and both scales. The English, German and Korean trees name Vault and the Remove button separately. The tooltip supplies the row description. Hover, a real screen reader, keyboard and pointer use remain to check. No workflow started.

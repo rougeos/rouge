@@ -43,6 +43,27 @@ test("a clean or truncated stream without the full wait status leaves the sessio
   }
 });
 
+test("each replayed size precedes its own bytes and the last size can have no output", () => {
+  const stream = Uint8Array.from([
+    5, 4, 0, 0, 0, 30, 0, 110, 0, 1, 1, 0, 0, 0, 65,
+    5, 4, 0, 0, 0, 22, 0, 87, 0, 1, 1, 0, 0, 0, 66,
+    ...size, ...replayed, ...ended,
+  ]);
+  const expected = [
+    { kind: "size", rows: 30, columns: 110, isReplay: true },
+    { kind: "output", bytes: Uint8Array.of(65), isReplay: true },
+    { kind: "size", rows: 22, columns: 87, isReplay: true },
+    { kind: "output", bytes: Uint8Array.of(66), isReplay: true },
+    { kind: "size", rows: 24, columns: 80, isReplay: true },
+    { kind: "replayed" },
+    { kind: "ended", waitStatus: 0x9234abcd },
+  ];
+  for (let at = 0; at <= stream.length; at++) {
+    assert.deepEqual(receive(stream.subarray(0, at), stream.subarray(at)), expected);
+  }
+  assert.deepEqual(receive(...Array.from(stream, byte => Uint8Array.of(byte))), expected);
+});
+
 test("the largest replay chunk survives reuse of the transport buffer", () => {
   const events = [];
   const reader = sessionReader(event => events.push(event));
@@ -58,7 +79,8 @@ test("the largest replay chunk survives reuse of the transport buffer", () => {
 test("invalid lengths, sizes, directions and replay order close the stream before further data", () => {
   for (const bytes of [
     replayed, [1, 0, 0, 0, 0], [5, 3, 0, 0, 0], [5, 4, 0, 0, 0, 0, 0, 80, 0],
-    [...size, ...size], [...size, ...ended], [...size, 6, 1, 0, 0, 0],
+    [...size, 5, 3, 0, 0, 0], [...size, 5, 4, 0, 0, 0, 24, 0, 0, 0],
+    [...size, ...size, ...ended], [...size, ...ended], [...size, 6, 1, 0, 0, 0],
     [...size, 1, 1, 0, 1, 0], [...size, 1, 255, 255, 255, 255],
     [...size, ...replayed, ...replayed], [...size, ...replayed, 4, 0, 0, 0, 0],
     [...size, ...replayed, 3, 0, 0, 0, 0], [...size, ...replayed, 9, 0, 0, 0, 0],

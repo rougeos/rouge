@@ -286,11 +286,12 @@ nothing has to be protected or emptied, and it goes when the bar does.
 ## What is seen
 
 - No address, or any failure: the song's gradient. No error is ever shown.
-- A new song with an address: the old picture stays 300 ms at most. If the new one is there by
-  then, it turns over once, straight to it. If not, it turns to the gradient, and the picture
-  cross-fades in when it comes. Without this, each song would turn it twice.
+- A new song: what is shown stays 300 ms at most. If the new picture is there by then, it turns
+  over once, straight to it. If not, it turns to the gradient, and turns once more when the picture
+  comes. Without this, each song would turn it twice. Another player's picture is never held: it
+  turns at once. With motion reduced it fades instead of turning.
 
-Both are the owner's to judge on the canvas, with a control for the time.
+The time and the movement are the owner's to judge (T2222).
 
 ## Checks
 

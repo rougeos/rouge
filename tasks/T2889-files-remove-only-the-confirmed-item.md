@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:30Z
+updated: 2026-12-31T16:18Z
 parent: T2885
 ---
 
@@ -52,3 +52,28 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - A full disk must not keep the Trash from being emptied: the note that a folder is partly gone is written where it can be, and never stops the removal.
   - Next: the code, its measurements against `rm -r`, and a last reading by both outside readers.
 - 2026-12-31T12:30Z Rebuilt so that the item is removed where it lies (branch head 1792bedefa, not landed). Own checks and package checks green on hosted runners. Waiting: kit run 52962671254 (btrfs, full volume, timings) and a job that puts faults in; then the two outside readers. A fresh session takes over.
+- 2026-12-31T12:34Z Fresh session takes over from the note: reading the faults job and the kit run, then the timings. Nothing lands.
+- 2026-12-31T12:51Z Read the two runs.
+  - Faults: 11 of 14 red; three were not seen by any check. Each got a check of its own; running again.
+  - Kit run 52962671254 (arm64): one red, a test that left a folder behind for a later run to trip on. Test fixed; the failed job is rerun so that x86_64 follows.
+  - On ext4 the ordinary tree takes about 2.9 times rm -r (btrfs about 2). Over the limit of 2: numbers go to the coordinator, the code is not changed.
+- 2026-12-31T13:53Z Kit run 52962671254 is green on arm64 and x86_64, btrfs and ext4 volumes included.
+  - All 14 faults put in on purpose are now red.
+  - New check: a Trash copied to new numbers ends the old confirmation as changed. Running.
+  - Ordinary tree against rm -r: about 2 times on btrfs, 3 on ext4. The code is left as it is until the coordinator says.
+- 2026-12-31T14:08Z The account Trash's one-time move (every number new): the old confirmation ends as changed, nothing removed, on arm64 and x86_64 (check after_the_trash_was_copied_to_new_numbers_the_old_confirmation_ends_as_changed; red with the comparisons of the item's number taken out). Added to what the two outside readers are asked. Head e9d532b067, not landed.
+- 2026-12-31T14:09Z The coordinator's choice on speed: the walk stays as it is. An ordinary tree of 100,000 files takes about twice as long as rm on btrfs, the volume of our homes (2 to 5 seconds in all on hosted machines), and about three times on ext4 (2 to 4 seconds).
+  - The price is one comparison before each entry, so that nothing is removed that was not confirmed. The limit of 2 holds for btrfs, near enough; for ext4 it is 3.5.
+  - The two outside readers have the new form of the design and its code now.
+- 2026-12-31T14:21Z Both outside readings of e9d532b067 are in. Repairing the record's handling and the JavaScript control, each with a check seen red first.
+- 2026-12-31T14:21Z Both outside readings of e9d532b067 are in. Neither found a way for the coming move of the Trash to make it remove the wrong item. Both found that a power cut can bring an item back without its record.
+  - To repair: the item's removal is synced before its record goes, the record is looked at again before it goes, a mark is cut only where it is ours, two removals of one item wait for each other, and a long removal no longer stops when JavaScript collects its control.
+  - What Linux gives no way to close is said in the page. The faults are repaired before anything uses it.
+- 2026-12-31T14:21Z Correction to the last entry: the point about JavaScript collecting the control does not happen. Measured with a control that must be collected in the same run: the waiting call keeps ours. The other repairs stand.
+- 2026-12-31T14:21Z The base's coordinator read the code of the one-time change of the home folder: no Trash is ever moved or copied, so an item cannot lose its record there. The page is to say that the item is gone for the person, not that its data has left the disk.
+- 2026-12-31T15:27Z Repairs from the two readings are on the branch: the record goes last and only as confirmed, nothing of another's is cut from it, one removal of an item at a time.
+  - 29 faults put in on purpose, all red (one needed its check changed).
+  - Removal tests pass on arm64 and x86_64; package checks, clippy, interface and notices pass. kit/joint-87 is merged.
+  - Measuring on a btrfs volume now; then a whole kit run.
+- 2026-12-31T15:41Z Timed on a btrfs volume: the ordinary tree 2.1 to 2.2 times rm -r, 1,000 small items 0.7 s with the new sync against 0.07 s without. A folder still went on a volume with no room for a new file. The whole kit run 52992592009 is under way at the head, 1d06235362.
+- 2026-12-31T16:18Z Kit run 52992592009: one red, files.new-window, a known fault of the base since repaired. Merged the newer kit/joint-87; the whole run 52998151039 is under way at 04a327431c.

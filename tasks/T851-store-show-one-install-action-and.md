@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T11:10Z
-blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
+updated: 2026-12-31T16:46Z
+blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
 parent: T508
 ---
 
@@ -386,3 +386,8 @@ Show when an update is installed while the earlier version is still running. Kee
   - The two list pictures matched byte for byte, as did the two app pictures, on each target and between targets. The only service calls were List, Watch and two Access reads. The hosted service supplied generated data. Repeat from the installed launcher after landing.
 - 2026-12-31T10:34Z blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
 - 2026-12-31T11:10Z Kit accepted T2926 with 89d822e5e0 for desktop 86. I verified the Software tree in 50e373850a matches the tested branch. Kit reports all 284 app tests passing. Repeat the second press and Back with the installed package after landing.
+- 2026-12-31T16:43Z Kit asked for the Library check on main. Software at 3b0e815221 is identical to 89d822e5e0. Repeating the pointer walk and checking the selected row in Software on Linux. The clean installation still needs image 37.
+- 2026-12-31T16:44Z blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
+- 2026-12-31T16:44Z The Library check runs with Notes in 53001954484 and 53001962146 at the exact main commit 3b0e815221. Both use the Kit modules from 52989867073. Check any delay by 16:57 UTC. The catalog and installed list are generated for these checks.
+- 2026-12-31T16:46Z I checked the running Software windows from main on both processors. All 284 tests passed on each. All four accessibility trees showed Library selected, including the app page. Pressing Library from that page returned to the list. Another press stayed there. One Back returned to the app. Both pairs of pictures matched.
+  - Kit has the T2926 result. The installed catalog and signed app trial remain open.

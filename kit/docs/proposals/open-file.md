@@ -1,6 +1,6 @@
 # Opening a file from an app: the caller's interface, and where the code lives
 
-**State: built** but for the chooser (T625, T850, D239). How it works now is in
+**State: built** but for the chooser (T625, T850, D239, T2904). How it works now is in
 [packages/apps/README.md](../../packages/apps/README.md).
 
 The design of T625's step 1. It is the caller's side of
@@ -274,9 +274,9 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 
 ## Known limits
 
-- **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). For an app that
-  only shows files, the next section says how it gets reading alone. Until that is built, no app may say
-  that it cannot change the file.
+- **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). An app that
+  only shows files gets reading alone ([below](#an-app-that-only-shows-files-d239)). Until the check on the
+  image has passed, no app may say that it cannot change a file.
 - **A name that is not text goes to no app that is started by its command line where there is a user
   manager:** the manager is given that line as text. The
   answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
@@ -428,7 +428,11 @@ app's to read and to save. "An app that says it only shows files gets reading on
 - It does not need `opens`: Mail only reads what a person attaches, whatever kinds it opens itself.
 - It says nothing about a Save dialog. The file a person names there is the app's to write.
 - **Where it is read:** `kit-react package` and `service-files` write it into the desktop entry as
-  `X-Rouge-OpensReadOnly=true`. Flatpak keeps the line when it installs the app (read in its source, 1.18.6).
+  `X-Rouge-OpensReadOnly=true`, for an app of the image and one outside Flatpak. **Flatpak drops that line**
+  from the entry that it installs, as it drops every key that it does not know (seen with 1.18.6, installing
+  an app; its source keeps a list of keys). So `kit-react package`, a trial build too, also names the tag
+  `opens-read-only` in the package's metadata (`tags=` in `[Application]`), and Flatpak writes it into the
+  installed entry as `X-Flatpak-Tags`. The word can only take rights away, so nobody gains by claiming it.
   Both ways read the installed entry named after the app's id. Nobody asks the running app.
 
 **What each way does with it:**
@@ -442,6 +446,31 @@ app's to read and to save. "An app that says it only shows files gets reading on
   both rights.
 - Tried on the image by the OS coordinator (T701, T576): the app reads the file, and cannot write, remove
   or change it. No patch of Flatpak is needed, and no new dependency: our bus client can pass an open file.
+
+**How the opener does it** (built 2026-12-31, T2904):
+
+- **Which app:** one whose entry is a Flatpak's (`X-Flatpak`) and has the line or the tag, read from the very
+  entry that is started. Both are read by one function (`kit_core::entries::opens_read_only`), which the file
+  dialogs' backend calls too, in the first `[Desktop Entry]` group: the line with `true` and nothing else, or
+  `opens-read-only` as one whole item of `X-Flatpak-Tags`, beside `X-Flatpak`. A Flatpak's entry that the
+  backend cannot read whole (not text, or over 256 KB), of which it gives reading only, gets reading only
+  from the opener too.
+- **Every way it is reached is its `Exec` line.** A Flatpak's is never asked on the bus, whatever
+  `DBusActivatable` says. An app that runs already is given the file by a second start of that line, and has
+  the right by its id, whichever of its processes reads. `%f`, `%F`, `%u` and `%U` all get the document: a
+  path, or its `file:` address.
+- **The document** is asked with `AddFull`, the right `read`, and no other flag than the one for a folder.
+  Not "reuse existing": the portal sets an app's rights on a document and does not add to them, so reusing
+  the one that an earlier opening gave would take back what it gave.
+- **The file is handed over open** (by name alone, `O_PATH`), after a check that it is the one that was
+  looked at: another one put in its place is not opened. The app sees the name of the file that is handed
+  over, so a link is shown under the name of what it leads to. A folder is given as a folder, read only
+  with all in it. A file the person may only read is given as any other. A name that is not text is given
+  where the line can carry it, and is otherwise `nameNotCarried`, with nothing asked of the portal.
+- **Several files** are asked one after the other, all within 10 seconds. One that is not given is
+  `startFailed` and the others of its app go. With no answer none goes.
+- **What a start that fails leaves:** the app keeps the right to read a document that it was given, until
+  the person signs out.
 
 **What the word does not do:**
 
@@ -459,15 +488,19 @@ app's to read and to save. "An app that says it only shows files gets reading on
 
 - The spelling. It stands with `opens` and `opensWithin`, and is right for Mail too, which
   `onlyShowsFiles` is not.
-- An app that is not ours and has the line in its entry is held to it like ours. It only gives a right up.
+- An app that is not ours and has the line or the tag in its entry is held to it like ours. It only gives a right up.
   Whether we tell other authors about it is D239's open point.
 - Files opened through the portal by another app, dropped or pasted files and a picked folder: the owner is
   asked before any of them is served.
 
-**Checks when it is built:** the declaration's (not a boolean, an app with no window); the word in the
-package's entry and in the service files' one; a stand-in for the document portal that sees `read` alone for
-an app with the word, no call for one without, and no start when it refuses. On the image, by the OS
-coordinator: a viewer cannot save, an editor can, and neither sees the file beside it.
+**Checks:** the declaration's (not a boolean, an app with no window); the word in the
+package's entry and metadata and in the service files' entry; a stand-in for the document portal that sees `read` alone for
+an app with the word, no call for one without, and no start when it refuses or does not answer
+(`packages/apps/test/openFile.test.mjs`, `crates/core/src/apps.rs`). With the real document portal and a
+small Flatpak, on a hosted runner (`tests/documents/run.sh`, which packages its viewer with `kit-react package` and changes nothing in the
+installed entry):
+the app reads each file and folder and cannot write, shorten, replace or remove it; without the word it saves. On the image, by the OS
+coordinator: the same from Files, with the real user manager, and that neither sees the file beside it.
 
 ## The chooser, and Files drawing it (step 2, not built)
 

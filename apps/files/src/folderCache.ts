@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type BigIntStats, type FSWatcher } from "node:fs";
-import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
+import { access, lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
@@ -148,6 +148,7 @@ function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: 
 
 class Folder {
   readonly listeners = new Set<() => void>();
+  accessReaders?: Set<(refreshed: Promise<void>) => void>;
   snapshot?: FolderSnapshot;
   watcher?: FSWatcher;
   watchStamp?: string;
@@ -465,6 +466,9 @@ abstract class FolderListings {
       folder.pending = { isSubscription, promise, resolve };
     }
     const { promise } = folder.pending;
+    if (folder.isStale) {
+      folder.accessReaders?.forEach(invalidate => invalidate(promise));
+    }
     this.pump();
     return promise;
   }
@@ -959,8 +963,89 @@ export class FolderCache extends FolderListings {
   }
 
   async observeChoice(state: WindowState, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries) {
-    const read = await this.readSelection(state, signal, identify, shown);
-    return signal.aborted ? undefined : read?.result;
+    const isCurrentFolder = !state.selected.length;
+    const read = await this.readSelection(state, signal, identify, shown, isCurrentFolder ? "parent" : undefined);
+    if (signal.aborted || !read) return;
+    const { directory } = read.result;
+    return isCurrentFolder ? { directory, entries: [directory] } : read.result;
+  }
+
+  // A permission change can leave both the directory stamp and every row
+  // intact. Only an Open dialog showing access needs that notification.
+  watchOpenAccess(path: string, shown: FolderSnapshot, invalidate: (refreshed: Promise<void>) => void) {
+    const folder = this.folders.get(path);
+    if (folder?.snapshot !== shown) {
+      return () => {};
+    }
+    const readers = folder.accessReaders ??= new Set();
+    readers.add(invalidate);
+    if (folder.isStale && folder.pending) {
+      invalidate(folder.pending.promise);
+    }
+    return () => {
+      readers.delete(invalidate);
+      if (!readers.size && folder.accessReaders === readers) {
+        folder.accessReaders = undefined;
+      }
+    };
+  }
+
+  // Advisory only. Probe the live regular-file descriptor without opening
+  // anything for writing. Unknown, inaccessible or changed is never a mark.
+  async readOpenAccess(path: string, shown: FolderSnapshot, keys: readonly string[], signal: AbortSignal) {
+    if (process.platform !== "linux" || signal.aborted) {
+      return;
+    }
+    const status = new Map<string, "read" | "save">();
+    const checked = await this.readSelection({ path, selected: keys }, signal, async (folder, names) => {
+      const identities = await this.identify(folder, names);
+      const parent = typeof folder === "number" ? folder : folder.fd;
+      let next = 0;
+      const read = async () => {
+        while (!signal.aborted && next < names.length) {
+          const index = next++;
+          const identity = identities.entries[index];
+          if (identity?.kind !== "identified" && identity?.kind !== "unavailable") {
+            continue;
+          }
+          const name = names[index];
+          try {
+            const opened = await this.openFile(folder, name);
+            if (opened.kind !== "opened") {
+              continue;
+            }
+            const { file, facts } = opened;
+            try {
+              if (signal.aborted) {
+                return;
+              }
+              const rights = await access(`/proc/self/fd/${file.fd}`, constants.W_OK).then(
+                () => "save" as const,
+                (error: NodeJS.ErrnoException) => {
+                  if (error.code === "EACCES" || error.code === "EROFS") {
+                    return "read" as const;
+                  }
+                },
+              );
+              if (rights && !signal.aborted) {
+                const atName = Buffer.concat([Buffer.from(`/proc/self/fd/${parent}/`), Buffer.from(name)]);
+                const current = await lstat(atName, { bigint: true });
+                if (current.isFile() && sameFile(facts, current)) {
+                  status.set(keys[index], rights);
+                }
+              }
+            } finally {
+              await file.close();
+            }
+          } catch {
+            status.delete(keys[index]);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, names.length) }, read));
+      return identities;
+    }, shown);
+    return checked && !signal.aborted ? status : undefined;
   }
 
   async observeSaveName(

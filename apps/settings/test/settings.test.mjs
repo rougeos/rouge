@@ -407,6 +407,26 @@ test("the window restores only a selected page and size, and works without a sta
   assert.equal(await openWindowState(), undefined);
 });
 
+test("saving the page and size keeps a window detail added by a newer Settings", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  t.mock.method(LiveDb, "openState", async () => ({ db }));
+  const saved = await openWindowState();
+  db.raw.exec("ALTER TABLE windows ADD COLUMN sidebar_width INTEGER NOT NULL DEFAULT 200");
+  await mount(t, () => useSettingsWindow(saved, () => {}));
+  await act(async () => page.open("sound"));
+  assert.equal(db.get("SELECT sidebar_width FROM windows WHERE id = 1").sidebar_width, 200);
+  db.raw.exec("UPDATE windows SET sidebar_width = 260 WHERE id = 1");
+  await act(async () => {
+    page.open("wifi");
+    page.keep({ width: 830, height: 550 });
+  });
+  assert.deepEqual({ ...db.get("SELECT * FROM windows") }, {
+    id: 1, area: "wifi", width: 830, height: 550, sidebar_width: 260,
+  });
+  assert.equal(db.get("PRAGMA user_version").user_version, 1);
+});
+
 for (const area of linkedAreas) {
   test(`a first link to ${area} overrides the saved page and a repeat reveals it without saving again`, async t => {
     const link = { kind: "link", uri: `rouge-settings:${area}` };
