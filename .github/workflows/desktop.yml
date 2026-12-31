@@ -372,6 +372,7 @@ jobs:
         path: |
           desktop/compositor/target/checked/rouge-compositor
           desktop/compositor/target/checked/examples/fence-probe
+          desktop/compositor/target/checked/examples/hold-client
           desktop/compositor/target/checked/examples/probe-client
           desktop/compositor/target/checked/examples/test-client
           desktop/compositor/target/checked/examples/test-painter
