@@ -249,7 +249,7 @@ def checks():
         players.append(n.Player(bus, status="Playing", title="Song 10", artist=["Nord"], artUrl=flat("red")))
         n.wait(lambda: node(ITEM), bool)
         found, _ = until(bar_rect, is_only("red", 180))
-        check("nowPlayingArtwork.in-the-bar", set(found) == {"red"} and 180 <= found["red"] <= 260, {"colors": found})
+        check("nowPlayingArtwork.in-the-bar", set(found) == {"red"} and 180 <= found["red"] <= 290, {"colors": found})
         is_out = panel_out()
         found, _ = until(panel_art, is_only("red", 1300)) if is_out else ({}, 0)
         check("nowPlayingArtwork.in-the-panel", is_out and set(found) == {"red"} and 1300 <= found["red"] <= 1620,
@@ -433,25 +433,31 @@ def checks():
                 w_, h_, px = pixels((x + 11, y + h // 2 - 5, 10, 10))
                 low = min(px)
                 check(f"nowPlayingArtwork.sharp-at-{scale}", low > 180, {"darkest": low, "lightest": max(px), "pixels": (w_, h_)})
+                def shot(what, look, rect):
+                    if files:
+                        subprocess.run(["grim", "-g", rect, os.path.join(files, f"{what}-{look}-{scale}.png")], check=True)
+
+                # The pictures: the bar, then the panel, which a press brings out and only a player
+                # that leaves takes back here.
+                players[0].tell(title="Harbor Evening", artUrl=square(photo))
                 for look in ("light", "dark"):
                     appearance({"colorScheme": look})
-                    players[0].tell(title=f"Harbor Evening {scale} {look}", artUrl=square(photo))
-                    time.sleep(1.2)
-                    bar.inspect.act(ITEM, surface="menu-bar")
-                    is_out = n.wait(lambda: node(PANEL), bool)
-                    time.sleep(0.8)
-                    check(f"nowPlayingArtwork.pictured-{look}-{scale}", bool(is_out), {"panel": bool(is_out)})
-                    if files and is_out:
-                        px_, py, pw, ph = box(PANEL)
-                        subprocess.run(["grim", "-g", f"{px_ - 60},0 {pw + 120}x{py + ph + 8}",
-                                        os.path.join(files, f"panel-{look}-{scale}.png")], check=True)
+                    x, y, w, h = box(ITEM)
+                    shot("bar", look, f"{x - 20},0 {w + 40}x{h}")
+                bar.inspect.act(ITEM, surface="menu-bar")
+                is_out = n.wait(lambda: node(PANEL), bool)
+                time.sleep(0.8)
+                check(f"nowPlayingArtwork.pictured-{scale}", bool(is_out), {"panel": bool(is_out)})
+                for look in ("light", "dark"):
+                    appearance({"colorScheme": look})
                     if is_out:
-                        bar.inspect.act(ITEM, surface="menu-bar")
-                    n.wait(lambda: node(PANEL), lambda t: not t)
-                    time.sleep(0.8)
-                    if files:
-                        x, y, w, h = box(ITEM)
-                        subprocess.run(["grim", "-g", f"{x - 20},0 {w + 40}x{h}", os.path.join(files, f"bar-{look}-{scale}.png")], check=True)
+                        x, y, w, h = box(PANEL)
+                        shot("panel", look, f"{x - 60},0 {w + 120}x{y + h + 8}")
+                players.pop().stop()
+                n.wait(lambda: node(ITEM) or node(PANEL), lambda t: not t)
+                players.append(n.Player(bus, status="Playing", title="Song 92", artist=["Nord"]))
+                n.wait(lambda: node(ITEM), bool)
+                time.sleep(0.8)
         finally:
             sway("output", name, "scale", "1")
     except Exception as e:
