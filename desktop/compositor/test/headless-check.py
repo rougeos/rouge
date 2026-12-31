@@ -18820,7 +18820,10 @@ def toolkits(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+        for files, toolkit, factor in (((), "unknown", 1), (("kit_node_host.node",), "ours", 1),
+                                       # Ours, with what another toolkit would be told by.
+                                       (("kit_node_host.node", "libgtk-3.so.0"), "ours", 1),
+                                       (("kit_node_host.node", "libcef.so", "chrome_100_percent.pak"), "ours", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
@@ -19008,7 +19011,7 @@ def glides(renderer, target, work):
     kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+        for mark, factor, rests in ((None, 1, True), ("kit_node_host.node", 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
                                     ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
             p, w = app(mark)
             who = w["toolkit"]
@@ -19020,7 +19023,7 @@ def glides(renderer, target, work):
             if who == "qt-kde":
                 check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
-            if not mark:
+            if who in ("unknown", "ours"):
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
                 p.close()
                 continue

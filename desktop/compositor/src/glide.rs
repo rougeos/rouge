@@ -1,7 +1,7 @@
 //! The glide after a flick, for apps of other toolkits (T755, D222;
 //! docs/proposals/touchpad.md, section 7.4). Our own apps glide by
 //! themselves, from the plain scroll and its stop (kit/docs/scrolling.md); so
-//! does an app of an unknown toolkit, by its own rules. For the toolkits we
+//! does an app of an unknown toolkit, by its own rules (`Toolkit::is_corrected`). For the toolkits we
 //! know (toolkit.rs) the compositor glides: it goes on sending the finger's
 //! scroll after the lift, along the same curve as our apps', and holds the
 //! scroll's stop back until the glide is over. Every toolkit follows that,
@@ -249,7 +249,7 @@ impl Comp {
         let GlideOf { axes: moved, heading, .. } = std::mem::take(&mut self.glide_of);
         let surface = self.seat.get_pointer().and_then(|p| p.current_focus()).map(|f| f.0);
         let toolkit = surface.as_ref().map_or(Toolkit::Unknown, crate::toolkit::of);
-        if toolkit == Toolkit::Unknown {
+        if !toolkit.is_corrected() {
             self.glides = Glides::default();
             return false;
         }

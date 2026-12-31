@@ -697,7 +697,7 @@ mod tests {
 
     #[test]
     fn the_switch_names_the_toolkits_that_are_scaled() {
-        let all = [Toolkit::Unknown, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
+        let all = [Toolkit::Unknown, Toolkit::Ours, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
         let scaled = |text: &str| all.into_iter().filter(|t| Raised::of(text).has(*t)).collect::<Vec<_>>();
         assert_eq!(scaled("gtk-3.0\ngtk-4.0\n"), [Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx]);
         assert_eq!(scaled("gtk-4.0\n"), [Toolkit::Gtk4]);

@@ -289,7 +289,7 @@ impl Comp {
     pub fn finger_step(&mut self, axis: usize, v: f64) -> (f64, Option<f64>) {
         let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus()) else { return (v, None) };
         let toolkit = crate::toolkit::of(&surface);
-        if toolkit == crate::toolkit::Toolkit::Unknown {
+        if !toolkit.is_corrected() {
             return (v, None);
         }
         let points = toolkit.points(self.window_of(&surface).map_or(0.0, |w| w.geometry().size.h.into()));

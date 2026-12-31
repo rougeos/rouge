@@ -23,8 +23,10 @@
 //!   it is offered text input, and learns with that when a method is turned
 //!   on or off while it has the keyboard; and with GTK 4's mark its keys come
 //!   as text.
-//! - **Unknown** is everything else, our own apps too: they get what the
-//!   protocol says, unchanged.
+//! - **Ours** is an app of our framework, by its native module, whatever else
+//!   it has mapped. **Unknown** is everything else. Both get what the protocol
+//!   says, unchanged (`is_corrected`), and each has a name of its own, so that
+//!   what is done for one is not done for the other unasked.
 //!
 //! **Read once more, as an app connects,** for a person who has added a typing
 //! method (T1922, typing.rs): whether text may be put in its fields
@@ -71,6 +73,8 @@ const LIST_MAX: u64 = 4 << 20;
 pub enum Toolkit {
     #[default]
     Unknown,
+    /// Our framework: it scrolls and glides by itself, a point for a point.
+    Ours,
     Gtk4,
     Gtk3,
     /// wxWidgets on GTK 3: GTK 3 in all but the steps it counts in (`steps`).
@@ -89,6 +93,7 @@ impl Toolkit {
     pub fn name(self) -> &'static str {
         match self {
             Toolkit::Unknown => "unknown",
+            Toolkit::Ours => "ours",
             Toolkit::Gtk4 => "gtk4",
             Toolkit::Gtk3 => "gtk3",
             Toolkit::Wx => "wx",
@@ -100,13 +105,19 @@ impl Toolkit {
         }
     }
 
+    /// Whether a finger's scroll to it is divided and glided by us. To the
+    /// others it goes as the protocol says, its stop at the lift.
+    pub fn is_corrected(self) -> bool {
+        !matches!(self, Toolkit::Unknown | Toolkit::Ours)
+    }
+
     /// How many points its content moves for one point of a finger's scroll,
     /// in a window this tall (in the client's own points). A finger's scroll
     /// is divided by it, so that the same stroke moves every app's content
     /// as far.
     pub fn points(self, height: f64) -> f64 {
         match self {
-            Toolkit::Unknown | Toolkit::QtQuick | Toolkit::QtKde => 1.0,
+            Toolkit::Unknown | Toolkit::Ours | Toolkit::QtQuick | Toolkit::QtKde => 1.0,
             Toolkit::Gtk4 => 2.5,
             // Its step follows the size of what scrolls, which only the app
             // knows: the window's height is close where the page fills it.
@@ -212,10 +223,14 @@ impl Marks {
     /// Whether it leaves accents to us once it is offered text input: GTK 4 does. Not what has GTK 4 for its
     /// dialogs alone.
     fn leaves_accents(&self) -> bool {
-        self.takes_text() && self.toolkit() == Toolkit::Gtk4 && !self.qt_wayland && !self.ours
+        self.takes_text() && self.toolkit() == Toolkit::Gtk4 && !self.qt_wayland
     }
 
     fn toolkit(&self) -> Toolkit {
+        // Ours before all: what else it has mapped draws none of its windows.
+        if self.ours {
+            return Toolkit::Ours;
+        }
         // Chromium's engine inside another program (our own web view): that
         // program takes the scroll, not the engine's window.
         if self.embedded {
@@ -521,6 +536,24 @@ mod tests {
         assert_eq!(of_list(&list(&["/home/a b/libgtk-4.so.1/libc.so.6"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/usr/lib64/libQt6Widgets.so.6"])), Toolkit::QtWidgets);
         assert_eq!(of_list(&list(&["/usr/lib64/libQt6Quick.so.6", "/usr/lib64/libQt6QuickControls2.so.6"])), Toolkit::QtQuick);
+    }
+
+    #[test]
+    fn our_apps_are_their_own_whatever_else_they_map() {
+        const OURS: &str = "/usr/lib/rouge/kit_node_host.node";
+        for beside in [&[][..], &["/usr/lib64/libgtk-3.so.0"], &["/usr/lib64/libgtk-4.so.1"], &["/opt/x/libcef.so", "/opt/x/chrome_100_percent.pak"]] {
+            let files: Vec<_> = beside.iter().copied().chain([OURS]).collect();
+            assert_eq!(of_list(&list(&files)), Toolkit::Ours, "{beside:?}");
+        }
+    }
+
+    #[test]
+    fn our_apps_and_unknown_ones_get_the_scroll_as_it_is() {
+        for toolkit in [Toolkit::Unknown, Toolkit::Ours] {
+            assert!(!toolkit.is_corrected(), "{toolkit:?}");
+            assert_eq!((toolkit.points(500.0), toolkit.wheel_units()), (1.0, None), "{toolkit:?}");
+        }
+        assert!(Toolkit::Gtk4.is_corrected() && Toolkit::QtQuick.is_corrected());
     }
 
     #[test]
