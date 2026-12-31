@@ -90,3 +90,36 @@ test("a press on the track jumps", () => {
   drag(tree, "down", 20);
   assert.equal(motion(tree, 0.1), 0);
 });
+
+// Two fingers (T2900): `dx` is their travel since the stroke began, `w` the slider's width.
+function swiped(props) {
+  const values = [];
+  const tree = rendered({ ...props, isSwipeable: true, onChange: (v) => values.push(v) });
+  const over = () => hosts(tree, (p) => p.onSwipe)[0];
+  // A knob's travel of 100 pt.
+  const w = 100 + knob(tree).props.style.w;
+  const swipe = (phase, dx) => act(() => over().props.onSwipe({ phase, dx, w }));
+  return { values, swipe };
+}
+
+test("turning back past an end moves the value at once", () => {
+  const { values, swipe } = swiped({ defaultValue: 0.5 });
+  swipe("down", 150);
+  assert.equal(values.at(-1), 1, "100 pt past the end");
+  swipe("move", 140);
+  assert.ok(Math.abs(values.at(-1) - 0.9) < 1e-6, `10 pt back: ${values.at(-1)}`);
+  swipe("move", -100);
+  assert.equal(values.at(-1), 0);
+  swipe("up", -90);
+  assert.ok(Math.abs(values.at(-1) - 0.1) < 1e-6, `and at the start: ${values.at(-1)}`);
+});
+
+test("a stepped slider loses no small movement", () => {
+  const { values, swipe } = swiped({ min: 0, max: 10, step: 1, defaultValue: 8 });
+  swipe("down", 4);
+  for (let dx = 8; dx <= 40; dx += 4) swipe("move", dx);
+  assert.equal(values.at(-1), 10);
+  // Back by less than half a step at a time: 4 pt is 0.4 of a step.
+  for (let dx = 36; dx >= 28; dx -= 4) swipe("move", dx);
+  assert.equal(values.at(-1), 9);
+});

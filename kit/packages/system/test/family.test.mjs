@@ -25,6 +25,8 @@ writeFileSync(planFile, JSON.stringify({
   steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
   gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
   crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
+  pages: { lines: [first("pages"), value("pages", "value", { n: 1 }), { source: "pages.second", state: "value", value: { n: 1 } },
+    { source: "pages.second", state: "value", value: { n: 2 } }, { source: "pages.third", state: "noService" }], then: "wait" },
   soon: { lines: [first("soon"), value("soon", "value", { n: 1 })], then: "wait" },
   old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
   junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
@@ -282,6 +284,47 @@ test("a position's time is stamped once, as its line comes, and kept for a watch
   assert.equal(current(player.current).value.position.at, at, "its own time, not the later watch's");
   stopLater();
   stop();
+});
+
+test("a source first watched after its helper has spoken has what was said last, until the helper is gone", async () => {
+  // Stamped as the line comes, whenever it is read.
+  const later = (name) => ({ family: "pages", name: `pages.${name}`, read: (json, at) => ({ n: json?.n, at }) });
+  const [second, third] = [later("second"), later("third")];
+  const stop = watch(source("pages"), () => {});
+  await until(() => current(source("pages")).kind === "value", "the first value");
+  await sleep(100);
+  assert.deepEqual(current(second), { kind: "unknown" }, "nobody reads it yet");
+  const before = performance.now();
+  const stopSecond = watch(second, () => {});
+  watch(third, () => {})();
+  const read = current(second);
+  assert.equal(read.value?.n, 2, "the last that was said");
+  assert.ok(read.value.at < before, "with the time that it came at");
+  assert.deepEqual(current(third), { kind: "noService" });
+  watch(second, () => {});
+  assert.equal(current(second), read, "the same object for a watch after it");
+  assert.equal(starts("pages"), 1);
+
+  // The next helper has said nothing of it yet.
+  plan("pages", { lines: [first("pages"), value("pages", "value", { n: 5 })], then: "wait" });
+  stops.forEach((each) => each());
+  stop();
+  stopSecond();
+  watch(source("pages"), () => {});
+  await until(() => current(source("pages")).value?.n === 5, "the next helper");
+  watch(second, () => {});
+  watch(later("fourth"), () => {});
+  assert.deepEqual([current(second), current(later("fourth"))], [{ kind: "unknown" }, { kind: "unknown" }]);
+});
+
+test("what a helper said of a source that nobody read is not told once it has ended", async () => {
+  plan("crash", { lines: [first("crash"), value("crash", "value", { n: 2 }), { source: "crash.second", state: "value", value: { n: 3 } }], then: "exit" });
+  let saw = false;
+  watch(source("crash"), () => { saw ||= current(source("crash")).kind === "value"; });
+  await until(() => saw && current(source("crash")).kind === "unknown", "the helper's end");
+  const second = { family: "crash", name: "crash.second", read: (json) => ({ n: json?.n }) };
+  watch(second, () => {});
+  assert.deepEqual(current(second), { kind: "unknown" });
 });
 
 test("a source served on demand: the helper is told when it is watched, and when it no longer is", async () => {

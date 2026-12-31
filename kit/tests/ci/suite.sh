@@ -66,7 +66,7 @@ build)
   # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,artwork,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -183,6 +183,8 @@ pictures)
     bash packages/components/test/snapshots.sh /src/build/ci-pictures' || failed=1
   stage restart "bash apps/canvas/test/restart.sh" || failed=1
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
+  # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
+  stage film "node packages/canvas/test/film.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;

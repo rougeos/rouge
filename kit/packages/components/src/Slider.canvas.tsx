@@ -51,6 +51,20 @@ const SizesNote = tiwi.text`
   w-[560px]
 `;
 
+const SwipePage = tiwi.scroll`
+  w-[280px]
+  h-[160px]
+`;
+
+const SwipeColumn = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  w-[240px]
+  p-4
+  shrink-0
+`;
+
 const Behaviours = tiwi.view`
   flex
   flex-col
@@ -94,4 +108,19 @@ export const SliderBehaviour = entry("Slider: behavior", () => (
     <Slider label="Ticks" testID="slider-t" min={0} max={4} ticks={5} shouldSnapToTicks defaultValue={2} />
     <Slider label="Off" testID="slider-d" defaultValue={0.3} isDisabled />
   </Behaviours>
+), { group: "Components/Slider", size: "content" });
+
+/** To try with a trackpad: two fingers sideways move the first slider and leave the second, and up
+ *  and down scroll the box. */
+export const SliderSwipe = entry("Slider: two fingers", () => (
+  <SwipePage>
+    <SwipeColumn>
+      <Slider label="Swiped" testID="slider-swiped" defaultValue={0.5} isSwipeable />
+      <Slider label="Not swiped" testID="slider-unswiped" defaultValue={0.5} />
+      <Slider label="Swiped, stepped" min={0} max={10} step={1} defaultValue={5} isSwipeable />
+      <Slider label="Swiped, off" defaultValue={0.3} isSwipeable isDisabled />
+      <Slider label="Further down" defaultValue={0.7} isSwipeable />
+      <Slider label="Last" defaultValue={0.2} />
+    </SwipeColumn>
+  </SwipePage>
 ), { group: "Components/Slider", size: "content" });

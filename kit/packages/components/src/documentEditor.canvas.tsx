@@ -7,7 +7,7 @@ import { listTodo, squarePen } from "@rouge-kit/icons";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
-import { DocumentEditor } from "./documentEditor.tsx";
+import { DocumentEditor, type DocumentPlace } from "./documentEditor.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { List } from "./list.tsx";
 import { readDocument } from "./readDocument.ts";
@@ -91,6 +91,13 @@ const NOTES: readonly Note[] = [
       "- [x] Water the fern on the windowsill",
     ].join("\n"),
   },
+  {
+    id: "garden",
+    time: "Wednesday",
+    text: ["Garden through the year", ...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].flatMap(month => [
+      "", month, "Look at what came up, write down what did not, and order what the beds will need next month.", "- [ ] Water", "- [ ] Weed",
+    ])].join("\n"),
+  },
   { id: "dressing", time: "Tuesday", text: "Lemon dressing\nOne lemon, olive oil, a spoonful of mustard." },
   {
     id: "long",
@@ -143,6 +150,8 @@ const Notebook: FC<NotebookProps> = props => {
   const [openId, setOpenId] = useState(initialId);
   const [createdId, setCreatedId] = useState<string>();
   const editor = useRef<HostNode>(null);
+  // Where each note was left. An app keeps them in its database.
+  const [places, setPlaces] = useState<Readonly<Record<string, DocumentPlace>>>({});
   const items = useMemo(() => notes.map(note => {
     const { title, text } = readDocument(note.text);
     const preview = text.replace(/\n+/g, " ").trim();
@@ -203,6 +212,8 @@ const Notebook: FC<NotebookProps> = props => {
             placeholder="Title"
             testID={`${testID}-editor`}
             ref={editor}
+            place={places[openId]}
+            onPlaceChange={place => setPlaces(all => ({ ...all, [openId]: place }))}
             onChange={text => setNotes(all => all.map(note => note.id === openId ? { ...note, text } : note))}
           />
         </WindowContent>
@@ -220,5 +231,8 @@ export const Whole = entry("Document editor", () => <Notebook initialId="coast" 
 export const Lists = entry("Lists", () => <Notebook initialId="repairs" size="regular" testID="document-lists" />, { group: GROUP, size: "content", background: "sunken" });
 
 export const Empty = entry("Empty", () => <Notebook initialId="empty" size="regular" testID="document-empty" />, { group: GROUP, size: "content", background: "sunken" });
+
+// Two long notes to go between: each comes back with its caret and at its scroll place.
+export const Places = entry("Places", () => <Notebook initialId="repairs" size="small" testID="document-places" />, { group: GROUP, size: "content", background: "sunken" });
 
 export const LongTitle = entry("Long title", () => <Notebook initialId="long" size="small" testID="document-long-title" />, { group: GROUP, size: "content", background: "sunken" });

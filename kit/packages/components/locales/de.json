@@ -151,6 +151,30 @@
       "state": "draft",
       "translation": "{$page}"
     },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:258"
+      ],
+      "state": "draft",
+      "translation": "{$time} von {$total}"
+    },
+    "eWLlenW_": {
+      "source": "{$name}, {$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$time} von {$total}"
+    },
+    "4ANpCfLz": {
+      "source": "{$name}, {$time}",
+      "where": [
+        "src/playbackBar.tsx:265"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$time}"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
