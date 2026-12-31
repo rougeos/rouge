@@ -272,6 +272,22 @@
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
       "translation": "Fermer l’aperçu rapide"
+    },
+    "r75i--C4": {
+      "source": "Previous Page",
+      "where": [
+        "src/standard.ts:37"
+      ],
+      "state": "draft",
+      "translation": "Page précédente"
+    },
+    "Sg72K-qk": {
+      "source": "Next Page",
+      "where": [
+        "src/standard.ts:38"
+      ],
+      "state": "draft",
+      "translation": "Page suivante"
     }
   }
 }

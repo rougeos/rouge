@@ -263,6 +263,22 @@
       ],
       "state": "draft",
       "translation": "Übersicht schließen"
+    },
+    "r75i--C4": {
+      "source": "Previous Page",
+      "where": [
+        "src/standard.ts:37"
+      ],
+      "state": "draft",
+      "translation": "Vorherige Seite"
+    },
+    "Sg72K-qk": {
+      "source": "Next Page",
+      "where": [
+        "src/standard.ts:38"
+      ],
+      "state": "draft",
+      "translation": "Nächste Seite"
     }
   }
 }

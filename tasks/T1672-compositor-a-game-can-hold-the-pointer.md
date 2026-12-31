@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T02:20Z
+updated: 2026-12-31T02:27Z
 parent: T1668
 ---
 
@@ -69,3 +69,6 @@ Lean: 1
   - it is offered to every app, so it is read by two outside reviewers before it goes in. Aimed at Build 84
   - not tried: a real game, a real mouse, a game made for X11
   - next, stage 2: a line on the screen the first time an app holds the pointer, that says how to get out
+- 2026-12-31T02:27Z Both readings of stage 1 are done, and their points are being repaired, each with its own check
+  - most are about order: what ends a hold, when a press stops counting, and where the pointer stands afterwards
+  - it goes in after the repairs are read again. Still aimed at Build 84

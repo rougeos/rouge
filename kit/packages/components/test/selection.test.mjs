@@ -179,3 +179,10 @@ test("what the list told comes back late: the cursor stays where the keys went o
   for (let i = 0; i < 100; i++) refused = tell(refused, refused.state, [String(i)]);
   assert.ok(refused.told.length <= 32, "an app that gives nothing back");
 });
+
+test("typing goes to a name that comes inside isolates, as an app's does", () => {
+  const names = { a: "\u2068Books\u2069", b: "\u2068Browser\u2069", c: "\u200f\u2068Player\u2069" };
+  const r = { order: ["a", "b", "c"] };
+  assert.equal(typeSelect(r, (k) => names[k], null, "br"), "b");
+  assert.equal(typeSelect(r, (k) => names[k], "a", "p"), "c");
+});

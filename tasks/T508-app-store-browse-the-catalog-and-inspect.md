@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T02:09Z
+updated: 2026-12-31T03:15Z
 blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
 waiting: the owner
 parent: T118
@@ -600,3 +600,6 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-31T02:09Z The owner in T2392, December 30, 2026
   - “Not juste a rounded square, we also add a standard border.”
   - Kit will draw the border in AppIcon. Use that shared component for the catalog and installed copy so they get the same border once.
+- 2026-12-31T03:08Z I checked the installed Text Editor example against the first-launch question. T851 will correct the data shown in the existing permission report without changing this design preview.
+  - When integrating iteration 11, distinguish the first-launch question about the person’s files from the separate denied requests for GVfs folders. The presence of a files question alone cannot turn every folder into a question.
+- 2026-12-31T03:15Z Use System App for an app supplied with the system. Keep the raw image source for matching, and avoid printing “image” again in Library, the product header, Details and access reports. The sample Files tile has no live source. T2851 supplies names. Keep an absent version out of the page.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T01:40Z
+updated: 2026-12-31T02:53Z
 waiting: the owner
 preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
@@ -90,6 +90,10 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - your turn: Is the page on top right now?
   - In dark, shall I add a thin light line at its edge? (my pick: yes)
   - For the arrow at the edge: the round button, the edge tab, or both for apps to choose from?
+- 2026-12-31T02:53Z agent: The last fault is repaired: a swipe whose first movement goes a little up or down is a swipe now. Close the preview and open it again.
+  - Scripted strokes that begin down or on the slant go back and forward now, on a Mac; before, about 1 in 15 scrolled instead.
+  - Scrolling up and down was compared over your 3,047 recorded strokes: 9 are not the same at every moment. 4 of them now count as swipes; the other 5 end where they did.
+  - The questions of iteration 6 stay the same. Real fingers have not tried it yet.
 
 ## Done when
 
@@ -218,3 +222,10 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - A small renderer change on our fork would avoid that. It is the coordinator's choice; the preview stays at d3b7c1db3.
 - 2026-12-31T01:40Z Piece A written on kit/t973-four-points: a proposed renderer call (scroll_wheel_and_listen), judged at 4 pt in kit and in the web view. No push to the fork; preview branches not moved.
 - 2026-12-31T01:40Z Replay of 3,047 recorded vertical strokes in six layouts, with and without a swipe above: 4 become swipes; 5 others lag on the way and end the same; the rest match at every frame.
+- 2026-12-31T02:39Z Trial on the test machine (focused canvas): the step-1 table passes, and strokes starting a point down or on the slant now go back.
+- 2026-12-31T02:39Z Over a web page a fault found and fixed: a stroke whose first event already moved was taken for more of the stroke before. Text field and frame cases pass.
+- 2026-12-31T02:53Z A stroke is judged after 4 points of movement, and a list or a page gets the movements meanwhile (kit/t973-four-points, 52cacfeabe), accepted by the coordinator
+  - 30 tests, a replay of 3,047 recorded strokes, and strokes made through the system on a Mac, in both previews
+  - it needs one more call in the renderer; that goes to our fork together with the swipe, once the owner has said that it is right
+  - one recorded stroke in a list at its end moves the inner list and not the outer one: accepted
+  - both previews are on it now (T973, T2691), with ready modules

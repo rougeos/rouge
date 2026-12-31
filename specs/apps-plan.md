@@ -6,7 +6,9 @@
 
 With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal check. The browser kept the address and reason when the engine could not start. The separate development trials with local pages passed all seven download cases and restored a stalled page with one Reload (T503).
 
-**Image 34 candidate.** OS started run 52866406580 at `e38ed988ab`. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64, open and reopen Notes from the launcher and repeat Task Manager’s X11 Quit check after T2798.
+**Image 34 candidate.** OS started run 52866406580 at `e38ed988ab`. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64 and repeat Task Manager’s X11 Quit check after T2798.
+
+**Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. OS plans to package Notes for test image 36. On both processors, open it from the launcher, edit a note, quit and reopen it. Verify the text and selection.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
@@ -24,7 +26,13 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 All 30 open Apps previews could find a matching native module on December 30 (T2843). A hosted Mac supplied the one missing build for external disks. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
 
-**Desktop 84 (T2849, T102).** Files needs the new Peek panel and its page shortcuts in the same build. Keep the thumbnail choice with each window. Check stepping between files, dismissal and slow reads in the file dialog on both processors. Move Preview’s reader (T643) to the same page column and shortcuts independently.
+**Desktop 83 candidate.** Kit started its final runs at `8ae83a9a08` (52888498593 and 52888502060). That revision includes keyboard reordering in Favorites (T2060), updated checked controls (T1870) and the restore fixes for Files (T2827, T2835). Long menus that scroll (T1543) moved to desktop 84.
+
+**Image 33 on the x86_64 test PC.** Cosmos opened both pages, went Back and recovered after correcting a bad address. Its menu quit the app. With the standard shortcut bound on the Apps branch (`ff31cc42bf`), Quit works in the address field. A focused page receives the shortcut instead (T2852). Repeat with Kit’s fix before landing the binding (T503).
+
+Software installed Text Editor in 20 seconds with one press. The edited document and app data survived removal while the app kept running. The fix at `d4ef2eb794` separates the first-launch question about personal files from the other refused requests (T851). All 283 Software tests passed on each processor. Check the installed wording after the next Apps landing. Keep the app’s name, icon and summary after installation and explain when it stays open after removal (T508). Kit tracks the dock icon (T2850) and OS the missing names of bundled apps (T2851).
+
+**Desktop 84 (T2849, T102).** Kit has the Files change at `19c43cbb3f` for the same build as the new Peek panel. Each Linux processor passed 891 Files tests, including page keys, a separate thumbnail choice for each dialog, dismissal and late reads. The dialog test uses a substitute decoder. Check the combined build, including two quick presses of Page Down, before closing T2849. Preview’s reader (T643) uses the same page column and shortcuts on a separate branch.
 
 ## Order of work
 
@@ -66,11 +74,13 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    On image 33, the same saved window returned after a desktop session restart. Ctrl-W removed only the closed window’s record. A manual launch after both windows closed opened Home with a new window key at the old position (T1678). An app that opened automatically took the keyboard. Repeat on the first TEST image with desktop 83 (T2827). Before any input, check which window has the keyboard. The first Ctrl-N should open another Files window.
 
-   A desktop restore can overlap a crash offer. Check ownership before showing a restored folder, including its first loading frame. If the database refuses a write, check that Kit can remove the restored window from the offer (T2835) and report any uncertainty. Keep uncertain records (T2105).
+   A desktop restore can overlap a crash offer. The Files branch at `8495b2bee4` checks which run owns a window before showing the folder (T1678, T2835). On both Linux architectures, upgrading kept the selection, the older app left the data and backup intact and closing Home left Work open. Group this change with Software after desktop 83 lands. On the installed desktop, check a refused write, a crash during restore, manual launch and expiry. Confirm that a closed folder stays closed and the other remains available. Keep uncertain records (T2105).
 
    **Files on the Air.** On x86_64 TEST image 33, opening Downloads from the dock kept Home’s selection intact (T2760, 52884300267). Ctrl-Q closed both windows and removed the dock dot. Clicking Files reopened Home (T2754). After the dock refused an unreadable folder, Home still lacked keyboard focus at 4.62 seconds. It had focus again by 6.55 seconds (T2848).
 
-   Repeat on the Air with desktop 81 or later. On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+   Repeat the dock and selection checks on the Air with image 34. On the first image with desktop 84’s fix (`41a5315ed3`, T2848), try typing in Home immediately after the dock refuses a folder. If the person switched windows, the newly chosen window should keep the keyboard.
+
+   On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
@@ -112,7 +122,7 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 On image 31, Settings showed that App Permissions were unavailable during a service restart. The saved microphone and identity choices returned within 12 seconds without a write (T2618). On arm64, interrupting a check before saving required a fresh press (T498).
 
-In first setup (T497), keep the approved input style (T2787) and Personal setup spacing. Replace example names with prompts and let the person edit the suggested computer name. Use the system’s current static name as the suggestion in the installed app. Try a single page for location, usage data and error reports. Start with location on and let people switch it off to enter a city. Shorten its explanation and review the shared two-line row with Kit (T2823). Leave usage data and error reports off and use sample data until the reporting questions in Q129 are settled. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
+In first setup (T497), keep the approved input style (T2787) and Personal setup spacing. Replace example names with prompts and let the person edit the suggested computer name. Use the system’s current static name as the suggestion in the installed app. Try a single page for location, usage data and error reports. Start with location on and let people switch it off to enter a city. Shorten its explanation and review the shared two-line row with Kit (T2823). Leave usage data and error reports off and use sample data until the reporting questions in Q129 are settled. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) separately. The owner kept the existing lock screen controls in T2595.
 
 On both Linux architectures the Notes window at `f35d9f033f` preserved the draft when the database refused a write, held Close and Quit, saved once on Retry and reopened the edit (T496, T978). The controller and tests on main match both runs (T970). On a clean install, launch Notes with the shared editor from desktop 82 (T791, T1593) and repeat the recovery check. Check short documents and empty lists with the approved scrollbar (T2336, T2738, T2778). Preserve [library identity](17-first-party-apps.md#notes) and formatting (T1477, T2241). Keep the compact save warning until Kit supplies a shared in-app banner (T2784).
 
@@ -184,7 +194,9 @@ The automatic question needs the system to tell the desktop when an app is waiti
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The combined Files and Preview checks passed on both processors. Before landing, resolve the interrupted transfer notice in Files (T1689) and repeat the combined checks.
+The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The combined Files and Preview checks passed on both processors. Before landing, resolve the interrupted transfer notice in Files (T1689) and repeat the combined checks with desktop 84’s shared reader.
+
+At `3e83a5b1a8` Preview and Peek use Kit’s page column and page keys. Preview counts two quick key presses from the requested page even while the first one is still scrolling. Both processors passed 40 tests and produced identical pictures of the three PDF examples in light and dark at 1× and 2×. Opening an installed document still needs T844.
 
 The owner approved the PDF layout in T643 iteration 12. Open PDFs at the size of the first page, filling the content area. Connect continuous scrolling and the optional thumbnail sidebar to the reader shared with Peek (T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize. Stop if the document changes between reads. The shared reader decoded the same scan twice at the same size. The second read took 220 ms at 1× and 237 ms at 2× on x86_64. On arm64 it took 245 ms and 263 ms respectively. Each result is the median of three reads on hosted runners. Kit tracks reusing the first picture in T2830. Measure when the first page appears in a real window separately.
 
@@ -240,7 +252,7 @@ Review interrupted copies and moves in the same window (T1689). Distinguish a co
 
 Then check how Files can warn before a copy that cannot fit (T2508). Account for a Home that grows and for copies that share disk blocks. Keep handling a full disk during the copy, including when the initial estimate is missing.
 
-Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. Check keyboard reordering when Kit supplies it.
+Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. With desktop 83, check Option-Up and Option-Down on a focused row. Home should open no menu when there are no actions.
 
 For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 

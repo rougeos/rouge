@@ -193,5 +193,7 @@ export function typeSelect(rows: Rows, text: (k: string) => string, cursor: stri
   const from = at + (typed.length === 1 ? 1 : 0);
   const order = [...live.slice(Math.max(0, from)), ...live.slice(0, Math.max(0, from))];
   const t = typed.toLowerCase();
-  return order.find((k) => text(k).toLowerCase().startsWith(t)) ?? null;
+  // What sets a name apart from the words around it (isolates and other marks of direction) is not
+  // typed: an app's name may come inside them (T2834).
+  return order.find((k) => text(k).replace(/\p{Bidi_Control}/gu, "").toLowerCase().startsWith(t)) ?? null;
 }

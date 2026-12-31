@@ -75,7 +75,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const { person, hasOtherAccount } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
-  const { isMoving } = useSceneMotion(number, !isResting && battery?.state !== "discharging");
+  const { isMoving } = useSceneMotion(number, !isResting);
   const now = useLockTime(isMain && !isResting);
   const { leaving } = useLockMove(state);
 
