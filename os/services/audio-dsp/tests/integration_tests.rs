@@ -287,10 +287,14 @@ fn test_cli_behavior_and_unit_hardening() {
 
     let help = Command::new(bin).arg("--help").output().unwrap();
     assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout).contains("--check"));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("--check"));
+    assert!(help_text.contains("--state-dir"));
 
     let bad_arg = Command::new(bin).arg("--bogus").output().unwrap();
     assert_eq!(bad_arg.status.code(), Some(2));
+    let bad_state = Command::new(bin).args(["--state-dir", ""]).output().unwrap();
+    assert_eq!(bad_state.status.code(), Some(2));
 
     let empty_dir = temp_test_dir("cli-empty");
     let check = Command::new(bin)
@@ -324,8 +328,35 @@ fn test_cli_behavior_and_unit_hardening() {
         "TasksMax=2",
         "MemoryMax=32M",
         "MemorySwapMax=0",
+        "RuntimeDirectory=rouge-audio-dsp",
+        "RuntimeDirectoryMode=0700",
+        "RuntimeDirectoryPreserve=yes",
     ] {
         assert!(unit.contains(required), "unit missing {required}");
+    }
+
+    // Privacy invariant: when repo tree is present, verify udev isolates speaker IV-sense
+    // node `pcmC*D2c` strictly to `0660 root:rouge-audio-dsp` with `TAG-="uaccess"` so normal
+    // seat users and sandboxed apps receive EACCES.
+    let rules_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../files/variants/apple/udev/72-audio-rouge-apple.rules");
+    if let Ok(rules) = fs::read_to_string(&rules_path) {
+        let d2c_rule = rules
+            .lines()
+            .find(|l| !l.trim_start().starts_with('#') && l.contains("KERNEL==\"pcmC*D2c\""))
+            .expect("missing pcmC*D2c udev rule");
+        for required in [
+            "DRIVERS==\"snd-soc-macaudio\"",
+            "OWNER:=\"root\"",
+            "GROUP:=\"rouge-audio-dsp\"",
+            "MODE:=\"0660\"",
+            "TAG-=\"uaccess\"",
+        ] {
+            assert!(
+                d2c_rule.contains(required),
+                "pcmC*D2c udev rule missing privacy isolation clause {required}: {d2c_rule}"
+            );
+        }
     }
 }
 

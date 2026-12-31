@@ -66,6 +66,7 @@ fn j313_test_profile() -> SignalPathProfile {
             idle_release_ms: 500,
             dsp: None,
             protection: None,
+            thermal_sense: None,
         },
     }
 }
@@ -2206,4 +2207,445 @@ fn test_round1_pipewire_512f_burst_delivery_with_stage2a_lookahead_and_engine_ha
         err_h8.contains("consecutive audio stalls"),
         "unexpected err: {err_h8}"
     );
+}
+
+// =========================================================================
+// Stage 2b Closed-Loop IV-Sense Engine Tests (T2921)
+// =========================================================================
+
+fn j313_stage2b_optin_profile() -> SignalPathProfile {
+    use rouge_audio_dsp::thermal_sense::{SpeakerThermalParams, ThermalSenseConfig};
+    let mut p = j313_test_profile();
+    p.limiter.protection = Some(ProtectionConfig {
+        excursion_hp_hz: 150,
+        rms_ceiling_cdb: -3300,
+        thermal_tau_ms: 3_000,
+        lookahead_frames: 96,
+        lookahead_release_ms: 60,
+        verifier_headroom_cdb: 50,
+        sub_hp_ceiling_cdb: -3700,
+    });
+    let left = SpeakerThermalParams {
+        tr_coil_k_per_w: 29.00,
+        tr_magnet_k_per_w: 36.00,
+        tau_coil_s: 2.40,
+        tau_magnet_s: 80.00,
+        t_limit_c: 120.0,
+        t_headroom_c: 15.0,
+        z_nominal_ohm: 4.90,
+        alpha_t_20c: 0.0037,
+        is_scale_a: 3.75,
+        vs_scale_v: 14.0,
+        is_chan: 0,
+        vs_chan: 1,
+        playback_chan: 0,
+    };
+    let right = SpeakerThermalParams {
+        is_chan: 2,
+        vs_chan: 3,
+        playback_chan: 1,
+        ..left
+    };
+    p.limiter.thermal_sense = Some(ThermalSenseConfig {
+        sense_pcm_device: 2,
+        sense_channels: 4,
+        max_rms_cdb: -3000,
+        t_ambient_c: 50.0,
+        t_hysteresis_c: 5.0,
+        sense_hp_hz: 400,
+        min_sense_current_a: 0.05,
+        r_tolerance_margin_c: 8.0,
+        r_min_ratio: 0.60,
+        r_max_ratio: 2.50,
+        expected_v_full_scale_v: 8.92,
+        v_match_min_ratio: 0.65,
+        v_match_max_ratio: 1.50,
+        max_sense_stall_periods: 4,
+        speakers: vec![left, right],
+    });
+    p
+}
+
+struct Stage2bMockBackend {
+    state_dir: PathBuf,
+    stop: bool,
+    now_ns: u64,
+    lease_held: bool,
+    sense_running: bool,
+    sense_starts: u32,
+    sense_drops: u32,
+    grants: u32,
+    revokes: u32,
+    last_written_block: Vec<i32>,
+    queue: VecDeque<(Vec<i32>, u64)>,
+    sense_mode: Stage2bSenseMode,
+    step: usize,
+    pending_sense_periods: u32,
+    overrun_steps: Vec<usize>,
+    stall_mode: bool,
+    desync_burst: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Stage2bSenseMode {
+    Nominal,
+    ScaleMismatchHalf,
+    ShortedCoil,
+}
+
+impl Stage2bMockBackend {
+    fn new(state_dir: PathBuf, sense_mode: Stage2bSenseMode) -> Self {
+        Self {
+            state_dir,
+            stop: false,
+            now_ns: 1_000_000_000,
+            lease_held: false,
+            sense_running: false,
+            sense_starts: 0,
+            sense_drops: 0,
+            grants: 0,
+            revokes: 0,
+            last_written_block: vec![0i32; 512],
+            queue: VecDeque::new(),
+            sense_mode,
+            step: 0,
+            pending_sense_periods: 0,
+            overrun_steps: Vec::new(),
+            stall_mode: false,
+            desync_burst: false,
+        }
+    }
+}
+
+impl SignalPathBackend for Stage2bMockBackend {
+    fn stop_requested(&self) -> bool {
+        self.stop
+    }
+    fn now_boottime_ns(&self) -> Result<u64, String> {
+        Ok(self.now_ns)
+    }
+    fn is_loopback_active(&mut self) -> Result<bool, String> {
+        Ok(!self.queue.is_empty())
+    }
+    fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
+        self.stop = true;
+        Ok(WaitOutcome::StopRequested)
+    }
+    fn sleep_stoppable_ms(&mut self, _ms: u32) -> Result<WaitOutcome, String> {
+        self.stop = true;
+        Ok(WaitOutcome::StopRequested)
+    }
+    fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn drop_loopback_capture(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError> {
+        let Some((blk, dt)) = self.queue.pop_front() else {
+            self.stop = true;
+            return Err(PcmReadError::Interrupted);
+        };
+        self.now_ns += dt;
+        buf.copy_from_slice(&blk);
+        Ok(())
+    }
+    fn read_sleep_count(&mut self) -> Result<u32, String> {
+        Ok(0)
+    }
+    fn verify_and_ensure_route(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn grant_or_renew_lease(&mut self, _lease_ms: u32) -> Result<(), LeaseWriteError> {
+        self.lease_held = true;
+        self.grants += 1;
+        Ok(())
+    }
+    fn revoke_lease(&mut self) -> Result<(), String> {
+        self.lease_held = false;
+        self.revokes += 1;
+        Ok(())
+    }
+    fn prepare_hw_playback(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn drop_hw_playback(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn write_hw_period(
+        &mut self,
+        block: &ProcessedBlock<'_>,
+        _block_deadline_ns: u64,
+    ) -> Result<(), PcmWriteError> {
+        self.last_written_block.copy_from_slice(block.samples());
+        if self.sense_running {
+            self.pending_sense_periods = self
+                .pending_sense_periods
+                .saturating_add(if self.desync_burst { 6 } else { 1 });
+        }
+        Ok(())
+    }
+    fn write_hw_zero_period(&mut self, _block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+        Ok(())
+    }
+    fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {
+        Ok(HwPlaybackStatus {
+            is_running: true,
+            delay_frames: 1024,
+        })
+    }
+    fn set_rate_shift_ppm(&mut self, _ppm: i32) -> Result<(), String> {
+        Ok(())
+    }
+    fn has_sense_pcm(&self) -> bool {
+        true
+    }
+    fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+        assert!(
+            self.lease_held,
+            "PRIVACY VIOLATION: sense capture started without held lease!"
+        );
+        self.sense_running = true;
+        self.sense_starts += 1;
+        Ok(())
+    }
+    fn drop_sense_capture(&mut self) -> Result<(), String> {
+        self.sense_running = false;
+        self.pending_sense_periods = 0;
+        self.sense_drops += 1;
+        Ok(())
+    }
+    fn read_sense_period_nonblocking(
+        &mut self,
+        buf: &mut [i16],
+    ) -> Result<rouge_audio_dsp::engine::SenseReadStatus, rouge_audio_dsp::engine::SenseReadError>
+    {
+        use rouge_audio_dsp::engine::{SenseReadError, SenseReadStatus};
+        if self.stall_mode {
+            return Ok(SenseReadStatus::WouldBlock);
+        }
+        if self.pending_sense_periods == 0 {
+            return Ok(SenseReadStatus::WouldBlock);
+        }
+        self.pending_sense_periods -= 1;
+        self.step += 1;
+        if self.overrun_steps.contains(&self.step) {
+            return Err(SenseReadError::Overrun);
+        }
+        // Synthesize sense samples from last written playback block.
+        let inv_fs = 1.0 / f64::from(i32::MAX);
+        let (v_mult, i_mult, r_ohm) = match self.sense_mode {
+            Stage2bSenseMode::Nominal => (1.0, 1.0, 5.45),
+            Stage2bSenseMode::ScaleMismatchHalf => (0.5, 0.5, 5.45), // 6 dB scale error (R_hat unchanged!)
+            Stage2bSenseMode::ShortedCoil => (1.0, 1.0, 1.2),        // shorted coil!
+        };
+        for (f, pb) in self.last_written_block.as_chunks::<2>().0.iter().enumerate() {
+            let off = f * 4;
+            for ch in 0..2 {
+                let v = f64::from(pb[ch]) * inv_fs * 8.92;
+                let i = (v / r_ohm) * i_mult;
+                let qi = ((i / 3.75) * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16;
+                let qv = (((v * v_mult) / 14.0) * 32_768.0)
+                    .round()
+                    .clamp(-32_768.0, 32_767.0) as i16;
+                buf[off + ch * 2] = qi;
+                buf[off + ch * 2 + 1] = qv;
+            }
+        }
+        Ok(SenseReadStatus::Ready)
+    }
+    fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+        rouge_audio_dsp::thermal_sense::check_electrical_fault_latch_in(&self.state_dir)
+    }
+    fn write_electrical_fault_latch(&mut self, reason_code: &str) -> Result<(), String> {
+        rouge_audio_dsp::thermal_sense::write_electrical_fault_latch_in(
+            &self.state_dir,
+            reason_code,
+        )
+    }
+}
+
+#[test]
+fn stage2b_class_a_transient_sense_faults_latch_stage2a_after_three_in_ten_minutes() {
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let state_dir = std::env::temp_dir().join(format!(
+        "rouge-s2b-eng-classa-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+
+    // Inject 3 Class A sense stalls (each > 4 consecutive WouldBlock periods = 5 periods)
+    // followed by 30 more loud blocks: after 3rd transient fault, Stage 2b MUST latch
+    // permanently at Stage 2a floor (never starting sense capture again!) while music
+    // continues cleanly at Stage 2a floor!
+    let mut b = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::Nominal);
+    b.stall_mode = true;
+    for i in 0..50 {
+        b.queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+
+    let stats = run_signal_path_service(&profile, &mut b)
+        .expect("Class A transient sense faults must recover cleanly at Stage 2a floor");
+    assert_eq!(stats.sense_transient_faults, 3);
+    assert!(
+        stats.sense_latched_to_stage2a,
+        "3 transient faults in 10 minutes must latch permanently at Stage 2a floor"
+    );
+    assert_eq!(
+        b.sense_starts, 3,
+        "must stop trying to start sense capture once latched to Stage 2a floor"
+    );
+    // 1 defensive startup drop + 3 matching fault drops = 4 total.
+    assert_eq!(b.sense_drops, 4, "startup + every sense start must have a matching drop");
+    assert!(!b.sense_running);
+    assert!(!b.lease_held);
+    assert!(
+        !rouge_audio_dsp::thermal_sense::check_electrical_fault_latch_in(&state_dir).unwrap(),
+        "Class A transient sense faults must NOT write the permanent electrical-fault boot latch"
+    );
+
+    // Also verify sense overrun (-EPIPE) and desync are classified as Class A transient faults.
+    let mut b_ovr = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::Nominal);
+    b_ovr.overrun_steps = vec![3];
+    for i in 0..20 {
+        b_ovr
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let stats_ovr = run_signal_path_service(&profile, &mut b_ovr)
+        .expect("single sense overrun must recover cleanly at Stage 2a floor");
+    assert_eq!(stats_ovr.sense_transient_faults, 1);
+    assert!(!stats_ovr.sense_latched_to_stage2a);
+
+    let mut b_desync = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::Nominal);
+    b_desync.desync_burst = true;
+    for i in 0..40 {
+        b_desync
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let stats_desync = run_signal_path_service(&profile, &mut b_desync)
+        .expect("sense desync bursts must recover and latch Stage 2a after 3 faults");
+    assert_eq!(stats_desync.sense_transient_faults, 3);
+    assert!(stats_desync.sense_latched_to_stage2a);
+    let _ = std::fs::remove_dir_all(&state_dir);
+}
+
+#[test]
+fn stage2b_class_b_electrical_fault_writes_persistent_boot_latch_and_restart_stays_silent() {
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let state_dir = std::env::temp_dir().join(format!(
+        "rouge-s2b-eng-classb-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+
+    // 1. Run 1: 6 dB sense-voltage vs. playback mismatch (7th fault class!) must revoke lease,
+    //    drop sense capture, exit Err, and write `<state_dir>/electrical-fault.latch`.
+    let mut b1 = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::ScaleMismatchHalf);
+    for i in 0..80 {
+        b1.queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let err = run_signal_path_service(&profile, &mut b1)
+        .expect_err("6 dB scale mismatch must fail closed with electrical fault");
+    assert!(
+        err.contains("sense voltage mismatch"),
+        "unexpected error: {err}"
+    );
+    assert!(!b1.lease_held);
+    assert!(!b1.sense_running);
+    assert!(
+        rouge_audio_dsp::thermal_sense::check_electrical_fault_latch_in(&state_dir).unwrap(),
+        "Class B electrical fault must write persistent boot latch file"
+    );
+
+    // 2. Run 2 (simulated systemd Restart=on-failure): even with loud audio waiting on loopback,
+    //    service MUST detect the latch BEFORE granting any lease, keep speakers muted (0 grants,
+    //    0 sense starts), and exit cleanly when stopped!
+    let mut b2 = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::Nominal);
+    for i in 0..40 {
+        b2.queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let stats2 = run_signal_path_service(&profile, &mut b2)
+        .expect("restarted service with boot latch must park silently and exit Ok on stop");
+    assert!(stats2.electrical_fault_latched);
+    assert_eq!(b2.grants, 0, "latched restart MUST NEVER grant a lease!");
+    assert_eq!(
+        b2.sense_starts, 0,
+        "latched restart MUST NEVER start sense capture!"
+    );
+    assert!(b2.revokes >= 1, "latched restart must enforce lease revoke=0");
+    assert!(!b2.lease_held);
+    let _ = std::fs::remove_dir_all(&state_dir);
+
+    // 3. Also verify shorted coil (Class B impedance fault) writes persistent boot latch.
+    let state_dir_short = std::env::temp_dir().join(format!(
+        "rouge-s2b-eng-short-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let mut b_short = Stage2bMockBackend::new(state_dir_short.clone(), Stage2bSenseMode::ShortedCoil);
+    for i in 0..80 {
+        b_short
+            .queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    let err_short = run_signal_path_service(&profile, &mut b_short)
+        .expect_err("shorted coil must fail closed and write boot latch");
+    assert!(err_short.contains("impedance out of range"), "unexpected err: {err_short}");
+    assert!(
+        rouge_audio_dsp::thermal_sense::check_electrical_fault_latch_in(&state_dir_short).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(&state_dir_short);
+}
+
+#[test]
+fn stage2b_privacy_invariant_drops_sense_capture_immediately_on_silence_release() {
+    let profile = j313_stage2b_optin_profile();
+    let n = 256 * 2;
+    let state_dir = std::env::temp_dir().join(format!(
+        "rouge-s2b-eng-priv-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+
+    let mut b = Stage2bMockBackend::new(state_dir.clone(), Stage2bSenseMode::Nominal);
+    // 10 loud blocks -> lease granted + sense started; then 140 silent blocks (covering
+    // HPF/lookahead tail decay + 94 blocks = 500 ms silence release + trailing silence) ->
+    // silence release MUST immediately drop sense capture and keep it dropped while idle!
+    for i in 0..10 {
+        b.queue
+            .push_back((full_scale_block(n, i * 256), PERIOD_NS_48K_256));
+    }
+    for _ in 0..140 {
+        b.queue.push_back((silent_block(n), PERIOD_NS_48K_256));
+    }
+
+    let stats = run_signal_path_service(&profile, &mut b).expect("clean silence release");
+    assert_eq!(stats.silence_releases, 1);
+    assert_eq!(b.sense_starts, 1);
+    // 1 defensive startup drop + 1 immediate silence-release drop = 2 total.
+    assert_eq!(
+        b.sense_drops, 2,
+        "silence release MUST immediately drop sense capture (privacy invariant)"
+    );
+    assert!(!b.sense_running);
+    let _ = std::fs::remove_dir_all(&state_dir);
 }

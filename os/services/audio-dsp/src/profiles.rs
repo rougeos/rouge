@@ -17,6 +17,7 @@ use crate::limiter::{LimiterConfig, LimiterError};
 use crate::protection::{
     ProtectionConfig, MIN_SUB_HP_BELOW_RMS_CDB, STAGE1_MAX_UNPROTECTED_CEILING_CDB,
 };
+use crate::thermal_sense::{SpeakerThermalParams, ThermalSenseConfig, MAX_SENSE_SPEAKERS};
 
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 pub const MAX_DT_BYTES: usize = 64 * 1024;
@@ -62,6 +63,37 @@ pub struct Stage2aModelBounds {
     pub max_sub_hp_cdb: i32,
 }
 
+/// Compiled-in Stage 2b closed-loop IV-sense thermal protection bounds (`T2921`).
+///
+/// Uses exact integer milli-units for temperatures (`mC`) and voltages (`mV`) so
+/// compiled model bounds remain strictly `Eq`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stage2bModelBounds {
+    /// Hardware ALSA capture device carrying IV-sense (`2` -> `pcmC<H>D2c` on j313).
+    pub sense_pcm_device: u32,
+    /// Interleaved `S16_LE` channel count on sense PCM (`4` on j313).
+    pub sense_channels: usize,
+    /// Absolute compiled-in Stage 2b continuous RMS cap (`-1500` = `-15.00 dBFS` on j313).
+    pub max_rms_cdb: i32,
+    /// Minimum warm closed-machine ambient temperature in milli-°C (`50_000` = `50.0 °C`).
+    pub min_t_ambient_mc: i32,
+    /// Maximum allowed coil temperature limit in milli-°C (`120_000` = `120.0 °C`).
+    pub max_t_limit_mc: i32,
+    /// Minimum required thermal headroom below `t_limit` in milli-°C (`15_000` = `15.0 °C`).
+    pub min_t_headroom_mc: i32,
+    /// Minimum above-resonance HPF cutoff in Hz for live `R_hat` estimation (`300` Hz on j313).
+    pub min_sense_hp_hz: u32,
+    /// Minimum explicit hot-side temperature tolerance margin in milli-°C (`5_000` = `5.0 °C`).
+    pub min_r_tolerance_margin_mc: i32,
+    /// Allowed bounds on expected full-scale amp peak voltage in millivolts (`7_000..=11_000`).
+    pub min_expected_v_full_scale_mv: u32,
+    pub max_expected_v_full_scale_mv: u32,
+    /// Maximum allowed consecutive missing sense periods before Class A stall fault (`4`).
+    pub max_sense_stall_periods: u32,
+    /// Expected number of monitored speaker coils (`2` on j313).
+    pub expected_speakers: usize,
+}
+
 /// Compiled-in per-model safety bounds enforced on every loaded profile (`S3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KnownModelBounds {
@@ -69,6 +101,7 @@ pub struct KnownModelBounds {
     pub exact_compatible: &'static str,
     pub max_ceiling_cdb: i32,
     pub stage2a: Stage2aModelBounds,
+    pub stage2b: Stage2bModelBounds,
     pub sample_rate_hz: u32,
     pub channels: usize,
     pub period_frames: usize,
@@ -119,6 +152,22 @@ pub const J313_MODEL_BOUNDS: KnownModelBounds = KnownModelBounds {
         min_verifier_headroom_cdb: 50,
         max_verifier_headroom_cdb: 100,
         max_sub_hp_cdb: -2200,
+    },
+    stage2b: Stage2bModelBounds {
+        // MIT 2.0.2 j313.conf (`visense_pcm = 2`, `channels = 4`, `t_ambient = 50.0`,
+        // `t_limit = 120.0`, `t_headroom = 15.0`) + tas2770/macaudio fixed amp gain.
+        sense_pcm_device: 2,
+        sense_channels: 4,
+        max_rms_cdb: -1500,
+        min_t_ambient_mc: 50_000,
+        max_t_limit_mc: 120_000,
+        min_t_headroom_mc: 15_000,
+        min_sense_hp_hz: 300,
+        min_r_tolerance_margin_mc: 5_000,
+        min_expected_v_full_scale_mv: 7_000,
+        max_expected_v_full_scale_mv: 11_000,
+        max_sense_stall_periods: 4,
+        expected_speakers: 2,
     },
     sample_rate_hz: 48_000,
     channels: 2,
@@ -206,6 +255,7 @@ const SIGNAL_PATH_LIMITER_FIELDS: &[&str] = &[
     "idle_release_ms",
     "dsp",
     "protection",
+    "thermal_sense",
 ];
 const SIGNAL_PATH_PROTECTION_FIELDS: &[&str] = &[
     "excursion_hp_hz",
@@ -215,6 +265,38 @@ const SIGNAL_PATH_PROTECTION_FIELDS: &[&str] = &[
     "lookahead_release_ms",
     "verifier_headroom_db",
     "sub_hp_ceiling_db",
+];
+const SIGNAL_PATH_THERMAL_SENSE_FIELDS: &[&str] = &[
+    "sense_pcm_device",
+    "sense_channels",
+    "max_rms_db",
+    "t_ambient_c",
+    "t_hysteresis_c",
+    "sense_hp_hz",
+    "min_sense_current_a",
+    "r_tolerance_margin_c",
+    "r_min_ratio",
+    "r_max_ratio",
+    "expected_v_full_scale_v",
+    "v_match_min_ratio",
+    "v_match_max_ratio",
+    "max_sense_stall_periods",
+    "speakers",
+];
+const SIGNAL_PATH_THERMAL_SPEAKER_FIELDS: &[&str] = &[
+    "tr_coil_k_per_w",
+    "tr_magnet_k_per_w",
+    "tau_coil_s",
+    "tau_magnet_s",
+    "t_limit_c",
+    "t_headroom_c",
+    "z_nominal_ohm",
+    "alpha_t_20c",
+    "is_scale_a",
+    "vs_scale_v",
+    "is_chan",
+    "vs_chan",
+    "playback_chan",
 ];
 const SIGNAL_PATH_DSP_FIELDS: &[&str] = &["excursion_hp_hz", "eq", "envelope"];
 const SIGNAL_PATH_EQ_BAND_FIELDS: &[&str] = &["kind", "freq_hz", "q", "gain_db"];
@@ -437,6 +519,7 @@ pub struct SignalPathLimiterParams {
     pub idle_release_ms: u32,
     pub dsp: Option<DspConfig>,
     pub protection: Option<ProtectionConfig>,
+    pub thermal_sense: Option<ThermalSenseConfig>,
 }
 
 impl SignalPathLimiterParams {
@@ -450,6 +533,7 @@ impl SignalPathLimiterParams {
             idle_release_ms: self.idle_release_ms,
             dsp: self.dsp.clone(),
             protection: self.protection,
+            thermal_sense: self.thermal_sense.clone(),
         };
         cfg.validate()?;
         Ok(cfg)
@@ -557,6 +641,99 @@ impl SignalPathLimiterParams {
         Ok(())
     }
 
+    fn validate_thermal_sense_against_bounds(
+        &self,
+        ts: &ThermalSenseConfig,
+        prot: &ProtectionConfig,
+        b: &KnownModelBounds,
+    ) -> Result<(), String> {
+        let s2b = &b.stage2b;
+        if ts.sense_pcm_device != s2b.sense_pcm_device {
+            return Err(format!(
+                "thermal_sense sense_pcm_device {} != compiled {} for '{}'",
+                ts.sense_pcm_device, s2b.sense_pcm_device, b.id
+            ));
+        }
+        if ts.sense_channels != s2b.sense_channels {
+            return Err(format!(
+                "thermal_sense sense_channels {} != compiled {} for '{}'",
+                ts.sense_channels, s2b.sense_channels, b.id
+            ));
+        }
+        if ts.max_rms_cdb > s2b.max_rms_cdb || ts.max_rms_cdb > self.ceiling_cdb {
+            return Err(format!(
+                "thermal_sense max_rms_db {} cdB exceeds compiled Stage 2b cap {} cdB / ceiling {} cdB for '{}'",
+                ts.max_rms_cdb, s2b.max_rms_cdb, self.ceiling_cdb, b.id
+            ));
+        }
+        if ts.max_rms_cdb < prot.rms_ceiling_cdb {
+            return Err(format!(
+                "thermal_sense max_rms_db {} cdB below Stage 2a floor {} cdB for '{}'",
+                ts.max_rms_cdb, prot.rms_ceiling_cdb, b.id
+            ));
+        }
+        let min_amb_c = f64::from(s2b.min_t_ambient_mc) * 1.0e-3;
+        if ts.t_ambient_c < min_amb_c {
+            return Err(format!(
+                "thermal_sense t_ambient_c {} C below compiled warm-machine min {min_amb_c} C for '{}'",
+                ts.t_ambient_c, b.id
+            ));
+        }
+        if ts.sense_hp_hz < s2b.min_sense_hp_hz {
+            return Err(format!(
+                "thermal_sense sense_hp_hz {} Hz below compiled min {} Hz for '{}'",
+                ts.sense_hp_hz, s2b.min_sense_hp_hz, b.id
+            ));
+        }
+        let min_margin_c = f64::from(s2b.min_r_tolerance_margin_mc) * 1.0e-3;
+        if ts.r_tolerance_margin_c < min_margin_c {
+            return Err(format!(
+                "thermal_sense r_tolerance_margin_c {} C below compiled min {min_margin_c} C for '{}'",
+                ts.r_tolerance_margin_c, b.id
+            ));
+        }
+        let min_v = f64::from(s2b.min_expected_v_full_scale_mv) * 1.0e-3;
+        let max_v = f64::from(s2b.max_expected_v_full_scale_mv) * 1.0e-3;
+        if !(min_v..=max_v).contains(&ts.expected_v_full_scale_v) {
+            return Err(format!(
+                "thermal_sense expected_v_full_scale_v {} V outside compiled {min_v}..={max_v} V for '{}'",
+                ts.expected_v_full_scale_v, b.id
+            ));
+        }
+        if ts.max_sense_stall_periods == 0 || ts.max_sense_stall_periods > s2b.max_sense_stall_periods
+        {
+            return Err(format!(
+                "thermal_sense max_sense_stall_periods {} outside 1..={} for '{}'",
+                ts.max_sense_stall_periods, s2b.max_sense_stall_periods, b.id
+            ));
+        }
+        if ts.speakers.len() != s2b.expected_speakers {
+            return Err(format!(
+                "thermal_sense speakers count {} != compiled {} for '{}'",
+                ts.speakers.len(),
+                s2b.expected_speakers,
+                b.id
+            ));
+        }
+        let max_limit_c = f64::from(s2b.max_t_limit_mc) * 1.0e-3;
+        let min_headroom_c = f64::from(s2b.min_t_headroom_mc) * 1.0e-3;
+        for (idx, spk) in ts.speakers.iter().enumerate() {
+            if spk.t_limit_c > max_limit_c {
+                return Err(format!(
+                    "thermal_sense speakers[{idx}].t_limit_c {} C exceeds compiled max {max_limit_c} C for '{}'",
+                    spk.t_limit_c, b.id
+                ));
+            }
+            if spk.t_headroom_c < min_headroom_c {
+                return Err(format!(
+                    "thermal_sense speakers[{idx}].t_headroom_c {} C below compiled min {min_headroom_c} C for '{}'",
+                    spk.t_headroom_c, b.id
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_against_bounds(&self, b: &KnownModelBounds) -> Result<(), String> {
         if self.ceiling_cdb > b.max_ceiling_cdb {
             return Err(format!(
@@ -593,6 +770,15 @@ impl SignalPathLimiterParams {
         } else if let Some(prot) = &self.protection {
             self.validate_protection_against_bounds(prot, b)?;
         }
+        if let Some(ts) = &self.thermal_sense {
+            let prot = self.protection.as_ref().ok_or_else(|| {
+                format!(
+                    "thermal_sense requires Stage 2a protection to be present as the floor for '{}'",
+                    b.id
+                )
+            })?;
+            self.validate_thermal_sense_against_bounds(ts, prot, b)?;
+        }
         Ok(())
     }
 }
@@ -607,6 +793,80 @@ fn parse_protection_config(v: &JsonValue) -> Result<ProtectionConfig, String> {
         lookahead_release_ms: v.get_u32("lookahead_release_ms")?,
         verifier_headroom_cdb: v.get_cdb_str_or_num("verifier_headroom_db")?,
         sub_hp_ceiling_cdb: v.get_cdb_str_or_num("sub_hp_ceiling_db")?,
+    })
+}
+
+fn parse_thermal_sense_config(v: &JsonValue) -> Result<ThermalSenseConfig, String> {
+    v.require_known_fields(SIGNAL_PATH_THERMAL_SENSE_FIELDS, "limiter.thermal_sense")?;
+    let spk_items = v.get_array("speakers")?;
+    if spk_items.is_empty() || spk_items.len() > MAX_SENSE_SPEAKERS {
+        return Err(format!(
+            "limiter.thermal_sense.speakers count {} outside 1..={MAX_SENSE_SPEAKERS}",
+            spk_items.len()
+        ));
+    }
+    let mut speakers = Vec::with_capacity(spk_items.len());
+    for (idx, item) in spk_items.iter().enumerate() {
+        let ctx = format!("limiter.thermal_sense.speakers[{idx}]");
+        item.require_known_fields(SIGNAL_PATH_THERMAL_SPEAKER_FIELDS, &ctx)?;
+        speakers.push(SpeakerThermalParams {
+            tr_coil_k_per_w: item
+                .get_decimal_f64("tr_coil_k_per_w")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            tr_magnet_k_per_w: item
+                .get_decimal_f64("tr_magnet_k_per_w")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            tau_coil_s: item
+                .get_decimal_f64("tau_coil_s")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            tau_magnet_s: item
+                .get_decimal_f64("tau_magnet_s")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            t_limit_c: item
+                .get_decimal_f64("t_limit_c")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            t_headroom_c: item
+                .get_decimal_f64("t_headroom_c")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            z_nominal_ohm: item
+                .get_decimal_f64("z_nominal_ohm")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            alpha_t_20c: item
+                .get_decimal_f64("alpha_t_20c")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            is_scale_a: item
+                .get_decimal_f64("is_scale_a")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            vs_scale_v: item
+                .get_decimal_f64("vs_scale_v")
+                .map_err(|e| format!("{ctx}: {e}"))?,
+            is_chan: item
+                .get_u32("is_chan")
+                .map_err(|e| format!("{ctx}: {e}"))? as usize,
+            vs_chan: item
+                .get_u32("vs_chan")
+                .map_err(|e| format!("{ctx}: {e}"))? as usize,
+            playback_chan: item
+                .get_u32("playback_chan")
+                .map_err(|e| format!("{ctx}: {e}"))? as usize,
+        });
+    }
+    Ok(ThermalSenseConfig {
+        sense_pcm_device: v.get_u32("sense_pcm_device")?,
+        sense_channels: v.get_u32("sense_channels")? as usize,
+        max_rms_cdb: v.get_cdb_str_or_num("max_rms_db")?,
+        t_ambient_c: v.get_decimal_f64("t_ambient_c")?,
+        t_hysteresis_c: v.get_decimal_f64("t_hysteresis_c")?,
+        sense_hp_hz: v.get_u32("sense_hp_hz")?,
+        min_sense_current_a: v.get_decimal_f64("min_sense_current_a")?,
+        r_tolerance_margin_c: v.get_decimal_f64("r_tolerance_margin_c")?,
+        r_min_ratio: v.get_decimal_f64("r_min_ratio")?,
+        r_max_ratio: v.get_decimal_f64("r_max_ratio")?,
+        expected_v_full_scale_v: v.get_decimal_f64("expected_v_full_scale_v")?,
+        v_match_min_ratio: v.get_decimal_f64("v_match_min_ratio")?,
+        v_match_max_ratio: v.get_decimal_f64("v_match_max_ratio")?,
+        max_sense_stall_periods: v.get_u32("max_sense_stall_periods")?,
+        speakers,
     })
 }
 
@@ -733,6 +993,10 @@ impl SignalPathProfile {
             Some(prot_val) => Some(parse_protection_config(prot_val)?),
             None => None,
         };
+        let thermal_sense = match lim.get_opt("thermal_sense")? {
+            Some(ts_val) => Some(parse_thermal_sense_config(ts_val)?),
+            None => None,
+        };
 
         let profile = Self {
             id: v.get_str("id")?.to_string(),
@@ -768,6 +1032,7 @@ impl SignalPathProfile {
                 idle_release_ms: lim.get_u32("idle_release_ms")?,
                 dsp,
                 protection,
+                thermal_sense,
             },
         };
         match bounds_override {
@@ -1564,5 +1829,128 @@ mod tests {
             p.validate_with_bounds(&small_period_bounds).is_err(),
             "lookahead_frames >= period_frames must fail closed"
         );
+    }
+
+    #[test]
+    fn stage2b_thermal_sense_requires_stage2a_floor_and_enforces_compiled_bounds() {
+        assert_eq!(J313_MODEL_BOUNDS.max_ceiling_cdb, -3000);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.sense_pcm_device, 2);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.sense_channels, 4);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.max_rms_cdb, -1500);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.min_t_ambient_mc, 50_000);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.max_t_limit_mc, 120_000);
+        assert_eq!(J313_MODEL_BOUNDS.stage2b.min_t_headroom_mc, 15_000);
+
+        let prot_15 = r#",
+    "protection": {
+      "excursion_hp_hz": 150,
+      "rms_ceiling_db": "-18.00",
+      "thermal_tau_ms": 3000,
+      "lookahead_frames": 96,
+      "lookahead_release_ms": 60,
+      "verifier_headroom_db": "0.50",
+      "sub_hp_ceiling_db": "-22.00"
+    }"#;
+        let ts_15 = r#",
+    "thermal_sense": {
+      "sense_pcm_device": 2,
+      "sense_channels": 4,
+      "max_rms_db": "-15.00",
+      "t_ambient_c": 50.0,
+      "t_hysteresis_c": 5.0,
+      "sense_hp_hz": 400,
+      "min_sense_current_a": 0.05,
+      "r_tolerance_margin_c": 8.0,
+      "r_min_ratio": 0.60,
+      "r_max_ratio": 2.50,
+      "expected_v_full_scale_v": 8.92,
+      "v_match_min_ratio": 0.65,
+      "v_match_max_ratio": 1.50,
+      "max_sense_stall_periods": 4,
+      "speakers": [
+        {
+          "tr_coil_k_per_w": 29.00,
+          "tr_magnet_k_per_w": 36.00,
+          "tau_coil_s": 2.40,
+          "tau_magnet_s": 80.00,
+          "t_limit_c": 120.0,
+          "t_headroom_c": 15.0,
+          "z_nominal_ohm": 4.90,
+          "alpha_t_20c": 0.0037,
+          "is_scale_a": 3.75,
+          "vs_scale_v": 14.0,
+          "is_chan": 0,
+          "vs_chan": 1,
+          "playback_chan": 0
+        },
+        {
+          "tr_coil_k_per_w": 29.00,
+          "tr_magnet_k_per_w": 36.00,
+          "tau_coil_s": 2.40,
+          "tau_magnet_s": 80.00,
+          "t_limit_c": 120.0,
+          "t_headroom_c": 15.0,
+          "z_nominal_ohm": 4.90,
+          "alpha_t_20c": 0.0037,
+          "is_scale_a": 3.75,
+          "vs_scale_v": 14.0,
+          "is_chan": 2,
+          "vs_chan": 3,
+          "playback_chan": 1
+        }
+      ]
+    }"#;
+
+        let valid_15 = profile_json_with_ceiling_and_extra("-15.00", &format!("{prot_15}{ts_15}"));
+        // Shipped bounds MUST still refuse -15.00 dBFS!
+        assert!(SignalPathProfile::from_json_str(&valid_15).is_err());
+
+        // With Stage 2b test bounds (-15.00), validates cleanly!
+        let mut s2b_bounds = J313_MODEL_BOUNDS;
+        s2b_bounds.max_ceiling_cdb = -1500;
+        let parsed = SignalPathProfile::from_json_str_with_bounds(&valid_15, &s2b_bounds)
+            .expect("valid Stage 2b j313 profile must pass");
+        assert!(parsed.limiter.thermal_sense.is_some());
+        let _ = parsed.to_limiter_config().expect("build Stage 2b limiter cfg");
+
+        // Opt-in Stage 2b at -30.00 dBFS validates under shipped J313_MODEL_BOUNDS!
+        let prot_30 = prot_15
+            .replace("\"-18.00\"", "\"-33.00\"")
+            .replace("\"-22.00\"", "\"-37.00\"");
+        let ts_30 = ts_15.replace("\"-15.00\"", "\"-30.00\"");
+        let valid_30 = profile_json_with_ceiling_and_extra("-30.00", &format!("{prot_30}{ts_30}"));
+        let p30 = SignalPathProfile::from_json_str(&valid_30)
+            .expect("opt-in Stage 2b at -30.00 dBFS must pass shipped bounds");
+        assert!(p30.limiter.thermal_sense.is_some());
+
+        // Omitting protection while specifying thermal_sense MUST fail closed!
+        let ts_without_prot = profile_json_with_ceiling_and_extra("-30.00", &ts_30);
+        assert!(
+            SignalPathProfile::from_json_str(&ts_without_prot).is_err(),
+            "thermal_sense without Stage 2a protection must be refused"
+        );
+
+        // Mutated Stage 2b fields MUST all fail closed!
+        for (label, from, to) in [
+            ("room-temp ambient 25 C", "\"t_ambient_c\": 50.0", "\"t_ambient_c\": 25.0"),
+            ("excessive t_limit 121 C", "\"t_limit_c\": 120.0", "\"t_limit_c\": 121.0"),
+            ("insufficient t_headroom 10 C", "\"t_headroom_c\": 15.0", "\"t_headroom_c\": 10.0"),
+            ("sense_hp_hz below 300 Hz", "\"sense_hp_hz\": 400", "\"sense_hp_hz\": 250"),
+            ("wrong sense_pcm_device", "\"sense_pcm_device\": 2", "\"sense_pcm_device\": 1"),
+            ("wrong sense_channels", "\"sense_channels\": 4", "\"sense_channels\": 2"),
+            ("low r_tolerance_margin_c", "\"r_tolerance_margin_c\": 8.0", "\"r_tolerance_margin_c\": 4.0"),
+            ("excessive stall periods", "\"max_sense_stall_periods\": 4", "\"max_sense_stall_periods\": 5"),
+            ("max_rms above ceiling", "\"max_rms_db\": \"-15.00\"", "\"max_rms_db\": \"-14.99\""),
+            ("max_rms below Stage 2a floor", "\"max_rms_db\": \"-15.00\"", "\"max_rms_db\": \"-19.00\""),
+            ("out-of-range expected_v_full_scale", "\"expected_v_full_scale_v\": 8.92", "\"expected_v_full_scale_v\": 20.0"),
+            ("v_match_min_ratio too loose (misses 6 dB)", "\"v_match_min_ratio\": 0.65", "\"v_match_min_ratio\": 0.45"),
+            ("v_match_max_ratio too loose (misses 6 dB)", "\"v_match_max_ratio\": 1.50", "\"v_match_max_ratio\": 2.10"),
+        ] {
+            let mutated = valid_15.replace(from, to);
+            assert!(
+                SignalPathProfile::from_json_str_with_bounds(&mutated, &s2b_bounds).is_err(),
+                "Stage 2b validation must fail closed on {label}"
+            );
+        }
     }
 }

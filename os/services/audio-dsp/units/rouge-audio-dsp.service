@@ -16,8 +16,11 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
-# The run folder is read-only but for what the unit names.
+# The run folder is read-only except for our private runtime latch directory.
 ReadOnlyPaths=/run
+RuntimeDirectory=rouge-audio-dsp
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ProtectHome=yes
 PrivateTmp=yes
 InaccessiblePaths=-/dev/shm -/dev/mqueue

@@ -621,6 +621,7 @@ mod tests {
             idle_release_ms: 500,
             dsp,
             protection: None,
+            thermal_sense: None,
         }
     }
 

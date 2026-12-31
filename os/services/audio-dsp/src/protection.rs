@@ -41,6 +41,9 @@ use crate::limiter::{
     MAX_SAMPLE_RATE_HZ, MIN_CEILING_CDB, MIN_SAMPLE_RATE_HZ, SILENCE_THRESHOLD_LSB,
     SUBNORMAL_FLOOR,
 };
+use crate::thermal_sense::{
+    SenseElectricalFault, Stage2bRmsDecision, ThermalSenseConfig, ThermalSenseCore,
+};
 
 /// Maximum ceiling allowed under Stage 1 alone (`-30.00 dBFS`).
 /// Any ceiling above this value REQUIRES the full Stage 2a protection core.
@@ -207,24 +210,24 @@ pub(crate) fn butterworth_lowpass(
 /// Backward jumps (`now < prev`) and anomalous forward jumps (`> MAX_VALID_THERMAL_DT_NS`)
 /// return `0` elapsed decay and NEVER move the high-water mark backward.
 #[derive(Debug, Clone, Copy)]
-struct BoottimeTracker {
+pub(crate) struct BoottimeTracker {
     last_ns: Option<u64>,
 }
 
 impl BoottimeTracker {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self { last_ns: None }
     }
 
     #[inline]
-    fn last_ns(&self) -> Option<u64> {
+    pub(crate) fn last_ns(&self) -> Option<u64> {
         self.last_ns
     }
 
     /// Advance the clock for an idle/non-audio interval. Returns elapsed `dt_ns`
     /// (`0` on initial sample, backward jump, or anomalous forward jump).
     #[inline]
-    fn advance_idle(&mut self, now_ns: u64) -> u64 {
+    pub(crate) fn advance_idle(&mut self, now_ns: u64) -> u64 {
         let Some(prev) = self.last_ns else {
             self.last_ns = Some(now_ns);
             return 0;
@@ -247,7 +250,12 @@ impl BoottimeTracker {
     /// (ZERO cooling before any real elapsed `CLOCK_BOOTTIME` is observed).
     /// On backward or anomalous timestamps, returns `(0, 0)` (zero cooling, fail-closed).
     #[inline]
-    fn advance_for_block(&mut self, now_ns: u64, block_dur_ns: u64, is_silent: bool) -> (u64, u64) {
+    pub(crate) fn advance_for_block(
+        &mut self,
+        now_ns: u64,
+        block_dur_ns: u64,
+        is_silent: bool,
+    ) -> (u64, u64) {
         let Some(prev) = self.last_ns else {
             self.last_ns = Some(now_ns);
             return (0, 0);
@@ -598,6 +606,26 @@ impl ThermalGovernor {
         self.clock.last_ns()
     }
 
+    fn set_rms_target_sq(&mut self, target_sq: f64, instantaneous_pullback: bool) {
+        if !target_sq.is_finite() || target_sq <= 0.0 {
+            return;
+        }
+        let lowered = target_sq < self.rms_target_sq;
+        self.rms_target_sq = target_sq;
+        if lowered && instantaneous_pullback {
+            let mut max_in = 0.0_f64;
+            for &p in &self.in_short_power {
+                if p > max_in {
+                    max_in = p;
+                }
+            }
+            if max_in > target_sq {
+                let g_req = (target_sq / max_in).sqrt().clamp(1.0e-6, 1.0);
+                self.gain = self.gain.min(g_req);
+            }
+        }
+    }
+
     fn apply_thermal_decay(&mut self, idle_ns: u64) {
         if idle_ns == 0 {
             return;
@@ -757,6 +785,10 @@ pub(crate) struct OutputSafetyVerifier {
     period_frames: usize,
     block_dur_ns: u64,
     max_allowed_sample_u32: u32,
+    stage2a_rms_ceiling_cdb: i32,
+    stage2a_rms_cap_sq: f64,
+    stage2a_hot_start_sq: f64,
+    stage2b_active: bool,
     rms_ceiling_cdb: i32,
     rms_cap_sq: f64,
     thermal_tau_sec: f64,
@@ -842,6 +874,10 @@ impl OutputSafetyVerifier {
             period_frames,
             block_dur_ns,
             max_allowed_sample_u32,
+            stage2a_rms_ceiling_cdb: prot.rms_ceiling_cdb,
+            stage2a_rms_cap_sq: rms_cap_sq,
+            stage2a_hot_start_sq: hot_start_sq,
+            stage2b_active: false,
             rms_ceiling_cdb: prot.rms_ceiling_cdb,
             rms_cap_sq,
             thermal_tau_sec,
@@ -869,6 +905,36 @@ impl OutputSafetyVerifier {
         for ch in 0..self.channels {
             self.sub_hp_lpf1[ch].reset();
             self.sub_hp_lpf2[ch].reset();
+        }
+    }
+
+    /// Update the digital RMS ceiling from Stage 2b's active/fallback state.
+    /// When Stage 2b is active with valid sense, enforces `stage2b.max_rms_cdb`;
+    /// immediately snaps back to Stage 2a's `stage2a_rms_ceiling_cdb` on fallback
+    /// (clamping verifier thermal energy at most down to Stage 2a's exact hot-start
+    /// level on the `Active -> Fallback` transition so resuming at Stage 2a floor
+    /// never false-trips while remaining hot-started).
+    pub(crate) fn apply_stage2b_cap(&mut self, active: bool, verifier_rms_cap_cdb: i32) {
+        if active {
+            let cap_lin = cdb_to_linear(verifier_rms_cap_cdb).clamp(0.0, 1.0);
+            let cap_sq = cap_lin * cap_lin;
+            if cap_sq.is_finite() && cap_sq > 0.0 {
+                self.rms_ceiling_cdb = verifier_rms_cap_cdb;
+                self.rms_cap_sq = cap_sq;
+                self.stage2b_active = true;
+            }
+        } else {
+            let was_active = self.stage2b_active;
+            self.rms_ceiling_cdb = self.stage2a_rms_ceiling_cdb;
+            self.rms_cap_sq = self.stage2a_rms_cap_sq;
+            self.stage2b_active = false;
+            if was_active {
+                for e in &mut self.thermal_energy[..self.channels] {
+                    if *e > self.stage2a_hot_start_sq {
+                        *e = self.stage2a_hot_start_sq;
+                    }
+                }
+            }
         }
     }
 
@@ -1077,7 +1143,8 @@ impl OutputSafetyVerifier {
     }
 }
 
-/// Complete Stage 2a protection core embedded in [`crate::limiter::SpeakerLimiter`].
+/// Complete Stage 2a (+ optional Stage 2b IV-sense) protection core embedded in
+/// [`crate::limiter::SpeakerLimiter`].
 #[derive(Debug, Clone)]
 pub(crate) struct ProtectionCore {
     /// Mandatory pre-limiter 4th-order LR excursion HPF when `DspChain` did not already
@@ -1088,6 +1155,8 @@ pub(crate) struct ProtectionCore {
     post_cleanup_hp: [BiquadState; MAX_CHANNELS],
     lookahead2: LookaheadPeakStage,
     verifier: OutputSafetyVerifier,
+    thermal_sense: Option<ThermalSenseCore>,
+    verifier_headroom_cdb: i32,
     block_dur_ns: u64,
     period_frames: usize,
     channels: usize,
@@ -1095,8 +1164,10 @@ pub(crate) struct ProtectionCore {
 }
 
 impl ProtectionCore {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         prot: &ProtectionConfig,
+        thermal_sense_cfg: Option<&ThermalSenseConfig>,
         sample_rate_hz: u32,
         channels: usize,
         period_frames: usize,
@@ -1142,6 +1213,17 @@ impl ProtectionCore {
             period_frames,
             ceiling_cdb,
         )?;
+        let thermal_sense = match thermal_sense_cfg {
+            Some(ts_cfg) => Some(ThermalSenseCore::new(
+                ts_cfg,
+                prot,
+                sample_rate_hz,
+                channels,
+                period_frames,
+                ceiling_cdb,
+            )?),
+            None => None,
+        };
         let block_dur_ns =
             (period_frames as u64).saturating_mul(1_000_000_000) / u64::from(sample_rate_hz);
 
@@ -1152,11 +1234,110 @@ impl ProtectionCore {
             post_cleanup_hp,
             lookahead2,
             verifier,
+            thermal_sense,
+            verifier_headroom_cdb: prot.verifier_headroom_cdb,
             block_dur_ns,
             period_frames,
             channels,
             prev_out_is_silent: true,
         })
+    }
+
+    fn apply_stage2b_decision(&mut self, dec: Stage2bRmsDecision) {
+        let gov_target_cdb = dec
+            .governor_rms_cap_cdb
+            .saturating_sub(self.verifier_headroom_cdb)
+            .max(MIN_CEILING_CDB);
+        let gov_target_lin = cdb_to_linear(gov_target_cdb).clamp(0.0, 1.0);
+        self.thermal_gov
+            .set_rms_target_sq(gov_target_lin * gov_target_lin, dec.instantaneous_pullback);
+        self.verifier
+            .apply_stage2b_cap(dec.stage2b_active, dec.verifier_rms_cap_cdb);
+    }
+
+    #[inline]
+    pub(crate) fn has_thermal_sense(&self) -> bool {
+        self.thermal_sense.is_some()
+    }
+
+    #[inline]
+    pub(crate) fn sense_channels(&self) -> Option<usize> {
+        self.thermal_sense.as_ref().map(ThermalSenseCore::sense_channels)
+    }
+
+    #[inline]
+    pub(crate) fn max_sense_stall_periods(&self) -> Option<u32> {
+        self.thermal_sense
+            .as_ref()
+            .map(ThermalSenseCore::max_sense_stall_periods)
+    }
+
+    #[inline]
+    pub(crate) fn is_stage2b_latched_to_2a(&self) -> bool {
+        self.thermal_sense
+            .as_ref()
+            .is_some_and(ThermalSenseCore::is_latched_to_stage2a)
+    }
+
+    pub(crate) fn note_sense_capture_started(&mut self) {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.note_sense_capture_started();
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+        }
+    }
+
+    pub(crate) fn note_sense_capture_stopped(&mut self) {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.note_sense_capture_stopped();
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+        }
+    }
+
+    pub(crate) fn record_playback_block(&mut self, quantized_playback: &[i32]) {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.record_playback_block(quantized_playback);
+        }
+    }
+
+    pub(crate) fn record_transient_sense_fault(&mut self, now_boottime_ns: u64) -> bool {
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            let latched = ts.record_transient_fault(now_boottime_ns);
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+            latched
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn process_sense_period(
+        &mut self,
+        sense_samples: &[i16],
+        now_boottime_ns: u64,
+    ) -> Result<Stage2bRmsDecision, SenseElectricalFault> {
+        let Some(ts) = self.thermal_sense.as_mut() else {
+            return Ok(Stage2bRmsDecision {
+                stage2b_active: false,
+                governor_rms_cap_cdb: self.verifier.stage2a_rms_ceiling_cdb,
+                verifier_rms_cap_cdb: self.verifier.stage2a_rms_ceiling_cdb,
+                instantaneous_pullback: false,
+            });
+        };
+        let res = ts.process_sense_period(sense_samples, now_boottime_ns);
+        match res {
+            Ok(dec) => {
+                self.apply_stage2b_decision(dec);
+                Ok(dec)
+            }
+            Err(fault) => {
+                ts.note_sense_capture_stopped();
+                let dec = ts.current_decision();
+                self.apply_stage2b_decision(dec);
+                Err(fault)
+            }
+        }
     }
 
     #[inline]
@@ -1198,6 +1379,11 @@ impl ProtectionCore {
         }
         self.lookahead2.reset();
         self.verifier.reset_audio_filters();
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.reset_audio_path();
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+        }
         self.prev_out_is_silent = true;
     }
 
@@ -1205,6 +1391,11 @@ impl ProtectionCore {
     pub(crate) fn advance_thermal_clock(&mut self, now_boottime_ns: u64) {
         self.thermal_gov.advance_clock(now_boottime_ns);
         self.verifier.advance_clock(now_boottime_ns);
+        if let Some(ts) = self.thermal_sense.as_mut() {
+            ts.advance_thermal_clock(now_boottime_ns);
+            let dec = ts.current_decision();
+            self.apply_stage2b_decision(dec);
+        }
     }
 
     /// Run mandatory pre-limiter 4th-order LR excursion HPF when `DspChain` did not run it.
@@ -1305,6 +1496,16 @@ impl ProtectionCore {
                 .all(Option::is_none);
         z1 && z2
     }
+
+    #[cfg(test)]
+    pub(crate) fn thermal_sense_ref_for_test(&self) -> Option<&ThermalSenseCore> {
+        self.thermal_sense.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn thermal_sense_mut_for_test(&mut self) -> Option<&mut ThermalSenseCore> {
+        self.thermal_sense.as_mut()
+    }
 }
 
 #[cfg(test)]
@@ -1337,6 +1538,7 @@ mod tests {
             idle_release_ms: 500,
             dsp,
             protection: Some(j313_stage2a_protection()),
+            thermal_sense: None,
         }
     }
 
@@ -1772,6 +1974,7 @@ mod tests {
             idle_release_ms: 500,
             dsp: None,
             protection: Some(prot),
+            thermal_sense: None,
         };
         let n = cfg.block_samples();
         let sq = square_block(n, 2, 4, false);
@@ -1874,6 +2077,7 @@ mod tests {
             idle_release_ms: 500,
             dsp: None,
             protection: Some(prot),
+            thermal_sense: None,
         };
         let n = cfg.block_samples();
         let sq = square_block(n, 2, 4, false);

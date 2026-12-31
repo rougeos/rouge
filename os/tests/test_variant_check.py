@@ -156,8 +156,10 @@ class AppleAudioGating(unittest.TestCase):
         import json
         repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         prof_dir = os.path.join(repo, "os", "files", "variants", "apple", "audio-dsp")
-        profiles = sorted(os.listdir(prof_dir))
+        entries = sorted(os.listdir(prof_dir))
+        profiles = [e for e in entries if e.endswith(".json")]
         self.assertEqual(profiles, ["j313.json"], f"only tried model j313 may ship: {profiles}")
+        self.assertEqual(entries, ["NOTICE", "j313.json"], f"unexpected audio-dsp files: {entries}")
         with open(os.path.join(prof_dir, "j313.json"), encoding="utf-8") as fh:
             data = json.load(fh)
         self.assertEqual(data["compatibles"], ["apple,j313"])

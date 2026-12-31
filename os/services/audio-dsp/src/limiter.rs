@@ -21,6 +21,7 @@ use crate::dsp::{DspChain, DspConfig};
 use crate::protection::{
     ProtectionConfig, ProtectionCore, STAGE1_MAX_UNPROTECTED_CEILING_CDB,
 };
+use crate::thermal_sense::{SenseElectricalFault, Stage2bRmsDecision, ThermalSenseConfig};
 
 pub const MIN_SAMPLE_RATE_HZ: u32 = 8_000;
 pub const MAX_SAMPLE_RATE_HZ: u32 = 192_000;
@@ -260,6 +261,7 @@ pub struct LimiterConfig {
     pub idle_release_ms: u32,
     pub dsp: Option<DspConfig>,
     pub protection: Option<ProtectionConfig>,
+    pub thermal_sense: Option<ThermalSenseConfig>,
 }
 
 impl LimiterConfig {
@@ -323,6 +325,12 @@ impl LimiterConfig {
                 self.ceiling_cdb
             )));
         }
+        if self.thermal_sense.is_some() && self.protection.is_none() {
+            return Err(LimiterError::InvalidConfig(
+                "Stage 2b thermal_sense requires Stage 2a protection to be enabled as the floor"
+                    .into(),
+            ));
+        }
         if let Some(prot) = &self.protection {
             prot.validate(self.sample_rate_hz, self.ceiling_cdb)?;
             if prot.lookahead_frames >= self.period_frames {
@@ -330,6 +338,9 @@ impl LimiterConfig {
                     "protection lookahead_frames {} must be strictly less than period_frames {}",
                     prot.lookahead_frames, self.period_frames
                 )));
+            }
+            if let Some(ts) = &self.thermal_sense {
+                ts.validate(prot, self.sample_rate_hz, self.channels, self.ceiling_cdb)?;
             }
             if let Some(dsp) = &self.dsp {
                 if let Some(dsp_hp) = dsp.excursion_hp_hz {
@@ -519,6 +530,7 @@ impl SpeakerLimiter {
         let protection = match config.protection.as_ref() {
             Some(prot_cfg) => Some(ProtectionCore::new(
                 prot_cfg,
+                config.thermal_sense.as_ref(),
                 config.sample_rate_hz,
                 config.channels,
                 config.period_frames,
@@ -560,13 +572,100 @@ impl SpeakerLimiter {
         self.consecutive_silent_frames = 0;
     }
 
-    /// Advance Stage 2a persistent thermal clocks purely by real elapsed monotonic
+    /// Advance Stage 2a/2b persistent thermal clocks purely by real elapsed monotonic
     /// `CLOCK_BOOTTIME` (e.g. during ungranted silence or system sleep). Backward or
     /// anomalous timestamp jumps fail closed as 0 decay.
     pub fn advance_thermal_clock(&mut self, now_boottime_ns: u64) {
         if let Some(prot) = self.protection.as_mut() {
             prot.advance_thermal_clock(now_boottime_ns);
         }
+    }
+
+    #[must_use]
+    pub fn has_thermal_sense(&self) -> bool {
+        self.protection
+            .as_ref()
+            .is_some_and(ProtectionCore::has_thermal_sense)
+    }
+
+    #[must_use]
+    pub fn sense_channels(&self) -> Option<usize> {
+        self.protection
+            .as_ref()
+            .and_then(ProtectionCore::sense_channels)
+    }
+
+    #[must_use]
+    pub fn max_sense_stall_periods(&self) -> Option<u32> {
+        self.protection
+            .as_ref()
+            .and_then(ProtectionCore::max_sense_stall_periods)
+    }
+
+    #[must_use]
+    pub fn is_stage2b_latched_to_2a(&self) -> bool {
+        self.protection
+            .as_ref()
+            .is_some_and(ProtectionCore::is_stage2b_latched_to_2a)
+    }
+
+    pub fn note_sense_capture_started(&mut self) {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.note_sense_capture_started();
+        }
+    }
+
+    pub fn note_sense_capture_stopped(&mut self) {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.note_sense_capture_stopped();
+        }
+    }
+
+    /// Record final quantized `i32` playback samples written to hardware PCM into the
+    /// independent Stage 2b verifier's bounded playback-delay ring.
+    pub fn record_playback_block(&mut self, quantized_playback: &[i32]) {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.record_playback_block(quantized_playback);
+        }
+    }
+
+    /// Record a Class A transient sense fault; snaps immediately to Stage 2a floor and
+    /// returns `true` if 3 transient faults occurred within 10 minutes (permanent Stage 2a latch).
+    pub fn record_transient_sense_fault(&mut self, now_boottime_ns: u64) -> bool {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.record_transient_sense_fault(now_boottime_ns)
+        } else {
+            false
+        }
+    }
+
+    /// Ingest one raw `S16_LE` sense period into the independent Stage 2b verifier and
+    /// governor. Zero heap allocations on every call.
+    pub(crate) fn process_sense_period(
+        &mut self,
+        sense_samples: &[i16],
+        now_boottime_ns: u64,
+    ) -> Result<Stage2bRmsDecision, SenseElectricalFault> {
+        if let Some(prot) = self.protection.as_mut() {
+            prot.process_sense_period(sense_samples, now_boottime_ns)
+        } else {
+            Ok(Stage2bRmsDecision {
+                stage2b_active: false,
+                governor_rms_cap_cdb: self.config.ceiling_cdb,
+                verifier_rms_cap_cdb: self.config.ceiling_cdb,
+                instantaneous_pullback: false,
+            })
+        }
+    }
+
+    /// Public zero-allocation Stage 2b sense ingestion helper for benchmarks and integration tests.
+    pub fn ingest_sense_period(
+        &mut self,
+        sense_samples: &[i16],
+        now_boottime_ns: u64,
+    ) -> Result<(), SenseElectricalFault> {
+        self.process_sense_period(sense_samples, now_boottime_ns)
+            .map(|_| ())
     }
 
     /// Process one interleaved `i32` block at `now_boottime_ns` (`CLOCK_BOOTTIME`)
@@ -899,6 +998,7 @@ mod tests {
             idle_release_ms: 500,
             dsp: None,
             protection: None,
+            thermal_sense: None,
         };
         let mut limiter = SpeakerLimiter::new(cfg.clone()).expect("limiter");
 

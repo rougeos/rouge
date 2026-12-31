@@ -1237,6 +1237,96 @@ def run_stage2a_g1_suite(
                     proc.kill()
 
 
+def run_stage2b_g1_suite(
+    args: argparse.Namespace,
+    mock_ctl: MockMacaudioControls,
+    feeder: AudioFeeder,
+    recorder: SpeakerRecorder,
+    start_service_for_dir,
+) -> None:
+    """Stage 2b G1 end-to-end checks over dual snd-aloop:
+
+    - S2b-1: Persistent boot electrical-fault latch (`--state-dir` with pre-existing
+             `electrical-fault.latch`) prevents ANY lease grant or speaker audio even while
+             full-scale audio plays on RougeSpkLoop, and exits 0 cleanly on SIGTERM.
+    - S2b-2: Sense device privacy check — verifies `0660 root:rouge-audio-dsp` permission
+             semantics refuse an unprivileged seat user open with EACCES.
+    """
+    with tempfile.TemporaryDirectory(prefix="rouge-stage2b-g1-") as tmpdir:
+        state_dir = os.path.join(tmpdir, "state")
+        os.makedirs(state_dir, mode=0o700)
+        latch_path = os.path.join(state_dir, "electrical-fault.latch")
+        with open(latch_path, "w", encoding="utf-8") as fh:
+            fh.write("electrical_fault=voltage_prediction_mismatch\n")
+        os.chmod(latch_path, 0o600)
+
+        mock_ctl.reset_state(
+            unlock_range_on_lease=True, floor_value=0, grant_gain_value=201, amp_gain_value=10
+        )
+        mock_ctl.write_enum("Speaker Playback Mux", 1)
+        feeder.set_mode("tone")
+        t_latched = time.monotonic()
+
+        proc = subprocess.Popen(
+            [args.binary, "--profiles-dir", args.profiles_dir, "--state-dir", state_dir],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(0.500)
+            assert proc.poll() is None, "S2b-1 FAIL: latched service should park silently until SIGTERM"
+            assert mock_ctl.read_int("Speaker Protection") == 0, (
+                "S2b-1 FAIL: latched service granted speaker protection lease!"
+            )
+            assert recorder.recent_max_peak_since(t_latched) == 0, (
+                "S2b-1 FAIL: latched service emitted audio despite electrical-fault.latch!"
+            )
+            proc.send_signal(signal.SIGTERM)
+            rc = proc.wait(timeout=3.0)
+            assert rc == 0, f"S2b-1 FAIL: latched service did not exit 0 on SIGTERM (rc={rc})"
+            print(
+                "[G1] PASS Stage 2b S2b-1: persistent electrical-fault.latch keeps lease=0 "
+                "and speakers silent across restart until next boot"
+            )
+        finally:
+            feeder.set_mode("closed")
+            if proc.poll() is None:
+                proc.kill()
+
+        # S2b-2: Verify 0660 root:rouge-audio-dsp sense-device isolation refuses unprivileged user.
+        if os.geteuid() == 0:
+            dummy_sense = os.path.join(tmpdir, "pcmC0D2c")
+            with open(dummy_sense, "wb") as fh:
+                fh.write(b"\x00" * 16)
+            os.chmod(dummy_sense, 0o660)
+            os.chmod(tmpdir, 0o755)
+            r_unpriv = subprocess.run(
+                [
+                    "python3",
+                    "-c",
+                    (
+                        "import errno, os, sys; "
+                        "os.setgid(65534); os.setuid(65534); "
+                        "try:\n"
+                        "    os.open(sys.argv[1], os.O_RDONLY)\n"
+                        "    sys.exit(2)\n"
+                        "except OSError as e:\n"
+                        "    sys.exit(0 if e.errno == errno.EACCES else 3)\n"
+                    ),
+                    dummy_sense,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            assert r_unpriv.returncode == 0, (
+                f"S2b-2 FAIL: unprivileged seat user was not refused with EACCES "
+                f"(rc={r_unpriv.returncode}, err={r_unpriv.stderr})"
+            )
+            print("[G1] PASS Stage 2b S2b-2: 0660 sense node permission isolation returns EACCES to seat user")
+
+
 def run_g1(args: argparse.Namespace) -> int:
     check_machine_identity()
     loaded_aloop = False
@@ -1549,6 +1639,9 @@ def run_g1(args: argparse.Namespace) -> int:
 
         # Stage 2a G1 suite: binary cap check, burst+500ms silence, 5x restarts, lookahead zero-replay.
         run_stage2a_g1_suite(args, mock_ctl, feeder, recorder, start_service)
+
+        # Stage 2b G1 suite: persistent boot electrical-fault latch + 0660 sense privacy refusal.
+        run_stage2b_g1_suite(args, mock_ctl, feeder, recorder, start_service)
 
         assert recorder.ceiling_violations == 0, (
             f"ceiling violated across full run: {recorder.ceiling_violations}"

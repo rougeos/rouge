@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::alsa::linux::{
@@ -30,7 +30,8 @@ use crate::alsa::{
     SNDRV_CTL_ELEM_TYPE_INTEGER64, SNDRV_CTL_IOCTL_CARD_INFO, SNDRV_CTL_IOCTL_ELEM_INFO,
     SNDRV_CTL_IOCTL_ELEM_LIST, SNDRV_CTL_IOCTL_ELEM_LOCK, SNDRV_CTL_IOCTL_ELEM_READ,
     SNDRV_CTL_IOCTL_ELEM_UNLOCK, SNDRV_CTL_IOCTL_ELEM_WRITE, SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS,
-    SNDRV_CTL_IOCTL_TLV_READ, SNDRV_PCM_ACCESS_RW_INTERLEAVED, SNDRV_PCM_FORMAT_S32_LE,
+    SNDRV_CTL_IOCTL_TLV_READ, SNDRV_PCM_ACCESS_RW_INTERLEAVED, SNDRV_PCM_FORMAT_S16_LE,
+    SNDRV_PCM_FORMAT_S32_LE,
     SNDRV_PCM_HW_PARAM_ACCESS, SNDRV_PCM_HW_PARAM_BUFFER_SIZE, SNDRV_PCM_HW_PARAM_CHANNELS,
     SNDRV_PCM_HW_PARAM_FORMAT, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, SNDRV_PCM_HW_PARAM_RATE,
     SNDRV_PCM_HW_PARAM_SUBFORMAT, SNDRV_PCM_IOCTL_DROP, SNDRV_PCM_IOCTL_HW_PARAMS,
@@ -41,11 +42,14 @@ use crate::alsa::{
 };
 use crate::engine::{
     ppm_to_rate_shift_raw, run_signal_path_service, HwPlaybackStatus, LeaseWriteError,
-    PcmReadError, PcmWriteError, SignalPathBackend, WaitOutcome, MAX_RATE_SHIFT_PPM,
-    RATE_SHIFT_BASE,
+    PcmReadError, PcmWriteError, SenseReadError, SenseReadStatus, SignalPathBackend, WaitOutcome,
+    MAX_RATE_SHIFT_PPM, RATE_SHIFT_BASE,
 };
 use crate::limiter::ProcessedBlock;
 use crate::profiles::{known_model_bounds, SignalPathProfile};
+use crate::thermal_sense::{
+    check_electrical_fault_latch_in, write_electrical_fault_latch_in, DEFAULT_STATE_DIR,
+};
 
 const MAX_ENUM_ITEMS: u32 = 256;
 const MAX_EVENTS_PER_DRAIN: usize = 64;
@@ -560,9 +564,10 @@ fn read_scalar_int(fd: c_int, ctl: ScalarCtl) -> Result<i64, String> {
 
 /// R5, T4, T6: Negotiate PCM hw_params in one pass (`HW_PARAMS` refines internally) and
 /// verify exact singleton access, format, and subformat masks plus exact intervals.
-fn configure_pcm_hw_params(
+fn configure_pcm_hw_params_with_format(
     fd: c_int,
     label: &str,
+    format: u32,
     sample_rate_hz: u32,
     channels: usize,
     period_frames: usize,
@@ -570,7 +575,7 @@ fn configure_pcm_hw_params(
 ) -> Result<(), String> {
     let mut hw = SndPcmHwParams::any();
     hw.masks[SNDRV_PCM_HW_PARAM_ACCESS] = SndMask::single(SNDRV_PCM_ACCESS_RW_INTERLEAVED);
-    hw.masks[SNDRV_PCM_HW_PARAM_FORMAT] = SndMask::single(SNDRV_PCM_FORMAT_S32_LE);
+    hw.masks[SNDRV_PCM_HW_PARAM_FORMAT] = SndMask::single(format);
     hw.masks[SNDRV_PCM_HW_PARAM_SUBFORMAT] = SndMask::single(SNDRV_PCM_SUBFORMAT_STD);
     hw.set_interval_exact(SNDRV_PCM_HW_PARAM_CHANNELS, channels as u32);
     hw.set_interval_exact(SNDRV_PCM_HW_PARAM_RATE, sample_rate_hz);
@@ -579,12 +584,40 @@ fn configure_pcm_hw_params(
 
     ioctl_retry_stoppable(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &mut hw)
         .map_err(|e| format!("{label} HW_PARAMS: {e}"))?;
-    verify_hw_params(&hw, label, sample_rate_hz, channels, period_frames, buffer_frames)
+    verify_hw_params(
+        &hw,
+        label,
+        format,
+        sample_rate_hz,
+        channels,
+        period_frames,
+        buffer_frames,
+    )
+}
+
+fn configure_pcm_hw_params(
+    fd: c_int,
+    label: &str,
+    sample_rate_hz: u32,
+    channels: usize,
+    period_frames: usize,
+    buffer_frames: usize,
+) -> Result<(), String> {
+    configure_pcm_hw_params_with_format(
+        fd,
+        label,
+        SNDRV_PCM_FORMAT_S32_LE,
+        sample_rate_hz,
+        channels,
+        period_frames,
+        buffer_frames,
+    )
 }
 
 fn verify_hw_params(
     hw: &SndPcmHwParams,
     label: &str,
+    expected_format: u32,
     sample_rate_hz: u32,
     channels: usize,
     period_frames: usize,
@@ -593,8 +626,10 @@ fn verify_hw_params(
     if !hw.masks[SNDRV_PCM_HW_PARAM_ACCESS].is_single(SNDRV_PCM_ACCESS_RW_INTERLEAVED) {
         return Err(format!("{label}: access mask is not exact RW_INTERLEAVED"));
     }
-    if !hw.masks[SNDRV_PCM_HW_PARAM_FORMAT].is_single(SNDRV_PCM_FORMAT_S32_LE) {
-        return Err(format!("{label}: format mask is not exact S32_LE"));
+    if !hw.masks[SNDRV_PCM_HW_PARAM_FORMAT].is_single(expected_format) {
+        return Err(format!(
+            "{label}: format mask is not exact format {expected_format}"
+        ));
     }
     if !hw.masks[SNDRV_PCM_HW_PARAM_SUBFORMAT].is_single(SNDRV_PCM_SUBFORMAT_STD) {
         return Err(format!("{label}: subformat mask is not exact STD"));
@@ -794,6 +829,11 @@ pub struct LinuxSignalPathBackend {
 
     hw_ctl: File,
     hw_pcm: File,
+    sense_pcm: Option<File>,
+    sense_channels: usize,
+    sense_partial_buf: Vec<i16>,
+    sense_partial_frames: usize,
+    state_dir: PathBuf,
     hw_locked: Vec<SndCtlElemId>,
     lease_ctl: ScalarCtl,
     sleeps_ctl: ScalarCtl,
@@ -827,6 +867,7 @@ fn write_zero_lease(fd: c_int, lease_ctl: ScalarCtl) -> Result<(), String> {
 fn teardown_handles(
     hw_ctl: Option<&File>,
     hw_pcm: Option<&File>,
+    sense_pcm: Option<&File>,
     hw_locked: &mut Vec<SndCtlElemId>,
     lease_ctl: Option<ScalarCtl>,
     lb_ctl: Option<&File>,
@@ -839,6 +880,9 @@ fn teardown_handles(
         _ => Ok(()),
     };
     if let Some(pcm) = hw_pcm {
+        let _ = ioctl_noarg_retry_teardown(pcm.as_raw_fd(), SNDRV_PCM_IOCTL_DROP);
+    }
+    if let Some(pcm) = sense_pcm {
         let _ = ioctl_noarg_retry_teardown(pcm.as_raw_fd(), SNDRV_PCM_IOCTL_DROP);
     }
     if let (Some(ctl), Some(rctl)) = (lb_ctl, rate_shift_ctl) {
@@ -885,7 +929,10 @@ impl LinuxSignalPathBackend {
     /// Accumulates EVERY difference across loopback and hardware cards without stopping at the
     /// first, NEVER grants a lease (`> 0`) or starts playback, and tears down cleanly via
     /// `teardown_handles` if any difference is found.
-    fn open_and_check(profile: &SignalPathProfile) -> Result<Self, Vec<String>> {
+    fn open_and_check(
+        profile: &SignalPathProfile,
+        state_dir: &Path,
+    ) -> Result<Self, Vec<String>> {
         let Some(bounds) = known_model_bounds(&profile.id) else {
             return Err(vec![format!(
                 "unknown model profile id '{}' (no compiled bounds)",
@@ -1035,6 +1082,11 @@ impl LinuxSignalPathBackend {
         // every required control without stopping at the first mismatch.
         let mut hw_ctl: Option<File> = None;
         let mut hw_pcm: Option<File> = None;
+        let mut sense_pcm: Option<File> = None;
+        let sense_channels = lim
+            .thermal_sense
+            .as_ref()
+            .map_or(0, |ts| ts.sense_channels);
         let mut hw_locked: Vec<SndCtlElemId> = Vec::new();
         let mut lease_ctl: Option<ScalarCtl> = None;
         let mut sleeps_ctl: Option<ScalarCtl> = None;
@@ -1291,6 +1343,51 @@ impl LinuxSignalPathBackend {
                     );
                 }
             }
+
+            // 4. Optional Stage 2b IV-sense capture PCM (`pcmC<H>D<sense_dev>c`, S16_LE).
+            //    Privacy invariant: open & configure HW/SW params ONLY; NEVER start capture
+            //    here — the engine starts sense capture solely while granted & playing audio.
+            if let Some(ts) = &lim.thermal_sense {
+                let sense_pcm_path =
+                    format!("/dev/snd/pcmC{hw_card}D{}c", ts.sense_pcm_device);
+                if let Some(pcm_file) = collect(
+                    &mut diffs,
+                    open_and_verify_pcm_device(
+                        &sense_pcm_path,
+                        hw_card,
+                        ts.sense_pcm_device,
+                        SNDRV_PCM_STREAM_CAPTURE,
+                    ),
+                ) {
+                    let sfd = pcm_file.as_raw_fd();
+                    sense_pcm = Some(pcm_file);
+                    let sense_buf_frames = lim.period_frames.saturating_mul(8);
+                    if collect(
+                        &mut diffs,
+                        configure_pcm_hw_params_with_format(
+                            sfd,
+                            &sense_pcm_path,
+                            SNDRV_PCM_FORMAT_S16_LE,
+                            lim.sample_rate_hz,
+                            ts.sense_channels,
+                            lim.period_frames,
+                            sense_buf_frames,
+                        ),
+                    )
+                    .is_some()
+                    {
+                        collect(
+                            &mut diffs,
+                            configure_loopback_capture_sw_params(
+                                sfd,
+                                &sense_pcm_path,
+                                lim.period_frames,
+                                sense_buf_frames,
+                            ),
+                        );
+                    }
+                }
+            }
         }
 
         if diffs.is_empty() {
@@ -1324,6 +1421,14 @@ impl LinuxSignalPathBackend {
                         rate_shift_ctl,
                         hw_ctl,
                         hw_pcm,
+                        sense_pcm,
+                        sense_channels,
+                        sense_partial_buf: vec![
+                            0i16;
+                            lim.period_frames.saturating_mul(sense_channels)
+                        ],
+                        sense_partial_frames: 0,
+                        state_dir: state_dir.to_path_buf(),
                         hw_locked,
                         lease_ctl,
                         sleeps_ctl,
@@ -1344,6 +1449,7 @@ impl LinuxSignalPathBackend {
                     let _ = teardown_handles(
                         hc.as_ref(),
                         hp.as_ref(),
+                        sense_pcm.as_ref(),
                         &mut hw_locked,
                         lsc,
                         lc.as_ref(),
@@ -1359,6 +1465,7 @@ impl LinuxSignalPathBackend {
         let _ = teardown_handles(
             hw_ctl.as_ref(),
             hw_pcm.as_ref(),
+            sense_pcm.as_ref(),
             &mut hw_locked,
             lease_ctl,
             lb_ctl.as_ref(),
@@ -1369,8 +1476,15 @@ impl LinuxSignalPathBackend {
         Err(diffs)
     }
 
+    pub fn open_with_state_dir(
+        profile: &SignalPathProfile,
+        state_dir: &Path,
+    ) -> Result<Self, String> {
+        Self::open_and_check(profile, state_dir).map_err(|diffs| diffs.join("; "))
+    }
+
     pub fn open(profile: &SignalPathProfile) -> Result<Self, String> {
-        Self::open_and_check(profile).map_err(|diffs| diffs.join("; "))
+        Self::open_with_state_dir(profile, Path::new(DEFAULT_STATE_DIR))
     }
 
     /// Verify after the first grant that `macaudio_spk_gain(ma, true)` raised every speaker
@@ -1417,9 +1531,13 @@ impl LinuxSignalPathBackend {
         }
         self.shutdown_done = true;
 
+        self.sense_partial_buf.fill(0);
+        self.sense_partial_frames = 0;
+
         let lease_res = teardown_handles(
             Some(&self.hw_ctl),
             Some(&self.hw_pcm),
+            self.sense_pcm.as_ref(),
             &mut self.hw_locked,
             Some(self.lease_ctl),
             Some(&self.loopback_ctl),
@@ -1837,15 +1955,141 @@ impl SignalPathBackend for LinuxSignalPathBackend {
         )
         .map_err(|e| format!("rate shift write ({raw}): {e}"))
     }
+
+    fn has_sense_pcm(&self) -> bool {
+        self.sense_pcm.is_some()
+    }
+
+    fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+        self.sense_partial_buf.fill(0);
+        self.sense_partial_frames = 0;
+        let Some(pcm) = self.sense_pcm.as_ref() else {
+            return Ok(());
+        };
+        let fd = pcm.as_raw_fd();
+        let _ = ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_DROP);
+        ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_PREPARE)
+            .map_err(|e| format!("sense PREPARE: {e}"))?;
+        ioctl_noarg_retry_stoppable(fd, SNDRV_PCM_IOCTL_START)
+            .map_err(|e| format!("sense START: {e}"))
+    }
+
+    fn drop_sense_capture(&mut self) -> Result<(), String> {
+        self.sense_partial_buf.fill(0);
+        self.sense_partial_frames = 0;
+        let Some(pcm) = self.sense_pcm.as_ref() else {
+            return Ok(());
+        };
+        ioctl_noarg_retry_teardown(pcm.as_raw_fd(), SNDRV_PCM_IOCTL_DROP)
+            .map_err(|e| format!("sense DROP: {e}"))
+    }
+
+    fn read_sense_period_nonblocking(
+        &mut self,
+        buf: &mut [i16],
+    ) -> Result<SenseReadStatus, SenseReadError> {
+        let Some(pcm) = self.sense_pcm.as_ref() else {
+            return Ok(SenseReadStatus::WouldBlock);
+        };
+        let expected_samples = self.period_frames.saturating_mul(self.sense_channels);
+        if buf.len() != expected_samples || self.sense_partial_buf.len() != expected_samples {
+            buf.fill(0);
+            return Err(SenseReadError::Io(format!(
+                "sense buffer len {} != expected {expected_samples}",
+                buf.len()
+            )));
+        }
+        let fd = pcm.as_raw_fd();
+        loop {
+            if STOP_REQUESTED.load(Ordering::SeqCst) {
+                self.sense_partial_buf.fill(0);
+                self.sense_partial_frames = 0;
+                return Err(SenseReadError::Interrupted);
+            }
+            let rem_frames = self.period_frames.saturating_sub(self.sense_partial_frames);
+            let sample_off = self.sense_partial_frames.saturating_mul(self.sense_channels);
+            let mut xfer = SndXferi {
+                result: 0,
+                // SAFETY: `sample_off < sense_partial_buf.len()` because
+                // `sense_partial_frames < self.period_frames`.
+                buf: unsafe { self.sense_partial_buf.as_mut_ptr().add(sample_off) } as *mut c_void,
+                frames: rem_frames as u64,
+            };
+            match ioctl_once(fd, SNDRV_PCM_IOCTL_READI_FRAMES, &mut xfer) {
+                Ok(()) => {
+                    let Ok(got) = usize::try_from(xfer.result) else {
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Err(SenseReadError::Io(format!(
+                            "sense invalid read result {}",
+                            xfer.result
+                        )));
+                    };
+                    if got == 0 || got > rem_frames {
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Err(SenseReadError::Io(format!(
+                            "sense read frames {got} outside 1..={rem_frames}"
+                        )));
+                    }
+                    self.sense_partial_frames = self.sense_partial_frames.saturating_add(got);
+                    if self.sense_partial_frames == self.period_frames {
+                        buf.copy_from_slice(&self.sense_partial_buf);
+                        // Privacy invariant: zero staging buffer immediately after handoff.
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Ok(SenseReadStatus::Ready);
+                    }
+                }
+                Err(e) => match e.raw_os_error() {
+                    Some(EAGAIN) => return Ok(SenseReadStatus::WouldBlock),
+                    Some(EINTR) => {
+                        if STOP_REQUESTED.load(Ordering::SeqCst) {
+                            self.sense_partial_buf.fill(0);
+                            self.sense_partial_frames = 0;
+                            return Err(SenseReadError::Interrupted);
+                        }
+                        return Ok(SenseReadStatus::WouldBlock);
+                    }
+                    Some(EPIPE) => {
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Err(SenseReadError::Overrun);
+                    }
+                    Some(ESTRPIPE) => {
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Err(SenseReadError::Suspended);
+                    }
+                    _ => {
+                        self.sense_partial_buf.fill(0);
+                        self.sense_partial_frames = 0;
+                        return Err(SenseReadError::Io(format!("sense READI_FRAMES: {e}")));
+                    }
+                },
+            }
+        }
+    }
+
+    fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+        check_electrical_fault_latch_in(&self.state_dir)
+    }
+
+    fn write_electrical_fault_latch(&mut self, reason_code: &str) -> Result<(), String> {
+        write_electrical_fault_latch_in(&self.state_dir, reason_code)
+    }
 }
 
 /// Silent `--check` mode: executes the exact same `open_and_check` path as real service
 /// startup, prints EVERY difference without stopping at the first, NEVER grants a lease
 /// (`> 0`) or plays audio, and immediately runs `safe_shutdown()` on success so all controls
 /// are unlocked cleanly on exit.
-pub fn run_alsa_signal_path_check(profile: &SignalPathProfile) -> Result<(), String> {
+pub fn run_alsa_signal_path_check_with_state_dir(
+    profile: &SignalPathProfile,
+    state_dir: &Path,
+) -> Result<(), String> {
     install_signal_handlers()?;
-    match LinuxSignalPathBackend::open_and_check(profile) {
+    match LinuxSignalPathBackend::open_and_check(profile, state_dir) {
         Ok(mut backend) => {
             if let Err(e) = backend.safe_shutdown() {
                 return Err(format!("check teardown failed: {e}"));
@@ -1866,9 +2110,16 @@ pub fn run_alsa_signal_path_check(profile: &SignalPathProfile) -> Result<(), Str
     }
 }
 
-pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result<(), String> {
+pub fn run_alsa_signal_path_check(profile: &SignalPathProfile) -> Result<(), String> {
+    run_alsa_signal_path_check_with_state_dir(profile, Path::new(DEFAULT_STATE_DIR))
+}
+
+pub fn run_alsa_signal_path_lease_service_with_state_dir(
+    profile: &SignalPathProfile,
+    state_dir: &Path,
+) -> Result<(), String> {
     install_signal_handlers()?;
-    let mut backend = match LinuxSignalPathBackend::open(profile) {
+    let mut backend = match LinuxSignalPathBackend::open_with_state_dir(profile, state_dir) {
         Ok(b) => b,
         Err(_) if STOP_REQUESTED.load(Ordering::SeqCst) => return Ok(()),
         Err(e) => return Err(e),
@@ -1894,6 +2145,10 @@ pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result
         (Err(e), Ok(())) => Err(e),
         (Err(e), Err(s)) => Err(format!("{e}; safe shutdown failed: {s}")),
     }
+}
+
+pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result<(), String> {
+    run_alsa_signal_path_lease_service_with_state_dir(profile, Path::new(DEFAULT_STATE_DIR))
 }
 
 #[cfg(test)]
