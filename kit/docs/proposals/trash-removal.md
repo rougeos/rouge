@@ -13,7 +13,9 @@ while other programs write in `info`. Two outside readings found that this went 
 One call removes one confirmed item: the open Trash folder, the item's name in `files`, its
 identity, and the identity of its record in `info` if it has one. Both are what `identifyEntries`
 gave when the question was asked. Empty Trash is a loop over the items that were in the question.
-The same call, asked again with fresh identities, removes what an earlier one left.
+The same call, asked again with fresh identities, removes what an earlier one left. A confirmation
+is good for the item's own identity, whatever happened to the folder. Open the Trash folder afresh
+for each call.
 
 ## Steps
 
@@ -22,27 +24,28 @@ Each step, and what a crash just after it leaves. There is nothing to run at the
 | Step | A crash after it leaves |
 | --- | --- |
 | 1. Open `files` and `info` below the Trash folder, following no link and crossing no mount. Each is the person's own. | All as it was. |
-| 2. Open the item and the record, and compare their identities with the confirmed ones. A difference: nothing is changed. Both stay held open. | All as it was. |
-| 3. Take the start from the volume's clock: the change time it gives `files` now, by setting that folder's own permissions again. | All as it was. |
+| 2. Open the item and the record, and compare their identities with the confirmed ones. A difference: nothing is changed. Both stay held open. A lock of our own is taken on the record, and both are compared again: a second removal of the item waits for the first, and its Stop still stops it. | All as it was. |
+| 3. A folder: take the start from the volume's clock, the change time it gives `files` now, by setting that folder's own permissions again. | All as it was. |
 | 4. A folder: list the whole tree, each entry with its identity and change time. What has a change time at or after the start is not listed. A folder that the person may not write to, read or enter gets the owner's permission bits for that, through a descriptor whose identity was compared. | The item whole. Such folders may have the owner's extra bits. |
-| 5. A folder with a record: write `X-Rouge-Partial=true` through the held record, and sync it. Where that cannot be done, go on without it. | The whole item, with the mark if it was written. |
+| 5. Before the first removal, look at the record once more: identity, size and change time as confirmed, or nothing is removed. A folder with a record: write `X-Rouge-Partial=true` through the held record, and sync it; a mark that is there is synced. Where that cannot be done, go on without it. | The whole item, with the mark if it was written. |
 | 6. Remove what is listed, deepest first. Before each entry, walk to its folder from `files`, one name at a time, comparing the identity of every folder on the way, the item included. Then compare the entry's identity, and last its change time. | Part of the item, in `files`, with its record, and the mark if step 5 could write it. |
-| 7. Something is left: give the folders their permissions back through descriptors. Nothing at all was removed: cut off the mark that this call wrote. | As after step 6. |
-| 8. Nothing is left: remove the record, if the name in `info` is still the held one. | Before: a record without an item, which other programs ignore. It keeps its name taken. After: done. |
+| 7. Something is left: give the folders their permissions back through descriptors. Nothing at all was removed: cut off the mark that this call wrote, only if the record is as that write left it and ends in it. | As after step 6. |
+| 8. Nothing is left: sync `files`. Then remove the record, only if the name is still free in `files` and the record is as confirmed, or as our mark left it. Else it stays. | Before: a record without an item, which other programs ignore. It keeps its name taken. After: done. |
 
-Stop is looked at before each entry. An item that is not a folder is steps 1 to 3, one comparison,
-one `unlinkat` and step 8.
+Stop is looked at before each entry. An item that is not a folder is steps 1 and 2, the look at
+the record, one comparison, one `unlinkat` and step 8.
 
 **Permissions.** Only the owner's own bits are added, never the group's or others'. A crash can
 leave nothing else behind that was not there before, but those bits and the mark.
 
-**What is synced:** the mark, before the first entry goes. A power cut may bring back entries that
-were removed, and leave the owner's extra bits. That the mark reaches the disk before any removal
-does is what `fdatasync` gives; the order of the later removals among themselves is not promised.
+**What is synced:** the mark, before the first entry goes, and `files` before the record goes, so
+that a power cut does not bring the item back without its record. A power cut may bring back
+entries that were removed, and leave the owner's extra bits. The order of the removals inside a
+folder is not promised.
 
 ## The mark, and what its absence means
 
-The mark says: **something in it may be gone: a removal of it began and did not end.** It never
+The mark is the line with the value `true`. It says: **something in it may be gone: a removal of it began and did not end.** It never
 stands in the way of the removal. People empty the Trash because the disk is full, and then a folder
 must go. It is written **where the record can be written**: there is none, or it is not writable, or
 it has another hard link (then it is never written into), or there is no room for a few more bytes:
@@ -69,7 +72,10 @@ the removal goes on without it.
   call never shows it with another item's origin or date.
 - A record is written into only if it has no other hard link. It is removed only if the name in
   `info` is the held record.
-- An answer of `removed` means the item is gone.
+- An answer of `removed` means the item is gone for the person, from this Trash folder. It does not
+  mean that its data has left the disk: a snapshot keeps it, and after a change to the account's home
+  that could not be confirmed, an old copy can stay inside the encrypted volume, readable by the
+  system's administrator only, until the next sign-in. Nor is `removed` a promise across a power cut.
 
 ## What it cannot promise
 
@@ -81,6 +87,12 @@ the removal goes on without it.
   The moment is small but real: a change of the folder that is under way at the comparison is waited
   for by the removal, which then removes what it brought. In a check that renames another file over
   the item's name at random times, up to one replacement in ten was lost this way.
+- **A folder above moved while open.** If `files`, or a folder on the way to an entry, is moved
+  elsewhere after it was opened, what was listed in it is still removed there.
+- **A record linked at the last moment.** A hard link made to the record between the look at it and
+  the write gets the mark too.
+- **`info` that does not tell capitals apart** beside a `files` that does could give two items one
+  record.
 - **Writes through a mapping.** A program that has a file mapped, and has written to a page before,
   can write to it again without the change time moving. The file then goes with what it wrote.
 - **A folder moved out and back** after the start has no trace that can be told from the removal's
@@ -90,8 +102,12 @@ the removal goes on without it.
   the Trash. The removal stops finding it, and the mark goes with the record that program removes.
 - A folder's content was never confirmed piece by piece: what was put into it between the question
   and the start is removed with it.
-- A file with several hard links is compared by size and modification time.
-- A computer clock set back during a removal can make a new entry look old.
+- A file with several hard links is compared by size and modification time only: by change time,
+  removing our own other name of it would keep it.
+- A computer clock set back before the start of a removal, or during it, can make a new entry look
+  old. One set back while the list is made does not make it look like one from a clock that was
+  ahead.
+- A file that is the item itself, written within the same clock step as it was compared, goes.
 - An entry changed within the same clock step as the start is kept; asking again removes it.
 - The listing is refused when it would hold more than 2,000,000 entries, the item counted; reading
   one folder's names stops there too. What could not be listed is not counted.

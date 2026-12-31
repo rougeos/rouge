@@ -64,7 +64,8 @@ const PROGRESS_MS = 100;
  * folder, only what was in it when the removal started goes: what a program adds, writes to or moves
  * in afterwards stays, and the answer is `partial`. README.md says what cannot be promised.
  *
- * One item a call: Empty Trash is a loop over the items the person was asked about. Linux only.
+ * One item a call: Empty Trash is a loop over the items the person was asked about. Open `trash`
+ * afresh for each call, not one kept from earlier. Linux only.
  *
  * The directory may be closed as soon as this returns its promise. Rejects only for a mistake in the
  * caller's code (an argument of another type) or a native module that is missing or older than this
@@ -119,6 +120,9 @@ export async function removeFromTrash(trash: OpenDirectory, name: EntryName, opt
           : { kind: answer.kind, name: bytes, reason: answer.reason };
     }
   } finally {
+    // In use until here: a control that is collected stops its removal, and the engine does not
+    // promise to keep one that nothing uses.
+    control.progress();
     reporter?.stop();
     listening?.[Symbol.dispose]();
   }

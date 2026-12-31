@@ -387,8 +387,8 @@ fn read(content: &[u8]) -> Option<TrashRecord> {
 /// Whether a record says that something in its item may be gone. The line counts wherever it stands: it is
 /// added at the end, which may be after another program's section.
 pub(super) fn says_partial(content: &[u8]) -> bool {
-    let key = format!("{PARTIAL}=");
-    content.split(|&b| b == b'\n').any(|line| line.starts_with(key.as_bytes()))
+    let said = format!("{PARTIAL}=true");
+    content.split(|&b| b == b'\n').any(|line| line.strip_suffix(b"\r").unwrap_or(line) == said.as_bytes())
 }
 
 /// Whether bytes can be an item's place: a path that goes down only.

@@ -116,6 +116,7 @@ mod linux {
     use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
 
     use super::super::identity::OnVolume;
     use super::super::trash::{LARGEST_RECORD, PARTIAL, record_name, says_partial};
@@ -165,6 +166,30 @@ mod linux {
     /// A time of change this far past the volume's present time was not given by its clock of now.
     /// The clock moves in steps of some milliseconds.
     const CLOCK_STEP_SECONDS: i64 = 1;
+
+    /// How long a removal that waits for another one of the same item sleeps between two looks.
+    const WAIT: Duration = Duration::from_millis(20);
+
+    // What a check interferes with: the seconds that the volume's clock is read behind, what runs
+    // before each sync, and fails it where it answers false, and what runs once a folder's names
+    // are read.
+    #[cfg(test)]
+    type Sync = Box<dyn FnMut(&'static str) -> bool>;
+    #[cfg(test)]
+    thread_local! {
+        pub(super) static BACK: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+        pub(super) static SYNC: std::cell::RefCell<Option<Sync>> = const { std::cell::RefCell::new(None) };
+        pub(super) static AFTER_NAMES: std::cell::RefCell<Option<Box<dyn FnMut()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// Puts what is held on the disk. `_what` names it for a check.
+    fn sync(held: &File, _what: &'static str) -> io::Result<()> {
+        #[cfg(test)]
+        if SYNC.with_borrow_mut(|sync| sync.as_mut().is_some_and(|sync| !sync(_what))) {
+            return Err(io::Error::from_raw_os_error(libc::EIO));
+        }
+        held.sync_all()
+    }
 
     #[derive(Clone, Copy)]
     struct Facts {
@@ -292,11 +317,7 @@ mod linux {
             return Removal::Changed;
         }
         let its_record = record_name(name);
-        // A name too long to have a record beside it has none.
-        let found = match identity(&trash.info, &its_record) {
-            Err(IdentityError::Other(e)) if e.raw_os_error() == Some(libc::ENAMETOOLONG) => Err(IdentityError::Missing),
-            found => found,
-        };
+        let found = record_identity(&trash.info, &its_record);
         let held_record = match (found, record, entry_name(&its_record)) {
             (Ok(found), Some(record), Some(c_record)) if found == record => {
                 let held = open_beneath(trash.info.as_raw_fd(), &c_record, libc::O_PATH | libc::O_NOFOLLOW).ok();
@@ -310,14 +331,39 @@ mod linux {
             (Err(IdentityError::Other(e)), ..) => return failed(RemoveError::Other(e)),
             _ => return Removal::Changed,
         };
+        // One removal at a time, of our own, marks and removes a record. Until the file is closed.
+        let _lock = match &held_record {
+            None => None,
+            Some(held_record) => {
+                let lock = match lock(held_record, control) {
+                    Ok(lock) => lock,
+                    Err(AskedToStop) => {
+                        let is_marked = read_record(held_record).is_ok_and(|text| says_partial(&text));
+                        return Removal::Stopped { removed: 0, listed: 0, is_marked };
+                    }
+                };
+                // One that was waited for may have removed or changed them.
+                match identity(&trash.files, name) {
+                    Ok(found) if found == item => {}
+                    Err(IdentityError::Missing) => return Removal::Missing,
+                    Err(IdentityError::Other(e)) => return failed(RemoveError::Other(e)),
+                    _ => return Removal::Changed,
+                }
+                if record_identity(&trash.info, &its_record).ok().as_deref() != record {
+                    return Removal::Changed;
+                }
+                lock
+            }
+        };
         let top = match Facts::of_open(&held) {
             Ok(facts) => facts,
             Err(e) => return failed(RemoveError::Other(e)),
         };
         let mut mark = Mark::of(held_record);
         at(At::Compared);
-        let start = match volume_now(&trash.files) {
-            Ok(start) => start,
+        // Only what a folder holds is held against the start.
+        let start = match if top.is_folder() { volume_now(&trash.files) } else { Ok((0, 0)) } {
+            Ok(start) => Start { time: start, taken: Instant::now() },
             Err(e) => return failed(RemoveError::Other(e)),
         };
         at(At::Started);
@@ -325,23 +371,28 @@ mod linux {
         let entry = Entry { parent: TOP, name: c_name.clone(), identity: item.to_vec(), facts: top, is_gone: false, is_widened: false };
         let mut list = vec![entry];
         control.listed.store(1, Ordering::Relaxed);
-        if let Err(error) = fill(&trash, &mut list, start, control, &mut reason, most) {
+        if let Err(error) = fill(&trash, &mut list, &start, control, &mut reason, most) {
             restore_modes(&trash, &list);
             return failed(error);
         }
         at(At::Listed);
-        let removed = empty(&trash, &mut list, &mut mark, control, &mut reason, &mut at);
+        let beside = Beside { info: &trash.info, name: &its_record, record };
+        let Some(removed) = empty(&trash, &mut list, &mut mark, &beside, control, &mut reason, &mut at) else {
+            restore_modes(&trash, &list);
+            return Removal::Changed;
+        };
         let listed = list.len() as u64;
         at(At::Ending);
         if list[0].is_gone {
-            let is_record_left = record.is_some_and(|record| !remove_record(&trash.info, &its_record, record));
+            let is_record_left = record.is_some() && !remove_record(&trash, &c_name, &beside, &mark);
             return Removal::Removed { entries: removed, is_record_left };
         }
         restore_modes(&trash, &list);
         if removed == 0 {
             mark.cut();
         }
-        let is_marked = mark.is_there;
+        // What the record says now, not what this call did to it.
+        let is_marked = beside.is_confirmed() && mark.is_said();
         if control.is_canceled.load(Ordering::Relaxed) {
             return Removal::Stopped { removed, listed, is_marked };
         }
@@ -362,7 +413,7 @@ mod linux {
     fn fill(
         trash: &Trash,
         list: &mut Vec<Entry>,
-        start: (i64, i64),
+        start: &Start,
         control: &RemoveControl,
         reason: &mut Option<Reason>,
         most: usize,
@@ -374,6 +425,8 @@ mod linux {
             }
             if list[at].facts.is_folder() {
                 match names_in(trash, list, at, most) {
+                    // It went while the list was made: nothing to say of it.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                     Err(e) => note(reason, e),
                     Ok((_, None)) => return Err(RemoveError::TooMany),
                     Ok((folder, Some(names))) => {
@@ -381,11 +434,15 @@ mod linux {
                         let looked: Vec<_> = names.iter().map(|name| Facts::of(&folder, name)).collect();
                         // The volume's present time, taken after every look, and only where one
                         // needs it: a time of change at or after the start.
-                        let is_recent = |facts: &io::Result<Facts>| facts.as_ref().is_ok_and(|f| f.changed >= start);
-                        let now = if looked.iter().any(is_recent) { volume_now(&trash.files).ok() } else { None };
+                        let is_recent = |facts: &io::Result<Facts>| facts.as_ref().is_ok_and(|f| f.changed >= start.time);
+                        // Never behind the start and the time that has passed since: a clock set
+                        // back during the listing would make what is new look like one from ahead.
+                        let now = if looked.iter().any(is_recent) { volume_now(&trash.files).ok().map(|now| now.max(start.floor())) } else { None };
                         for ((name, identity), facts) in names.into_iter().zip(found).zip(looked) {
                             let facts = match facts {
                                 Ok(facts) => facts,
+                                // Gone since its name was read.
+                                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                                 Err(e) => {
                                     note(reason, e);
                                     continue;
@@ -395,7 +452,7 @@ mod linux {
                             // present one is no such time: it was there before, from a clock that
                             // was ahead.
                             let is_ahead = now.is_some_and(|(s, n)| facts.changed > (s + CLOCK_STEP_SECONDS, n));
-                            if facts.changed >= start && !is_ahead {
+                            if facts.changed >= start.time && !is_ahead {
                                 reason.get_or_insert(Reason::Kept);
                                 continue;
                             }
@@ -431,6 +488,9 @@ mod linux {
     pub(super) fn volume_now(files: &File) -> io::Result<(i64, i64)> {
         files.set_permissions(files.metadata()?.permissions())?;
         let m = files.metadata()?;
+        #[cfg(test)]
+        return Ok((m.ctime() - BACK.get(), m.ctime_nsec()));
+        #[cfg(not(test))]
         Ok((m.ctime(), m.ctime_nsec()))
     }
 
@@ -444,26 +504,42 @@ mod linux {
             list[at].is_widened = true;
         }
         let names = read_names(&folder, most)?;
+        #[cfg(test)]
+        AFTER_NAMES.with_borrow_mut(|after| {
+            if let Some(after) = after {
+                after();
+            }
+        });
         Ok((folder, names))
     }
 
     /// Removes what is listed, the last first, so that a folder's content goes before it. Gives
-    /// the number of entries removed.
+    /// the number of entries removed: None if the record was no longer as confirmed before the
+    /// first, and nothing was removed.
     fn empty(
         trash: &Trash,
         list: &mut [Entry],
         mark: &mut Mark,
+        beside: &Beside<'_>,
         control: &RemoveControl,
         reason: &mut Option<Reason>,
         at: &mut impl FnMut(At),
-    ) -> u64 {
+    ) -> Option<u64> {
         let mut removed = 0;
         let mut is_tried = false;
+        let mut is_looked = false;
         for index in (0..list.len()).rev() {
             if control.is_canceled.load(Ordering::Relaxed) {
                 break;
             }
             at(At::Entry(removed));
+            // The listing may have taken long: the record is looked at once more.
+            if !is_looked {
+                is_looked = true;
+                if !beside.is_as(mark) {
+                    return None;
+                }
+            }
             // Said in the record before the first thing in a folder goes, where it can be.
             if index > 0 && !is_tried {
                 is_tried = true;
@@ -485,7 +561,7 @@ mod linux {
                 }
             }
         }
-        removed
+        Some(removed)
     }
 
     /// Removes the entry `list[index]`, if it is still what was listed. False if it is not there.
@@ -558,7 +634,9 @@ mod linux {
                 // Another folder has its place: what was listed is not there.
                 Ok(_) => return Err(io::Error::from_raw_os_error(libc::ENOENT)),
                 Err(IdentityError::Unavailable(Unavailable::OtherMount)) => return Err(io::Error::from_raw_os_error(libc::EXDEV)),
-                Err(e) => return Err(io::Error::other(e)),
+                Err(IdentityError::Other(e)) => return Err(e),
+                Err(IdentityError::Missing) => return Err(io::Error::from_raw_os_error(libc::ENOENT)),
+                Err(_) => return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP)),
             }
             folder = Some(next);
         }
@@ -648,11 +726,87 @@ mod linux {
         found.map(|i| i.as_bytes().to_vec())
     }
 
+    /// The start of a removal: the volume's time, and when it was read.
+    struct Start {
+        time: (i64, i64),
+        taken: Instant,
+    }
+
+    impl Start {
+        /// What the volume's clock cannot be behind by now, if nobody has set it.
+        fn floor(&self) -> (i64, i64) {
+            let passed = self.taken.elapsed();
+            let nanos = self.time.1 + i64::from(passed.subsec_nanos());
+            (self.time.0 + passed.as_secs() as i64 + nanos / 1_000_000_000, nanos % 1_000_000_000)
+        }
+    }
+
+    struct AskedToStop;
+
+    /// An advisory lock on the record, which our own removals of its item take, until the file that
+    /// comes back is closed. None: the record cannot be opened or the system gives no lock.
+    fn lock(record: &File, control: &RemoveControl) -> Result<Option<File>, AskedToStop> {
+        if !record.metadata().is_ok_and(|m| m.is_file()) {
+            return Ok(None);
+        }
+        let open = |options: &mut OpenOptions| options.custom_flags(libc::O_NONBLOCK).open(path_of(record));
+        let Ok(file) = open(OpenOptions::new().read(true)).or_else(|_| open(OpenOptions::new().append(true))) else {
+            return Ok(None);
+        };
+        loop {
+            // SAFETY: the file is open; the call takes no memory of ours.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                return Ok(Some(file));
+            }
+            if io::Error::last_os_error().kind() != io::ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            if control.is_canceled.load(Ordering::Relaxed) {
+                return Err(AskedToStop);
+            }
+            std::thread::sleep(WAIT);
+        }
+    }
+
+    /// The identity of the record `name`. A name too long to have a record beside it has none.
+    fn record_identity(info: &File, name: &OsStr) -> Result<Vec<u8>, IdentityError> {
+        match identity(info, name) {
+            Err(IdentityError::Other(e)) if e.raw_os_error() == Some(libc::ENAMETOOLONG) => Err(IdentityError::Missing),
+            found => found,
+        }
+    }
+
+    /// The record's place in `info`, and the identity that was confirmed for it.
+    struct Beside<'a> {
+        info: &'a File,
+        name: &'a OsStr,
+        record: Option<&'a [u8]>,
+    }
+
+    impl Beside<'_> {
+        /// Whether the name still has the confirmed record, or still none.
+        fn is_confirmed(&self) -> bool {
+            match record_identity(self.info, self.name) {
+                Ok(found) => self.record == Some(found.as_slice()),
+                Err(IdentityError::Missing) => self.record.is_none(),
+                Err(_) => false,
+            }
+        }
+
+        /// Whether it is that record with the size and time of change it had when it was held, or
+        /// that our own write gave it.
+        fn is_as(&self, mark: &Mark) -> bool {
+            let now = || entry_name(self.name).and_then(|name| Facts::of(self.info, &name).ok());
+            self.is_confirmed() && (self.record.is_none() || now().is_some_and(|now| Some((now.size, now.changed)) == mark.seen))
+        }
+    }
+
     /// The mark in the item's record: something in it may be gone, a removal of it began.
     struct Mark {
         /// The confirmed record, held: nothing else is written to.
         record: Option<File>,
-        is_there: bool,
+        /// Its size and time of change, as confirmed or as our own write left them.
+        seen: Option<(i64, (i64, i64))>,
         /// The record as written to by this call, and its length before.
         written: Option<(File, u64)>,
     }
@@ -663,17 +817,36 @@ mod linux {
 
     impl Mark {
         fn of(record: Option<File>) -> Mark {
-            let is_there = record.as_ref().is_some_and(|record| read_record(record).is_ok_and(|text| says_partial(&text)));
-            Mark { record, is_there, written: None }
+            let seen = record.as_ref().and_then(|record| Facts::of_open(record).ok()).map(|f| (f.size, f.changed));
+            Mark { record, seen, written: None }
         }
 
-        /// Writes it and syncs it, where that can be done: a regular file with no other name, that
-        /// stays readable with the line added. A failure leaves the record as it was.
+        /// Whether the record says it, as it reads now.
+        fn is_said(&self) -> bool {
+            self.record.as_ref().is_some_and(|record| read_record(record).is_ok_and(|text| says_partial(&text)))
+        }
+
+        /// Takes note of what our own write left, if the record has the length that it gave.
+        fn saw(&mut self, length: u64) {
+            if let Some(Ok(now)) = self.record.as_ref().map(Facts::of_open)
+                && now.size as u64 == length
+            {
+                self.seen = Some((now.size, now.changed));
+            }
+        }
+
+        /// Writes it and syncs it, where that can be done: a regular file that can be read, with no
+        /// other name, that stays readable with the line added. A mark that is there is only synced.
         fn write(&mut self) {
-            if self.is_there {
+            let Some(record) = &self.record else { return };
+            let Ok(text) = read_record(record) else { return };
+            if says_partial(&text) {
+                // Another call may have written it and not synced it yet.
+                if let Ok(file) = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path_of(record)) {
+                    let _ = sync(&file, "record");
+                }
                 return;
             }
-            let Some(record) = &self.record else { return };
             let line = mark_line();
             let Ok(metadata) = record.metadata() else { return };
             let length = metadata.len();
@@ -683,23 +856,33 @@ mod linux {
             let mut options = OpenOptions::new();
             options.append(true).custom_flags(libc::O_NONBLOCK);
             let Ok(mut file) = options.open(path_of(record)) else { return };
-            if file.write_all(line.as_bytes()).and_then(|()| file.sync_data()).is_ok() {
-                self.is_there = true;
+            if file.write_all(line.as_bytes()).and_then(|()| sync(&file, "record")).is_ok() {
                 self.written = Some((file, length));
-            } else {
-                let _ = file.set_len(length);
+                self.saw(length + line.len() as u64);
+            } else if is_our_tail(record, length, false) && file.set_len(length).is_ok() {
+                self.saw(length);
             }
         }
 
-        /// Takes off what this call wrote, if nothing has been written after it.
+        /// Takes off what this call wrote, if the record is as that write left it and ends in it.
         fn cut(&mut self) {
-            if let Some((file, length)) = self.written.take()
-                && file.metadata().is_ok_and(|m| m.len() == length + mark_line().len() as u64)
-                && file.set_len(length).is_ok()
-            {
-                self.is_there = false;
+            let Some((file, length)) = self.written.take() else { return };
+            let Some(record) = &self.record else { return };
+            let now = Facts::of_open(record).ok().map(|f| (f.size, f.changed));
+            if now == self.seen && is_our_tail(record, length, true) && file.set_len(length).is_ok() {
+                self.saw(length);
             }
         }
+    }
+
+    /// Whether what the record has past `length` is our line, or, of a write that failed, a
+    /// beginning of it: never bytes of another's.
+    fn is_our_tail(record: &File, length: u64, is_whole: bool) -> bool {
+        let line = mark_line();
+        read_record(record).is_ok_and(|text| {
+            let tail = text.get(length as usize..);
+            tail.is_some_and(|tail| if is_whole { tail == line.as_bytes() } else { line.as_bytes().starts_with(tail) })
+        })
     }
 
     fn read_record(record: &File) -> io::Result<Vec<u8>> {
@@ -712,12 +895,16 @@ mod linux {
         Ok(text)
     }
 
-    /// Removes the record, if the name still has the confirmed one. False if it is left.
-    fn remove_record(info: &File, name: &OsStr, record: &[u8]) -> bool {
-        match identity(info, name) {
-            Ok(found) if found == record => super::super::trash::remove(info, name).is_ok(),
-            Err(IdentityError::Missing) => true,
-            _ => false,
+    /// Removes the record, only after the item's going is on the disk, and only while the item's
+    /// name is free and the record is as we know it. False if it is left.
+    fn remove_record(trash: &Trash, item: &CStr, beside: &Beside<'_>, mark: &Mark) -> bool {
+        if matches!(record_identity(beside.info, beside.name), Err(IdentityError::Missing)) {
+            return true;
         }
+        // Else a power cut could bring the item back without it.
+        sync(&trash.files, "files").is_ok()
+            && stat_at(trash.files.as_raw_fd(), item).is_err_and(|e| e.raw_os_error() == Some(libc::ENOENT))
+            && beside.is_as(mark)
+            && super::super::trash::remove(beside.info, beside.name).is_ok()
     }
 }

@@ -424,7 +424,7 @@ for (const [i, name] of names.entries()) {
 
 | `kind` | | What is left |
 | --- | --- | --- |
-| `removed` | The item is gone, `entries` in all. `isRecordLeft`: its record could not be removed. | Nothing. |
+| `removed` | The item is gone, `entries` in all. `isRecordLeft`: its record was not removed, because it could not be, was no longer as confirmed, or the item's going could not be put on the disk first. | Nothing. |
 | `missing` | No item of that name. | |
 | `changed` | The item or its record is not the confirmed one. | All of it. |
 | `partial` | `removed` of `listed` entries went. `isMarked`. `reason`: `kept` (content that was not there, or not so, when the removal started), `otherVolume` (a mount inside) or `failed` with `code`. | The rest, with its record. |
@@ -434,6 +434,9 @@ for (const [i, name] of names.entries()) {
 - **The item never moves.** What is left of it is in `files` under its name, with its record. There
   is nothing to call at start, and nothing is started again by itself. To remove the rest, ask the
   person again and call again, with the identities of that moment.
+- **Open `trash` afresh for each call**, not one kept from earlier.
+- **`removed` is about this Trash folder**: the item is gone for the person, which does not say that
+  its data has left the disk.
 - **`isMarked`** is on every `partial` and `stopped`: the record says that something in the item may
   be gone: a removal of it began and did not end (`isPartial` of `readTrashRecord`). The mark is
   written only where the record can be written, and never stands in the way of the removal. What is

@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use super::super::tests::{Scratch, volumes};
 use super::super::{Item, identify_entries, move_to_trash, put_back, read_trash_record};
-use super::linux::{AHEAD, At, open_beneath, read_names, remove, volume_now};
+use super::linux::{AFTER_NAMES, AHEAD, At, BACK, SYNC, open_beneath, read_names, remove, volume_now};
 use super::*;
 
 /// A made-up Trash, and a folder outside it for what must never be touched.
@@ -607,9 +607,8 @@ fn stop_after_one(bin: &Bin, what: &Confirmed) -> Removal {
     })
 }
 
-/// The system moves a Trash that is in use to a new place: names, content, dates and permissions
-/// stay, and every number is new. A removal that was cut off before, asked again with what was
-/// confirmed then, ends there: nothing is removed, and nothing is said to be gone already.
+/// A confirmation is good for the item's own identity: a copy with the same names, content, dates
+/// and permissions, whose numbers are all new, is not taken for it, and nothing is said to be gone.
 #[test]
 fn after_the_trash_was_copied_to_new_numbers_the_old_confirmation_ends_as_changed() {
     for volume in volumes() {
@@ -642,6 +641,296 @@ fn after_the_trash_was_copied_to_new_numbers_the_old_confirmation_ends_as_change
             assert!(matches!(removal, Removal::Removed { .. }), "{removal:?}");
         }
         assert!(bin.is_empty());
+    }
+}
+
+/// The syncs made while `run` ran, in order.
+fn syncs(run: impl FnOnce()) -> Vec<&'static str> {
+    let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = made.clone();
+    SYNC.set(Some(Box::new(move |what| {
+        seen.borrow_mut().push(what);
+        true
+    })));
+    run();
+    SYNC.set(None);
+    made.take()
+}
+
+#[test]
+fn the_record_stays_unless_the_items_going_is_on_the_disk() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "synced");
+        bin.work.write(b"a", "a");
+        bin.work.write(b"b", "b");
+        let (a, b) = (bin.discard(b"a"), bin.discard(b"b"));
+        assert_eq!(syncs(|| expect_removed(bin.remove(&a), 1)), ["files"]);
+        SYNC.set(Some(Box::new(|what| what != "files")));
+        let removal = bin.remove(&b);
+        SYNC.set(None);
+        assert!(matches!(removal, Removal::Removed { entries: 1, is_record_left: true }), "{removal:?}");
+        assert_eq!((names(&bin.files()), names(&bin.info())), (vec![], vec!["b.trashinfo".to_string()]));
+    }
+}
+
+#[test]
+fn the_record_stays_where_the_name_is_taken_or_the_record_was_written() {
+    for volume in volumes() {
+        for why in ["taken", "written"] {
+            let bin = Bin::within(&volume, "left");
+            bin.work.write(b"a", "a");
+            let a = bin.discard(b"a");
+            let record = bin.info().join("a.trashinfo");
+            let removal = bin.run(&a, &RemoveControl::new(), |step| {
+                if step == At::Ending {
+                    if why == "taken" {
+                        fs::write(bin.at("a"), "another").unwrap();
+                    } else {
+                        settle();
+                        fs::write(&record, "another's text").unwrap();
+                    }
+                }
+            });
+            assert!(matches!(removal, Removal::Removed { entries: 1, is_record_left: true }), "{why}: {removal:?}");
+            assert!(record.exists(), "{why}");
+        }
+    }
+}
+
+#[test]
+fn a_record_written_while_the_list_was_made_ends_it_before_the_first_removal() {
+    for volume in volumes() {
+        for is_folder in [true, false] {
+            let bin = Bin::within(&volume, "rewritten");
+            if is_folder {
+                bin.make_folder("f");
+            } else {
+                bin.work.write(b"f", "f");
+            }
+            let f = bin.discard(b"f");
+            let before = if is_folder { tree(&bin.at("f")) } else { vec![] };
+            let removal = bin.run(&f, &RemoveControl::new(), |step| {
+                if step == At::Listed {
+                    settle();
+                    fs::write(bin.info().join("f.trashinfo"), "another's text").unwrap();
+                }
+            });
+            assert!(matches!(removal, Removal::Changed), "{is_folder}: {removal:?}");
+            assert_eq!(bin.record("f"), "another's text");
+            assert!(bin.at("f").exists());
+            if is_folder {
+                assert_eq!(tree(&bin.at("f")), before);
+            }
+        }
+    }
+}
+
+/// The mark is taken off where nothing went, but only from a record that is as our write left it.
+/// What is said of the mark is what the record says at the end.
+#[test]
+fn bytes_that_are_not_ours_are_never_cut_off() {
+    for volume in volumes() {
+        // SAFETY: the call takes nothing and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            println!("as root nothing is refused");
+            return;
+        }
+        for is_ending_as_ours in [false, true] {
+            let bin = Bin::within(&volume, "foreign");
+            fs::create_dir(bin.work.path(b"f")).unwrap();
+            fs::write(bin.work.path(b"f").join("in"), "x").unwrap();
+            let f = bin.discard(b"f");
+            let record = bin.info().join("f.trashinfo");
+            let mut written = String::new();
+            let removal = bin.run(&f, &RemoveControl::new(), |step| {
+                if step == At::Marked {
+                    set_mode(&bin.at("f"), 0o500);
+                    settle();
+                    // Another's text of the same length, in place.
+                    let length = bin.record("f").len();
+                    let ending = if is_ending_as_ours { "\nX-Rouge-Partial=true\n" } else { "" };
+                    written = format!("{}{ending}", "#".repeat(length - ending.len()));
+                    fs::write(&record, &written).unwrap();
+                }
+            });
+            // Nothing went: the system refused the one entry and the folder is not empty.
+            assert!(matches!(removal, Removal::Failed { .. }), "{removal:?}");
+            assert_eq!(bin.record("f"), written);
+            set_mode(&bin.at("f"), 0o700);
+        }
+    }
+}
+
+#[test]
+fn what_is_said_of_the_mark_is_what_the_record_says() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "reread");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let text = bin.record("f");
+        let control = RemoveControl::new();
+        let removal = bin.run(&f, &control, |step| {
+            if step == At::Entry(1) {
+                fs::write(bin.info().join("f.trashinfo"), &text).unwrap();
+                control.cancel();
+            }
+        });
+        assert!(matches!(removal, Removal::Stopped { removed: 2, is_marked: false, .. }), "{removal:?}");
+    }
+}
+
+#[test]
+fn a_mark_whose_sync_fails_takes_only_itself_back() {
+    for volume in volumes() {
+        for added in ["", "added by another\n"] {
+            let bin = Bin::within(&volume, "unsynced");
+            bin.make_folder("f");
+            let f = bin.discard(b"f");
+            let record = bin.info().join("f.trashinfo");
+            let before = bin.record("f");
+            let path = record.clone();
+            SYNC.set(Some(Box::new(move |what| {
+                if what != "record" {
+                    return true;
+                }
+                let mut file = File::options().append(true).open(&path).unwrap();
+                file.write_all(added.as_bytes()).unwrap();
+                false
+            })));
+            let removal = stop_after_one(&bin, &f);
+            SYNC.set(None);
+            assert!(matches!(removal, Removal::Stopped { removed: 1, .. }), "{removal:?}");
+            let expected = if added.is_empty() { before } else { format!("{before}\nX-Rouge-Partial=true\n{added}") };
+            assert_eq!(bin.record("f"), expected);
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_is_there_is_synced_before_anything_goes() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "trusted");
+        bin.make_folder("f");
+        let _ = bin.discard(b"f");
+        fs::write(bin.info().join("f.trashinfo"), format!("{}X-Rouge-Partial=true\n", bin.record("f"))).unwrap();
+        settle();
+        let f = bin.confirm(b"f");
+        let made = syncs(|| assert!(matches!(stop_after_one(&bin, &f), Removal::Stopped { .. })));
+        assert_eq!(made, ["record"]);
+        assert_eq!(bin.record("f").matches("Partial").count(), 1);
+    }
+}
+
+/// A second removal of the same item waits for the first; its stop still stops it.
+#[test]
+fn two_removals_of_one_item_take_turns() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "turns");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let removal = std::thread::scope(|scope| {
+            let second = RemoveControl::new();
+            let first = bin.run(&f, &RemoveControl::new(), |step| {
+                if step == At::Marked {
+                    let waiting = scope.spawn(|| bin.run(&f, &second, |_| ()));
+                    std::thread::sleep(Duration::from_millis(300));
+                    assert!(!waiting.is_finished(), "the second did not wait");
+                    second.cancel();
+                    let answer = waiting.join().unwrap();
+                    assert!(matches!(answer, Removal::Stopped { removed: 0, is_marked: true, .. }), "{answer:?}");
+                    assert_eq!(tree(&bin.at("f")).len(), 5);
+                }
+            });
+            first
+        });
+        expect_removed(removal, 6);
+    }
+}
+
+#[test]
+fn a_file_is_removed_without_a_write_to_its_folder_first() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "nostart");
+        bin.work.write(b"a", "a");
+        let a = bin.discard(b"a");
+        let before = changed(&bin.files());
+        settle();
+        let removal = bin.run(&a, &RemoveControl::new(), |step| {
+            if step == At::Started {
+                assert_eq!(changed(&bin.files()), before);
+            }
+        });
+        expect_removed(removal, 1);
+    }
+}
+
+#[test]
+fn a_clock_set_back_while_the_list_is_made_admits_nothing_new() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "setback");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let held = File::open(bin.at("f")).unwrap();
+        let through = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
+        let removal = bin.run(&f, &RemoveControl::new(), |step| {
+            if step == At::Started {
+                std::thread::sleep(Duration::from_millis(2500));
+                fs::write(through.join("new"), "new").unwrap();
+                // As if the clock had been set back by two seconds since.
+                BACK.set(2);
+            }
+        });
+        BACK.set(0);
+        assert!(matches!(removal, Removal::Partial { reason: Reason::Kept, .. }), "{removal:?}");
+        assert_eq!(fs::read_to_string(bin.at("f/new")).unwrap(), "new");
+    }
+}
+
+#[test]
+fn an_entry_that_goes_while_the_list_is_made_is_no_error() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "vanished");
+        fs::create_dir(bin.work.path(b"f")).unwrap();
+        fs::write(bin.work.path(b"f").join("goes"), "x").unwrap();
+        let f = bin.discard(b"f");
+        let held = File::open(bin.at("f")).unwrap();
+        let through = PathBuf::from(format!("/proc/self/fd/{}", held.as_raw_fd()));
+        let new = through.clone();
+        AFTER_NAMES.set(Some(Box::new(move || {
+            let _ = fs::remove_file(through.join("goes"));
+            settle();
+            fs::write(new.join("came"), "x").unwrap();
+        })));
+        let removal = bin.remove(&f);
+        AFTER_NAMES.set(None);
+        assert!(matches!(removal, Removal::Partial { reason: Reason::Kept, .. }), "{removal:?}");
+    }
+}
+
+#[test]
+fn only_the_value_true_says_partial_and_a_record_that_cannot_be_read_gets_no_mark() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "value");
+        bin.make_folder("f");
+        let _ = bin.discard(b"f");
+        for (value, is_partial) in [("false", false), ("", false), ("true", true), ("true\r", true)] {
+            let text = bin.record("f");
+            let kept = text.split("X-Rouge-Partial").next().unwrap();
+            fs::write(bin.info().join("f.trashinfo"), format!("{kept}X-Rouge-Partial={value}\n")).unwrap();
+            assert_eq!(bin.is_partial("f"), is_partial, "{value:?}");
+        }
+        // SAFETY: the call takes nothing and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            continue;
+        }
+        let record = bin.info().join("f.trashinfo");
+        let before = bin.record("f");
+        set_mode(&record, 0o200);
+        settle();
+        let removal = stop_after_one(&bin, &bin.confirm(b"f"));
+        set_mode(&record, 0o600);
+        assert!(matches!(removal, Removal::Stopped { is_marked: false, .. }), "{removal:?}");
+        assert_eq!(bin.record("f"), before);
     }
 }
 

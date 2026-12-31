@@ -17,7 +17,7 @@ use kit_core::fs::{
     Reason, RecordError, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
-use napi::{Env, Task};
+use napi::{Env, JsDeferred, Task};
 use napi_derive::napi;
 
 /// The directory a call was given, as a descriptor of its own: duplicated at the call, on the
@@ -994,6 +994,12 @@ impl RemoveAnswer {
     }
 }
 
+type SettleRemoval = Box<dyn FnOnce(Env) -> Result<RemoveAnswer> + Send>;
+
+fn settle(deferred: JsDeferred<RemoveAnswer, SettleRemoval>, removal: Removal) {
+    deferred.resolve(Box::new(move |_env| Ok(RemoveAnswer::from(removal))));
+}
+
 /// JavaScript thread: removes the item `name` of the open Trash folder `trash` (a descriptor) for
 /// good, only if it has the identity `item` and its record the identity `record` (kit_core::fs), on a
 /// thread of its own.
@@ -1006,20 +1012,28 @@ pub fn remove_from_trash<'a>(
     record: Option<Uint8Array>,
     control: &NativeRemoveControl,
 ) -> Result<Object<'a>> {
-    let (deferred, promise) = env.create_deferred::<RemoveAnswer, _>()?;
+    let (deferred, promise) = env.create_deferred::<RemoveAnswer, SettleRemoval>()?;
     let trash = duplicate(trash);
     let (name, item, record) = (name.to_vec(), item.to_vec(), record.map(|r| r.to_vec()));
     let control = control.control.clone();
-    std::thread::Builder::new()
-        .name("kit-remove".into())
-        .spawn(move || {
-            let removal = match trash {
-                Ok(trash) => kit_core::fs::remove_from_trash(trash.as_fd(), OsStr::from_bytes(&name), &item, record.as_deref(), &control),
-                Err(e) => Removal::Failed { error: RemoveError::Other(e) },
-            };
-            deferred.resolve(move |_env| Ok(RemoveAnswer::from(removal)));
-        })
-        .map_err(|e| Error::from_reason(format!("no thread for the removal: {e}")))?;
+    // What settles the promise is sent to the thread once it runs, so that it is still here if none
+    // can be started: that is an answer like any other.
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    let started = std::thread::Builder::new().name("kit-remove".into()).spawn(move || {
+        let Ok(deferred) = receive.recv() else { return };
+        let removal = match trash {
+            Ok(trash) => kit_core::fs::remove_from_trash(trash.as_fd(), OsStr::from_bytes(&name), &item, record.as_deref(), &control),
+            Err(e) => Removal::Failed { error: RemoveError::Other(e) },
+        };
+        settle(deferred, removal);
+    });
+    match started {
+        Ok(_) => {
+            // The thread waits for it and has nothing to fail at before.
+            let _ = send.send(deferred);
+        }
+        Err(e) => settle(deferred, Removal::Failed { error: RemoveError::Other(e) }),
+    }
     Ok(promise)
 }
 
