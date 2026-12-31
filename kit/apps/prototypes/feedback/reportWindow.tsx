@@ -17,10 +17,10 @@ import type { ReportController } from "./useReport.ts";
 // Constants.
 //
 
-export const REPORT_WIDTH = 540;
+export const REPORT_WIDTH = 520;
 /** As tall as all it holds with the whole screen's picture: it opens without a scroll where the
  *  screen has the room. */
-export const REPORT_HEIGHT = 682;
+export const REPORT_HEIGHT = 642;
 
 //
 // Props.
@@ -56,7 +56,7 @@ const Scroll = tiwi.scroll`
 
 const Content = tiwi(Column)`
   p-4
-  gap-3
+  gap-2
 `;
 
 const Actions = tiwi(Row)`
@@ -107,8 +107,8 @@ export const ReportWindow: FC<ReportWindowProps> = props => {
                     label={t`What happened?`}
                     placeholder={quitApp ? t`What were you doing when ${quitApp} quit?` : t`What happened?`}
                     // Without a picture the text has its room.
-                    minLines={report.picture.isIncluded ? 4 : 22}
-                    maxLines={report.picture.isIncluded ? 8 : 22}
+                    minLines={report.picture.isIncluded ? 3 : 23}
+                    maxLines={report.picture.isIncluded ? 8 : 23}
                     value={report.text}
                     isDisabled={isSending}
                     testID={`${testID}-text`}
@@ -121,7 +121,7 @@ export const ReportWindow: FC<ReportWindowProps> = props => {
               </Content>
             </Scroll>
             <Actions role="none">
-              <Button testID={`${testID}-cancel`} onPress={close}>{t`Cancel`}</Button>
+              <Button isCancel={isActive} testID={`${testID}-cancel`} onPress={close}>{t`Cancel`}</Button>
               <Button variant="primary" isDisabled={isEmpty || isSending} testID={`${testID}-send`} onPress={() => send(isOnline)}>{isSending ? t`Sending…` : t`Send`}</Button>
             </Actions>
           </>

@@ -1,12 +1,12 @@
 // The desktop as it looks today, with the four ways to the report (T1902) and the report itself, a
 // window among the desktop's windows that is moved by its title bar. The launcher's panel is the desktop's own over made-up apps; the notice is the
 // desktop's own card. Control-Command-/ (Control-/ away from the Mac) is the key.
-import { useRef, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { Draggable, Icon, IconButton, Menu, Pressable, WindowChromeContext } from "@rouge-kit/components";
 import { command, CommandWindow, defineShortcuts, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { asterisk, layoutGrid } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { fake, Fakes, within, type DragPlace, type HostNode } from "@rouge-kit/react";
+import { fake, Fakes, native, within, type DragPlace, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { LauncherPanel } from "../../../../desktop/apps/shell-launcher/src/launcherPanel.tsx";
 import { useAppCommands } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
@@ -137,6 +137,14 @@ export const ReportDesk: FC<ReportDeskProps> = props => {
   // Where it was dragged to; until then, the middle of the screen.
   const [dragged, setDragged] = useState<DragPlace | undefined>(undefined);
   const bar = useRef<HostNode>(null);
+  // The launcher's field has the keyboard as it opens, as on the desktop; the canvas ignores a
+  // field that asks for it, so the desk asks.
+  const launcher = useRef<HostNode>(null);
+  useEffect(() => {
+    if (isLauncherOpen && launcher.current) {
+      void native.focusFirst(launcher.current);
+    }
+  }, [isLauncherOpen]);
   const [isNoticeGone, setIsNoticeGone] = useState(false);
   const [asked, setAsked] = useState(hasNotice);
   if (asked !== hasNotice) {
@@ -205,7 +213,7 @@ export const ReportDesk: FC<ReportDeskProps> = props => {
         {isLauncherOpen ? (
           <>
             <Outside role="button" aria-label={t`Close`} focusable={false} testID="outside" onPress={() => setIsLauncherOpen(false)} />
-            <LauncherPlace role="none">
+            <LauncherPlace ref={launcher} role="none">
               <Fakes fakes={[
                 fake(useLauncherApps, () => ({ apps: APPS, failed: undefined, start: (picked: LauncherApp) => picked.id === REPORT.id && open() })),
                 fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: () => {} })),
