@@ -699,6 +699,16 @@ export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Com
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
 
+export const DialogRegular = entry("Dialog: regular controls", () => (
+  <Preview><DialogStage>
+    <Dialog title="Add Environment" size="regular" confirmLabel="Add" alternate={{ label: "Import…", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="dialog">
+      <TextInput label="Name" defaultValue="Website" />
+      <Select label="Base Image" options={[{ value: "a", label: "Ubuntu" }, { value: "b", label: "Debian" }]} defaultValue="a" />
+      <Button>Add a Folder…</Button>
+    </Dialog>
+  </DialogStage></Preview>
+), { group: "Components/Dialog", size: [640, 400] });
+
 export const DialogUnasked = entry("Dialog: comes by itself, no default", () => <UnaskedDemo />, { group: "Components/Dialog", size: [640, 400] });
 
 export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
