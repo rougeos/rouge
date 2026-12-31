@@ -243,7 +243,7 @@ For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) thr
 ## Later work
 
 - After Preview’s first release, settle what kind of signature people need on a PDF (T1610). Check how a person can save the signed document when Preview opened the original with read-only access.
-- After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
+- In Files, show **Use as Wallpaper** alongside the usual file actions for one supported picture (T2444, T1528). Leave the filename out of the menu heading. After review, check that moving the original leaves the wallpaper in place.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. For Mail, Calendar and Contacts, check [reuse of one adapter process per app and source](adapter-access.md) with a fresh channel per attempt (D564). Work through background updates with OS and Kit (Q547). Coordinate the Google provider with Branding (T1951).
