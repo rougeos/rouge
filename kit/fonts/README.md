@@ -12,16 +12,13 @@ checkout.
 | `files/Inter-LICENSE.txt` | Inter's licence | Inter 4.1 | `LICENSE.txt` in the same archive | `262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a` |
 | `files/CommitMono-VF.ttf` | Commit Mono, the code font (variable: weight and italic) | 1.143 | `src/fonts/fontlab/CommitMonoV143-VF.ttf` at commit `d407cd2bf8e01ca1db70544052fbbb9606406c3b` of https://github.com/eigilnikolajsen/commit-mono (the release holds 400 and 700 alone) | `98de9a901163a769812c3cf2f1b86d63a98a9ced6720d747aa6652688407c34f` |
 | `files/CommitMono-LICENSE.txt` | Its license | 1.143 | `CommitMono-1.143/license.txt` in `CommitMono-1.143.zip`, https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143 | `2e2dc937707819086e7631d02e6183fbe52316a89da0a611d9b09d3be7d4bd72` |
-| `files/FiraCode-VF.ttf` | Fira Code, the code font (variable) | Fira Code 6.2 | `variable_ttf/FiraCode-VF.ttf` in `Fira_Code_v6.2.zip`, https://github.com/tonsky/FiraCode/releases/tag/6.2 | `04149681350f161aca538858b88d17443c586cacca83c165939a13423fe91a26` |
-| `files/FiraCode-LICENSE.txt` | Fira Code's licence | Fira Code 6.2 | `LICENSE` at the tag 6.2 of https://github.com/tonsky/FiraCode | `1d41e10031ab125302780a05ec4c91d218e47db0c7e37cf315cce5e608cdc25c` |
 | `files/RougeSystemThai.ttf` | Rouge System's Thai (variable), cut and renamed by `cut.py` (below) | Inter Thai 1.000, the form without loops | `fonts/Thai/variable/InterThaiLoopless[wght].ttf` in `inter-font-extensions-1.0.zip`, https://github.com/grab/inter-font-extensions/releases/tag/1.0; its SHA-256 is in `cut.py` | `2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a` |
 | `files/RougeSystemThai-LICENSE.txt` | Its license and notice, Inter Thai's | Inter Font Extensions 1.0 | `OFL.txt` in the same archive | `2cae9d54c660a1fb0cc3aee0ba4845c258b4f16c75fdfd23b9b182002d45ce45` |
 | `files/RougeSystemKorean.ttf` | Rouge System's Hangul (variable), cut and renamed by `cut.py` (below) | Pretendard 1.3.9 | `public/variable/PretendardVariable.ttf` in `Pretendard-1.3.9.zip`, https://github.com/orioncactus/pretendard/releases/tag/v1.3.9; its SHA-256 is in `cut.py` | `cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db` |
 | `files/RougeSystemKorean-LICENSE.txt` | Its license and notice, Pretendard's | Pretendard 1.3.9 | `LICENSE.txt` in the same archive | `b04538c9abec39a3db75108cf0af0fd9c77032fe8aa2cf38345b4d250e98e38e` |
 
 The archives' own SHA-256: `Inter-4.1.zip`
-`9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`, `Fira_Code_v6.2.zip`
-`0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79`, `Pretendard-1.3.9.zip`
+`9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`, `Pretendard-1.3.9.zip`
 `04be351a74d6bf7d60c480a3087e51d185485d35a52023142af1df19eb8c428a`,
 `inter-font-extensions-1.0.zip`
 `263dc103f2261e247d3ead812b7f501382487508ec3c0b6cd0bc23880e026b3f`.

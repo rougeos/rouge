@@ -118,15 +118,6 @@ files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Ita
 decision = "D97"
 
 [[notice]]
-name = "Fira Code"
-license = "OFL-1.1"
-used = "the code font, on the image and in every app"
-keeper = "kit"
-text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
-files = ["kit/fonts/files/FiraCode-VF.ttf"]
-decision = "D97"
-
-[[notice]]
 name = "Commit Mono"
 license = "OFL-1.1"
 used = "the code font, on the image and in every app"
