@@ -17,6 +17,8 @@ A pressure file that cannot be read makes the stall not known: room alone can th
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
 
+**Where swap is in files** (D571; no image yet), the guard that only watches judges by another rule, a proposal (`src/disk.rs`, spec 32 section 2.2.3): room alone, counted to `systemd-oomd`'s line (read from the image's `oomd.conf` files), short under max(1 GiB, 8 s of the fill going on, its rate taken over 10 s). Its log line names the room, the rate and that floor, so that days of use tell how often it would have paused. Its tests replay recorded trials (`src/disk/`) and one synthetic burst. Nothing is paused by it, and with pausing on the rule above stays.
+
 ## Pausing
 
 Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every person who can be asked (below) is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Nothing under `session.slice` (the desktop) or `rougeinstall.slice` (apps being downloaded and installed, T2605: a pause would stop it in the middle of a write; its memory is bounded by the slice itself, `os/files/memory/rougeinstall.slice`) is paused, listed or offered. Units that appear while paused are frozen the same way. 512 of a person's at most.
@@ -46,7 +48,7 @@ The guard speaks to no person's bus. (It loads libsystemd to ask logind about se
 
 ## Pushing memory out
 
-Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
+Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit is left when eight writes of 16 MiB together give back less than an eighth of what was asked, by its own figures against what zram took: one write is no sample, parts of an app's memory compress far worse than the rest. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
 
 `src/turn/explore.rs` tries every order of events, to a depth, over a kernel of the test's own, and checks after each what must hold.
 
@@ -112,7 +114,7 @@ When it cannot tell, it refuses the caller and pauses nothing: a reading that fa
 
 ## Not here
 
-Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+Choosing a victim, ending anything by itself, settings, history, pausing by the disk's room, and D225's rule for a system app without a window (marked in `src/guard.rs`).
 
 ## Checking it
 

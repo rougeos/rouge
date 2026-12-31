@@ -733,9 +733,14 @@ impl CefView {
                     ks::WheelPhase::Began => WheelEventPhase::BEGAN,
                     ks::WheelPhase::Moved => WheelEventPhase::CHANGED,
                     ks::WheelPhase::Ended => WheelEventPhase::ENDED,
-                    ks::WheelPhase::Momentum => WheelEventPhase::CHANGED,
+                    ks::WheelPhase::MomentumBegan | ks::WheelPhase::Momentum | ks::WheelPhase::MomentumEnded => WheelEventPhase::NONE,
                 };
-                let momentum = phase == ks::WheelPhase::Momentum;
+                let momentum_phase = match phase {
+                    ks::WheelPhase::MomentumBegan => WheelEventPhase::BEGAN,
+                    ks::WheelPhase::Momentum => WheelEventPhase::CHANGED,
+                    ks::WheelPhase::MomentumEnded => WheelEventPhase::ENDED,
+                    ks::WheelPhase::Began | ks::WheelPhase::Moved | ks::WheelPhase::Ended => WheelEventPhase::NONE,
+                };
                 let e = WheelInputEvent {
                     modifiers: keys::flags(mods),
                     x,
@@ -743,8 +748,8 @@ impl CefView {
                     delta_x: dx,
                     delta_y: dy,
                     delta_units: if precise { GestureScrollUnits::PRECISE_PIXEL } else { GestureScrollUnits::PIXEL },
-                    phase: if precise && !momentum { ph(phase) } else { WheelEventPhase::NONE },
-                    momentum_phase: if momentum { WheelEventPhase::CHANGED } else { WheelEventPhase::NONE },
+                    phase: if precise { ph(phase) } else { WheelEventPhase::NONE },
+                    momentum_phase,
                     ..Default::default()
                 };
                 self.with_host(|h| h.send_wheel_event(Some(&e)));

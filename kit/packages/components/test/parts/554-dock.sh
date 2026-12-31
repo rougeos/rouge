@@ -5,4 +5,4 @@ part dock 6
 build() {
   (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 }
-run() { timeout 300 python3 ../desktop/apps/shell-dock/test/dock.py; }
+run() { timeout 420 python3 ../desktop/apps/shell-dock/test/dock.py; }

@@ -644,7 +644,14 @@ impl Host {
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
         let is_animated = b.is_moving();
-        self.program.tree.borrow_mut().animate(b.animate);
+        {
+            let mut tree = self.program.tree.borrow_mut();
+            tree.animate(b.animate);
+            // What an area held before the batch says whether bringing into view moves there.
+            if b.ops.iter().any(|op| matches!(op, Op::Show { .. } | Op::Reveal { .. })) {
+                tree.note_standing();
+            }
+        }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -730,6 +737,25 @@ impl Host {
             // in with its motion, takes it when it does.
             tx.focus_when_shown(key, false);
         }
+    }
+
+    /// The keys of the scroll areas and lists around the element keyed `key`.
+    fn areas_around(&self, key: &str) -> Vec<String> {
+        let tree = self.tree();
+        let mut areas = Vec::new();
+        let Some(mut at) = tree.nodes.values().find(|n| n.key == key).map(|n| n.parent) else {
+            return areas;
+        };
+        while let Some(n) = tree.nodes.get(&at) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                areas.push(n.key.clone());
+            }
+            if at == ROOT || n.parent == at {
+                break;
+            }
+            at = n.parent;
+        }
+        areas
     }
 
     /// A node's key, while it is in the tree.
@@ -887,33 +913,66 @@ impl Host {
                     tx.scroll_to_bottom_instant(key);
                 }
             }
-            // A place shown at once, in the frame that draws this batch (a list built already
-            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
-            // unless it is already in view.
-            Effect::Show(key, id, place) => match place {
-                // Its first and last edge along the way it scrolls: up and down, unless it
-                // scrolls sideways only (an end past the content is held to it).
-                kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
-                kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
-                // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
-                // `scroll_to_y` move the nearest area around it that does.
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
-                // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
-                // The row's top at the list's, wherever the list was: from the rows as laid out in
-                // this commit, one not built yet included (the renderer builds it and places it again).
-                kit_core::props::ScrollPlace::Top { key: k, inset } => {
-                    let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+            // A place shown, in the frame that draws this batch (a list built already scrolled, or
+            // moved with its new rows), or moved to (moves.rs): a row by its virtual slot's key,
+            // centred unless it is already in view.
+            Effect::Show(key, id, place, moves) => {
+                let moves = crate::moves::may_move(moves);
+                match place {
+                    // Its first and last edge along the way it scrolls: up and down, unless it
+                    // scrolls sideways only (an end past the content is held to it).
+                    kit_core::props::ScrollPlace::Start if moves && self.is_sideways(id) => crate::moves::to(tx, key, 0.0, f32::NAN),
+                    kit_core::props::ScrollPlace::End if moves && self.is_sideways(id) => crate::moves::to(tx, key, f32::MAX, f32::NAN),
+                    kit_core::props::ScrollPlace::Start if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, 0.0),
+                    kit_core::props::ScrollPlace::End if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, f32::MAX),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if moves && self.is_sideways(id) => crate::moves::to(tx, key, x, f32::NAN),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, y),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) if moves => crate::moves::to(tx, self.scroller(key, id), x, y),
+                    kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
+                    kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
+                    kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
+                    kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                    // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
+                    // `scroll_to_y` move the nearest area around it that does.
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
+                    kit_core::props::ScrollPlace::Row(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            crate::moves::to_middle(tx, key, row);
+                        } else {
+                            tx.scroll_center_unless_visible_in_instant(key, row);
+                        }
+                    }
+                    // The smallest move.
+                    kit_core::props::ScrollPlace::Visible(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            let around = self.areas_around(&key);
+                            crate::moves::into_view(tx, Some(key), row, around);
+                        } else {
+                            tx.scroll_into_view_in(key, row);
+                        }
+                    }
+                    // The row's top at the list's, wherever the list was: from the rows as laid out
+                    // in this commit, one not built yet included (the renderer builds it and places
+                    // it again). Always at once.
+                    kit_core::props::ScrollPlace::Top { key: k, inset } => {
+                        let below = inset.unwrap_or_else(|| self.start_fade(id));
+                        tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+                    }
                 }
-            },
+            }
             // Any element, in the nearest scroll areas around it, both ways.
-            Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Reveal(key, moves) => {
+                if crate::moves::may_move(moves) {
+                    let around = self.areas_around(&key);
+                    crate::moves::into_view(tx, None, key, around);
+                } else {
+                    tx.scroll_into_view(key);
+                }
+            }
             Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
             Effect::Fling(key, speed) => self.fling(key, speed, tx),
             // The renderer finds the first in the node by the same rule; the core's answer says

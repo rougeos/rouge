@@ -5,7 +5,8 @@ status: in-progress
 owner: t-link-caller
 area: os
 created: 2026-12-30
-updated: 2026-12-31T04:34Z
+updated: 2026-12-31T07:09Z
+blocked: T2879 (desktop): the browser's window comes to the front. Opening the page itself works since image 34, seen with Affinity on the test PC.
 parent: T2055
 ---
 
@@ -44,3 +45,7 @@ It comes from our own change: the desktop is asked about every link. Every sandb
 - 2026-12-31T04:34Z checked: Without a press in that app nothing opens, as before, and a caller that stays can still close its request
 - 2026-12-31T04:34Z checked: A check on the image holds it, seen red without the repair
 - 2026-12-31T04:34Z checked: Both outside harnesses have read it before it merges
+- 2026-12-31T06:14Z blocked: The test PC's sitting with image 34: whether the browser's window comes to the front (Affinity, Log in). The rest is in image 34 and green (G46).
+- 2026-12-31T07:01Z Test PC, image 34, Affinity: Log in opens the maker's page in Chromium at once, where nothing happened before. Pressed a second time with the browser open: the page opens again.
+  - What is left: the browser's window is visible but behind Affinity, and Affinity keeps the keyboard. Which window comes to the front is the desktop's part, and goes to Kit.
+- 2026-12-31T07:09Z blocked: T2879 (desktop): the browser's window comes to the front. Opening the page itself works since image 34, seen with Affinity on the test PC.

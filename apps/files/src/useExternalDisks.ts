@@ -35,11 +35,10 @@ export interface VolumeLocation {
 export interface ExternalDisksController {
   readonly disks: readonly ExternalDisk[];
   readonly opening?: string;
-  readonly active: {
-    readonly volume: string;
-    readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>;
-    readonly initial?: VolumeLocation;
-  } | undefined;
+  readonly active:
+    | { readonly volume: string; readonly folders: VolumeFolders; readonly initial: VolumeLocation }
+    | { readonly volume: string; readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>; readonly initial?: undefined }
+    | undefined;
   readonly problem?: { readonly id: string; readonly kind: "open" | "eject" | "busy" | "unknown" | "write" };
   readonly open: (volume: string) => void;
   readonly leave: () => void;

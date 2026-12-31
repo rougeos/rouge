@@ -5,7 +5,7 @@ status: in-progress
 owner: t2874-window-edges
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T06:55Z
+updated: 2026-12-31T07:38Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ The check waits only for the title's line and then judges that same picture, so 
 
 ## Done when
 
-- [ ] The cause is known: a frame shown before it was finished, or the check looking too early
-- [ ] It is repaired where it is, and many rounds on both processors show it gone
+- [x] The cause is known: a frame shown before it was finished, or the check looking too early
+- [x] It is repaired where it is, and many rounds on both processors show it gone
 
 ## Log
 
@@ -34,3 +34,12 @@ The check waits only for the title's line and then judges that same picture, so 
   - Columns: the frame is whole. The check judged it before the painter's rim had come; until then the compositor draws its own white rim, on the outer columns. The check's test painter has a clear rim.
   - Scale: the control socket's file is there before the compositor listens.
   - Repair in the check, commit pushed on kit/t2874-window-edges.
+- 2026-12-31T07:37Z Both proven and repaired in the check, head 286671d912 on kit/t2874-window-edges.
+  - A painter taking 300 ms an answer: without the new wait the bar check is red at all three scales (at 1.75, the same columns 432 and 766), with it green; both renderers, both processors.
+  - 300 ms between the control socket's bind and listen: without the new wait every first request is refused and the same failures appear; with it green.
+  - Rounds at 1.75 after the repair: 3456 looks on arm64 and 1836 on x86_64, none broken (before: 6 of 5436).
+  - The frame a person gets is whole: the outer columns held the compositor's own stand-in rim.
+  - Every headless step on arm64 in eight hosted parts: one failure, held_pictures, which fails the same with the old start() in that container (no graphics device).
+- 2026-12-31T07:37Z checked: The cause is known: a frame shown before it was finished, or the check looking too early
+- 2026-12-31T07:37Z checked: It is repaired where it is, and many rounds on both processors show it gone
+- 2026-12-31T07:38Z In the 85th build, read by the coordinator. Both faults were the check's: it judged the edge before the painter's rim had come, and it asked the compositor before that listened. Each was made to happen on purpose, red without the repair and green with it. A person never saw a broken frame. Open until the build's full run is read.

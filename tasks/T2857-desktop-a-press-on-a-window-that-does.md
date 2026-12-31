@@ -1,11 +1,11 @@
 ---
 id: T2857
 title: Desktop: a press on a window that does not answer asks Wait or Force Quit
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2857-stuck-press
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:47Z
+updated: 2026-12-31T07:42Z
 parent: T662
 ---
 
@@ -25,3 +25,9 @@ What it needs: the compositor tells the desktop's program of such a press, and t
 - [ ] Wait closes it, and it goes by itself when the app answers again or ends
 - [ ] Force Quit ends that app only; used by the keyboard alone and heard with the screen reader
 - [ ] Each rule has a check that is red without it, on both processors
+
+## Log
+
+- 2026-12-31T07:38Z assigned: t2857-stuck-press
+- 2026-12-31T07:42Z started
+- 2026-12-31T07:42Z Read the drawing (kit/t662-bar) and the code. Plan: the compositor tells the desktop's program of a click in a stuck window (a drag still moves it), as one of the system's questions; the program draws the approved message, placed over the window. Compositor part is written (branch kit/t2857-stuck-press).

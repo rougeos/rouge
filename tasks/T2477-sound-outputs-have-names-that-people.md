@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T18:24Z
+updated: 2026-12-31T07:06Z
 parent: T498
 ---
 
@@ -61,3 +61,4 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-29T10:43Z On the test PC with image 24: the connected screen is chosen and shows its own name; beside it stand Digital Output and, for sound coming in, Line In. The sound menu, Settings and an app are given the same name. Left: the rows on image 26.
 - 2026-12-29T18:24Z checked: Each output and input has a short name made from what is connected or where it is: the screen's own name, Headphones, Line Out, Digital Output, Microphone
 - 2026-12-29T18:24Z checked: Two of the same kind can be told apart, and the identifier that apps keep does not change
+- 2026-12-31T07:06Z Test PC, image 34: the sound menu, Settings and the name that the sound server gives to apps agree (GLKVM, the screen's own name; Digital Output). The analog outputs with nothing plugged in are left out of the menu. Not tried: headphones, which need somebody at the computer.

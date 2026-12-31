@@ -199,7 +199,7 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515);
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps and their names (G34, T515, T2851);
         # a web link from a sandboxed app (G46, T2055).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
