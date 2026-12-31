@@ -15,6 +15,8 @@ export { initialsOf } from "./personInitials.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
 export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
+export { TrashIcon, type TrashIconProps } from "./trashIcon.tsx";
+export type { TrashIdea } from "./trash-drawing.ts";
 export type { FolderKind } from "./folder-drawing.ts";
 export { FileIcon, type FileIconProps } from "./fileIcon.tsx";
 export type { FileKind } from "./file-drawing.ts";

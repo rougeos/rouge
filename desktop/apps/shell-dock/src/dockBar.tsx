@@ -1,5 +1,5 @@
 // The bar and what is in it (T780): the launcher's button, a line, the apps, and after another line the
-// folders and then the minimized windows. Each item is placed by dockGeometry.ts, and the bar and the
+// folders, then the minimized windows and last the Trash (T2884). Each item is placed by dockGeometry.ts, and the bar and the
 // items make room together, on the standard motion's Resize.
 //
 // Control-F3 brings the keyboard here (T2613; desktop/compositor/src/dock_keys.rs): to the first item, and
@@ -16,16 +16,18 @@ import { DockFolderItem } from "./dockFolderItem.tsx";
 import { EDGE, END_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
 import { DockItem, DockWalkContext, type DockStop } from "./dockItem.tsx";
 import { dockMenu } from "./dockMenus.ts";
+import { DockTrashItem } from "./dockTrashItem.tsx";
 import { DockWindowItem } from "./dockWindowItem.tsx";
 import { useDockApps } from "./useDockApps.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useDockKeys } from "./useDockKeys.ts";
+import { useDockTrash } from "./useDockTrash.ts";
 
 //
 // Constants.
 //
 
-const LAUNCHER = "launcher";
+const LAUNCHER = "launcher", TRASH = "trash";
 
 //
 // Functions.
@@ -105,13 +107,14 @@ export const DockBar: FC<DockBarProps> = props => {
   const { size, isHiding, areFoldersOpen, testID, onHide } = props;
   const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onQuit, onForceQuit } = useDockApps(isHiding);
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
+  const { trash, onOpenTrash, onEmptyTrash } = useDockTrash();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
   const appKeys = (apps ?? []).map(({ id }) => id);
   const folderKeys = (folders ?? []).map(({ id }) => `folder-${id}`);
   const windowKeys = minimized.map(({ window }) => `window-${window}`);
-  const endKeys = [...folderKeys, ...windowKeys];
+  const endKeys = [...folderKeys, ...windowKeys, ...(trash ? [TRASH] : [])];
   // With no app between them, one line is enough.
   const keys = [LAUNCHER, SEPARATOR, ...appKeys, ...(appKeys.length > 0 && endKeys.length > 0 ? [END_SEPARATOR] : []), ...endKeys];
   const metrics = metricsFor(size, keys, width ?? 0);
@@ -220,6 +223,7 @@ export const DockBar: FC<DockBarProps> = props => {
             {minimized.map((window, i) => (
               <DockWindowItem key={windowKeys[i]} window={window} start={layout.starts.get(windowKeys[i]!)!} metrics={metrics} testID={`${testID}-${windowKeys[i]}`} onBring={onBring} />
             ))}
+            {trash ? <DockTrashItem trash={trash} start={layout.starts.get(TRASH)!} metrics={metrics} testID={`${testID}-${TRASH}`} onOpen={onOpenTrash} onEmpty={onEmptyTrash} /> : undefined}
           </DockWalkContext.Provider>
         </Bar>
       ) : null}
