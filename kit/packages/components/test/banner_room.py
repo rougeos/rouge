@@ -31,7 +31,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
-from driving import click, key  # noqa: E402
+from driving import key  # noqa: E402
 from reading import bounds, focused, out, walk  # noqa: E402
 import png  # noqa: E402
 from kitapp import App, pointer, window_rect  # noqa: E402
@@ -113,7 +113,8 @@ class Under:
             self.focus()
             self.key("End", 0.8)
         elif self.kind == "editor":
-            click(self.a, "editor")
+            # The field's bounds are its whole text's, whose middle is out of the window: no click.
+            self.focus()
             key("ctrl+End")
             self.settle(0.8)
         else:
