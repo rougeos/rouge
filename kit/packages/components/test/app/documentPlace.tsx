@@ -103,7 +103,7 @@ const App: FC = () => {
         <Button testID="do-focus" onPress={() => editor.current && native.focus(editor.current)}>Focus</Button>
         <Button testID="do-all" onPress={() => editor.current && native.edit(editor.current, "selectAll")}>All</Button>
       </Row>
-      <Pane $narrow={isNarrow}>
+      <Pane testID="pane" $narrow={isNarrow}>
         <DocumentEditor
           key={open} ref={editor} label="Note" testID="doc" spelling="off" value={texts[open]!}
           place={places[open]} onChange={text => setTexts(all => ({ ...all, [open]: text }))}

@@ -40,7 +40,7 @@ def saved(name=None):
         all = json.load(open(FILE))
     except FileNotFoundError:
         all = {}
-    return all if name is None else all.get(name)
+    return all if name is None else all.get(name, {})
 
 
 def scrolled(a):
@@ -89,7 +89,7 @@ def utf16(s):
 
 def start(n, size="640x600", env=None):
     a = App(bundle=BUNDLE, size=size, n=n, painter="shipped" if sys.platform == "darwin" else "cpu", cwd=KIT,
-            env={"PLACES": FILE, "KIT_WATCH_DRAWN": "doc,doc/box", **(env or {})})
+            env={"PLACES": FILE, "KIT_WATCH_DRAWN": "pane,doc", **(env or {})})
     a.wait_first_frame(30)
     a.wait_sockets()
     at_rest(a)
@@ -101,7 +101,8 @@ def frames(a, name):
     a.inspect.call("lists", record=True)
     show(a, name)
     drawn = [f["nodes"] for f in a.inspect.call("lists", record=False)["drawn"]]
-    return [round(f["doc/box"]["rect"][1] - f["doc"]["rect"][1], 1) for f in drawn if "doc" in f and "doc/box" in f]
+    # The editor fills its pane: how far the text is above the pane's top.
+    return [round(f["pane"]["rect"][1] - f["doc"]["rect"][1], 1) for f in drawn if "doc" in f and "pane" in f]
 
 
 def first_run():
@@ -113,19 +114,19 @@ def first_run():
         key("Home")
         time.sleep(TOLD)
         caret = selection(a)
-        check("document-place.caret.is-told", caret["start"] > 0 and (saved("long") or {}).get("selection") == caret, {"asked": caret, "saved": saved("long")})
+        check("document-place.caret.is-told", caret["start"] > 0 and saved("long").get("selection") == caret, {"asked": caret, "saved": saved("long")})
         key("shift+End")
         time.sleep(TOLD)
         chosen = selection(a)
-        check("document-place.selection.is-told", chosen["end"] > chosen["start"] and saved("long")["selection"] == chosen, {"asked": chosen, "saved": saved("long")})
+        check("document-place.selection.is-told", chosen["end"] > chosen["start"] and saved("long").get("selection") == chosen, {"asked": chosen, "saved": saved("long")})
         wheel(a, 700)
         time.sleep(TOLD)
         place, long_at = saved("long"), scrolled(a)
-        check("document-place.scroll.is-told", long_at > 400 and bool(place.get("top")) and place["selection"] == chosen, {"scrolled": long_at, "saved": place})
+        check("document-place.scroll.is-told", long_at > 400 and bool(place.get("top")) and place.get("selection") == chosen, {"scrolled": long_at, "saved": place})
 
         show(a, "mixed")
         time.sleep(TOLD)
-        check("document-place.another.starts-at-its-start", scrolled(a) == 0 and saved("mixed") is None, {"scrolled": scrolled(a), "saved": saved("mixed")})
+        check("document-place.another.starts-at-its-start", scrolled(a) == 0 and saved("mixed") == {}, {"scrolled": scrolled(a), "saved": saved("mixed")})
         click(a, "doc/box")
         key("Down", "Down", "Home", "shift+Right", "shift+Right", "shift+Right", "shift+Right", "shift+Right", "shift+Right")
         wheel(a, 500)
@@ -145,7 +146,7 @@ def first_run():
         kept = (saved("long"), saved("mixed"))
         check("document-place.to-and-fro.each-keeps-its-own", kept == (place, other) and abs(scrolled(a) - long_at) <= 1, {"long": kept[0], "was": place, "mixed": kept[1], "mixed was": other, "scrolled": scrolled(a)})
         show(a, "mixed")
-        check("document-place.back.emoji-and-right-to-left", abs(scrolled(a) - mixed_at) <= 1 and selection(a) == other["selection"], {"scrolled": scrolled(a), "was": mixed_at, "selection": selection(a), "was chosen": other})
+        check("document-place.back.emoji-and-right-to-left", abs(scrolled(a) - mixed_at) <= 1 and selection(a) == other.get("selection"), {"scrolled": scrolled(a), "was": mixed_at, "selection": selection(a), "was chosen": other})
 
         show(a, "fresh")
         a.action("do-focus")
@@ -173,7 +174,7 @@ def first_run():
     finally:
         a.stop()
     want = {"start": caret["start"] + 1, "end": caret["start"] + 1}
-    check("document-place.ended.the-last-move-is-kept", saved("long")["selection"] == want, {"saved": saved("long"), "want": want, "before": before})
+    check("document-place.ended.the-last-move-is-kept", saved("long").get("selection") == want, {"saved": saved("long"), "want": want, "before": before})
     return saved("long"), saved("mixed")
 
 
@@ -181,11 +182,11 @@ def second_run(long, mixed):
     a = start(1)
     try:
         time.sleep(TOLD)
-        check("document-place.restart.opens-there", scrolled(a) > 400 and saved("long") == long and selection(a) == long["selection"], {"scrolled": scrolled(a), "selection": selection(a), "saved": long})
+        check("document-place.restart.opens-there", scrolled(a) > 400 and saved("long") == long and selection(a) == long.get("selection"), {"scrolled": scrolled(a), "selection": selection(a), "saved": long})
         a.action("do-all")
         time.sleep(TOLD)
         all_of = selection(a)
-        check("document-place.a-selection-the-app-makes-wins", all_of["start"] == 0 and saved("long")["selection"] == all_of and all_of != long["selection"], {"selection": all_of, "saved": saved("long")})
+        check("document-place.a-selection-the-app-makes-wins", all_of["start"] == 0 and saved("long").get("selection") == all_of and all_of != long.get("selection"), {"selection": all_of, "saved": saved("long")})
     finally:
         a.stop()
 
@@ -215,12 +216,15 @@ def other_runs():
     a.stop()
     a = line_at_top(3, "long", long, at, "440x480", "document-place.another-size.the-same-line-is-at-the-top")
     try:
+        # A width that changes under the person moves what is at the top: that is what comes back.
+        before = saved("long")
         a.action("do-narrow")
         at_rest(a)
+        time.sleep(TOLD)
+        narrow, there = saved("long"), scrolled(a)
         show(a, "fresh")
         show(a, "long")
-        got = off_top(a)
-        check("document-place.another-width.the-same-line-is-at-the-top", got is not None and -4 <= got <= 4, {"middle of the line from the top": got})
+        check("document-place.another-width.what-shows-is-kept-and-comes-back", narrow.get("top") not in (None, before.get("top")) and saved("long") == narrow and abs(scrolled(a) - there) <= 2, {"before": before, "narrow": narrow, "scrolled": scrolled(a), "was": there})
     finally:
         a.stop()
 
