@@ -17,8 +17,11 @@ type Kind = "cities" | "languages" | "networks" | "settings" | "dialog" | "long"
 // Constants.
 //
 
-const NAMES: Record<ListShape, string> = { well: "A · Quiet well", card: "B · Settings card", open: "C · No box", piece: "D · One piece", today: "Today" };
+const NAMES: Record<ListShape, string> = { well: "A · Quiet well", well6: "A2 · 6 pt around", well8: "A3 · 8 pt around", card: "B · Settings card", open: "C · No box", piece: "D · One piece", today: "Today" };
 const SHAPES: readonly ListShape[] = ["well", "card", "open", "piece"];
+// A, whose rows stand 4 pt in from the box, and two with more. The box's corner grows with it, so that it stays around the selection's.
+const PADDED: readonly ListShape[] = ["well", "well6", "well8"];
+const MORE: Partial<Record<ListShape, number>> = { well6: 4, well8: 8 };
 const ZONES = ["Los Angeles", "Amsterdam", "Anchorage", "Athens", "Auckland", "Austin", "Bangkok", "Barcelona", "Beijing", "Berlin", "Bogota", "Boston", "Brisbane", "Brussels", "Cairo"];
 const cities: ListItem[] = ZONES.map((city, i) => ({ id: city, title: city, accessory: i === 0 ? "Suggested" : ["America", "Europe", "America", "Europe", "Pacific", "America", "Asia", "Europe", "Asia", "Europe"][i % 10] }));
 const languages: ListItem[] = [
@@ -67,6 +70,10 @@ interface BoardProps {
   readonly kinds: readonly Kind[];
 }
 
+interface LooksProps extends BoardProps {
+  readonly shapes: readonly ListShape[];
+}
+
 //
 // Style.
 //
@@ -78,6 +85,8 @@ const Box = tiwi(Column)`
   ${{
     shape: {
       well: "rounded-xl bg-fill-1",
+      well6: "rounded-2xl bg-fill-1",
+      well8: "rounded-3xl bg-fill-1",
       card: "rounded-lg bg-fill-1",
       open: "",
       piece: "rounded-xl border-hairline border-line-2",
@@ -181,7 +190,7 @@ const Sample: FC<SampleProps> = props => {
           </Head>
         ) : undefined}
         {isPiece && field ? <Divider /> : undefined}
-        <Column style={{ h: content.height }}>
+        <Column style={{ h: content.height + (MORE[shape] ?? 0) + (kind === "settings" && PADDED.includes(shape) ? 8 : 0) }}>
           {isFocused ? <SelectionLookContext.Provider value={{ focus: true }}>{list}</SelectionLookContext.Provider> : list}
         </Column>
       </Box>
@@ -189,11 +198,11 @@ const Sample: FC<SampleProps> = props => {
   );
 };
 
-const Looks: FC<BoardProps> = props => {
-  const { kinds } = props;
+const Looks: FC<LooksProps> = props => {
+  const { kinds, shapes } = props;
   return (
     <Board>
-      {SHAPES.map(shape => (
+      {shapes.map(shape => (
         <Lane key={shape}>
           <Name>{NAMES[shape]}</Name>
           {kinds.map((kind, i) => (
@@ -209,7 +218,7 @@ const Looks: FC<BoardProps> = props => {
 
 const One: FC<BoardProps> = props => {
   const { kinds } = props;
-  const knobs = useKnobs({ look: knob<ListShape>("well", SHAPES), isFocused: true, isEmpty: false });
+  const knobs = useKnobs({ look: knob<ListShape>("well6", [...PADDED, "card", "open", "piece"]), isFocused: true, isEmpty: false });
   return (
     <Panel>
       <Heading>{NAMES[knobs.look]}</Heading>
@@ -224,9 +233,11 @@ const One: FC<BoardProps> = props => {
 
 const STAGE = { group: "Prototypes/Lists", size: "content", padding: 24, background: "window" } as const;
 
+export const Padded = entry("Lists: A with more padding", () => <Looks shapes={PADDED} kinds={["cities", "networks", "dialog"]} />, STAGE);
+export const PaddedRest = entry("Lists: A with more padding, other lists", () => <Looks shapes={PADDED} kinds={["languages", "settings", "long"]} />, STAGE);
 export const Today = entry("Lists: as setup has it today", () => <Panel><Sample shape="today" kind="cities" /><Sample shape="today" kind="networks" isFocused /></Panel>, STAGE);
-export const SideBySide = entry("Lists: the looks side by side", () => <Looks kinds={["cities", "networks", "dialog"]} />, STAGE);
-export const Rest = entry("Lists: languages, Settings and a long list", () => <Looks kinds={["languages", "settings", "long"]} />, STAGE);
+export const SideBySide = entry("Lists: the looks side by side", () => <Looks shapes={SHAPES} kinds={["cities", "networks", "dialog"]} />, STAGE);
+export const Rest = entry("Lists: languages, Settings and a long list", () => <Looks shapes={SHAPES} kinds={["languages", "settings", "long"]} />, STAGE);
 export const Cities = entry("Lists: time zone", () => <One kinds={["cities"]} />, STAGE);
 export const Languages = entry("Lists: languages", () => <One kinds={["languages"]} />, STAGE);
 export const Networks = entry("Lists: Wi-Fi", () => <One kinds={["networks"]} />, STAGE);

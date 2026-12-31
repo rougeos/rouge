@@ -143,7 +143,7 @@ function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): I
 // Props.
 //
 
-export type ListShape = "well" | "card" | "open" | "piece" | "today";
+export type ListShape = "well" | "well6" | "well8" | "card" | "open" | "piece" | "today";
 
 export interface ListProps {
   readonly shape: ListShape;
@@ -298,7 +298,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
-    ends: { well: "py-1", card: "", open: "py-1", piece: "py-1", today: "py-[3px]" },
+    ends: { well: "py-1", well6: "py-1.5", well8: "py-2", card: "", open: "py-1", piece: "py-1", today: "py-[3px]" },
     fade: "scroll-fade",
     reaching: "pe-2.5",
   }}
@@ -317,6 +317,8 @@ const Outer = tiwi.view`
   ${{
     shape: {
       well: "ps-1 pe-1",
+      well6: "ps-1.5 pe-1.5",
+      well8: "ps-2 pe-2",
       card: "",
       open: "",
       piece: "ps-1 pe-1",
@@ -357,6 +359,8 @@ const Line = tiwi.view`
     plain: "px-3",
     pad: {
       well: "px-2",
+      well6: "px-2",
+      well8: "px-2",
       card: "px-3",
       open: "px-2.5",
       piece: "px-1.5",
@@ -757,7 +761,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, inset: shape === "card" ? 0 : shape === "today" ? 3 : 4, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
+    order, disabled, rowHeight, inset: shape === "card" ? 0 : shape === "today" ? 3 : shape === "well6" ? 6 : shape === "well8" ? 8 : 4, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
