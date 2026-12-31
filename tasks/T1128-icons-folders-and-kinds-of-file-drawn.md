@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-31T01:59Z
+updated: 2026-12-31T06:59Z
 waiting: the owner
 parent: T775
 preview: canvas kit/t1128-kinds: File icons: in a list
@@ -74,6 +74,10 @@ Lean: 1
   - Size and Drawing at the top show the other sizes, and today's drawing to compare.
   - Seen in pictures, light and dark, with made-up files; not yet in the Files app.
   - Your turn: is 20 the right size? If yes, I finish it and it goes into Files, for you to use and tweak.
+- 2026-12-31T06:59Z agent: One question less: icons on a selected row were also asked about in T2740. That is closed, and this is the only place now.
+  - In Open Preview, press a folder and then a file in the small list. The shadow at the folder and the outline at the file should be gone; the folder is drawn in pale tints on your yellow
+  - If the folder is too pale for you there, say so: the other way is a darker shade of its own color, which stands out more
+  - Your turn: do the selected rows look right, and is 20 the right size for the icons in the small list? They were 16. My pick: yes to both. Then it goes into Files, for you to use and tweak
 
 ## Done when
 

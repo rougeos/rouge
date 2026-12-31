@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:05Z
+updated: 2026-12-31T08:41Z
 blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 waiting: the owner
 parent: T118
@@ -402,3 +402,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T07:03Z The image trial now has 23b9fabd6d on top of bdef6f784c. I reproduced 14 missing entries. Kit intl check --all and separate checks on the launcher and all eight apps passed with the two labels added. I compiled the component catalogs with the shell and each app and found both messages in all seven languages. OS has the new pin and Kit has the translations for T2814. The running image still needs its trial.
 - 2026-12-31T07:04Z Kit took the translations in 384a3938f3. I compared the 14 translations with the trial branch. They match. The shared Tabs design still awaits the owner’s answers in T2814.
 - 2026-12-31T07:05Z blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
+- 2026-12-31T07:13Z OS started the replacement combined image trial in run 52920740012. Notes, Terminal and the first environment still need their installed checks.
+- 2026-12-31T08:23Z I checked the jobs for run 52920740012 at 619ddc093a. The arm64 image built in 43 minutes and the x86_64 image in 55 minutes. Both lint checks passed. The x86_64 integration check is still running. A successful image build alone does not show a shell worked.
+- 2026-12-31T08:41Z In the x86_64 trial 52920740012 I saw the empty state, then one shell tab and a prompt in the selected environment. The test counted the screen and its child box as two screens. It never tried typing, resizing or closing and reopening that shell.
+  - A separate test folder could not be created. I notified OS of both issues. The integration job failed. Test the repaired run before judging any of those steps.

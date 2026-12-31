@@ -1,0 +1,39 @@
+---
+id: T2889
+title: Files — Remove only the confirmed item when emptying Trash
+status: in-progress
+owner: t2889-trash-remove
+area: kit
+created: 2026-12-31
+updated: 2026-12-31T09:06Z
+parent: T2885
+---
+
+## Goal
+
+Files can move a Home item to Trash and put it back. Kit does not currently expose an operation for removing the exact item previously shown for confirmation. This blocks Empty Trash in Files and the dock (T2885, T2884).
+
+For example, a second Files window can put an item back while a confirmation is open. An unrelated item with the same name must remain untouched. Check what the file library can guarantee for a folder and its entries too.
+
+Start with a review of what is needed and tell Apps the supported scope. Use generated items only. Any permanent action in the app waits for the design and the owner’s choice.
+
+## Done when
+
+- [x] Agree with Apps on the smallest operation that can remove a confirmed Trash item without following a link, crossing volumes or taking a replacement.
+- [x] Check success and refusal with generated files and folders on both Linux architectures. Report partial work and preserve anything that was not confirmed.
+
+## Log
+
+- 2026-12-31T07:38Z assigned: t2889-trash-remove
+- 2026-12-31T07:41Z started
+- 2026-12-31T07:41Z Read the task and the file operations. Plan: one call per confirmed item. The item is first moved aside inside the same Trash, checked there, and only then removed. Writing the design; nothing in it looks like the owner's to decide.
+- 2026-12-31T07:47Z Apps and Kit agreed the form: each item and its record confirmed by identity; a folder is listed once after it is moved aside, and only what is listed is removed; what survives goes back to files. After a crash a recovery call moves it back and removes nothing. Design: kit/docs/proposals/trash-removal.md. Core and checks written (a188cad906); first hosted run now.
+- 2026-12-31T08:15Z Core checks green on hosted arm64 and x86_64 but one, whose own set-up made a folder deeper than the runner allows; put right. Package checks and faults on purpose running; the full kit run on the branch is started (52929259357), with btrfs, ext4 and mounts inside.
+- 2026-12-31T08:42Z btrfs and ext4 on the kit run are green, with a folder and a file mounted inside the item (run 52929259357, fs-volumes 22 passed). Its one red was the interface list, now written; a new full run (52933332001) and the faults on purpose are running.
+- 2026-12-31T09:06Z Done on kit/t2889-trash-remove at ba192ba162. removeFromTrash and recoverTrashRemovals, as agreed with Apps.
+  - Green: arm64 volumes step on btrfs and ext4, mounts inside included (run 52933332001); x86_64 file operations 163, package 94, clippy (job gh-52935397955).
+  - Each of 11 faults put in on purpose turns a check red (job gh-52933380081).
+  - The kit run is red in unit-first only on a type error in kit/packages/web/test/app/webGestures.tsx, which this branch does not touch; so its x86_64 jobs did not run.
+  - Not landed. For the coordinator to review.
+- 2026-12-31T09:06Z checked: Agree with Apps on the smallest operation that can remove a confirmed Trash item without following a link, crossing volumes or taking a replacement.
+- 2026-12-31T09:06Z checked: Check success and refusal with generated files and folders on both Linux architectures. Report partial work and preserve anything that was not confirmed.

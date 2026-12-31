@@ -141,7 +141,7 @@ For our browser: others' Chromium builds [cannot use Google's account sync](http
 - A signed rules file and one service that applies it and reports, with hooks in settings, app installation, permissions, USB, dev mode and updates.
 - Web sign-in on the setup and sign-in screens, account records that hold an outside identity, and offline unlock.
 - A passkey store, and a browser that receives the session.
-- Company Wi-Fi certificates and their setup screen. Apps carried on the stick.
+- The organization's own certificates, in the same place as those that an administrator adds by hand (D573, T2401). Company Wi-Fi certificates and their setup screen. Apps carried on the stick.
 
 Already helping: the signed image, whole-system updates that fall back if they fail to start, a separately encrypted folder per person, machine-wide Wi-Fi, and an installer that needs no network.
 

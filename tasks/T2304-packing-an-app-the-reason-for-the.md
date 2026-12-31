@@ -5,7 +5,7 @@ status: in-progress
 owner: t2304-app-reasons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T08:11Z
+updated: 2026-12-31T07:31Z
 blocked: the first app of ours that declares a permission: then its package is installed and run where nothing of ours is
 ---
 
@@ -40,3 +40,4 @@ The words are `microphone` and `camera`. `files`, `notifications` and `location`
 - 2026-12-28T08:11Z checked: Apps and the base know the first version that writes it
 - 2026-12-28T08:11Z On main with 4646f0429 (the 53rd build): the first packer that writes the section. Apps and the base know it. The one open item waits for the first of our apps that declares a permission: nobody works on it until then.
 - 2026-12-28T08:11Z blocked: the first app of ours that declares a permission: then its package is installed and run where nothing of ours is
+- 2026-12-31T07:31Z The section is called [X-Sandbox-Permissions] from the 85th build on, by the owner's choice as the store's coordinator reports it: a name that any Flatpak can carry. Our packer writes only the new name: no app of ours had declared a permission yet. Its 30 tests pass.

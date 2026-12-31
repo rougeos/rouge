@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D452]
+refined_by: [D452, D574]
 refines: [D204, D443]
 specs:
   - specs/03-app-model.md
@@ -17,6 +17,8 @@ specs:
 An app's package says that the app records in a small section of ours, beside Flatpak's own permissions, with the reason. The section only decides what the first dialog can ask. A package that has it stays an ordinary Flatpak, which installs and runs on other Linux systems.
 
 **Status:** decided on 2026-12-27 by the owner, answering task T2079 (the first of four options, as recommended). Not built yet.
+
+The section has another name since [D574](D574-a-neutral-name-for-the-permission-section.md): `[X-Sandbox-Permissions]`.
 
 ## Context
 

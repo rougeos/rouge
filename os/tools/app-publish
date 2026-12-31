@@ -27,7 +27,7 @@
 # --key    the fingerprint of a signing key, in the GnuPG home DIR (or the
 #          default one). Two, so that one can be withdrawn; --one-key allows one
 #
-# sign: each app gets its catalogue entry, with the release's version and date
+# sign: each app's catalogue entry gets the release's version and date
 # (the day of the publication that first said that version), and a plain
 # refusal if it cannot have one. Then every ref BUILT holds is committed again on top of what STATE has of
 # it, with the time of now (Flatpak refuses an update older than what is
@@ -152,11 +152,11 @@ for line in open(metadata):
 PY
 }
 
-# describe REF: REF of BUILT in the repository $tmp/described, with its
-# catalogue entry added. The icons are the build's; a commit's other files and
-# metadata stay.
+# describe REF: REF of BUILT in the repository $tmp/described, with the
+# release in its catalogue entry. The icons are the build's; a commit's other
+# files and metadata stay.
 describe() {
-  local r=$1 id version date published=() f a=$tmp/app over=$tmp/over entry size metadata
+  local r=$1 id version date published=() f a=$tmp/app over=$tmp/over entry size metadata built=0
   id=${r#app/}; id=${id%%/*}
   rm -rf "$a" "$over"; mkdir -p "$over/files/share/app-info/xmls"
   for f in "export/share/metainfo/$id.metainfo.xml" "export/share/icons/hicolor/scalable/apps/$id.svg" \
@@ -174,12 +174,16 @@ describe() {
   entry=$over/files/share/app-info/xmls/$id.xml.gz
   python3 -I "$catalogue" entry "$a" "$id" "$version" "$date" "$entry" || die "$id is not published"
   metadata=$(ostree --repo="$from" show --print-metadata-key=xa.metadata "$r")
+  # What the build's entry, which this one replaces, is in the size already.
+  if ostree --repo="$from" cat "$r" "/files/share/app-info/xmls/$id.xml.gz" > "$a/built" 2>/dev/null; then
+    built=$(stat -c %s "$a/built")
+  fi
   # The size Flatpak says an app takes, with the entry's blocks of 512 bytes.
   # ostree shows the number as it reads, and stores what it is given: it is
   # given with its bytes reversed, as Flatpak keeps it.
   size=$(ostree --repo="$from" show --print-metadata-key=xa.installed-size "$r")
-  size=$(python3 -I -c 'import sys; n = int(sys.argv[1]) + (int(sys.argv[2]) + 511) // 512 * 512; print(int.from_bytes(n.to_bytes(8, "little"), "big"))' \
-    "${size##* }" "$(stat -c %s "$entry")")
+  size=$(python3 -I -c 'import sys; n = int(sys.argv[1]) + (int(sys.argv[2]) + 511) // 512 * 512 - (int(sys.argv[3]) + 511) // 512 * 512; print(int.from_bytes(n.to_bytes(8, "little"), "big"))' \
+    "${size##* }" "$(stat -c %s "$entry")" "$built")
   ostree --repo="$tmp/described" pull-local "$from" "$r" >/dev/null
   ostree --repo="$tmp/described" commit --branch="$r" --tree=ref="$(ostree --repo="$from" rev-parse "$r")" --tree=dir="$over" \
     --owner-uid=0 --owner-gid=0 --canonical-permissions --no-xattrs --timestamp=2011-11-11T11:11:11Z \

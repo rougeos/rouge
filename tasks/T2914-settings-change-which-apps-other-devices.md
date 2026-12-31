@@ -1,0 +1,30 @@
+---
+id: T2914
+title: Settings — Change which apps other devices on this network can reach
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-31
+updated: 2026-12-31T09:37Z
+parent: T2334
+---
+
+## Goal
+
+Let someone who answered the desktop question change their mind in Settings → App Permissions. A phone should be able to find and connect to the music app after permission is granted and the system supports discovery.
+
+The owner reported that the music app on the Air did not appear on another device (T2909). Kit is preparing the first question in T2910. The owner approved the per-app switch and the one-sentence public Wi-Fi warning in T498.
+
+Use the existing permissions page beside Microphone. Keep the separate proposal about apps finding other devices in T2820.
+
+## Done when
+
+- [ ] Show the proposed control with sample data. Match the wording agreed in T2910 and preserve the warning about public Wi-Fi. Confirm the design in the thread.
+- [ ] Show saved choices for current installations. Save only the chosen app’s incoming permission. Verify a refusal, a lost reply, a reinstall and an older system, without changing microphone or identity choices.
+- [ ] Check both Linux processors and the installed Settings page. With T2909 and T2910, check that another device can find and connect to the allowed app, and that revoking permission takes effect.
+
+## Log
+
+- 2026-12-31T09:37Z started
+- 2026-12-31T09:37Z The current page groups apps by permission. The approved T498 sample shows one app at a time. Add the saved choices beside Microphone now. The page for a single app still depends on T372.
+  - Kit will share the T2910 wording. The preview uses sample data and leaves real permissions alone.

@@ -65,6 +65,22 @@ class Catalogue(unittest.TestCase):
             self.assertIn(said, xml)
         self.assertEqual(self.run_tool("released", self.out).stdout, "1.2.0 2026-01-31\n")
 
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "no rsvg-convert here")
+    def test_pack(self):
+        r = self.run_tool("pack", self.app, ID)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        path = os.path.join(self.app, f"files/share/app-info/xmls/{ID}.xml.gz")
+        with open(path, "rb") as f:
+            packed = f.read()
+        xml = gzip.decompress(packed).decode()
+        self.assertIn("<name>App</name>", xml)
+        self.assertNotIn("release", xml)
+        # The published entry is the packed one with the release added.
+        self.assertEqual(self.entry().returncode, 0)
+        with gzip.open(self.out) as f:
+            published = f.read().decode()
+        self.assertEqual(published.replace('<releases><release version="1.2.0" date="2026-01-31" /></releases>', ""), xml)
+
     def test_same_bytes(self):
         self.entry()
         with open(self.out, "rb") as f:
@@ -118,7 +134,7 @@ class Catalogue(unittest.TestCase):
     def test_icons_same_bytes(self):
         drawn = []
         for _ in range(2):
-            r = self.run_tool("icons", self.app, ID)
+            r = self.run_tool("pack", self.app, ID)
             self.assertEqual(r.returncode, 0, r.stderr)
             with open(os.path.join(self.app, f"files/share/app-info/icons/flatpak/128x128/{ID}.png"), "rb") as f:
                 drawn.append(f.read())
