@@ -33,11 +33,12 @@ type Ground = "plain" | "material" | "sidebar" | "peek";
 const KINDS: readonly Kind[] = ["close", "minimize", "zoom"];
 const GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
 
-const STRENGTHS: readonly { readonly strength: Strength; readonly name: string }[] = [
-  { strength: "solid", name: "0 · Solid gray, the last sheet's discs" },
-  { strength: "faint", name: "A · Faint see-through: black 10%, white 17% in dark (Peek's branch now)" },
-  { strength: "middle", name: "B · Middle see-through: black 15%, white 22% in dark (my pick)" },
-  { strength: "strong", name: "C · Strong see-through: black 22%, white 30% in dark" },
+// The pick stands right under the solid gray, so that the two are seen together without scrolling.
+const STRENGTHS: readonly { readonly strength: Strength; readonly short: string; readonly name: string }[] = [
+  { strength: "solid", short: "Solid", name: "0 · Solid gray, the last sheet's discs" },
+  { strength: "middle", short: "B", name: "B · Middle see-through: black 15%, white 22% in dark (my pick)" },
+  { strength: "faint", short: "A", name: "A · Faint see-through: black 10%, white 17% in dark (Peek's branch now)" },
+  { strength: "strong", short: "C", name: "C · Strong see-through: black 22%, white 30% in dark" },
 ];
 
 // Rich on the default yellow, light and dark: each button's color, and its top and bottom when lit.
@@ -607,9 +608,9 @@ const Board: FC = () => {
           <Name style={{ w: 40 }}> </Name>
           {GROUNDS.map(({ ground, name }) => <Caption key={ground} style={{ w: 218 }}>{name}</Caption>)}
         </Row>
-        {STRENGTHS.map(({ strength }, index) => (
+        {STRENGTHS.map(({ strength, short }) => (
           <Across key={strength}>
-            <Name style={{ w: 40 }}>{["Solid", "A", "B", "C"][index]}</Name>
+            <Name style={{ w: 40 }}>{short}</Name>
             {GROUNDS.map(({ ground }) => (
               <Row key={ground} style={{ w: 218 }}>
                 <Patch ground={ground} wallpaper={wallpaper} w={214} h={32}>
@@ -628,8 +629,8 @@ const Board: FC = () => {
       <Block>
         <Heading>Larger, on the window material: rest, then signs</Heading>
         <Across style={{ gap: 8 }}>
-          {STRENGTHS.map(({ strength }, index) => (
-            <Labeled key={strength} caption={["Solid", "A", "B", "C"][index]!}>
+          {STRENGTHS.map(({ strength, short }) => (
+            <Labeled key={strength} caption={short}>
               <Column>
                 <Patch ground="material" wallpaper={wallpaper} w={216} h={72}>
                   <Enlarge>
