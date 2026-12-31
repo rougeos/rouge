@@ -441,10 +441,6 @@ fn zone(s: &ShellSurface) -> ExclusiveZone {
 fn show(s: &mut Surface, show: u32) {
     s.trace("show requested");
     let o = &s.handle;
-    o.update_if(|h: &mut Host, _tx: &mut Tx| {
-        crate::signals::surface_hidden(h);
-        false
-    });
     let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     if delay > 0 {
         let o = o.clone();
@@ -468,7 +464,10 @@ fn show(s: &mut Surface, show: u32) {
         });
         // A surface whose display goes is hidden by the renderer, which says no more of it.
         if let Some(o) = handle {
-            o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));
+            o.after_hidden(move |h: &mut Host, _tx: &mut Tx| {
+                crate::signals::surface_hidden(h);
+                taken_away(slot, Some(show));
+            });
         }
         if p.is_presented() {
             // Told as they are dropped, with nothing borrowed.

@@ -12,7 +12,9 @@ The app is test/app/confirmSurfaces.tsx: `ask` has the keyboard while it is show
   `.taken-over`: another element of the same name: early again, the same way.
 - `.keyboard`: `ask`, given the keyboard back: Return at once does not confirm, later it does.
 - `.assistive`: assistive technology's press confirms, and not at once.
-- `.repeats`: a held key that comes again confirms once. `.menu`: a choice in a menu confirms.
+- `.repeats`: a held key that comes again confirms once. `.menu` (sway): a choice in a menu
+  confirms. (On our compositor this check did not get a menu of the surface open, with or without the
+  rules above.)
 - `.first-click`: a click on `tap`, which does not have the keyboard, gives it that and does not confirm,
   however long the pointer has been there; the next one does. (A window's first click acts on our
   compositor, which sends it before the keyboard; to a surface it gives the keyboard first.)
@@ -280,6 +282,8 @@ def keys_and_menu(s, p, at):
     submit = held(RETURN)
     judge(f"{at}.repeats", len(key) > 2 and key[0] and not any(key[1:]) and submit == [True], {"key": key, "submit": submit}, s)
 
+    if s.name != "sway":
+        return
     q.alone()
     q.settled()
     n = len(q.answers())

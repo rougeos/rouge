@@ -210,7 +210,7 @@ fn ask(node: NodeId, tx: &mut Tx) {
             // A Mac says this of every frame when its display gives no times, as in a virtual machine:
             // asking again would draw frame after frame in a window at rest.
             PresentedOutcome::Discarded if cfg!(target_os = "macos") => (Instant::now(), "sent"),
-            // A surface that is not to be shown has no frame to come: the batch of its next show asks.
+            // A surface that is not to be shown has no frame to come: a later batch asks.
             PresentedOutcome::Discarded if crate::shell::active() && !crate::shell::is_requested(h.slot) => {
                 h.signals.asked = None;
                 return;
@@ -226,8 +226,8 @@ fn ask(node: NodeId, tx: &mut Tx) {
     });
 }
 
-/// The surface of `h` is about to be shown, for the first time or again after its display went: what
-/// was on the screen before counts no more.
+/// The display server took the surface of `h` away: what was on the screen counts no more. The batch that
+/// has it shown again asks anew.
 pub(crate) fn surface_hidden(h: &mut Host) {
     h.signals.asked = None;
     h.signals.shown = None;
