@@ -929,6 +929,25 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@rouge-apps/terminal@workspace:apps/terminal":
+  version: 0.0.0-use.local
+  resolution: "@rouge-apps/terminal@workspace:apps/terminal"
+  dependencies:
+    "@rouge-kit/canvas": "workspace:*"
+    "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/commands": "workspace:*"
+    "@rouge-kit/components": "workspace:*"
+    "@rouge-kit/icons": "workspace:*"
+    "@rouge-kit/intl": "workspace:*"
+    "@rouge-kit/live-query": "workspace:*"
+    "@rouge-kit/react": "workspace:*"
+    "@rouge-kit/style": "workspace:*"
+    "@rouge-kit/system": "workspace:*"
+    react: "npm:19.3.1"
+    react-test-renderer: "npm:19.3.1"
+  languageName: unknown
+  linkType: soft
+
 "@rouge-kit/apps@workspace:*, @rouge-kit/apps@workspace:kit/packages/apps":
   version: 0.0.0-use.local
   resolution: "@rouge-kit/apps@workspace:kit/packages/apps"
