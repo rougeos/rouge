@@ -6,7 +6,8 @@ with it as its parent: the compositor then says which window the handle names.
 
 - `choice.keyboard`: the dialog is asked over the window that has the keyboard, whichever that is.
 - `choice.app-id`: the app's id is registered with the portal, for the dialog to name it.
-- `.other-app`: with the keyboard in another app's window, over the window used last.
+- `.other-app`: with the keyboard in another app's window (`.other-app.keyboard` says it is there), over
+  the window used last.
 - `.closed`: the window it was asked over closes: `canceled`, and the portal is told. Another window of
   the app closing changes nothing.
 - `.same-tick`: the app takes the window away in the tick in which it asks: it is answered, or asked
