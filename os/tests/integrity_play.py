@@ -3606,8 +3606,9 @@ def t_play():
                           "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
         said = re.search(r"^\{.*\}", o_m, re.M)
         names = json.loads(said.group(0)) if said else {}
-        checks34["the apps service names Cosmos \"Cosmos\" and the store \"Software\""] = (
-            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software")
+        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\" and Notes \"Notes\""] = (
+            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software"
+            and names.get("com.rougeos.Notes") == "Notes")
         ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
@@ -4033,6 +4034,100 @@ def t_play():
                   f"--- with no network (rc {rc_n}) {o_n}: typed {typed_offline!r}, tab {offline_tab!r}, asked {offline}\n"
                   f"--- with it again (rc {rc_a}) {o_a}: typed {typed_again!r}, tab {again_tab!r}, asked {again}; "
                   f"cleanup (rc {rc_c}) {o_c}\n--- Cosmos took {round(time.time() - t_cosmos)} s")
+
+        # T2853: Notes, a Flatpak of the image's own installation, opened from the
+        # launcher. A window alone proves nothing: one opens too with a library error
+        # when the app's own data folder is missing. So a new note is made, words are
+        # typed into it on the machine's keyboard, Notes is closed and opened again,
+        # and the note holds the words.
+        t_notes = time.time()
+        notes, words = "com.rougeos.Notes", "seven green apples"
+        notes_sock = f"/run/user/{uid}/app/{notes}/inspect.sock"
+
+        def is_notes(w):
+            return (w.get("sandbox") or {}).get("app") == notes and w.get("mapped")
+
+        def notes_node(node):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} states {node} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-200:]}
+
+        def notes_text():
+            return str((notes_node("notes-editor") or {}).get("value") or "").lower()
+
+        def notes_wait(ok, seconds=60):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return bool(got)
+                time.sleep(2)
+
+        def notes_has(node):
+            return "value" in (notes_node(node) or {})
+
+        def notes_open():
+            """By its name in the launcher; true once its window has the keyboard."""
+            v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={notes_sock}")
+            set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+            time.sleep(1)
+            set_keys(*[(k, down) for k in "notes" for down in (True, False)])
+            time.sleep(1)
+            set_keys(("ret", True), ("ret", False))
+            seen, _ = wait_windows({"Notes": is_notes}, seconds=90)
+            v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+            if not seen["Notes"]:
+                # A panel that found nothing is still up.
+                set_keys(("esc", True), ("esc", False))
+                return False
+            return notes_wait(lambda: any(is_notes(w) and w.get("focused") for w in windows()), 15)
+
+        def notes_gone():
+            """No window of it, and no process: the next start is a new one."""
+            read, ws, _ = windows_checked()
+            rc, o = rcrun(f"{mgr} flatpak ps --columns=application", timeout=60, lines=20)
+            return read and rc == 0 and not any(is_notes(w) for w in ws) and notes not in o
+
+        def notes_seen():
+            """What there is, for a failure to say."""
+            # Every node's id and label: a library error is a line of text in the window.
+            _, tree = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} rows '' 2>&1 | tail -1 | cut -c1-1500", timeout=60)
+            return (f"editor {notes_node('notes-editor')}, empty page {notes_node('notes-empty')}; "
+                    f"windows: {json.dumps(windows())[:1000]}\n{tree}")
+
+        fresh = notes_gone()
+        opened = notes_open()
+        ready = opened and notes_wait(lambda: notes_has("notes-empty") or notes_has("notes-editor"))
+        checks["Notes, typed in the launcher, opens its window from the image, with an empty library"] = (
+            fresh and ready and notes_has("notes-empty") and not notes_has("notes-editor"))
+        ev.append(f"--- Notes, first start: {notes_seen()}")
+        made = False
+        if ready:
+            set_keys(("ctrl", True), ("n", True), ("n", False), ("ctrl", False))
+            made = notes_wait(lambda: notes_has("notes-editor"), 30)
+        if made:
+            set_keys(*[("spc" if k == " " else k, down) for k in words for down in (True, False)])
+        typed = made and notes_wait(lambda: words in notes_text(), 30)
+        checks["words typed into a new note stand in it"] = typed
+        ev.append(f"--- Notes, typed: {notes_seen()}")
+        screendump(qsock, "G7-notes")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        closed = notes_wait(notes_gone, 30)
+        checks["Notes ends when its window is closed"] = opened and closed
+        ev.append(f"--- Notes after Control and W: windows {json.dumps(windows())[:1000]}")
+        again = closed and notes_open()
+        kept = again and notes_wait(lambda: words in notes_text())
+        checks["opened again, Notes shows the note with its words (G7-notes-again.png)"] = typed and kept
+        ev.append(f"--- Notes, opened again: {notes_seen()}")
+        screendump(qsock, "G7-notes-again")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        if not notes_wait(notes_gone, 30):
+            rcrun(f"{mgr} flatpak kill {notes}", timeout=60, lines=3)
+        # The library that the test itself made.
+        rc_x, o_x = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'ls -l "$HOME/apps/{notes}/data"; rm -rf "$HOME/apps/{notes}" "$HOME/.var/app/{notes}"'""", timeout=60, lines=10)
+        ev.append(f"--- Notes's data folder, then removed (rc {rc_x})\n{o_x}\n--- Notes took {round(time.time() - t_notes)} s")
 
         # T853: Task Manager, an app of the image as Settings is, opened by its
         # entry's name in the launcher ("task" alone would find Tasks too) and gone
