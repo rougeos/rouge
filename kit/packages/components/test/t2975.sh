@@ -25,6 +25,7 @@ export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 (cd "$T/desktop/compositor" && cargo build --release)
 export KIT_COMPOSITOR=$(cd "$T/desktop/compositor" && cargo metadata --format-version 1 --no-deps | python3 -c "import json,sys;print(json.load(sys.stdin)['target_directory'])")/release/rouge-compositor
 fi
+cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 for i in $(seq 1 "$3"); do timeout 2400 sh -c 'while :; do :; done' & done
 nproc
