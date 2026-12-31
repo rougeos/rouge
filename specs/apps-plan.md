@@ -2,11 +2,13 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
+**Owner reviews (T2877).** Have a fresh reader check the current Apps inbox. Explain what the person is deciding and where it comes up. Keep the questions with the relevant previews and preserve earlier approvals.
+
 **Desktop 82 (December 30).** Scrolling, web recovery, downloads, Notes and Task Manager landed on main at `3fe5ae3bbe`. Both processors passed the Kit and desktop checks. Image 34 carries this desktop. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
 
 With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal check. The browser kept the address and reason when the engine could not start. The separate development trials with local pages passed all seven download cases and restored a stalled page with one Reload (T503).
 
-**Image 34.** OS landed `7ce0fed8bb` on main. Its full run is 52900441777. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64 and repeat Task Manager’s X11 Quit check after T2798.
+**Image 34.** OS published `7ce0fed8bb` on both processors after the second attempt of 52900441777. The interrupted disk shrink remains unjudged. The Air build is 52912880619. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64 and repeat Task Manager’s X11 Quit check after T2798.
 
 **Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. OS started the first installed trial of Notes, Terminal and creation of the first environment together at `80a02e56ba` (52911273677, T2866, T2867). On both processors, open it from the launcher, edit a note, quit and reopen it. Verify the text and selection.
 
@@ -100,7 +102,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
-   **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
+   **When Files cannot save a window (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). The owner approved both dialogs. Keep the reserved storage for windows separate from the backed-up transfer records. Check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
 
    **Screen reader (T1105, D478).** The installed reader gave the correct folder counts on all six visits on arm64 image 30. Image 31 announced the first selection and the two selected items on return once each (T2644). The Files branch keeps keyboard focus on the listing when Ctrl+O opens a folder after a click on Back. Repeat with one and five rows on the installed reader. Check the separate count of available items in Large Icons with Kit (T2797).
 

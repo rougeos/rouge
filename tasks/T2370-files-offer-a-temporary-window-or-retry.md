@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-29T14:18Z
-blocked: Waiting for feedback on the two dialogs in iteration 1. Check that a temporary window explains what Files forgets and that file changes still count.
+updated: 2026-12-31T06:53Z
 waiting: the owner
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
@@ -21,6 +20,10 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-29T14:18Z agent, iteration 1: You can read the folder, but Files can’t save where the window was or how you arranged it. Is it clear what you’ll keep if you choose Open Temporary Window?
   - Try Retry in both examples. The disk stays full for Downloads, so you can still choose a temporary window. The busy period ends for Documents and Retry opens it. Cancel leaves the folder selected in Home.
   - In either example, Open Temporary Window opens the folder without a banner. Changes to files would still count. These examples use sample folders and leave your files alone.
+- 2026-12-31T06:19Z owner: Yes that's good. I want to make sure we're still working on the approach of reserving space so that this pretty much happens, but considering that it's the one way to delete files, it's acceptable to have a backup.
+- 2026-12-31T06:19Z agent, state: I’ll keep the approved dialogs as the fallback and check the current work on reserved space with OS. I’ll also verify that a temporary window can free space without losing saved visits or transfer records.
+- 2026-12-31T06:53Z agent: Yes. The system and Kit already set aside about 1 MB per app for window state. On a full account, all 200 small changes saved even while another app kept filling the disk.
+  - Files still stores windows and transfer records together. I’ll move window state into the reserve while keeping transfers in backed-up storage. The approved temporary window is the fallback if saving still fails.
 
 ## Done when
 
@@ -43,3 +46,7 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-29T14:17Z The preview renders a full disk with Downloads selected and a busy store with Documents selected. Checked the first frames and wording in light and dark at normal size. The canvas uses sample folders. There are no changes to launching or saving.
 - 2026-12-29T14:18Z preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 - 2026-12-29T14:18Z blocked: Waiting for feedback on the two dialogs in iteration 1. Check that a temporary window explains what Files forgets and that file changes still count.
+- 2026-12-31T06:19Z Owner, 2026-12-30 in the design thread
+  - Yes that's good. I want to make sure we're still working on the approach of reserving space so that this pretty much happens, but considering that it's the one way to delete files, it's acceptable to have a backup.
+- 2026-12-31T06:19Z unblocked: Iteration 1 approved. Check the OS reserve and move the temporary window fallback from the preview to the installed Files path.
+- 2026-12-31T06:53Z started: The owner approved the fallback. Check how to separate saved window state from the transfer journal without risking restored visits or replaying transfers.
