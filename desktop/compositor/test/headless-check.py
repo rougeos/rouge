@@ -9198,7 +9198,7 @@ while True: os.write(2, b"more\\n" * 200000)'"""
 
 def stage1(renderer, target, work):
     """T120 stage 1 (docs/window-frames.md): ping and pong, and the
-    modifier drag that moves or resizes any window without its app. Each
+    checks' take-out drag that moves or resizes any window without its app. Each
     check names its point."""
     rt = os.path.join(work, renderer + "-stage1")
     os.mkdir(rt, 0o700)
@@ -11854,6 +11854,13 @@ def modes(renderer, target, work):
         pr("frame 500")
         rest()
 
+    def client_resize(pr, edges, x, y):
+        """A press at (x, y), at which the app asks for a resize from `edges` (xdg-shell's numbers); the
+        caller moves the pointer and lets go."""
+        ctl_ask({"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        rest()
+        pr(f"resize {edges}")
+
     def full(pr):
         """The fullscreen state of the probe's last configure."""
         return pr("states").split()[4:5] == ["1"]
@@ -11995,7 +12002,7 @@ def modes(renderer, target, work):
         m = md(i)
         pr("thaw")
         check(m.get("mode") == "normal" and m.get("taken_out") and m.get("crop") == [300, 200],
-              f"{name}: Maximized + the modifier drag, the client not reading: normal, flagged, cropped to {m.get('crop')} (R7; the third reading)")
+              f"{name}: Maximized + the checks' take-out drag, the client not reading: normal, flagged, cropped to {m.get('crop')} (R7; the third reading)")
         close_all()
         pr, i = new()
         p0 = place(i)
@@ -12007,7 +12014,7 @@ def modes(renderer, target, work):
         g = byid(i)
         m = md(i)
         check(m.get("mode") == "normal" and m.get("taken_out") and (g["x"], g["y"]) != (0, 0) and m.get("crop") == [300, 200],
-              f"{name}: Fullscreen + the modifier drag, the client not reading: normal, taken out, at {(g['x'], g['y'])} (R12)")
+              f"{name}: Fullscreen + the checks' take-out drag, the client not reading: normal, taken out, at {(g['x'], g['y'])} (R12)")
         pr("thaw")
         pr("buffer 800 600")
         rest()
@@ -12138,7 +12145,7 @@ def modes(renderer, target, work):
         # (S: the security reading's, C: the correctness reading's).
         def out_by_person(pr, i, dx=60, dy=50):
             """Fullscreen, the client following with an output-sized buffer,
-            then taken out by the modifier drag; its buffer not followed."""
+            then taken out by the checks' take-out drag; its buffer not followed."""
             pr("fullscreen on")
             follow(pr)
             mod_drag(400, 300, dx, dy)
@@ -12213,9 +12220,9 @@ def modes(renderer, target, work):
         x, y = place(i)[:2]
         check(f.get("width") == 300 and f.get("height", 0) <= 200 + FRAME_BAR,
               f"{name}: a server-framed window taken out: its frame is the saved rectangle's: {f} (A: S9, C7)")
-        ctl_ask({"cmd": "test_take_out", "on": True})
-        ctl_ask({"cmd": "test_drag", "x": x + 300 - 3, "y": y + 100, "to_x": x + 300 - 3 + 40, "to_y": y + 100})
-        ctl_ask({"cmd": "test_take_out", "on": False})
+        client_resize(pr, 8, x + 300 - 3, y + 100)
+        ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + 40, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 300 - 3 + 40, "y": y + 100, "state": "release"})
         s = pr("states")
         check(s.endswith("size 340 200"), f"{name}: and a resize from its right edge starts from the saved size: {s} (A: C7)")
         close_all()
@@ -12287,7 +12294,7 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_take_out", "on": False})
         check(during.get("mode") == "normal" and during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
               f"{name}: the client asking for fullscreen during the person's move of its normal window: refused, the window was flagged at the press; "
-              f"the next modifier press leaves it out: {during}, {md(i)} (B: C14; the third reading)")
+              f"the next checks' press leaves it out: {during}, {md(i)} (B: C14; the third reading)")
         close_all()
         # The mark lifts only on input delivered to a toplevel of the client.
         pr, i = new()
@@ -12307,7 +12314,7 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_take_out", "on": False})
         after_drag = md(i).get("taken_out")
         check(after_mod and after_bar and after_drag,
-              f"{name}: a modifier key alone, a press on the bar, a press kept by the modifier drag: the mark stays: {after_mod}, {after_bar}, {after_drag} (B: S4, C5)")
+              f"{name}: a modifier key alone, a press on the bar, a press kept by the checks' take-out drag: the mark stays: {after_mod}, {after_bar}, {after_drag} (B: S4, C5)")
         ctl_ask({"cmd": "test_key", "code": 30})
         r = pr("fullscreen on")
         check(md(i).get("taken_out") and pr("keys") != k0 and md(i).get("mode") == "normal" and not full(pr),
@@ -12405,14 +12412,12 @@ def modes(renderer, target, work):
         pr, i = new()
         pr("noack on")
         x, y = place(i)[:2]
-        ctl_ask({"cmd": "test_take_out", "on": True})
-        ctl_ask({"cmd": "test_button", "x": x + 300 - 3, "y": y + 100, "state": "press"})
+        client_resize(pr, 8, x + 300 - 3, y + 100)
         for k in range(1, 201):
             ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + k, "y": y + 100})
         ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + 150, "y": y + 100})
         n = out(i)
         ctl_ask({"cmd": "test_button", "x": x + 300 - 3 + 150, "y": y + 100, "state": "release"})
-        ctl_ask({"cmd": "test_take_out", "on": False})
         n2 = out(i)
         a = pr("ack-last")
         s = pr("states")
@@ -12512,13 +12517,13 @@ def modes(renderer, target, work):
         check(close(pixel(rows, 15, 15), (0xaa, 0, 0)) and presses(pr) > p1, f"{name}: a popup of a fullscreen window is drawn and hit above it: {pixel(rows, 15, 15)} (P)")
         pr("popup-destroy")
         close_all()
-        # B: the modifier drag from the backdrop takes the window out.
+        # B: the checks' take-out drag from the backdrop takes the window out.
         pr, i = new()
         pr("noack on")
         pr("fullscreen on")
         rest()
         mod_drag(30, 30, 60, 50)
-        check(md(i).get("mode") == "normal" and md(i).get("taken_out"), f"{name}: the modifier drag from the backdrop takes the window out: {md(i)} (B)")
+        check(md(i).get("mode") == "normal" and md(i).get("taken_out"), f"{name}: the checks' take-out drag from the backdrop takes the window out: {md(i)} (B)")
         close_all()
 
         # === The escape at the press, and what it leaves (T263, the second
@@ -12548,11 +12553,11 @@ def modes(renderer, target, work):
                 r = pr("fullscreen on")
             check(at_press.get("mode") == "normal" and at_press.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out")
                   and r == "configures 1" and not full(pr),
-                  f"{name}, {how}: the modifier press takes a fullscreen window out at the press, and it stays out"
+                  f"{name}, {how}: the checks' press takes a fullscreen window out at the press, and it stays out"
                   + ("" if stopped else " through an unmap and a map before the release") + f": {at_press}, {md(i)}, {r} (ruling 1; N1)")
             close_all()
             # N2: a popup of the fullscreen window holding a grab: the
-            # modifier press takes the window out all the same, and its
+            # checks' press takes the window out all the same, and its
             # popups are dismissed.
             pr, i = new()
             pr("fullscreen on")
@@ -12568,7 +12573,7 @@ def modes(renderer, target, work):
             d = pr("popup-done")
             r = pr("fullscreen on")
             check(g == "ok done 0" and m.get("mode") == "normal" and m.get("taken_out") and d.startswith("done 1 ") and not full(pr),
-                  f"{name}, {how}: a popup grab on the fullscreen window does not stop the modifier press; the popup is dismissed: {g}, {m}, {d}, {r} (ruling 1; N2)")
+                  f"{name}, {how}: a popup grab on the fullscreen window does not stop the checks' press; the popup is dismissed: {g}, {m}, {d}, {r} (ruling 1; N2)")
             close_all()
 
         # (b) The quiet time: for ten seconds after a take-out, fullscreen
@@ -12646,7 +12651,7 @@ def modes(renderer, target, work):
         close_all()
 
         # === The narrow reading of the take-out (T263, the third reading):
-        # the chord press takes out without depending on a hit test or a
+        # the press takes out without depending on a hit test or a
         # mode. N1: the client sees the chord's keys and leaves fullscreen
         # before the press (plain, and back to maximized).
         for first in ("", "maximize"):
@@ -12671,29 +12676,21 @@ def modes(renderer, target, work):
                   f"flagged all the same, fullscreen refused, and a new app's window maps normal in the quiet time: {before}, {md(i)}, {r}, {md(c)} (third reading, N1)")
             close_all()
         # N1 with a popup grab taken on the Ctrl key's serial, and N2: a
-        # screen-sized popup grabbed on a normal window. The chord press
+        # screen-sized popup grabbed on a normal window. The press
         # ends the grab and dismisses the popup, whatever the window's mode;
         # the pointer is free again, and the client cannot grab again with a
-        # serial from before (nor with the chord keys' releases).
-        for how in ("fullscreen, left at the chord's keys", "normal", "normal, stopped"):
+        # serial from before.
+        for how in ("normal", "normal, stopped"):
             pb, b = new(w=200, h=150, rgb="553322")
             pr, i = new()
-            if how.startswith("fullscreen"):
-                pr("fullscreen on")
-                follow(pr)
-                mod_down()
-                pr("fullscreen off")
-                follow(pr)
-                g = pr("popup 800 600 aa0000 grab last")
-            else:
-                w = byid(i)
-                ctl_ask({"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
-                g = pr("popup 800 600 aa0000 grab last")
-                if how.endswith("stopped"):
-                    pr("freeze")
-                mod_down()
+            w = byid(i)
+            ctl_ask({"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+            g = pr("popup 800 600 aa0000 grab last")
+            if how.endswith("stopped"):
+                pr("freeze")
+            mod_down()
             d0 = pr("popup-done").split()[1] if not how.endswith("stopped") else None
-            # The chord's drag carries the window off the other one.
+            # The drag carries the window off the other one.
             ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 700, "to_y": 560})
             mod_up()
             if how.endswith("stopped"):
@@ -12702,7 +12699,7 @@ def modes(renderer, target, work):
             pr("popup-destroy")
             regrab = pr("popup 800 600 aa0000 grab last")
             pr("popup-destroy")
-            # The release of the way out's own keys is no serial to grab with.
+            # A key's release is no serial to grab with.
             regrab_r = pr("popup 800 600 aa0000 grab release")
             pr("popup-destroy")
             rest()
@@ -12710,11 +12707,11 @@ def modes(renderer, target, work):
             nb = clicks(pb, wb["x"] + 100, wb["y"] + 75)
             check(g == "ok done 0" and int(d1) >= 1 and (d0 is None or int(d1) == int(d0) + 1) and nb > 0 and md(i).get("taken_out")
                   and regrab == "ok done 1" and regrab_r == "ok done 1",
-                  f"{name}: a screen-sized popup grabbed on the {how} window: the chord press ends the grab and dismisses it, the pointer reaches another window, "
-                  f"the window is flagged, and a grab with a serial from before the chord is refused: {g}, {d0} -> {d1}, {nb}, {md(i)}, {regrab}, {regrab_r} (third reading, N1, N2)")
+                  f"{name}: a screen-sized popup grabbed on the {how} window: the press that takes out ends the grab and dismisses it, the pointer reaches another window, "
+                  f"the window is flagged, and a grab with a serial from before that press is refused: {g}, {d0} -> {d1}, {nb}, {md(i)}, {regrab}, {regrab_r} (third reading, N1, N2)")
             close_all()
         # N3: a normal window of the size of the output, above a fullscreen
-        # one, takes the chord press: the fullscreen window is brought out
+        # one, takes the taking-out press: the fullscreen window is brought out
         # and flagged all the same, and the window on top is flagged too.
         for stopped in (False, True):
             pa, a = new()
@@ -12733,7 +12730,7 @@ def modes(renderer, target, work):
                 pt("thaw")
             r = pa("fullscreen on")
             check(ma.get("mode") == "normal" and ma.get("taken_out") and mt.get("taken_out") and md(a).get("mode") == "normal" and not full(pa),
-                  f"{name}{', the clients stopped' if stopped else ''}: a normal window above a fullscreen one takes the chord press: the fullscreen one is brought out and "
+                  f"{name}{', the clients stopped' if stopped else ''}: a normal window above a fullscreen one takes the taking-out press: the fullscreen one is brought out and "
                   f"flagged, the one on top flagged too: {ma}, {mt}, {r} (third reading, N3)")
             close_all()
 
@@ -12759,13 +12756,11 @@ def modes(renderer, target, work):
         # resize ends there, before the mode's size and place are written.
         pr, i = new()
         x, y = place(i)[:2]
-        mod_down()
-        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        client_resize(pr, 8, x + 297, y + 100)
         ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
         pr("maximize")
         ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
         ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
-        mod_up()
         rest()
         s = pr("states")
         check(md(i).get("mode") == "maximized" and s == "states max 1 full 0 size 800 600" and place(i)[:2] == (0, 0),
@@ -12777,9 +12772,9 @@ def modes(renderer, target, work):
         pr, i = new()
         x, y = place(i)[:2]
         pr("noack on")
-        mod_down()
-        ctl_ask({"cmd": "test_drag", "x": x + 2, "y": y + 100, "to_x": x - 48, "to_y": y + 100})
-        mod_up()
+        client_resize(pr, 4, x + 2, y + 100)
+        ctl_ask({"cmd": "test_motion", "x": x - 48, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x - 48, "y": y + 100, "state": "release"})
         pr("maximize")
         pr("ack-last")
         pr("buffer 800 600")
@@ -12792,14 +12787,12 @@ def modes(renderer, target, work):
         # of it reaches the toplevel afterwards, nor its next map.
         pr, i = new()
         x, y = place(i)[:2]
-        mod_down()
-        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        client_resize(pr, 8, x + 297, y + 100)
         ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
         pr("unmap")
         c0 = pr("configures")
         ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
         ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
-        mod_up()
         rest()
         c1 = pr("configures")
         pr("remap")
@@ -12812,12 +12805,10 @@ def modes(renderer, target, work):
         pr, i = new()
         x, y = place(i)[:2]
         pr("noack on")
-        mod_down()
-        ctl_ask({"cmd": "test_button", "x": x + 2, "y": y + 100, "state": "press"})
+        client_resize(pr, 4, x + 2, y + 100)
         for k in range(1, 101):
             ctl_ask({"cmd": "test_motion", "x": x + 2 - k, "y": y + 100})
         ctl_ask({"cmd": "test_button", "x": x + 2 - 100, "y": y + 100, "state": "release"})
-        mod_up()
         s64 = pr("states")
         w64 = int(s64.split()[6])
         a = pr("ack-last")
@@ -12864,9 +12855,9 @@ def modes(renderer, target, work):
         pr, i = new()
         out_by_person(pr, i)
         x, y = place(i)[:2]
-        mod_down()
-        ctl_ask({"cmd": "test_drag", "x": x + 297, "y": y + 100, "to_x": x + 397, "to_y": y + 100})
-        mod_up()
+        client_resize(pr, 8, x + 297, y + 100)
+        ctl_ask({"cmd": "test_motion", "x": x + 397, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 397, "y": y + 100, "state": "release"})
         follow(pr)
         m = md(i)
         s = pr("states")
@@ -14317,7 +14308,7 @@ def scale_after(renderer, target, work):
             try:
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 980 640 3355aa")
                 r0 = rect(moved_to(ctl, w, 150, 80))
-                # A press in it: the modifier drag's quiet time refuses
+                # A press in it: the checks' take-out drag's quiet time refuses
                 # fullscreen to a window not pressed in since (mode.rs).
                 if r0:
                     q(ctl, {"cmd": "test_click", "x": r0[0] + 100, "y": r0[1] + 100})
@@ -21065,7 +21056,7 @@ def desktop_press(renderer, target, work):
     nothing is raised. A press on a shell piece that never takes the
     keyboard (a bar) leaves the focus where it is. From no focus, a press on
     a window gives it back by the first click (D213), and the compositor's
-    own modifier press still moves a window, which it activates."""
+    own press still moves a window, which it activates."""
     rt = os.path.join(work, renderer + "-desktop-press")
     os.mkdir(rt, 0o700)
     folder = os.path.join(rt, "shell.d")
@@ -21160,7 +21151,7 @@ def desktop_press(renderer, target, work):
         check(r.startswith("configured") and oa == "order kleave inactive" and kb == "kfocus none" and wait_for(lambda: last(bar) == {"focus": None}, 3),
               f"{renderer}: a press on the background piece is a press on the desktop: {oa}, {kb}, feed {last(bar)} (T560)")
 
-        # From no focus, the compositor's own modifier press moves a window
+        # From no focus, the compositor's own press moves a window
         # and activates it.
         b = byid(ib)
         pb("order")
@@ -21175,7 +21166,7 @@ def desktop_press(renderer, target, work):
         b2 = byid(ib)
         ob = pb("order")
         check(bare and (b2.get("x"), b2.get("y")) == (b["x"] + 20, b["y"] + 10) and b2.get("focused") and "kenter" in ob and "active" in ob.split(),
-              f"{renderer}: from no focus, Ctrl and the logo key held and a drag move a window and activate it: {(b['x'], b['y'])} to {(b2.get('x'), b2.get('y'))}, {ob} (T560)")
+              f"{renderer}: from no focus, a press of the compositor's own and a drag move a window and activate it: {(b['x'], b['y'])} to {(b2.get('x'), b2.get('y'))}, {ob} (T560)")
     finally:
         for pr in probes:
             pr.close()
@@ -29474,7 +29465,7 @@ def lock_input(renderer, target, work):
             e1 = int(bar("pointer").split()[1])
             say(e1 == e0 + 1, f"and after another click there the pointer goes on to the bar: its enters {e0} then {e1}")
         at(*mid)
-        # A modifier pressed under it and still down as it opens.
+        # A checks' pressed under it and still down as it opens.
         ask(ctl, {"cmd": "lock"})
         key(SHIFT, "press")
         opened()
@@ -33166,10 +33157,12 @@ def row_windows(renderer, target, work):
             pictures.append((name, on_way(), rows or on.settled()))
 
         def key(code):
-            do("test_take_out", on=True)
+            for held in (CTRL, LOGO):
+                do("test_key", code=held, state="press")
             do("test_key", code=code)
             told.setdefault("key", []).append(on_way())
-            do("test_take_out", on=False)
+            for held in (LOGO, CTRL):
+                do("test_key", code=held, state="release")
             assert wait_for(lambda: not do("desktops")["moving"], 3), "a row still moves"
 
         RIGHT, LEFT = 106, 105

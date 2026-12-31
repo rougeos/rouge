@@ -2117,13 +2117,13 @@ impl Comp {
         peer.map_or("a piece of the shell".into(), |p| format!("{p}, which has no window,"))
     }
 
-    /// The compositor moves a window (`edges` 0) or resizes it from its
-    /// edges, from a press of `button` that goes to no client.
     /// Whether a press is to take out the window under it: the checks' command, never in the program for people.
     pub fn test_press_takes_out(&self) -> bool {
         cfg!(feature = "test-hooks") && self.test_takes_out
     }
 
+    /// The compositor moves a window (`edges` 0) or resizes it from its
+    /// edges, from a press of `button` that goes to no client.
     pub fn window_grab(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime, edges: u32) {
         use smithay::input::pointer::GrabStartData;
         self.stuck_pressed = None;

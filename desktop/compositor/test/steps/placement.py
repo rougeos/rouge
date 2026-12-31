@@ -55,8 +55,8 @@ OFTEN = {
 FRAMED, OWN = ("open", [0, 0.3, 0.3, 0]), ("open", [0, 0.3, 0.3, 0.9])
 TO_LEFT, TO_RIGHT = ("move", [0, 0, 0.5, 0.69]), ("move", [0, 1, 0.5, 0.31])
 FOUND = {
-    # (At once, by its corner: pulled slowly it is held at the bar's edge anyway, align.rs.)
-    "its top edge is pulled under the menu bar": ([FRAMED, ("move", [0, 0.5, 0, 0.1])], "bottom"),
+    # (At once: pulled slowly it is held at the bar's edge anyway, align.rs.)
+    "its top edge is pulled under the menu bar": ([FRAMED, ("resize", [0, 0, 0.5, 0])], "bottom"),
     "its top edge is pushed down behind the dock": ([FRAMED, ("own_size", [0, 0.5, 1]), ("resize", [0, 0, 0.5, 1])], "bottom"),
     "it hangs over the left side and its right edge is pushed there": ([FRAMED, TO_LEFT, ("resize", [0, 0.4, 0, 0.5])], "left"),
     "it hangs over the right side and its left edge is pushed there": ([OWN, TO_RIGHT, ("resize", [0, 0.3, 1, 0.5])], "right"),
