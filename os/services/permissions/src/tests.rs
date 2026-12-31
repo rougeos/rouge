@@ -87,7 +87,9 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
             let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
             let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
             let may_ask = |w: &str| !known.alone.contains(&(app.clone(), w.to_string()));
-            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
+            let mut folders: Vec<&str> = words.keys().map(String::as_str).filter(|w| w.starts_with("folder:")).collect();
+            folders.sort();
+            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].into_iter().chain(folders).map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
             let mut said = json!({"id": app, "words": words});
             if let Some(asked) = asked {
                 said["asked"] = asked;
@@ -364,6 +366,90 @@ fn whether_it_is_you() {
     w.show(&q);
     assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": [{"word": "reauthentication", "yes": true}]})), done());
     start.goes();
+}
+
+const DOWN: &str = "folder:rw:xdg-download";
+const DOCS: &str = "folder:rw:xdg-documents";
+const MUSIC: &str = "folder:ro:xdg-music";
+
+fn row(word: &str, folders: &[(&str, &str)], on: bool) -> Value {
+    let folders: Vec<Value> = folders.iter().map(|(name, level)| json!({"name": name, "level": level})).collect();
+    json!({"word": word, "on": on, "folders": folders})
+}
+
+/// Starts with these words and answers the question, which has to be of this
+/// kind and these rows, with a yes or a no to all. The words that are saved.
+fn asked_and_answered(w: &World, dialog: &Caller, build: usize, words: &[&str], want: (&str, Value), yes: bool) -> Value {
+    let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    let start = w.start(move |s| {
+        s.words = words.clone();
+        s.asked.commit = commit(build);
+    });
+    let q = World::question(dialog);
+    assert_eq!((q["kind"].as_str().unwrap(), &q["permissions"]), (want.0, &want.1), "build {build}");
+    w.show(&q);
+    let answers: Vec<Value> = q["permissions"].as_array().unwrap().iter().map(|p| json!({"word": p["word"], "yes": yes})).collect();
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": answers})), done());
+    start.goes();
+    assert_eq!(World::question(dialog), Value::Null);
+    w.saved().last().unwrap()["answers"].clone()
+}
+
+/// A build that asks nothing: it goes, and no question stands.
+fn goes_unasked(w: &World, build: usize, words: &[&str]) {
+    let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    w.start(move |s| {
+        s.words = words.clone();
+        s.asked.commit = commit(build);
+    })
+    .goes();
+    assert_eq!(w.saved().last().unwrap()["answers"], json!([]), "build {build}");
+}
+
+fn kept(words: &[(&str, bool)]) -> Value {
+    words.iter().map(|(word, yes)| json!({"word": word, "yes": yes})).collect()
+}
+
+/// An app that names folders starts the first time: one row, one Save, a word
+/// for each folder. A later build is asked about what is new alone.
+#[test]
+fn folders_are_one_row_and_a_word_each() {
+    let w = World::calm("folders");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let first = ("first", json!([row("files", &[("xdg-download", "write"), ("xdg-music", "read")], true), {"word": "notifications", "on": true}]));
+    let said = asked_and_answered(&w, &dialog, 1, &[DOWN, MUSIC, "notifications"], first, true);
+    assert_eq!(said, kept(&[(DOWN, true), (MUSIC, true), ("notifications", true)]));
+    assert_eq!(w.saved().len(), 1);
+    // One new folder.
+    let said = asked_and_answered(&w, &dialog, 2, &[DOCS, DOWN, MUSIC], ("update", json!([row("files", &[("xdg-documents", "write")], true)])), false);
+    assert_eq!(said, kept(&[(DOCS, false)]));
+    // One that was read now to be written, and one below a folder that has a
+    // yes, or to be read only where writing has one: held already.
+    goes_unasked(&w, 3, &[DOCS, "folder:ro:xdg-download", "folder:rw:xdg-download/x", MUSIC]);
+    let said = asked_and_answered(&w, &dialog, 4, &["folder:rw:xdg-music"], ("update", json!([row("files", &[("xdg-music", "write")], true)])), true);
+    assert_eq!(said, kept(&[("folder:rw:xdg-music", true)]));
+    // All of them, after some: asked as `files`.
+    let said = asked_and_answered(&w, &dialog, 5, &["files"], ("update", json!([{"word": "files", "on": true}])), true);
+    assert_eq!(said, kept(&[("files", true)]));
+    goes_unasked(&w, 6, &["folder:rw:xdg-pictures"]);
+}
+
+/// A no to all the folders from before they had words stays one. Narrowed in
+/// Settings (`files` no, a folder yes), a new folder is asked.
+#[test]
+fn an_old_no_and_a_narrowed_yes() {
+    let w = World::calm("folders-no");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    w.was_asked(&[("files", false)], "1f-2");
+    goes_unasked(&w, 1, &[DOWN, DOCS]);
+    w.was_asked(&[("files", false), (DOWN, true)], "1f-2");
+    let said = asked_and_answered(&w, &dialog, 2, &[DOCS, DOWN], ("update", json!([row("files", &[("xdg-documents", "write")], true)])), true);
+    assert_eq!(said, kept(&[(DOCS, true)]));
+    // Another install of the app: all of it anew.
+    w.was_asked(&[("files", false)], "1f-1");
+    asked_and_answered(&w, &dialog, 3, &[DOWN], ("first", json!([row("files", &[("xdg-download", "write")], true)])), true);
 }
 
 #[test]

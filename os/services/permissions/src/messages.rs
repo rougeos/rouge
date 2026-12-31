@@ -1,16 +1,22 @@
 //! The messages as types (com.rougeos.Permissions.varlink). A call is parsed
 //! straight into them, so that nothing a caller nests is walked.
 
+use rouge_peer::folder;
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
 pub const INTERFACE: &str = "com.rougeos.Permissions";
-/// The longest call: an app's id of 255 bytes, a token of 256, sixteen words.
+/// The longest call: an app's id of 255 bytes, a token of 256, eight folders
+/// with the longest names and three other words.
 pub const CALL_MAX: usize = 4096;
+/// The most folders that a start names (Flatpak's own most).
+const FOLDERS_MAX: usize = 8;
 /// The words that the dialog asks about, in the order it shows them.
-pub const WORDS: [&str; 4] = ["files", "notifications", MICROPHONE, REAUTHENTICATION];
+pub const WORDS: [&str; 4] = [FILES, "notifications", MICROPHONE, REAUTHENTICATION];
+/// All of the person's folders; the row of the folders one by one too.
+pub const FILES: &str = "files";
 /// Its switch always starts off.
 pub const MICROPHONE: &str = "microphone";
 /// To ask whether it is the person (D475). Its switch starts on for every app.
@@ -215,7 +221,12 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
             let start: Start = read(parameters)?;
             let is_token = |t: &String| (1..=256).contains(&t.len()) && t.bytes().all(|c| c.is_ascii_graphic());
             let is_start = is_app_id(&start.app) && start.asked.is_one();
-            if !is_start || !start.words.iter().all(|w| WORDS.contains(&w.as_str())) || has_twice(&start.words) || !start.token.iter().all(is_token) {
+            // Some folders, or `files` for all of them: never both.
+            let folders = start.words.iter().filter(|w| folder::parse(w).is_some()).count();
+            let are_words = start.words.iter().all(|w| WORDS.contains(&w.as_str()) || folder::parse(w).is_some())
+                && folders <= FOLDERS_MAX
+                && (folders == 0 || !start.words.iter().any(|w| w == FILES));
+            if !is_start || !are_words || has_twice(&start.words) || !start.token.iter().all(is_token) {
                 return Err(Error::BadRequest);
             }
             Ok(Call::Start { start, more })
@@ -253,6 +264,23 @@ pub struct Permission {
     pub on: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// On `files` alone: the folders that are asked about, where they are not
+    /// all of them. Never empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<Folder>>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Folder {
+    pub name: String,
+    pub level: Level,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Read,
+    Write,
 }
 
 /// What a program does with a word, for the sign.
@@ -361,7 +389,7 @@ pub mod tests {
             risks: vec!["maker-not-confirmed"],
             running: false,
             token: None,
-            permissions: vec![Permission { word: "files".into(), on: false, reason: None }],
+            permissions: vec![Permission { word: "files".into(), on: false, reason: None, folders: None }],
         }
     }
 
@@ -379,7 +407,8 @@ pub mod tests {
         for part in [
             "interface com.rougeos.Permissions ",
             "type Kind (first, update, alone)",
-            "type Permission ( word: string, on: bool, reason: ?string )",
+            "type Folder ( name: string, level: (read, write) )",
+            "type Permission ( word: string, on: bool, reason: ?string, folders: ?[]Folder )",
             "type Question ( number: string, kind: Kind, id: string, name: string, name_from: (source, app), source: string, \
              maker: (ours, confirmed, not_confirmed), publisher: ?string, is_packaged_by_source: ?bool, risks: []string, running: bool, token: ?string, permissions: []Permission )",
             "type Said ( word: string, yes: bool )",
@@ -401,7 +430,7 @@ pub mod tests {
             assert!(i.contains(part), "{part}\n{i}");
         }
         let count = |word: &str| i.matches(&format!("{word} ")).count();
-        assert_eq!((count("method"), count("type"), count("error")), (7, 7, 4));
+        assert_eq!((count("method"), count("type"), count("error")), (7, 8, 4));
     }
 
     #[test]
@@ -431,7 +460,21 @@ pub mod tests {
         assert_eq!(parse(br#"{"method":"com.rougeos.Permissions.Tell","oneway":true,"more":true}"#), Err(Error::BadRequest));
         assert_eq!(parse(br#"{"method":"com.rougeos.Permissions.Uses","more":true}"#), Ok(Call::Uses { more: true }));
 
+        // Folders one by one, the longest names there are, in the longest call.
+        let folders: Vec<String> = (0..FOLDERS_MAX).map(|i| format!("folder:rw:xdg-download/{i}{}", "\u{1f600}".repeat(50))).chain(["notifications".into(), "reauthentication".into()]).collect();
+        let longest = start_with(&format!(r#","token":"{}""#, "x".repeat(256)))
+            .replace("a.b.C", &format!("a.{}", "b".repeat(253)))
+            .replace(r#"["files","notifications"]"#, &serde_json::to_string(&folders).unwrap());
+        assert!(longest.len() < CALL_MAX - 100, "{}", longest.len());
+        assert!(matches!(call("Start", &longest), Ok(Call::Start { start, .. }) if start.words == folders));
+        let many: Vec<String> = (0..=FOLDERS_MAX).map(|i| format!("folder:rw:xdg-download/{i}")).collect();
+
         let bad = [
+            ("Start", start_with("").replace(r#"["files","notifications"]"#, &serde_json::to_string(&many).unwrap())),
+            ("Start", start_with("").replace("\"notifications\"", "\"folder:rw:xdg-download\"")),
+            ("Start", start_with("").replace("\"files\"", "\"folder:rw:user\"")),
+            ("Start", start_with("").replace("\"files\"", "\"folder:rw:xdg-download/..\"")),
+            ("Start", start_with("").replace("\"files\"", "\"folder:rw:xdg-download\",\"folder:rw:xdg-download\"")),
             ("Start", start_with("").replace("a.b.C", "../a.b")),
             ("Start", start_with("").replace("a.b.C", "app")),
             ("Start", start_with("").replace("\"files\"", "\"notifications\"")),
@@ -481,6 +524,8 @@ pub mod tests {
         why.permissions[0].reason = Some("To talk".into());
         assert!(text(watch_reply(Some(&why), false)).contains(r#""kind":"alone""#));
         assert!(text(watch_reply(Some(&why), false)).contains(r#"{"word":"files","on":false,"reason":"To talk"}"#));
+        why.permissions[0].folders = Some(vec![Folder { name: "xdg-download".into(), level: Level::Write }, Folder { name: "user".into(), level: Level::Read }]);
+        assert!(text(watch_reply(Some(&why), false)).contains(r#""folders":[{"name":"xdg-download","level":"write"},{"name":"user","level":"read"}]}"#));
         let mut one = Use { word: "microphone".into(), state: State::Open, app: Some("a.b.C".into()), name: String::new(), since: 5 };
         assert_eq!(text(uses_reply(&[], true)), r#"{"parameters":{"uses":[]},"continues":true}"#);
         assert!(text(uses_reply(std::slice::from_ref(&one), false)).contains(r#""app":"a.b.C""#));

@@ -106,6 +106,7 @@ mod text;
 mod user_unit;
 mod wire;
 
+pub mod folder;
 pub mod screen;
 pub mod session;
 pub mod state;

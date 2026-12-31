@@ -5,7 +5,7 @@
 use crate::changed;
 use crate::folder::{is_uuid, Account, Folders};
 use crate::messages::{is_app_id, Answer, App, Asked, Error, Kept, Origin, State, FOLDERS_MAX, REVISION_MAX};
-use crate::words::is_folder;
+use rouge_peer::folder;
 use rouge_peer::state::{self, SaveError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -158,7 +158,7 @@ impl Store {
         asked: Option<Asked>,
         is_there: &dyn Fn() -> bool,
     ) -> Result<(App, u64), Error> {
-        if !answers.iter().all(|a| self.words.contains(&a.word) || is_folder(&a.word)) {
+        if !answers.iter().all(|a| self.words.contains(&a.word) || folder::parse(&a.word).is_some()) {
             return Err(Error::UnknownWord);
         }
         let p = self.change(uid, is_there, |p| {
@@ -180,9 +180,9 @@ impl Store {
             // Folders that earlier builds named add up. Past the most, those
             // that this call says nothing of are dropped: they are asked
             // about again, and nothing is given meanwhile.
-            let mut over = words.keys().filter(|w| is_folder(w)).count().saturating_sub(FOLDERS_MAX);
+            let mut over = words.keys().filter(|w| folder::parse(w).is_some()).count().saturating_sub(FOLDERS_MAX);
             words.retain(|w, _| {
-                let is_dropped = over > 0 && is_folder(w) && !answers.iter().any(|a| &a.word == w);
+                let is_dropped = over > 0 && folder::parse(w).is_some() && !answers.iter().any(|a| &a.word == w);
                 over -= usize::from(is_dropped);
                 !is_dropped
             });
@@ -269,7 +269,7 @@ impl Store {
     fn app(&self, p: &Person, id: &str) -> App {
         let said = p.apps.get(id);
         // The image's list, then the folders that have an answer.
-        let folders = said.into_iter().flat_map(|s| s.keys()).filter(|w| is_folder(w));
+        let folders = said.into_iter().flat_map(|s| s.keys()).filter(|w| folder::parse(w).is_some());
         let words = self.words.iter().chain(folders).map(|w| {
             let s = said.and_then(|s| s.get(w)).copied();
             let state = s.map_or(State::Unanswered, |s| if s.yes() { State::Yes } else { State::No });
