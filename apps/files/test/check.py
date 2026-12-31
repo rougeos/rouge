@@ -495,6 +495,30 @@ def trash_many(root, bundle):
         contents["Occupant.txt"] = b"occupant"
         identities["Occupant.txt"] = (home / "Occupant.txt").stat().st_ino
         all_back("files-home.trash-many-rest-undone")
+
+        # One item put back from Trash leaves Undo. The rest come back by Undo while Trash is shown.
+        select()
+        key("Delete")
+        check("files-home.trash-join-moved", wait_for(lambda: sorted(held(trash)) == sorted(chosen)), sorted(held(trash)))
+        click(app, "files-sidebar-/trash")
+        listed = lambda: [name for name in chosen if node(app, "files-trash-" + name)]
+        check("files-home.trash-join-list", bool(wait_for(lambda: listed() == chosen)), listed())
+        click(app, "files-trash-A.txt")
+        key("Delete")
+        key("ctrl+BackSpace")
+        app.inspect.idle(5)
+        check("files-home.trash-join-delete-off", sorted(held(trash)) == sorted(chosen), sorted(held(trash)))
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-join-put-back", wait_for(lambda: (home / "A.txt").is_file()
+              and "selected" in node(app, "files-table-A.txt").get("states", [])), [sorted(held(trash)), focused(app)])
+        click(app, "files-sidebar-/trash")
+        check("files-home.trash-join-rest", bool(wait_for(lambda: listed() == chosen[1:])), listed())
+        key("ctrl+z")
+        check("files-home.trash-join-undo", wait_for(lambda: held(home) == expected(contents) and held(trash) == {}
+              and listed() == []), [sorted(held(home)), sorted(held(trash)), listed()])
+        app.inspect.idle(5)
+        check("files-home.trash-join-quiet", not node(app, "files-trash-problem"), focused(app))
+        capture(app, "trash-join-empty")
     finally:
         app.stop()
 
