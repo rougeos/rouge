@@ -126,9 +126,12 @@ const FADED_AFTER_MS = 500;
 /** Previews only, while the owner chooses (T2814): a light track behind the row. */
 export const TabsTrackContext = createContext(false);
 
-/** Previews only, while the owner chooses (T2814): each tab's icon at its start, where the close
- *  button comes. */
-export const TabsIconAtStartContext = createContext(false);
+/** Previews only, while the owner chooses (T2814): where a tab's icon and close button are.
+ *  "centered": the icon beside the words, the button at the start. "iconAtStart": the icon at the
+ *  start, where the button comes. "closeAtEnd": the icon at the start, the button at the end. */
+export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd";
+
+export const TabsArrangementContext = createContext<TabsArrangement>("centered");
 
 //
 // Props.
@@ -316,9 +319,15 @@ const Track = tiwi.view`
 const CloseSpot = tiwi.view`
   absolute
   top-0
-  start-px
   flex
   flex-row
+
+  ${{
+    side: {
+      start: `start-px`,
+      end: `end-px`,
+    },
+  }}
 `;
 
 const CloseButton = tiwi(Pressable)`
@@ -358,7 +367,9 @@ export const Tabs: FC<TabsProps> = props => {
   const controlSize = useControlSize(size);
   const metrics = useMetrics(controlSize);
   const hasTrack = useContext(TabsTrackContext);
-  const isIconAtStart = useContext(TabsIconAtStartContext);
+  const arrangement = useContext(TabsArrangementContext);
+  const isIconAtStart = arrangement !== "centered";
+  const isCloseAtEnd = arrangement === "closeAtEnd";
   // The button is as far from the top and the bottom of the tab's shape as from its start.
   const closeSide = metrics.height - 2 * CLOSE_GAP;
   // Where the words start and end, so that they are clear of the button, from the shape, 1pt in.
@@ -654,8 +665,9 @@ export const Tabs: FC<TabsProps> = props => {
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
                 const ink = id === selected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
-                // An icon at the start has the button's room, and the words as much at their end.
-                const padding = isNarrow && !(isIconAtStart && icon) ? NARROW_PAD : closeRoom;
+                // An icon at the start has the button's room, and the words as much at their end. With the
+                // button at the end every tab keeps that, so that nothing moves under the pointer.
+                const padding = isNarrow && !isCloseAtEnd && !(isIconAtStart && icon) ? NARROW_PAD : closeRoom;
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     onHoverChange={isOver => {
@@ -695,13 +707,14 @@ export const Tabs: FC<TabsProps> = props => {
                         close(id);
                       }}>
                       {isClosing ? undefined : (
-                        <TabLabel title={title} icon={icon} ink={ink} isButtonShown={!!onClose && isPointed} isEntering={!!item.isNew}
+                        <TabLabel title={title} icon={icon} ink={ink} isButtonShown={!!onClose && isPointed && !isCloseAtEnd} isEntering={!!item.isNew}
                           isFading={isFading} closeRoom={closeRoom} padding={padding}
                           iconCenter={isIconAtStart ? CLOSE_GAP + closeSide / 2 : undefined} testID={testID && `${testID}-${id}`} />
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
-                      <CloseSpot role="none" style={{ mt: CLOSE_GAP, ml: CLOSE_GAP }}
+                      <CloseSpot role="none" $side={isCloseAtEnd ? "end" : "start"}
+                        style={{ mt: CLOSE_GAP, ml: isCloseAtEnd ? 0 : CLOSE_GAP, mr: isCloseAtEnd ? CLOSE_GAP : 0 }}
                         onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
                           $pointed={id === closeHovered}

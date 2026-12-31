@@ -517,7 +517,7 @@ def icon_checks(t):
     checked("wide-long-stays", "wordy", True, False)
     # The icon at the tab's start: the button takes exactly its place, and nothing moves.
     t.reset("mixed")
-    t.press("at-start", 0.2)
+    t.press("arrangement-iconAtStart", 0.2)
     for short in (False, True):
         if short:
             t.press("short", 0.2)
@@ -532,7 +532,21 @@ def icon_checks(t):
                     and all(abs(v) <= 0.6 for v in off) and gap >= 1.4, {**got, "off": off, "gap": gap})
         t.shot(f"icon-at-start-{'narrow' if short else 'wide'}")
     t.press("short", 0.2)
-    t.press("at-start", 0.2)
+    # The button at the end: the icon stays, nothing moves, and icon, words and button keep apart,
+    # in a tab of the least width too.
+    for case, ids in (("wide", ("t1",)), ("least", ("m1", "m2"))):
+        t.reset("five" if case == "wide" else "many")
+        t.press("arrangement-closeAtEnd", 0.2)
+        for id in ids:
+            got = hovered(id)
+            place, icon, title, close = (t.box(f"tabs-{id}-{part}") for part in ("place", "icon", "title", "close"))
+            gaps = [round(title[0] - icon[0] - icon[2], 1), round(close[0] - title[0] - title[2], 1),
+                    round(place[0] + place[2] - 1 - close[0] - close[2], 1)]
+            t.check(f"icon.close-at-end.{case}.{id}", got["rest"] > 0.9 and got["over"] > 0.9 and abs(got["moved"]) <= 0.5
+                    and gaps[0] >= 1.4 and gaps[1] >= 1.4 and abs(gaps[2] - 3) <= 0.6,
+                    {**got, "gaps": gaps, "tab": place[2], "words": title[2]})
+        t.shot(f"close-at-end-{case}")
+    t.press("arrangement-centered", 0.2)
 
 
 def reduced_checks(t):
