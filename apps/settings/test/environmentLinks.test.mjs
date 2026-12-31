@@ -89,7 +89,8 @@ async function fixture(t) {
   );
   const source = {
     links: { list: fake.links.list, refresh: () => state.refresh ?? fake.links.refresh() },
-    linkableApps: ({ signal }) => state.onApps?.(signal) ?? fake.linksService.linkableApps({ signal }),
+    linkableApps: ({ signal }) =>
+      state.onApps?.(signal) ?? fake.linksService.linkableApps({ signal }),
     names: {
       family: "test-app-names",
       name: "apps.names",
@@ -225,7 +226,10 @@ test("a replacement installation found while reading links must qualify again", 
   state.installed = [installed(editor, "replacement"), ...state.installed.slice(1)];
   fake.set({ linkableApps: ["new"], links: { [editor]: ["b"] } });
   await until(() => state.page.status === "ready" && state.page !== old);
-  assert.deepEqual(state.page.apps.map((app) => app.id), ["new"]);
+  assert.deepEqual(
+    state.page.apps.map((app) => app.id),
+    ["new"],
+  );
   old.changeLink(editor, "b", false);
   state.page.changeLink(editor, "b", false);
   assert.deepEqual(state.checks, []);
@@ -272,7 +276,10 @@ test("a newer installation reading and Close retire pending eligibility answers"
   await ready();
   assert.equal(signals[0].aborted, true);
   await act(async () => pending.resolve({ kind: "read", apps: [editor] }));
-  assert.deepEqual(state.page.apps.map((app) => app.id), ["new"]);
+  assert.deepEqual(
+    state.page.apps.map((app) => app.id),
+    ["new"],
+  );
   const closing = Promise.withResolvers();
   state.onApps = (signal) => {
     signals.push(signal);

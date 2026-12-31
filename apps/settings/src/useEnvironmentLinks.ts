@@ -106,11 +106,13 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
     let request = new AbortController();
     // Checking every package is expensive. Reuse even an in-flight read across
     // link updates and focus changes, until the installation changes or Retry.
-    let eligibility: {
-      installed: ReadonlyMap<string, InstalledApp>;
-      request: AbortController;
-      answer: Promise<LinkableAppsRead>;
-    } | undefined;
+    let eligibility:
+      | {
+          installed: ReadonlyMap<string, InstalledApp>;
+          request: AbortController;
+          answer: Promise<LinkableAppsRead>;
+        }
+      | undefined;
     let isRefreshing = false;
     let isSaving = false;
     let problem: EnvironmentLinksController["problem"];
@@ -141,7 +143,10 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
           refresh();
         }
       };
-      function fail(status: "refused" | "unsupported" | "unavailable" | "failed", refusal?: LinksReadRefusal) {
+      function fail(
+        status: "refused" | "unsupported" | "unavailable" | "failed",
+        refusal?: LinksReadRefusal,
+      ) {
         setPage({ ...loading, status, refusal, problem, refresh: retry });
       }
 
