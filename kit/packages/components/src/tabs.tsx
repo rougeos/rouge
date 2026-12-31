@@ -214,7 +214,7 @@ const Place = tiwi.view`
     width: {
       full: `
         flex-1
-        min-w-[120px]
+        min-w-[80px]
       `,
       none: `
         shrink-0
@@ -242,6 +242,7 @@ const Raised = tiwi.view`
   inactive:shadow-none
 
   ${{
+    unseen: `opacity-0`,
     material: `
       bg-material-control
       dark:bg-material-control
@@ -640,11 +641,14 @@ export const Tabs: FC<TabsProps> = props => {
                 {items.map(item => {
                   const id = item.tab.id;
                   const isNone = isShrunk(item);
-                  // Each tab's own, so that it is at once in another tab, and moves only with its tab.
                   const isLook = id === look && !isNone;
+                  // Every tab has one and the selected tab's is seen: it is in another tab at once, and
+                  // grows and moves with its tab. One made as the selection came would be at its full
+                  // size in a tab still growing.
                   return (
                     <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
-                      {isLook ? <Raised $material={isOnMaterial} style={{ radius: metrics.radius }} testID={testID && `${testID}-raised`} /> : undefined}
+                      <Raised $material={isOnMaterial} $unseen={!isLook} style={{ radius: metrics.radius }}
+                        testID={testID && isLook ? `${testID}-raised` : undefined} />
                     </Place>
                   );
                 })}
