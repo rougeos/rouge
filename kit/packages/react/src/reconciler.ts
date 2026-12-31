@@ -2,7 +2,7 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, createElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, createContext, createElement, isValidElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
@@ -2045,6 +2045,42 @@ export const hostConfig: any = {
 
 const reconciler = (Reconciler as any)(hostConfig);
 
+// ------------------------------------------------------------------ drawing everything again
+
+let redraws = 0;
+
+/** The parts of React's own record of an element that drawing everything again touches. */
+interface Fiber {
+  memoizedProps: unknown;
+  readonly child: Fiber | null;
+  readonly sibling: Fiber | null;
+}
+
+/**
+ * Renders every component again, at once and without motion, on the elements there are: what a
+ * person typed, chose, focused and scrolled to stays, and so does each component's state. For a
+ * change that no component asks React about, the language (T2957).
+ *
+ * React leaves out a part whose props are the ones it rendered with, `memo`'s by their fields. So
+ * each element's record of those is replaced by a copy with one field more, which no part reads: then
+ * every part is rendered. It is React's own record (`memoizedProps` of a fiber), so a new React is
+ * held to this by test/live-language.test.mjs.
+ */
+function redrawAll(app: NonNullable<typeof thread.mounted>) {
+  const redraw = ++redraws;
+  const left: Fiber[] = [(app.root as { current: Fiber }).current];
+  for (let fiber = left.pop(); fiber; fiber = left.pop()) {
+    const props = fiber.memoizedProps;
+    if (Array.isArray(props)) fiber.memoizedProps = [...props];
+    else if (typeof props === "object" && props !== null) fiber.memoizedProps = { ...props, kitRedraw: redraw };
+    if (fiber.child) left.push(fiber.child);
+    if (fiber.sibling) left.push(fiber.sibling);
+  }
+  // The root leaves out an element that is the very one it has: a copy.
+  const element = app.element;
+  instantly(() => reconciler.updateContainer(isValidElement(element) ? cloneElement(element) : element, app.root, null, null));
+}
+
 // ------------------------------------------------------------------ public API
 
 /** Render into the window (from the JavaScript thread). Re-rendering reuses the root. */
@@ -2068,7 +2104,20 @@ export function render(element: ReactNode) {
     });
     const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words: fieldMenuWords() }));
     sendLanguage();
-    onLanguageChange(sendLanguage);
+    // Everything drawn follows, in one batch (T2957): after the turn that asked, so that two changes
+    // in one turn are one, and a change from a handler or an effect never renders inside a render.
+    let isFollowDue = false;
+    onLanguageChange(() => {
+      if (isFollowDue) return;
+      isFollowDue = true;
+      queueMicrotask(() => {
+        isFollowDue = false;
+        sendLanguage();
+        const app = thread.mounted;
+        // An app that is down shows its error, which stays as it is.
+        if (app && app.reconciler === reconciler && app.down === "no") redrawAll(app);
+      });
+    });
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {

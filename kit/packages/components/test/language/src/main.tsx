@@ -42,6 +42,14 @@ const KEYMAP = defineShortcuts([Create], { "folder.create": "Mod+N" });
 const MENUS: readonly MenuBarMenu[] = [{ title: t`File`, items: [submenu(t`Recent`, [item(Create)])] }];
 
 //
+// Props.
+//
+
+interface GreetingProps<Id extends string> {
+  readonly testID: Id;
+}
+
+//
 // Style.
 //
 
@@ -73,7 +81,13 @@ const Box = tiwi.view`
 // Component.
 //
 
-const Greeting: FC = memo(() => <Line testID="greeting">{t.string`Good morning`}</Line>);
+function GreetingBody<Id extends string>(props: GreetingProps<Id>) {
+  const { testID } = props;
+  return <Line testID={testID}>{t.string`Good morning`}</Line>;
+}
+
+// Its props never change: only the language makes it render again.
+const Greeting = memo(GreetingBody) as typeof GreetingBody;
 
 const Handlers: FC = () => {
   useCommandHandler(Create, () => {});
@@ -104,13 +118,13 @@ const App: FC = () => {
             <Button testID="lang-en" onPress={change("en")}>EN</Button>
             <Button testID="lang-de" onPress={change("de")}>DE</Button>
             <Button testID="lang-ja" onPress={change("ja")}>JA</Button>
-            <Button testID="lang-none" onPress={change("sv")}>SV</Button>
+            <Button testID="lang-sv" onPress={change("sv")}>SV</Button>
             <Button testID="lang-twice" onPress={change("ja", "de")}>JA, DE</Button>
           </Row>
           <Line testID="welcome"><Tr>Welcome to your computer</Tr></Line>
           <Line testID="left"><Tr><Plural value={left} one="# step left" other="# steps left" /></Tr></Line>
           <Line testID="files">{t.string`${plural(left, { one: "# file waits", other: "# files wait" })}`}</Line>
-          <Greeting />
+          <Greeting testID="greeting" />
           <Line testID="date">{date}</Line>
           <Line testID="time">{time}</Line>
           <CrossFade testID="ready">{t.string`Ready to start`}</CrossFade>

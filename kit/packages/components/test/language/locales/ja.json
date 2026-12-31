@@ -37,7 +37,7 @@
       "source": "Places",
       "where": [
         "src/main.tsx:36",
-        "src/main.tsx:126"
+        "src/main.tsx:140"
       ],
       "state": "translated",
       "translation": "場所"
@@ -85,7 +85,7 @@
     "WSfN_yco": {
       "source": "Good morning",
       "where": [
-        "src/main.tsx:76"
+        "src/main.tsx:86"
       ],
       "state": "translated",
       "translation": "おはようございます"
@@ -93,7 +93,7 @@
     "5x-0PuFY": {
       "source": "Welcome to your computer",
       "where": [
-        "src/main.tsx:110"
+        "src/main.tsx:124"
       ],
       "state": "translated",
       "translation": "コンピュータへようこそ"
@@ -107,7 +107,7 @@
         "other": "{$left} steps left"
       },
       "where": [
-        "src/main.tsx:111"
+        "src/main.tsx:125"
       ],
       "state": "translated",
       "translation": {
@@ -126,7 +126,7 @@
         "other": "{$left} files wait"
       },
       "where": [
-        "src/main.tsx:112"
+        "src/main.tsx:126"
       ],
       "state": "translated",
       "translation": {
@@ -139,7 +139,7 @@
     "9ozKUKXe": {
       "source": "Ready to start",
       "where": [
-        "src/main.tsx:116"
+        "src/main.tsx:130"
       ],
       "state": "translated",
       "translation": "開始する準備ができました"
@@ -147,7 +147,7 @@
     "q8yluzCa": {
       "source": "Your name",
       "where": [
-        "src/main.tsx:117"
+        "src/main.tsx:131"
       ],
       "state": "translated",
       "translation": "名前"
@@ -155,7 +155,7 @@
     "3D4bTFPo": {
       "source": "Type your name",
       "where": [
-        "src/main.tsx:117"
+        "src/main.tsx:131"
       ],
       "state": "translated",
       "translation": "名前を入力"
@@ -163,7 +163,7 @@
     "UMCrNw9q": {
       "source": "Computer name",
       "where": [
-        "src/main.tsx:118"
+        "src/main.tsx:132"
       ],
       "state": "translated",
       "translation": "コンピュータ名"
@@ -171,7 +171,7 @@
     "6yMgR7Pb": {
       "source": "A name for this computer",
       "where": [
-        "src/main.tsx:118"
+        "src/main.tsx:132"
       ],
       "state": "translated",
       "translation": "このコンピュータの名前"
@@ -179,7 +179,7 @@
     "aAIQg2Iz": {
       "source": "Appearance",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "外観"
@@ -187,7 +187,7 @@
     "1njn7WZB": {
       "source": "Light",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "ライト"
@@ -195,7 +195,7 @@
     "pvnfJD09": {
       "source": "Dark",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "ダーク"
@@ -203,7 +203,7 @@
     "18JWXy4b": {
       "source": "Keep the computer up to date",
       "where": [
-        "src/main.tsx:120"
+        "src/main.tsx:134"
       ],
       "state": "translated",
       "translation": "コンピュータを最新の状態に保つ"
@@ -211,7 +211,7 @@
     "4NRYNRN7": {
       "source": "One step less",
       "where": [
-        "src/main.tsx:121"
+        "src/main.tsx:135"
       ],
       "state": "translated",
       "translation": "手順を1つ減らす"
@@ -219,7 +219,7 @@
     "A9onc2s0": {
       "source": "Steps",
       "where": [
-        "src/main.tsx:124"
+        "src/main.tsx:138"
       ],
       "state": "translated",
       "translation": "手順一覧"
@@ -227,7 +227,7 @@
     "r7gVMDcP": {
       "source": "Disks",
       "where": [
-        "src/main.tsx:125"
+        "src/main.tsx:139"
       ],
       "state": "translated",
       "translation": "ディスク"
@@ -235,7 +235,7 @@
     "HXVbcLHX": {
       "source": "Pictures",
       "where": [
-        "src/main.tsx:127"
+        "src/main.tsx:141"
       ],
       "state": "translated",
       "translation": "写真"
@@ -243,7 +243,7 @@
     "N0q_neHT": {
       "source": "Picture {$id}",
       "where": [
-        "src/main.tsx:127"
+        "src/main.tsx:141"
       ],
       "state": "translated",
       "translation": "写真{$id}"

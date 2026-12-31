@@ -37,7 +37,7 @@
       "source": "Places",
       "where": [
         "src/main.tsx:36",
-        "src/main.tsx:126"
+        "src/main.tsx:140"
       ],
       "state": "translated",
       "translation": "Orte"
@@ -85,7 +85,7 @@
     "WSfN_yco": {
       "source": "Good morning",
       "where": [
-        "src/main.tsx:76"
+        "src/main.tsx:86"
       ],
       "state": "translated",
       "translation": "Guten Morgen"
@@ -93,7 +93,7 @@
     "5x-0PuFY": {
       "source": "Welcome to your computer",
       "where": [
-        "src/main.tsx:110"
+        "src/main.tsx:124"
       ],
       "state": "translated",
       "translation": "Willkommen an deinem Computer"
@@ -107,7 +107,7 @@
         "other": "{$left} steps left"
       },
       "where": [
-        "src/main.tsx:111"
+        "src/main.tsx:125"
       ],
       "state": "translated",
       "translation": {
@@ -127,7 +127,7 @@
         "other": "{$left} files wait"
       },
       "where": [
-        "src/main.tsx:112"
+        "src/main.tsx:126"
       ],
       "state": "translated",
       "translation": {
@@ -141,7 +141,7 @@
     "9ozKUKXe": {
       "source": "Ready to start",
       "where": [
-        "src/main.tsx:116"
+        "src/main.tsx:130"
       ],
       "state": "translated",
       "translation": "Alles bereit"
@@ -149,7 +149,7 @@
     "q8yluzCa": {
       "source": "Your name",
       "where": [
-        "src/main.tsx:117"
+        "src/main.tsx:131"
       ],
       "state": "translated",
       "translation": "Dein Name"
@@ -157,7 +157,7 @@
     "3D4bTFPo": {
       "source": "Type your name",
       "where": [
-        "src/main.tsx:117"
+        "src/main.tsx:131"
       ],
       "state": "translated",
       "translation": "Gib deinen Namen ein"
@@ -165,7 +165,7 @@
     "UMCrNw9q": {
       "source": "Computer name",
       "where": [
-        "src/main.tsx:118"
+        "src/main.tsx:132"
       ],
       "state": "translated",
       "translation": "Computername"
@@ -173,7 +173,7 @@
     "6yMgR7Pb": {
       "source": "A name for this computer",
       "where": [
-        "src/main.tsx:118"
+        "src/main.tsx:132"
       ],
       "state": "translated",
       "translation": "Ein Name für diesen Computer"
@@ -181,7 +181,7 @@
     "aAIQg2Iz": {
       "source": "Appearance",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "Erscheinungsbild"
@@ -189,7 +189,7 @@
     "1njn7WZB": {
       "source": "Light",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "Hell"
@@ -197,7 +197,7 @@
     "pvnfJD09": {
       "source": "Dark",
       "where": [
-        "src/main.tsx:119"
+        "src/main.tsx:133"
       ],
       "state": "translated",
       "translation": "Dunkel"
@@ -205,7 +205,7 @@
     "18JWXy4b": {
       "source": "Keep the computer up to date",
       "where": [
-        "src/main.tsx:120"
+        "src/main.tsx:134"
       ],
       "state": "translated",
       "translation": "Computer aktuell halten"
@@ -213,7 +213,7 @@
     "4NRYNRN7": {
       "source": "One step less",
       "where": [
-        "src/main.tsx:121"
+        "src/main.tsx:135"
       ],
       "state": "translated",
       "translation": "Ein Schritt weniger"
@@ -221,7 +221,7 @@
     "A9onc2s0": {
       "source": "Steps",
       "where": [
-        "src/main.tsx:124"
+        "src/main.tsx:138"
       ],
       "state": "translated",
       "translation": "Schritte"
@@ -229,7 +229,7 @@
     "r7gVMDcP": {
       "source": "Disks",
       "where": [
-        "src/main.tsx:125"
+        "src/main.tsx:139"
       ],
       "state": "translated",
       "translation": "Festplatten"
@@ -237,7 +237,7 @@
     "HXVbcLHX": {
       "source": "Pictures",
       "where": [
-        "src/main.tsx:127"
+        "src/main.tsx:141"
       ],
       "state": "translated",
       "translation": "Bilder"
@@ -245,7 +245,7 @@
     "N0q_neHT": {
       "source": "Picture {$id}",
       "where": [
-        "src/main.tsx:127"
+        "src/main.tsx:141"
       ],
       "state": "translated",
       "translation": "Bild {$id}"
