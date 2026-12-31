@@ -5,9 +5,10 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T10:10Z
+updated: 2026-12-31T10:41Z
+waiting: the owner
 parent: T2671
-preview: canvas kit/t2684-battery-notice: Low battery; Low battery, time not known; Battery nearly empty, A: a banner; Battery nearly empty, time not known; Battery nearly empty, B: a question in the middle; Battery nearly empty over a full-screen window; Low battery on the locked screen
+preview: canvas kit/t2684-battery-notice: Low battery; Low battery, time not known; Battery nearly empty; Battery nearly empty, time not known; Battery nearly empty over a full-screen window; Low battery on the locked screen
 ---
 
 ## Goal
@@ -50,6 +51,10 @@ Lean: 1
   - And ok for the red notification, no dialog.
   - Also, the icon might need an override, the battery body should be centered.
 - 2026-12-31T10:09Z agent: Understood: one line each, the red notification and no dialog, and the battery's body centered. The preview changes by itself in a little while; I write here when it is ready.
+- 2026-12-31T10:41Z agent, iteration 3: Each notice is one line now, with your words, and the battery's body is centered in its icon. The dialog is gone; the red notice is all there is at almost empty.
+  - Where the time is not known, it gives the charge instead: "Connect the charger soon. 10% left."
+  - In Spanish and French "soon" is dropped in the first notice, or it would not fit on one line. The red one still says "now".
+  - Your turn: is it right? Then I connect it to the real battery.
 
 ## Done when
 
@@ -75,3 +80,8 @@ Lean: 1
   - Connect the charger now. 4 minutes left.
   - And ok for the red notification, no dialog.
   - Also, the icon might need an override, the battery body should be centered."
+- 2026-12-31T10:40Z preview: canvas kit/t2684-battery-notice: Low battery; Low battery, time not known; Battery nearly empty; Battery nearly empty, time not known; Battery nearly empty over a full-screen window; Low battery on the locked screen
+- 2026-12-31T10:40Z Commit 6f390d9061 (signed) pushed: one line each, the red notice alone (dialog removed), the battery's body centred.
+  - Checked: tests of shell-notices (65) and tsc pass, no translation missing, one line in eight languages in pictures, body centred to 0 pt at 2x and 0.5 pt at 1x.
+  - Not run: vp check (this branch is older than its setup). Right to left not seen in a picture.
+  - Preview entries set anew. The thread's iteration is for the coordinator to post.

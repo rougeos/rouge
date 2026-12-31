@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:11Z
+updated: 2026-12-31T10:47Z
 blocked: Waiting for the full desktop 86 run and landing. Confirm the landed Settings and Task Manager changes against 678a5b3639.
 parent: T2919
 ---
@@ -33,3 +33,4 @@ Update the existing row in place. Keep first use, the saved size, the Settings p
 - 2026-12-31T10:11Z I read 52945441934 and 52945440624 at 678a5b3639. All 125 Settings tests and 34 Task Manager tests passed on each processor with no skips. Both type checks and both builds passed. The two bundle hashes each matched across processors. Sent Kit the revision for desktop 86.
 - 2026-12-31T10:11Z checked: Change both window stores to update only their known fields. Check the first open and later saves, preserving an extra field that has a non-default value.
 - 2026-12-31T10:11Z blocked: Waiting for the full desktop 86 run and landing. Confirm the landed Settings and Task Manager changes against 678a5b3639.
+- 2026-12-31T10:47Z The Settings and Task Manager trees in desktop 86 candidate 27eec6539c match the tested revision 678a5b3639. Check the final run and the revision that lands on main.

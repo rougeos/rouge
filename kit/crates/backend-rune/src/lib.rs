@@ -120,6 +120,7 @@ mod signals;
 mod start;
 mod template;
 mod terminal;
+mod terminal_glyphs;
 pub use terminal::act as terminal_act;
 pub use terminal::choose_engine as choose_terminal_engine;
 pub use terminal::shown as terminal_shown;

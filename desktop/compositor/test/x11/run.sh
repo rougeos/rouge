@@ -83,9 +83,15 @@ run --one-server > "$work/one.log" 2>&1 &
 one=$!
 wait "$two"; two=$?
 wait "$one"; one=$?
+# The app that a link goes to comes to the front (link.py, T2879): with the portal's word, and without it,
+# where it must not.
+link() { timeout -k 5 150 python3 -B "$here/link.py" --compositor "$compositor" --satellite "$work/bridge" "$@"; }
+link > "$work/link.log" 2>&1 || { cat "$work/link.log"; red "the app a link goes to"; }
+link --without > "$work/link-without.log" 2>&1 || { cat "$work/link-without.log"; red "the app a link goes to, without the portal's word"; }
+echo "--- a link's app"; cat "$work/link.log"; echo "--- without the portal's word"; cat "$work/link-without.log"
 echo "--- two servers"; cat "$work/two.log"
 echo "--- one server"; cat "$work/one.log"
 [ "$two" = 0 ] || red "two servers: ended with $two, Xwayland $xserver"
 [ "$one" = 0 ] || red "one server: ended with $one, Xwayland $xserver"
 grep -h '^UNJUDGED' "$work/two.log" "$work/one.log" | head -1 | grep . && exit 0
-echo "PASS x11: two X11 apps on two servers are apart, and on one server they are not; Xwayland $xserver, $((SECONDS - began)) s"
+echo "PASS x11: two X11 apps on two servers are apart, and on one server they are not; a link's app comes to the front; Xwayland $xserver, $((SECONDS - began)) s"

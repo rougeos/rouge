@@ -10,7 +10,7 @@
 //! A finger's scroll goes through one function of the finger's speed
 //! (`Feel::factor`). The input library reports a trackpad's two-finger
 //! travel at a constant gain, about 10.5 of its units a millimeter at every
-//! speed (measured, T369). Whether slow strokes should be damped is a
+//! speed (measured, T369; `UNITS_PER_MM`, touchpad.rs, says where it is from). Whether slow strokes should be damped is a
 //! hypothesis from the owner's first trial ("even slow strokes moved way too
 //! much"); the two values are ours, settled by trial on the hardware. A
 //! wheel's clicks, a continuous source's amounts and a finger's stop are

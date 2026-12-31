@@ -233,6 +233,7 @@ STARTING = "Starting the screen reader"
 VOLUME_UP, A_KEY = 115, 30
 VOLUME_TOOL = """#!/bin/sh
 [ "$1" = get-volume ] && echo "Volume: 0.50"
+[ "$1" = inspect ] && echo 'device.api = "bluez5"'
 exit 0
 """
 

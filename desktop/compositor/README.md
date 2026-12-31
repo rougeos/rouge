@@ -518,6 +518,18 @@ shares no build with the renderer.
     behind it, the rounded corners are over it, and a full-screen window hides it. A piece on the
     background layer that covers the display hides it too, so an older image's background program
     still works over it, and shows the same picture.
+  - **Another choice fades in** (T2930), over 0.2 s on the movement of a change in place
+    (`motion-state`: over within 0.28 s), as the lock picture's blur does on Settings' Wallpaper page.
+    - It starts once every screen's picture of the new choice is on the card. Until then the one
+      before stays, untouched. All screens go together.
+    - The new one is drawn over the old one, which stays whole under it, so no frame holds neither.
+      The fills and blurs of materials, and the tint, follow each step.
+    - A choice made while one fades in waits for it to end, the last one alone, and then fades in.
+      So nothing jumps, and no mixed picture is ever made to start from.
+    - The old picture is let go as the fade ends: at 4K, 33 MB for its 0.28 s, and 33 MB more
+      while a choice waits. Then nothing wakes for it.
+    - At once, with no fade: the session's first choice, with reduced motion, a change made while
+      the screen is locked or every screen dark, and where a window is over every whole screen.
   - **Its color** is the mean of the whole picture, averaged in light (`#5f5064` for the
     gradient). The compositor keeps it for the tint of windows (T816); no client is told it. The
     control socket's `wallpaper` says it, where that socket is on.
@@ -536,7 +548,7 @@ shares no build with the renderer.
     not a byte more, from a helper that ended without failure within 15 s.
   - **Where a picture is clear**, the gradient is behind it.
   - **No frame waits for it.** A thread starts the helper, reads and mixes. The renderer is given
-    the pixels between frames, 2 MB at a time, and shows the picture in one frame once it has all.
+    the pixels between frames, 2 MB at a time, and shows the picture only once it has all.
   - **Until it comes**, what was there stays: at the session's start the gradient, after another
     choice the picture before it, on a screen of a new size the middle of the picture there is. The
     opening of a session never waits for it. The picture is asked for as the compositor starts,
@@ -551,9 +563,10 @@ shares no build with the renderer.
     outer sandbox, about 5 ms more): 0.17 s for a JPEG of 12 megapixels, 0.30 s for one of 48, 0.41 s
     for a PNG and 0.46 s for an AVIF of 24, and 0.02 to 0.03 s of ours to mix it and find its color.
     The desktop's bar comes about 1.4 s after the compositor's start, and the opening after that.
-  - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) is the
-    gradient, with one line in the log. It is not tried again until something is chosen or the
-    session starts. For one size of several it is the largest picture there is, its middle.
+  - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) changes
+    nothing: what was there stays, with one line in the log. At the session's start that is the
+    gradient. It is not tried again until something is chosen or the session starts. For one size of
+    several it is the largest picture there is, its middle.
   - **Its mean** is the windows' tint, that of the main screen's picture, and a material's blur is
     of the picture.
   - **The locked screen** shows nothing of it, nor its tint: its cover is over all, and what the
@@ -689,7 +702,8 @@ shares no build with the renderer.
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
-  (`src/volume.rs`, whose top has the rules).
+  (`src/volume.rs`, whose top has the rules). A percent is a slider's position, on the curve the bar and
+  Settings have (`desktop/system/README.md`, "What a position means"; T2922).
 - **What the lock and the sign-in screen say** (T2709; `src/spoken.rs`, whose top has the rules; step
   `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
   has those that wait said as one, only at those screens and with the reader on, and nothing on a screen that is
@@ -1614,7 +1628,7 @@ shares no build with the renderer.
     - It is the wallpaper's, not that of a window behind. No picture is read back for it.
     - While the blur is off for the whole desktop its clients know, and give the opaque form
       themselves. That is left as it is, and the frames' bars follow it.
-  - A new tint is in the next frame, on every window, with no fade.
+  - A new tint is in the next frame, on every window. With a new wallpaper it follows the fade.
   - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
     made when the color or the shape changes. Where they are not cut (no program, a picture that
     waits its turn or is past the bounds), the window's corners are in steps, one row of pixels
@@ -2247,7 +2261,9 @@ shares no build with the renderer.
   them (T121), a second monitor comes and goes while the first shows moving content; what that holds,
   and what a virtual card cannot show, is in section 5 of that page. The lights of Caps Lock and Num Lock go to
   every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
-  made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
+  made in software (uinput) and the console's keyboard switched off, a step of the same job. So is `test/touchpad-swipe-check.py`
+  (T2925): three fingers on a touchpad made the same way, read by the real input library, go to a new desktop. The
+  check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
@@ -2278,7 +2294,7 @@ shares no build with the renderer.
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
   | `{"cmd":"set_alignment","hold":32,"pass_speed":300,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
-  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms` |
+  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms`; of a fade, the new picture's share (`fading`, null with none), how many there were (`fades`), and how many pictures it comes from (`old`) and wait (`next`). `{"cmd":"hold_wallpaper","ms":53}` holds every fade there, `null` lets it run from its start (test input) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (18, the windows' radius); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -3407,7 +3423,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
-The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
+A picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an

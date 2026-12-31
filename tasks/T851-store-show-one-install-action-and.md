@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T10:31Z
+updated: 2026-12-31T11:10Z
+blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
 parent: T508
 ---
 
@@ -381,3 +382,7 @@ Show when an update is installed while the earlier version is still running. Kee
   - The installed and Linux comparisons remain with the coordinator.
 - 2026-12-31T10:31Z I reviewed the one-line change at 89d822e5e0 on kit/t851-library over Kit ca09a97bf6. The newer T2926 revision 95a237029b changed only its own test. Started hosted arm64 52948581978 and x86_64 52948586322. These use the running Software bundle, a generated installed app and a real pointer in a test session.
   - Check that a second press of Library at the list adds no history. One Back should then reach the app. The mounted regression also checks Return and Space.
+- 2026-12-31T10:34Z I read both logs and checked the running Software pictures and trees. On arm64 52948581978 and x86_64 52948586322, type checking, 284 tests and the bundle passed. The pointer opened Library, opened the app, returned by pressing Library and pressed it again. One Back returned to the app.
+  - The two list pictures matched byte for byte, as did the two app pictures, on each target and between targets. The only service calls were List, Watch and two Access reads. The hosted service supplied generated data. Repeat from the installed launcher after landing.
+- 2026-12-31T10:34Z blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
+- 2026-12-31T11:10Z Kit accepted T2926 with 89d822e5e0 for desktop 86. I verified the Software tree in 50e373850a matches the tested branch. Kit reports all 284 app tests passing. Repeat the second press and Back with the installed package after landing.
