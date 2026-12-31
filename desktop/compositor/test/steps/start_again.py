@@ -25,7 +25,7 @@ def step(hc, renderer, target, work):
     listener.listen(4)
     probe_path = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with open(os.path.join(folder, "piece.shell"), "w") as f:
-        f.write(f"command = {probe_path} --connect {sock}\norder = 10\nfeed = yes\n")
+        f.write(f"command = {probe_path} --connect {sock}\norder = 10\nfeed = yes\napps = yes\n")
     comp, ctl, asked, log = hc.start(renderer, target, rt, name,
                                      {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": str(int(LIFE * 1000))},
                                      ("--shell-folders", folder))
