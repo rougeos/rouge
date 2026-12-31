@@ -39,7 +39,9 @@
         token is one the compositor made, and counts by its own press: nothing
         comes forward when the person has pressed something since, when the
         press has brought a window forward, or when it is too old. The app is
-        that of Flatpak's sandbox with that id, as in ask.
+        that of Flatpak's sandbox with that id, as in ask. Which of its windows
+        is brought is the compositor's guess: a token of the same press that
+        the app then uses for another of its windows brings that one, once.
       </description>
       <arg name="token" type="string"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
