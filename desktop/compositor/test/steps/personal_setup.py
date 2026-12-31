@@ -8,7 +8,7 @@ import signal
 import socket
 import time
 
-SECONDS = (29, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (26, 26)  # pixman and gles on a hosted runner, as the check prints them
 BAR, PANEL, UNDER = (0x00, 0xcc, 0x00), (0x11, 0x22, 0x33), (0xaa, 0x55, 0x22)
 BLACK = (0, 0, 0)
 ESC, TAB, Q, W, H, M, A, B = 1, 15, 16, 17, 35, 50, 30, 48
