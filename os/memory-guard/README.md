@@ -17,7 +17,7 @@ A pressure file that cannot be read makes the stall not known: room alone can th
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
 
-**Where swap is in files** (D571; no image yet), the guard that only watches judges by another rule, a proposal (`src/disk.rs`, spec 32 section 2.2.3): room alone, counted to `systemd-oomd`'s line, short under max(1 GiB, 3 s of the fill going on). Its tests replay recorded trials (`src/disk/`). Nothing is paused by it, and with pausing on the rule above stays.
+**Where swap is in files** (D571; no image yet), the guard that only watches judges by another rule, a proposal (`src/disk.rs`, spec 32 section 2.2.3): room alone, counted to `systemd-oomd`'s line (read from the image's `oomd.conf` files), short under max(1 GiB, 10 s of the fill going on, its rate taken over 10 s). Its tests replay recorded trials (`src/disk/`) and one synthetic burst. Nothing is paused by it, and with pausing on the rule above stays.
 
 ## Pausing
 

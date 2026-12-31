@@ -1,6 +1,6 @@
 //! The kernel's figures.
 
-use crate::disk::{Disk, GROWABLE_AGE};
+use crate::disk::{oomd_limit, Disk, GROWABLE_AGE};
 use crate::rule::{Reading, MIB};
 use std::fs;
 use std::io;
@@ -61,7 +61,7 @@ impl Sources {
     /// Where a swap area is a file: the figures the room is judged by there
     /// (disk.rs), with what `growable` says the swap service can still add.
     /// None without a swap file, or where a figure cannot be read.
-    pub fn disk(&self, growable: &Path) -> Option<Disk> {
+    pub fn disk(&self, growable: &Path, systemd: &[PathBuf]) -> Option<Disk> {
         let swaps = read(&self.proc.join("swaps")).ok()?;
         swaps.lines().skip(1).find(|l| l.split_whitespace().nth(1) == Some("file"))?;
         let m = read(&self.proc.join("meminfo")).ok()?;
@@ -77,6 +77,7 @@ impl Sources {
             pool: get("Zswap").unwrap_or(0),
             pool_most: get("MemTotal")? / 100 * percent,
             growable: if fresh { read(growable).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) } else { 0 },
+            oomd: oomd_limit(systemd),
         })
     }
 

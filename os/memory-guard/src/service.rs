@@ -1,7 +1,7 @@
 //! The service's one loop.
 
 use crate::cgroups::{Host, Kernel, Tree};
-use crate::disk::{Files, GROWABLE};
+use crate::disk::{Files, GROWABLE, SYSTEMD};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::read::Sources;
@@ -136,7 +136,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 let figures = judge.look(at, reading.as_ref());
                 let (mut room, share) = figures.unwrap_or((u64::MAX, None));
                 // Where swap is in files, the room is the disk's (disk.rs).
-                let event = match reading.and_then(|_| sources.disk(Path::new(GROWABLE))) {
+                let event = match reading.and_then(|_| sources.disk(Path::new(GROWABLE), &SYSTEMD.map(Into::into))) {
                     Some(d) => {
                         let (event, left) = files.step(at, &d);
                         room = left;

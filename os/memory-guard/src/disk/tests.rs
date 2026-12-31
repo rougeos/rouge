@@ -14,7 +14,7 @@ fn replay(text: &str) -> Vec<(f64, u64, u64)> {
         .map(|l| {
             let f: Vec<f64> = l.split_whitespace().map(|w| w.parse().unwrap()).collect();
             let mib = |i: usize| f[i] as u64 * MIB;
-            let d = Disk { available: mib(1), swap_free: mib(2), swap_total: mib(3), anon: mib(4), pool: mib(5), pool_most: POOL_MOST * MIB, growable: 0 };
+            let d = Disk { available: mib(1), swap_free: mib(2), swap_total: mib(3), anon: mib(4), pool: mib(5), pool_most: POOL_MOST * MIB, growable: 0, oomd: 0.97 };
             // The recordings start before 0, when the program did.
             let at = Duration::from_secs_f64(f[0] + 60.0);
             (f[0], room(&d) / MIB, files.floor(at, &d) / MIB)
@@ -33,31 +33,57 @@ fn an_ordinary_day_is_never_short() {
 
 /// G to J: the trial's own limit on the program's swap ended its swapping
 /// with a quarter of the swap free, and memory then ran out inside its group.
+/// At 150 MiB/s (g, i) that is never short.
 #[test]
-fn a_program_with_a_limit_of_its_own_leaves_the_computer_room() {
-    for t in [include_str!("g.txt"), include_str!("h.txt"), include_str!("i.txt"), include_str!("j.txt")] {
+fn a_slow_program_that_stops_leaves_the_computer_room() {
+    for t in [include_str!("g.txt"), include_str!("i.txt")] {
         assert_eq!(first_short(t), None, "{}", t.lines().next().unwrap());
     }
 }
 
-/// L: systemd-oomd ended the program at 33.7 s.
+/// The price of looking 10 s ahead: at 500 MiB/s (h, j) memory is called short
+/// at 24 s, though the program would have stopped with over 2 GiB of room.
 #[test]
-fn a_runaway_is_seen_before_oomd_ends_it() {
-    let (at, room, floor) = first_short(include_str!("l.txt")).unwrap();
-    assert!((29.0..=31.0).contains(&at), "{at} s, room {room}, floor {floor}");
-    assert!(floor > 1400, "the fill raises the floor: {floor}");
+fn a_fast_program_is_short_before_anyone_knows_it_would_stop() {
+    for t in [include_str!("h.txt"), include_str!("j.txt")] {
+        let (at, ..) = first_short(t).unwrap();
+        assert!((23.0..=25.0).contains(&at), "{at} s");
+    }
 }
 
-/// K: the trial froze the program at 30.6 s by a rule with a wider margin;
-/// by then this one is within a tenth of a GiB of acting too.
+/// L: systemd-oomd ended the program at 33.7 s. K: the trial froze it at
+/// 30.6 s by a rule of its own.
 #[test]
-fn the_frozen_runaway_was_at_the_edge() {
-    let least = replay(include_str!("k.txt")).into_iter().map(|l| l.1 as i64 - l.2 as i64).min().unwrap();
-    assert!((0..100).contains(&least), "{least} MiB");
+fn a_runaway_is_seen_well_before_oomd_ends_it() {
+    for t in [include_str!("k.txt"), include_str!("l.txt")] {
+        let (at, room, floor) = first_short(t).unwrap();
+        assert!((23.0..=25.0).contains(&at), "{at} s, room {room}, floor {floor}");
+        assert!(floor > 4000, "the fill raises the floor: {floor}");
+    }
+}
+
+/// SYNTHETIC, recorded from no computer: a person opens something that takes
+/// 3 GiB in 6 s and then stops, with `gib` of room left.
+fn synthetic_burst_is_short(gib: u64) -> bool {
+    let mut files = Files::default();
+    (0..40).any(|t: u64| {
+        let taken = (t.saturating_sub(10) * 512).min(3072);
+        // The whole swap area counts here, so that the sums are exact.
+        let d = Disk { oomd: 1.0, ..disk(200, gib * 1024 - 200 - taken, 0) };
+        files.step(Duration::from_secs(t), &d).0.is_some()
+    })
+}
+
+/// With 6 GiB the burst ends exactly at the line, and 8 GiB is clear of it.
+#[test]
+fn a_synthetic_burst_pauses_with_little_room_only() {
+    assert!(synthetic_burst_is_short(4));
+    assert!(!synthetic_burst_is_short(6));
+    assert!(!synthetic_burst_is_short(8));
 }
 
 fn disk(available: u64, swap_free: u64, growable: u64) -> Disk {
-    Disk { available: available * MIB, anon: u64::MAX, swap_total: 10_000 * MIB, swap_free: swap_free * MIB, pool: 0, pool_most: 0, growable: growable * MIB }
+    Disk { available: available * MIB, anon: u64::MAX, swap_total: 10_000 * MIB, swap_free: swap_free * MIB, pool: 0, pool_most: 0, growable: growable * MIB, oomd: 0.97 }
 }
 
 #[test]
@@ -85,7 +111,10 @@ fn the_floor_rises_with_the_fill_and_not_with_a_new_file() {
     let s = Duration::from_secs;
     let mut f = Files::default();
     assert_eq!(f.floor(s(1), &disk(0, 9000, 0)), PAUSE_ROOM);
-    assert_eq!(f.floor(s(2), &disk(0, 8000, 0)), 3000 * MIB);
+    // 2000 MiB gone, over the 10 s the rate is measured on: 200 MiB/s.
+    assert_eq!(f.floor(s(2), &disk(0, 7000, 0)), 2000 * MIB);
+    assert_eq!(f.floor(s(11), &disk(0, 6000, 0)), 3000 * MIB);
+    assert_eq!(f.floor(s(30), &disk(0, 6000, 0)), PAUSE_ROOM);
     // A file added moves room from "can be added" to "free": no fill, and no
     // fill undone.
     let mut f = Files::default();
@@ -93,12 +122,27 @@ fn the_floor_rises_with_the_fill_and_not_with_a_new_file() {
     assert_eq!(f.floor(s(2), &disk(0, 5000, 0)), PAUSE_ROOM);
 }
 
-/// The line is oomd's own, as the images that pause set it.
+/// oomd's line is read from the image's own settings.
 #[test]
 fn oomds_line_is_the_one_configured() {
-    let conf = include_str!("../../pausing/oomd.conf.d/60-rouge-memory.conf");
-    let line = format!("SwapUsedLimit={:.0}%", OOMD_SWAP * 100.0);
-    assert!(conf.lines().any(|l| l == line), "{line}");
+    let d = crate::cgroups::test_dir("oomd");
+    let dirs = ["etc", "run", "usr"].map(|n| d.join(n));
+    let put = |file: &str, text: &str| {
+        fs::create_dir_all(d.join(file).parent().unwrap()).unwrap();
+        fs::write(d.join(file), text).unwrap();
+    };
+    assert_eq!(oomd_limit(&dirs), 0.90, "nothing set");
+    let ours = include_str!("../../pausing/oomd.conf.d/60-rouge-memory.conf");
+    put("usr/oomd.conf.d/60-rouge-memory.conf", ours);
+    assert_eq!(oomd_limit(&dirs), 0.97, "an image that pauses");
+    // A small computer masks it (rouge-memory-small.service).
+    put("run/oomd.conf.d/60-rouge-memory.conf", "");
+    assert_eq!(oomd_limit(&dirs), 0.90);
+    put("etc/oomd.conf", "[OOM]\nSwapUsedLimit=80%\n");
+    put("usr/oomd.conf.d/70-other.conf", "[Other]\nSwapUsedLimit=50%\n");
+    assert_eq!(oomd_limit(&dirs), 0.80);
+    put("usr/oomd.conf.d/80-other.conf", "[OOM]\nSwapUsedLimit=950‰\n");
+    assert_eq!(oomd_limit(&dirs), 0.95);
 }
 
 #[test]
@@ -113,16 +157,16 @@ fn a_reading_where_swap_is_in_files_and_none_elsewhere() {
     fs::write(s.sys.join("module/zswap/parameters/max_pool_percent"), "20\n").unwrap();
     let head = "Filename Type Size Used Priority\n";
     fs::write(s.proc.join("swaps"), format!("{head}/dev/zram0 partition 2000 500 100\n")).unwrap();
-    assert_eq!(s.disk(&growable), None, "zram alone: today's rule");
+    assert_eq!(s.disk(&growable, &[]), None, "zram alone: today's rule");
     fs::write(s.proc.join("swaps"), head).unwrap();
-    assert_eq!(s.disk(&growable), None, "no swap");
+    assert_eq!(s.disk(&growable, &[]), None, "no swap");
     fs::write(s.proc.join("swaps"), format!("{head}/swap/0 file 2000 500 -2\n")).unwrap();
-    let got = s.disk(&growable).unwrap();
+    let got = s.disk(&growable, &[]).unwrap();
     assert_eq!((got.available, got.anon, got.swap_total, got.swap_free), (102_400, 43_008, 2_048_000, 1_536_000));
     assert_eq!((got.pool, got.pool_most, got.growable), (8192, 204_800, 0), "no figure is nothing");
     fs::write(&growable, "4096\n").unwrap();
-    assert_eq!(s.disk(&growable).unwrap().growable, 4096);
+    assert_eq!(s.disk(&growable, &[]).unwrap().growable, 4096);
     let old = std::time::SystemTime::now() - GROWABLE_AGE - Duration::from_secs(1);
     fs::File::options().write(true).open(&growable).unwrap().set_modified(old).unwrap();
-    assert_eq!(s.disk(&growable).unwrap().growable, 0, "an old figure is nothing");
+    assert_eq!(s.disk(&growable, &[]).unwrap().growable, 0, "an old figure is nothing");
 }
