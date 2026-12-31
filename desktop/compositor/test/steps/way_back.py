@@ -101,6 +101,7 @@ def basics(w):
         back(d)
         say(rests(hc, d.ask, True), f"Command-Escape shows the desktop: {report(d.ask)}")
         got = away(d.windows())
+        say([x["desktop"] for x in d.windows()] == [1, 1], f"each still counts as of its desktop: {[x['desktop'] for x in d.windows()]}")
         say(got == [(False, True, False, False)] * 2, f"each window is out of sight, told that nobody sees it, and neither has the keyboard: {got}")
         say(places(d.windows()) == was, f"each keeps its place, order and size: {places(d.windows())}, was {was}")
         say(color_at(d, middle) != colored, f"and is not on the screen: {color_at(d, middle)}, was {colored}")
@@ -229,7 +230,17 @@ def held(w):
 
         a("free")
         d.front(a)
-        a(f"window {300} {200}")
+        # A button held down in it: what the mouse does from then on is not the app's.
+        mark = a.mark()
+        d.button("press", **d.at(a))
+        assert a.wait("button", mark), a.events[mark:]
+        back(d)
+        rests(hc, d.ask, True)
+        mark = a.mark()
+        d.ask("test_motion", x=40, y=60)
+        d.ask("test_motion", x=90, y=90)
+        say(not a.since(mark, "motion"), f"a button held down in it gives it the pointer no more: {a.since(mark)}")
+        d.button("release", x=90, y=90)
     finally:
         d.close()
     d = w.desk("menu")
