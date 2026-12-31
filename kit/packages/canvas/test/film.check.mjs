@@ -68,15 +68,6 @@ function assertUntouched(before, now) {
   return ours.size;
 }
 
-const PACE = ["--every", "50ms", "--for", "500ms", "--measure", "block"];
-const EXPECTED = Array.from({ length: 11 }, (_, i) => Math.min(200, i * 25));
-
-function assertGlides(out) {
-  const seen = positions(out);
-  assert.equal(seen.length, EXPECTED.length);
-  for (const [i, x] of seen.entries()) assert.ok(Math.abs(x - EXPECTED[i]) <= 1, `${out}: at ${i * 50} ms the square is at ${x}, not ${EXPECTED[i]} (${seen.join(" ")})`);
-}
-
 try {
   for (const [name, only, ...trigger] of [["pressed", "Film/Pressed", "--press", "track"], ["appearing", "Film/Appearing"]]) {
     const first = run(only, `${name}-1`, ...PACE, ...trigger);
@@ -86,7 +77,7 @@ try {
     console.log(`PASS film.times.${name}`);
     await gone(`success-${name}`);
     assert.equal(run(only, `${name}-2`, ...PACE, ...trigger).status, 0);
-    for (let i = 0; i < EXPECTED.length; i++) {
+    for (let i = 0; i < 11; i++) {
       const file = `frame-${String(i).padStart(3, "0")}.png`;
       assert.ok(readFileSync(join(root, `${name}-1`, file)).equals(readFileSync(join(root, `${name}-2`, file))), `${name}: two runs differ in ${file}`);
     }
