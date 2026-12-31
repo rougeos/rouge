@@ -60,7 +60,7 @@ const pass = (ms) => {
 function rendered(props) {
   const seen = { asked: [], holds: [] };
   const full = {
-    label: "Position", itemKey: 1, position: 34, length: 96, canSeek: true, hasTimes: true, testID: "p",
+    label: "Position", itemKey: 1, position: 34, length: 96, canSeek: true, times: "left", testID: "p",
     onSeek: (s) => seen.asked.push(s), onHoldChange: (h) => seen.holds.push(h), ...props,
   };
   let tree;
@@ -148,7 +148,7 @@ test("a length not known: no press, no slider, the time played alone", () => {
 });
 
 test("only shown, with no times, it is a progress bar that says its value", () => {
-  const t = rendered({ canSeek: false, hasTimes: false });
+  const t = rendered({ canSeek: false, times: undefined });
   assert.equal(t.bar().props["aria-label"], "Position");
   assert.equal(t.bar().props.range.text, "0:34 of 1:36");
 });
@@ -194,9 +194,8 @@ test("no timer while paused, with a number of seconds, at the end, or once gone"
   assert.equal(timers(() => rendered({ position: { seconds: 34, at: 0, rate: 0 } })), 0);
   assert.equal(timers(() => rendered({ position: 34 })), 0);
   assert.equal(timers(() => rendered({ position: { seconds: 96, at: 0, rate: 1 } })), 0);
-  const moving = () => rendered({ position: { seconds: 34, at: 0, rate: 1 } });
-  assert.ok(timers(moving) >= 3, "moving, it has one");
-  const t = moving();
+  let t;
+  assert.ok(timers(() => (t = rendered({ position: { seconds: 34, at: 0, rate: 1 } }))) >= 3, "moving, it has one");
   t.unmount();
   assert.equal(timers(() => {}), 0);
 });
@@ -206,7 +205,7 @@ test("no timer while paused, with a number of seconds, at the end, or once gone"
 function gliding(props, { width = 192, isReduced = false } = {}) {
   const set = [];
   m.native.setValue = (name, v) => set.push({ at: now, v });
-  const full = { label: "Position", itemKey: 1, position: { seconds: 34, at: 0, rate: 1 }, length: 96, canSeek: true, hasTimes: true, testID: "p", onSeek: () => {}, ...props };
+  const full = { label: "Position", itemKey: 1, position: { seconds: 34, at: 0, rate: 1 }, length: 96, canSeek: true, times: "left", testID: "p", onSeek: () => {}, ...props };
   const fakes = [m.fake(m.useViewSize, () => ({ width, height: 6 })), m.fake(m.useDisplayScale, () => 1), m.fake(m.useIsMotionReduced, () => isReduced)];
   const of = () => h(m.Fakes, { fakes }, h(m.PlaybackBar, full));
   let tree;
@@ -219,7 +218,7 @@ function gliding(props, { width = 192, isReduced = false } = {}) {
     set,
     played,
     /** The seconds the fill is drawn at, by its bound value or else its style. */
-    at: () => (played().bind ? set.at(-1).v / width : parseFloat(played().style.w) / 100) * full.length,
+    at: () => (played().bind ? 1 + set.at(-1).v / width : 1 + parseFloat(played().style.abs[0]) / 100) * full.length,
     line: () => hosts((p) => p.role === "slider")[0],
     report: (position) => act(() => tree.update((Object.assign(full, { position }), of()))),
   };
@@ -281,5 +280,58 @@ test("held, the fill is under the pointer with no easing", () => {
   pass(2000);
   act(() => t.line().props.onTrack({ phase: "down", x: 4 + 0.75 * 192, y: 10, w: 200, h: 22, canceled: false }));
   assert.equal(t.played().bind, undefined);
-  assert.equal(t.played().style.w, "75%");
+  assert.equal(t.played().style.abs[0], "-25%");
+});
+
+test("paused, then played: it moves at once from where it stood, before the player reports", () => {
+  const t = gliding({});
+  pass(3000);
+  t.report({ seconds: 37, at: 3000, rate: 0 });
+  pass(2000);
+  const stood = t.at();
+  t.report({ seconds: 37, at: now, rate: 1 });
+  assert.ok(Math.abs(t.at() - stood) <= 0.5, `from where it stood: ${stood} to ${t.at()}`);
+  const from = t.set.length;
+  pass(1000);
+  assert.ok(t.set.length - from >= 1 && t.at() - stood >= 0.5 && t.at() - stood <= 1.5, `${stood} to ${t.at()}`);
+});
+
+test("the length after the line, hours, and each time as wide as its longest", () => {
+  const texts = (props) => {
+    let tree;
+    act(() => {
+      tree = create(h(m.PlaybackBar, { label: "Position", itemKey: 1, position: 3599, length: 7260, canSeek: true, times: "total", testID: "p", onSeek: () => {}, ...props }));
+    });
+    return tree.root.findAll((n) => n.type === "text").map((n) => [n.props.children, n.props.style.w]);
+  };
+  const before = texts({}), after = texts({ position: 3932 });
+  assert.deepEqual(before.map((t) => t[0]), ["59:59", "2:01:00"]);
+  assert.deepEqual(after.map((t) => t[0]), ["1:05:32", "2:01:00"]);
+  assert.deepEqual(before.map((t) => t[1]), after.map((t) => t[1]), "the line does not shift over the hour");
+  assert.deepEqual(texts({ position: 34, length: 96 }), [["0:34", 40], ["1:36", 40]]);
+  assert.equal(texts({ position: 34, length: 96, times: "left" })[1][0], "\u22121:02");
+  assert.deepEqual(texts({ position: 34, length: 96, times: "left", isOnDarkGround: true }).map((t) => t[1]), [32, 32]);
+});
+
+test("too narrow for the line and both times, the times give way, the one after first", () => {
+  const shown = (width) => {
+    const fakes = [m.fake(m.useViewSize, () => ({ width, height: 6 }))];
+    let tree;
+    act(() => {
+      tree = create(h(m.Fakes, { fakes }, h(m.PlaybackBar, { label: "Position", itemKey: 1, position: 34, length: 96, canSeek: true, times: "total", onSeek: () => {} })));
+    });
+    return tree.root.findAll((n) => n.type === "text").map((n) => n.props.style.w);
+  };
+  assert.deepEqual(shown(300), [40, 40]);
+  assert.equal(shown(180).length, 2);
+  assert.ok(shown(180)[0] < 40, "the room around the words first");
+  assert.equal(shown(140).length, 1);
+  assert.equal(shown(100).length, 0);
+});
+
+test("nothing is drawn at 0, the fill ends at the place from there on, and fills the line only at the end", () => {
+  for (const [position, want] of [[0, "-100%"], [1, "-99.5%"], [100, "-50%"], [200, "0%"]]) {
+    const t = gliding({ position, length: 200 });
+    assert.equal(t.played().style.abs[0], want);
+  }
 });

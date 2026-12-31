@@ -20,17 +20,26 @@ interface Case {
   readonly position: number;
   readonly length: number | undefined;
   readonly canSeek: boolean;
-  readonly hasTimes: boolean;
+  readonly times: "left" | "total" | undefined;
 }
 
 const CASES: readonly Case[] = [
-  { name: "Paused", position: 34, length: LENGTH, canSeek: true, hasTimes: true },
-  { name: "Start", position: 0, length: LENGTH, canSeek: true, hasTimes: true },
-  { name: "End", position: LENGTH, length: LENGTH, canSeek: true, hasTimes: true },
-  { name: "Cannot seek", position: 34, length: LENGTH, canSeek: false, hasTimes: true },
-  { name: "Length not known", position: 34, length: undefined, canSeek: true, hasTimes: true },
-  { name: "No times", position: 34, length: LENGTH, canSeek: true, hasTimes: false },
+  { name: "Paused", position: 34, length: LENGTH, canSeek: true, times: "left" },
+  { name: "Start", position: 0, length: LENGTH, canSeek: true, times: "left" },
+  { name: "End", position: LENGTH, length: LENGTH, canSeek: true, times: "left" },
+  { name: "Total", position: 34, length: LENGTH, canSeek: true, times: "total" },
+  { name: "Hours, left", position: 3932, length: 7260, canSeek: true, times: "left" },
+  { name: "Hours, total", position: 332, length: 7260, canSeek: true, times: "total" },
+  { name: "Cannot seek", position: 34, length: LENGTH, canSeek: false, times: "left" },
+  { name: "Length not known", position: 34, length: undefined, canSeek: true, times: "left" },
+  { name: "No times", position: 34, length: LENGTH, canSeek: true, times: undefined },
 ];
+
+/** Hours and both times, in ever less room. */
+const NARROW: readonly number[] = [260, 210, 180, 140];
+
+/** Places near the two ends of a line 200 pt long that stands for 200 s: a second is a point. */
+const ENDS: readonly number[] = [0, 1, 3, 6, 12, 199, 200];
 
 //
 // Style.
@@ -81,7 +90,7 @@ const Live: FC = () => {
       <Button testID="live-play" onPress={() => at(Math.min(LENGTH, position.seconds + ((performance.now() - position.at) / 1000) * position.rate), isPlaying ? 0 : 1)}>
         {isPlaying ? "Pause" : "Play"}
       </Button>
-      <PlaybackBar className="flex-1" label="Position" itemKey={1} position={position} length={LENGTH} canSeek hasTimes testID="live"
+      <PlaybackBar className="flex-1" label="Position" itemKey={1} position={position} length={LENGTH} canSeek times="total" testID="live"
         onSeek={seconds => at(seconds, position.rate)} />
     </State>
   );
@@ -98,14 +107,34 @@ export const PlaybackBars = entry("Playback bar", () => (
       {CASES.map(c => (
         <State key={c.name}>
           <Name>{c.name}</Name>
-          <PlaybackBar className="flex-1" label="Position" itemKey={1} position={c.position} length={c.length} canSeek={c.canSeek} hasTimes={c.hasTimes} onSeek={() => {}} />
+          <PlaybackBar className="flex-1" label="Position" itemKey={1} position={c.position} length={c.length} canSeek={c.canSeek} times={c.times} onSeek={() => {}} />
         </State>
       ))}
+      {NARROW.map(w => (
+        <State key={w}>
+          <Name>{`${w} pt wide`}</Name>
+          <PlaybackBar style={{ w }} label="Position" itemKey={1} position={3932} length={7260} canSeek times="total" onSeek={() => {}} />
+        </State>
+      ))}
+      {ENDS.map(at => (
+        <State key={at}>
+          <Name>{`At ${at} pt`}</Name>
+          <PlaybackBar style={{ w: 200 }} label="Position" itemKey={1} position={at} length={200} canSeek onSeek={() => {}} />
+        </State>
+      ))}
+      <Dark>
+        {ENDS.map(at => (
+          <State key={at}>
+            <DarkName>{`At ${at} pt`}</DarkName>
+            <PlaybackBar style={{ w: 200 }} label="Position" itemKey={1} position={at} length={200} canSeek isOnDarkGround onSeek={() => {}} />
+          </State>
+        ))}
+      </Dark>
       <Dark>
         {CASES.map(c => (
           <State key={c.name}>
             <DarkName>{c.name}</DarkName>
-            <PlaybackBar className="flex-1" label="Position" itemKey={1} position={c.position} length={c.length} canSeek={c.canSeek} hasTimes={c.hasTimes} isOnDarkGround onSeek={() => {}} />
+            <PlaybackBar className="flex-1" label="Position" itemKey={1} position={c.position} length={c.length} canSeek={c.canSeek} times={c.times} isOnDarkGround onSeek={() => {}} />
           </State>
         ))}
       </Dark>

@@ -88,11 +88,11 @@ const App: FC = () => {
   return (
     <Page>
       <view style={{ w: 400 }}>
-        <PlaybackBar label="Position" itemKey={item} position={seconds} length={length} canSeek={canSeek} hasTimes testID="bar"
+        <PlaybackBar label="Position" itemKey={item} position={seconds} length={length} canSeek={canSeek} times="left" testID="bar"
           onSeek={ask} onHoldChange={h => setHolds(all => all + (h ? "h" : "r"))} />
       </view>
       <Dark style={{ w: 400 }}>
-        <PlaybackBar label="Song position" itemKey={1} position={menu} length={LENGTH} canSeek isOnDarkGround isFocusable={false} hasTimes testID="menu"
+        <PlaybackBar label="Song position" itemKey={1} position={menu} length={LENGTH} canSeek isOnDarkGround isFocusable={false} times="left" testID="menu"
           onSeek={to => setMenu(m => ({ seconds: to, at: performance.now(), rate: m.rate }))} />
       </Dark>
       <Row className="gap-2">
@@ -120,7 +120,7 @@ const App: FC = () => {
  *  how often the bar was rendered. */
 const Glide: FC = () => {
   const length = Number(process.env.GLIDE_LENGTH);
-  const [position, setPosition] = useState(() => ({ seconds: length / 4, at: performance.now(), rate: Number(process.env.GLIDE_RATE) }));
+  const [position, setPosition] = useState(() => ({ seconds: Number(process.env.GLIDE_START ?? length / 4), at: performance.now(), rate: Number(process.env.GLIDE_RATE) }));
   const [renders, setRenders] = useState(0);
   const count = useRef(0);
   const report = (off: number, rate = position.rate) =>
@@ -130,7 +130,7 @@ const Glide: FC = () => {
     <Page>
       <view style={{ w: 300 }}>
         <Profiler id="bar" onRender={() => { count.current += 1; }}>
-          <PlaybackBar label="Position" itemKey={1} position={position} length={length} canSeek hasTimes testID="bar" onSeek={() => {}} />
+          <PlaybackBar label="Position" itemKey={1} position={position} length={length} canSeek times="total" testID="bar" onSeek={() => {}} />
         </Profiler>
       </view>
       <Row className="gap-2">
@@ -138,6 +138,7 @@ const Glide: FC = () => {
         <Button testID="off" onPress={() => report(-0.8)}>Off</Button>
         <Button testID="jump" onPress={() => report(length / 2)}>Jump</Button>
         <Button testID="pause" onPress={() => report(0, 0)}>Pause</Button>
+        <Button testID="resume" onPress={() => report(0, 1)}>Resume</Button>
         <Button testID="tell" onPress={() => setRenders(count.current)}>Tell</Button>
       </Row>
       <Out id="out-renders" v={renders} />

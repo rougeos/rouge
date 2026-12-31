@@ -251,8 +251,8 @@ def reader_checks(a):
     check("playback-bar.reader-sets", asked(a) == ["50"], asked(a))
 
 
-def glide_app(length, rate=1):
-    a = App(bundle=BUNDLE, size="480x200", n=0, env={"GLIDE_LENGTH": str(length), "GLIDE_RATE": str(rate), "KIT_WATCH_DRAWN": "bar-played"})
+def glide_app(length, rate=1, start=None):
+    a = App(bundle=BUNDLE, size="480x200", n=0, env={"GLIDE_LENGTH": str(length), "GLIDE_RATE": str(rate), "KIT_WATCH_DRAWN": "bar-played", **({} if start is None else {"GLIDE_START": str(start)})})
     a.wait_first_frame()
     a.wait_sockets()
     time.sleep(1.5)
@@ -260,17 +260,18 @@ def glide_app(length, rate=1):
 
 
 def frames(a, seconds, act=None):
-    """The frames drawn over `seconds` (after `act`): (ms, the fill's width or None)."""
+    """The frames drawn over `seconds` (after `act`): (ms, where the fill ends, or None)."""
     a.inspect.call("lists", record=True)
     if act:
         act()
     time.sleep(seconds)
     drawn = a.inspect.call("lists", record=False).get("drawn") or []
-    return [(f["at"], (f["nodes"].get("bar-played") or {}).get("rect", [0, 0, None])[2]) for f in drawn]
+    end = lambda r: None if r is None else r[0] + r[2]
+    return [(f["at"], end((f["nodes"].get("bar-played") or {}).get("rect"))) for f in drawn]
 
 
 def steps(fs):
-    """The changes of the fill's width from one drawn width to the next."""
+    """The moves of the fill's end from one drawn frame to the next."""
     w = [w for _, w in fs if w is not None]
     return [round(q - p, 2) for p, q in zip(w, w[1:]) if q != p]
 
@@ -303,6 +304,12 @@ def glide_checks():
         time.sleep(0.5)
         d = frames(a, 2)
         check("playback-bar.glide.pause", len(d) <= 1 and not steps(d), {"frames in 2 s": len(d), "steps": steps(d)})
+        stood = [w for _, w in frames(a, 0.5, lambda: click(a, "agree")) if w is not None]
+        time.sleep(2.0)
+        d = steps(frames(a, 1.0, lambda: click(a, "resume")))
+        check("playback-bar.glide.resume", len(d) >= 2 and all(0 < s <= 2 for s in d), {"stood at": stood[-1:], "steps in the first second": d})
+        d = steps(frames(a, 2.5, lambda: click(a, "off")))
+        check("playback-bar.glide.first-report", bool(d) and all(0 <= s <= 2 for s in d), {"steps": d})
     finally:
         a.stop()
     a = glide_app(40)
@@ -313,6 +320,21 @@ def glide_checks():
         check("playback-bar.glide.reduced", 2 <= len(d) <= 5 and all(s > 3 for s in d), {"steps in 4 s": d})
     finally:
         a.inspect.call("reduced_motion", on=None)
+        a.stop()
+    # A two hour film from 0: after a minute the fill ends where the place is, to a pixel.
+    began = time.time()
+    a = glide_app(7200, 1, 0)
+    try:
+        time.sleep(max(0, 60 - (time.time() - began)))
+        a.inspect.present()
+        x, _, w, _ = node(a, "bar-line")["bounds"]
+        played = a.inspect.drawn("bar-played")["bounds"]
+        took = time.time() - began
+        # The line is the press's area less 4 at each end.
+        line, end = w - 8, played[0] + played[2] - (x + 4)
+        want = took / 7200 * line
+        check("playback-bar.glide.from-zero", abs(end - want) <= 1.0, {"fill ends at": end, "wanted": want, "after s": took, "line": line})
+    finally:
         a.stop()
     # What it costs over 30 s: paused, a 3 minute song, a 2 hour film. The words change once a second.
     for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 75), ("film", 7200, 1, 25, 40)):

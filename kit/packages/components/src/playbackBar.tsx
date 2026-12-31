@@ -27,8 +27,16 @@
 // words, once a second. Still, asked for, at the end, or not drawn, it has no timer. The bar is not
 // told that its window is minimized or covered: its timers go on there.
 //
-// The times, the time played and the time left, are the bar's own (`hasTimes`), because they follow
-// the pointer, which only the bar knows.
+// The times are the bar's own (`times`), because they follow the pointer, which only the bar knows:
+// the time played before the line, and after it the time left or the length, as m:ss, or h:mm:ss
+// from an hour. Each keeps the width of the longest text it will show, so that the line does not
+// shift. In a window they are `text-xs`, centered, in 40 pt at least. Where the bar is too narrow to
+// leave the line 96 pt, they give way: first the room around their words, then the time after the
+// line, then the time played; a screen reader still hears them.
+//
+// From the moment the app says that it plays (a new position with a rate), the fill moves from where
+// it stood, before the player reports. The bar never guesses that a player plays: one that is still
+// loading is said by a rate of 0.
 //
 // Where it takes a press it is a slider to assistive technology, with its name and the time as its
 // value. The keyboard reaches it unless `isFocusable` is false, with the ring around the place that
@@ -74,11 +82,23 @@ const shownAt = (said: Said, length: number | undefined, now: number) =>
   (typeof said.position === "number" ? said.position : mediaPositionAt(said.position, length, now))
   + said.offset * (said.ms === 0 ? 1 : Math.max(0, 1 - (now - said.at) / said.ms));
 
-/** m:ss, and −m:ss for what is left (a minus sign: with figures of one width a hyphen stood apart
+/** The line's least width beside the times. */
+const LINE_MIN = 96;
+/** A time's width in a window, where there is room, and on the dark ground under an hour. */
+const TIME_W = { app: 40, dark: 32 } as const;
+
+/** How wide a time's words are at most, in ems: figures of one width, the colon and the minus. */
+const wordsW = (words: string, size: number) =>
+  Math.ceil([...words].reduce((w, c) => w + (c === ":" ? 0.3 : 0.66), 0) * size);
+
+/** m:ss, or h:mm:ss from an hour, and −m:ss for what is left (a minus sign: with figures of one width a hyphen stood apart
  *  from the digits). */
 const clock = (seconds: number, isLeft: boolean) => {
   const s = Math.max(0, Math.floor(seconds));
-  return `${isLeft ? "\u2212" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor(s / 60) % 60;
+  return `${isLeft ? "\u2212" : ""}${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(s % 60)}`;
 };
 
 //
@@ -98,8 +118,9 @@ export interface PlaybackBarProps {
   readonly length: number | undefined;
   /** The player can go to a place. */
   readonly canSeek: boolean;
-  /** The time played before the line and the time left after it. */
-  readonly hasTimes?: boolean;
+  /** The time played before the line, and after it the time left (`left`) or the length (`total`);
+   *  left out: the line alone. */
+  readonly times?: "left" | "total";
   /** White, and thinner, for a ground that is dark in light and in dark: the menu bar's panel, a
    *  player's controls over its picture. */
   readonly isOnDarkGround?: boolean;
@@ -145,20 +166,32 @@ const Line = tiwi.view`
   }}
 `;
 
+// The fill is as long as the line and stands before its start by what is not yet played, inside a
+// box that clips it to the line's round ends: nothing at 0, its round end exactly at the place from
+// there on, the whole line only at the end.
+const Clip = tiwi.view`
+  absolute
+  inset-0
+  overflow-hidden
+  rounded-full
+
+  ${{
+    app: `corner-continuous`,
+  }}
+`;
+
 const Played = tiwi.view`
+  absolute
   h-full
+  w-full
   rounded-full
 
   ${{
     app: `
-      min-w-1.5
       corner-continuous
       bg-accent
     `,
-    dark: `
-      min-w-1
-      bg-white/85
-    `,
+    dark: `bg-white/85`,
   }}
 `;
 
@@ -172,14 +205,20 @@ const Catcher = tiwi.view`
 `;
 
 const Time = tiwi.text`
-  w-8
-  text-[11px]
-  leading-[12px]
+  shrink-0
   tabular-nums
 
   ${{
-    app: `text-secondary`,
-    dark: `text-white/50`,
+    app: `
+      text-xs
+      text-center
+      text-secondary-material
+    `,
+    dark: `
+      text-[11px]
+      leading-[12px]
+      text-white/50
+    `,
     start: `text-start`,
     end: `text-end`,
   }}
@@ -191,7 +230,7 @@ const Time = tiwi.text`
 
 export const PlaybackBar: FC<PlaybackBarProps> = props => {
   const {
-    label, itemKey, position, length, canSeek, hasTimes, isOnDarkGround, isFocusable = true,
+    label, itemKey, position, length, canSeek, times, isOnDarkGround, isFocusable = true,
     className, style, testID, onSeek, onHoldChange,
   } = props;
   const [beat, setBeat] = useState(0);
@@ -204,6 +243,8 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
   const said = useRef<Said>({ position, itemKey, offset: 0, at: 0, ms: 0 });
   const line = useRef<HostNode>(null);
   const size = useViewSize(line);
+  const layout = useRef<HostNode>(null);
+  const room = useViewSize(layout)?.width;
   const scale = useDisplayScale();
   const isMotionReduced = useIsMotionReduced();
   // The position whose steps the fill's width is bound to.
@@ -228,18 +269,19 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
   }
   const elapsed = Math.max(0, Math.min(end, asked ?? shownAt(said.current, length, now)));
   // The line in screen pixels, the steps the fill moves in.
-  const pixels = Math.round((size?.width ?? 0) * scale);
+  const width = size?.width ?? 0;
+  const pixels = Math.round(width * scale);
   const isGliding = rate > 0 && asked === undefined && !isMotionReduced && isKnown && pixels > 0 && elapsed < length;
 
   // At the turn of the item's next second, while it moves, has not ended and something shows it.
   useEffect(() => {
-    if (rate <= 0 || asked !== undefined || elapsed >= end || (!isKnown && !hasTimes)) {
+    if (rate <= 0 || asked !== undefined || elapsed >= end || (!isKnown && times === undefined)) {
       return undefined;
     }
     const toNext = ((Math.floor(elapsed) + 1 - elapsed) / rate) * 1000;
     const tick = setTimeout(() => setBeat(n => n + 1), Math.max(16, toNext));
     return () => clearTimeout(tick);
-  }, [beat, rate, position, length, asked, hasTimes]);
+  }, [beat, rate, position, length, asked, times]);
 
   // Between the words' renders the fill goes on a screen pixel at a time, by itself.
   useEffect(() => {
@@ -257,7 +299,7 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
         const pixel = Math.round((there / length) * pixels);
         if (pixel !== drawn) {
           drawn = pixel;
-          native.setValue(step, pixel / scale);
+          native.setValue(step, pixel / scale - width);
           setBound(position);
         }
         if (there < length) {
@@ -347,22 +389,43 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
   const total = clock(length ?? 0, false);
   const range = isKnown ? { v: elapsed, min: 0, max: length, step: STEP, text: t.string`${time} of ${total}` } : undefined;
   // What only shows, with no times to say it in words, is a progress bar of its own.
-  const isShownOnly = !isTaking && !hasTimes;
+  const isShownOnly = !isTaking && times === undefined;
+  const after = !isKnown ? "" : times === "total" ? clock(length, false) : clock(Math.floor(length) - played, true);
+  // The longest words each time will show.
+  const longest = Math.max(length ?? 0, elapsed);
+  const playedWords = clock(longest, false);
+  const afterWords = clock(longest, times !== "total");
+  const textSize = isOnDarkGround ? 11 : 13;
+  const isLong = longest >= 3600;
+  const tight = (words: string) => (isOnDarkGround && !isLong ? TIME_W.dark : wordsW(words, textSize));
+  const roomy = (words: string) => (isOnDarkGround ? tight(words) : Math.max(TIME_W.app, wordsW(words, textSize)));
+  const fits = (a: number, b: number) => room === undefined || room >= a + b + 2 * 8 + LINE_MIN;
+  const widthOf = fits(roomy(playedWords), roomy(afterWords)) ? roomy : tight;
+  const hasAfter = times !== undefined && fits(widthOf(playedWords), widthOf(afterWords));
+  const hasPlayed = times !== undefined && (hasAfter || room === undefined || room >= tight(playedWords) + 8 + LINE_MIN);
+
+  const isBound = isGliding && bound === position;
 
   return (
     <Layout
-      role={hasTimes ? "group" : "none"}
-      aria-label={hasTimes ? (isKnown ? t`${name}, ${time} of ${total}` : t`${name}, ${time}`) : undefined}
+      ref={layout}
+      role={times ? "group" : "none"}
+      aria-label={times ? (isKnown ? t`${name}, ${time} of ${total}` : t`${name}, ${time}`) : undefined}
       className={className}
       style={style}
       testID={testID}
     >
-      {hasTimes ? <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $start>{time}</Time> : undefined}
+      {hasPlayed ? (
+        <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $start={isOnDarkGround} style={{ w: widthOf(playedWords) }}>{time}</Time>
+      ) : undefined}
       <Line ref={line} $app={!isOnDarkGround} $dark={isOnDarkGround} role={isShownOnly ? "progressbar" : "none"}
         aria-label={isShownOnly ? label : undefined} range={isShownOnly ? range : undefined}>
         {isKnown ? (
-          <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" style={{ w: `${share * 100}%` }} testID={testID && `${testID}-played`}
-            bind={isGliding && bound === position ? [{ p: "w", src: step, i: [0, 1], o: [0, 1], extend: true }] : undefined} />
+          <Clip $app={!isOnDarkGround} role="none">
+            <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" testID={testID && `${testID}-played`}
+              style={{ abs: [isBound ? 0 : `${(share - 1) * 100}%`, 0] }}
+              bind={isBound ? [{ p: "x", src: step, i: [0, 1], o: [0, 1], extend: true }] : undefined} />
+          </Clip>
         ) : undefined}
         {isTaking ? (
           <Catcher
@@ -377,7 +440,9 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
           />
         ) : null}
       </Line>
-      {hasTimes ? <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $end>{isKnown ? clock(Math.floor(length) - played, true) : ""}</Time> : undefined}
+      {hasAfter ? (
+        <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $end={isOnDarkGround} style={{ w: widthOf(afterWords) }}>{after}</Time>
+      ) : undefined}
     </Layout>
   );
 };

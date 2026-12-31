@@ -126,7 +126,7 @@ once, on release. Use it for playback; a value a person sets is a `Slider`, and 
 
 ```tsx
 <PlaybackBar label={t`Position`} itemKey={file} position={video.position} length={video.duration}
-  canSeek hasTimes onSeek={video.seek} />
+  canSeek times="total" onSeek={video.seek} />
 ```
 
 - `position` is `{ seconds, at, rate }` (`MediaPosition` of `@rouge-kit/system`; `at` is
@@ -137,8 +137,15 @@ once, on release. Use it for playback; a value a person sets is a `Slider`, and 
   Paused, it draws nothing. A minimized or covered window is not told to the bar.
 - `length` undefined (not known): the line is empty and takes no press.
 - `itemKey` tells one song or file from another: a change ends a hold, and nothing is asked.
-- `hasTimes` draws the time played and the time left, which follow the pointer. Times of an app's
-  own would not.
+- `times="left"` draws the time played and the time left, `times="total"` the time played and the
+  length. They follow the pointer; times of an app's own would not. Hours show as `1:05:32`, and
+  each keeps the width of its longest text.
+- Nothing is filled at 0, and from there the fill's round end is at the place; the line is full only
+  at the end.
+- Give it a width, or `flex-1`. The line keeps 96 pt: in less room the times give up the space around
+  their words, then the one after the line goes, then the time played.
+- At Play, give a new position at once, without waiting for the player: `seconds` where it stood,
+  `at` now, `rate` 1. A player that is still loading is `rate` 0: the bar never guesses.
 - `isOnDarkGround` is for a ground that is dark in light and in dark.
 - Tab reaches it, unless `isFocusable={false}`. Left and Right go 5 seconds, Page Up and Page Down
   50, Home and End to the ends. A key asks at once.

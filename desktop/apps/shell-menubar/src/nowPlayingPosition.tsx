@@ -39,7 +39,7 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
       position={nowPlaying.position ?? 0}
       length={nowPlaying.length}
       canSeek={nowPlaying.canSeek}
-      hasTimes
+      times="left"
       isOnDarkGround
       isFocusable={false}
       className="px-4"
