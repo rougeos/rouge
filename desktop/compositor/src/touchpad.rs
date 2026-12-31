@@ -19,7 +19,7 @@ use smithay::reexports::input::Device;
 /// dots an inch and then multiplies it by its `baseline`, 0.9, and its
 /// `TP_MAGIC_SLOWDOWN`, 0.2968. A scroll goes through the same function
 /// (`touchpad_scroll_filter`). `libinput.h` tells of the first step only.
-pub const UNITS_PER_MM: f64 = 1000.0 / 25.4 * 0.9 * 0.2968;
+pub const UNITS_PER_MM: f64 = 1000.0 / 25.4;
 
 /// The four settings, the same for every touchpad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
