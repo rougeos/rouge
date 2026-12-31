@@ -14,7 +14,8 @@ for the scroll area, the list, the table, the icon grid and the strip of thumbna
   step back and no jump.
 
 On the scroll area and the list: `.keys` (the arrows move at once), and `.wheel` and `.pointer` (a
-wheel, and a press, taking over while it moves). Those need the session's input: Linux only.
+wheel, and a press, taking over while it moves). The area is moved by `native.reveal`;
+`reveal-moves.nest.pointer` is the same for an element inside a strip inside the area. Those need the session's input: Linux only.
 
 `reveal-moves.strip.program` is the strip that scrolls sideways, which the renderer only jumps: it
 is KNOWN until the renderer has our patch (patches/rune/proposed/sideways-reveal-glides.patch).
@@ -43,6 +44,7 @@ PARTS = {
     "grid": (r"grid\d+-r(\d+)", r"grid\d+", 1),
     "thumbs": (r"thumbs\d+-thumbnail-(\d+)", r"thumbs\d+-thumbnails", 1),
     "strip": (r"strip\d+-r(\d+)", r"strip\d+", 0),
+    "nest": (r"nest\d+-r(\d+)", r"nest\d+", 1),
 }
 # Long enough for a move asked for 1.2 s after its press to have ended.
 WAIT = 2.4
@@ -51,7 +53,7 @@ WAIT = 2.4
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "revealMoves.mjs"), size="640x420",
             painter="shipped" if sys.platform == "darwin" else "cpu",
-            env={"KIT_WATCH_DRAWN": "area*,list*,table*,grid*,thumbs*,strip*"})
+            env={"KIT_WATCH_DRAWN": "area*,list*,table*,grid*,thumbs*,strip*,nest*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -219,6 +221,8 @@ def run(a):
         keys(a)
         for name in ("area", "list"):
             takes_over(a, name)
+        # `native.reveal` of an element whose nearest area is not the one that moves.
+        takes_over(a, "nest", ("pointer",))
 
 
 def keys(a):
@@ -241,9 +245,9 @@ def keys(a):
           {"places": places, "row": part.pitch})
 
 
-def takes_over(a, name):
+def takes_over(a, name, inputs=("wheel", "pointer")):
     """A wheel, and a press, while the program's move to the far row is under way."""
-    for how in ("wheel", "pointer"):
+    for how in inputs:
         part = Part(a, name)
         x, y = centre(a, part.element(a))
         pointer("move", int(x), int(y))

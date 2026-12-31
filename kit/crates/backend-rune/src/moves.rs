@@ -87,9 +87,14 @@ pub(crate) fn to(tx: &mut Tx, key: String, x: f32, y: f32) {
 }
 
 /// Brings the element or row keyed `key` into view by the smallest move, inside `scope` where one
-/// is given.
-pub(crate) fn into_view(tx: &mut Tx, scope: Option<String>, key: String) {
+/// is given. `around` are the scroll areas around it, all of which the move may carry.
+pub(crate) fn into_view(tx: &mut Tx, scope: Option<String>, key: String, around: Vec<String>) {
+    // The renderer stops the area of the key it is given, or the nearest one around it, and no
+    // further out.
     started(scope.as_deref().unwrap_or(&key));
+    for area in &around {
+        started(area);
+    }
     let mut reveal = rune::runtime::ScrollReveal::into_view(scope, key);
     reveal.animated = true;
     // What `Tx::scroll_into_view` does, which only jumps.

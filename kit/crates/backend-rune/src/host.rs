@@ -739,6 +739,25 @@ impl Host {
         }
     }
 
+    /// The keys of the scroll areas and lists around the element keyed `key`.
+    fn areas_around(&self, key: &str) -> Vec<String> {
+        let tree = self.tree();
+        let mut areas = Vec::new();
+        let Some(mut at) = tree.nodes.values().find(|n| n.key == key).map(|n| n.parent) else {
+            return areas;
+        };
+        while let Some(n) = tree.nodes.get(&at) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                areas.push(n.key.clone());
+            }
+            if at == ROOT || n.parent == at {
+                break;
+            }
+            at = n.parent;
+        }
+        areas
+    }
+
     /// A node's key, while it is in the tree.
     pub(crate) fn key(&self, id: NodeId) -> Option<String> {
         self.tree().nodes.get(&id).map(|n| n.key.clone())
@@ -930,7 +949,8 @@ impl Host {
                     kit_core::props::ScrollPlace::Visible(k) => {
                         let row = crate::template::record_key(self, id, &k);
                         if moves {
-                            crate::moves::into_view(tx, Some(key), row);
+                            let around = self.areas_around(&key);
+                            crate::moves::into_view(tx, Some(key), row, around);
                         } else {
                             tx.scroll_into_view_in(key, row);
                         }
@@ -947,7 +967,8 @@ impl Host {
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key, moves) => {
                 if crate::moves::may_move(moves) {
-                    crate::moves::into_view(tx, None, key);
+                    let around = self.areas_around(&key);
+                    crate::moves::into_view(tx, None, key, around);
                 } else {
                     tx.scroll_into_view(key);
                 }

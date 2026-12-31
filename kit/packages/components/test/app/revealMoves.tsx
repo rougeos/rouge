@@ -19,7 +19,7 @@ const NOTHING: typeof ITEMS = [];
 const COLUMNS: TableColumn<(typeof ITEMS)[number]>[] = [{ id: "name", title: "Name", value: row => row.title }];
 const SHAPES = new Map<number, PageShape>([[1, { width: 3, height: 4 }]]);
 const PICTURES = new Map<number, never>();
-const KINDS = ["area", "list", "table", "grid", "thumbs", "strip"] as const;
+const KINDS = ["area", "list", "table", "grid", "thumbs", "strip", "nest"] as const;
 /** A target by the button that asks for it: a near one, a far one, back to the start. */
 const NEAR = 14;
 const FAR = 80;
@@ -75,6 +75,13 @@ const Strip = tiwi.scroll`
   shrink-0
 `;
 
+// A sideways strip that is one row of a scroll area.
+const Inner = tiwi.scroll`
+  w-full
+  h-6
+  shrink-0
+`;
+
 const Line = tiwi.view`
   w-full
   h-6
@@ -102,7 +109,7 @@ const App: FC = () => {
 
   useLayoutEffect(() => {
     const row = target === undefined ? undefined : rows.current.get(target);
-    if (row && (kind === "area" || kind === "strip")) native.reveal(row);
+    if (row && (kind === "area" || kind === "strip" || kind === "nest")) native.reveal(row);
   }, [target, mount]);
 
   const show = (next: Kind) => {
@@ -140,6 +147,15 @@ const App: FC = () => {
       {kind === "area" ? (
         <Area key={mount} testID={`area${mount}`}>
           {items.map((item, n) => <Line key={item.id} testID={`area${mount}-r${n}`} ref={(node: HostNode | null) => set(n, node)} />)}
+        </Area>
+      ) : null}
+      {/* The far target is a cell of a strip inside the area: `native.reveal` moves the area around
+          the strip, not only the area nearest the cell. */}
+      {kind === "nest" ? (
+        <Area key={mount} testID={`nest${mount}`}>
+          {items.map((item, n) => n === FAR
+            ? <Inner key={item.id} testID={`nest${mount}-r${n}`} horizontal><Cell ref={(node: HostNode | null) => set(n, node)} /></Inner>
+            : <Line key={item.id} testID={`nest${mount}-r${n}`} />)}
         </Area>
       ) : null}
       {kind === "strip" ? (
