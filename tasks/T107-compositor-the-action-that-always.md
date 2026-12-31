@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T19:55Z
+updated: 2026-12-31T20:56Z
 ---
 
 ## Goal
@@ -89,3 +89,8 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
 - 2026-12-31T19:52Z Step two is read by the coordinator and accepted for build 88 (6d12d337e0): the developers' press with Control and Command is gone, and both gaps of step one are repaired, each shown red first. Whole desktop run 53025231298 green on both processors; two checks of other parts (T426, T109) were red once and green on a rerun.
   - Next: a film with real apps, the menu bar and the dock, for the owner to judge the movement before it lands.
 - 2026-12-31T19:55Z Film for the owner: started. A desk with the real menu bar, dock and four apps is being set up on a hosted runner, on a branch of its own (kit/t107-film) that never lands.
+- 2026-12-31T20:10Z Film: the desk works on a hosted runner and take 1 is filmed. Seen in it: the windows' three round buttons do not slide with their windows; they stay at the old places until the movement ends, and are there at once on the way back. The other takes are being filmed.
+- 2026-12-31T20:56Z Film made: seven takes and a still sheet of take 1, on a desk with the real menu bar, dock and four apps; nothing is posted yet, the coordinator looks first.
+  - Seen: the movement's timing is the spring's (out 0.4 s to 99%, back 0.3 s, then a tail under a point).
+  - The windows' round buttons do not slide with their windows (they are placed by the window's resting place, not where it is drawn: decorations.rs, content_rect). To mend before the owner sees it, or to say so with the film.
+  - Over a full screen app the menu bar and the dock are there at once at the key, not with the movement.
