@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:35Z
+updated: 2026-12-31T12:56Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -456,3 +456,35 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T12:28Z Prepared the next setup branch kit/t497-program at 9bc45254d8. It combines the desktop 86 base at 7ffdea0eaf with the first panel and Account changes at 181236e0cf. The locked install and both type checks passed. All five setup and 133 Settings tests passed locally. This is an integration base with no installed entry yet.
 - 2026-12-31T12:35Z I read the account interface on the OS branch at 514c73e423. Privacy contains optional location, usage, errors and place. Preserve the distinction between an unanswered switch and a confirmed off choice. The service checks the form of a city. Setup must match it to the offline list.
   - A fresh account has personal_setup set to due. Clear it with an empty string after all appearance saves succeed. A missing flag on a valid reading finishes setup. A failed read cannot establish completion. Kit’s calls and the service implementation remain in progress.
+- 2026-12-31T12:39Z Resumed the computer setup entry at 9bc45254d8. I’m checking Welcome, language and keyboard against the approved screens and the computer’s saved answers. The test image keeps its stand-in.
+- 2026-12-31T12:40Z Resumed on kit/t497-program at 9bc45254d8. Connecting Welcome and the language and keyboard choices to the system.
+  - The five approved backgrounds can be exported separately for T2949. The image keeps its stand-in until both starts work.
+- 2026-12-31T12:40Z The desktop, settings helper and Kit can all read lossless WebP. I’m exporting the five approved gradients and their matching accent files for T2949, then checking decoded colors against the source.
+- 2026-12-31T12:42Z The network service starts a scan while the page is open. Setup can pass only a protected field to join Wi-Fi and can read the current connection after a missing reply.
+  - I’ll check offline selection and interrupted joins against generated readings without changing a real network.
+- 2026-12-31T12:42Z Exported Sunset, Glacier, Spectrum, Fog and Night at 3888 × 2448 from the approved gradients at 57992a692b. The five lossless WebP pictures and their accent files total 371,313 bytes.
+  - Both exports matched. Decoding gave every original pixel. In both appearances the average channel difference against each preview tile was below one level out of 255.
+  - The settings helper and compositor list the format. The installed desktop and Match Wallpaper still need checking with T2949.
+- 2026-12-31T12:42Z The setup program now checks that it is on the installed computer and asks Kit whether the computer is new. It reads the installer suggestions, the saved language and keyboard, and the active layout. I’m checking that a partial save leaves the second choice available on restart.
+- 2026-12-31T12:43Z The computer setup program needs the system and lock screen packages. The offline install and lock check passed for all 49 workspaces.
+  - Kit confirmed that the first screen uses ShellSurface. Until T2956 lands it cannot confirm a change. T2957 covers switching languages while setup stays open.
+  - No matching Mac module was available locally. Started 52966752824 from the integration base to check the screens off screen.
+- 2026-12-31T12:46Z The first combined bundle built without warnings. Thirteen local tests passed, including refusal of early and repeated Join presses in a test window and late replies after a prompt was closed.
+  - All seven draft catalogs passed the first translation check. No network connection or change to a computer was made.
+- 2026-12-31T12:47Z The computer entry and Wi-Fi page built together with no warnings. Ten checks passed for saved choices, regional languages, multiple keyboard layouts, partial saves, changes after a missing reply and restoring a draft after the screen remounts.
+  - These used an isolated settings reader and writer. Kit T2956 is needed before the confirmation guard accepts real presses on the setup surface. Live language switching awaits T2957.
+- 2026-12-31T12:47Z The Wi-Fi list and protected password dialog now use Kit’s network service. Selecting a row alone cannot save a network. The connected label comes from the system.
+  - Ten checks passed with generated readings. They included a refused password, a lost reply, a changed saved profile and a late reply after Close, expiry or loss of a network.
+  - The confirmation trials used a test window. T2956 is still required for the setup surface to accept Join.
+- 2026-12-31T12:48Z The local computer entry passed the setup type check, all 25 app tests and six structure checks. The bundle built at 419 KiB with no warnings.
+  - The shared gold scene and lock bar use the display size and system readings. The draft keeps edited language and keyboard choices across a remount. A missing or changed keyboard prevents advancing.
+  - Wi-Fi is the last page in this increment. No installed or compositor trial yet. Power and the remaining accessibility actions still need their live services.
+- 2026-12-31T12:51Z The Mac module built in 5 min 7 s (52966752824). The five initial examples rendered in light and dark at both scales. Welcome matches the approved panel. I’m checking the Wi-Fi page and its password dialog in the full setup screen.
+  - OS has specified the privacy fields for the first account and the unfinished Personal setup flag in T2945. Kit will expose them in T2959 for desktop 87. Keep any city separate from enabled location.
+- 2026-12-31T12:54Z Pushed the first screens to kit/t497-program at b071c7eb15, including the five wallpapers. No change to the image or the approved preview.
+  - All 25 setup tests and 31 shared style, structure, motion and translation checks passed locally. Each of the seven catalogs has 75 draft messages and no missing, broken or stale translations.
+  - The full Wi-Fi sample shows four networks and Continue Offline. The password dialog initially stopped snapshot navigation. Kit’s Preview mode for that example fixed it. All six examples rendered in light and dark at 1× and 2×.
+- 2026-12-31T12:55Z The x86_64 trial 52968238137 is running. The first arm64 request lost its reply. The shared list at 12:55 UTC, over a minute after dispatch, shows the x86_64 run alone. Retrying arm64 once.
+  - OS confirmed that T2948 will include the zone for a city when known. Kit is exposing the system’s own list in T2961. A city without a matching zone cannot supply one. A zone choice never sets the city in Privacy.
+  - Kit confirmed the three account fields in T2959 as isLocationOn, isUsageDataOn and areErrorReportsOn.
+- 2026-12-31T12:56Z The new arm64 request returned 52968514907. Both Linux trials are checking the branch tip, including the startup and motion checks.

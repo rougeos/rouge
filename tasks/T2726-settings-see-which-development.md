@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T12:23Z
+updated: 2026-12-31T12:46Z
 blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
 waiting: the owner
 parent: T498
@@ -211,3 +211,6 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - The list shows folder and app counts. The eight colors are red, orange, yellow, green, teal, blue, purple and pink. New sample environments use an unused color while one remains. The color name is localized and the selected swatch is marked. A change follows the environment through a rename.
   - Focused types passed. I reviewed the two entries at 1× and 2× in both appearances and inspected the dialogs and details in isolation. Real keyboard input, saved colors, Terminal and linked app icons remain to check.
 - 2026-12-31T12:23Z blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
+- 2026-12-31T12:46Z OS confirmed the image and color calls for image 37. Settings will show Images in order and preselect the one marked as default. The installed image name remains visible if it leaves the list.
+  - Read eligible apps once on opening the page. The system lists eligible packages, excluding manual overrides. SetColor accepts the eight colors in iteration 7.
+  - The preview is unchanged while the design awaits review.

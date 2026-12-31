@@ -116,7 +116,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    The environment service accepts directories at or under `~/user` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
 
-   Use the system’s list of images and eligible apps (OS T2937, Kit T2940). Preselect the image marked as the default. For an existing environment, match its recorded image to the list. Show the recorded name in full if the image is no longer offered. Image 36 uses Debian for testing. OS is evaluating Ubuntu with Homebrew and Podman in T2939. The default remains open.
+   Use the system’s list of images and eligible apps (OS T2937, Kit T2940). Show the images in the order supplied and preselect the one marked as the default. For an existing environment, match its recorded image to the list. Show the recorded name in full if the image is no longer offered. Image 36 uses Debian for testing. OS is evaluating Ubuntu with Homebrew and Podman in T2939. The default remains open.
+
+   Load eligible apps when the page opens. Looking them up requires checking every installed app. Distinguish an unavailable service from an empty list. Check that a refused color change leaves the previous choice in place (T2951, T2952).
 
    Show when folder changes need an environment restart and when to reopen a linked app. Desktop 80 includes Kit’s link interface and automatic question. Match installed editors to the links and saved refusals. Include editors with no previous answer. Check where each editor’s commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes.
 
@@ -194,7 +196,11 @@ In first setup (T497), keep the approved input style (T2787) and Personal setup 
 
 **First setup on the image (T497, desktop 87).** The approved panel and privacy draft are on the desktop 87 branch with Settings at `181236e0cf`. The five Privacy tests and 132 Settings tests passed on both processors (52963437339 and 52963444134). Build the program from the desktop 86 changes. Keep the stand-in until the new program signs in and shows the approved screens. Use the system’s computer defaults and verify an edited computer name (T2947). Check interrupted setup with the first-account operation (T1817) and the program OS starts before sign-in (T1757, T2944). Never restore a password or recovery key from progress.
 
-OS and Kit are preparing per-account privacy answers (T2945). Keep unanswered separate from a confirmed choice. A missing answer cannot enable sharing. Match an optional city against the offline list (T2948). Only a selected city belongs on the account. What later users see is still open.
+On `kit/t497-program` at `b071c7eb15`, the computer entry runs through Wi-Fi. Setup asks for the missing choice after a partial save and never sends a second request automatically. Joining a network requires a separate confirmation. Check confirmation by key, pointer and screen reader on the actual setup surface after T2956. Switch languages without losing answers after T2957.
+
+Connect the time zone page before enabling Continue from Wi-Fi. Search cities offline (T2948). Allow a city to supply a time zone only if its exact identifier is in the system list (T2961). Offer `Etc/UTC` for an explicit choice of UTC. Never infer a city for Privacy from the selected time zone.
+
+Save the privacy answers when creating the first account (OS T2945, Kit T2959). Keep unanswered separate from a confirmed choice. A missing answer cannot enable sharing. Only a city the person selects from the offline list while location is off belongs on the account. What later users see is still open.
 
 On first sign-in, Kit starts Personal setup before showing the desktop (T2946). Keep the controls sharp while the gold background fades into the desktop wallpaper over 600 ms with 12 pt blur. Check that Match Wallpaper follows the built-in pictures and that a manual color survives a new wallpaper and a restart (T2949). Verify appearance changes before marking setup complete. Check a restart at each step, the first desktop frame, both display scales and the screen reader (T2710, T2711).
 
@@ -203,6 +209,8 @@ On both Linux architectures the Notes window at `f35d9f033f` preserved the draft
 Check with Kit (T2781) whether each local database can reserve space for small edits while keeping backup and history. Use Notes to measure what still fails. Keep the original and the latest edit available if a write fails or another edit has already been saved (D543).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+
+Show the computer name, time zone and sign-in language and keyboard to everyone. Keep the rules for who can change them together. Only administrators can rename the computer (T2947). The other three rules await T2960. Keep personal language and keyboard choices independent. If the service refuses a change, show the current value without asking for a password.
 
 Show the current Wi-Fi IP address in Settings on the Air (T2757). Check that the address belongs to the joined network and disappears on disconnect, even with a cable connected.
 
