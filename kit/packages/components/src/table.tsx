@@ -141,7 +141,7 @@ import {
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
-import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { createRef, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { iconShape } from "./app-icons.ts";
 import { AppIconPicture } from "./appIconPicture.tsx";
 import { CellField, EDITING_KEYS, type FieldEdit } from "./cellField.tsx";
@@ -154,6 +154,9 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
+import { Row } from "./row.tsx";
+import { SectionHeadingContext } from "./section-heading.ts";
+import { SectionHeading } from "./sectionHeading.tsx";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -433,8 +436,6 @@ export interface TableProps<T> {
   readonly size?: ControlSize;
   /** Overrides the size's row height (the canvas's comparison). */
   readonly rowHeight?: number;
-  /** Overrides a heading's height, the first one's excepted (the canvas's comparison). */
-  readonly headingHeight?: number;
   /** A faint band on every other row. */
   readonly isAlternating?: boolean;
   /** `accent` (default, every list's): the accent while the table has the focus, as macOS draws it,
@@ -735,17 +736,24 @@ const GroupHeading = tiwi.view`
   items-end
   w-full
   h-full
-  px-[18px]
+  px-2.5
   pb-1
+
+  ${{
+    // For the comparison only (T2555).
+    look: {
+      today: "",
+      small: "",
+      mac: "",
+      caps: "",
+      room: "pb-0",
+    },
+  }}
 `;
 
-const GroupTitle = tiwi.text`
+const GroupWords = tiwi(Row)`
   grow
-  min-w-0
-  truncate
-  text-xs
-  font-semibold
-  text-secondary
+  px-2
 `;
 
 // The selection is inset 10 pt from each edge (measured).
@@ -1013,7 +1021,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows: topRows, rowKey, columns, childRows, group, expanded, defaultExpanded, onExpandedChange, isDisabled, isAbsent, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, headingHeight: headingHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
@@ -1051,10 +1059,11 @@ export function Table<T>(props: TableProps<T>) {
   }, [topRows, rowKey, childRows, open]);
   const rows = tree?.rows ?? topRows;
   const canAnyOpen = !!tree && tree.parents.size > 0;
+  const headingLook = useContext(SectionHeadingContext);
   const { direction } = useLocale();
   const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
-  const headingHeight = headingHeightGiven ?? rowHeight + HEADING_ROOM;
+  const headingHeight = rowHeight + HEADING_ROOM;
   // The list's lines when the rows are grouped: a row's index, or the heading that stands there.
   const grouping = useMemo(() => {
     if (!group) {
@@ -1549,9 +1558,11 @@ export function Table<T>(props: TableProps<T>) {
     height: i === 0 ? rowHeight : headingHeight,
     content: (
       // The secondary press stops here: a menu around the table is about rows.
-      <GroupHeading role="heading" aria-label={t`${title}, ${plural(count, { one: "# item", other: "# items" })}`}
+      <GroupHeading $look={headingLook} role="heading" aria-label={t`${title}, ${plural(count, { one: "# item", other: "# items" })}`}
         testID={`${testID}-group-${id}`} onContextMenu={noMenu}>
-        <GroupTitle role="none">{title}</GroupTitle>
+        <GroupWords role="none">
+          <SectionHeading look={headingLook} isOnMaterial={false} role="none">{headingLook === "caps" ? title.toLocaleUpperCase() : title}</SectionHeading>
+        </GroupWords>
       </GroupHeading>
     ),
   }));
