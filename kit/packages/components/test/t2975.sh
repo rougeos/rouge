@@ -7,7 +7,6 @@ if [ -n "${4:-}" ]; then
   R=$kit/../build/rune-proposed; C=$kit/../build/rune-proposed.toml
   git clone -q --depth 1 --branch pin-2026-12-31a https://github.com/rougeos/rune "$R"
   git -C "$R" apply "$kit/patches/rune/proposed/$4.patch"
-  [ -z "${T2975_DEBUG:-}" ] || git -C "$R" apply "$kit/packages/components/test/t2975-debug.patch"
   { echo '[patch."https://github.com/rougeos/rune"]'
     for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do echo "$c = { path = \"$R/crates/$c\" }"; done; } > "$C"
   cargo build -q --release -p kit-node-host --features test-hooks --config "$C"
