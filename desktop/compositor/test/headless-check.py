@@ -13547,8 +13547,9 @@ def scale_ways(renderer, target, work):
                 mid = (x0 + x1) // 2
                 # The painter's pieces come one by one, the title before the rim, and until the
                 # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
-                # The test painter's is clear: waited for half way up the bar's side (T2874).
-                side = y - round_half_up(16 * scale)
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
                 rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
                                 and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
