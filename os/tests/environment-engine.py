@@ -2019,7 +2019,9 @@ def ee40():
         "earlier install": stand_in(app, 5, "1-1"),
     }
 
-    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0.2):
+    # An `early` signal goes as soon as the call is taken, while the environment
+    # still starts: after a pause of a fixed length the command may have run.
+    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0):
         variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x", "DELAY": str(delay)}
         args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
                            f"{TMP}/front.py", str(stands[caller][1]), cwd, json.dumps(variables), str(early),
