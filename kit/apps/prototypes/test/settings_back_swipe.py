@@ -53,16 +53,19 @@ def main(bundle):
             time.sleep(1.2)
             return title()
 
-        # A positive `total` is the way back here: the same sign that goes back a page.
+        # A negative `total` is the way back: fingers to the right, which this pointer counts down.
         for short, goes_back in ((0.0, True), (0.7, True), (1.5, True), (30.0, False)):
+            # From the account's page, so that a step back is seen in the title.
+            click(a, "settings-area-you")
+            time.sleep(0.6)
             click(a, "settings-area-look")
             time.sleep(0.6)
             tab = [n for n in walk(a.tree()) if n.get("label") == "Wallpaper"][0]["id"]
             click(a, tab)
             time.sleep(1.0)
-            onward = stroke(-MOVES * STEP)
-            back = stroke(MOVES * STEP - short)
-            last = stroke(MOVES * STEP)
+            onward = stroke(MOVES * STEP)
+            back = stroke(short - MOVES * STEP)
+            last = stroke(-MOVES * STEP)
             went = last != "Appearance"
             print("ROW %.1f pt short of its start: onward %s, back %s, then %s" % (short, onward, back, last))
             if onward != "Appearance" or back != "Appearance":
