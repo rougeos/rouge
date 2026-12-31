@@ -24,6 +24,7 @@ import { Pressable } from "./pressable.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SectionPlaceContext } from "./section-context.ts";
+import { SectionRowLookContext } from "./section-row-look.ts";
 import { SectionLine } from "./sectionLine.tsx";
 
 //
@@ -144,6 +145,22 @@ const Labels = tiwi(Column)`
       flex-auto
       grow-0
     `,
+    // T2823's candidates, for a row with a line under its label.
+    lines: {
+      today: "",
+      smaller: `
+        gap-0.5
+        py-0.5
+      `,
+      weight: `
+        gap-0.5
+        py-0.5
+      `,
+      air: `
+        gap-0.5
+        py-1
+      `,
+    },
   }}
 `;
 
@@ -153,6 +170,8 @@ const Label = tiwi.text`
   whitespace-normal
 
   ${{
+    medium: "font-medium",
+    larger: "text-base",
     disabled: "opacity-disabled",
   }}
 `;
@@ -164,6 +183,34 @@ const Detail = tiwi.text`
   whitespace-normal
 
   ${{
+    lines: {
+      today: "",
+      smaller: `
+        text-[11px]
+        leading-[14px]
+      `,
+      weight: "leading-[15px]",
+      air: "leading-[15px]",
+    },
+    larger: {
+      none: "",
+      today: `
+        text-[15px]
+        leading-[20px]
+      `,
+      smaller: `
+        text-[14px]
+        leading-[17px]
+      `,
+      weight: `
+        text-[15px]
+        leading-[19px]
+      `,
+      air: `
+        text-[15px]
+        leading-[19px]
+      `,
+    },
     warning: "text-danger",
     disabled: "opacity-disabled",
     clamped: "line-clamp-3",
@@ -209,6 +256,7 @@ const Chevron = tiwi.view`
 export const SectionRow: FC<SectionRowProps> = props => {
   const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
+  const { lines, isLargerText } = useContext(SectionRowLookContext);
   // Read off the child itself, so that the row is right in its first frame.
   const hasField = !isWide && isValidElement<{ readonly variant?: unknown }>(children) && children.props.variant === "row";
 
@@ -216,9 +264,9 @@ export const SectionRow: FC<SectionRowProps> = props => {
     <Inset role="none">
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
-        <Labels $field={hasField} role="group">
-          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
-          {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
+        <Labels $field={hasField} $lines={detail === undefined ? "today" : lines} role="group">
+          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} $larger={isLargerText} $medium={lines === "weight" && detail !== undefined} testID={testID && `${testID}-label`}>{label}</Label>
+          {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} $lines={lines} $larger={isLargerText ? lines : "none"} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
         {value !== undefined && <Value $aligned={isAlignedNumber} $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
