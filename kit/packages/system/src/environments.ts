@@ -170,8 +170,9 @@ export type SetupEnd =
   | { readonly kind: "waiting" }
   /** The environment was removed. */
   | { readonly kind: "noEnvironment" }
-  /** The list is refused, or there is no service. */
-  | { readonly kind: "unavailable"; readonly reason: LinksReadRefusal | "noService" }
+  /** The list is refused, there is no service, or no reading was understood for 15 seconds: `reason` is
+   *  then the last one's, a word for a log. */
+  | { readonly kind: "unavailable"; readonly reason: LinksReadRefusal | "noService" | (string & {}) }
   | { readonly kind: "aborted" };
 
 /** `folder`: the path that cannot be an environment's (it is not a directory at or under the person's
@@ -199,7 +200,8 @@ export interface DevelopmentEnvironmentsService {
   readonly newSession: (environment: string, size: SessionSize, options?: { readonly name?: string; readonly signal?: AbortSignal }) => Promise<SessionStart>;
   /** After `preparing`: reads the list about once a second until the download ends one way or another.
    *  `onSetup` hears each state that differs from the last, the progress among them. A reading that
-   *  fails is made again. */
+   *  fails is made again, for 15 seconds of failures in a row. The download has no limit, and ending
+   *  the wait, however it ends, never stops it. */
   readonly waitForSetup: (environment: string, options?: { readonly signal?: AbortSignal; readonly onSetup?: (setup: EnvironmentSetup) => void }) => Promise<SetupEnd>;
   /** A new environment of the system's image. Nothing is downloaded or started. */
   readonly create: (name: string, folders: readonly string[]) => Promise<EnvironmentChange<{ readonly environment: string }>>;
@@ -246,9 +248,19 @@ export interface Environments {
   readonly dismiss: (app: string) => Promise<LinkEnd>;
 }
 
+/** Time as `waitForSetup` reads it. */
+export interface EnvironmentsClock {
+  /** Milliseconds from any start, never back. */
+  readonly now: () => number;
+  /** Ends after `ms`, or at once when `signal` aborts. */
+  readonly pause: (ms: number, signal?: AbortSignal) => Promise<void>;
+}
+
 export interface EnvironmentsPlaces {
   readonly file: string;
   readonly socket: { readonly path: string } | { readonly perPerson: string };
+  /** A test's own, which it moves itself. */
+  readonly clock?: EnvironmentsClock;
 }
 
 const NAME = "com.rougeos.Environments";
@@ -260,6 +272,20 @@ const LAST_PAUSE_MS = 30_000;
 const NONE: LinkRequests = { apps: [], environments: [] };
 /** How often a download is asked about. */
 const SETUP_PAUSE_MS = 1000;
+/** How long readings may fail in a row before the wait ends: a service that restarts is back well within. */
+const LOST_MS = 15_000;
+const CLOCK: EnvironmentsClock = {
+  now: () => performance.now(),
+  pause: (ms, signal) => new Promise((resolve) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end);
+  }),
+};
 
 const READ_REFUSALS: Readonly<Record<string, LinksReadRefusal>> = { not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed" };
 const SETUP_FAILURES: Readonly<Record<string, SetupFailure>> = {
@@ -279,7 +305,7 @@ const CHANGE_REFUSALS: Readonly<Record<string, LinkRefusal>> = {
   not_installed: "notInstalled", no_environment: "noEnvironment", not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed",
 };
 
-export function environmentsAt({ file, socket }: EnvironmentsPlaces): Environments & {
+export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlaces): Environments & {
   readonly links: EnvironmentLinks;
   readonly linksService: EnvironmentLinksService;
   readonly developmentEnvironments: DevelopmentEnvironments;
@@ -322,28 +348,27 @@ export function environmentsAt({ file, socket }: EnvironmentsPlaces): Environmen
   };
   const waitForSetup: DevelopmentEnvironmentsService["waitForSetup"] = async (environment, { signal, onSetup } = {}) => {
     let told: string | undefined;
+    /** When the first of the failed readings in a row began. */
+    let lostSince: number | undefined;
     while (!signal?.aborted) {
+      const began = clock.now();
       const read = await readEnvironments({ signal });
       if (signal?.aborted) break;
       if (read.kind === "refused") return { kind: "unavailable", reason: read.reason };
       if (read.kind === "noService") return { kind: "unavailable", reason: "noService" };
       if (read.kind === "read") {
+        lostSince = undefined;
         const setup = read.environments.find((one) => one.id === environment)?.setup;
         if (!setup) return { kind: "noEnvironment" };
         const text = JSON.stringify(setup);
         if (text !== told) onSetup?.(setup);
         told = text;
         if (setup.kind !== "fetching") return setup;
+      } else {
+        lostSince ??= began;
+        if (clock.now() - lostSince >= LOST_MS) return { kind: "unavailable", reason: read.reason };
       }
-      await new Promise<void>((resolve) => {
-        const end = () => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", end);
-          resolve();
-        };
-        const timer = setTimeout(end, SETUP_PAUSE_MS);
-        signal?.addEventListener("abort", end);
-      });
+      await clock.pause(SETUP_PAUSE_MS, signal);
     }
     return { kind: "aborted" };
   };
