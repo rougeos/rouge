@@ -8,10 +8,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
 pub const INTERFACE: &str = "com.rougeos.Answers";
-/// The longest call: an app's id of 255 bytes and sixteen words.
-pub const CALL_MAX: usize = 4096;
-/// The most words in one call.
-pub const WORDS_MAX: usize = 16;
+/// The longest call: an app's id of 255 bytes and 32 words, each a folder's
+/// with the longest name, written at its longest.
+pub const CALL_MAX: usize = 16 << 10;
+/// The most words in one call: every word of the image's list, and a no for
+/// every folder word that is kept of an app.
+pub const WORDS_MAX: usize = 32;
+/// The most folder words kept of one app.
+pub const FOLDERS_MAX: usize = 24;
 /// The longest reply, as the interface promises it (`the_largest_answer_fits`).
 #[cfg(test)]
 pub const REPLY_MAX: usize = 1 << 20;
@@ -496,7 +500,13 @@ mod tests {
         let long = "a".repeat(254);
         let save = |rest: &str| format!(r#"{{"app":"a.b","origin":"alone",{rest}}}"#);
         let word = |n: usize| (0..n).map(|i| format!(r#"{{"word":"{i}","yes":true}}"#)).collect::<Vec<_>>().join(",");
-        assert!(call("Save", &save(&format!(r#""answers":[{}]"#, word(16)))).is_ok());
+        assert!(call("Save", &save(&format!(r#""answers":[{}]"#, word(WORDS_MAX)))).is_ok());
+        assert_eq!(call("Save", &save(&format!(r#""answers":[{}]"#, word(WORDS_MAX + 1)))), Err(Error::BadRequest));
+        // The longest call: every word a folder's, with a name of four-byte
+        // letters.
+        let folders: Vec<String> = (0..WORDS_MAX).map(|i| format!(r#"{{"word":"folder:rw:xdg-download/{i:02}{}","yes":false}}"#, "\u{1f600}".repeat(49))).collect();
+        let longest = format!(r#"{{"method":"com.rougeos.Answers.Save","parameters":{{"app":"a.{}","origin":"settings","revision":{REVISION_MAX},"answers":[{}]}}}}"#, &long[1..], folders.join(","));
+        assert!(longest.len() <= CALL_MAX && parse(longest.as_bytes()).is_ok(), "{}", longest.len());
         let first = |installation: &str, digits: usize| format!(r#"{{"asked":{{"installation":"{installation}","commit":"{}"}},"app":"a.b","origin":"first","answers":[]}}"#, "0".repeat(digits));
         assert!(call("Save", &first("1-2", 64)).is_ok());
         for (m, p) in [
@@ -513,7 +523,7 @@ mod tests {
             ("Forget", r#"{"app":".a.b"}"#.into()),
             ("Forget", format!(r#"{{"app":"a.{long}"}}"#)),
             ("Save", save(r#""answers":[]"#)),
-            ("Save", save(&format!(r#""answers":[{}]"#, word(17)))),
+            ("Save", save(&format!(r#""answers":[{}]"#, word(WORDS_MAX + 1)))),
             ("Save", save(r#""answers":[{"word":"w","yes":true},{"word":"w","yes":false}]"#)),
             ("Save", save(r#""answers":[["w",true]]"#)),
             ("Save", save(r#""answers":[{"word":"w","yes":"true"}]"#)),

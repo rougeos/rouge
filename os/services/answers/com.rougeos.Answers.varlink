@@ -28,6 +28,21 @@
 # cannot be written fails no call: the next one writes it.
 interface com.rougeos.Answers
 
+# Beside the image's words there is one for each folder of the person's that an
+# app names: `folder:rw:NAME`, or `folder:ro:NAME` for reading alone. All after
+# the second colon is the name as it is, colons and backslashes included: NAME
+# is `user` (all of the person's folders, for reading), or a folder that is or
+# is below `xdg-desktop`, `xdg-documents`, `xdg-download`, `xdg-music`,
+# `xdg-pictures` or `xdg-videos`, or one of the person's own, `~/user/...`; at
+# most 64 characters, none of them a control or a direction character, no part
+# empty or beginning with a dot.
+#
+# `files` is all of the person's folders. What an app is given is what `files`
+# gives and what its folders give, together, as far as its build asks: a no to
+# `files` takes away no folder. So narrowing is one Save: `files` no, and yes
+# to the folders that stay. At most 24 folder words are kept of an app; past
+# that, those that a Save does not name go.
+
 # yes, no, or unanswered: the person was never asked.
 type State (yes, no, unanswered)
 
@@ -55,7 +70,8 @@ type Asked (
 type App (
   # The app's id, as Flatpak has it.
   id: string,
-  # Every word of the image's list, each once, in the list's order.
+  # Every word of the image's list, each once, in the list's order. After
+  # them, the words of folders that have an answer (see Save).
   words: []Kept,
   # What the dialog at a start was last about. Left out: there was none yet. An
   # answer counts at a start only for this install.
@@ -81,7 +97,7 @@ type Answer (
 # so JavaScript has it exactly.
 method Read(app: ?string) -> (apps: []App, revision: int)
 
-# Keeps the person's answers for one app, all of them or none: 1 to 16 words,
+# Keeps the person's answers for one app, all of them or none: 1 to 32 words,
 # each once. A word that is not in the call stays as it was. The reply comes
 # when they are on the disk, and says what is kept now: show that, never what
 # was sent.
