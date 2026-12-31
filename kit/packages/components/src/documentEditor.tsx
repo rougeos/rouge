@@ -26,9 +26,16 @@
 //
 // A document of its own has a React `key` of its own: undo, a correction and an edit that arrives
 // late then never reach another document.
-import type { FC, Ref } from "react";
+//
+// Where the person left it: `onPlaceChange` tells the caret or selection and what is at the top, plain
+// data for the app to keep by the document, and `place` gives it back as the document opens, in its
+// first frame. It is told half a second after the last move, every five seconds while they go on, and
+// at once as the editor goes (another document, the window taken down) and as the app's process ends
+// (`onClosing`). A place from before the text changed goes to the nearest one there is. It is read
+// when the editor is built, so a later one moves nothing, and a selection the app sets wins.
+import { useLayoutEffect, useRef, useState, type FC, type Ref } from "react";
 import { t, type Text } from "@rouge-kit/intl";
-import type { HostNode } from "@rouge-kit/react";
+import { onClosing, type HostNode, type TextSelection, type TextTop } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 
@@ -36,9 +43,25 @@ import { Column } from "./column.tsx";
 // Constants.
 //
 
+/** How long after the last move a place is told, and at the latest while the moves go on. */
+const QUIET = 500;
+const AT_LATEST = 5000;
+
 /** A document opens at its start: a field's caret is at the end of its text otherwise, and the first
  *  focus would scroll a long one to its end. */
 const START = { start: 0, end: 0 } as const;
+
+//
+// Types.
+//
+
+/** Where a person was in a document: plain data, to keep as it is (it goes into JSON whole). */
+export interface DocumentPlace {
+  /** The caret, or the selection: offsets into the value. */
+  readonly selection: TextSelection;
+  /** What was at the top; absent where it was not scrolled. */
+  readonly top?: TextTop;
+}
 
 //
 // Props.
@@ -61,9 +84,15 @@ export interface DocumentEditorProps {
    *  (`bounce-always-y` on its field). Off by default: a text with nothing to scroll does not
    *  move. */
   readonly shouldBounce?: boolean;
+  /** Where the document opens: what `onPlaceChange` last told for it. Read once, as the editor is
+   *  built. Without one it opens at its start. */
+  readonly place?: DocumentPlace;
   readonly testID?: string;
   readonly ref?: Ref<HostNode>;
   readonly onChange?: (value: string) => void;
+  /** The person's place in the document moved. Give the editor a `key` for each document, so that
+   *  a place is never told for another. */
+  readonly onPlaceChange?: (place: DocumentPlace) => void;
 }
 
 //
@@ -101,7 +130,42 @@ const Page = tiwi.input`
 //
 
 export const DocumentEditor: FC<DocumentEditorProps> = props => {
-  const { label, value, placeholder, spelling = "correct", shouldAutoFocus, shouldBounce = false, testID, ref, onChange } = props;
+  const { label, value, placeholder, spelling = "correct", shouldAutoFocus, shouldBounce = false, place, testID, ref, onChange, onPlaceChange } = props;
+  const [opening] = useState(place);
+  const isKept = place !== undefined || onPlaceChange !== undefined;
+  const tellRef = useRef(onPlaceChange);
+  // What is to be told: the latest place, when it is due, and the timer for it.
+  const moved = useRef<{ place: DocumentPlace; due?: number; timer?: ReturnType<typeof setTimeout> }>({ place: opening ?? { selection: START } });
+
+  const tell = () => {
+    const now = moved.current;
+    clearTimeout(now.timer);
+    if (now.due !== undefined) {
+      now.due = undefined;
+      tellRef.current?.(now.place);
+    }
+  };
+  const tellNowRef = useRef(tell);
+
+  const move = (to: DocumentPlace) => {
+    const now = moved.current;
+    now.place = to;
+    now.due ??= Date.now() + AT_LATEST;
+    clearTimeout(now.timer);
+    now.timer = setTimeout(tell, Math.max(0, Math.min(QUIET, now.due - Date.now())));
+  };
+
+  useLayoutEffect(() => {
+    tellRef.current = onPlaceChange;
+  });
+  useLayoutEffect(() => {
+    const flush = () => tellNowRef.current();
+    const stop = onClosing(flush);
+    return () => {
+      stop();
+      flush();
+    };
+  }, []);
 
   return (
     <Layout role="none">
@@ -117,7 +181,11 @@ export const DocumentEditor: FC<DocumentEditorProps> = props => {
         value={value}
         placeholder={placeholder}
         spelling={spelling}
-        initialSelection={START}
+        initialSelection={opening?.selection ?? START}
+        // An app that keeps places has each document at its own: without one, at its start.
+        initialScroll={opening?.top ? { line: opening.top } : isKept ? "start" : undefined}
+        onSelectionChange={onPlaceChange && (selection => move({ ...moved.current.place, selection }))}
+        onTextTopChange={onPlaceChange && (top => move({ selection: moved.current.place.selection, top }))}
         autoFocus={shouldAutoFocus}
         testID={testID}
         onChangeText={onChange}

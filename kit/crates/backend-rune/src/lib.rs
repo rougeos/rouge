@@ -78,6 +78,7 @@ mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;
+mod place;
 #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
 mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]

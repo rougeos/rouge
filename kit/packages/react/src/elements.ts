@@ -460,6 +460,14 @@ export interface TextSelection {
   readonly end: number;
 }
 
+/** What is at the top of a multi-line field's text: the line that holds offset `at` (as a
+ *  selection's), `into` of the line's height above the field's top edge (negative: that much room
+ *  above it). It says the place in the text, so it holds at another width or text size. */
+export interface TextTop {
+  readonly at: number;
+  readonly into: number;
+}
+
 /** Where a field's caret is, in its text and in the window (`native.caret`). */
 export interface TextCaret extends TextSelection {
   /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
@@ -510,8 +518,13 @@ export interface InputProps extends BaseProps {
    *  (a render, a new object, a new value) sets it again. */
   initialSelection?: TextSelection;
   /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
-   *  then only: `native.scrollTo` moves it later. */
-  initialScroll?: ScrollPlace;
+   *  then only: `native.scrollTo` moves it later. `{ line }` is a place in its text, as
+   *  `onTextTopChange` tells it. */
+  initialScroll?: ScrollPlace | { readonly line: TextTop };
+  /** What is at the top of a multi-line field's text changed, as it scrolled or was laid out anew;
+   *  `undefined` where it is not scrolled at all. At most once a frame, never for the first frame,
+   *  and never for a secure field. */
+  onTextTopChange?: (top: TextTop | undefined) => void;
   /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
    *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
    *  a secure field. What it gives, `initialSelection` takes back. */

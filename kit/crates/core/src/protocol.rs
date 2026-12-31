@@ -318,6 +318,8 @@ pub mod listen {
     pub const DRAG_OVER: u32 = 4194304;
     /// Two fingers on a trackpad swiped sideways along the node ([`super::Event::Swipe`]).
     pub const SWIPE: u32 = 8388608;
+    /// Which line of a multi-line input's text is at its top ([`super::Event::TextTop`]).
+    pub const TEXT_TOP: u32 = 16777216;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -669,6 +671,13 @@ pub enum QuitWord {
     Done,
 }
 
+/// A place in a multi-line input's text ([`Event::TextTop`]), as `scroll_start` takes it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct TextTop {
+    pub at: usize,
+    pub into: f32,
+}
+
 /// What the core reports back to the interface.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "t")]
@@ -770,6 +779,16 @@ pub enum Event {
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
     Scroll { id: NodeId, x: f32, y: f32 },
+    /// What is at the top of a multi-line input's text changed, as it scrolled or was laid out anew
+    /// ([`listen::TEXT_TOP`]): the form `scroll_start` takes back as `line`. `top` is absent where
+    /// the input is not scrolled at all. At most one a frame, none for its first frame, and none for
+    /// a secure input.
+    #[serde(rename = "texttop")]
+    TextTop {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        top: Option<TextTop>,
+    },
     /// The user asked to zoom over a node listening for it ([`listen::ZOOM`]): a pinch on a
     /// trackpad or touchscreen, or the platform's zoom on a wheel (Control with the wheel).
     /// `scale` multiplies the current zoom (above 1 zooms in); `x`, `y` are where, in the node's

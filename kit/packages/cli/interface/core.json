@@ -9,12 +9,12 @@
   "counts": {
     "events": 61,
     "examples": 115,
-    "fields": 351,
+    "fields": 353,
     "kinds": 14,
     "listen": 23,
     "operations": 29,
     "requests": 24,
-    "words": 129
+    "words": 130
   },
   "events": {
     "accent": [
@@ -229,6 +229,10 @@
     "system-menu-closed": [
       {"early":"shown","id":3,"t":"system-menu-closed","value":"copy"},
       {"id":3,"t":"system-menu-closed","value":null}
+    ],
+    "texttop": [
+      {"id":7,"t":"texttop","top":{"at":3,"into":1.5}},
+      {"id":7,"t":"texttop"}
     ],
     "track": [
       {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
@@ -477,6 +481,10 @@
       "step": "number or null",
       "text": "text or null",
       "v": "number, needed"
+    },
+    "props::ScrollPlace.line": {
+      "at": "u64, needed",
+      "into": "number, needed"
     },
     "props::ScrollPlace.top": {
       "inset": "number or null",
@@ -730,6 +738,7 @@
     "selection": 262144,
     "submit": 4,
     "swipe": 8388608,
+    "text_top": 16777216,
     "track": 8192,
     "zoom": 256
   },
@@ -837,6 +846,7 @@
     },
     "props::ScrollPlace": {
       "end": "",
+      "line": "props::ScrollPlace.line",
       "offset": "as props::ScrollOffset",
       "row": "text",
       "start": "",
