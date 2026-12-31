@@ -75,7 +75,7 @@ The question is the dialog of Files; an ID is shown when names are the same.
 - The browser that asks, by its id, and the kind of link. Never the link.
 - Every app that declares the kind, each with **its name, its id and its source**, always all three, and whether it can be opened (`can_open`). A name is the app's own word and can be another's.
 - `name` is the app's own, or none: the portal makes up no name, and the dialog says the id in its place.
-- `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters: however they are shortened, they push no button off the screen.
+- `name` and `source` come as one line of characters that are all seen, 64 at most (a name that is the id is left whole, so that the dialog sees that the two are the same). They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters: however they are shortened, they push no button off the screen.
 - `kept`: whether a yes will be remembered. It is false after the store was found full, until a choice is kept again. The first such question cannot know.
 - Where one app declares the kind it is asked about too; where several do, none is chosen beforehand.
 
