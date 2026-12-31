@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T14:51Z
-blocked: Waiting for Kit’s display and key interface (T2964), appearance saves (T2949) and real button confirmation (T2956) on desktop 87. The computer entry needs time zones and cities (T2961, T2962) to go beyond Wi-Fi. Check the installed handover on image 38 with T2944 and T2945.
+updated: 2026-12-31T15:12Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -548,3 +547,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T14:51Z OS and Kit agreed on one package for both programs (T2944). The current build has only dist/app.mjs and seven catalogs in dist/app.locales/. I checked that it has no shared chunk or app-id, and that all five wallpapers have sidecars.
   - The signed-in program will need dist/personal.mjs and the same languages in dist/personal.locales/. Kit would silently use English if that folder were missing.
   - Keep the stand-in until computer setup signs a person in on the compositor. Leave out the shell entry until Personal setup is complete.
+- 2026-12-31T15:10Z unblocked: T2961 joined desktop 87 at 56acc13e25. Connecting the time zone source and checking explicit UTC while Kit finishes city search.
+- 2026-12-31T15:11Z Both the exact time zone list (T2961) and the offline city reader (T2962) have joined desktop 87 at 100e96d261. Connect the approved six-row picker. A missing or outdated city result cannot confirm a time zone. Use Etc/UTC for an explicit choice of UTC. Keep the Privacy city separate.
+- 2026-12-31T15:11Z Kit’s helper sends the current time zone when the first computer setting starts. I’m checking whether entering the time zone page after Wi-Fi can still read that value.
+  - A choice must use the exact system spelling. Bare UTC with no saved answer still needs a choice.
+- 2026-12-31T15:12Z Reproduced the late-read problem with Kit’s computer stand-in. After its last startup value arrived, the list of zones loaded, but the current time zone stayed unknown. Sent the sequence to the coordinator.
+- 2026-12-31T15:12Z Reproduced a missed computer setting. With only the name watched at startup, a later reader got the time zone list but no current time zone. Kit has the example in T2966. For resuming setup the computer’s own answers are needed at launch. The city search and time zone list are needed only on the relevant pages.

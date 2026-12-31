@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T13:15Z
-blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
+updated: 2026-12-31T15:09Z
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -231,3 +230,23 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - With T2940 at 9bbfe4db4f applied locally, all 141 Settings tests, including eight for links, passed. Type checking and 15 style and structure checks passed. The Settings bundle built with zero warnings. The local test service supplied the app list. No installed editor or page was tested.
   - The trial Kit files were removed. The Settings commit depends on T2940 and stays local until it is in the combined branch. The approved preview stays separate.
 - 2026-12-31T13:15Z blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
+- 2026-12-31T14:57Z started: Kit included the shared icon and regular dialogs in desktop 87 at 56b00b67f3. Porting the approved controls into Settings now. The live chooser and environment calls still await T2943 and T2940.
+- 2026-12-31T14:57Z unblocked
+- 2026-12-31T14:58Z Working from 56b00b67f3 in the Settings worktree. The shared icon and dialog size are available. Porting the approved design without its sample data. Testing the environment and folder calls against the local Kit interfaces while T2940 and T2943 finish their checks. The preview stays on iteration 7.
+- 2026-12-31T14:58Z The standard folder reader gives the actual Projects location relative to Home, even when it has moved. Use that reading for the default and the Files icons. The chooser and environment service both use absolute paths.
+- 2026-12-31T14:58Z The environments service can finish a change even if its next list read times out. Keep the successful Add or Rename result in that case. For a lost reply, read the list without sending the change a second time.
+- 2026-12-31T15:00Z Connected the approved Apps switches to the Settings link actions. The confirmation text matches iteration 7, including which environment runs commands when another link remains.
+  - A new reading or a different environment invalidates the open confirmation. While saving, the switches still show the last reading. The page and installed editors remain to check.
+- 2026-12-31T15:01Z All eight focused environment checks passed in a generated window. They covered a duplicate Add, changed folders while the picker was open, the restart indication and a successful Add or Rename followed by a failed read.
+  - A focus change reread the list without asking again for images. The tests use a stand-in service.
+- 2026-12-31T15:01Z A delayed refresh timeout could hide a newer refusal. A failing test reproduced that. The controller now keeps the latest reading and discards the old timeout.
+  - All ten checks passed, including a late Add reply after the page closed.
+- 2026-12-31T15:01Z Five folder checks passed with Kit’s reader and a stand-in for the native dialog. The default follows a redirected Projects folder and stays empty when Projects is unassigned.
+  - The picker kept the draft after cancellation, a second press, unavailable service or an unusable name. Closing Settings or changing the folder list retired a late reply. The installed dialog remains to check.
+- 2026-12-31T15:02Z The Settings sidebar now follows the signed-in administrator’s Developer Mode. It opens the approved list, Add and Rename dialogs, editable color, folders and individual app switches. The list shows no app count while links are unreadable. The local type check and six structure checks passed. Next I’m checking the whole page through a generated window.
+- 2026-12-31T15:03Z The first combined run caught an unnamed expression in the Rename translation and eight link tests timed out with the old test service. Named the translation value and took T2940 from desktop 87 at 408e1a5202, including its updated service double. The Settings bundle built without warnings. Running all checks again.
+- 2026-12-31T15:05Z All 156 Settings tests and 15 style and structure checks passed with the T2940 service double from 408e1a5202. I then opened Environments from Developer Mode in a generated Settings window and checked the complete interaction.
+  - The selected image and both folders reached Create once. Rename, a change to purple and removing just the second folder reached the service. Unlink left Tools, then linking again put the other environment last. The test used a stand-in for the native chooser. The installed editors remain to check.
+- 2026-12-31T15:07Z T2943 joined desktop 87 at a38b34bca1. Removed all trial Kit files and merged that version. Settings now uses Kit’s accepted calls and shared icon directly. No prebuilt Mac module matched the earlier checkout. The next check is on Linux.
+- 2026-12-31T15:08Z Pushed 4d25ebe7c4 on kit/t2726-settings, based on a38b34bca1. Only Settings differs. The complete local suite passed 157 tests, 15 structure and style checks, type checking and the bundle build. Starting hosted Linux runs with the Settings window checks on both processors.
+- 2026-12-31T15:09Z Linux trials 52987777600 on arm64 and 52987791594 on x86_64 started at 15:09 UTC. Neither runner had matching native modules. A recent build with its own module took 667 seconds. I’ll check for a delay at 15:30 UTC.
