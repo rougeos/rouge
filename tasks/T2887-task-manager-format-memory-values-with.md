@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:26Z
-blocked: Is the Memory column easier to scan with one decimal place on every row?
+updated: 2026-12-31T08:34Z
+blocked: Is Task Manager’s Memory column easier to scan when every row shows one decimal place? The installed app drops the decimal for whole numbers. In the “Running apps” preview, the two Splice Room processes show 720.4 MB and 280.0 MB.
 waiting: the owner
 parent: T506
 preview: canvas kit/t2887-memory: Apps/Task Manager/Running apps
@@ -41,3 +41,4 @@ Standardize memory formatting in Task Manager so rows use a consistent, predicta
 - 2026-12-31T07:26Z preview: canvas kit/t2887-memory: Apps/Task Manager/Running apps
 - 2026-12-31T07:26Z I checked the 2× preview at 2d7db28f40. Splice Room shows 1,000.4 MB and its two processes line up at 720.4 MB and 280.0 MB. The unit, unavailable dash and sorting logic are unchanged.
 - 2026-12-31T07:26Z blocked: Is the Memory column easier to scan with one decimal place on every row?
+- 2026-12-31T08:34Z blocked: Is Task Manager’s Memory column easier to scan when every row shows one decimal place? The installed app drops the decimal for whole numbers. In the “Running apps” preview, the two Splice Room processes show 720.4 MB and 280.0 MB.

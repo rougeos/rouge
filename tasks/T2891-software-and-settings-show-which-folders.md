@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:49Z
-blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?
+updated: 2026-12-31T08:34Z
+blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
 preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
@@ -72,3 +72,7 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - A previous folder-specific grant can cover only part of a request. For example, if the app requests Documents but only its Zoom subfolder is allowed, the app can use Zoom. If an app now requests only reading, an older folder-specific write grant supplies only reading.
 - 2026-12-31T07:45Z OS reconfirmed the Paper Trail example. A blanket yes to files still allows reading and changing all folders while the installed build asks for any folder at all. A build requesting none gets none. The restriction to overlapping folders and levels applies to individual folder answers only.
 - 2026-12-31T07:49Z Kit has supplied foldersBuildGets, grantedFolders and folderSaveWords at 21ba0d690e for desktop 86. I read the interface. Use foldersBuildGets with Access and the confirmed reply for the Allowed column. Use the three-argument save helper with the installed build’s list. The preview still awaits review.
+- 2026-12-31T08:33Z I checked how the preview at d2f370ec0c presents folder names. The Software request and Settings comparison both draw Kit’s folderAccessWords as text. A list of four folders or more also shows the names under the count.
+  - In Software’s expanded report the generic formatter still handles individual grants and refusals. Use Kit’s quoted display names there as well, including partially allowed entries. Check punctuation, invisible characters and long names after review. Preserve the service values for the actual choice.
+  - OS will reject the ambiguous suffixes and duplicate spellings for standard folders. Keep any old spelling readable when supplied.
+- 2026-12-31T08:34Z blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.

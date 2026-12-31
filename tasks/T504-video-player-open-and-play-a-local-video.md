@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:07Z
-blocked: Waiting for the owner to try clicking the picture and the progress bar in iteration 2. The shared playback bar is in T2902.
+updated: 2026-12-31T08:34Z
+blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.
 waiting: the owner
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
@@ -89,3 +89,4 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-31T08:07Z Iteration 2 is local on kit/t504-video at 0bc252a864. I reviewed the click, drag, cancel and keyboard handlers. Video and Canvas passed type checking and both entries rendered in light and dark.
   - The accessibility tree shows Play Video over the full picture and a 22-point target around the 6-point bar. Playback Position reads 0:34 of 1:36. Actual input, playback and synchronization still need checking after design approval.
 - 2026-12-31T08:07Z blocked: Waiting for the owner to try clicking the picture and the progress bar in iteration 2. The shared playback bar is in T2902.
+- 2026-12-31T08:34Z blocked: Can you play, pause and jump to a new time by clicking where you expect? Open the “Local video” preview. Click the picture to start the clock, then click again to pause. Click halfway along the progress bar to jump to 0:48 of 1:36. The picture stays still and there’s no sound.

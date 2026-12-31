@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:21Z
-blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
+updated: 2026-12-31T08:34Z
+blocked: Does Files make it clear that you can restore a file from Trash but can’t undo Empty Trash? In the “Put Back” preview, restore the selected file. Then read the warning in the separate “Empty Trash” example. Both use sample files.
 waiting: the owner
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Empty Trash
@@ -56,3 +56,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T08:21Z Kit accepted selected drags at 846f66aa90 for desktop 86. Its 25 drag checks passed on both processors using a test panel. The real dock was not exercised. Keep the offer function stable. A selected row carries the selection in screen order. An unselected row carries itself and leaves the selection unchanged. The offer supports copies and UTF-8 names.
   - I opened T2903 because Files still needs to identify which drag reached Trash. A path on screen cannot establish that Files started the drag. Check the item identities separately. Keep the drop disabled until both checks are possible. Opening, restoring and requesting Empty Trash can proceed separately.
 - 2026-12-31T08:21Z Kit confirmed the current drag source has no start or end notice. T2903 will check whether reporting the exact offer and its outcome lets Files accept one matching request. I asked Kit to include the case where the drag has already ended by the time the dock request arrives.
+- 2026-12-31T08:34Z blocked: Does Files make it clear that you can restore a file from Trash but can’t undo Empty Trash? In the “Put Back” preview, restore the selected file. Then read the warning in the separate “Empty Trash” example. Both use sample files.

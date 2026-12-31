@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:28Z
-blocked: In Task Manager, does the Quit failure message make sense, and does the last row stay easy to read as the message appears and goes away?
+updated: 2026-12-31T08:34Z
+blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
 waiting: the owner
 parent: T506
 preview: canvas kit/t2895-quit-banner: Apps/Task Manager/Running apps; Apps/Task Manager/Quit failure
@@ -67,3 +67,4 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
 - 2026-12-31T08:28Z Run 52930659620 passed in 4 minutes 44 seconds. The refreshed local preview at b6c00f5b58 uses 27539b5f18. All three Task Manager files match iteration 1. Offline install and app type checking passed.
   - I reviewed Running apps and Quit failure in light and dark. At 1× and 2× the bottom of Journal now sits 20 points above the banner. The table scrolls up 32 points to keep its last row visible. Running apps shows no banner. These are offscreen renders. Real input and installed checks still follow approval.
 - 2026-12-31T08:28Z blocked: In Task Manager, does the Quit failure message make sense, and does the last row stay easy to read as the message appears and goes away?
+- 2026-12-31T08:34Z blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
