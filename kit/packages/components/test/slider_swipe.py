@@ -6,10 +6,12 @@ fingers' way (natural scrolling), so a finger moving right is a negative amount.
 
 - `slider-swipe.follows`: a sideways swipe moves the value by the fingers' travel over the knob's,
   both ways, tells it as it goes, no more often than there are movements, and says it settled at the
-  lift. A stroke that goes on past the end stays at the end and comes back with the fingers.
+  lift. A stroke that goes on past the end stays at the end, and moves it at once as it turns back.
 - `slider-swipe.keeps`: a stroke that began on the slider scrolls nothing, also at its end and when
   it turns up and down.
 - `slider-swipe.flick`: a fast swipe lifted at once: nothing coasts, neither the value nor the page.
+- `slider-swipe.coasting`: a page flicked up with a slider coming under the pointer as it coasts
+  goes on as far as where none comes, and the slider is left alone.
 - `slider-swipe.up-and-down`: scrolls the page and leaves the value.
 - `slider-swipe.began-elsewhere`: a stroke that was scrolling the page goes on scrolling it when the
   slider comes under the pointer, and sideways then moves nothing.
@@ -65,11 +67,11 @@ class Page:
         """The knob's travel: the slider's width less the knob."""
         return WIDTH - self.knob(id)[2]
 
-    def point(self, id="swiped", above=0):
+    def point(self, id="swiped", above=0, aside=0):
         """The pointer on the middle of the slider, or `above` points over it."""
         x, y, w, h = self.knob(id)
         # The slider stands at the content's padding; a slider has no node of its own to read.
-        px, py = self.w["x"] + PADDING + WIDTH / 2, self.w["y"] + y + h / 2 - above
+        px, py = self.w["x"] + PADDING + WIDTH / 2 + aside, self.w["y"] + y + h / 2 - above
         ask(self.ctl, {"cmd": "test_motion", "x": px, "y": py + 1})
         ask(self.ctl, {"cmd": "test_motion", "x": px, "y": py})
         time.sleep(0.2)
@@ -93,10 +95,21 @@ class Page:
             self.move(dx, dy)
         self.lift(rest)
 
+    def rest(self):
+        """Where the page is once it has stopped."""
+        was = self.place()
+        for _ in range(40):
+            time.sleep(0.25)
+            now = self.place()
+            if abs(now - was) < 0.5:
+                break
+            was = now
+        return now
+
     def top(self):
         """The page back at its top, by the wheel, so each check starts alike."""
         self.point("plain")
-        for _ in range(20):
+        for _ in range(60):
             if self.place() < 1:
                 break
             ask(self.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": -60, "v120_y": -480})
@@ -123,17 +136,17 @@ def checks(p):
     check("slider-swipe.follows.told", 0 < n1 - n0 <= 6 and end1 is not None and near(end1, right, 0.001) and near(end2, left, 0.001),
           {"changes": n1 - n0, "movements": 6, "settled": [end1, end2]})
 
-    # Past the end by far, back 30 points: still at the end until the fingers are back.
+    # Past the end by far, then back 30 points: the value leaves the end by as much.
     for _ in range(10):
         p.move(dx=-60)
     at_end = p.read()[0]
     p.move(dx=30)
-    still = p.read()[0]
+    back = p.read()[0]
     p.move(dy=40)
     p.move(dy=-80)
     p.lift()
-    check("slider-swipe.follows.end", near(at_end, 1, 0.001) and near(still, 1, 0.001), {"at end": at_end, "30 back": still})
-    check("slider-swipe.keeps", abs(p.place() - place) < 0.5 and near(p.read()[0], 1, 0.001), {"page": [place, p.place()], "value": p.read()[0]})
+    check("slider-swipe.follows.end", near(at_end, 1, 0.001) and near(back, 1 - 30 / travel), {"at end": at_end, "30 back": back})
+    check("slider-swipe.keeps", abs(p.place() - place) < 0.5 and near(p.read()[0], back, 0.001), {"page": [place, p.place()], "value": p.read()[0]})
 
     before = p.read()[0]
     p.swipe(dx=25, n=5, rest=False)
@@ -146,6 +159,17 @@ def checks(p):
     p.swipe(dy=STEP, n=4)
     went = p.place() - place
     check("slider-swipe.up-and-down", went > 20 and p.read()[:2] == value[:2], {"page moved": went, "value": [value, p.read()]})
+
+    # The fingers take the page 240 points; the far slider comes under the pointer after 330 or so, coasting.
+    went = {}
+    for where, aside in (("over", 0), ("aside", 220)):
+        p.top()
+        p.point(above=50, aside=aside)
+        value, place = p.read("far"), p.place()
+        p.swipe(dy=40, n=6, rest=False)
+        went[where] = p.rest() - place
+    check("slider-swipe.coasting", went["over"] > 420 and went["over"] > 0.7 * went["aside"] and p.read("far")[:2] == value[:2],
+          {"page went": went, "value": [value, p.read("far")]})
 
     p.top()
     value, place = p.read(), p.place()

@@ -470,8 +470,13 @@ with `onSwipe` (`crates/backend-rune/src/swipe.rs`); of the library's controls, 
   what is around's, for all of it. A stroke that began elsewhere never becomes the control's, so
   one that scrolls a page goes on when a slider comes under the pointer.
 - The value moves by the fingers' travel over the knob's travel, from where it was, as a drag of
-  the knob; past an end it stays there until the fingers come back.
+  the knob. Past an end it stays at the end, and turning back moves it at once: nothing shows how
+  far past the fingers are.
 - Nothing coasts: the lift settles the value (`onChangeEnd`), and the page does not glide.
+- Another stroke's glide goes on over a control. Ours, a list's own, sends no events: a control that
+  comes under the pointer hears nothing of it. macOS's momentum events are dropped by the window
+  before any element (below). An element that does get momentum keeps it only after a stroke that
+  was its own.
 - A mouse's wheel is no swipe: over a slider it scrolls what is around, as before.
 - Not every slider: a long form's sliders do not take strokes unless it asks.
 - **Natural scrolling.** What we get is how the content is to move, which is the fingers' way only

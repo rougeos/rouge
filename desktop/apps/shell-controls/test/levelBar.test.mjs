@@ -74,3 +74,17 @@ test("under the pointer the level lands at once, also when the system says it la
   set(tree, 0.8);
   assert.equal(motion(tree), 0.2, "and back to where the press was");
 });
+
+test("two fingers that turn back past an end move the level at once (T2900)", () => {
+  const values = [];
+  let tree;
+  act(() => {
+    tree = create(h(m.LevelBar, { label: "Volume", icon: m.sunDim, value: 0.5, testID: "l", onChange: (v) => values.push(v) }));
+  });
+  // A line of 100 pt.
+  const swipe = (phase, dx) => act(() => host(tree, "l-track").props.onSwipe({ phase, dx, w: 160 }));
+  swipe("down", 150);
+  assert.equal(values.at(-1), 1);
+  swipe("up", 140);
+  assert.equal(values.at(-1), 0.9);
+});

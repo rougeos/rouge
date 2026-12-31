@@ -111,7 +111,8 @@ export const LevelBar: FC<LevelBarProps> = props => {
       pointed.current = undefined;
     }
   }, [level]);
-  // The level as a swipe began, which the fingers' travel is counted from.
+  // Where a swipe's travel is counted from: the level as it began, moved along while the fingers
+  // are past an end.
   const swipedFrom = useRef(level);
   const rounded = (v: number) => clamp(Math.round(v * 100) / 100);
   const set = (v: number) => {
@@ -134,7 +135,10 @@ export const LevelBar: FC<LevelBarProps> = props => {
       swipedFrom.current = level;
     }
     setIsHeld(e.phase !== "up");
-    const to = swipedFrom.current + e.dx / Math.max(1, e.w - LINE_START - LINE_END);
+    const at = swipedFrom.current + e.dx / Math.max(1, e.w - LINE_START - LINE_END);
+    const to = clamp(at);
+    // Nothing shows how far past an end the fingers are, so turning back moves at once.
+    swipedFrom.current += to - at;
     pointed.current = rounded(to);
     set(to);
   };

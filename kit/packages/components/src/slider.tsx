@@ -213,7 +213,8 @@ export const Slider: FC<SliderProps> = props => {
   const catcher = useRef<HostNode>(null);
   // The value at the press, which a drag taken away gives back.
   const from = useRef(v);
-  // The value as a swipe began, which the fingers' travel is counted from.
+  // Where a swipe's travel is counted from: the value as it began, moved along while the fingers
+  // are past an end.
   const swipedFrom = useRef(v);
   const ahead = `slider${useId()}-ahead`;
 
@@ -260,7 +261,11 @@ export const Slider: FC<SliderProps> = props => {
     if (e.phase === "down") {
       swipedFrom.current = v;
     }
-    const n = snap(swipedFrom.current + (e.dx / Math.max(1, e.w - knob)) * span);
+    const at = swipedFrom.current + (e.dx / Math.max(1, e.w - knob)) * span;
+    const held = clamp(at, min, max);
+    // Nothing shows how far past an end the fingers are, so turning back moves at once.
+    swipedFrom.current += held - at;
+    const n = snap(held);
     setGrip(e.phase === "up" ? "released" : "swiped");
     change(n);
     if (e.phase === "up") {

@@ -1,5 +1,6 @@
 // Sliders in a scrolling page, for two fingers swiped over them (test/slider_swipe.py; T2900). The
-// first may be swiped, the second may not, the third is off; each says its value and what it was told.
+// first may be swiped, the second may not, the third is off; the last, which may, is further down,
+// for a coasting page to carry under the pointer. Each says its value and what it was told.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -83,7 +84,9 @@ const App: FC = () => (
       <Probe id="swiped" isSwipeable isDisabled={false} />
       <Probe id="plain" isSwipeable={false} isDisabled={false} />
       <Probe id="off" isSwipeable isDisabled />
-      {ROWS.map(i => <Filler key={i} />)}
+      {ROWS.slice(0, 3).map(i => <Filler key={i} />)}
+      <Probe id="far" isSwipeable isDisabled={false} />
+      {ROWS.slice(3).map(i => <Filler key={i} />)}
     </Content>
   </Page>
 );

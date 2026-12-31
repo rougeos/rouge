@@ -4,7 +4,8 @@
 //! The stroke is the element's when its first movement goes more sideways than up or down, and stays
 //! its until the fingers lift: the renderer then asks no one else and scrolls nothing. Any other
 //! stroke is left to what is around, and so is one that began elsewhere. A mouse's wheel is not a
-//! stroke, and the system's momentum moves nothing.
+//! stroke. Momentum that follows a stroke of the element's moves nothing and is kept; any other
+//! momentum is left to what is around.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,9 +28,45 @@ enum Stroke {
     Around,
 }
 
+/// The strokes as the elements have heard them.
+#[derive(Default)]
+struct Strokes {
+    /// Where the stroke in progress stands, for each element that heard it begin.
+    now: HashMap<NodeId, Stroke>,
+    /// The element whose stroke lifted last, until the fingers begin another.
+    lifted: Option<NodeId>,
+}
+
+impl Strokes {
+    /// What an event is to element `id`: what it is told, and whether the event is kept from what is
+    /// around.
+    fn event(&mut self, id: NodeId, w: &WheelEvent) -> (Option<(&'static str, f32)>, bool) {
+        if w.momentum {
+            return (None, self.lifted == Some(id));
+        }
+        if w.phase == GesturePhase::Began {
+            self.lifted = None;
+        }
+        let (next, told, is_kept) = step(self.now.get(&id).copied(), w);
+        match next {
+            Some(next) => self.now.insert(id, next),
+            None => self.now.remove(&id),
+        };
+        if matches!(told, Some(("up", _))) {
+            self.lifted = Some(id);
+        }
+        (told, is_kept)
+    }
+}
+
 thread_local! {
-    // The elements' handlers run on the drawing thread.
-    static STROKES: RefCell<HashMap<NodeId, Stroke>> = RefCell::default();
+    // The window's hook and the elements' handlers run on the drawing thread.
+    static STROKES: RefCell<Strokes> = RefCell::default();
+}
+
+/// The fingers began a stroke, over whatever it is (platform.rs): the one before is no one's now.
+pub(crate) fn fingers_began() {
+    STROKES.with_borrow_mut(|all| all.lifted = None);
 }
 
 /// Which way the fingers went, from the way the content is to go: they are the same with natural
@@ -78,18 +115,7 @@ pub(crate) fn swiped(e: El, id: NodeId, p: &Props) -> El {
             return false;
         }
         tx.live_only();
-        // The system's momentum is nobody's here: it neither moves the control nor what is around it.
-        if w.momentum {
-            return true;
-        }
-        let (told, is_kept) = STROKES.with_borrow_mut(|all| {
-            let (next, told, is_kept) = step(all.get(&id).copied(), &w);
-            match next {
-                Some(next) => all.insert(id, next),
-                None => all.remove(&id),
-            };
-            (told, is_kept)
-        });
+        let (told, is_kept) = STROKES.with_borrow_mut(|all| all.event(id, &w));
         if let Some((phase, dx)) = told {
             emit(Event::Swipe { id, phase, dx, w: rect.get()[2] });
         }
@@ -100,8 +126,8 @@ pub(crate) fn swiped(e: El, id: NodeId, p: &Props) -> El {
 /// Elements that are gone have no stroke.
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
     STROKES.with_borrow_mut(|all| {
-        if !all.is_empty() {
-            gone.iter().for_each(|id| _ = all.remove(id));
+        if !all.now.is_empty() {
+            gone.iter().for_each(|id| _ = all.now.remove(id));
         }
     });
 }
@@ -144,5 +170,47 @@ mod tests {
         let (said, kept) = told(&[(Moved, 40.0, 0.0), (Ended, 0.0, 0.0)]);
         assert_eq!(said, []);
         assert_eq!(kept, [false, false]);
+    }
+
+    /// Momentum as macOS sends it after a lift, its own began, movements and end: which of it an element keeps.
+    fn momentum(all: &mut Strokes, id: NodeId) -> Vec<bool> {
+        [(Began, 0.0, -20.0), (Moved, 0.0, -10.0), (Ended, 0.0, 0.0)]
+            .map(|(phase, dx, dy)| {
+                let (told, is_kept) = all.event(id, &WheelEvent::new(dx, dy).phase(phase).precise(true).momentum(true));
+                assert!(told.is_none(), "momentum moves nothing");
+                is_kept
+            })
+            .to_vec()
+    }
+
+    fn stroke(all: &mut Strokes, id: NodeId, events: &[(GesturePhase, f32, f32)]) {
+        for &(phase, dx, dy) in events {
+            all.event(id, &WheelEvent::new(dx, dy).phase(phase).precise(true));
+        }
+    }
+
+    const SIDEWAYS: [(GesturePhase, f32, f32); 3] = [(Began, 0.0, 0.0), (Moved, 8.0, 0.0), (Ended, 0.0, 0.0)];
+    const UP: [(GesturePhase, f32, f32); 3] = [(Began, 0.0, 0.0), (Moved, 0.0, -8.0), (Ended, 0.0, 0.0)];
+
+    #[test]
+    fn momentum_is_kept_only_after_a_stroke_of_the_elements() {
+        let mut all = Strokes::default();
+        stroke(&mut all, 1, &SIDEWAYS);
+        assert_eq!(momentum(&mut all, 1), [true, true, true]);
+        assert_eq!(momentum(&mut all, 2), [false, false, false], "another element's");
+        // A flick up or down over the element is the panel's, and so is its momentum.
+        stroke(&mut all, 1, &UP);
+        assert_eq!(momentum(&mut all, 1), [false, false, false]);
+    }
+
+    #[test]
+    fn momentum_of_a_stroke_that_began_elsewhere_is_left_to_what_is_around() {
+        let mut all = Strokes::default();
+        // The panel coasts and the element comes under the pointer: it heard no stroke.
+        assert_eq!(momentum(&mut all, 1), [false, false, false]);
+        // Nor after a stroke of its own, once the fingers have begun another elsewhere.
+        stroke(&mut all, 1, &SIDEWAYS);
+        all.lifted = None; // `fingers_began`, the window's.
+        assert_eq!(momentum(&mut all, 1), [false, false, false]);
     }
 }
