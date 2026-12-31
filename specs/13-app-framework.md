@@ -311,7 +311,8 @@ In the OS image the framework is a BuildStream element like everything else of o
 - Every app may open a web link in the browser, only right after a press in that app.
 - A browser may open an installed app by the app's own link (`example://`), right after a press; the computer asks the first time for each app (D473, lead coordinator, 2026-12-28). A browser is the one that comes with the system, or an app that the person has chosen for web links. Other sandboxed apps may not yet.
   - A key counts as a press (Enter, Space on a button, a shortcut), a typed letter does not (the owner and the lead coordinator, 2026-12-29).
-  - When two installed apps declare the same kind of link, nothing is handed over before the person has chosen one of them, and an app that comes later changes nothing (T2596, T2597). Our store refuses or marks the second app.
+  - When two installed apps declare the same kind of link, nothing is handed over before the person has chosen one of them, and an app that comes later changes nothing (T2596, T2597). Several apps may declare the same kind, and the person is asked the first time also where only one does, but for an app that comes with the system (D491, owner, 2026-12-31).
+  - A web address of a domain that belongs to an app opens in it with no question, once the ownership of the domain is verified (D491). One app a domain. The format is open (T2932), and nothing of it is built.
 - Only the browser fills in saved passwords and passkeys.
 - Each app with a page open runs an engine of its own.
 - The camera, the microphone, the location, notifications and the screen: our browser has them from its first release. In any other app a page's request is refused at first; how it could be granted is open.
