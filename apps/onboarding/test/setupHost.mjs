@@ -23,6 +23,7 @@ const built = await build({
       export { useZonePicker } from "./useZonePicker.ts";
       export { startFakeCities } from "@rouge-kit/system/testing";
       export { useSetupZone } from "./useSetupZone.ts";
+      export { useSetupAppearance } from "./useSetupAppearance.ts";
       export { usePersonalSetup } from "./usePersonalSetup.ts";
       export { ComputerSetup } from "./computerSetup.tsx";
       export { computerDraft } from "./computerAnswers.ts";
@@ -76,5 +77,5 @@ globalThis.__kitHost = {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 export const {
   ComputerSetup, computer, current, useSystemValue, watch, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
-  useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, usePersonalSetup, ShellSurface, Window,
+  useComputerSetup, useSetupNetwork, SetupPrivacy, usePrivacyCities, ZonePicker, useZonePicker, startFakeCities, useSetupZone, useSetupAppearance, usePersonalSetup, ShellSurface, Window,
 } = await import(pathToFileURL(bundle).href);

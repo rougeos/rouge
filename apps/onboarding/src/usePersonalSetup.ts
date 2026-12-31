@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { controller, mayConfirm } from "@rouge-kit/react";
 import { current, useSystemValue, type Accounts, type AccountsService } from "@rouge-kit/system";
 import { finishPersonalSetup, type PersonalSetupResult } from "./finishPersonalSetup.ts";
+import type { SetupAppearanceController } from "./useSetupAppearance.ts";
 
 //
 // Types.
@@ -12,7 +13,7 @@ export interface PersonalSetupController {
   /** Only false lets the program fade out over the desktop. */
   readonly isDue: boolean | undefined;
   readonly isFinishing: boolean;
-  readonly failure: Exclude<PersonalSetupResult, "done"> | undefined;
+  readonly failure: "appearance" | Exclude<PersonalSetupResult, "done"> | undefined;
   readonly finish: (() => void) | undefined;
 }
 
@@ -21,7 +22,9 @@ export interface PersonalSetupController {
 //
 
 export const usePersonalSetup = controller(function usePersonalSetup(
-  accounts: Accounts, service: Pick<AccountsService, "change">, areChoicesSaved: boolean,
+  accounts: Accounts,
+  service: Pick<AccountsService, "change">,
+  choices: Pick<SetupAppearanceController, "isAvailable" | "canConfirm" | "confirm">,
 ): PersonalSetupController {
   const list = useSystemValue(accounts.list);
   const own = list.kind === "value" && list.value.own.isSignedIn ? list.value.own : undefined;
@@ -41,6 +44,8 @@ export const usePersonalSetup = controller(function usePersonalSetup(
     || (own.revision === shown.revision && !own.isPersonalSetupDue));
   const isDue = isStale ? undefined : own?.isPersonalSetupDue;
 
+  // Confirming the defaults makes the controls busy. Only losing the settings or
+  // the account connection cancels that request, not a redraw while it saves.
   useLayoutEffect(() => {
     setFinishing(false);
     setFailure(undefined);
@@ -48,17 +53,21 @@ export const usePersonalSetup = controller(function usePersonalSetup(
       request.current?.abort();
       request.current = undefined;
     };
-  }, [accounts, service, areChoicesSaved]);
+  }, [accounts, service, choices.isAvailable]);
 
   const finish = async () => {
-    if (!mayConfirm() || !own || request.current || current(accounts.list) !== list) {
+    if (!mayConfirm() || !own || !choices.canConfirm || request.current || current(accounts.list) !== list) {
       return;
     }
     const call = new AbortController();
     request.current = call;
     setFinishing(true);
     setFailure(undefined);
-    const end = await finishPersonalSetup(own, accounts, service, call.signal);
+    // Start while the press is current. The account revision is checked again after saving.
+    const saved = await choices.confirm(call.signal).catch(() => false);
+    const end = saved && !call.signal.aborted
+      ? await finishPersonalSetup(own, accounts, service, call.signal)
+      : "appearance";
     if (!call.signal.aborted) {
       request.current = undefined;
       setFinishing(false);
@@ -69,6 +78,6 @@ export const usePersonalSetup = controller(function usePersonalSetup(
   return {
     isDue, isFinishing,
     failure: isDue === false ? undefined : failure,
-    finish: isDue && areChoicesSaved && !isFinishing && own?.may.includes("change") ? finish : undefined,
+    finish: isDue && choices.canConfirm && !isFinishing && own?.may.includes("change") ? finish : undefined,
   };
 });

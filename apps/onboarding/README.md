@@ -51,10 +51,17 @@ or the recovery key to its draft. Once the key is confirmed, the system
 takes over even if sign-in fails.
 
 The signed-in program still needs its own entry and display surfaces.
-Its completion controller watches the signed-in account and accepts Finish
-only after the appearance choices have been saved. It checks the current
-revision and permission before requesting completion. Only a valid
-account reading can end setup. A missing reply never triggers a retry.
+Its appearance controller reads the theme, wallpaper and accent together.
+Opening the page leaves them alone. A selection saves immediately. A
+refused selection needs a new choice before Finish. On first use, Finish
+saves Sunset and Match Wallpaper if those choices are still unanswered.
+An explicit gradient or manual color survives a restart. The desktop
+renames each picture it keeps, so setup compares its contents with the
+shipped files to identify the selected tile.
+
+Only after the appearance saves succeed does Finish check the signed-in
+account's current revision and permission and ask to end setup. Only a
+valid account reading can end setup. A missing reply never triggers a retry.
 
 The five pictures in `wallpapers/` come from the
 [approved gradients](../../kit/apps/prototypes/materials/wallpaper-tint.ts)

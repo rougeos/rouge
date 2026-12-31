@@ -58,10 +58,12 @@ export const SetupAccount: FC<SetupAccountProps> = props => {
   // D248's first-account exception. Never put either value in props or in the draft.
   const password = useRef("");
   const repeated = useRef("");
-  const [match, setMatch] = useState<"empty" | "different" | "same">("empty");
+  const [match, setMatch] = useState<"empty" | "typing" | "different" | "same">("empty");
   const type = (field: RefObject<string>, text: string) => {
     field.current = text;
-    setMatch(!repeated.current ? "empty" : password.current === repeated.current ? "same" : "different");
+    // A partial confirmation is expected. Announce a mismatch only at full length or on Return.
+    setMatch(!repeated.current ? "empty" : repeated.current.length < password.current.length ? "typing"
+      : password.current === repeated.current ? "same" : "different");
   };
   const isMaking = account.kind === "making";
   const isDisabled = isSaving || isMaking;
@@ -99,7 +101,8 @@ export const SetupAccount: FC<SetupAccountProps> = props => {
         </SectionRow>
         <SectionRow label={t`Confirm password`} isLabelOfControl>
           <TextInput label={t`Confirm password`} variant="row" isSecure isDisabled={isDisabled}
-            testID="setup-repeat" onChange={text => type(repeated, text)} />
+            testID="setup-repeat" onChange={text => type(repeated, text)}
+            onSubmit={match === "typing" ? () => setMatch("different") : undefined} />
         </SectionRow>
         <SectionRow label={t`Computer name`} isLabelOfControl>
           <TextInput label={t`Computer name`} variant="row" placeholder={t`Name this computer`} spelling="off"
