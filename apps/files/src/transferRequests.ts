@@ -3,15 +3,10 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { TransferAttempt, TransferResult } from "./transferQueue.ts";
-import { writeFilesDb } from "./writeFilesDb.ts";
+import { isBusy, writeFilesDb } from "./writeFilesDb.ts";
 
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
-
-function isBusy(error: unknown) {
-  const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
-  return code === "SQLITE_BUSY" || (code === "ERR_SQLITE_ERROR" && ((errcode ?? 0) & 0xff) === 5);
-}
 
 // A busy database prevented even trying the claim UPDATE.
 export class ClaimBlocked extends Error {}

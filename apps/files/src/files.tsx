@@ -6,9 +6,20 @@ import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
 import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
+import type { VolumeFolders } from "./folderCache.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+
+//
+// Types.
+//
+
+export interface VolumeRequest {
+  readonly location: VolumeLocation;
+  readonly name: string;
+  readonly folders: VolumeFolders;
+}
 
 //
 // Constants.
@@ -36,7 +47,7 @@ export interface FilesProps {
   readonly disks?: Disks;
   readonly initialVolume?: VolumeLocation;
   readonly testID: string;
-  readonly onNewWindow?: (location?: VolumeLocation) => void;
+  readonly onNewWindow?: (location?: VolumeRequest) => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
 }
@@ -134,7 +145,9 @@ export const Files: FC<FilesProps> = props => {
         initialPath={active?.initial?.path}
         ejectLabel={drive && drive.status !== "ejecting" ? ejectLabel(drive) : undefined}
         testID={testID}
-        onNewWindow={onNewWindow && (path => onNewWindow(active?.initial ? { ...active.initial, path } : undefined))}
+        onNewWindow={onNewWindow && (path => onNewWindow(active?.initial && volume
+          ? { location: { ...active.initial, path }, folders: active.folders, name: volume.name }
+          : undefined))}
         onVisit={active ? undefined : onVisit}
         onSearch={onSearch}
         onResizeSidebar={sidebar.resize}

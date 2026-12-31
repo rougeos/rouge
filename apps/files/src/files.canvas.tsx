@@ -16,6 +16,7 @@ import { useSidebar } from "./useSidebar.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
 import type { FilesView, WindowState } from "./windowState.ts";
+import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
 //
 // Constants.
@@ -219,6 +220,11 @@ interface DiskPreviewProps {
   readonly initial: "ready" | "busy" | "matching";
 }
 
+interface WindowPreviewProps {
+  readonly folder: string;
+  readonly reason: "noRoom" | "inUse";
+}
+
 interface EjectPreviewProps {
   /** Travel has already failed to eject, and fails again at each try. */
   readonly isFailing?: boolean;
@@ -234,7 +240,7 @@ const Scene = tiwi.view`
   h-full
 `;
 
-const SystemOverlay = tiwi.view`
+const WindowOverlay = tiwi.view`
   absolute
   inset-0
   rounded-window
@@ -342,6 +348,43 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   );
 };
 
+// The folder is readable in both cases. Only the busy writer clears on Retry.
+const WindowPreview: FC<WindowPreviewProps> = props => {
+  const { folder, reason } = props;
+  const [step, setStep] = useState<"ready" | "trying" | "failed" | "open" | "cancelled">("ready");
+  useEffect(() => {
+    if (step !== "trying") {
+      return;
+    }
+    const attempt = setTimeout(() => setStep(reason === "noRoom" ? "failed" : "open"), 650);
+    return () => clearTimeout(attempt);
+  }, [step, reason]);
+
+  return (
+    <Scene role="none">
+      <SampleFiles
+        key={step === "open" ? folder : "home"}
+        initial={step === "open" ? { ...HOME, path: folder } : { ...HOME, selected: [folder] }}
+      />
+      {step !== "open" && step !== "cancelled" && (
+        <WindowOverlay role="none">
+          <Preview>
+            <WindowStorageDialog
+              folder={folder}
+              reason={reason}
+              retry={step}
+              testID="files-window-storage"
+              onOpenTemporary={() => setStep("open")}
+              onRetry={() => setStep("trying")}
+              onCancel={() => setStep("cancelled")}
+            />
+          </Preview>
+        </WindowOverlay>
+      )}
+    </Scene>
+  );
+};
+
 const DiskPreview: FC<DiskPreviewProps> = props => {
   const { initial } = props;
   const [disks, setDisks] = useState(initial === "matching" ? MATCHING_DISKS : DISKS);
@@ -413,7 +456,7 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
       <SampleFiles initial={HOME} locations={locations} />
       {/* The system owns this dialog. Files never receives the name of the other app. */}
       {(photos === "busy" || photos === "show" || photos === "save") && (
-        <SystemOverlay role="none">
+        <WindowOverlay role="none">
           <Preview>
             {photos === "busy" ? (
               <Dialog
@@ -445,7 +488,7 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
               />
             )}
           </Preview>
-        </SystemOverlay>
+        </WindowOverlay>
       )}
     </Scene>
   );
@@ -507,7 +550,7 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
       ) : <SampleFiles initial={HOME} locations={locations} />}
       {/* The system's dialog, in the words the desktop's own has (T111). */}
       {isRefused ? (
-        <SystemOverlay role="none">
+        <WindowOverlay role="none">
           <Preview>
             <Dialog
               title={t`Disk Not Ejected`}
@@ -521,7 +564,7 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
               onCancel={() => setRefused(false)}
             />
           </Preview>
-        </SystemOverlay>
+        </WindowOverlay>
       ) : undefined}
     </Scene>
   );
@@ -578,6 +621,14 @@ export const Empty = entry("Empty folder", () => (
 export const Search = entry("No matches", () => (
   <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
 ), COMPACT);
+
+export const NoWindowSpace = entry("No space to save a window", () => (
+  <WindowPreview folder="Downloads" reason="noRoom" />
+), WINDOW);
+
+export const WindowBusy = entry("Window storage is busy", () => (
+  <WindowPreview folder="Documents" reason="inUse" />
+), WINDOW);
 
 export const EjectDrive = entry("Eject a drive", () => <EjectPreview />, DISK_STAGE);
 export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />, DISK_STAGE);

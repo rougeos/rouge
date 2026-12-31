@@ -129,11 +129,12 @@
     "i0qMbrOo": {
       "source": "Home",
       "where": [
-        "src/fileDialog.tsx:160",
-        "src/files.tsx:76",
+        "src/fileDialog.tsx:161",
+        "src/files.tsx:87",
         "src/filesBrowser.tsx:34",
         "src/filesNeighbor.tsx:36",
-        "src/saveActions.tsx:121"
+        "src/saveActions.tsx:121",
+        "src/startFiles.tsx:454"
       ],
       "state": "draft",
       "translation": "Persönlicher Ordner"
@@ -1092,7 +1093,8 @@
     "6gRgw8Tt": {
       "source": "Retry",
       "where": [
-        "src/folderStatus.tsx:44"
+        "src/folderStatus.tsx:44",
+        "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
       "translation": "Wiederholen"
@@ -1298,6 +1300,54 @@
         "one": "{$count} Objekt wird übertragen",
         "other": "{$count} Objekte werden übertragen"
       }
+    },
+    "S54j7k19": {
+      "source": "Still Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Fenster kann weiterhin nicht gesichert werden"
+    },
+    "orCw9eC0": {
+      "source": "Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Fenster kann nicht gesichert werden"
+    },
+    "Q08EExDu": {
+      "source": "There’s no space left. Open “{$folder}” in a temporary window to make room. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "Kein Speicherplatz mehr. Öffne „{$folder}“ in einem temporären Fenster, um Platz zu schaffen. „Dateien“ merkt sich weder den Ordner noch die Ansicht. Änderungen an deinen Dateien bleiben erhalten."
+    },
+    "-yhQA4Q8": {
+      "source": "Storage is busy. Retry in a moment or open “{$folder}” in a temporary window. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Der Speicher ist belegt. Versuche es gleich noch einmal oder öffne „{$folder}“ in einem temporären Fenster. „Dateien“ merkt sich weder den Ordner noch die Ansicht. Änderungen an deinen Dateien bleiben erhalten."
+    },
+    "kNGLX6La": {
+      "source": "Retrying…",
+      "where": [
+        "src/windowStorageDialog.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "Erneuter Versuch …"
+    },
+    "ci5kANAM": {
+      "source": "Open Temporary Window",
+      "where": [
+        "src/windowStorageDialog.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "Temporäres Fenster öffnen"
     }
   }
 }

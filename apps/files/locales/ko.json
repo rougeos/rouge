@@ -129,11 +129,12 @@
     "i0qMbrOo": {
       "source": "Home",
       "where": [
-        "src/fileDialog.tsx:160",
-        "src/files.tsx:76",
+        "src/fileDialog.tsx:161",
+        "src/files.tsx:87",
         "src/filesBrowser.tsx:34",
         "src/filesNeighbor.tsx:36",
-        "src/saveActions.tsx:121"
+        "src/saveActions.tsx:121",
+        "src/startFiles.tsx:454"
       ],
       "state": "draft",
       "translation": "홈"
@@ -1090,7 +1091,8 @@
     "6gRgw8Tt": {
       "source": "Retry",
       "where": [
-        "src/folderStatus.tsx:44"
+        "src/folderStatus.tsx:44",
+        "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
       "translation": "다시 시도"
@@ -1292,6 +1294,54 @@
         ],
         "other": "{$count}개 항목 전송 중"
       }
+    },
+    "S54j7k19": {
+      "source": "Still Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "여전히 창을 저장할 수 없음"
+    },
+    "orCw9eC0": {
+      "source": "Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "창을 저장할 수 없음"
+    },
+    "Q08EExDu": {
+      "source": "There’s no space left. Open “{$folder}” in a temporary window to make room. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "저장 공간이 부족합니다. 임시 창에서 ‘{$folder}’ 폴더를 열어 공간을 확보하세요. 파일 앱은 폴더와 레이아웃을 기억하지 않습니다. 파일 변경 사항은 그대로 적용됩니다."
+    },
+    "-yhQA4Q8": {
+      "source": "Storage is busy. Retry in a moment or open “{$folder}” in a temporary window. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "저장소가 사용 중입니다. 잠시 후 다시 시도하거나 임시 창에서 ‘{$folder}’ 폴더를 여세요. 파일 앱은 폴더와 레이아웃을 기억하지 않습니다. 파일 변경 사항은 그대로 적용됩니다."
+    },
+    "kNGLX6La": {
+      "source": "Retrying…",
+      "where": [
+        "src/windowStorageDialog.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "다시 시도 중…"
+    },
+    "ci5kANAM": {
+      "source": "Open Temporary Window",
+      "where": [
+        "src/windowStorageDialog.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "임시 창 열기"
     }
   }
 }
