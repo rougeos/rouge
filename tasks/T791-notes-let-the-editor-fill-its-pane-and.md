@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (editor landing)
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T19:39Z
+updated: 2026-12-30T23:24Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
@@ -292,3 +292,4 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-30T19:24Z Mac document-tab follow-up: likely cause is the check, not the keys. A Mac's Tab stops at buttons only with "Keyboard navigation" on (the renderer follows the setting), so from the editor there was nowhere to go. The check now has text fields around the editor (kit/t791-mac-tab, 48ad5d7672). Trial on a hosted Mac shows both variants: gh-52822865471.
 - 2026-12-30T19:39Z Mac follow-up done, kit/t791-mac-tab at 48ad5d7672. Cause: the check, not the keys or the editor. A Mac's Tab stops at buttons only with "Keyboard navigation" on, so from the editor there was no other stop. The check now has text fields around the editor. Hosted Mac gh-52823052453: 6 of 6 green as committed, 2 more with the setting on; the old buttons fail with it off (2 of 2) and pass with it on (3 of 3). Linux arm64 document_tab.py 11 of 11 (gh-52822901888); typecheck passes (gh-52825112130). No renderer change. Ready to be joined into joint-82.
 - 2026-12-30T19:39Z The Mac check is corrected and joined into the 82nd build's branch (4f623821d3): the editor was right, the check asked for buttons, where a Mac's Tab stops only with a setting that is off by default.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

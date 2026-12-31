@@ -2,10 +2,10 @@
 id: T2803
 title: Desktop: an X11 app comes in front the first time it is opened, also after the question whether to open it
 status: in-progress
-owner: Kit agent (X11 in front)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T19:38Z
+updated: 2026-12-30T21:47Z
 ---
 
 ## Goal
@@ -36,3 +36,10 @@ A Wayland app after the same question, and the same X11 app's second start witho
 - 2026-12-30T19:21Z The coordinator decided: a start made from the desktop counts 60 s for the app's first window, while still the last press. Building it on kit/x11-front.
 - 2026-12-30T19:21Z The journal of the test computer: the question was answered 27 s after the start, and the first window came 6.5 s after that answer, so the window was not late. The app also replaced itself by a new process before its first window. Both are tried now.
 - 2026-12-30T19:38Z Real times point elsewhere than the 10 s alone: an app that starts itself anew was refused because its first instance had used the press. Built the 60 s start and the replacement rule (5f13fc458e); red without it on arm64 locally. Hosted runs on both processors under way.
+- 2026-12-30T21:17Z Head bf6e7a8037 on kit/x11-front. Short runs gh-52836828179 (arm64) and gh-52836839581 (x86_64): green with, red without; only held_pictures fails, the same without the repair.
+  - Full headless runs still going: gh-52836850687 (arm64), gh-52836862040 (x86_64). Left: read them, then the coordinator's workflow and landing; the test computer's case is not confirmed.
+- 2026-12-30T21:17Z assigned: kit-coordinator
+- 2026-12-30T21:17Z Handed in at bf6e7a8037 (kit/x11-front). Short runs pass on both processors, red without the repair. It is read by the coordinator first and goes into the build after the 82nd. Two full runs of the compositor's checks are still to be read: gh-52836850687, gh-52836862040.
+- 2026-12-30T21:47Z Read whole by the coordinator at bf6e7a8037: accepted for the 83rd build.
+  - A start counts 60 s for that app only, and the next press or any typing ends it at once.
+  - The two full hosted runs were red in the pictures step and in one step that ran out of file handles in a single long process. The first is red without this change too; both steps pass in the workflow, which cuts the checks into parts. The workflow's run with the 83rd build decides.

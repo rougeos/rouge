@@ -2,11 +2,10 @@
 id: T1543
 title: Menus: one longer than its room scrolls
 status: in-progress
-owner: kit-coordinator
+owner: Kit agent (long menus)
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T14:11Z
-waiting: the owner
+updated: 2026-12-30T23:45Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long, two ways
 priority: high
@@ -114,6 +113,8 @@ Lean: 1
   - The list that scrolls by itself while you hold still is being fixed separately and can still happen here.
   - Your turn: Mask or soft edge? If it is Mask, I finish it and it ships.
   - the canvas around it is older than main's
+- 2026-12-30T22:15Z owner: Yes, mask without soft edge is better. But the version here is buggy, it starts by displaying a larger mask (2x item size) before taking the right size.
+- 2026-12-30T22:16Z agent, state: Mask it is, without the soft edge. Finding out why it starts at twice an item's height
 
 ## Done when
 
@@ -352,3 +353,14 @@ Lean: 1
   - The check for it is red without the repair and green with it (22 of 22), on hosted Linux with the look of iteration 7. Not tried on a real trackpad, nor on macOS.
   - 41 older checks of long menus are red with and without the repair. They are gone through after the owner's choice of look, and before this lands.
   - It needs a change in the renderer, so this task goes into desktop 82, not 81.
+- 2026-12-30T22:16Z The owner, in the thread, 2026-12-30T22:15Z: "Yes, mask without soft edge is better. But the version here is buggy, it starts by displaying a larger mask (2x item size) before taking the right size."
+  - The look is settled: Mask, no soft edge, no blur, the arrow and the mask fading in together over one item's height. The mask's size at the start is repaired first and shown again.
+- 2026-12-30T22:16Z assigned: Kit agent (long menus)
+- 2026-12-30T22:19Z Mask's wrong size at the start: cause found by reading the sources. The renderer's scroll fade has no partial opacity for a hard-edged mask: while the arrow is coming in it draws the ramp 200 times wider and places it with a 1/127 offset, which hides 1.57 rows' worth instead of one. Next: a check that reads each frame's pixels, red on iteration 7, then the repair.
+- 2026-12-30T22:21Z Repair written and pushed (kit/t1543-arrow-blur 409afdfb61), no renderer change: each end's rows are erased by a mask one row high (4 pt under the menu's edge, 28 pt in all) whose opacity follows the scroll, as the arrow's does. The preview entry is now 'Menu: long' alone, long names and the long list beside it. Runs going: the frame check without the repair (52851781600), with it on arm64 (52851984643) and x86_64 (52852015867).
+- 2026-12-30T22:36Z Seen off screen on the Mac and repaired: the first form of the mask let the list grow past the menu (ecc9cef2c8). The entry now draws with the list in its panel, both arrows' rooms clear. Frame check running: arm64 52854360843, x86_64 52854379498, and without the repair 52853931460. tsc in kit is clean.
+- 2026-12-30T22:57Z Still working: the mask is right in the window in every finger-scroll frame looked at, but in a popup surface in the check's taller window the first row is missing while the menu rests at the top. Cause not yet known; a traced hosted run (52857486740) is looking at it. Not ready to show.
+- 2026-12-30T23:28Z Found more: in a popup surface the masks are not given their strength until the first scroll, so a menu opens with the first row erased. Tracing why (run 52862065834).
+  - The older long-menu checks on the same commit (run 52858942553): many fail, some of them about resting the pointer on an arrow. A run with the old backend (52861813475) will say which of them the mask caused.
+- 2026-12-30T23:45Z Cause of the erased first row in a popup: the renderer draws a new live binding at the element's static value until its source next changes, and the top mask's value (0 at rest at the top) never changes. Repaired by giving each mask that value as its static opacity (6ecf79d85d).
+  - The mask also broke things the old backend does not (resting on an arrow, a select opening at its chosen row, keys): a run is narrowing down which part (wrapper or masks). Not ready to show.

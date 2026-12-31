@@ -1,11 +1,11 @@
 ---
 id: T2823
 title: Settings — Make the two lines of a settings row easier to distinguish
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:48Z
+updated: 2026-12-30T23:49Z
 parent: T497
 ---
 
@@ -23,3 +23,8 @@ Please try a clearer distinction between the two lines in the shared control. Th
 
 - [ ] Show a shared SectionRow with a short detail, a wrapped detail and a control. Check the design with the owner in the context of setup or Settings.
 - [ ] Tell Apps which preview to use for T497 and T498. Check wrapping, larger text and both appearances before adoption.
+
+## Log
+
+- 2026-12-30T23:49Z started
+- 2026-12-30T23:49Z Design piece taken by a delegated agent: branch kit/t2823-section-row from kit/joint-83; studying the row and its history.

@@ -1,12 +1,11 @@
 ---
 id: T2792
 title: Scrolling: an area with role none still takes a drag
-status: in-progress
+status: done
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:54Z
-blocked: Kit joined 44a2a843ac in desktop 82 at 342a3ecbbf. Waiting for the full build checks and landing. T2801 tracks the accessible positions separately.
+updated: 2026-12-30T23:23Z
 ---
 
 ## Goal
@@ -49,3 +48,9 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 - 2026-12-30T17:58Z blocked: Kit to review and land kit/t2792-scroll-role at 44a2a843ac in desktop 82. The branch adds checks and guidance. Touch and trackpad movement already work.
 - 2026-12-30T18:54Z blocked: Kit joined 44a2a843ac in desktop 82 at 342a3ecbbf. Waiting for the full build checks and landing. T2801 tracks the accessible positions separately.
 - 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.
+- 2026-12-30T23:23Z unblocked
+- 2026-12-30T23:23Z done
+
+## Result
+
+On main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build.

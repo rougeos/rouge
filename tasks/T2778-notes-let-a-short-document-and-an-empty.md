@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:52Z
+updated: 2026-12-30T23:24Z
 parent: T496
 ---
 
@@ -40,3 +40,4 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
 - 2026-12-30T15:44Z checked: With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
 - 2026-12-30T15:44Z The editor's half passes on both processors (52781226229, 52781245570) and is joined into the branch of desktop 82; Apps has the head.
 - 2026-12-30T18:52Z assigned: kit-coordinator
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
