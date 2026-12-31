@@ -958,8 +958,10 @@ test("a database upgrade while a temporary window opens keeps the newer store in
     peer.raw.exec("PRAGMA user_version = 9; COMMIT");
     return memory;
   });
-  await act(async () => { host.window.dialog.alternate.onPress(); });
-  assert.equal(await answer, false);
+  await act(async () => {
+    host.window.dialog.alternate.onPress();
+    assert.equal(await answer, false);
+  });
   assert.equal(host.windows.size, 0);
   assert.equal(peer.raw.get("PRAGMA user_version").user_version, 9);
   assert.deepEqual(windows.keys(), [key]);
