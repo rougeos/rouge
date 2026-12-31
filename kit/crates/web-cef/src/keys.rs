@@ -2,6 +2,8 @@
 //! from `native_key_code` (a virtual key code) and `character`, so both must be right; Windows
 //! key codes are filled too. Text keys are mapped by their character on a US layout, which is
 //! what a proof needs; our own embedding will take the platform's key event as it came.
+//! On Linux the key's place comes from the input itself (`kit_web::physical`), and the virtual
+//! key code here is not used.
 
 use kit_core::surface::{Key, Mods};
 
