@@ -97,7 +97,7 @@ def called(timeout=5.0):
 
 
 helper = Lines([os.path.join(target, "kit-system-fake-helper"), "computer"], env)
-values, answers = {}, []
+values, answers, states = {}, [], {}
 
 
 def take(until, timeout=10.0):
@@ -112,6 +112,7 @@ def take(until, timeout=10.0):
             answers.append((line["write"], line["result"]))
         elif "source" in line:
             values[line["source"].split(".")[1]] = line.get("value")
+            states[line["source"].split(".")[1]] = line.get("state")
     return True
 
 
@@ -332,6 +333,116 @@ try:
     take(lambda: False, 1.0)
     fake.rest(1.0)
     helper.rest(1.0)
+
+    # The zones the computer accepts (T2961): asked only when watched.
+    def zones():
+        return states.get("timeZones"), values.get("timeZones")
+
+    def watch(is_watched):
+        helper.say({"watch": ["computer.timeZones"] if is_watched else []})
+
+    def asked(quiet=0.7):
+        return sum(c.startswith("ListTimezones") for c in calls(quiet))
+
+    def ask(timeout=10.0):
+        """One watch from the start: what the source says, and after how long."""
+        states.pop("timeZones", None)
+        values.pop("timeZones", None)
+        watch(True)
+        started = time.monotonic()
+        take(lambda: "timeZones" in states, timeout)
+        got = zones(), time.monotonic() - started
+        watch(False)
+        return got
+
+    def listed_as(*names):
+        return "value", {"kind": "listed", "zones": list(names)}
+
+    failed_list = "value", {"kind": "failed"}
+
+    report("timeZones" not in states, "zones-are-not-asked-unwatched", states.get("timeZones"))
+
+    command({"zonesMode": "refuse"})
+    got = ask()[0], asked()
+    report(got == (failed_list, 1), "zones-refused-is-failed", got)
+
+    command({"zonesMode": "yes", "zones": []})
+    got = ask()[0], asked()
+    report(got == (failed_list, 1), "zones-none-is-failed-and-asked-again", got)
+
+    command({"zones": ["", "/etc/passwd", "../x", "a//b", "a b", "x" * 129]})
+    got = ask()[0]
+    report(got == failed_list, "zones-only-bad-names-is-failed", got)
+
+    command({"timedate": False})
+    got = ask()[0], asked()
+    report(got == (("noService", None), 0), "zones-no-service", got)
+    command({"timedate": True})
+
+    command({"zonesMode": "hang"})
+    watch(True)
+    states.pop("timeZones", None)
+    started = time.monotonic()
+    # A choice goes while the list is waited for.
+    asking = called()
+    zone = write("timeZone", "Etc/UTC")
+    sent = called()
+    early = "timeZones" in states
+    listed(keyboard=SWISS, language="de_CH.UTF-8", name="a" * 63, timeZone="Etc/UTC")
+    got = asking and asking[0], sent and sent[0], result(zone), early
+    report(got == ("ListTimezones", "SetTimezone", "done", False), "zones-waited-for-holds-up-nothing", got)
+    take(lambda: "timeZones" in states, 20.0)
+    got = zones(), round(time.monotonic() - started)
+    report(got[0] == failed_list and 8 <= got[1] <= 15, "zones-no-answer-is-failed-after-a-limit", got)
+    watch(False)
+    command({"zonesMode": "yes"})
+    fake.rest(0.7)
+
+    # The system's spelling and order; one bad name is dropped and not the list.
+    given = ["Europe/Zurich", "Asia/Kolkata", "a//b", "Asia/Calcutta", "Etc/UTC", "Etc/GMT+1", "UTC", "America/Port-au-Prince"]
+    command({"zones": given})
+    got = ask()[0], asked()
+    report(got == (listed_as(*[z for z in given if z != "a//b"]), 1), "zones-as-the-system-has-them", got)
+    command({"zones": ["Europe/Paris"]})
+    got = ask()[0], asked()
+    report(got == (listed_as(*[z for z in given if z != "a//b"]), 0), "zones-are-asked-once", got)
+
+    # UTC in force with no choice, and Etc/UTC chosen.
+    command({"zone": "UTC"})
+    listed(keyboard=SWISS, language="de_CH.UTF-8", name="a" * 63)
+    ok = take(lambda: values["timeZone"] == {"inForce": "UTC", "kept": {"kind": "unanswered"}})
+    report(ok, "utc-with-no-choice", values.get("timeZone"))
+    n = write("timeZone", "Etc/UTC")
+    sent = called()
+    listed(keyboard=SWISS, language="de_CH.UTF-8", name="a" * 63, timeZone="Etc/UTC")
+    got = sent, result(n)
+    report(got == (("SetTimezone", ["Etc/UTC", True]), "done"), "etc-utc-is-chosen", got)
+
+    # A helper of its own each: the list is kept for a helper's life.
+    def alone(env):
+        other = Lines([os.path.join(target, "kit-system-fake-helper"), "computer"], env)
+        other.say({"watch": ["computer.timeZones"]})
+        end = time.monotonic() + 15
+        try:
+            while (line := other.next(max(0, end - time.monotonic()))) is not None:
+                line = json.loads(line)
+                if line.get("source") == "computer.timeZones":
+                    return line.get("state"), line.get("value")
+        finally:
+            other.proc.stdin.close()
+            other.proc.wait(10)
+
+    command({"zones": [f"Zone/N{i}" for i in range(5000)]})
+    got = alone(env)
+    names = (got[1] or {}).get("zones", []) if got else []
+    report(len(names) == 2048 and names[-1] == "Zone/N2047", "zones-are-bounded-in-number", len(names))
+    command({"zones": ["x" * 128, "y" * 129]})
+    got = alone(env)
+    report(got == listed_as("x" * 128), "zones-are-bounded-in-length", got and got[0])
+    got = alone(dict(env, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={state}/none"))
+    report(got == ("noService", None), "zones-no-bus", got)
+    fake.rest(0.7)
+    take(lambda: False, 1.0)
 
     os.remove(folder + "/answered.json")
     ok = take(lambda: values["keyboard"]["kept"] == {"kind": "unknown"})

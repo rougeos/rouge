@@ -12,6 +12,10 @@
 //! service's properties answer only after 4 s; `{"signals":N}` sends N signals of a change of it in
 //! a row. The end of the input ends it.
 //!
+//! `{"zones":[…]}` sets what `ListTimezones` answers, `{"zonesMode":"yes"|"refuse"|"hang"}` how;
+//! `{"timedate":false}` gives up the time service's name and `true` takes it again; `{"zone":"UTC"}`
+//! is the zone in force from then on, with its signal. It prints `call ListTimezones` for each asking.
+//!
 //! For `kit-system session`: `{"lines":[[what,who,why,mode,user,process],…]}` sets the login
 //! service's list; with `"then":[…]` too, the next reading gives `lines` and those after it `then`.
 //! It prints `read Inhibitors` for each reading, and `call Suspend` as for the other calls.
@@ -39,6 +43,8 @@ struct State {
     variant: String,
     options: String,
     zone: String,
+    zones: Vec<String>,
+    zones_mode: String,
     name: String,
     default_name: String,
     lines: Vec<Inhibitor>,
@@ -144,6 +150,18 @@ impl Time {
     fn timezone(&self) -> String {
         read(&self.0, "Timezone", |s| &s.zone)
     }
+    async fn list_timezones(&self) -> zbus::fdo::Result<Vec<String>> {
+        say("call ListTimezones []");
+        let (mode, zones) = {
+            let state = self.0.lock().unwrap();
+            (state.zones_mode.clone(), state.zones.clone())
+        };
+        match mode.as_str() {
+            "refuse" => Err(zbus::fdo::Error::Failed("cannot read the zones".into())),
+            "hang" => std::future::pending().await,
+            _ => Ok(zones),
+        }
+    }
     async fn set_timezone(
         &self, zone: String, _interactive: bool, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &zbus::Connection,
     ) -> zbus::fdo::Result<()> {
@@ -202,6 +220,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         variant: "fr".into(),
         options: "caps:escape".into(),
         zone: "Europe/Zurich".into(),
+        zones: Vec::new(),
+        zones_mode: "yes".into(),
         // As on a computer that was never named.
         name: String::new(),
         default_name: "rouge-d60f".into(),
@@ -249,6 +269,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if command["restart"] == "locale" {
                 conn.release_name(LOCALE.0).await?;
                 is_restarted = true;
+            }
+            if command.get("zones").is_some() {
+                state.lock().unwrap().zones = serde_json::from_value(command["zones"].clone())?;
+            }
+            if let Some(mode) = command["zonesMode"].as_str() {
+                state.lock().unwrap().zones_mode = mode.into();
+            }
+            match command["timedate"].as_bool() {
+                Some(false) => drop(conn.release_name(TIME.0).await?),
+                Some(true) => conn.request_name(TIME.0).await?,
+                None => {}
+            }
+            if let Some(zone) = command["zone"].as_str() {
+                state.lock().unwrap().zone = zone.into();
+                changed(&conn, TIME).await;
             }
             if let Some(late) = command["late"].as_u64() {
                 state.lock().unwrap().late = late as u32;

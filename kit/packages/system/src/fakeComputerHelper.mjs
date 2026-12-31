@@ -13,7 +13,17 @@ const take = () => {
   const next = read();
   if (next.turn === plan.turn) return;
   plan = next;
-  for (const question of plan.told) tell(question, plan[question]);
+  for (const question of plan.told) {
+    if (question !== "timeZones") tell(question, plan[question]);
+    else if (isZonesWatched) tellZones();
+  }
+};
+// Served only while watched, as the helper does.
+let isZonesWatched = false;
+const tellZones = () => {
+  const { kind } = plan.timeZones;
+  const source = "computer.timeZones";
+  say(kind === "unknown" || kind === "noService" ? { source, state: kind } : { source, state: "value", value: plan.timeZones });
 };
 let plan = read();
 setInterval(take, 20);
@@ -33,8 +43,15 @@ process.stdin.on("data", (chunk) => {
   rest += chunk;
   let at;
   while ((at = rest.indexOf("\n")) >= 0) {
-    const { write, id, value } = JSON.parse(rest.slice(0, at));
+    const { watch, write, id, value } = JSON.parse(rest.slice(0, at));
     rest = rest.slice(at + 1);
+    if (watch !== undefined) {
+      const isNew = watch.includes("computer.timeZones") && !isZonesWatched;
+      isZonesWatched = watch.includes("computer.timeZones");
+      take();
+      if (isNew) tellZones();
+      continue;
+    }
     const question = write.slice("computer.".length);
     take();
     // As the helper does: what cannot be a name is not sent.
