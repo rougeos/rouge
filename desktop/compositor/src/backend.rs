@@ -992,10 +992,16 @@ impl Comp {
         self.lock.screen_comes(screen);
         self.unused_screen_came();
         self.screens[screen].output.set_preferred(mode);
-        self.change_screen(screen, scale, None, Some(mode))?;
+        self.change_screen(screen, self.target_of(screen, scale), None, Some(mode))?;
         self.backend.redraw_all();
         self.schedule_redraw();
         Ok(())
+    }
+
+    /// What a screen lit again or of another mode is changed to: its own scale is what was asked
+    /// of it, an exact size included.
+    fn target_of(&self, screen: ScreenId, scale: f64) -> crate::scale::Target {
+        if scale == self.scale(screen) { crate::scale::Target::Kept } else { crate::scale::Target::Scale(scale) }
     }
 
     /// What a headless screen cannot be.
@@ -1029,7 +1035,7 @@ impl Comp {
             let head = head_of(&mut h.heads, screen);
             (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
             output.set_preferred(mode);
-            self.change_screen(screen, scale, None, Some(mode))?;
+            self.change_screen(screen, self.target_of(screen, scale), None, Some(mode))?;
         } else {
             output.change_current_state(Some(mode), None, None, None);
             output.set_preferred(mode);
