@@ -257,36 +257,115 @@ test("tables given later to a file that is open are read from it", async () => {
 /** The bytes of a database and of what lies beside it, but the index of its log, which a reader writes. */
 const bytes = at => ["", "-wal", "-journal"].map(suffix => (existsSync(at + suffix) ? readFileSync(at + suffix).toString("base64") : ""));
 
-// The first part's and a later one's: a row that the table in memory cannot hold, and a table that
-// cannot be read at all.
-for (const [what, broken] of [["the first part's", 0], ["a later part's", 1]]) {
-  test(`a sound file with a column that is not known, in ${what} table: left byte for byte, and every part has its store`, async () => {
-    const at = path();
-    const other = path();
-    const tables = [table("told"), table("pins")];
-    const file = sqlite(at);
-    tables.forEach((of, i) => file.exec(`CREATE TABLE ${of.name} (${of.columns}${i === broken ? ", more TEXT" : ""})`));
-    file.exec("INSERT INTO told (id, value) VALUES ('a', 'its words'); INSERT INTO pins (id, value) VALUES ('p', 'its words'); PRAGMA user_version = 1");
-    file.close();
-    const before = bytes(at);
+/** `table`, as a newer version of its part has it. */
+const newer = name => ({ ...table(name), columns: `${table(name).columns}, more TEXT NOT NULL DEFAULT 'none', note TEXT` });
+const held = (at, sql) => {
+  const file = sqlite(at);
+  const rows = file.all(sql).map(r => ({ ...r }));
+  file.close();
+  return rows;
+};
+const shownRows = made => made.store.all("told").map(r => ({ ...r }));
 
-    const made = await store(at, { tables: [tables[0]], others: { other } });
-    for (const given of [[tables[1]], [table("layout", "other")]]) {
-      await made.database.give(given);
-    }
-    made.store.put("told", row("b"));
-    made.store.put("pins", row("q"));
-    made.store.put("layout", row("l"));
+test("a column more: the older version shows the rows, and its writes leave the newer columns as they were", async () => {
+  const at = path();
+  const first = await store(at, { tables: [newer("told")] });
+  for (const id of ["changed", "removed", "left"]) {
+    first.store.put("told", { ...row(id), more: `more of ${id}`, note: "n" });
+  }
+  first.file.close();
 
-    assert.deepEqual(bytes(at), before);
-    assert.ok(!existsSync(`${at}.broken-1`));
-    assert.deepEqual(made.logged, ["[notices] the file cannot be used, so the notices are in memory only: Error 1"]);
-    assert.ok(made.store.get("told", "b") && made.store.get("pins", "q"), "shown all the same");
-    const written = sqlite(other);
-    assert.deepEqual(written.all("SELECT id FROM layout").map(r => r.id), ["l"]);
-    written.close();
-  });
+  const older = await store(at);
+  assert.deepEqual(shownRows(older), [row("changed"), row("removed"), row("left")]);
+  older.store.put("told", { id: "changed", value: "by the older" });
+  older.store.put("told", row("added"));
+  older.store.remove("told", "removed");
+  older.file.close();
+  assert.deepEqual(older.logged, []);
+
+  const again = await store(at, { tables: [newer("told")] });
+  assert.deepEqual(shownRows(again).sort((a, b) => a.id.localeCompare(b.id)), [
+    { id: "added", value: "vadded", more: "none", note: null },
+    { id: "changed", value: "by the older", more: "more of changed", note: "n" },
+    { id: "left", value: "vleft", more: "more of left", note: "n" },
+  ]);
+  assert.deepEqual(again.logged, []);
+});
+
+test("a column that the file lacks is read as its default and added to the file, with the number as it was", async () => {
+  const at = path();
+  const older = await store(at);
+  older.store.put("told", row("a"));
+  older.file.close();
+
+  const made = await store(at, { tables: [newer("told")] });
+  assert.deepEqual(shownRows(made), [{ ...row("a"), more: "none", note: null }]);
+  made.store.put("told", { ...row("a"), more: "m", note: "n" });
+  made.file.close();
+  assert.deepEqual(held(at, "SELECT * FROM told"), [{ ...row("a"), more: "m", note: "n" }]);
+  assert.deepEqual([held(at, "PRAGMA user_version"), made.logged], [[{ user_version: 1 }], []]);
+
+  const back = await store(at);
+  assert.deepEqual(shownRows(back), [row("a")]);
+});
+
+test("a table more is left as it is", async () => {
+  const at = path();
+  const first = await store(at, { tables: [table("told"), table("pins")] });
+  first.store.put("pins", row("p"));
+  first.file.close();
+
+  const older = await store(at);
+  older.store.put("told", row("a"));
+  older.file.close();
+  assert.deepEqual([held(at, "SELECT * FROM pins"), inFile(at), older.logged], [[row("p")], ["a"], []]);
+});
+
+// Columns that nothing here could write a row beside, or give a value: in the first part's table, and in
+// a later one's.
+const UNFIT = [
+  ["a column not known here that a row needs", "id TEXT PRIMARY KEY, value TEXT NOT NULL, more TEXT NOT NULL", table, "more is a column not known here, with no default"],
+  ["a key not known here", "id TEXT, value TEXT NOT NULL, more TEXT, PRIMARY KEY (id, more)", table, "more is a column not known here, with no default"],
+  ["a column that a row needs and the file lacks", "id TEXT PRIMARY KEY, value TEXT NOT NULL", name => ({ ...table(name), columns: `${table(name).columns}, more TEXT NOT NULL` }), "more is not in the file and has no default"],
+];
+for (const [what, columns, known, why] of UNFIT) {
+  for (const [whose, broken] of [["the first part's", 0], ["a later part's", 1]]) {
+    test(`a sound file with ${what}, in ${whose} table: left byte for byte, the log says why, and every part has its store`, async () => {
+      const at = path();
+      const other = path();
+      const tables = [table("told"), table("pins")].map((of, i) => (i === broken ? known(of.name) : of));
+      const file = sqlite(at);
+      tables.forEach((of, i) => file.exec(`CREATE TABLE ${of.name} (${i === broken ? columns : of.columns})`));
+      file.exec("PRAGMA user_version = 1");
+      file.close();
+      const before = bytes(at);
+
+      const made = await store(at, { tables: [tables[0]], others: { other } });
+      for (const given of [[tables[1]], [table("layout", "other")]]) {
+        await made.database.give(given);
+      }
+      const shownRow = { ...row("b"), ...(broken === 0 && known !== table && { more: "m" }) };
+      made.store.put("told", shownRow);
+      made.store.put("layout", row("l"));
+
+      assert.deepEqual(bytes(at), before);
+      assert.ok(!existsSync(`${at}.broken-1`));
+      assert.deepEqual(made.logged, [`[notices] the file cannot be used, so the notices are in memory only: ${tables[broken].name}.${why}`]);
+      assert.ok(made.store.get("told", "b"), "shown all the same");
+      assert.deepEqual(held(other, "SELECT id FROM layout"), [{ id: "l" }]);
+    });
+  }
 }
+
+test("a row that the table cannot hold leaves the file byte for byte, a missing column or not", async () => {
+  const at = path();
+  const file = sqlite(at);
+  file.exec("CREATE TABLE told (id TEXT PRIMARY KEY, value TEXT); INSERT INTO told VALUES ('a', NULL); PRAGMA user_version = 1");
+  file.close();
+  const before = bytes(at);
+  const made = await store(at, { tables: [newer("told")] });
+  assert.deepEqual([bytes(at), made.logged.length], [before, 1]);
+});
 
 test("a part whose table the file cannot make costs no part its store, and the file is left", async () => {
   const at = path();

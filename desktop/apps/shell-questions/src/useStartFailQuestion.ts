@@ -84,6 +84,10 @@ function theFlow(): StartFailFlow {
   }));
 }
 
+/** For what waits while this dialog stands (useStuckQuestion.ts). */
+export const startFailStands = (): boolean => theFlow().view() !== undefined;
+export const watchStartFail = (listener: () => void): void => void theFlow().subscribe(listener);
+
 //
 // Controller.
 //

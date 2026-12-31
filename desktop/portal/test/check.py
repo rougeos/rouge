@@ -63,7 +63,7 @@ def check(what, passed, seen=""):
 class Bus:
     """A private session bus that starts the program, and the front end, as the session's would."""
 
-    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
+    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}, more={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
@@ -94,7 +94,7 @@ class Bus:
         # The front end asks the system bus for services too, and waits for them as it starts: it is
         # given this bus, which has none, and never the machine's.
         environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": f"{work}/bin:/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
-                       "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory"}
+                       "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory", **more}
         self.daemon = subprocess.Popen(["dbus-daemon", f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
                                        env=environment, stdout=subprocess.PIPE, stderr=open(self.log, "a"), text=True, start_new_session=True)
         self.address = self.daemon.stdout.readline().strip()

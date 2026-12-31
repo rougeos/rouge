@@ -10,6 +10,10 @@ The bar as it ships (../desktop/apps/shell), its system helper on a private sess
 - a press and a drag on the panel's line ask the player for that place, not for one in a song that
   has changed under the pointer; where the player cannot go to a place the line takes no press;
 - the feed's media keys reach the player;
+- a press on the panel's picture, or its title, has the app that plays brought forward as the dock's
+  press does (T2913): its window by the feed's `bring`, the one used last that is not minimized, else
+  a minimized one; started where it has none. The panel goes back and stays back while the pointer
+  rests. The buttons press no app. With an app that is not known there is nothing to press;
 - a volume change while the panel is out shows in the panel's own place, and the panel is back after;
 - the level's bars move with what the output plays, over the helper and a stand-in recording tool: a
   low tone moves the low bar, a high one the high bar, silence none, and data that stops leaves dots;
@@ -173,6 +177,9 @@ def player_checks():
 
         before = there("bar-now-playing-panel")
         is_out = panel_out()
+        # The stand-in player is no app's, as the helper finds it: the picture and title are no button.
+        opens = there("bar-now-playing-panel-open")
+        check("nowPlaying.open-nothing-for-a-player-of-no-app", is_out and not opens, {"panel": is_out, "a button": opens})
         pointer("move", *away)
         is_back = wait(lambda: there("bar-now-playing-panel"), lambda t: not t)
         check("nowPlaying.panel-on-hover", not before and is_out and not is_back,
@@ -370,6 +377,215 @@ def player_checks():
             shutil.rmtree(folder, ignore_errors=True)
 
 
+APP = "org.example.Tunes"
+
+
+def picture(name):
+    """A picture of the middle of the screen's top, for a person to look at, where a job asks for files."""
+    files = os.environ.get("KIT_JOB_FILES")
+    if files:
+        ow, _ = output_size()
+        subprocess.run(["grim", "-g", "%d,0 400x140" % (ow // 2 - 200), os.path.join(files, name + ".png")], timeout=10)
+
+
+def open_checks():
+    """The press that opens the app that plays (T2913), over test/app/level.tsx: the player is made
+    up, with the app the system would have found for it; the windows are the feed's, and what brings
+    or starts the app is the bar's own."""
+    state = tempfile.mkdtemp(prefix="menubar-bus-")
+    bus = "unix:path=" + os.path.join(state, "bus")
+    daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1", "--address=" + bus],
+                            capture_output=True, text=True, check=True)
+    bus_pid = int(daemon.stdout.split()[1])
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus
+    image = m.image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
+    os.makedirs(os.path.join(image, "units"), exist_ok=True)
+    open(os.path.join(image, "units", f"app-{APP}.service"), "w").close()
+    m.entry(image, APP, "Tunes", "Exec=true\nDBusActivatable=true\n")
+    calls = os.path.join(state, "calls")
+    with open(calls, "w") as heard_on_bus:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard_on_bus)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=" + APP])
+    activations = lambda: open(calls).read().count("member=Activate")
+    try:
+        for app_id in (APP, None):
+            sound = m.sound_state()
+            home = tempfile.mkdtemp(prefix="menubar-home-")
+            os.makedirs(os.path.join(home, "config", "desktop"))
+            ours, theirs = socket.socketpair()
+            m.send(ours, {"feed": 1}, {"focus": None})
+            was, bundle = dict(os.environ), m.BUNDLE
+            os.environ.setdefault("XDG_CACHE_HOME", os.path.join(os.environ["HOME"], ".cache"))
+            m.BUNDLE = LEVEL
+            bar = m.start_bar(theirs.fileno(), "UTC", 23, None, sound, image, home,
+                              more={"BAR": "plain", "APP_ID": app_id} if app_id else {"BAR": "plain"})
+            m.BUNDLE = bundle
+            os.environ.clear()
+            os.environ.update(was)
+            theirs.close()
+            try:
+                bar.wait_sockets(30)
+                shown_surface(bar)
+                time.sleep(2.0)
+                press_checks(bar, ours, app_id, activations)
+            finally:
+                bar.stop()
+                ours.close()
+                shutil.rmtree(sound, ignore_errors=True)
+                shutil.rmtree(home, ignore_errors=True)
+    except Exception as e:
+        check("nowPlaying.open-run", False, {"error": str(e)[:200], "at": traceback.format_exc()[-900:]})
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+        os.kill(bus_pid, signal.SIGTERM)
+        del os.environ["DBUS_SESSION_BUS_ADDRESS"]
+        for folder in (state, image):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def press_checks(bar, ours, app_id, activations):
+    there = lambda id: node(bar, id) is not None
+    ow, oh = output_size()
+    away = (ow // 4, oh - 100)
+    item, panel, button = "bar-now-playing-item", "bar-now-playing-panel", "bar-now-playing-panel-open"
+    heard = [b""]
+    ours.setblocking(False)
+
+    def words(want=None, timeout=2):
+        """What the bar asked of the compositor about windows since the last look."""
+        def read():
+            try:
+                while True:
+                    got = ours.recv(65536)
+                    if not got:
+                        break
+                    heard[0] += got
+            except BlockingIOError:
+                pass
+            lines = [json.loads(l) for l in heard[0].split(b"\n")[:-1]]
+            return [l for l in lines if "bring" in l or "starts" in l]
+        got = wait(read, lambda w: want is not None and want in w, timeout)
+        heard[0] = b""
+        return got
+
+    def told(windows, apps=None):
+        """The compositor's state: these windows, the one used last first, and the app as it runs."""
+        rows = [{"window": n, "id": APP, "title": "", **({"minimized": True} if minimized else {})} for n, minimized in windows]
+        apps = [{"id": APP, "windows": len(windows), "answers": True}] if apps is None else apps
+        ours.setblocking(True)
+        m.send(ours, {"focus": None, "apps": apps, "programs": [], "windows": rows})
+        ours.setblocking(False)
+        time.sleep(0.4)
+
+    def panel_out():
+        pointer("move", *away)
+        wait(lambda: there(panel), lambda t: not t)
+        time.sleep(0.8)
+        x, y = middle(bar, item)
+        pointer("move", x, y + 1)
+        pointer("move", x, y)
+        is_out = wait(lambda: there(panel), bool)
+        time.sleep(0.8)
+        return is_out
+
+    def press_at(x, y):
+        pointer("move", x, y)
+        time.sleep(0.3)
+        pointer("click")
+
+    def bounds(id):
+        return wait(lambda: node(bar, id), bool)["bounds"]
+
+    # Where they are in the panel, button or not: the picture is 40 wide at (14, 14), the title beside it.
+    def on_picture():
+        x, y, w, h = bounds(panel)
+        return int(x + 34), int(y + 34)
+
+    def on_title():
+        x, y, w, h = bounds(panel)
+        return int(x + 76), int(y + 25)
+
+    if app_id is None:
+        is_out = panel_out()
+        picture("now-playing-unknown-player")
+        opens = there(button)
+        press_at(*on_picture())
+        said = words(timeout=1)
+        check("nowPlaying.open-unknown-app", is_out and not opens and said == [] and there(panel),
+              {"a button": opens, "asked": said, "the panel stays": there(panel)})
+        return
+
+    told([(7, False), (9, False)])
+    is_out = panel_out()
+    found = wait(lambda: node(bar, button), bool)
+    check("nowPlaying.open-is-one-button",
+          is_out and found is not None and found.get("role") == "button" and found.get("label") == "Open Tunes" and len(named(bar.tree(), button)) == 1,
+          {"panel": is_out, "node": found})
+    picture("now-playing-panel")
+    pointer("move", *on_picture())
+    time.sleep(0.3)
+    pointer("down")
+    time.sleep(0.4)
+    picture("now-playing-pressed")
+    pointer("up")
+    said = words({"bring": 7})
+    check("nowPlaying.open-picture", said == [{"bring": 7}], {"asked": said})
+    gone = wait(lambda: there(panel), lambda t: not t)
+    # The pointer rests where it pressed, then over the bar's middle, under where the panel was.
+    stays = []
+    for _ in range(10):
+        time.sleep(0.15)
+        stays.append(there(panel))
+    check("nowPlaying.open-panel-goes-and-stays", not gone and not any(stays), {"gone": not gone, "seen since": stays})
+    is_back = panel_out()
+    check("nowPlaying.open-panel-comes-again", is_back, {"back": is_back})
+
+    press_at(*on_title())
+    said = words({"bring": 7})
+    check("nowPlaying.open-title", said == [{"bring": 7}], {"asked": said})
+
+    told([(8, True), (9, False)])
+    panel_out()
+    press_at(*on_title())
+    said = words({"bring": 9})
+    check("nowPlaying.open-not-the-minimized-one-first", said == [{"bring": 9}], {"asked": said})
+
+    told([(8, True)])
+    panel_out()
+    press_at(*on_picture())
+    said = words({"bring": 8})
+    check("nowPlaying.open-minimized", said == [{"bring": 8}], {"asked": said})
+
+    for name, apps in (("open-no-window", []), ("open-runs-with-no-window", [{"id": APP, "windows": 0, "answers": True}])):
+        told([], apps)
+        panel_out()
+        before = activations()
+        press_at(*on_picture())
+        said = words(timeout=1.5)
+        started = wait(activations, lambda n: n > before, 5) - before
+        check("nowPlaying." + name, started == 1 and not any("bring" in w for w in said), {"activations": started, "asked": said})
+
+    told([(7, False)])
+    before = activations()
+    is_out = panel_out()
+    for id in ("bar-now-playing-panel-play", "bar-now-playing-panel-previous"):
+        press_at(*middle(bar, id))
+        time.sleep(0.3)
+    x, y, w, h = bounds("bar-now-playing-panel-previous")
+    press_at(int(x + 1), int(y + h / 2))
+    said = words(timeout=1)
+    check("nowPlaying.open-not-by-the-buttons", is_out and said == [] and there(panel) and activations() == before,
+          {"asked": said, "the panel stays": there(panel)})
+    # The last points before the buttons' gap: the picture and title reach that far.
+    x, y, w, h = bounds("bar-now-playing-panel-previous")
+    press_at(int(x - 8), int(y + h / 2))
+    said = words({"bring": 7})
+    check("nowPlaying.open-to-its-edge", said == [{"bring": 7}], {"asked": said})
+    pointer("move", *away)
+
+
 def level_app(shape, state="playing", change=False):
     a = App(bundle=LEVEL, painter="shipped", n=22, cwd=m.PROGRAM,
             env={"BAR": shape, "STATE": state, "CHANGE": "1" if change else "0",
@@ -462,5 +678,6 @@ if __name__ == "__main__":
     else:
         player_checks()
         level_checks()
+        open_checks()
         width_check()
     sys.exit(len(failures))
