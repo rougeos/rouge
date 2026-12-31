@@ -156,7 +156,7 @@ Files restored the selection in Documents on image 22. Image 23 confirmed the se
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
-Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
+Use **Add to Dock** and **Remove from Dock** in the Files list and sidebar, following the changing labels in Favorites (T2417). The second preview uses a temporary list. After review, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
 Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). On the image 31 PC, Rename preserved the extension and returned focus to the row (T2536). Replacing a nested folder showed the new contents within two seconds. Check that a late result cannot change the current folder or its selection.
 
@@ -184,7 +184,7 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 Give About and release notes the wider column. Put Permissions and App info in two separate cards in the narrower column (T508). Check that both cards still make sense when they stack in a small window.
 
-Check that the signed package can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+Software and its catalog reader ship together in the TEST image (T2397, T515, T516, T2403). On x86_64, Software found the test app using only the read-only service socket. Repeat the search on arm64. Check that Software follows the image’s source order, currently Flatport before Flathub. Measure a changed catalog import, then cancel another import and reopen the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
 **Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 confirmed one install, one update and one removal in three distinct jobs on each architecture. The controller took 4 seconds on x86_64 and 12 seconds in the arm64 VM.
 

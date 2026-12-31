@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T23:01Z
-blocked: Waiting for the menu wording in iteration 1. Choose a checked “Keep in Dock” or separate “Add to Dock” and “Remove from Dock” labels.
-waiting: the owner
+updated: 2026-12-31T04:53Z
+blocked: Waiting for review of iteration 2 in both menus. The preview uses a temporary list. Connect the real dock list and test changes from either menu after approval.
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
 ---
@@ -25,6 +24,12 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-28T18:57Z agent, iteration 1: Should the folder menu say “Keep in Dock” with a check mark, or switch between “Add to Dock” and “Remove from Dock”?
   - The preview shows the check mark. Right-click Downloads in the sidebar, then click “Keep in Dock” to uncheck it. Right-click Downloads in the list to see the same change.
   - Only the sample changes. Downloads stays in the sidebar and your real dock stays as it is.
+- 2026-12-31T04:39Z owner: We should be consistent between this and the Add/Remove to favorites. For now, let's do add/remove that changed dynamically.
+- 2026-12-31T04:49Z agent, state: Updating both menus to show Add to Dock or Remove from Dock, like Favorites.
+- 2026-12-31T04:50Z agent, iteration 2: The folder menu now switches between “Add to Dock” and “Remove from Dock” in both the sidebar and the list, like Favorites.
+  - Right-click Downloads in the sidebar and choose “Remove from Dock”. Right-click it in the list to see “Add to Dock”. The preview leaves your real dock alone.
+  - Does this match what you had in mind?
+- 2026-12-31T04:51Z owner: Yes that's good. Ship it. One detail: clicking on a menu item unfocuses the row for just a few frames. We need to get kit coordinator on the case to get it fixed.
 
 ## Done when
 
@@ -59,3 +64,10 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
   - Use the actual Home-relative FolderPath, including byte names, for both menus. Read the mark from isInDock and the live dockFolders list. Hide the command without a list. Use keepInDock for both adding and removing. A refusal or missing reply must never invent a change.
   - Kit exercised the interface on both architectures with a separate client. Files still needs the missing-helper and external-change checks and the installed trial. Coordinate the dock’s own Remove from Dock with the live Files action.
 - 2026-12-28T23:01Z blocked: Waiting for the menu wording in iteration 1. Choose a checked “Keep in Dock” or separate “Add to Dock” and “Remove from Dock” labels.
+- 2026-12-31T04:49Z unblocked: Update the menu in the list and sidebar using the wording chosen for iteration 2.
+- 2026-12-31T04:49Z Owner, 2026-12-31 04:39 UTC
+  - We should be consistent between this and the Add/Remove to favorites. For now, let's do add/remove that changed dynamically.
+- 2026-12-31T04:50Z Iteration 2 at 892f6e13f1 on kit/t2417-keep-dock includes the Files wording at ddf6b1aace and both canvas tab updates. Files typechecking passed.
+  - I checked the preset menus offscreen. Downloads shows Remove from Dock in the sidebar and list. Desktop shows Add to Dock. Documents stays selected. The sample still uses a temporary list.
+- 2026-12-31T04:50Z blocked: Waiting for review of iteration 2 in both menus. The preview uses a temporary list. Connect the real dock list and test changes from either menu after approval.
+- 2026-12-31T04:53Z The bridge delivered the thread event at 04:39 UTC and an unread reminder at 04:40 UTC. I saw the reply at 04:49 UTC while checking the board after CI. During active waits I will read the bridge output along with mailbox history.

@@ -1,12 +1,11 @@
 ---
 id: T2069
 title: Software — Check a signed catalog import on both Linux targets
-status: queued
-owner: Apps coordinator
+status: in-progress
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-30T04:29Z
-blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.
+updated: 2026-12-31T04:53Z
 parent: T1003
 ---
 
@@ -75,3 +74,9 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-28T17:39Z Checked the image 20 branch at edfbc9e93. The read-only socket in the image grant matches the packaged declaration. T516 limits Software to List, Watch, Text and Art. The branch is still in testing. T2397 must deliver the signed app before checking the actual grant on both architectures.
 - 2026-12-30T04:29Z The service has allowed catalog reads since c679471ad, checked in F31 with a stand-in. The signed Software app itself needs T2397. The new reader passed its separate release cases on both architectures in T2707.
 - 2026-12-30T04:29Z blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.
+- 2026-12-31T04:51Z unblocked: OS closed T2397 at 04:34 UTC. The package and reader are now in the image on both architectures. Check the existing installed evidence first.
+- 2026-12-31T04:51Z started: Trace the actual signed Software and catalog service in the installed checks. Identify the remaining import trials for the x86_64 TEST guest and arm64.
+- 2026-12-31T04:52Z I read the installed x86_64 Software evidence from TEST run 52833758607. G7 opened the image’s own com.rougeos.Store on Platform 26.08. Its only filesystem grant was the read-only apps service socket. Search showed Aardvark Reader and its icon. T851 also reopened the app on the same inventory.
+  - The 20 seconds covered the whole Software part with a prefetched catalog. This gives no import timing or memory measurement. Between f148979be1 and c21330eeac, only the permission display and its tests changed inside Software.
+- 2026-12-31T04:52Z Traced image 35 to Kit c21330eeac and the G7 local signed source. Preparing an x86_64 trial that observes the installed reader, the SQLite cache and the search window through a catalog change.
+- 2026-12-31T04:53Z The earlier 16 KiB arm64 guest recorded the signed Store on Platform 26.08 with only the read-only service socket. The old catalog picture check failed there. Rechecking the corrected search with the packaged app in a separate arm64 TEST guest. Preparing a disposable x86_64 trial to observe import, cancellation and a second search.
