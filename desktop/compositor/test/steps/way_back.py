@@ -29,7 +29,7 @@ def step(hc, renderer, target, work):
         return module
 
     holds = load("pointer_hold")
-    parts = (basics, swipes, held, stopped, typing_method, windows_and_screens, comes_and_goes, what_ends_it, session_end, the_end_order)
+    parts = (basics, swipes, held, stopped, typing_method, windows_and_screens, comes_and_goes, pieces_go_along, over_the_bar, what_ends_it, session_end, the_end_order)
     for part in parts:
         part(Way(hc, holds, say, renderer, target, work))
     locked_and_asked(Way(hc, holds, say, renderer, target, work), load("question_stands"))
@@ -532,6 +532,165 @@ def comes_and_goes(w):
         say(new and dx and drawn and left != (0xaa, 0x55, 0x33), f"a window that comes while fingers hold them is drawn with them: {r}, {new and (new['x'], new['width'])}, {new and (drawn, left)}")
         d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
         rests(hc, d.ask, False)
+    finally:
+        d.close()
+
+
+def rows_of(hc, ask):
+    return hc.png_rgba(ask("picture")["png"])[2]
+
+
+def pieces_go_along(w):
+    """In the middle of the slide, all that is drawn of a window is where the window is drawn: a frame of ours
+    and its buttons, the buttons of one that draws its own."""
+    say, hc = w.say, w.hc
+    d = w.desk("pieces")
+    try:
+        def app(line, *then):
+            p = hc.Probe(w.target, {k: v for k, v in d.cenv.items() if k != "PROBE_CONTROL"})
+            d.clients.append(p)
+            p("globals")
+            before = {x["id"] for x in d.windows()}
+            p(line)
+            for c in then:
+                p(c)
+            return next(x for x in d.windows() if x["id"] not in before)
+
+        def move(win, x, y):
+            win = next(o for o in d.windows() if o["id"] == win["id"])
+            d.ask("test_focus", id=win["id"])
+            d.ask("test_take_out", on=True)
+            d.ask("test_drag", x=win["x"] + 100, y=win["y"] + 75, to_x=x + 100, to_y=y + 75)
+            d.ask("test_take_out", on=False)
+
+        framed = app("toplevel 200 150 aa5533", "decoration server", "frame 300")
+        move(framed, 500, 100)
+        own = app("toplevel 200 150 3355aa", "shape controls 10 10", "shape commit", "frame 300")
+        move(own, 60, 330)
+        d.ask("test_motion", x=2, y=597)
+        time.sleep(0.5)  # (a new window fades in)
+
+        def boxes():
+            """Each window's whole, its frame if it has ours."""
+            got = {}
+            for o in d.windows():
+                f = o.get("frame") or o
+                got[o["id"]] = (f["x"], f["y"], f["width"], f["height"])
+            return got
+
+        was, at_rest = boxes(), rows_of(hc, d.ask)
+        back(d)
+        rests(hc, d.ask, True)
+        time.sleep(0.2)
+        empty = rows_of(hc, d.ask)
+        back(d)
+        rests(hc, d.ask, False)
+        time.sleep(0.3)
+        swipe(d, up=30, lift=False)
+        slid = dict(report(d.ask)["slid"])
+        now = rows_of(hc, d.ask)
+        for win, what in ((framed, "a window that we frame"), (own, "a window that draws its own frame")):
+            x0, y0, width, height = was[win["id"]]
+            dx = slid.get(win["id"], 0)
+            # (Not its round corners.)
+            its = [(x, y) for y in range(y0 + 1, y0 + height - 1) for x in range(x0 + 1, x0 + width - 1)
+                   if min(x - x0, x0 + width - 1 - x) > 20 or min(y - y0, y0 + height - 1 - y) > 20]
+            off = [(x, y) for x, y in its if 0 <= x + dx < hc.SIZE[0] and not hc.close(hc.pixel(now, x + dx, y), hc.pixel(at_rest, x, y), 4)]
+            stays = [(x, y) for x, y in its if not x0 + dx - 1 <= x < x0 + dx + width + 1 and not hc.close(hc.pixel(now, x, y), hc.pixel(empty, x, y), 4)]
+            say(dx and not off and not stays, f"{what} takes all of itself with it: by {dx}, {len(off)} of {len(its)} points not with it {off[:3]}, {len(stays)} left behind {stays[:3]}")
+        d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
+        rests(hc, d.ask, False)
+    finally:
+        d.close()
+
+
+def over_the_bar(w):
+    """A full screen window slides over the bar and the dock, which it uncovers as it goes and covers as it
+    comes; they take a press from the moment the desktop is shown."""
+    say, hc = w.say, w.hc
+    d = w.desk("over", pieces="dock = dock\n")
+    try:
+        BAR, DOCK_C, WIN = (0x22, 0x44, 0x66), (0xaa, 0xaa, 0x22), (0x33, 0xaa, 0x55)
+        d.piece("layer bar top 800 30 224466 anchor=tlr exclusive=30")
+        d.piece("layer dock top 300 40 aaaa22 anchor=b keyboard=none exclusive=-1")
+
+        def app(line, *then):
+            p = hc.Probe(w.target, {k: v for k, v in d.cenv.items() if k != "PROBE_CONTROL"})
+            d.clients.append(p)
+            p("globals")
+            before = {x["id"] for x in d.windows()}
+            p(line)
+            for c in then:
+                p(c)
+            return p, next(x for x in d.windows() if x["id"] not in before)
+
+        # One behind, over the dock's place.
+        _, low = app("toplevel 600 200 aa5533", "frame 300")
+        d.ask("test_focus", id=low["id"])
+        low = next(x for x in d.windows() if x["id"] == low["id"])
+        d.ask("test_take_out", on=True)
+        d.ask("test_drag", x=low["x"] + 100, y=low["y"] + 75, to_x=190, to_y=475)
+        d.ask("test_take_out", on=False)
+        front, full = app("toplevel 300 200 33aa55", "fullscreen on", "frame 500")
+        d.ask("test_motion", x=2, y=300)
+        time.sleep(0.5)
+
+        def at(rows, x, y):
+            return tuple(hc.pixel(rows, x, y))[:3]
+
+        def seen(rows):
+            """Where the full screen window begins across, and what is at the bar's and the dock's height
+            on both sides of that."""
+            left = next((x for x in range(hc.SIZE[0]) if hc.close(at(rows, x, 300), WIN, 3)), None)
+            if left is None or not 40 <= left <= hc.SIZE[0] - 40:
+                return left, None
+            got = [(at(rows, left - 15, 15), BAR), (at(rows, left + 15, 15), WIN)]
+            if 270 <= left <= 530:
+                got += [(at(rows, left - 15, 590), DOCK_C), (at(rows, left + 15, 590), WIN)]
+            return left, [(a, b) for a, b in got if not hc.close(a, b, 3)]
+
+        def says(what, rows=None):
+            left, wrong = seen(rows or rows_of(hc, d.ask))
+            say(wrong == [], f"{what}: the full screen window is over the bar and the dock where it still is, and they are uncovered beside it: from {left}, wrong: {wrong}")
+
+        def midway(what):
+            """A picture while the spring has them."""
+            got = hc.wait_for(lambda: (lambda rows: rows if seen(rows)[1] is not None else None)(rows_of(hc, d.ask)), 2, 0.002)
+            says(what, got)
+
+        def covers():
+            rows = rows_of(hc, d.ask)
+            return [at(rows, 20, 15), at(rows, 400, 590)] == [WIN, WIN]
+
+        say(covers(), "a full screen window covers the bar and the dock at rest")
+        swipe(d, up=30, lift=False)
+        says("held on its way out")
+        d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
+        midway("let go before half")
+        rests(hc, d.ask, False)
+        say(covers(), "and back, it covers them again")
+
+        presses = lambda: int(d.piece("pointer").split()[3])
+        before = presses()
+        back(d)
+        d.ask("test_click", x=400, y=580)
+        hc.wait_for(lambda: presses() > before, 2)
+        say(presses() > before, f"the dock takes a press as the desktop is shown: {before}, then {presses()}")
+        rests(hc, d.ask, True)
+        rows = rows_of(hc, d.ask)
+        say([at(rows, 20, 15), at(rows, 400, 590)] == [BAR, DOCK_C], f"with the desktop shown they are uncovered: {at(rows, 20, 15)}, {at(rows, 400, 590)}")
+        swipe(d, up=30, lift=False, start=8_000_000)
+        says("held on its way back")
+        d.ask("test_swipe", phase="end", cancelled=True, time_us=11_000_000)
+        rests(hc, d.ask, True)
+        back(d)
+        midway("on its way back")
+        back(d)
+        midway("turned midway")
+        rests(hc, d.ask, True)
+        back(d)
+        rests(hc, d.ask, False)
+        say(covers(), "and at the end it covers them")
     finally:
         d.close()
 
