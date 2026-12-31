@@ -414,8 +414,25 @@ echo "gdbus=$?"
 """
 
 
+def g12_opens(v, mgr, rcrun, checks, ev):
+    """G12's rows for a file opened as Files opens it (open-read-only-guest.py): a viewer and an editor."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "open-read-only-guest.py"), "/run/g7/open-read-only-guest.py")
+    rc, o = rcrun(f"chmod 644 /run/g7/open-read-only-guest.py; {mgr} systemd-run --user --wait --pipe --quiet --collect "
+                  f"--slice=app.slice --unit=app-org.example.opener@2.service python3 -I /run/g7/open-read-only-guest.py "
+                  f"> /run/g7/open-read-only.json", timeout=900)
+    _, said = v.run("tail -n 1 /run/g7/open-read-only.json", timeout=60)
+    try:
+        got = json.loads(said.strip().splitlines()[-1])
+        checks.update(got["checks"])
+        ev.append(f"--- a viewer and an editor (rc {rc}), in {round(time.time() - t0, 1)} s\n{json.dumps(got['seen'])}")
+    except (ValueError, IndexError, KeyError):
+        checks["a viewer and an editor were opened"] = False
+        ev.append(f"--- a viewer and an editor (rc {rc}): no answer\n{o}\n{said[-1500:]}")
+
+
 def g12_starts(v, uid, mgr, rcrun, checks, ev):
-    """G12's one step: G12_OPENER, and what it said."""
+    """G12's first step: G12_OPENER, and what it said."""
     t0 = time.time()
     with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
         t.write(G12_OPENER)
@@ -1540,14 +1557,18 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     # G12, recorded from the same machine, in G8's second session (T657).
-    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
+    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, a viewer and an editor, Podman"
     crit12 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
               "the image's drop-in for apps): `flatpak run` starts the tests' app in a scope of its own, holding the Wayland "
               "socket its manifest asks for, with no word of the permission ceiling granting nothing; a file in the "
               "unit's TMPDIR handed to it (--file-forwarding) arrives as a path of the document portal and is read; the "
               "example service answers the unit as the user's own (class user); `podman unshare` shows two lines in "
               "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
-              "Podman, and then from an ordinary unit")
+              "Podman, and then from an ordinary unit. Then, from a second such unit (os/tests/open-read-only-guest.py), the "
+              "framework's opener, as Files calls it, gives a fresh file each to two tests' apps that ask for no folder and "
+              "differ only in the tag opens-read-only (D239): the one with the tag reads its file and cannot write, shorten, "
+              "replace or remove it, the one without saves it, and neither reads the file beside it; judged from the apps' "
+              "words and from the files in the person's folder")
     checks11, ev11 = {}, []
     # G13, recorded from the same machine and session (task T896).
     title13 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"
@@ -3130,6 +3151,7 @@ def t_play():
             and str(f10a.get("NRestarts", "")).isdigit())
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
+        g12_opens(v, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14, asked_to_crash)
         g18_awake(v, u, checks18, ev18)
         g46_links(v, qsock, u, checks46, ev46)

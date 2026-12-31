@@ -12,7 +12,7 @@
 # holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# org.rouge.Test.Sound (G24) and .Listen (G39), and the runtime also
+# org.rouge.Test.Sound (G24) and .Listen (G39), .Viewer and .Editor (G12), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -49,7 +49,7 @@ done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
     $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
-      /usr/bin/dbus-test-tool /usr/bin/sleep) \
+      /usr/bin/dbus-test-tool /usr/bin/sleep /usr/bin/mv /usr/bin/rm) \
     $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
@@ -356,6 +356,50 @@ if [ "$with_wayland" = wayland ]; then
       "$app" "$arch" "$arch" > "$lnk/metadata"
     flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$lnk" stable >/dev/null
     rm -rf "$lnk"
+  done
+  # Two apps that are opened with a file, alike but for one tag (integrity G12, T844): the Viewer says that
+  # it only shows files, as `kit-react package` writes it. Neither asks for a folder, neither is listed.
+  # Each notes what it could do with the file it was given (open-read-only-guest.py).
+  for app in Viewer Editor; do
+    o="$dir/open"
+    mkdir -p "$o/files/bin" "$o/export/share/applications"
+    cat > "$o/files/bin/try" <<'EOF'
+#!/usr/bin/bash
+given=$1
+stem=${given##*/}
+stem=${stem%.png}
+report=$XDG_DATA_HOME/$stem
+{
+  echo "given=$given"
+  # The tools of the tries work, on a file of its own: a try that fails then fails for the file.
+  t=$XDG_DATA_HOME/tool
+  { echo a >"$t" && : >"$t" && mv "$t" "$t.2" && rm "$t.2" && echo tools=yes; } 2>/dev/null
+  line=; { IFS= read -r line <"$given"; } 2>/dev/null; echo "read=$line"
+  line=; { IFS= read -r line <"${given%/*}/beside"; } 2>/dev/null; echo "beside_in_document=$line"
+  line=; { IFS= read -r line <"$HOME/user/g12-$stem/beside"; } 2>/dev/null; echo "beside_in_folder=$line"
+  case $stem in
+    probe-*)
+      write=no; { echo changed >"$given"; } 2>/dev/null && write=yes
+      truncate=no; { : >"$given"; } 2>/dev/null && truncate=yes
+      replace=no; { echo other >"${given%/*}/.new"; } 2>/dev/null && mv "${given%/*}/.new" "$given" 2>/dev/null && replace=yes
+      remove=no; rm "$given" 2>/dev/null && remove=yes
+      printf '%s\n' "write=$write" "truncate=$truncate" "replace=$replace" "remove=$remove" ;;
+    *)
+      save=no; { echo saved >"$given"; } 2>/dev/null && save=yes
+      echo "save=$save" ;;
+  esac
+} >"$report.part"
+mv "$report.part" "$report"
+EOF
+    chmod 755 "$o/files/bin/try"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=try %%f\nNoDisplay=true\nMimeType=image/png;\n' \
+      "$app" > "$o/export/share/applications/org.rouge.Test.$app.desktop"
+    tags=
+    [ "$app" = Viewer ] && tags='tags=opens-read-only;'
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=try\n%s\n' \
+      "$app" "$arch" "$arch" "$tags" > "$o/metadata"
+    flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$o" stable >/dev/null
+    rm -rf "$o"
   done
   # An app that asks for the voice (integrity G47, T2650): its folder in the runtime folder, the whole
   # host and the session bus.
