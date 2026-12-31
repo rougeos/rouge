@@ -29,11 +29,26 @@ NO_FRAME = ("[Service]\nExecStart=\n"
             "signal.pause()\"\n")
 
 
+def setup_starts(shell, name):
+    """QEMU arguments that have the first setup's unit start `shell` where it
+    starts the setup's program: the unit's own ExecStart line with only that
+    changed, given to the machine as a drop-in (`name`), so that the two cannot
+    drift apart."""
+    unit = "rouge-setup-first.service"
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "services/setup/units", unit)) as f:
+        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
+    real = "--shell /usr/libexec/rouge-setup/program"
+    if real not in start:
+        raise RuntimeError(f"{unit} starts another program: {start}")
+    start = start.replace(real, f"--shell {shell}")
+    return smbios_cred(f"systemd.unit-dropin.{unit}~90-{name}", f"[Service]\nExecStart=\n{start}\n")
+
+
 def t_setup():
     """G26 (task T1757): a new computer starts into the setup by itself. No
-    developer's key, so the image's own screen rules decide; the stand-in for
-    the setup's program (os/files/test-setup-standin) enters what a credential
-    tells it."""
+    developer's key, so the image's own screen rules decide; a drop-in has the
+    setup's unit start the stand-in for its program
+    (os/files/test-setup-standin), which enters what a credential tells it."""
     import base64
     title = "A new computer starts into its setup, and only then (TEST image)"
     crit = ("With the sign-in screen asked for and no account: the setup runs in its place with the stick's "
@@ -56,6 +71,7 @@ def t_setup():
     qsock = os.path.join(tempfile.mkdtemp(prefix="g26-"), "qmp.sock")
     base = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     base += smbios_cred("rouge.test.greeter", "1")
+    base += setup_starts("/usr/libexec/rouge-test/setup-standin", "g26")
     ev, checks = [], {}
     t0 = time.time()
 
@@ -129,7 +145,7 @@ def t_setup():
         checks["what the stick was told is suggested"] = offered == stick
         ev.append(f"--- suggested after {again + 1} tries: {offered}; the ESP's mounts: {says(v, 'grep -a vda1 /proc/mounts')!r}")
         # The program itself: the compositor's command line names it too.
-        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-setup/program')"
+        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-test/setup-standin')"
         rule = []
         for action, want in (("locale1.set-locale", True), ("locale1.set-keyboard", True), ("timedate1.set-timezone", True),
                              ("hostname1.set-static-hostname", True),
@@ -143,7 +159,7 @@ def t_setup():
         processes = says(v, "ps -u rouge-setup -o args= | sort")
         ev.append(f"--- the processes of rouge-setup\n{processes}")
         wanted = (r"/usr/lib/systemd/systemd --user", r"\(sd-pam\)", r"/usr/libexec/rouge-compositor ",
-                  r"\S*python3 /usr/libexec/rouge-setup/program", r"\S*dbus-broker", r"\S*dbus-daemon ")
+                  r"\S*python3 /usr/libexec/rouge-test/setup-standin", r"\S*dbus-broker", r"\S*dbus-daemon ")
         checks["nothing runs beside the compositor, the program and what they need"] = \
             bool(processes) and all(any(re.match(w, line.strip()) for w in wanted) for line in processes.splitlines())
         ask = ("import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect('/run/rouge/accounts-check'); "
@@ -326,16 +342,10 @@ def t_first_account():
     unit = "rouge-setup-first.service"
     folder = "first-account-trial"
     at = f"/run/{folder}-program"
-    with open(os.path.join(repo, "os/services/setup/units", unit)) as f:
-        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
-    real = "--shell /usr/libexec/rouge-setup/program"
-    if real not in start:
-        raise RuntimeError(f"{unit} starts another program: {start}")
-    start = start.replace(real, f'--shell "/usr/bin/node {at}/trial/program.mjs"')
     qsock = os.path.join(tempfile.mkdtemp(prefix="g30-"), "qmp.sock")
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     args += smbios_cred("rouge.test.greeter", "1")
-    args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g30", f"[Service]\nExecStart=\n{start}\n")
+    args += setup_starts(f'"/usr/bin/node {at}/trial/program.mjs"', "g30")
     args += smbios_cred("tmpfiles.extra", f"C {at} - - - - /var/lib/rouge/machine/{folder}\n")
     ev, checks = [], {}
     t0 = time.time()
