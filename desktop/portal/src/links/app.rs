@@ -203,7 +203,7 @@ where
 /// says as much of any other app, its source's name included, so the person is asked about it.
 fn vouched(apps: &[Installed]) -> Option<&Installed> {
     match apps {
-        [app] if app.is_of_image && entry(app).is_some() => Some(app),
+        [app] if app.is_of_image && app.installation.is_none() && entry(app).is_some() => Some(app),
         _ => None,
     }
 }
