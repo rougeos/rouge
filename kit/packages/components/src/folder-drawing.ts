@@ -126,7 +126,8 @@ export function folderSvg(drawing: FolderDrawing, accent: string): string {
     kind ? mask("in-sign", sign(0, "#fff")) : "",
     kind && !isSmall ? mask("in-wall", sign(0, "#fff") + sign(WALL, "#000")) + gradient("floor", middle - 130, middle + 130, [[0, c.floorTop], [1, c.floorFoot]]) : "",
   ], [
-    `<path d="${back}${cover}${sole}" fill="#000" fill-opacity="0.3" filter="url(#ground-blur)"/>`,
+    // No shadow on the accent: around a pale folder it reads as a smudge.
+    isOnAccent ? "" : `<path d="${back}${cover}${sole}" fill="#000" fill-opacity="0.3" filter="url(#ground-blur)"/>`,
     `<path d="${back}" fill="url(#back)"/><g clip-path="url(#in-back)"><rect ${WHOLE} fill="${isOnAccent ? c.backTop : c.front}" mask="url(#back-edge)"/></g>`,
     `<path d="${paper}" fill="url(#paper)"/>`,
     `<g clip-path="url(#in-back)"><path d="${cover}" fill="${c.shade}" fill-opacity="0.46" filter="url(#lip-blur)"/></g>`,

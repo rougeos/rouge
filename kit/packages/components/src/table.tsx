@@ -135,7 +135,7 @@ import {
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
-import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useContext, createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { iconShape } from "./app-icons.ts";
 import { AppIconPicture } from "./appIconPicture.tsx";
 import { CellField, EDITING_KEYS, type FieldEdit } from "./cellField.tsx";
@@ -143,6 +143,7 @@ import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
 import { Draggable } from "./draggable.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { RowDrawingSizeContext } from "./drawn-icon-size.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -1030,7 +1031,8 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
-  const drawnOf = useDrawnIcons(ICON_SIZE);
+  const drawingSize = useContext(RowDrawingSizeContext);
+  const drawnOf = useDrawnIcons(drawingSize);
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
   // in a map it changes. The same ones again are the same list, which prepares no row.
   const read = pictureOf && rows.map((row) => pictureOf(row as never));
@@ -1388,8 +1390,8 @@ export function Table<T>(props: TableProps<T>) {
                     {i === 0 && (iconOf || c.app) ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
-                        {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
-                        {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
+                        {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={drawingSize} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
+                        {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={drawingSize} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
                         {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                         {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                         {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}

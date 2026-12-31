@@ -102,3 +102,4 @@ export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";
 export { useTerminal } from "./useTerminal.ts";
 export type { TerminalHandle, TerminalInputHandler, TerminalListeners, TerminalSize, Took } from "./terminal-session.ts";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";
+export { RowDrawingSizeContext } from "./drawn-icon-size.ts";

@@ -4,12 +4,12 @@ What a file looks like where Files shows it: in a list, in a grid, in a dialog (
 
 The owner asked for them on 2026-12-28, of the folder's round: "Let's try also building an icon set for file types, because now it's jaring next to the lucide outlines."
 
-**Open:** the color of the signs. The owner has three versions to choose from: gray, the folder's accent, and a color for each kind. The library has gray until then, chosen by the coordinator. It is one constant, `SIGN` in `packages/components/src/file-drawing.ts`.
+**The color of the signs** is a hue for each kind, all of one lightness; text and any other file are gray. The owner chose it on 2026-12-31: "Color for each kind looks good. I would try that and then depending on how it feels to use I'll tweak further." The hues are `SIGN_COLORS` in `packages/components/src/file-drawing.ts`.
 
 ## The drawing
 
 - **A sheet of white paper with its upper right corner folded.** It is as high as an app's tile, and 12 of its 16 columns wide.
-- **One drawing for light, dark and a selected row.** Its edge is a shade and not a color, so it is as soft on each of them. On a selected row the paper stays white, and does not take the row's ink: that is our choice, and the owner may change it.
+- **One paper for light, dark and a selected row.** Its edge is a shade and not a color. On a row that is selected the paper stays white, and does not take the row's ink: that is our choice, and the owner may change it. On a row selected in the accent the sheet has no edge and no shadow, since a shade over an accent reads as a dark outline.
 - **Every straight edge is on a sixteenth of the tile,** and the picture is 1.25 times the tile, both as the folder's.
 
 ## The signs

@@ -92,11 +92,12 @@ export function folderColors(accent: string): FolderColors {
   };
 }
 
-/** The folder on a selected row, which is in the accent itself: a pale front, with the accent's deep
- *  tones around it. */
+/** The folder on a selected row, which is in the accent itself: pale all over, the front the palest.
+ *  Nothing around the front is deeper than the ground, where it would read as a shadow; only the sign,
+ *  which lies inside the front, is deep. */
 export function selectedFolderColors(accent: string): FolderColors {
   const deep = folderColors(accent);
   const [, chroma, hue] = toLch(accent);
   const pale = (lightness: number, share: number) => toHex([lightness, chroma * share, hue]);
-  return { ...deep, rim: "#ffffff", frontTop: "#ffffff", front: pale(0.975, 0.12), frontFoot: pale(0.93, 0.3), side: deep.wall, backTop: deep.wall, backFoot: deep.shade, floorTop: deep.wall, floorFoot: deep.wall, wall: deep.shade, lower: "#ffffff" };
+  return { ...deep, rim: "#ffffff", frontTop: "#ffffff", front: pale(0.975, 0.12), frontFoot: pale(0.93, 0.3), side: pale(0.9, 0.42), backTop: pale(0.93, 0.3), backFoot: pale(0.88, 0.5), shade: pale(0.86, 0.6), floorTop: deep.wall, floorFoot: deep.wall, wall: deep.shade, lower: "#ffffff" };
 }

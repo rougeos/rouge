@@ -1,6 +1,7 @@
 // The drawing of a file's icon (design/file-icons.md), as an SVG: a sheet of paper with its corner folded
 // and a sign for its kind, on the folder's grid and of its parts (folder-drawing.ts). A row shows it by
-// `drawnIcons`. One drawing serves light, dark and a selected row: the paper is white in all of them.
+// `drawnIcons`. The paper is white in light, in dark and on a selected row. On a row selected in the
+// accent the sheet has no edge and no shadow: a shade over an accent reads as a dark outline.
 import { blur, CELL, clip, END, GLINT, gradient, mask, MIDDLE, picture, START, WALL, WHOLE } from "./folder-drawing.ts";
 
 //
@@ -15,6 +16,8 @@ export interface FileDrawing {
   readonly kind: FileKind | undefined;
   /** For a tile up to `SMALL_TILE`: the sheet and its sign are redrawn on whole pixels. */
   readonly isSmall: boolean;
+  /** On a ground in the accent: a row that is selected. */
+  readonly isOnAccent: boolean;
 }
 
 /** A sign, about its own middle: strokes, filled shapes, or both. */
@@ -27,12 +30,29 @@ interface Sign {
   readonly small: string;
 }
 
+interface SignColors {
+  readonly floor: string;
+  readonly wall: string;
+  readonly small: string;
+}
+
 //
 // Constants.
 //
 
-/** The one place that a sign's color is chosen: its floor, its wall, and at 16, where it has no wall. */
-const SIGN = { floor: "#a0a5ac", wall: "#73787f", small: "#70757c" };
+/** The one place that a sign's color is chosen: its floor, its wall, and at 16, where it has no wall.
+ *  A hue for each kind, at one lightness (the owner's choice, 2026-12-31); gray for text and any other. */
+const GRAY: SignColors = { floor: "#a0a5ac", wall: "#73787f", small: "#70757c" };
+const SIGN_COLORS: Partial<Record<FileKind, SignColors>> = {
+  pdf: { floor: "#eb8278", wall: "#b8554c", small: "#b45249" },
+  image: { floor: "#70abdc", wall: "#437dac", small: "#407aa8" },
+  video: { floor: "#ae97d8", wall: "#806aa7", small: "#7d67a4" },
+  audio: { floor: "#df879b", wall: "#ac5a6f", small: "#a9576c" },
+  sheet: { floor: "#79b58d", wall: "#4b8661", small: "#48835e" },
+  slides: { floor: "#d59466", wall: "#a46639", small: "#a16336" },
+  code: { floor: "#7daeba", wall: "#50808c", small: "#4d7d89" },
+  archive: { floor: "#b9a07e", wall: "#8b7353", small: "#887050" },
+};
 
 /** The sheet's edge is a shade and no color, so that it is as soft on white, on dark and on an accent. */
 const SHADE = "#1c2430", EDGE = 0.34;
@@ -85,20 +105,25 @@ function mark(sign: Sign, down: number, color: string): string {
   ].join("");
 }
 
-function smallFileSvg(sign: Sign | undefined): string {
+function smallFileSvg(sign: Sign | undefined, color: string, isOnAccent: boolean): string {
   return picture([clip("in-sheet", SMALL_SHEET)], [
-    `<path d="${SMALL_SHEET}" fill="${SHADE}" fill-opacity="${EDGE}"/>`,
-    `<g clip-path="url(#in-sheet)"><rect x="${LEFT}" y="${END - CELL}" width="${RIGHT - LEFT}" height="${CELL}" fill="${SHADE}" fill-opacity="0.2"/></g>`,
-    `<path d="${SMALL_PAPER}" fill="#fcfcfd"/><path d="${SMALL_FLAP}" fill="#c6cad1"/>`,
-    sign ? `<path d="${sign.small}" transform="translate(${START} ${START}) scale(${CELL})" fill="${SIGN.small}"/>` : "",
+    // On the accent the paper is the whole sheet: the ground is its edge.
+    isOnAccent ? `<path d="${SMALL_SHEET}" fill="#fcfcfd"/>` : [
+      `<path d="${SMALL_SHEET}" fill="${SHADE}" fill-opacity="${EDGE}"/>`,
+      `<g clip-path="url(#in-sheet)"><rect x="${LEFT}" y="${END - CELL}" width="${RIGHT - LEFT}" height="${CELL}" fill="${SHADE}" fill-opacity="0.2"/></g>`,
+      `<path d="${SMALL_PAPER}" fill="#fcfcfd"/>`,
+    ].join(""),
+    `<path d="${SMALL_FLAP}" fill="#c6cad1"/>`,
+    sign ? `<path d="${sign.small}" transform="translate(${START} ${START}) scale(${CELL})" fill="${color}"/>` : "",
   ]);
 }
 
 export function fileSvg(drawing: FileDrawing): string {
-  const { kind, isSmall } = drawing;
+  const { kind, isSmall, isOnAccent } = drawing;
   const sign = kind && SIGNS[kind];
+  const colors = (kind && SIGN_COLORS[kind]) ?? GRAY;
   if (isSmall) {
-    return smallFileSvg(sign);
+    return smallFileSvg(sign, colors.small, isOnAccent);
   }
 
   return picture([
@@ -109,11 +134,13 @@ export function fileSvg(drawing: FileDrawing): string {
     clip("in-sheet", SHEET),
     sign ? mask("in-sign", mark(sign, 0, "#fff")) + mask("in-wall", mark(sign, 0, "#fff") + mark(sign, WALL, "#000")) : "",
   ], [
-    `<path d="${SHEET}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/>`,
-    `<path d="${SHEET}" fill="${SHADE}" fill-opacity="${EDGE}" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="14"/>`,
+    isOnAccent ? "" : [
+      `<path d="${SHEET}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/>`,
+      `<path d="${SHEET}" fill="${SHADE}" fill-opacity="${EDGE}" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="14"/>`,
+    ].join(""),
     // The sheet's side is what shows under its face.
     `<g clip-path="url(#in-sheet)"><rect ${WHOLE} fill="#c9ccd2"/><path d="${SHEET}" transform="translate(0 -16)" fill="url(#paper)"/>`,
     `<path d="${FLAP}" transform="translate(-6 0)" fill="#000" fill-opacity="0.22" filter="url(#flap-blur)"/><path d="${FLAP}" fill="url(#flap)"/></g>`,
-    sign ? `${mark(sign, GLINT, "#ffffff")}<rect ${WHOLE} fill="${SIGN.floor}" mask="url(#in-sign)"/><rect ${WHOLE} fill="${SIGN.wall}" mask="url(#in-wall)"/>` : "",
+    sign ? `${mark(sign, GLINT, "#ffffff")}<rect ${WHOLE} fill="${colors.floor}" mask="url(#in-sign)"/><rect ${WHOLE} fill="${colors.wall}" mask="url(#in-wall)"/>` : "",
   ]);
 }

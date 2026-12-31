@@ -37,6 +37,7 @@ import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { RowDrawingSizeContext } from "./drawn-icon-size.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -783,7 +784,8 @@ export const List: FC<ListProps> = props => {
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
-  const drawnOf = useDrawnIcons(ICON_SIZE);
+  const drawingSize = useContext(RowDrawingSizeContext);
+  const drawnOf = useDrawnIcons(drawingSize);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
@@ -887,10 +889,10 @@ export const List: FC<ListProps> = props => {
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
               {when(r.hasIcon, (
-                <IconCell role="none" $ink={v.iconInk}>
+                <IconCell role="none" $ink={v.iconInk} style={{ w: 22 + (drawingSize - ICON_SIZE) / 2 }}>
                   {when(r.glyph, <Glyph glyph={r.glyph!} filled={r.isIconFilled} stroke={1.75} />)}
-                  {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={ICON_SIZE} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
-                  {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
+                  {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={drawingSize} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
+                  {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={drawingSize} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
                 </IconCell>
               ))}
               {when(r.hasAvatar, (

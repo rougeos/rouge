@@ -24,7 +24,7 @@ It is drawn in code (`packages/components/src/folder-drawing.ts`), not kept as a
 The folder is in the accent. Every tone is made from it by one rule (`folder-colors.ts`), in OKLCH: the accent's hue, with a fixed step of lightness for each face. A warm accent turns toward yellow where it is lit and toward orange in its shade, because a yellow that is only darkened goes green and brown.
 
 - **In dark the folder keeps the light accent.** The theme's dark accent, darkened again for the side and the shade, made a brown folder.
-- **On a row that is selected, in the accent, the folder is pale,** with the accent's deep tones around it: in its own color it would vanish there. In a grid, where a selected item has a gray shape behind it, the folder stays as it is.
+- **On a row that is selected, in the accent, the folder is pale,** pale all over, the front the palest, and without a shadow: in its own color it would vanish there, and a deep tone or a shade beside a pale front reads as a shadow that does not belong. In a grid, where a selected item has a gray shape behind it, the folder stays as it is.
 - The rule was tried on eight other hues. Which accents a person is offered is not settled (T1530).
 
 ## The signs

@@ -31,8 +31,7 @@ const folder = (kind: FolderKind | undefined, hasBar = false): DrawnIcon => ({
   svg: ({ accent, ...look }) => folderSvg({ kind, ...look, hasBar }, accent),
 });
 
-/** The same on a row that is selected: the paper stays white there. */
-const file = (kind: FileKind | undefined): DrawnIcon => ({ svg: ({ isSmall }) => fileSvg({ kind, isSmall }) });
+const file = (kind: FileKind | undefined): DrawnIcon => ({ svg: ({ isSmall, isOnAccent }) => fileSvg({ kind, isSmall, isOnAccent }) });
 
 export const drawnIcons = {
   folder: folder(undefined),
