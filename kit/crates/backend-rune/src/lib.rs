@@ -119,6 +119,7 @@ mod template;
 mod terminal;
 pub use terminal::act as terminal_act;
 pub use terminal::choose_engine as choose_terminal_engine;
+pub use terminal::shown as terminal_shown;
 mod unfinished;
 mod view;
 mod view_size;

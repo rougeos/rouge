@@ -662,3 +662,43 @@ fn a_paste_has_no_key_in_it_and_cannot_end_its_mark_the_other_way() {
     let pasted = e.paste("a\u{9b}201~b\x0cc");
     assert_eq!(pasted, b"\x1b[200~a 201~b\x0cc\x1b[201~");
 }
+
+/// The rows of a terminal and which of them go on in the next one.
+fn lines(t: &Terminal) -> Vec<(String, bool)> {
+    Screen::default().draw(t, 0, |r, _| (r.line(), r.is_wrapped)).rows
+}
+
+/// What a shell printed at 110 columns and then, redrawing its prompt eight times, at 87 (T2916):
+/// written again with each size at its place, a view of 87 by 22 shows the rows and line breaks of
+/// the terminal that was there all along. At one width it does not.
+#[test]
+fn a_replay_with_its_sizes_in_order_shows_what_was_shown_live() {
+    let redraw = |spaces| format!("\r{}\r", " ".repeat(spaces));
+    let second = format!("{}#prompt$ size\r\n22 87\r\n", redraw(86).repeat(8));
+    let view = size(87, 22);
+    for spaces in [86, 109] {
+        let first = format!("{}@prompt$ size\r\n30 110\r\n", redraw(spaces));
+        let shown = |is_replay: bool, sizes: [Size; 2]| {
+            let (send, heard) = std::sync::mpsc::channel();
+            let send = Mutex::new(send);
+            let t = Terminal::new(engine(80, 24), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+            t.window_holds(view);
+            if !is_replay {
+                t.go_live();
+            }
+            for (at, text) in sizes.into_iter().zip([&first, &second]) {
+                t.set_size(at);
+                t.write(text.as_bytes().to_vec());
+            }
+            t.go_live();
+            // Heard after all that was written before it.
+            t.write(b"\x1b]0;done\x07".to_vec());
+            while heard.recv_timeout(Duration::from_secs(10)).expect("the title") != News::Title("done".into()) {}
+            assert_eq!(t.size(), view);
+            lines(&t)
+        };
+        let live = shown(false, [size(110, 30), view]);
+        assert_eq!(shown(true, [size(110, 30), view]), live, "{spaces} spaces");
+        assert_ne!(shown(true, [size(80, 24), view]), live, "{spaces} spaces: the check tells nothing");
+    }
+}

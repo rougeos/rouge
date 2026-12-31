@@ -352,3 +352,76 @@ test("a paste that was dropped before its question came is never asked about, an
   assert.deepEqual(asked, [3]);
   assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), ["paste 2 true"]);
 });
+
+const big = { columns: 100, rows: 30 };
+/** Whether a promise has settled, and with what. */
+function watch(promise) {
+  const seen = {};
+  void promise.then(value => Object.assign(seen, { isDone: true, value }), () => Object.assign(seen, { isDone: true, isRejected: true }));
+  return seen;
+}
+
+test("the view's size is had at its first layout, then at once, and the latest after a change", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const first = watch(session.handle.measured());
+  session.attach(listeners());
+  await turn();
+  assert.deepEqual(first, {});
+  native.tell({ is: "measured", ...big });
+  await turn();
+  assert.deepEqual(first, { isDone: true, value: big });
+  assert.deepEqual(await session.handle.measured(), big);
+  native.tell({ is: "measured", columns: 101, rows: 30 });
+  assert.deepEqual(await session.handle.measured(), { columns: 101, rows: 30 });
+  // It asked the native module for nothing but what the view did.
+  assert.deepEqual(native.calls, ["open", "shown"]);
+});
+
+test("the wait for a size ends without one when its signal aborts or the hook goes", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t", () => ({}));
+  const end = session.hold();
+  const closed = new AbortController();
+  const aborted = watch(session.handle.measured(closed.signal));
+  const kept = watch(session.handle.measured());
+  closed.abort();
+  await turn();
+  assert.deepEqual(aborted, { isDone: true, value: undefined });
+  assert.deepEqual(kept, {});
+  end();
+  await turn();
+  assert.deepEqual(kept, { isDone: true, value: undefined });
+  assert.equal(await session.handle.measured(), undefined);
+  // Nothing was opened for any of it.
+  assert.deepEqual(native.calls, []);
+  // Back, as a part that React hid and shows again: it waits anew.
+  session.hold();
+  const again = watch(session.handle.measured());
+  await turn();
+  assert.deepEqual(again, {});
+});
+
+test("an aborted signal gets no size, also when there is one", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  session.attach(listeners());
+  native.tell({ is: "measured", ...big });
+  assert.equal(await session.handle.measured(AbortSignal.abort()), undefined);
+});
+
+test("a reset and a view that goes before its layout leave the wait, and the next view ends it", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const size = watch(session.handle.measured());
+  const detach = session.attach(listeners());
+  detach();
+  session.handle.reset();
+  await turn();
+  assert.deepEqual(size, {});
+  session.attach(listeners());
+  // Told before the reset: the view's size holds for any session.
+  native.tell({ is: "measured", reset: 0, ...big });
+  await turn();
+  assert.deepEqual(size, { isDone: true, value: big });
+});
