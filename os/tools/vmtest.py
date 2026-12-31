@@ -30,9 +30,14 @@ import time
 OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
-# root's own login on a console. Either half will do: a kernel message can fall
-# in the middle of the line.
-LOGIN = r"\(automatic login\)|login: root"
+def split(words):
+    """A regex for `words` on a console, where messages of the kernel's can fall
+    between any two letters, each to the end of its line."""
+    return r"(?:\[ *\d+\.\d+\][^\n]*\n)*".join(map(re.escape, words))
+
+
+# root's own login on a console. Either half will do, and either may be split.
+LOGIN = split("(automatic login)") + "|" + split("login: root")
 
 
 class Timeout(Exception):
