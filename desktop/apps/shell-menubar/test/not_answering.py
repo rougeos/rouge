@@ -154,12 +154,13 @@ def pictures(d, name):
 
 def run(d, manager, writer, notes):
     front, behind = App(writer.a.p), App(notes.p, notes)
-    # The one opened last is in front.
+    wait_for(lambda: d.node(f"dock-{WRITER}") is not None, 30, 0.05)
+    d.press(WRITER)
     ready = bool(wait_for(lambda: d.front() == WRITER and len(d.titles()) == 3, 30, 0.05))
     time.sleep(1.5)
     rests, frames = d.rests()
     places, ink = d.bar_places(), d.ink()
-    check("not-answering.none", ready and d.button() is None and d.disabled() == [] and rests, {"titles": [n.get("label") for n in d.titles()], "frames": frames})
+    check("not-answering.none", ready and d.button() is None and d.disabled() == [] and rests, {"titles": [n.get("label") for n in d.titles()], "frames": frames, "front": d.front(), "disabled": d.disabled(), "windows": [(w["app_id"], w["focused"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"]]})
     if not ready:
         return
 
