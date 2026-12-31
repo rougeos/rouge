@@ -4,7 +4,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/computerSetup.tsx:110"
+        "src/computerSetup.tsx:122"
       ],
       "state": "draft",
       "translation": "Batterie {$level} %"
@@ -12,7 +12,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/computerSetup.tsx:111"
+        "src/computerSetup.tsx:123"
       ],
       "state": "draft",
       "translation": "{$level} %"
@@ -20,7 +20,7 @@
     "vPGmGIrd": {
       "source": "Ethernet connected",
       "where": [
-        "src/computerSetup.tsx:114"
+        "src/computerSetup.tsx:126"
       ],
       "state": "draft",
       "translation": "Ethernet verbunden"
@@ -28,7 +28,7 @@
     "-ehLO_BK": {
       "source": "Wi-Fi connected",
       "where": [
-        "src/computerSetup.tsx:115"
+        "src/computerSetup.tsx:127"
       ],
       "state": "draft",
       "translation": "WLAN verbunden"
@@ -36,7 +36,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/computerSetup.tsx:116"
+        "src/computerSetup.tsx:128"
       ],
       "state": "draft",
       "translation": "WLAN aus"
@@ -44,7 +44,7 @@
     "1chZaLfW": {
       "source": "Wi-Fi disconnected",
       "where": [
-        "src/computerSetup.tsx:117"
+        "src/computerSetup.tsx:129"
       ],
       "state": "draft",
       "translation": "WLAN nicht verbunden"
@@ -52,15 +52,15 @@
     "AnNF5epA": {
       "source": "Accessibility",
       "where": [
-        "src/computerSetup.tsx:121"
+        "src/computerSetup.tsx:133"
       ],
       "state": "draft",
-      "translation": "Bedienungs­hilfen"
+      "translation": "Bedienungs\u00adhilfen"
     },
     "RfMJ8M-K": {
       "source": "Larger Text",
       "where": [
-        "src/computerSetup.tsx:123"
+        "src/computerSetup.tsx:135"
       ],
       "state": "draft",
       "translation": "Größerer Text"
@@ -68,7 +68,7 @@
     "zQK0aomO": {
       "source": "High Contrast",
       "where": [
-        "src/computerSetup.tsx:124"
+        "src/computerSetup.tsx:136"
       ],
       "state": "draft",
       "translation": "Hoher Kontrast"
@@ -76,7 +76,7 @@
     "BBfzQsaY": {
       "source": "Reduce Motion",
       "where": [
-        "src/computerSetup.tsx:125"
+        "src/computerSetup.tsx:137"
       ],
       "state": "draft",
       "translation": "Bewegung reduzieren"
@@ -84,7 +84,7 @@
     "5ZFvCjyG": {
       "source": "Keyboard Layout · {$layout}",
       "where": [
-        "src/computerSetup.tsx:140"
+        "src/computerSetup.tsx:152"
       ],
       "state": "draft",
       "translation": "Tastaturbelegung · {$layout}"
@@ -92,15 +92,23 @@
     "dMM--Ow9": {
       "source": "Can’t check this computer",
       "where": [
-        "src/computerSetup.tsx:152"
+        "src/computerSetup.tsx:164"
       ],
       "state": "draft",
       "translation": "Überprüfung nicht möglich"
     },
+    "xC4OwqcU": {
+      "source": "Keep your recovery key. Setup needs to check whether the account was created.",
+      "where": [
+        "src/computerSetup.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Bewahre deinen Wiederherstellungsschlüssel auf. Es muss noch geprüft werden, ob das Konto erstellt wurde."
+    },
     "rEJP2e_W": {
       "source": "Setup needs to check whether this computer already has an account.",
       "where": [
-        "src/computerSetup.tsx:153"
+        "src/computerSetup.tsx:166"
       ],
       "state": "draft",
       "translation": "Für die Einrichtung muss geprüft werden, ob auf diesem Computer schon ein Account vorhanden ist."
@@ -108,16 +116,40 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/computerSetup.tsx:154",
+        "src/computerSetup.tsx:167",
         "src/setupZone.tsx:68"
       ],
       "state": "draft",
       "translation": "Erneut versuchen"
     },
+    "deshMy2G": {
+      "source": "Checking Account…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "Konto wird geprüft…"
+    },
+    "Uq5tRZJJ": {
+      "source": "Signing In…",
+      "where": [
+        "src/computerSetup.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "Anmeldung läuft…"
+    },
+    "6vhi7njs": {
+      "source": "This is taking longer than usual.",
+      "where": [
+        "src/computerSetup.tsx:177"
+      ],
+      "state": "draft",
+      "translation": "Das dauert länger als üblich."
+    },
     "m5fHE8XC": {
       "source": "Welcome to Rouge",
       "where": [
-        "src/computerSetup.tsx:172"
+        "src/computerSetup.tsx:204"
       ],
       "state": "draft",
       "translation": "Willkommen bei Rouge"
@@ -125,7 +157,7 @@
     "KyLZtTN3": {
       "source": "Set up this computer, online or offline.",
       "where": [
-        "src/computerSetup.tsx:173"
+        "src/computerSetup.tsx:205"
       ],
       "state": "draft",
       "translation": "Richte diesen Computer mit oder ohne Internet ein."
@@ -133,7 +165,7 @@
     "c3b0B0iN": {
       "source": "Get Started",
       "where": [
-        "src/computerSetup.tsx:174"
+        "src/computerSetup.tsx:206"
       ],
       "state": "draft",
       "translation": "Los geht’s"
@@ -141,10 +173,202 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/computerSetup.tsx:177"
+        "src/computerSetup.tsx:209"
       ],
       "state": "draft",
       "translation": "System"
+    },
+    "t6rNyMyD": {
+      "source": "Your first account",
+      "where": [
+        "src/setupAccount.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Dein erstes Konto"
+    },
+    "rhExqYCN": {
+      "source": "You’ll be the administrator of this computer.",
+      "where": [
+        "src/setupAccount.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Du erhältst Administratorrechte auf diesem Computer."
+    },
+    "Rtp8seCu": {
+      "source": "Creating Account…",
+      "where": [
+        "src/setupAccount.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "Konto wird erstellt…"
+    },
+    "K_F6pa7O": {
+      "source": "Saving…",
+      "where": [
+        "src/setupAccount.tsx:82",
+        "src/setupLanguage.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Sichern …"
+    },
+    "mt5Sc_MA": {
+      "source": "The previous recovery key no longer works. Enter your password again.",
+      "where": [
+        "src/setupAccount.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Der bisherige Wiederherstellungsschlüssel ist ungültig. Gib dein Passwort erneut ein."
+    },
+    "0W0FHKsW": {
+      "source": "Full name",
+      "where": [
+        "src/setupAccount.tsx:88",
+        "src/setupAccount.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Vollständiger Name"
+    },
+    "n9V-psy_": {
+      "source": "Enter your name",
+      "where": [
+        "src/setupAccount.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Namen eingeben"
+    },
+    "F9cvwzUZ": {
+      "source": "Account name",
+      "where": [
+        "src/setupAccount.tsx:92",
+        "src/setupAccount.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Kontoname"
+    },
+    "khEQ02Zk": {
+      "source": "Choose a username",
+      "where": [
+        "src/setupAccount.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Benutzernamen wählen"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/setupAccount.tsx:96",
+        "src/setupAccount.tsx:97",
+        "src/setupNetwork.tsx:153",
+        "src/setupNetwork.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Passwort"
+    },
+    "xnWESiS9": {
+      "source": "Confirm password",
+      "where": [
+        "src/setupAccount.tsx:100",
+        "src/setupAccount.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "Passwort bestätigen"
+    },
+    "UMCrNw9q": {
+      "source": "Computer name",
+      "where": [
+        "src/setupAccount.tsx:104",
+        "src/setupAccount.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Computername"
+    },
+    "l87fnWEE": {
+      "source": "Name this computer",
+      "where": [
+        "src/setupAccount.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Computernamen eingeben"
+    },
+    "QAEbqS2N": {
+      "source": "The passwords don’t match.",
+      "where": [
+        "src/setupAccount.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "Die Passwörter stimmen nicht überein."
+    },
+    "8qLY6gS1": {
+      "source": "Use letters A–Z, numbers and hyphens for the computer name.",
+      "where": [
+        "src/setupAccount.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "Verwende für den Computernamen Buchstaben von A bis Z, Ziffern und Bindestriche."
+    },
+    "YAqcyfE1": {
+      "source": "Couldn’t confirm the computer name. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Der Computername konnte nicht bestätigt werden. Prüfe deine Angaben und versuche es erneut."
+    },
+    "5l-EsoFP": {
+      "source": "Choose another account name. Start with a lowercase letter and use lowercase letters, numbers, underscores or hyphens.",
+      "where": [
+        "src/setupAccount.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "Wähle einen anderen Kontonamen. Beginne mit einem Kleinbuchstaben. Verwende nur Kleinbuchstaben, Ziffern, Unterstriche oder Bindestriche."
+    },
+    "QTMpOca1": {
+      "source": "Check your full name and try again.",
+      "where": [
+        "src/setupAccount.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "Prüfe deinen vollständigen Namen und versuche es erneut."
+    },
+    "q8pGZAr1": {
+      "source": "Choose another password.",
+      "where": [
+        "src/setupAccount.tsx:117"
+      ],
+      "state": "draft",
+      "translation": "Wähle ein anderes Passwort."
+    },
+    "jwGIrXlv": {
+      "source": "There isn’t enough disk space to create the account.",
+      "where": [
+        "src/setupAccount.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Zum Erstellen des Kontos ist nicht genug Speicherplatz frei."
+    },
+    "FtzrvUef": {
+      "source": "There isn’t enough memory to create the account.",
+      "where": [
+        "src/setupAccount.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Zum Erstellen des Kontos ist nicht genug Arbeitsspeicher frei."
+    },
+    "T5k7SlFW": {
+      "source": "The computer is busy. Try again in a moment.",
+      "where": [
+        "src/setupAccount.tsx:120"
+      ],
+      "state": "draft",
+      "translation": "Der Computer ist beschäftigt. Versuche es gleich noch einmal."
+    },
+    "x7Z0onXb": {
+      "source": "Couldn’t create the account. Check your choices and try again.",
+      "where": [
+        "src/setupAccount.tsx:121"
+      ],
+      "state": "draft",
+      "translation": "Das Konto konnte nicht erstellt werden. Prüfe deine Angaben und versuche es erneut."
     },
     "L9vIlQa5": {
       "source": "Language and keyboard",
@@ -161,14 +385,6 @@
       ],
       "state": "draft",
       "translation": "Prüfe die vorgeschlagene Tastatur für deine Sprache. Du kannst beides später in den Einstellungen ändern."
-    },
-    "K_F6pa7O": {
-      "source": "Saving…",
-      "where": [
-        "src/setupLanguage.tsx:88"
-      ],
-      "state": "draft",
-      "translation": "Sichern …"
     },
     "vXIe7J7j": {
       "source": "Language",
@@ -494,15 +710,6 @@
       "state": "draft",
       "translation": "Abbrechen"
     },
-    "8ZsakTZc": {
-      "source": "Password",
-      "where": [
-        "src/setupNetwork.tsx:153",
-        "src/setupNetwork.tsx:153"
-      ],
-      "state": "draft",
-      "translation": "Passwort"
-    },
     "sqa3-Ipz": {
       "source": "Show Password",
       "where": [
@@ -514,7 +721,7 @@
     "iH8pglOJ": {
       "source": "Back",
       "where": [
-        "src/setupPanel.tsx:135"
+        "src/setupPanel.tsx:136"
       ],
       "state": "draft",
       "translation": "Zurück"
@@ -522,7 +729,7 @@
     "xGVfLh1f": {
       "source": "Continue",
       "where": [
-        "src/setupPanel.tsx:140"
+        "src/setupPanel.tsx:141"
       ],
       "state": "draft",
       "translation": "Fortfahren"
@@ -656,6 +863,62 @@
       ],
       "state": "draft",
       "translation": "Hilf dem Rouge-Team, Fehler zu finden und zu beheben."
+    },
+    "DQOt0t9g": {
+      "source": "Save your recovery key",
+      "where": [
+        "src/setupRecovery.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "Sichere deinen Wiederherstellungsschlüssel"
+    },
+    "pTHwpmz-": {
+      "source": "Keep a copy somewhere safe away from this computer. You’ll need it if you forget your password.",
+      "where": [
+        "src/setupRecovery.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Bewahre eine Kopie sicher und getrennt von diesem Computer auf. Du brauchst sie, wenn du dein Passwort vergisst."
+    },
+    "h2SImpYH": {
+      "source": "Shown only during setup",
+      "where": [
+        "src/setupRecovery.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Nur bei der Einrichtung sichtbar"
+    },
+    "CYbl2znU": {
+      "source": "I’ve saved my recovery key",
+      "where": [
+        "src/setupRecovery.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Ich habe meinen Wiederherstellungsschlüssel gesichert"
+    },
+    "3wHFa5g5": {
+      "source": "Go back to account setup?",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Zurück zur Kontoeinrichtung?"
+    },
+    "MhjE95ZN": {
+      "source": "This recovery key will no longer work.",
+      "where": [
+        "src/setupRecovery.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Dieser Wiederherstellungsschlüssel wird ungültig."
+    },
+    "sr0UJDTQ": {
+      "source": "Go Back",
+      "where": [
+        "src/setupRecovery.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Zurück"
     },
     "-R64jIu6": {
       "source": "Checking time zones…",

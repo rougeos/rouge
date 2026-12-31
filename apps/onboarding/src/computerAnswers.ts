@@ -141,7 +141,7 @@ export function languageDraft(
   return choice && { language: locale, keyboard: { layout: choice.layout, variant: choice.variant } };
 }
 
-export type ComputerPage = "welcome" | "language" | "network" | "zone" | "privacy";
+export type ComputerPage = "welcome" | "language" | "network" | "zone" | "privacy" | "account";
 
 // Keep drafts across a live language change. A fresh process has no draft, so
 // the only thing it can resume from is the computer's confirmed answers.
@@ -179,7 +179,10 @@ export function computerPage(reading: ComputerReading, value: ComputerAnswers | 
     if (page === "zone" || page === "network") {
       return page;
     }
-    return confirmed ? "privacy" : page === "privacy" ? "zone" : "network";
+    if (confirmed) {
+      return page === "account" ? page : "privacy";
+    }
+    return page === "privacy" || page === "account" ? "zone" : "network";
   }
   if (!page && reading.language?.kept.kind === "unanswered" && reading.keyboard?.kept.kind === "unanswered") {
     return "welcome";
