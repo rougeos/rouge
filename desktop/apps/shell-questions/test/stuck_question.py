@@ -82,9 +82,8 @@ class Desk(Dock):
             return next((f for c in node.get("children") or [] if (f := find(c))), None)
         return find(self.tree())
 
-    def stopped(self, name, unit=True, at=(0, 0)):
-        """A window of an app, or of a program that is none, moved by `at`, which then stops answering and
-        is found out by a click."""
+    def opened(self, name, unit=True):
+        """A window of an app, or of a program that is none."""
         if unit:
             self.names(name)
         else:
@@ -93,14 +92,17 @@ class Desk(Dock):
         window.name = name
         self.windows.append(window)
         assert wait_for(lambda: self.of(window) is not None, 10, 0.05), "no window"
-        if at != (0, 0):
-            x, y = self.middle(window)
-            ask_ok(self.ctl, {"cmd": "test_drag", "x": x, "y": y + 60, "to_x": x + at[0], "to_y": y + 60 + at[1]})
         time.sleep(1)
         return window
 
+    def move(self, window, dx, dy):
+        """A drag in a window that does not answer moves it."""
+        x, y = self.middle(window)
+        ask_ok(self.ctl, {"cmd": "test_drag", "x": x, "y": y + 60, "to_x": x + dx, "to_y": y + 60 + dy})
+
     def freeze(self, window):
         """The window stops reading; a click finds it out. The presses its app had by then."""
+        time.sleep(1.1)
         had = int(window.say("pointer").split()[3])
         os.kill(window.p.pid, signal.SIGSTOP)
         self.click_in(window)
@@ -121,8 +123,9 @@ class Desk(Dock):
 
 def run(d, manager):
     manager.tells(NOTES, STARTED)
-    notes = d.stopped(NOTES, at=(-220, -90))
+    notes = d.opened(NOTES)
     had = d.freeze(notes)
+    d.move(notes, -220, -90)
     check("stuck.the-click-that-finds-it-out-brings-nothing", d.quiet(), {"shown": d.shown() is not None})
     d.click_in(notes)
     came = d.comes()
@@ -182,8 +185,9 @@ def run(d, manager):
     check("stuck.the-lock-takes-it", came and d.quiet(), {"came": came, "shown": d.shown() is not None})
 
     # A program that is no app, stuck too: Force Quit ends it and leaves Notes.
-    tool = d.stopped(TOOL, unit=False, at=(240, 130))
+    tool = d.opened(TOOL, unit=False)
     d.freeze(tool)
+    d.move(tool, 240, 130)
     manager.called.clear()
     d.click_in(tool)
     came = d.comes()

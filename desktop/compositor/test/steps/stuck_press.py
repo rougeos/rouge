@@ -76,7 +76,8 @@ def step(hc, renderer, target, work):
         return app, next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
 
     def freeze(app, i):
-        """It stops reading, and a click pings it."""
+        """It stops reading, and a click pings it. (One ping a second at most.)"""
+        time.sleep(1.1)
         app("freeze")
         click_in(i)
         return bool(hc.wait_for(lambda: window(i).get("answering") is False, 3))
@@ -111,7 +112,6 @@ def step(hc, renderer, target, work):
     try:
         desk = hc.ShellProbe(listener)
         a, ia = new()
-        drag(ia, -150, -100)
         click_in(ia)
         hc.check(stays_none(), f"{renderer}: a click in a window that answers is its own: {stuck()} (T2857)")
 
@@ -119,9 +119,9 @@ def step(hc, renderer, target, work):
         marked = freeze(a, ia)
         hc.check(marked and stays_none(), f"{renderer}: the click that finds it out asks nothing yet: {marked} {stuck()} (T2857)")
         x, y = middle(ia)
-        drag(ia, 40, 30)
+        drag(ia, -150, -100)
         moved = middle(ia)
-        hc.check(moved == (x + 40, y + 30) and stays_none(), f"{renderer}: a drag in it moves it, and asks nothing: {(x, y)} {moved} {stuck()} (T2857)")
+        hc.check(moved == (x - 150, y - 100) and stays_none(), f"{renderer}: a drag in it moves it, and asks nothing: {(x, y)} {moved} {stuck()} (T2857)")
         click_in(ia)
         first = becomes(True, lambda: stuck() is not None) and stuck()
         hc.check(bool(first) and set(first) == {"n", "program"}, f"{renderer}: a click in it is told, of a program by its number: {first} (T2857)")
@@ -133,9 +133,9 @@ def step(hc, renderer, target, work):
         sandbox = hc.Sandbox(rt, "mail", os.path.join(rt, "stuck-press"), engine="org.example.Sandbox", app=APP)
         boxes.append(sandbox)
         b, ib = new(dict(cenv, WAYLAND_DISPLAY=sandbox.path))
-        drag(ib, 180, 120)
         had_b = buttons(b)
         freeze(b, ib)
+        drag(ib, 180, 120)
         click_in(ib)
         time.sleep(0.3)
         hc.check(stuck() == first, f"{renderer}: another app's waits its turn: {stuck()} (T2857)")
@@ -175,7 +175,7 @@ def step(hc, renderer, target, work):
         # A point of where the program drew it that is on no window now.
         boxes_of = [window(i) for i in (ia, ib)]
         covered = lambda p: any(w["x"] - 20 <= p[0] <= w["x"] + w["width"] + 20 and w["y"] - 20 <= p[1] <= w["y"] + w["height"] + 20 for w in boxes_of)
-        empty = next(p for p in ((540, 230), (260, 370), (540, 370), (260, 230)) if not covered(p))
+        empty = next(p for p in ((540, 230), (260, 370), (540, 370), (260, 230), (400, 230), (260, 300)) if not covered(p))
         click(*empty)
         away = counts(f"stuck-{k}")
         hc.check(over is True and away is False, f"{renderer}: its card is over the middle of the window: a press there counts {over}, where it was drawn {away} (T2857)")
