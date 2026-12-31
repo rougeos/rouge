@@ -122,6 +122,14 @@ and how it ended **(S)**.
 A kept app with no window that crashes is started again by its unit, and nothing is said: the person had
 nothing of it on the screen.
 
+**An app that closed is not said to have failed** (T2883). Once its last window went because the app took it
+away, or because it was asked to close (the dock's Quit, Command-Q, the close button of a frame of ours) and
+went within 5 s, nothing that its program does afterwards is told: no mark, no notice, however late the end
+comes. The compositor says which apps those are (`closed` in the lines below), until a window of theirs shows
+again. A window that goes with its program's connection, unasked, is a crash's way, and is told. And a start
+that had a window is never "could not open", whatever was pressed since. **What this costs:** an app that goes
+on in the background after its last window closed, and crashes there hours later, is not heard of.
+
 ### 4. One place joins them
 
 The desktop's one program (D236) joins the two sources, by app id, in one hook that the dock, the menu
@@ -158,7 +166,7 @@ over a notice (2026-12-30); "Details" is left out of the first version.
 | also where it worked for minutes first, up to 10 minutes from its start; a question of the system that held the start does not count | after 10 minutes: what ran was working out of sight |
 | | a start that hands over to a copy that ran before it |
 | | an end that somebody asked for (Quit, Force Quit, a sign-out, a restart), which the service manager never tells |
-| | an app that had a window: a fault is "quit unexpectedly", as before |
+| | an app that had a window: a fault is "quit unexpectedly", unless it had closed (T2883) |
 | | a start that no press asked for; a fault is still a notice |
 | | a question of its first start that the person closed, or that could not be asked (the mark says that) |
 
@@ -175,8 +183,7 @@ over a notice (2026-12-30); "Details" is left out of the first version.
   has no dialog and no notice.
 - **Not covered.** A start that only has a scope (one that Flatpak's portal started) has no status, so nothing
   is said of it. A window is told under the app of its unit; an app installed outside `/usr` and outside a
-  sandbox has windows that the compositor names by no app, which count only where they are the start's own
-  process's.
+  sandbox has windows that the compositor names by no app, which count where it says the unit they run in.
 
 ## Times
 

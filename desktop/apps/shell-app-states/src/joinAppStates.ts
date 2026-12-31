@@ -91,6 +91,8 @@ interface Mark {
 
 /** What is made of an end. */
 interface Verdict {
+  /** No notice says it either: the app had closed its last window. */
+  readonly isQuiet?: boolean;
   readonly mark: Mark["condition"] | undefined;
   readonly isToAsk: boolean;
   /** Nobody asked for it, as far as is told. */
@@ -112,6 +114,10 @@ const JUST_LOST_MS = 2000;
  *  Long enough for a first start that takes minutes (shaders, a download) before it fails; past it, what
  *  ran was working out of sight, and a dialog about "opening" would be of something long forgotten. */
 export const WAITED_FOR_MS = 10 * 60_000;
+
+/** An end by a fault while a window of the app is still told waits this long for the compositor to say
+ *  how that window went. */
+const WINDOWS_TOLD_WITHIN_MS = 1000;
 
 /** A launch may be told this long after the end of its start: until then an end with a fault that
  *  nobody asked for is not yet given to the notices. */
@@ -155,10 +161,12 @@ export function appStatesJoiner(): {
    *  launch may be told after the end. `-Infinity` once it is settled. */
   const judged = new Map<string, number>();
   const marks = new Map<string, Mark>();
-  /** The ends that the dialog has: no notice says them. */
+  /** The ends that the dialog has, and those of an app that had closed: no notice says them. */
   const asked = new Set<string>();
   /** The ends with a fault that nobody asked for, and since when they are held back from the notices. */
   const held = new Map<string, number>();
+  /** The ends that wait for their windows to go (`WINDOWS_TOLD_WITHIN_MS`), and until when. */
+  const waiting = new Map<string, number>();
   let orders = 0;
   /** The packages that were told with windows under their entries and none of their own. They stay
    *  without an icon until a window of their own comes, also between their last window and the program's end. */
@@ -168,13 +176,14 @@ export function appStatesJoiner(): {
    *  of this start, as is one of its own process where the compositor names it by no app. */
   const look = (run: AppRun, app: ToldApp | undefined, box: ToldApp | undefined, programs: ToldApps["programs"], now: number) => {
     // (What the helper tells beside `AppRun`: kit/packages/system, sources.ts.)
-    const { pid, isWaiting } = run as AppRun & { readonly pid?: number; readonly isWaiting?: boolean };
+    const { isWaiting } = run as AppRun & { readonly isWaiting?: boolean };
     const s = seen.get(run.start) ?? { isAsked: false, hasWindow: false, lostWindowAt: -Infinity, hadWindow: false, runsSince: now, order: (orders += 1) };
     seen.set(run.start, s);
     if (isWaiting) {
       s.runsSince = now;
     }
-    s.hadWindow ||= pid !== undefined && programs.some((p) => p.program === pid && p.windows > 0);
+    // (A program's windows that say another app than its unit's are told apart, with the unit.)
+    s.hadWindow ||= programs.some((p) => p.unit === run.id && p.windows > 0);
     if (hasWindows(app) || hasWindows(box)) {
       s.hasWindow = true;
       s.hadWindow = true;
@@ -189,7 +198,7 @@ export function appStatesJoiner(): {
   };
 
   /** What the person is told of an end. */
-  const judge = (end: AppEnd, app: ToldApp | undefined, box: ToldApp | undefined, runs: AppRuns, before: number, now: number): Verdict => {
+  const judge = (end: AppEnd, app: ToldApp | undefined, box: ToldApp | undefined, runs: AppRuns, closed: ReadonlySet<string>, before: number, now: number): Verdict => {
     const nothing = { mark: undefined, isToAsk: false, isUnasked: false };
     const s = seen.get(end.start);
     // Another copy that ran before this start: this one handed over to it, or was one too many. What came
@@ -202,12 +211,21 @@ export function appStatesJoiner(): {
     }
     const hadWindow = s === undefined ? hasWindows(app) || hasWindows(box) : s.hasWindow || now - s.lostWindowAt < JUST_LOST_MS;
     const isAsked = s === undefined ? app?.opening !== undefined : s.isAsked;
+    // It closed, or did as it was asked to: how its program ends after that is no fault to tell of.
+    // (Only for a start that had a window: the list may be of the one before.)
+    if ((s?.hadWindow || hadWindow) && (closed.has(end.id) || (end.sandbox !== undefined && closed.has(end.sandbox)))) {
+      return { ...nothing, isQuiet: true };
+    }
+    // One that had a window has opened: whatever was pressed since, it is not one that could not. A fault
+    // long after its last window is the notices' alone.
+    if (s?.hadWindow && !hadWindow) {
+      return nothing;
+    }
     if (hadWindow) {
       return { ...nothing, mark: end.how === "fault" ? "quitUnexpectedly" : undefined };
     }
     if (!isAsked) {
-      // (One that had a window long ago was opened by somebody: no launch is to come for its end.)
-      return { ...nothing, isUnasked: !s?.hadWindow };
+      return { ...nothing, isUnasked: true };
     }
     if (end.how === "exited" && (end.status === 0 || UNANSWERED.has(end.status))) {
       return { ...nothing, mark: UNANSWERED.get(end.status) };
@@ -226,6 +244,7 @@ export function appStatesJoiner(): {
     if (runs !== undefined) {
       const boxOf = ({ sandbox }: AppRun | AppEnd) => (sandbox === undefined ? undefined : byId.get(sandbox));
       const before = orders;
+      const closed = new Set(told.closed);
       runs.runs.forEach((run) => look(run, byId.get(run.id), boxOf(run), told.programs, now));
       for (const end of runs.ends) {
         const app = byId.get(end.id);
@@ -233,13 +252,24 @@ export function appStatesJoiner(): {
         if (askedBy !== undefined && !(app?.opening !== undefined && app.opening.since <= askedBy)) {
           continue;
         }
-        const { mark, isToAsk, isUnasked } = judge(end, app, boxOf(end), runs, before, now);
+        // (Where another start of it goes on, the windows may well be that one's.)
+        const isShared = runs.runs.some((run) => run.id === end.id || (end.sandbox !== undefined && run.sandbox === end.sandbox));
+        if (end.how === "fault" && askedBy === undefined && !isShared && seen.get(end.start)?.hasWindow && (hasWindows(app) || hasWindows(boxOf(end)))) {
+          const until = waiting.get(end.start) ?? now + WINDOWS_TOLD_WITHIN_MS;
+          waiting.set(end.start, until);
+          if (until > now) {
+            againInMs = Math.min(againInMs ?? Infinity, until - now);
+            continue;
+          }
+        }
+        waiting.delete(end.start);
+        const { mark, isToAsk, isUnasked, isQuiet } = judge(end, app, boxOf(end), runs, closed, before, now);
         judged.set(end.start, isUnasked ? now : -Infinity);
         if (mark !== undefined) {
           marks.set(end.id, { condition: mark, start: end.start, at: now, isToAsk });
         }
         // (Nor does a notice say "quit unexpectedly" of what never ran.)
-        if (isToAsk || (mark === "couldNotOpen" && end.how === "exited" && NEVER_RAN(end.status))) {
+        if (isQuiet || isToAsk || (mark === "couldNotOpen" && end.how === "exited" && NEVER_RAN(end.status))) {
           asked.add(end.start);
           held.delete(end.start);
         } else if (!isUnasked) {
@@ -252,13 +282,14 @@ export function appStatesJoiner(): {
         const until = held.get(end.start) ?? -Infinity;
         if (until > now) {
           againInMs = Math.min(againInMs ?? Infinity, until - now);
-        } else if (end.how === "fault" && !asked.has(end.start)) {
+        } else if (end.how === "fault" && !asked.has(end.start) && !waiting.has(end.start)) {
           quits.push(end);
         }
       }
       const isOver = new Set(runs.ends.map((end) => end.start));
       const goesOn = new Set(runs.runs.map((run) => run.start));
-      [...seen.keys()].filter((start) => !goesOn.has(start)).forEach((start) => seen.delete(start));
+      [...waiting.keys()].filter((start) => !isOver.has(start)).forEach((start) => waiting.delete(start));
+      [...seen.keys()].filter((start) => !goesOn.has(start) && !waiting.has(start)).forEach((start) => seen.delete(start));
       [...judged.keys()].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
       [...held.keys()].filter((start) => !isOver.has(start)).forEach((start) => held.delete(start));
       [...asked].filter((start) => !isOver.has(start)).forEach((start) => asked.delete(start));
@@ -277,8 +308,10 @@ export function appStatesJoiner(): {
       } else if (ownWindows === 0) {
         onlyParts.add(id);
       }
-      if (opening !== undefined && opening.since > (marks.get(id)?.at ?? Infinity)) {
-        marks.delete(id); // asked for once more
+      // Asked for once more, or open: what was said of an earlier end is over, however its start is
+      // told. (Else it comes back as that window goes.)
+      if (windows > 0 || (opening !== undefined && opening.since > (marks.get(id)?.at ?? Infinity))) {
+        marks.delete(id);
       }
       const mark = marks.get(id);
       if (opening !== undefined && windows === 0 && mark === undefined && runs !== undefined && !started.has(id)) {

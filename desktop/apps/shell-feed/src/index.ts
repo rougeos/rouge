@@ -377,6 +377,8 @@ export interface ToldProgram {
   readonly claimed: FocusedApp;
   readonly windows: number;
   readonly answers: boolean;
+  /** The app whose unit it runs in, where it runs in one: its windows say that they are another. */
+  readonly unit?: string | undefined;
 }
 
 /** What the person started at the locked screen, for this program to do; `back`: it is taken back, as they
@@ -425,6 +427,8 @@ export interface ToldApps {
   readonly programs: readonly ToldProgram[];
   /** Whose window has the keyboard. */
   readonly focus: AppKey | undefined;
+  /** The apps whose last window they closed themselves, until one of theirs shows again. */
+  readonly closed?: readonly string[] | undefined;
 }
 
 //
@@ -861,7 +865,7 @@ function publishApps(told: ToldApps | undefined, line: string): void {
   appsListeners.forEach((listener) => listener(told));
 }
 
-function appsOf({ apps, programs, focus: value }: Record<string, unknown>): ToldApps {
+function appsOf({ apps, programs, closed, focus: value }: Record<string, unknown>): ToldApps {
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
   const openingOf = (v: unknown): ToldApp["opening"] => {
     const { since, late } = (v ?? {}) as { since?: unknown; late?: unknown };
@@ -875,8 +879,9 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"
-        ? [{ program: row.program, claimed: focusOf(row) ?? { appId: "", title: typeof row.title === "string" ? row.title : "" }, windows: row.windows, answers: row.answers !== false }]
+        ? [{ program: row.program, claimed: focusOf(row) ?? { appId: "", title: typeof row.title === "string" ? row.title : "" }, windows: row.windows, answers: row.answers !== false, unit: typeof row.unit === "string" ? row.unit : undefined }]
         : []),
+    closed: Array.isArray(closed) ? (closed as unknown[]).filter((id) => typeof id === "string") : undefined,
     focus: typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined,
   };
 }
@@ -983,9 +988,9 @@ function openFeed(): void {
       publishDockKeys(typeof message.dockKeys === "number" ? message.dockKeys : undefined);
     }
     if (Array.isArray(message.apps)) {
-      const { apps, programs, focus: value } = message;
+      const { apps, programs, closed, focus: value } = message;
       const { id, program } = (value ?? {}) as { id?: unknown; program?: unknown };
-      publishApps(appsOf(message), JSON.stringify([apps, programs, id, program]));
+      publishApps(appsOf(message), JSON.stringify([apps, programs, closed, id, program]));
     }
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);

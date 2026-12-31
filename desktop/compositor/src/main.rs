@@ -23,6 +23,7 @@ mod between;
 mod check;
 mod chord;
 mod chosen;
+mod closed;
 mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]

@@ -161,7 +161,10 @@
 //!   `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`, every app
 //!   that runs here or is opening, and `"programs":[{"program":3,"app_id":"…",
 //!   "title":"…","windows":1,"answers":false}]`, every program with a window
-//!   that is no app's, its two strings the claims of its window in front. An
+//!   that is no app's, its two strings the claims of its window in front
+//!   (with `"unit"`, the app whose unit it runs in, where it runs in one).
+//!   `"closed":["org.example.Mail"]` is the apps whose last window they
+//!   closed themselves, until one of theirs shows again (closed.rs). An
 //!   app that opens has `"opening":{"since":8123456,"late":false}` too: since
 //!   when, in milliseconds of the machine's time without its sleep
 //!   (CLOCK_MONOTONIC), and whether it takes long. The `focus` says which it
@@ -1845,6 +1848,10 @@ impl Comp {
         if apps {
             let told = self.apps_told();
             (v["apps"], v["programs"]) = (told.apps, told.programs);
+            // (No list where none is in it.)
+            if told.closed.as_array().is_some_and(|closed| !closed.is_empty()) {
+                v["closed"] = told.closed;
+            }
             match told.focus {
                 Some(Which::App(id)) => v["focus"]["id"] = id.into(),
                 Some(Which::Program(n)) => v["focus"]["program"] = n.into(),

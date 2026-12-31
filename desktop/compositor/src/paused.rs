@@ -529,6 +529,7 @@ impl Comp {
 
     /// The one way a window is asked to close: a paused app once, as it goes on.
     pub fn send_close(&mut self, w: &Window) {
+        self.apps.closed.asked(crate::state::win_id(w), crate::apps::now());
         let Some(toplevel) = w.toplevel() else { return };
         if !is_paused(toplevel.wl_surface()) {
             toplevel.send_close();

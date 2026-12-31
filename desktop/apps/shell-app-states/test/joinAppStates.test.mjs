@@ -257,9 +257,9 @@ test("not told: an end after a window, also one long gone; a fault is then the n
   const open = [asked, [2000, [row({ windows: 1 })], [run("a")]], [3000, [row()], [run("a")]]];
   assert.deepEqual(last(...open, [30_000, [], [], [exited("a", 1)]]), NONE);
   assert.deepEqual(last(...open, [30_000, [], [], [fault("a")]]), { failed: [], quits: ["a"] });
-  // A window that the compositor names by no app, of the start's own process.
-  const its = { ...run("a"), pid: 44 };
-  assert.deepEqual(last([1100, [opening(1000)], [its]], [2000, [row()], [its], [], [{ program: 44, claimed: {}, windows: 1, answers: true }]], [9000, [], [], [exited("a", 1)]]), NONE);
+  // A window that the compositor names by no app, of the start's unit.
+  const its = { program: 3, unit: ID, claimed: {}, windows: 1, answers: true };
+  assert.deepEqual(last(asked, [2000, [row()], [run("a")], [], [its]], [9000, [], [], [exited("a", 1)]]), NONE);
 });
 
 test("not told: a start that nobody asked for; a fault is the notice's, a moment later", () => {
@@ -307,4 +307,50 @@ test("one whose program could not begin has its mark, and no dialog or notice", 
   join(1100, [opening(1000)], [run("a")]);
   const ended = join(1400, [], [], [exited("a", 203)]);
   assert.deepEqual([ended.failed, ended.quits, ended.states.map((state) => state.condition)], [[], [], ["couldNotOpen"]]);
+});
+
+//
+// An app that closed, or was asked to (T2883). `closed`: what the compositor says of it.
+//
+
+/** As `said`, with `closed` as each step's last: of each, the app's condition and the notices' starts. */
+function ended(...steps) {
+  const joiner = appStatesJoiner();
+  return steps.map(([now, apps, runs, ends = [], closed = []]) => {
+    const { states, quits, failed } = joiner.join({ apps, programs: [], focus: undefined, closed }, { runs, ends }, now);
+    return [states.find((s) => s.appId === ID)?.condition, ...quits.map((end) => `notice ${end.start}`), ...failed.map(() => "dialog")];
+  });
+}
+const shown = [2000, [row({ windows: 1 })], [run("a")]];
+
+test("a crash as it goes, after it closed its last window: no mark and no notice, at once or long after", () => {
+  for (const after of [2100, 60_000]) {
+    assert.deepEqual(ended(shown, [2050, [], [run("a")], [], [ID]], [after, [], [], [fault("a")], [ID]], [after + 2000, [], [], [fault("a")], [ID]]).slice(-2), [[undefined], [undefined]]);
+  }
+  // Its end is told before the windows are gone: it waits for how they went.
+  assert.deepEqual(ended(shown, [2010, [row({ windows: 1 })], [], [fault("a")]], [2030, [], [], [fault("a")], [ID]], [9000, [], [], [fault("a")], [ID]]).slice(1),
+    [["open"], [undefined], [undefined]]);
+});
+
+test("a crash with its window open is told, whichever is told first", () => {
+  assert.deepEqual(ended(shown, [2500, [], [], [fault("a")]]).at(-1), ["quitUnexpectedly", "notice a"]);
+  assert.deepEqual(ended(shown, [2500, [row({ windows: 1 })], [], [fault("a")]], [2600, [], [], [fault("a")]]).at(-1), ["quitUnexpectedly", "notice a"]);
+});
+
+test("a crash before its first window is told, also of an app that closed last time", () => {
+  assert.deepEqual(ended([1100, [opening(1000)], [run("a")], [], [ID]], [1400, [], [], [fault("a")], [ID]]).at(-1), ["couldNotOpen", "dialog"]);
+});
+
+test("pressed again as it goes, and then a status that is not 0 or a crash: it had opened, so no mark that it could not", () => {
+  for (const [end, notices] of [[exited("a", 1), []], [fault("a"), ["notice a"]]]) {
+    const steps = [shown, [3000, [row()], [run("a")]], [3100, [opening(3100)], [run("a")]], [9000, [], [], [end]]];
+    assert.deepEqual(ended(...steps).at(-1), [undefined, ...notices]);
+    assert.deepEqual(ended(...steps.map(([now, apps, runs, ends]) => [now, apps, runs, ends, [ID]])).at(-1), [undefined]);
+  }
+});
+
+test("a mark does not come back once a window of the app has shown again, however that was started", () => {
+  const crashed = [shown, [2500, [], [], [fault("a")]]];
+  assert.deepEqual(ended(...crashed, [9000, [row({ windows: 1 })], [], [fault("a")]], [9500, [], [], [fault("a")]]).slice(-2),
+    [["open", "notice a"], [undefined, "notice a"]]);
 });

@@ -437,7 +437,8 @@ if (process.argv[2] === "area") {
       {
         focus: { ...claims, program: 7 },
         apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true }, waiting: 14 }],
-        programs: [{ program: 7, ...claims, windows: 2, answers: false }],
+        programs: [{ program: 7, ...claims, windows: 2, answers: false, unit: "com.example.Term" }],
+        closed: ["com.example.Notes", 3],
       },
     ];
     const { saw, back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "apps");
@@ -445,11 +446,12 @@ if (process.argv[2] === "area") {
       [{ id: "com.example.Notes", windows: 1, answers: true }, [], { id: "com.example.Notes" }],
       [
         { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true }, waitingSince: 14 },
-        [{ program: 7, claimed: { appId: "com.example.Notes", title: "Notes" }, windows: 2, answers: false }],
+        [{ program: 7, claimed: { appId: "com.example.Notes", title: "Notes" }, windows: 2, answers: false, unit: "com.example.Term" }],
         { program: 7 },
+        ["com.example.Notes"],
       ],
       undefined,
-    ].map((told) => (told === undefined ? null : { apps: [told[0]], programs: told[1], focus: told[2] })));
+    ].map((told) => (told === undefined ? null : { apps: [told[0]], programs: told[1], focus: told[2], ...(told[3] && { closed: told[3] }) })));
     assert.equal(back, '{"apps":"ask"}\n{"apps":"ask","id":"com.example.Notes"}\n{"apps":"end","program":7}\n');
   });
 

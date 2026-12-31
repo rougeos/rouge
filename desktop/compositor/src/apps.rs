@@ -123,11 +123,13 @@ pub struct Apps {
     pub late: Duration,
     /// What a window of a package with several entries is shown as.
     pub parts: crate::parts::Parts,
+    /// Which apps closed their last window themselves.
+    pub closed: crate::closed::Closed<ClientId>,
 }
 
 impl Default for Apps {
     fn default() -> Self {
-        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE, parts: Default::default() }
+        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE, parts: Default::default(), closed: Default::default() }
     }
 }
 
@@ -306,6 +308,8 @@ struct Part {
 
 /// Everyone as they are now.
 struct Seen {
+    /// Of a program by itself that is in an app's unit, that app.
+    units: HashMap<u64, String>,
     of: HashMap<ClientId, Which>,
     rows: BTreeMap<Which, Row<ClientId>>,
     /// By the part's id. Its windows are counted in its package's row too: that row's program is
@@ -353,6 +357,8 @@ impl Seen {
 pub struct Told {
     pub apps: serde_json::Value,
     pub programs: serde_json::Value,
+    /// The apps whose last window they closed themselves.
+    pub closed: serde_json::Value,
     /// Who has the focus.
     pub focus: Option<Which>,
 }
@@ -404,6 +410,10 @@ impl Comp {
         };
         let mut members: Vec<_> = clients.into_iter().filter_map(member).collect();
         let who = which(&members);
+        let units = members.iter().zip(&who).filter_map(|(m, w)| match w {
+            Which::Program(n) if !m.is_sandboxed => Some((*n, m.id.clone()?)),
+            _ => None,
+        }).collect();
         let mut last = HashMap::new();
         for (m, w) in members.iter_mut().zip(&who) {
             let Some(&since) = waiting.get(&m.client) else { continue };
@@ -436,7 +446,7 @@ impl Comp {
             Some(w) => self.shown_as(&w, &of),
             None => of.get(&s.client()?.id()).cloned(),
         });
-        Seen { of, rows, parts, parted, waiting: last, focus }
+        Seen { of, rows, parts, parted, units, waiting: last, focus }
     }
 
     /// The part that a window of `package` names, or, of a dialog that names none, the nearest window
@@ -511,7 +521,11 @@ impl Comp {
                 }
                 Which::Program(n) => {
                     let (app_id, title) = top.get(n).map(|s| claims(s)).unwrap_or_default();
-                    programs.push(serde_json::json!({"program": n, "app_id": app_id, "title": title, "windows": r.windows, "answers": r.answers}));
+                    let mut row = serde_json::json!({"program": n, "app_id": app_id, "title": title, "windows": r.windows, "answers": r.answers});
+                    if let Some(unit) = seen.units.get(n) {
+                        row["unit"] = unit.as_str().into();
+                    }
+                    programs.push(row);
                 }
             }
         }
@@ -536,7 +550,8 @@ impl Comp {
                 app["waiting"] = (since.as_millis() as u64).into();
             }
         }
-        Told { apps: apps.into_values().collect(), programs: programs.into(), focus: seen.focus }
+        let closed = self.apps.closed.apps().cloned().collect::<Vec<_>>().into();
+        Told { apps: apps.into_values().collect(), programs: programs.into(), closed, focus: seen.focus }
     }
 
     /// What the piece said: a press on an app's icon or menu, its open list,
@@ -735,7 +750,19 @@ impl Comp {
     pub fn app_shown(&mut self, window: &Window) {
         let surface = window.toplevel().map(|t| t.wl_surface());
         self.launches_end(|l| l.taken_by.is_some() && l.taken_by.as_ref() == surface);
+        let client = window.toplevel().and_then(|t| t.wl_surface().client());
+        let app = client.as_ref().and_then(|c| c.get_data::<ClientState>()).and_then(awake::id_of);
+        if let (Some(client), Some(app)) = (&client, app) {
+            self.apps.closed.shown(crate::state::win_id(window), client.id(), app.to_string());
+        }
         self.apps_look();
+    }
+
+    /// A shown window goes: the program took it away, or goes itself (closed.rs).
+    pub fn window_goes(&mut self, window: &Window) {
+        let client = window.toplevel().and_then(|t| t.wl_surface().client());
+        let is_connected = client.as_ref().and_then(|c| c.get_data::<ClientState>()).is_some_and(|c| !c.gone.load(std::sync::atomic::Ordering::Relaxed));
+        self.apps.closed.goes(crate::state::win_id(window), is_connected, now());
     }
 
     /// Something of an app came or went, or a launch has had its time.

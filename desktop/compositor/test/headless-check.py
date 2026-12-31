@@ -3331,7 +3331,7 @@ def app_states(renderer, target, work):
         p = program("Holiday")
         ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
         ok2, focus = comes(lambda: now()["focus"], {"app_id": FILM, "title": "Holiday", "program": p and p["program"]})
-        expect(ok and p == {"program": p["program"], "app_id": FILM, "title": "Holiday", "windows": 1, "answers": True} and ok2 and app(TERM) == (1, True, None) and app(FILM) is None,
+        expect(ok and p == {"program": p["program"], "app_id": FILM, "title": "Holiday", "windows": 1, "answers": True, "unit": TERM} and ok2 and app(TERM) == (1, True, None) and app(FILM) is None,
                f"a copy of an app started in the terminal is neither: {p}, {focus}, the terminal {app(TERM)}, the app {app(FILM)}")
         copy("title Sunday")
         ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)

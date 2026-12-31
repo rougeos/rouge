@@ -4017,6 +4017,7 @@ impl Comp {
             return false;
         }
         // First, with its home and before it leaves the list of those shown.
+        self.window_goes(window);
         self.restore_window_goes(window);
         self.session_window_leaves(window);
         self.picture_ends(window);
@@ -4691,6 +4692,7 @@ impl XdgShellHandler for Comp {
         let window = self.window_for_surface(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
+        self.window_goes(&window);
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.picture_ends(&window);
