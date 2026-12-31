@@ -12,6 +12,8 @@
 
 - **Open and Save (T659).** Pair the Files listener with the desktop provider and the OS change at the same desktop revision as the next image (T935, T1701). Check from a sandboxed caller on the Air path, including cancellation, editing and replacement. Keep the trial private.
 
+**A phone finding a music app on the Air (T2914).** Let people change a saved answer on the existing App Permissions page in Settings beside Microphone. Show only current installations. Keep the warning about public Wi-Fi and match Kit’s first question (T2910). Check granting and withdrawing access with OS (T2909) on a second device. The later page for a single app in T498 can also offer the switch before the first question. Whether an app may look for other devices is a separate question (T2820).
+
 **Folder access (T2891, T2882).** The [preview](17-first-party-apps.md#app-permissions-in-settings) at `d2f370ec0c` compares the folders requested in Software with the installed app’s access in Settings. Use the installed build’s own request even when a newer version is available. Show a folder choice only when the service lists `files` in `asks`. An app requesting only removable disks has no folder switch. Its refused requests stay in Software’s detailed report. Let a person keep an older grant to all folders, narrow it to the requested folders or turn access off. Use the same words as the first-launch prompt. Show app-supplied folder names as quoted plain text with Kit’s formatting, including in Software’s expanded report. Save all changes together against the revision read and show the confirmed result for the next launch. Wait for the owner’s answer in T2882 before settling how a missing folder works.
 
 **Quitting an app on the Air (T2895, T506).** Keep Quit and Force Quit quiet while waiting and on success. The second preview at `b6c00f5b58` uses Kit’s scrolling fix (T2784). The last row ends 20 points above the failure banner at both scales. Check scrolling and dismissal on the installed desktop. Preserve the Force Quit confirmation and avoid sending a second request while waiting. After review, check both processors and the installed app.
@@ -230,7 +232,7 @@ In Software, describe the question about letting the computer confirm it’s you
 
 The first-launch dialog and Settings both use “Ask you to confirm it’s you” (T2558, T2559, D475). On both Linux architectures the saved choice survived reopening and an update. Testing an actual identity check awaits the desktop password prompt (T2530).
 
-Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). The owner approved the switch and the one-sentence warning in T498 iteration 2. The controller passed 31 local checks. Connect it to the selected app’s page after T372. OS has a separate question about apps finding and connecting to devices such as TVs (T2820).
+Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). The owner approved the switch and the one-sentence warning in T498 iteration 2. The controller passed 31 local checks. T2914 covers changing a saved answer now. Connect the selected app’s page after T372. OS has a separate question about apps finding and connecting to devices such as TVs (T2820).
 
 The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
 
