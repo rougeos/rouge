@@ -65,6 +65,7 @@ const UNNAMED = [
   ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
   ["components/src/environmentIcon.tsx", "white", "on the tile's own color, white in light and dark"],
   ["app-store/src/discover.tsx", "white", "on the featured app's picture, white in light and dark"],
+  ["onboarding/src/setupAppearance.tsx", "white", "the check on a wallpaper's dark disc, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "black", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
