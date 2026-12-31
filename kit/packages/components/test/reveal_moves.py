@@ -190,7 +190,8 @@ def run(a):
         places = travel(a, part, lambda: a.action("later-two"))
         # A step as long as the view is only the cut to two views from the new target.
         end = places[-1] if places else 0
-        jumps = [y for x, y in zip(places, places[1:]) if abs(y - x) >= VIEW and abs(end - y - 2 * VIEW) > 30]
+        # (The first step is the first target's own cut, judged by `.far`.)
+        jumps = [y for x, y in zip(places[1:], places[2:]) if abs(y - x) >= VIEW and abs(end - y - 2 * VIEW) > 30]
         check(f"reveal-moves.{name}.second", len(between(places)) >= 3 and is_one_way(places) and not jumps,
               {"places": places[:60], "jumps": jumps})
 
