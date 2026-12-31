@@ -284,6 +284,14 @@ def closing_checks(t):
     t.check("asks.yes-at-once", t.ids() == ["t1", "t2", "t4", "t5"] and t.focus() == ["t4"], [t.ids(), t.focus()])
     t.press("reduced")
 
+    t.reset("one", closing="asks")
+    t.press("tabs-t1")
+    key("Delete")
+    t.settle()
+    t.press("ask-confirm")
+    t.settle()
+    t.check("asks.yes-last", t.ids() == [] and t.focus() == ["new"], [t.ids(), t.focus()])
+
     t.reset("one")
     t.press("tabs-t1")
     key("Delete")

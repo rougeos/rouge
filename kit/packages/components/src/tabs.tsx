@@ -230,17 +230,6 @@ const Raised = tiwi.view`
   }}
 `;
 
-// Takes the focus only where nothing in the window has it: after a dialog gave it back to a tab
-// that had gone by then.
-const FocusCatch = tiwi.view`
-  absolute
-  w-0
-  h-0
-  opacity-0
-  focus-visible:ring-2
-  ring-focus-ring
-`;
-
 // Where the focus goes when no tab is left to take it.
 const NewSpot = tiwi.view`
   flex
@@ -349,7 +338,6 @@ export const Tabs: FC<TabsProps> = props => {
   const focused = useRef<string | undefined>(undefined);
   /** The tab Delete last asked to close. */
   const asked = useRef<string | undefined>(undefined);
-  const [isFocusSought, setFocusSought] = useState(false);
   const scroller = useRef<HostNode>(null);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
@@ -362,12 +350,15 @@ export const Tabs: FC<TabsProps> = props => {
     const removed = drawn.ids.filter(id => !ids.includes(id));
     const kept = drawn.ids.filter(id => ids.includes(id));
     const isReordered = ids.filter(id => drawn.ids.includes(id)).some((id, i) => id !== kept[i]);
-    const isAnother = kept.length === 0 || (added.length > 0 && removed.length > 0) || isReordered;
+    // The tab Delete asked about, alone: it is drawn as gone for a while whatever else holds, so
+    // that a dialog that asked first has where to give the focus back to.
+    const isAsked = added.length === 0 && removed.length === 1 && removed[0] === asked.current;
+    const isAnother = !isAsked && (kept.length === 0 || (added.length > 0 && removed.length > 0) || isReordered);
     const given = new Map(tabs.map(tab => [tab.id, tab]));
     // A hidden lone tab comes back with the row: there is nothing to wait for.
     const wasAlone = !!isHiddenWhenAlone && drawn.ids.length === 1;
     let shown: Shown[];
-    if (isAnother || isMotionReduced) {
+    if (isAnother || (isMotionReduced && !isAsked)) {
       shown = tabs.map(tab => ({ tab, isGone: false }));
     } else {
       // What was drawn keeps its place, closed ones too; each new one goes after the one before it.
@@ -375,7 +366,7 @@ export const Tabs: FC<TabsProps> = props => {
         const tab = given.get(item.tab.id);
         return tab
           ? { tab, isGone: false, isNew: item.isNew && !wasAlone }
-          : { tab: item.tab, isGone: true, isShrinking: item.isShrinking };
+          : { tab: item.tab, isGone: true, isShrinking: isMotionReduced || item.isShrinking };
       });
       tabs.forEach((tab, i) => {
         if (!shown.some(item => item.tab.id === tab.id)) {
@@ -501,7 +492,8 @@ export const Tabs: FC<TabsProps> = props => {
 
   const focusOn = (next: string | undefined) => {
     const isLone = !!isHiddenWhenAlone && tabs.length === 1;
-    const node = next === undefined || isLone ? undefined : nodes.current.get(next);
+    const isThere = tabs.some(tab => tab.id === next);
+    const node = next === undefined || !isThere || isLone ? undefined : nodes.current.get(next);
     if (node) {
       native.focus(node);
     } else if (newSpot.current) {
@@ -516,15 +508,6 @@ export const Tabs: FC<TabsProps> = props => {
     const last = before.current;
     before.current = { ids: drawn.ids, list: drawn.list };
     const id = focused.current;
-    if (asked.current !== undefined && last.ids.includes(asked.current) && !drawn.ids.includes(asked.current)) {
-      // The app asked first, in a dialog, and the dialog has the focus to give back to a tab that
-      // is no longer there.
-      // A moment later, once the dialog has gone. (A tab still closing takes the focus back itself:
-      // below, onFocusWithin.)
-      if (id === undefined) {
-        setTimeout(() => setFocusSought(true), DRAWN_WITHIN_MS);
-      }
-    }
     const isKept = id !== undefined && drawn.ids.includes(id);
     if (id === undefined || (isKept && last.list === drawn.list)) {
       return;
@@ -534,15 +517,6 @@ export const Tabs: FC<TabsProps> = props => {
     const near = [...last.ids.slice(at + 1), ...last.ids.slice(0, at).reverse()].find(other => drawn.ids.includes(other));
     focusOn(isKept ? id : drawn.ids.includes(selected) ? selected : near ?? drawn.ids[0]);
   }, [drawn.ids]);
-
-  // Not taken: something else has the focus.
-  useEffect(() => {
-    if (!isFocusSought) {
-      return;
-    }
-    const timer = setTimeout(() => setFocusSought(false), CLOSED_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [isFocusSought]);
 
   // The selected tab is kept in view, once it has its width, and when the row's width changes.
   const area = useViewSize(scroller);
@@ -682,12 +656,6 @@ export const Tabs: FC<TabsProps> = props => {
           </Content>
         </Bleed>
       </Scroller>
-      {isFocusSought ? (
-        <FocusCatch role="none" focusable autoFocus onFocus={() => {
-          setFocusSought(false);
-          focusOn(selected);
-        }} />
-      ) : undefined}
       {onNew ? (
         <NewSpot role="none" ref={newSpot}>
           <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} />
