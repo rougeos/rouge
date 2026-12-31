@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:42Z
+updated: 2026-12-31T07:45Z
 blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?
 waiting: the owner
 parent: T2882
@@ -65,3 +65,9 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2026-12-31T07:42Z I checked the four entries together in light and dark at d2f370ec0c. Paper Trail requests Downloads while Settings shows its older all-folder choice. Frame Studio separates reading from making changes. Folio lists all four folders.
   - Both apps passed type checks. I checked the initial pictures and read the sample save logic. No live permission was read or changed. Menu interaction and installed behavior still need verification after design review.
 - 2026-12-31T07:42Z blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?
+- 2026-12-31T07:44Z Kit supplied the readers in ff584614a6. Unknown requested scope must never suggest that only a few folders are requested. An unknown saved choice cannot be narrowed or shown as no access. The next Save helper will also take the installed request.
+  - OS confirmed that all-folder read and write uses files alone. Asked how to handle older folder answers after an update changes the request. Keep any change together in one Save. No change to the sample preview.
+- 2026-12-31T07:44Z Kit will separate all saved answers from access that still applies to the installed build. Settings will need the latter for the Allowed column. OS is checking older answers and requests for a parent folder after an update.
+- 2026-12-31T07:45Z OS clarified that a build requests at most eight folders. To narrow access or turn it off, send files, the current requested folders, then older allowed folders up to 24 folder entries in the same call. The service trims unmentioned answers if needed. Use the confirmed reply.
+  - A previous folder-specific grant can cover only part of a request. For example, if the app requests Documents but only its Zoom subfolder is allowed, the app can use Zoom. If an app now requests only reading, an older folder-specific write grant supplies only reading.
+- 2026-12-31T07:45Z OS reconfirmed the Paper Trail example. A blanket yes to files still allows reading and changing all folders while the installed build asks for any folder at all. A build requesting none gets none. The restriction to overlapping folders and levels applies to individual folder answers only.

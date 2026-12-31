@@ -400,6 +400,8 @@ If `first_start` is true and `asks` contains permissions, explain the first laun
 
 **Folder choices under review (T2891, T2882).** Compare the installed build’s request from `Access` with the saved choice from `Answers`. A newer offer can ask for different folders. For example, an older installation may still have access to all folders even though the app now asks only for Downloads. Let the person keep that access, limit it to Downloads or turn it off. Once narrowed, offer only what the app requests.
 
+For an older grant to all folders, show that access while the installed build still requests any folder. For individual folder grants, show only the folders and actions that both the saved choice and the installed build cover. For example, permission to read one subfolder of Documents does not give access to the rest of Documents. A build that requests no folder gets none.
+
 Save the change in one call with the revision read, clearing older grants outside the choice. Keep the previous setting on screen until the service confirms the change. It takes effect on the next launch. The handling of a requested folder that does not exist remains open in T2882.
 
 **Devices on the Same Network ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), T498, T2719).** On the app’s page, explain in one sentence that any device on the same network can connect to the app, even on public Wi-Fi. Show the switch on for `reached: yes` and off for `no` or `unanswered`. A person can turn it on here even if the app never triggered a question. An unavailable answer leaves the choice unavailable.
