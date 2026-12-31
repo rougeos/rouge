@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T23:59Z
+updated: 2026-12-31T03:47Z
 waiting: the owner
 parent: T2596
 preview: canvas kit/t2658-open-with: Open With: a file and a link; Open With: a file; Open With: a file, when it comes up; Open With: a link, several apps; Open With: a link, one app; Open With: a link, two or three buttons; Open With: long names, twelve apps; Open With: one cannot be chosen
@@ -140,3 +140,4 @@ Lean: 1
 - 2026-12-30T23:48Z Iteration 4 posted at d5a61c773f, looked at by the coordinator (light). The rows of links are those of Files; the ID shows only for equal names. 32 of 32 driven checks on arm64 (gh-52864573758), 75 tests.
   - Behaviour that differs for a link, on purpose: the list does not take the keyboard as the dialog opens, a double press only chooses, and the buttons wait half a second.
 - 2026-12-30T23:59Z The owner in the thread, 2026-12-30: "Otherwise yes, the rest works." So the dialog is right apart from the source, which iteration 4 has taken out. Whether to ask when only one app fits still waits for a plain word.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Its checks pass on both processors, 41 of 41 on x86_64. Left: the whole way on an image, from a real browser to a real app (image 35), and heard with the screen reader

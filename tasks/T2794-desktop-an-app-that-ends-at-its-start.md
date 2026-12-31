@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T01:07Z
+updated: 2026-12-31T03:47Z
 parent: T780
 preview: canvas kit/t2794-start-fails: App that ends at its start: compare
 ---
@@ -72,3 +72,4 @@ A person then does not know whether to wait, to press again, or that something i
   - First Done when item left open (portal starts have no exit status).
 - 2026-12-31T01:07Z Joined in kit/joint-83 (the 83rd build); the pictures beside drawing B were looked at in light and dark, and match. The build's quick checks pass; its whole runs come with the other joins.
 - 2026-12-31T01:07Z assigned: kit-coordinator
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: an app that a portal starts gives no word of how it ended, and the dialog seen on an image

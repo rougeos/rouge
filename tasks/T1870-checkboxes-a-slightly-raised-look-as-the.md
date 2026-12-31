@@ -1,11 +1,11 @@
 ---
 id: T1870
 title: Checkboxes: a slightly raised look, as the toolbar's buttons have
-status: in-progress
+status: done
 owner: t1870-checkbox-depth
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T02:44Z
+updated: 2026-12-31T03:47Z
 preview: canvas kit/t1870-checked-only: Checkbox: a slight depth (checked only)
 ---
 
@@ -63,7 +63,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner has compared today's checkbox with the options in Open Preview and has chosen one
-- [ ] It is drawn that way in the library in every state, light and dark, and the pictures hold it
+- [x] It is drawn that way in the library in every state, light and dark, and the pictures hold it
 - [x] The owner has said whether radio buttons follow
 
 ## Log
@@ -120,3 +120,9 @@ Lean: 1
   - green on both processors; a new check looks at the pixels and failed on the old look
   - unchecked boxes and switches are as before
   - not seen: a Mac, a real press in a window
+- 2026-12-31T03:47Z checked: It is drawn that way in the library in every state, light and dark, and the pictures hold it
+- 2026-12-31T03:47Z done
+
+## Result
+
+On main with the 83rd build of the desktop (6d5310e686): the look the owner chose, "lit no shadow", for checkboxes and radio buttons, in light and dark, held by the pictures on both processors.

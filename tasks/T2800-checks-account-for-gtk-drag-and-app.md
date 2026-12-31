@@ -1,11 +1,11 @@
 ---
 id: T2800
 title: Checks — Account for GTK drag and app launches missed in five runs
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:42Z
+updated: 2026-12-31T03:47Z
 parent: T2600
 ---
 
@@ -41,3 +41,8 @@ The hosted machine also skipped launches.private-tmp.real, launches.serving.chro
 - 2026-12-31T00:36Z The fault (a caller's /.flatpak-info not seen) turned launches.serving.chroot-sandbox red in the second box on both processors, the other checks there passing (run 52867959285). Temporary edits are out of kit/t2800-judged; ready for review.
 - 2026-12-31T00:36Z checked: Show where the next change to Files drag or app launching will exercise each case. Keep missing coverage visible in the workflow report.
 - 2026-12-31T00:42Z The five checks that no run could decide are decided in every run on GitHub now, joined into the 83rd build: four launch checks in a box of their own (10 to 12 s), and a GTK window for the drag check (9 to 14 s). One left without a result turns the run red.
+- 2026-12-31T03:47Z done
+
+## Result
+
+On main with the 83rd build of the desktop (6d5310e686): each check says which run decides it, and both decided on both processors in this build.

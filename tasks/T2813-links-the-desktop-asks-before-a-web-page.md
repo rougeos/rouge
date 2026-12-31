@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T01:26Z
+updated: 2026-12-31T03:47Z
 parent: T2596
 ---
 
@@ -47,3 +47,4 @@ This task joins the question to the guard. Its look is chosen by the owner in T2
 - 2026-12-31T00:29Z The question for a web link is drawn with the desktop's Open With dialog now, and six repairs are in (kit/link-card, d59d3233c8). Its behavior parts pass on both processors, the whole way with the real portal on arm64. Left: one last reading, and the whole way on x86_64, which the 83rd build's run brings.
 - 2026-12-31T01:15Z Rows with names that look the same show their ids, a choice is kept only where the question said that it would be, and the screen is told as locked without the compositor's word (kit/link-card, e2d8540532). Green: desktop run 52874153852 (arm64) and the hosted checks on arm64 and x86_64.
 - 2026-12-31T01:26Z In kit/joint-83 (2a747beeac, 5001f7a99b). An app that did not open is said only when no question stands. Quick checks green. Left: the 83rd build's whole runs.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Its checks pass on both processors, 41 of 41 on x86_64. Left: the whole way on an image, from a real browser to a real app (image 35), and heard with the screen reader

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-join
 area: kit
 created: 2026-12-25
-updated: 2026-12-31T02:57Z
+updated: 2026-12-31T03:14Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
@@ -385,3 +385,4 @@ Lean: 1
   - Menus in a surface of their own: the popup is as tall as the screen allows, the list in it ends on a whole row, and the checks placed the strips by the popup's height. They now read the list as drawn.
   - Short-of-the-end checks: since the arrow fades in over a row, its strip is there only from half a row short of the end (the row showing is the pointer's before that), and the list rests on whole rows. The check moved it 0.3 pt. It now moves it past half a row, a second check holds the other side of the rule, and docs/overlays.md says it.
 - 2026-12-31T02:57Z A cause in the renderer, not yet repaired: when a key moves past the end of a long menu's view, the snap of the reveal can fall short of the row, and the renderer then takes the snap point nearest the far end of the allowed range (runtime/scroll/snap.rs, resolve_snap_reveal_hit): the list jumps a page and the row lands at the other end. Seen in a menu in a surface of its own, by the arrows and by typing a name. Measuring what makes the list's height miss the rows by a point.
+- 2026-12-31T03:14Z Found it: a menu in a surface of its own was held 1 pt short of whole rows at scale 1 (its half-point edge is laid out as a whole pixel), so a key that passed the view's end fell short of the snap point and the renderer threw the list to the other end. view.rs list_step counts the edge as laid out; a new check holds the row at the end it left by. Runs on both processors started.

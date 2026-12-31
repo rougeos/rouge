@@ -1,11 +1,11 @@
 ---
 id: T2795
 title: Checks: the blur's cost is compared with room for how much it varies
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T22:47Z
+updated: 2026-12-31T03:47Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ Seven readings that passed, on both processors, stand between 0.61 and 0.86; the
 - 2026-12-30T22:47Z Read by the coordinator at 9fffd1e99d: right, and goes into the 83rd build.
   - The blur's steps are held against the clock of the very frames they were timed in, and each step has to have its share; a step left out is red every time (32 of 32), an unbroken blur green 24 of 24, also on a busy machine.
   - The pass made to be late is now long enough to be late, however long passes were waiting. Unbroken it is green 36 of 36; with the rule taken out, red 12 of 12.
+- 2026-12-31T03:47Z done
+
+## Result
+
+On main with the 83rd build of the desktop (6d5310e686): the blur's cost is compared steadily, and leaving a step out still turns the check red.

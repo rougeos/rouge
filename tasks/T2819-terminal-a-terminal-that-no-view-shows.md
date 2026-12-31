@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:46Z
+updated: 2026-12-31T03:47Z
 parent: T2721
 ---
 
@@ -52,3 +52,4 @@ Terminal will make many of them: tabs, split panes and sessions that are kept wh
 - 2026-12-31T00:02Z Clippy on the new engine test fixed (35c012390d). Both processors again: gh-52866956304, gh-52866976448. Stand-in drawn check passed too (gh-52865993367).
 - 2026-12-31T00:19Z x86_64 green at 021f6c5285 (gh-52867994025); arm64 green at 35c012390d (gh-52866956304), since then one older core test's race fixed. Reported.
 - 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: Apps' word that a session kept in the background fits tabs and split panes (T507)
