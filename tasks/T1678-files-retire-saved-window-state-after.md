@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T00:14Z
-blocked: Manual launch, Close and normal desktop restore passed on image 33. Refusal, expiry and crash recovery still need a way to distinguish Close from a crash when the app could save neither the new owner nor the Close (T2105). The installed package has no recovery path to exercise yet.
+updated: 2026-12-31T00:55Z
+blocked: Waiting for the single-window crash record operation in T2835 to cover a refused ownership write. Keep uncertain rows. Verify partial restore, Close, a later manual launch and expiry on the installed desktop.
 parent: T1490
 ---
 
@@ -140,3 +140,15 @@ Lean: 1
 - 2026-12-31T00:12Z blocked: Manual launch, Close and normal desktop restore passed on image 33. Refusal, expiry and crash recovery still need a way to distinguish Close from a crash when the app could save neither the new owner nor the Close (T2105). The installed package has no recovery path to exercise yet.
 - 2026-12-31T00:13Z Two observations a second apart showed the Reports window focused before stopping the desktop. It still lacked focus three seconds after the restore check. We did not record other surfaces. Sent Kit the steps and the before and after readings for a focus check.
 - 2026-12-31T00:14Z Kit confirmed a separate keyboard focus problem after desktop restore and opened T2827. The window and its saved row returned correctly. T2827 does not block checking how Files handles failed writes.
+- 2026-12-31T00:51Z unblocked: T2105 is complete. Kit now has the crash record on main. Check the delivery order in the installed Files path to see where the old record can be retired before a window is used again.
+- 2026-12-31T00:51Z started: Trace the shipped desktop and Files behavior when a restored folder is opened and then closed while Files cannot save changes. Find which evidence is still available, or the precise interface that is missing.
+- 2026-12-31T00:52Z The shipping restore path can draw a named, closable loading frame before reading a folder. Any check that a new run owns the saved key and placement must happen before that first frame, including a delayed offer.
+  - Kit removes a closing ID from this run’s list. It keeps the earlier crash list separately through process restarts in the same session. Files still has no run ID in its saved window rows.
+- 2026-12-31T00:53Z Kit delivers Restore before a waiting press and may release the press after three seconds. The desktop drops an unanswered placement when Files finishes without making that window. A refused restore therefore needs a path to retry if the folder should still come back.
+  - The existing API forgets a whole crash. Clearing it on a partial restore would take away the other folder’s offer. To show the restored window despite a refused ownership write, Kit would need to confirm removal of that placement for the named crash before display, preserving siblings and a newer crash.
+  - Files can instead withhold that saved window when it cannot record the new owner. Keep older rows without a proven run out of crash offers and cleanup. A desktop request is separate evidence for restoring a known folder. This was a source review only.
+- 2026-12-31T00:54Z Asked Kit whether any desktop request can reach a window still named in the previous crash record during that same session. A missed window can drop out of the desktop restore list. A later retry is not guaranteed.
+- 2026-12-31T00:54Z blocked: Awaiting Kit confirmation of whether the same window can be in desktop restore and the crash offer at once. Verify refused writes and expiry on the installed app once Files can check ownership before showing a restored window.
+- 2026-12-31T00:55Z Kit confirmed the overlap is possible in the desktop code. An app that crashed shortly before the compositor stopped can come back once. The earlier crash record can survive that restart. This has not been reproduced on the installed system.
+  - T2835 asks Kit to exclude the restored window before it appears while preserving the other folders in the offer. Removing the entire offer would lose those folders. The remaining checks must include a failed write and a manual launch.
+- 2026-12-31T00:55Z blocked: Waiting for the single-window crash record operation in T2835 to cover a refused ownership write. Keep uncertain rows. Verify partial restore, Close, a later manual launch and expiry on the installed desktop.

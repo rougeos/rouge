@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:40Z
-blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
+updated: 2026-12-31T00:55Z
+blocked: Waiting for feedback on the result icons in iteration 6 and the shared Open With dialog in T2658. The scrolling margin is settled at 4 pt for the app list.
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -175,3 +175,8 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-30T22:37Z Kit is drawing one desktop Open With dialog in T2658, based on this example. Files will call it and keep the folder and selection. The wording and outcome icons in iteration 6 still need feedback.
   - Asked Kit to preserve the exact file name, distinguish a saved default from a fallback, report opening and saving separately, and distinguish an uncertain delivery. See Opening documents in the Files spec.
 - 2026-12-30T22:40Z I reviewed Kit’s proposed call. The desktop handles the case with no app and offers Find Apps in Store with just the file type. Files presents the separate outcomes for opening and saving, without repeating an explanation already shown. Asked for the app name, file type, and a way to tell when the desktop already handled the outcome. The call is still a proposal.
+- 2026-12-31T00:54Z The owner, 2026-12-30, on T1953
+  - “For the table, 3 is good. For the Files list, 4 is good. Can we standardize the larger list as a kit component too?”
+  - Kit is moving the large list into the library in T2834. Files will call the shared Open With dialog in T2658. The list in this preview is only a prototype. The placement of result icons is still open.
+- 2026-12-31T00:54Z blocked: Waiting for feedback on the result icons in iteration 6 and the shared Open With dialog in T2658. The scrolling margin is settled at 4 pt for the app list.
+- 2026-12-31T00:55Z Kit confirmed that T625 supplies the call to Open With. It returns separate results for opening the file and saving the default. T1290 covers a change to the chosen app while the dialog is open.

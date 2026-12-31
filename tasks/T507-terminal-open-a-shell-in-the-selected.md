@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:50Z
+updated: 2026-12-31T00:57Z
+blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
+waiting: the owner
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -63,6 +65,13 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T00:49Z owner: 11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.
   - Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.
 - 2026-12-31T00:49Z agent, state: I’ll use 11 pt in the Terminal preview and have the outline checked at both scales before adjusting it for light mode. A separate agent will compare the two fonts at the same size and check what changing the monospace scale would do to spacing.
+- 2026-12-31T00:52Z agent, state: I measured the yellow line. It’s already one pixel at 1× and two pixels at 2×, but the yellow is at half strength. I’m checking full yellow in light mode while keeping the same width. The separate font comparison is in T2833.
+- 2026-12-31T00:53Z agent, iteration 8: In Restored session, the upper right pane now has a solid yellow outline in light mode. It stays one pixel wide at 1× and two at 2×. Dark mode keeps its previous outline.
+  - The sessions use the 11 pt text you picked. The Text size example still has both sizes for comparison.
+  - Is the focused pane easy to spot now?
+- 2026-12-31T00:57Z agent: The new agent compared the fonts in T2833. At 11 pt, the same command was 13 pixels tall in both the interface and Terminal at 1×. At 2× it was 24 and 25 pixels tall.
+  - The difference is mostly spacing. The command took 88 pt across in Inter and 126 pt in Terminal, where even a narrow letter gets a full cell. Ten zeroes took almost the same width in both.
+  - I recommend keeping Terminal at 11 pt and leaving the shared scale alone. Shrinking all monospace text would make digits and letters smaller even where they already match.
 
 ## Done when
 
@@ -298,3 +307,14 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - “11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.”
   - “Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.”
 - 2026-12-31T00:50Z T2833 has a separate agent comparing the actual fonts and letter heights. In this round the 11 pt sample is the reference. Check the outline’s color and width on the rendered pane before adjusting it.
+- 2026-12-31T00:51Z I sampled all four straight edges in iteration 7. Each is 1 pixel at 1× and 2 pixels at 2×.
+  - The 50% accent paints #f7d87f in light mode. Contrast is 1.39 to 1 against the white pane and 1.11 to 1 against the window.
+  - I’ll use the full accent on the selected pane in light mode, keeping dark mode and the width as they are.
+- 2026-12-31T00:52Z I reviewed all four scripted samples in both appearances at 1× and 2× with module 52867266145. The focused Terminal type check passed.
+  - First shell, Restored session and Switch sessions now use 11 pt. The cells measure 7 × 15 px at 1× and 14 × 31 px at 2×. All sample text fits. Text size keeps the two sizes for reference.
+  - The 1 pt outline now uses the full accent in light mode. All four straight edges measured #f0b100, with contrast of 1.91 to 1 against white and 1.52 to 1 against the window. Dark mode stayed #6a4602.
+  - Inactive prompts stayed at 80% over white or #040404. The gaps stayed 8 pt and the tabs and dropdown stayed 28 pt high.
+  - Only the scripted preview changed. No live shell, input or tab motion was tested.
+- 2026-12-31T00:53Z Reviewed ac1a91c0d9 on kit/t507-focus. I checked the split panes in both appearances, the light outline at both scales, the session menu, the first shell and the comparison.
+  - The light ring is solid yellow at 1 pt. The menu and tabs still measure 28 pt, with 8 pt between the panels. The three session examples use the requested 11 pt. This is still a scripted preview.
+- 2026-12-31T00:53Z blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.

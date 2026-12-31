@@ -32,7 +32,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Keep the approved 28 pt dropdown beside Kit’s animated tabs (T2814). Use the preferred 11 pt sample and slightly dimmer content in inactive panes (T2822). Make the yellow focus ring easier to see in light mode. Keep the standard panel color in both appearances (T2815).
 
-   Compare monospace and interface text at the same sizes (T2833). Measure the letter heights and spacing at both scales and check how a shared adjustment would affect the terminal grid. Review the results with Kit before changing the scale.
+   In the 11 pt sample, the same command was 88 pt wide in interface text, 122 pt in ordinary monospace and 126 pt in Terminal. All three were 13 pixels tall at 1× (T2833). Keep the 11 pt Terminal sample for review. Changing the shared type scale would affect every code label without removing the difference in spacing.
 
    When switching tabs, keep each hidden pane’s screen, scroll position and incoming output (T2819). Check that it loses focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
 
@@ -58,7 +58,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    Review all four combinations of tab placement and address entry (T2058). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
 
-3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). On image 31 both title bars stayed accessible (T2589). Check menu commands while a dialog is open and after a window closes (T2369). On image 33, the same saved window returned after a desktop session restart. Ctrl-W removed only the closed window’s record. A manual launch after both windows closed opened Home with a new window key at the old position (T1678). Keep uncertain records until Files can distinguish a failed Close write from a crash (T2105). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
+3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). On image 31 both title bars stayed accessible (T2589). Check menu commands while a dialog is open and after a window closes (T2369). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
+
+   On image 33, the same saved window returned after a desktop session restart. Ctrl-W removed only the closed window’s record. A manual launch after both windows closed opened Home with a new window key at the old position (T1678). A desktop restore can overlap a crash offer. Check ownership before showing a restored folder, including its first loading frame. If the database refuses a write, use Kit’s planned operation to remove only that window from the offer (T2835). Keep uncertain records (T2105).
 
    **Files on the Air.** Check both changes from the image 28 feedback with desktop 81. Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
@@ -226,7 +228,7 @@ Review interrupted copies and moves in the same window (T1689). Distinguish a co
 
 Then check how Files can warn before a copy that cannot fit (T2508). Account for a Home that grows and for copies that share disk blocks. Keep handling a full disk during the copy, including when the initial estimate is missing.
 
-Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658). Check that cancelling preserves the selection and a one-time choice leaves the default alone.
+Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 
 ## Later work
 
@@ -241,6 +243,7 @@ Keep shortcut menus and reordering together in T1690 with T2060. For Open With, 
 - Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
 - Coordinate the [USB writer for Windows, Linux and macOS](17-first-party-apps.md#bootable-usb) with OS and Kit (T745). Review the destination and erase confirmation before writing to disposable media. This can follow launch.
 - Coordinate the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
+- After the first Mac work, let people use a downloaded model in Agents (T2836, D572). Ask the system to run the shared copy. Keep each person’s work private and leave the request on the computer if the model cannot run. Whether people can import their own models is open.
 
 ## Evidence
 
