@@ -37,8 +37,8 @@ const HELD: { look: SwipeLook; shape?: ArrowShape; label: string; swipes: Swipe[
   { look: "arrow", shape: "tab", label: "A, the edge tab: halfway, then where lifting goes back", swipes: [{ way: -1, travel: 60, isArmed: false }, { way: -1, travel: 150, isArmed: true }] },
   { look: "arrow", shape: "tab", label: "A, the edge tab, going forward: halfway, then where lifting goes forward", swipes: [{ way: 1, travel: 60, isArmed: false }, { way: 1, travel: 150, isArmed: true }] },
   { look: "arrow", label: "A, the round button: halfway, then where lifting goes back", swipes: [{ way: -1, travel: 60, isArmed: false }, { way: -1, travel: 150, isArmed: true }] },
-  { look: "follow", label: "B: the page follows, going back: a quarter of the way, then three quarters", swipes: [{ way: -1, travel: 126, isArmed: true }, { way: -1, travel: 378, isArmed: true }] },
-  { look: "follow", label: "B: going forward: a quarter of the way, then three quarters", swipes: [{ way: 1, travel: 126, isArmed: true }, { way: 1, travel: 378, isArmed: true }] },
+  { look: "follow", label: "B: the page follows, going back: a quarter of the way, then three quarters", swipes: [{ way: -1, travel: 117, isArmed: true }, { way: -1, travel: 350, isArmed: true }] },
+  { look: "follow", label: "B: going forward: a quarter of the way, then three quarters", swipes: [{ way: 1, travel: 117, isArmed: true }, { way: 1, travel: 350, isArmed: true }] },
 ];
 
 const HOW = "Swipe with two fingers sideways over the window: right goes back, left goes forward, and it counts when you lift. Move back before you lift, or press Escape, to take it back. Over the row of cards the same stroke scrolls the row, unless the row is already at its end.";
@@ -69,31 +69,40 @@ interface HeldProps {
   readonly shape: ArrowShape;
   readonly label: string;
   readonly swipes: readonly Swipe[];
+  readonly height: number;
 }
 
 //
 // Style.
 //
 
+// The entries fit a focused canvas's stage at 100% beside its thread: 1036 points wide with their
+// padding, so the controls are in a column beside the window.
 const Layout = tiwi(Column)`
   items-start
-  gap-4
+  gap-3
 `;
 
 const Note = tiwi.text`
-  w-[760px]
+  w-[988px]
   text-xs
   text-secondary
   whitespace-normal
 `;
 
-const Values = tiwi(Row)`
-  w-[760px]
-  gap-6
+const Body = tiwi(Row)`
+  items-start
+  gap-4
+`;
+
+const Side = tiwi(Column)`
+  w-[212px]
+  items-start
+  gap-3
 `;
 
 const Field = tiwi(Column)`
-  grow
+  w-full
   gap-1.5
 `;
 
@@ -137,51 +146,49 @@ const Try: FC<TryProps> = props => {
     <Layout>
       <SegmentedControl label="Look" options={LOOKS} value={k.look} onChange={look => setKnobs({ look })} testID="swipe-look" />
       <Note>{HOW}</Note>
-      <BackSwipeWindow key={k.look} look={k.look} values={k} arrowShape={k.shape} arrowSize={k.arrow} tabWidth={k.tab} width={760} height={460} testID="swipe" onResult={setResult} />
-      <Note testID="swipe-result">{said(result)}</Note>
-      <Values>
-        <Value label="A swipe counts after" unit="pt" value={k.distance} min={40} max={300} step={10} onChange={distance => setKnobs({ distance })} />
-        <Value label="A quick swipe counts after" unit="pt" value={k.quickDistance} min={10} max={150} step={5} onChange={quickDistance => setKnobs({ quickDistance })} />
-        <Value label="Quick is, at the lift" unit="pt a second" value={k.quickSpeed} min={200} max={2000} step={100} onChange={quickSpeed => setKnobs({ quickSpeed })} />
-      </Values>
-      {k.look === "arrow" ? (
-        <Values>
-          <SegmentedControl label="Shape" options={SHAPES} value={k.shape} onChange={shape => setKnobs({ shape })} testID="swipe-shape" />
-          <Value label="The arrow" unit="pt" value={k.arrow} min={16} max={36} step={1} onChange={arrow => setKnobs({ arrow })} />
-          {k.shape === "tab" ? <Value label="The tab's width" unit="pt" value={k.tab} min={24} max={72} step={2} onChange={tab => setKnobs({ tab })} /> : undefined}
-        </Values>
-      ) : undefined}
+      <Body>
+        <BackSwipeWindow key={k.look} look={k.look} values={k} arrowShape={k.shape} arrowSize={k.arrow} tabWidth={k.tab} width={760} height={460} testID="swipe" onResult={setResult} />
+        <Side>
+          <FieldText className="w-full whitespace-normal" testID="swipe-result">{said(result)}</FieldText>
+          <Value label="A swipe counts after" unit="pt" value={k.distance} min={40} max={300} step={10} onChange={distance => setKnobs({ distance })} />
+          <Value label="A quick swipe counts after" unit="pt" value={k.quickDistance} min={10} max={150} step={5} onChange={quickDistance => setKnobs({ quickDistance })} />
+          <Value label="Quick is, at the lift" unit="pt a second" value={k.quickSpeed} min={200} max={2000} step={100} onChange={quickSpeed => setKnobs({ quickSpeed })} />
+          {k.look === "arrow" ? <SegmentedControl label="Shape" options={SHAPES} value={k.shape} onChange={shape => setKnobs({ shape })} testID="swipe-shape" /> : undefined}
+          {k.look === "arrow" ? <Value label="The arrow" unit="pt" value={k.arrow} min={16} max={36} step={1} onChange={arrow => setKnobs({ arrow })} /> : undefined}
+          {k.look === "arrow" && k.shape === "tab" ? <Value label="The tab's width" unit="pt" value={k.tab} min={24} max={72} step={2} onChange={tab => setKnobs({ tab })} /> : undefined}
+        </Side>
+      </Body>
       <Note>{FAKE}</Note>
     </Layout>
   );
 };
 
 const Held: FC<HeldProps> = props => {
-  const { look, shape, label, swipes } = props;
+  const { look, shape, label, swipes, height } = props;
   return (
     <Column className="gap-2">
       <FieldText>{label}</FieldText>
       <Pair>
         {swipes.map(s => (
-          <BackSwipeWindow key={s.travel} look={look} values={VALUES} arrowShape={shape} arrowSize={ARROW} tabWidth={TAB} width={520} height={320} held={s} testID={`${look}-${shape}-${s.way < 0 ? "back" : "forward"}-${s.travel}`} />
+          <BackSwipeWindow key={s.travel} look={look} values={VALUES} arrowShape={shape} arrowSize={ARROW} tabWidth={TAB} width={482} height={height} held={s} testID={`${look}-${shape}-${s.way < 0 ? "back" : "forward"}-${s.travel}`} />
         ))}
       </Pair>
     </Column>
   );
 };
 
-export const PageFollows = entry("Back by a swipe: the page on top slides", () => <Try look="follow" />, { group: GROUP, size: [808, 800], padding: 24, keywords: ["swipe", "gesture", "touchpad", "card"] });
+export const PageFollows = entry("Back by a swipe: the page on top slides", () => <Try look="follow" />, { group: GROUP, size: [1036, 620], padding: 24, keywords: ["swipe", "gesture", "touchpad", "card"] });
 
-export const BackSwipe = entry("Back by a swipe: to try", () => <Try look="arrow" />, { group: GROUP, size: [808, 860], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
+export const BackSwipe = entry("Back by a swipe: to try", () => <Try look="arrow" />, { group: GROUP, size: [1036, 620], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
 
 export const PageFollowsHeld = entry("Back by a swipe: the page on top, held", () => (
   <Layout>
-    {HELD.filter(h => h.look === "follow").map(h => <Held key={h.label} look={h.look} shape="round" label={h.label} swipes={h.swipes} />)}
+    {HELD.filter(h => h.look === "follow").map(h => <Held key={h.label} look={h.look} shape="round" label={h.label} swipes={h.swipes} height={300} />)}
   </Layout>
-), { group: GROUP, size: [1114, 790], padding: 24, keywords: ["swipe", "gesture", "touchpad", "card"] });
+), { group: GROUP, size: [1036, 712], padding: 24, keywords: ["swipe", "gesture", "touchpad", "card"] });
 
 export const BackSwipeHeld = entry("Back by a swipe: the arrow, held", () => (
   <Layout>
-    {HELD.filter(h => h.look === "arrow").map(h => <Held key={h.label} look={h.look} shape={h.shape ?? "round"} label={h.label} swipes={h.swipes} />)}
+    {HELD.filter(h => h.look === "arrow").map(h => <Held key={h.label} look={h.look} shape={h.shape ?? "round"} label={h.label} swipes={h.swipes} height={190} />)}
   </Layout>
-), { group: GROUP, size: [1114, 1140], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
+), { group: GROUP, size: [1036, 724], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
