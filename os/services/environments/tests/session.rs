@@ -753,3 +753,61 @@ fn a_linked_apps_command_is_not_ended_by_what_the_program_sends_its_group() {
         .unwrap();
     assert_eq!(status.code(), Some(128 + 15));
 }
+
+/// The output of a window in stretches, each with the size told before it.
+fn stretches(frames: &[(u8, Vec<u8>)]) -> Vec<((u16, u16), Vec<u8>)> {
+    let mut all: Vec<((u16, u16), Vec<u8>)> = Vec::new();
+    for (kind, payload) in frames {
+        match *kind {
+            frame::IN_FORCE => all.push((frame::read_size(payload).unwrap(), Vec::new())),
+            frame::OUTPUT => all.last_mut().expect("a size first").1.extend_from_slice(payload),
+            _ => {}
+        }
+    }
+    all
+}
+
+#[test]
+fn a_window_that_asks_gets_a_shells_output_at_the_widths_it_was_written_at() {
+    // T2916: at 110 columns a redraw, a prompt and a size line; at 87 the same
+    // redraw eight times and more. With 109 spaces the first tells a replay at
+    // one width of 87 from one at the widths as they were.
+    for pad in [86, 109] {
+        let off = marker(&format!("sized{pad}"));
+        let script = format!(
+            "stty -echo; : > {off}; read a; printf '\\r%{pad}s\\r@prompt$ size\\n30 110\\n' ''; read a; \
+             for i in 1 2 3 4 5 6 7 8; do printf '\\r%86s\\r' ''; done; printf '#prompt$ size\\n22 87\\n'; sleep 60",
+            off = off.display(),
+        );
+        let held = Held::new(&format!("sized{pad}"), &script);
+        made(&off);
+        let mut live = held.attach(30, 110);
+        assert!(live.until(|w| w.heard.iter().any(|f| f.0 == frame::REPLAYED)));
+        live.send(frame::INPUT, b"\r");
+        assert!(live.sees("30 110\r\n"));
+        live.send(frame::SIZE, &frame::size(22, 87));
+        assert!(live.until(|w| w.heard.contains(&(frame::IN_FORCE, frame::size(22, 87).to_vec()))));
+        live.send(frame::INPUT, b"\r");
+        assert!(live.sees("22 87\r\n"));
+        live.send(frame::DETACH, &[]);
+        assert!(live.closed());
+
+        let mut again = held.connect();
+        again.send(frame::ATTACH_SIZED, &frame::size(24, 80));
+        assert!(again.until(|w| w.heard.iter().any(|f| f.0 == frame::REPLAYED)));
+        let mut expected = stretches(&live.heard);
+        assert_eq!(expected.iter().map(|s| s.0).collect::<Vec<_>>(), [(30, 110), (22, 87)]);
+        assert!(expected[0].1.starts_with(format!("\r{}\r@prompt", " ".repeat(pad)).as_bytes()));
+        // Then the size that this window, alone, has set.
+        expected.push(((24, 80), Vec::new()));
+        assert_eq!(stretches(&again.heard), expected);
+        assert_eq!(again.heard.last().unwrap(), &(frame::REPLAYED, Vec::new()));
+
+        // Without asking: one size, and the same bytes.
+        let mut plain = held.attach(24, 80);
+        assert!(plain.until(|w| w.heard.iter().any(|f| f.0 == frame::REPLAYED)));
+        let bytes: Vec<u8> = expected.iter().flat_map(|s| s.1.clone()).collect();
+        assert_eq!(stretches(&plain.heard), [((24, 80), bytes)]);
+        let _ = std::fs::remove_file(off);
+    }
+}
