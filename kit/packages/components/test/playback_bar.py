@@ -11,7 +11,7 @@ pointer; a player that never answers is believed again after a second; another i
 taken away, ends a hold; a length not known leaves the line empty and takes no press.
 
 The keyboard: Tab reaches the bar, with a ring, and never the menu's; arrows go 5 s, Page keys 50,
-Home and End to the ends. Right to left the line fills from the right and the arrows are mirrored.
+Home and End to the ends.
 
 Assistive technology: a slider with its name, its value and bounds and the time in words, a set
 value asks for the place; where it takes no press there is no slider and the group still says the
@@ -36,16 +36,8 @@ BUNDLE = os.path.join(HERE, "app", "dist", "playbackBar.mjs")
 OUT = os.path.join(KIT, "tests", "results", "playback-bar")
 
 
-def start(language=None):
-    env = {}
-    if language:
-        # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
-        locales = os.path.splitext(BUNDLE)[0] + ".locales"
-        os.makedirs(locales, exist_ok=True)
-        with open(os.path.join(locales, language + ".json"), "w") as f:
-            f.write('{"messages":{}}')
-        env["KIT_LANG"] = language
-    a = App(bundle=BUNDLE, size="480x400", n=0, env=env)
+def start():
+    a = App(bundle=BUNDLE, size="480x400", n=0)
     a.wait_first_frame()
     a.wait_sockets()
     a.inspect.idle(5)
@@ -214,15 +206,13 @@ def pointer_checks(a):
 
 
 def ringed(a, name):
-    """The blue pixels of the window's picture around the bar's line: the ring's."""
+    """The colored pixels (the ring's, in the accent) just above the line, where nothing else is."""
     a.inspect.idle(5)
     path = os.path.join(OUT, name)
     a.inspect.call("snapshot", path=path)
     rows = read_png(path)[2]
     x, y, w, h = node(a, "bar-line")["bounds"]
-    # Just over the line, which is 6 high in the middle of the place that takes a press.
-    top = int(y + h / 2 - 3 - 1)
-    return sum(p[2] > p[0] + 40 for p in rows[top][int(x + w / 2):int(x + w - 8)])
+    return sum(max(p[:3]) - min(p[:3]) > 40 for row in rows[int(y) - 3:int(y) + 4] for p in row[int(x + w / 2):int(x + w - 8)])
 
 
 def keyboard_checks(a):
@@ -261,26 +251,8 @@ def reader_checks(a):
     check("playback-bar.reader-sets", asked(a) == ["50"], asked(a))
 
 
-def right_to_left_checks(a):
-    b = Bar(a)
-    b.press_at(0.25)
-    check("playback-bar.rtl.press", asked(a) == ["72"], {"a press a quarter from the left": asked(a)})
-    a.inspect.idle(5)
-    bar, line = node(a, "bar")["bounds"], node(a, "bar-line")["bounds"]
-    path = os.path.join(OUT, "rtl.png")
-    a.inspect.call("snapshot", path=path)
-    row = read_png(path)[2][int(line[1] + line[3] / 2)]
-    blue = [x for x in range(int(line[0]), int(line[0] + line[2])) if row[x][2] > row[x][0] + 40]
-    check("playback-bar.rtl.fill-from-the-right", bool(blue) and max(blue) >= line[0] + line[2] - 8 and min(blue) > line[0] + line[2] * 0.2,
-          {"line": line, "bar": bar, "filled from": blue[:1], "to": blue[-1:]})
-    a.action("bar-line", "focus")
-    time.sleep(0.2)
-    key("Left")
-    check("playback-bar.rtl.arrows", node(a, "bar-line").get("value") == "1:17 of 1:36", node(a, "bar-line").get("value"))
-
-
-def run(checks, language=None):
-    a = start(language)
+def run(checks):
+    a = start()
     try:
         for c in checks:
             try:
@@ -299,7 +271,6 @@ def main():
         run((reader_checks,))
     finally:
         assistive(False)
-    run((right_to_left_checks,), "ar")
     return len(failures)
 
 

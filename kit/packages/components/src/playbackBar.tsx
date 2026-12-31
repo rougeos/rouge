@@ -13,6 +13,9 @@
 // must leave that room. Nothing changes on hover (D63). Playing or paused is the player's: a seek
 // asks for a place and nothing else.
 //
+// Right to left: the line, its fill and the press are all told from the start edge, so that the bar
+// mirrors with its layout (the framework does not mirror layouts yet, Q86).
+//
 // The position is a number of seconds, which the caller advances, or a point in time and a rate
 // (`MediaPosition`), which the bar advances itself: the bar knows when a place is held or asked for,
 // and then it must not move, so every caller would otherwise write the same timer and be told when
@@ -23,8 +26,8 @@
 // the pointer, which only the bar knows.
 //
 // Where it takes a press it is a slider to assistive technology, with its name and the time as its
-// value. The keyboard reaches it unless `isFocusable` is false, with the ring around the line: the
-// arrows go 5 seconds (mirrored right to left by the renderer), Page Up and Page Down ten times
+// value. The keyboard reaches it unless `isFocusable` is false, with the ring around the place that
+// takes a press: the arrows go 5 seconds (mirrored by the renderer in a right-to-left element), Page Up and Page Down ten times
 // that, Home and End to the ends. With times it is also a group whose name says the time.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -94,41 +97,51 @@ const Layout = tiwi(Row)`
   gap-2
 `;
 
+// The white line's round ends are plain half circles, as the menu bar drew them; only the thicker line
+// of a window takes continuous corners.
 const Line = tiwi.view`
   relative
   flex
   flex-row
   flex-1
   rounded-full
-  corner-continuous
 
   ${{
-    app: `h-1.5 bg-fill-3`,
-    dark: `h-1 bg-white/20`,
+    app: `
+      h-1.5
+      corner-continuous
+      bg-fill-3
+    `,
+    dark: `
+      h-1
+      bg-white/20
+    `,
   }}
 `;
 
 const Played = tiwi.view`
   h-full
   rounded-full
-  corner-continuous
 
   ${{
-    app: `min-w-1.5 bg-accent`,
-    dark: `min-w-1 bg-white/85`,
+    app: `
+      min-w-1.5
+      corner-continuous
+      bg-accent
+    `,
+    dark: `
+      min-w-1
+      bg-white/85
+    `,
   }}
 `;
 
+// The place that takes a press, and what takes the keyboard: its ring goes around the whole of it.
 const Catcher = tiwi.view`
   absolute
-  group
-`;
-
-const Ring = tiwi.view`
-  absolute
-  rounded-full
+  rounded-md
   corner-continuous
-  group-focus-visible:ring-2
+  focus-visible:ring-2
   ring-focus-ring
 `;
 
@@ -281,9 +294,7 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
             testID={testID && `${testID}-line`}
             onTrack={onTrack}
             onAdjust={onAdjust}
-          >
-            {isFocusable ? <Ring role="none" style={{ abs: [REACH.x, REACH.y, REACH.x, REACH.y] }} /> : undefined}
-          </Catcher>
+          />
         ) : null}
       </Line>
       {hasTimes ? <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $end>{isKnown ? clock(Math.floor(length) - played, true) : ""}</Time> : undefined}

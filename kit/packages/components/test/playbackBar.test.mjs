@@ -69,7 +69,7 @@ function rendered(props) {
   const hosts = (matches) => tree.root.findAll((n) => typeof n.type === "string" && matches(n.props));
   return {
     ...seen,
-    said: () => hosts((p) => p.role === "group")[0]?.props["aria-label"],
+    said: () => String(hosts((p) => p.role === "group")[0]?.props["aria-label"]),
     line: () => hosts((p) => p.role === "slider")[0],
     bar: () => hosts((p) => p.role === "progressbar")[0],
     update: (more) => act(() => tree.update(h(m.PlaybackBar, Object.assign(full, more)))),
