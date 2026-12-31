@@ -217,10 +217,12 @@ debug-check)
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
   # And with the features that the image names for itself, read where it names them: code that only
   # the default ones have must not be called without them. (No warning counts: what is left without
-  # a caller there is no fault.) The line has the list, or the element's variable that holds it (T2811).
+  # a caller there is no fault.) The line has the list, or the element's variable that holds it (T2811). The
+  # terminal's engine is the library as OS built it, as in the build job.
   stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features (%\{[a-z-]+\}|[a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
     case $f in "%{"*) v=${f#??}; f=$(sed -nE "s/^  ${v%?}: ([a-z,-]+)$/\1/p" ../os/elements/kit/node-host.bst);; esac
     [ -n "$f" ] || { echo "FAIL image-features: no features read from os/elements/kit/node-host.bst"; exit 1; }
+    case ,$f, in *,terminal-engine,*) v=$(python3 tests/ci/terminal-engine-pull.py) && eval "$v" || { echo "FAIL image-features: no terminal engine to check against"; exit 1; };; esac
     echo "the image builds with: $f"; cargo check --locked -p kit-node-host --no-default-features --features "$f"' || failed=1
   # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
   # with its reason. Here because the dependencies have just been checked with the same profile.
