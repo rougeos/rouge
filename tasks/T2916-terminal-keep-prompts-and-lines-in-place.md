@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:03Z
+updated: 2026-12-31T10:11Z
 parent: T507
 ---
 
@@ -41,3 +41,15 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
   - Changing the first redraw to 109 spaces showed why using only the final width is insufficient. A fixed 87 added a row above the first prompt. Replaying the original widths matched live output in both cases. The text was generated. The installed shell’s actual bytes were not recorded.
 - 2026-12-31T09:59Z checked: Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
 - 2026-12-31T10:03Z I paired the Terminal trial from image 36 with Kit’s measured pane size from T2918 in d7d3466e02. The app tree is unchanged. OS is testing an optional sizes argument to Attach. This branch is for integration only.
+- 2026-12-31T10:05Z Kit now reports pane size before a session connects. I will wait for it on first attach and recovery, and accept sizes in order with the replayed text.
+  - Desktop 85 also requires the paste confirmation handler. This trial declines a paste that needs confirmation until T507 settles the warning.
+- 2026-12-31T10:07Z The earlier hosted trial used a single replay size and attached hidden tabs immediately. The revised trial will compare the Attach size with the visible pane, check for silence before the replay ends and compare the prompt positions before and after reconnecting.
+- 2026-12-31T10:08Z The first attach and recovery now use the measured view. A restored tab waits for layout while a connected tab keeps reading when hidden. The frame reader accepts each size in order with output.
+  - Type checking passed. Memory pressure delayed local checks by about three minutes. The test suite still needs a turn under the shared lock.
+- 2026-12-31T10:09Z All 49 Terminal tests and type checking passed on the Mac. These include late layout after close, an unseen restored tab, recovery at the latest measured size, malformed size frames and replay with no input or resize sent.
+  - The workspace tests supplied layout events. The stream tests used a local test service. The running Linux pane still needs verification.
+  - NewSession still starts at 24 rows and 80 columns before it has a pane to measure. Measuring it first would need an unsaved pending pane for a new workspace, tab or split. This trial changes attachment only.
+- 2026-12-31T10:09Z The revised hosted check compares the two prompt positions in pixels before and after the 110 to 87 column replay. It checks the size of each newly attached view, the old single-size response, silence before live input and a hidden tab’s first attachment after reopening.
+  - The shell and embedded Python parsed. No new hosted result yet.
+- 2026-12-31T10:11Z The app-only changes at 24c8eb9336 passed all 49 tests and type checking. I started arm64 52945683890 and x86_64 52945683914 with Kit’s T2918 and a test environment service.
+  - Attach and recovery use the measured view. An unvisited tab waits for its first layout. Creating a session still sends 24 rows by 80 columns before there is a pane. The new service applies later replay sizes. This branch is separate from the Terminal pin for image 36.

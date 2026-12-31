@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T09:50Z
+updated: 2026-12-31T10:13Z
 blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 waiting: the owner
 parent: T118
@@ -410,3 +410,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The first size was 30 rows by 110 columns. The test pressed outside the window. It recorded no second size and the original window was still open without focus. The checks for closing, resuming and app isolation also failed. OS is repeating the corrected test in 52937945187.
 - 2026-12-31T09:50Z I read the x86_64 trial report for 52937945187. All 103 checks in G7 passed. The shell read 30 rows by 110 columns, then 22 by 87. It kept its variable while the window was closed and answered after relaunch. The app isolation checks passed.
   - The pictures show a separate fault. The first prompt splits at the right edge on reopening. Several blank rows precede the second size command.
+- 2026-12-31T10:07Z OS needs one source revision for desktop 85 and Terminal in image 36. The trial included the Tabs under review in T2814. I asked Kit and the lead about the path to a shared revision.
+  - Desktop 85 requires a paste confirmation callback. The control sends marked pastes directly. For the trial, decline only an unmarked paste containing a break while the warning awaits review. Check both paths on the paired sources. Keep T2916 separate.
+- 2026-12-31T10:10Z The lead coordinator authorized a fallback for image 36 if Tabs still awaits approval when OS assembles the image. Use the approved session dropdown, New Session, Split Right and Split Below with no copy of the pending control. Prepare it on desktop 85 while T2814 is open. Take the shared tabs if approved in time.
+- 2026-12-31T10:11Z The Kit coordinator checked the owner’s v1 approval of iteration 9. I verified that its Tabs at 54edba59ba, Kit’s at 9f3f9574b0 and the image trial at 23b9fabd6d have exactly the same source, 78f1e4cd5b. Kit is checking those tabs for the first release. The later styling review stays in T2814. Pair the unchanged Terminal app plus the paste callback with that v1 control.
+- 2026-12-31T10:12Z Published 3db52b5605 on kit/t507-85 as one signed commit above 70028d1e21. Compared with the tested image trial only the paste callback changed in the app. The install, type check, 45 tests and bundle passed locally. Kit owns the full run on the revision for image 36.
+- 2026-12-31T10:13Z Checking the real linked engine for marked and unmarked pastes on 3db52b5605 in 52945971640 on arm64 and 52945971588 on x86_64. The app check mounts the Terminal view and asks its callback about one line ending in Return and several lines.

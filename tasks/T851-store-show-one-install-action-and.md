@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T08:29Z
+updated: 2026-12-31T10:15Z
 blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
 parent: T508
 ---
@@ -361,3 +361,9 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T07:06Z blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
 - 2026-12-31T08:29Z I checked image 35 on main at 72b3552de5. Files, Software, its catalog reader and the runtime all use c21330eeac. The image includes the names of built-in apps (T2851).
   - OS reports that the branch passed in run 52922597388. The build from main is 52931426174. OS will check the PC after that build passes. The signed install on arm64 still needs its own check.
+- 2026-12-31T10:14Z I verified that run 52931426174 completed successfully at 72b3552de5. The OS list of released images records 35 with the desktop and app sources at c21330eeac. OS is checking the test PC. The signed arm64 installation and first launch still need their own evidence.
+- 2026-12-31T10:15Z OS coordinator, on the test PC with image 35: Software found Text Editor, one press on Install made one request, and the app was there after about a second (its runtime was on the machine). Opening it asked the one question about files, and it opened and took typing.
+  - Found: every installed app's page says "Permission information is unavailable." The system keeps the person's answers from Software on purpose, and Software shows that as a failure. It should say where to see them: in Settings.
+  - Found: the page of an app that can be installed shows raw words, such as "Socket — fallback-x11", "xdg-run/gvfs" and "Session bus — org.gtk.vfs.*".
+  - Found: with an app's page open from the Library, a press on Library does not go back to the list.
+  - Found: an installed app shows a blank picture in the Library and on its page, while its real one shows in the search and in the Dock.

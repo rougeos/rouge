@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:04Z
+updated: 2026-12-31T10:07Z
+blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -341,3 +342,7 @@ Start with durable notes in one local library. Preserve library identity so a se
   - In arm64 trial 52943469842 the native tests passed and the switch restored exactly the same text at 700 points. Home brought the selection into view while 20 points of top padding stayed hidden. I inspected the highlighted digits and fixed the test to scroll to the top explicitly.
   - Trials 52944419437 and 52944419502 compare the previous and current Notes code on the same Kit. Edit in the new app, reopen at another width, edit in the earlier app and return to the new one.
 - 2026-12-31T10:04Z The first x86_64 run 52943470070 also passed all 39 native tests, the 700 point scroll comparison and the exact replacement after switching notes. It stopped at the same 20 point padding check before relaunch. The second pair of runs uses the revised test and compatible version 3.
+- 2026-12-31T10:07Z Both Linux trials passed at 6788653b96. I checked the logs for arm64 52944419437 and x86_64 52944419502. Each ran 39 tests including abrupt exit with the native SQLite extension. The earlier app sources match the image 36 trial and desktop 85. Both bundles used the same new Kit.
+  - The five launches kept both documents through old, new, narrower new, old and new. Switching notes restored 700 points. The narrower editor went from 637 to 547 points and reopened at 430 points. Both comparisons matched every text pixel in the sampled column. Typing replaced exactly the selected digits. The earlier app saved another edit, visible again in the new app.
+  - Sent the two commits together to Kit for 86. These were hosted tests. The installed image still needs its check.
+- 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
