@@ -2047,6 +2047,37 @@ const reconciler = (Reconciler as any)(hostConfig);
 
 // ------------------------------------------------------------------ drawing everything again
 
+/** The text engine's tag, and the words of a text field's own menu, which macOS shows and we do not
+ *  draw: the same messages as the titles of the standard commands (packages/commands/src/standard.ts). */
+function sendLanguage() {
+  const words = {
+    cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
+    learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
+  };
+  host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words }));
+}
+
+/** Everything drawn follows a change of language, in one batch (T2957): after the turn that asked, so
+ *  that two changes in one turn are one, and a change from a handler or an effect never renders inside
+ *  a render. Once for each load of this module, which has its own @rouge-kit/intl. */
+let isFollowing = false;
+function followLanguage() {
+  if (isFollowing) return;
+  isFollowing = true;
+  let isDue = false;
+  onLanguageChange(() => {
+    if (isDue) return;
+    isDue = true;
+    queueMicrotask(() => {
+      isDue = false;
+      sendLanguage();
+      const app = thread.mounted;
+      // An app that is down shows its error, which stays as it is.
+      if (app && app.reconciler === reconciler && app.down === "no") redrawAll(app);
+    });
+  });
+}
+
 let redraws = 0;
 
 /** The parts of React's own record of an element that drawing everything again touches. */
@@ -2095,29 +2126,8 @@ export function render(element: ReactNode) {
   // A change that came before anything listened was not told.
   commandLogoChanged();
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
-    // script falls back to follow it. Sent before the first commit, and again on each change.
-    // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
-    // same messages as the titles of the standard commands (packages/commands/src/standard.ts).
-    const fieldMenuWords = () => ({
-      cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
-      learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
-    });
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words: fieldMenuWords() }));
+    // script falls back to follow it. Sent before the first commit, and again with each change.
     sendLanguage();
-    // Everything drawn follows, in one batch (T2957): after the turn that asked, so that two changes
-    // in one turn are one, and a change from a handler or an effect never renders inside a render.
-    let isFollowDue = false;
-    onLanguageChange(() => {
-      if (isFollowDue) return;
-      isFollowDue = true;
-      queueMicrotask(() => {
-        isFollowDue = false;
-        sendLanguage();
-        const app = thread.mounted;
-        // An app that is down shows its error, which stays as it is.
-        if (app && app.reconciler === reconciler && app.down === "no") redrawAll(app);
-      });
-    });
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
@@ -2136,6 +2146,7 @@ export function render(element: ReactNode) {
   }
   if (!thread.mounted) {
     thread.dispatch = dispatch;
+    followLanguage();
     reconciler.injectIntoDevTools();
     const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
       onUncaught, (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
