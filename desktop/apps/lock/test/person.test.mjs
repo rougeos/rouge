@@ -60,7 +60,8 @@ test("another account is known only once the list says so, and follows the list"
   assert.equal(person.hasOtherAccount, false, "not read yet");
   assert.equal(after({ kind: "noService" }), false, "no service");
   assert.equal(after(list(true, 0)), false, "one account");
-  assert.equal(after(list(true, 0, false)), false, "somebody may be missing, nobody else listed");
+  assert.equal(after(list(true, 0, false)), true, "somebody may be missing, nobody else listed");
+  assert.equal(after(list(true, 0)), false, "the list is whole again, with one account");
   assert.equal(after(list(true, 1)), true, "a second one is added");
   assert.equal(after({ kind: "unknown" }), true, "what was last read holds");
   assert.equal(after(list(true, 0)), false, "the second one is removed");

@@ -19,7 +19,7 @@ export interface LockedPerson extends SignInPerson {
 export interface PersonController {
   /** Undefined: nobody is chosen at the sign-in screen. */
   readonly person: LockedPerson | undefined;
-  /** On one's own locked screen: the computer is known to have another account. False until that is read. */
+  /** On one's own locked screen: the computer has another account, or may have one. False until the list is read. */
   readonly hasOtherAccount: boolean;
 }
 
@@ -33,11 +33,11 @@ export const usePerson = controller(function usePerson(signIn: SignIn | undefine
   const own = useRef<OwnAccount>(undefined);
   const hasOther = useRef(false);
   if (list.kind === "value") {
-    const { own: account, others } = list.value;
+    const { own: account, others, isComplete } = list.value;
     own.current = account;
     // Only an administrator's list has everybody. Who is none is not alone: somebody is the administrator.
-    // A list that says it may miss somebody, with nobody else in it, does not say that there is another.
-    hasOther.current = !account.isAdministrator || others.length > 0;
+    // A list that may miss somebody counts as one with another: a second person must find the way.
+    hasOther.current = !account.isAdministrator || !isComplete || others.length > 0;
   }
 
   const user = own.current?.signInName ?? process.env.USER ?? "";
