@@ -5,7 +5,7 @@ status: in-progress
 owner: t2940-environments
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:17Z
+updated: 2026-12-31T17:57Z
 parent: T2937
 ---
 
@@ -54,3 +54,4 @@ It starts when the service's calls are final.
 - 2026-12-31T15:01Z checked: The fake service answers all of it, a service without these calls is told apart from an empty answer, and Apps is told
 - 2026-12-31T15:04Z Read whole, accepted and joined into build 87 (408e1a5202). Not tried against the real service yet: that comes with image 37.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
+- 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.

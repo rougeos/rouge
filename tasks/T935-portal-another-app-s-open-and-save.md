@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T12:12Z
+updated: 2026-12-31T17:49Z
 blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
@@ -298,3 +298,5 @@ Lean: 1
 - 2026-12-30T11:24Z Kit's half is written on kit/t935-own-rights (239236252e), with its checks and the refinement of D239. Not run yet; for Build 82, with or after OS's T2782.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
 - 2026-12-31T12:12Z The dialogs come to the TEST image with image 37 (T2950). Kit's half is complete on main; read again today. Left is the trial with the real Files on an image.
+- 2026-12-31T17:49Z The file dialogs' check failed now and then on 'an app that has none open: its first all the same'. It was the check: it could take one app's late dialog for the next app's. Repaired in build 87.
+  - Proven by forcing that order on a hosted runner (53011084271): the old check is red 20 times of 20, with the same words as the reds seen, the repaired one 0 of 20.
