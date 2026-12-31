@@ -136,10 +136,12 @@ class Tabs:
         return frames
 
     def padding(self, name, shape, close):
-        """The close button is as far from the top, the bottom and the start of the tab's shape."""
+        """The close button is 16pt, as far from the top, the bottom and the start of the tab's shape."""
         a, b = self.box(shape), self.box(close)
+        want = (a[3] - 16) / 2
         gaps = {"top": b[1] - a[1], "bottom": a[1] + a[3] - b[1] - b[3], "start": b[0] - a[0]}
-        self.check(name, all(abs(v - 2) <= 0.6 for v in gaps.values()), {k: round(v, 1) for k, v in gaps.items()})
+        ok = abs(b[2] - 16) <= 0.6 and abs(b[3] - 16) <= 0.6 and all(abs(v - want) <= 0.6 for v in gaps.values())
+        self.check(name, ok, {"side": [b[2], b[3]], "want": round(want, 1), **{k: round(v, 1) for k, v in gaps.items()}})
 
     def in_view(self, name):
         """The selected tab is whole inside the scroll area, and clear of its fade unless the row is at
@@ -238,7 +240,8 @@ def input_checks(t):
     t.settle(0.4)
     place, close = t.box("tabs-t2-place"), t.box("tabs-t2-close")
     gaps = [round(close[1] - place[1], 1), round(place[1] + place[3] - close[1] - close[3], 1), round(close[0] - place[0] - 1, 1)]
-    t.check("close.padding.other", all(abs(v - 2) <= 0.6 for v in gaps), gaps)
+    want = (place[3] - 16) / 2
+    t.check("close.padding.other", all(abs(v - want) <= 0.6 for v in gaps), [want, gaps])
     t.shot("pointer-on-close")
     t.away()
 
