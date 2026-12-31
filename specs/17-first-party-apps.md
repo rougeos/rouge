@@ -175,9 +175,9 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 1. Welcome shares the lock screen’s top bar and accessibility controls. Offer detected language and keyboard choices where available. Show nearby Wi-Fi networks immediately, with an equally visible way to continue offline.
 2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well.
 3. Suggest a computer name. Let the person edit it here or later in Settings. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
-4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
+4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. As Personal setup opens, fade into the wallpaper with the blur used when switching profiles on the lock screen (owner, T497, December 31). Show each new wallpaper choice immediately, then use the lock screen’s transition into the desktop.
 
-Use one setup page to offer [location services](#vpn-and-location-in-settings) and ask whether to opt in to telemetry and error reporting (owner, T497, 30 December 2026). Start with Location services on (owner, T497, 30 December 2026). Leave usage data and error reports off by default (lead coordinator, 30 December 2026). Explain what the computer sends and who receives it before asking. A person can turn location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
+Show [location services](#vpn-and-location-in-settings), sharing usage data and sending error reports on one page. [All three switches start on](../decisions/D576-first-setup-privacy.md) and can be turned off independently. Explain what the computer sends and who receives it before the person continues. A person can turn location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
 
 **Open.** The wording, placement and grouping of choices are under review. What reports contain, who receives them and how to protect personal data remain open ([Q129](open-questions.md), [D138](../decisions/D138-telemetry-and-error-reporting.md)).
 
@@ -210,6 +210,12 @@ In Terminal, Control-C copies selected text. With no selection, send Control-C t
 Warn before pasting only when the text contains a line break and the program has not requested bracketed paste (owner, T507, December 31, 2026). A single command ending in a line break counts. Show the number of lines and make Cancel the default. Only Paste sends the waiting text. Drop the request if its pane or connection goes away.
 
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
+
+In Settings, Developer Mode belongs to the current administrator. Establish the signed-in account before showing Settings (owner, T2868, December 31). The placement in Account is under review.
+
+Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. When creating another environment, choose its base image and folders. Start with Projects selected. Let the person change folders and app links later. Show switches only for installed apps that request permission to run host commands. Use the system’s list of eligible apps (T2937).
+
+When folders change, explain that a running environment keeps its old folders until it restarts. An open linked app gets the new folders when it reopens.
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 

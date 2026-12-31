@@ -1,23 +1,23 @@
 ---
 id: T2726
-title: Settings — See which development environments an editor can use and unlink one
+title: Settings — Create development environments and choose folders and apps for each one
 status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T10:11Z
-blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+updated: 2026-12-31T11:19Z
+blocked: Is it easy to see which folders and apps each development environment can use? Try creating one and switching an editor on. The images and folders are examples.
 waiting: the owner
 parent: T498
-preview: canvas kit/t2726-environment-links: Settings: Editor links
+preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
 priority: high
 ---
 
 ## Goal
 
-On the Environments page in Settings, show the environments linked to each app and where its commands run. Start with an editor linked to two environments on an M1 MacBook Air (D457, T2356).
+Show the default Development environment after enabling Developer Mode. Let the person choose a name, a base image and folders for a new environment. Select Projects by default.
 
-Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
+Open an environment to change folders and turn individual app links on or off. Show only installed apps that ask to run host commands. Explain which environment runs commands and what linking shares (D457). Removing one link must preserve others.
 
 Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
 
@@ -27,11 +27,17 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Under VS Code, click Unlink next to Website. Read the dialog, then confirm and see what changed.
   - Your turn: Before you confirmed, was it clear where new VS Code commands would run and when VS Code would lose access to Website’s folders?
 - 2026-12-31T07:05Z agent: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+- 2026-12-31T11:11Z owner: I don't think this works. The settings should let people create environments (with a default one after enabling dev mode), and then maybe within each environment settings they can toggle apps on (only apps that enable host run appear in that list). And we also let them pick the base image when creating + the folders it has access to (by default the Projects folder). Folders can be changed after the fact, just like the links.
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: I’ll start with a list of environments. Open one to change its folders and switch apps on or off. When you create one, you’ll choose its base image and start with Projects selected. I’ll show only apps that can run commands there.
+- 2026-12-31T11:19Z agent, iteration 2: Is it easy to see which folders and apps each development environment can use?
+  - In Environments, choose New Environment, give it a name, pick a base image and leave the Projects folder selected. Click Create. Try changing a folder and switching on an editor.
+  - In Editor links, open Website and switch off VS Code. It stays linked to Tools. Everything is sample data.
 
 ## Done when
 
-- [ ] The owner has reviewed the page with a linked editor and a second environment.
-- [ ] Read List and Links together. Show where commands run, keep a refusal distinct from a failed read and refresh after a change elsewhere.
+- [ ] Review creating an environment, changing folders and toggling a linked editor in one of two environments with the owner.
+- [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
 ## Log
@@ -79,3 +85,22 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T16:00Z OS included environment links in image 33 at 231cdf883a. Keep the Settings page in review and verify the installed editor workflow with T2356 and T2357.
 - 2026-12-31T07:05Z blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
 - 2026-12-31T10:11Z priority: high
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - I don't think this works. The settings should let people create environments (with a default one after enabling dev mode), and then maybe within each environment settings they can toggle apps on (only apps that enable host run appear in that list). And we also let them pick the base image when creating + the folders it has access to (by default the Projects folder). Folders can be changed after the fact, just like the links.
+- 2026-12-31T11:15Z The current preview already remembers which environment an editor linked first. I’ll keep that order and the saved Don’t Link example when moving app switches inside each environment.
+- 2026-12-31T11:17Z The sample account opens with Development and Projects. A second example retains Website and Tools. New environments open directly to their folders and app switches. The folder note explains when changes take effect.
+- 2026-12-31T11:17Z OS T2937 will supply the supported images and eligible apps. In image 36, Create always uses the system image. The folder change already reports whether a running environment needs to restart. An open linked app gets the new folders when it next opens.
+- 2026-12-31T11:17Z reworded the title; it was: Settings — See which development environments an editor can use and unlink one
+- 2026-12-31T11:17Z reworded the goal; it was:
+  - On the Environments page in Settings, show the environments linked to each app and where its commands run. Start with an editor linked to two environments on an M1 MacBook Air (D457, T2356).
+  - Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
+  - Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
+- 2026-12-31T11:17Z reworded item 1 of 'Done when'; it was: The owner has reviewed the page with a linked editor and a second environment.
+- 2026-12-31T11:17Z reworded item 2 of 'Done when'; it was: Read List and Links together. Show where commands run, keep a refusal distinct from a failed read and refresh after a change elsewhere.
+- 2026-12-31T11:17Z Focused TypeScript passed. Both Settings entries drew in light and dark at 1× and 2×. I inspected the new form, Website and Tools, and both confirmations separately at 1× with the sample states selected.
+  - The images and folders are examples. Changes stay in the preview. No installed apps, services or permissions were changed or tested.
+- 2026-12-31T11:18Z preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
+- 2026-12-31T11:18Z I inspected the list, the creation form, Website and the warning for VS Code. At 3bdd1ca387 the preview offers the same two examples as OS T2867. Debian matches the current test image. The final default is still open. The focused type check passed and both entries drew again in light and dark.
+  - OS T2937 will tell Kit which apps to show. The preview uses sample names, images and folders. No download, folder access or permission changes occur.
+- 2026-12-31T11:19Z blocked: Is it easy to see which folders and apps each development environment can use? Try creating one and switching an editor on. The images and folders are examples.

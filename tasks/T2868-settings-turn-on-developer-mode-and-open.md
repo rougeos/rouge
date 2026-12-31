@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:11Z
-blocked: Does the Developer Mode switch belong in Settings → General, and is the warning clear when you turn it off? In the preview you’re an administrator. The password prompt is just an example and accepts no input. Turning it off stops your running development tools and keeps your project folders.
+updated: 2026-12-31T11:17Z
+blocked: Does Developer Mode fit in Account, and is it clear what turning it off will stop?
 waiting: the owner
 parent: T498
-preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account; Apps/Settings/Developer Mode account unavailable
+preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 priority: high
 ---
 
@@ -24,6 +24,13 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T05:25Z agent, iteration 1: Does Developer Mode belong in General, and does the warning make clear what stops when you turn it off?
   - Try the switch, then choose Turn On without typing a password. Switch it off to see the warning. Cancel keeps your sessions running.
   - This preview changes sample data only. A standard account has no switch. The real setting will let an administrator set up their own first environment with Projects, then open Terminal.
+- 2026-12-31T11:10Z owner: Where is this page supposed to be in the settings. We don't have general. In Account maybe? (Since it's just for you).
+  - And yes that works, but let's try to keep explanations to one line.
+  - What does account unavailable even mean? I don't think we should plan for that case... the settings shouldn't even open if the account can't be read.
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: I put it in General by mistake. I’ll try Account since the switch is yours alone. “Account unavailable” meant Settings couldn’t read your account. I’ll remove that screen and shorten the explanations.
+- 2026-12-31T11:17Z agent, iteration 2: Does Developer Mode fit in Account, and is it clear what turning it off will stop?
+  - Try switching it on, then off. Turn On works without a password in this example. Only administrators see the switch. The preview changes no account settings.
 
 ## Done when
 
@@ -47,3 +54,15 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T05:25Z blocked: Waiting for the owner to review the Developer Mode switch in General, the password step and the stop warning. OS is working on first-environment creation in T2867.
 - 2026-12-31T07:05Z blocked: Does the Developer Mode switch belong in Settings → General, and is the warning clear when you turn it off? In the preview you’re an administrator. The password prompt is just an example and accepts no input. Turning it off stops your running development tools and keeps your project folders.
 - 2026-12-31T10:11Z priority: high
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - Where is this page supposed to be in the settings. We don't have general. In Account maybe? (Since it's just for you).
+  - And yes that works, but let's try to keep explanations to one line.
+  - What does account unavailable even mean? I don't think we should plan for that case... the settings shouldn't even open if the account can't be read.
+- 2026-12-31T11:15Z This branch has a Password page but no Account page. The sample will show the account type above the switch so the standard account example is clear. The live Settings pages stay unchanged.
+- 2026-12-31T11:16Z The five Account examples rendered in light and dark. The Settings type check passed.
+  - Each explanation fits on one line. The warning gives one line each to stopping sessions, linked apps losing access and keeping folders.
+  - The password field stays disabled. The switch changes only sample data. The unreadable account example is gone.
+- 2026-12-31T11:17Z preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
+- 2026-12-31T11:17Z I inspected Account and the warning at 98cc35dc4e on kit/t2868-developer-mode. An unreadable account is no longer a separate sample. At startup, establish the current account before showing Settings. A standard account does not offer the switch.
+- 2026-12-31T11:17Z blocked: Does Developer Mode fit in Account, and is it clear what turning it off will stop?

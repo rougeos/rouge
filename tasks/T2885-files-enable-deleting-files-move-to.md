@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:49Z
-blocked: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items? Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
-waiting: the owner
+updated: 2026-12-31T11:19Z
+blocked: Kit T2938 covers the shared dialog rule. Waiting for that answer and for the installed Trash service and folder operations in T783 and T2889. The sample preview stays available.
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -31,6 +30,17 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T09:28Z agent, state: Adding an example for deleting one folder from Trash so you can compare it with emptying the whole bin. The examples use sample files.
 - 2026-12-31T09:32Z agent, iteration 2: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items?
   - Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
+- 2026-12-31T11:05Z owner: We need to more clearly decide the rules for primary buttons in dialogs. As a general rule I think the highlighted button should be the main action. Isn't that the macOS rule?
+  - But yeah the dialog text is clear.
+  - And to check: delete immediately is a different shortcut?
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: In this preview, Delete and the usual Move to Trash shortcut only move items to Trash. Delete Immediately is a separate menu command in Trash and has no shortcut yet. I’m checking the Mac conventions for both the shortcut and the highlighted button with Kit.
+- 2026-12-31T11:15Z agent: Yes for an action you chose. Apple’s alert guide uses Empty Trash as its example. Return confirms it, and Escape cancels. If a dialog warns about a different consequence, it can leave both buttons unhighlighted. I’ll show the two Trash warnings with the action you chose highlighted and take the general rule to Kit.
+  - https://developer.apple.com/design/human-interface-guidelines/alerts
+- 2026-12-31T11:17Z agent, iteration 3: Should Return confirm Delete Immediately and Empty Trash when you’ve chosen those commands?
+  - In each example, Return now confirms the highlighted action. Escape cancels. In Delete Immediately, cancel and select Trip photos in Trash. Option-Command-Delete brings the warning back. Then open the Empty Trash example to try it for all four items.
+  - Only sample files change. Command-Delete in Home still moves a file to Trash.
+- 2026-12-31T11:19Z agent, state: no answer needed: Kit has the shared decision about Return in T2938. One answer there covers both Trash warnings. The Files preview remains available to try the two shortcuts.
 
 ## Done when
 
@@ -79,3 +89,14 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - Separately, verify that the count follows folder changes without polling. At sign-out, release the watch and close the folders before acknowledging release of the volume. Check that a missing mount never appears as empty.
 - 2026-12-31T10:11Z priority: high
 - 2026-12-31T10:49Z OS confirmed how to handle a missing Trash mount. Show unavailable until the next sign-in. A lost connection to Files is different. While reconnecting, the dock does not know the count. Keep the count private to desktop programs and release the watch and open folders before sign-out.
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - We need to more clearly decide the rules for primary buttons in dialogs. As a general rule I think the highlighted button should be the main action. Isn't that the macOS rule?
+  - But yeah the dialog text is clear.
+  - And to check: delete immediately is a different shortcut?
+- 2026-12-31T11:15Z Apple’s Alerts guide explicitly covers a person choosing Empty Trash. Asked Kit and lead to review the general rule. In the sample only, show the named action as the default after an explicit request. Leave ordinary Delete and the Move to Trash shortcut reversible.
+- 2026-12-31T11:17Z I inspected both warnings on kit/t2885-trash at 18835fecb2. The button for the chosen action has the accent. The separate Option-Command-Delete shortcut opens a question for one selected item when the Trash list has focus. It ignores key repeats.
+  - The Files type check passed. All five entries drew in light and dark. This preview only changes sample data. Keyboard behavior still needs verification after design review.
+- 2026-12-31T11:17Z blocked: Should Return confirm Delete Immediately and Empty Trash when you’ve chosen those commands?
+- 2026-12-31T11:19Z blocked: Kit T2938 covers the shared dialog rule. Waiting for that answer and for the installed Trash service and folder operations in T783 and T2889. The sample preview stays available.
+- 2026-12-31T11:19Z no answer needed: Kit has the shared decision about Return in T2938. One answer there covers both Trash warnings. The Files preview remains available to try the two shortcuts.

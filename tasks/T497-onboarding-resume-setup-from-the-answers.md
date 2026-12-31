@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:05Z
-blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
+updated: 2026-12-31T11:21Z
+blocked: Does the wallpaper fade into Personal setup the way you expected? Start in Your first account. Enter a made-up name and continue. Tick “I’ve saved my recovery key” and continue again. The key is a sample. You don’t need to copy it.
 waiting: the owner
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -114,6 +114,13 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Kit is comparing designs for the two-line rows in T2823. This preview keeps the current row so you can judge the shorter wording separately.
   - Is the location explanation short enough now?
 - 2026-12-31T07:05Z agent: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
+- 2026-12-31T11:07Z owner: - Shorter location services description needed. Maybe just: Data is sent to rouge servers to estimate your location.
+  - Enable all by default.
+  - When moving to the personal setup, we need to blur fade the background wallpaper. Like we do on lock screen when switching profile.
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: I’ll shorten the location line, start all three switches on and match the lock screen’s wallpaper transition into Personal setup. This preview sends nothing.
+- 2026-12-31T11:17Z agent, iteration 11: Does the wallpaper fade into Personal setup the way you expected? Start in Your first account. Enter a made-up name and continue. Tick “I’ve saved my recovery key” and continue again. The key is a sample. You don’t need to copy it.
+  - In Privacy, all three switches now start on and the location explanation takes one line. The preview sends nothing.
 
 ## Done when
 
@@ -408,3 +415,15 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - OS confirmed that setup can change the static computer name. The real app should suggest the system name and check that an edit is accepted and kept. The preview still uses the sample account suggestion.
 - 2026-12-30T23:52Z blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
 - 2026-12-31T07:05Z blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - - Shorter location services description needed. Maybe just: Data is sent to rouge servers to estimate your location.
+  - Enable all by default.
+  - When moving to the personal setup, we need to blur fade the background wallpaper. Like we do on lock screen when switching profile.
+- 2026-12-31T11:16Z The lock screen uses CrossFade with a 600 ms duration and 12 pt blur when profiles change. The renderer keeps a short fade without blur for reduced motion. I’ll use that same transition on the setup background alone.
+- 2026-12-31T11:16Z All three switches start on. The location explanation fits one line. Turning location off still reveals City or town. Choices stay local to the preview.
+  - The onboarding type check passed and all six entries drew in light and dark at 1× and 2×. Both Privacy trees show three checked switches.
+  - To see the wallpaper fade, start in Your first account, enter a sample name, continue, confirm the sample recovery key and continue again. Personal setup opens after the transition. The off-screen pictures show the endpoints only.
+- 2026-12-31T11:17Z I inspected Privacy and Personal setup on kit/t497-round5 at 57992a692b. Location, usage data and error reports each start on. The session still stores no answers. The lock screen transition applies to the wallpaper only. The owner can try the motion from Your first account.
+- 2026-12-31T11:17Z blocked: Does the wallpaper fade into Personal setup the way you expected? Start in Your first account. Enter a made-up name and continue. Tick “I’ve saved my recovery key” and continue again. The key is a sample. You don’t need to copy it.
+- 2026-12-31T11:21Z D576 records the owner’s December 31 choice for the three switches in setup. It replaces the earlier instruction to start the two reporting switches off. Report contents, recipients and protections stay open in Q129. This preview sends nothing.
