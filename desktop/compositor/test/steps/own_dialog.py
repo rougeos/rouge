@@ -269,11 +269,13 @@ def step(hc, renderer, target, work):
         main, _, a = shown(None, 300, 200, APP, framed=True)
         at = win(a)
         do("test_drag", x=at["x"] + 100, y=at["y"] - 16, to_x=at["x"] + 100 + hc.SIZE[0], to_y=at["y"] - 16)
-        assert hc.wait_for(lambda: win(a)["x"] >= hc.SIZE[0], 3), ("the window did not go to the second screen", win(a))
+        # (A window is on the screen that shows most of it.)
+        is_on_second = lambda i: win(i)["x"] + win(i)["width"] // 2 >= hc.SIZE[0]
+        assert hc.wait_for(lambda: is_on_second(a), 3), ("the window did not go to the second screen", win(a))
         click(a)
         second, _, d = shown(None, 200, 120, "code")
         is_in_front("with the app's window on a second screen", d)
-        say(win(d)["x"] >= hc.SIZE[0], f"and opens on that screen: at {win(d)['x']}, the app's window at {win(a)['x']}, the screen ends at {hc.SIZE[0]}")
+        say(is_on_second(d), f"and opens on that screen: at {win(d)['x']}, the app's window at {win(a)['x']}, the screen ends at {hc.SIZE[0]}")
     finally:
         for w in wires:
             w.close()

@@ -21,7 +21,7 @@ use smithay::{
     output::Output,
     reexports::{
         calloop::RegistrationToken,
-        wayland_server::{Resource, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
+        wayland_server::{backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Monotonic, Point, Rectangle, Time},
     wayland::compositor::get_parent,

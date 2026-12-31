@@ -74,14 +74,20 @@ def step(hc, renderer, target, work):
         assert hc.wait_for(lambda: piece("pointer").split()[3] != before, 3), "the press did not reach the piece"
 
     def click(i):
-        w = win(i)
-        do("test_click", x=w["x"] + 5, y=w["y"] + 5)
+        """A press on window `i`, at a point that no window covers."""
+        ws = windows()
+        at = next(n for n, w in enumerate(ws) if w["id"] == i)
+        w, over = ws[at], ws[at + 1:]
+        inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
+        points = ((w["x"] + dx, w["y"] + dy) for dx in range(4, w["width"], 8) for dy in range(4, w["height"], 8))
+        x, y = next(p for p in points if not any(inside(o, *p) for o in over))
+        do("test_click", x=x, y=y)
         assert hc.wait_for(lambda: focused() == [i], 3), ("the press gave no keyboard", i, focused(), windows())
 
     def round_of(what, is_front, by="link", shows=True, between=None, late=None, wait=0):
         """The app open and used, the press on the piece, the order, the app's end, the start, its window."""
         app = sandboxed()
-        a = opened(app, "toplevel 300 200 aa3355")
+        a = opened(app, "toplevel 300 300 aa3355")
         click(a)
         press_piece()
         r = piece("feed-write " + (json.dumps({"apps": "quit", "by": by, "ids": [APP]}) + "\n").encode().hex())
@@ -117,7 +123,7 @@ def step(hc, renderer, target, work):
     try:
         piece(f"layer {PIECE} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
         files = client()
-        files_window = opened(files, "toplevel 600 400 55aa33")
+        files_window = opened(files, "toplevel 700 100 55aa33")
         press_files = lambda: click(files_window)
 
         round_of("the app shows the start's token", True)
