@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T01:14Z
-blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
+updated: 2026-12-31T01:53Z
+blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.
 parent: T1490
 ---
 
@@ -158,3 +158,13 @@ Lean: 1
 - 2026-12-31T01:03Z blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
 - 2026-12-31T01:14Z Kit reproduced the focus loss in T2827 on image 33, run 52870999233. Both a session stop and an account sign-out preserved the keyboard focus record. An app that opened at sign-in took focus first.
   - Kit is testing the desktop repair. For the next installed check, observe all windows before typing. Files should leave keyboard focus to the desktop.
+- 2026-12-31T01:47Z unblocked: Kit included the keyboard repair in the desktop 83 branch. We can prepare the repeat while the image and crash recovery work remain pending.
+- 2026-12-31T01:47Z started: Adapt the installed session restart check to record which window has the keyboard before the first shortcut. The image 33 trial reopened Files if the restored window lacked focus.
+- 2026-12-31T01:49Z I checked the image 33 comparison. Reports kept its key and placement with no focus. The launcher gave it focus before Ctrl-N.
+  - The desktop reader can count focused windows across all apps. The repeat will check Reports before stopping and after starting the desktop while the same account stays signed in.
+- 2026-12-31T01:51Z The new trial follows the same Reports surface for five seconds before the stop and ten seconds from its first appearance after startup. A later good sample cannot erase a failed one.
+  - Ctrl-N is the first input after the restart. It must leave Reports in place and give a second Files window its own saved key and placement. The check then visits Plans and closes each window.
+- 2026-12-31T01:53Z The repeat requires both Tasks and Demo to appear after restart. Kit’s image 33 comparison showed Demo holding focus at the first Reports sample and after two, five and ten seconds.
+  - Shell, Python and read-only database reader syntax passed. I checked the order of input and the assertions against the earlier records. No guest or hosted job ran.
+  - The installed result still needs the first TEST image with desktop 83. This trial covers a direct desktop stop and start only.
+- 2026-12-31T01:53Z blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.
