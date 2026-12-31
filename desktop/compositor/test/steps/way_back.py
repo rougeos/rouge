@@ -468,8 +468,9 @@ def windows_and_screens(w):
 def comes_and_goes(w):
     """Windows that leave or come while they slide."""
     say, hc = w.say, w.hc
-    d = w.desk("slides")
+    d = w.desk("slides", pieces="dock = dock\n")
     try:
+        d.piece("layer dock bottom 300 40 224466 anchor=b keyboard=none")
         a = d.client()
         d.drag(a, 40, 60)
         b = d.client()
@@ -481,12 +482,13 @@ def comes_and_goes(w):
         back(d)
         b("minimize")
         was = report(d.ask)
+        gone = next(x for x in d.windows() if x["id"] == b.w["id"])["minimized"]
         back(d)
         rests(hc, d.ask, True)
         back(d)
         rests(hc, d.ask, False)
         r = report(d.ask)
-        say(was["sliding"] and r["slid"] == [], f"a window that goes while they slide keeps no slide: {was}, then {r}")
+        say(gone and was["sliding"] and r["slid"] == [], f"a window that goes while they slide keeps no slide: {gone}, {was}, then {r}")
 
         def app(name):
             """A window that nobody asked for, in a color of its own, once told."""
