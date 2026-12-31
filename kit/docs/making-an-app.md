@@ -302,8 +302,9 @@ Software asks the service that installs apps. An app of ours that does so says i
 
 ### Terminal and the environments' sessions
 
-Terminal attaches to the sessions that run in the development environments
-([the call and an example](../packages/system/README.md#a-call-that-becomes-a-stream)). It says so in its `kit`
+Terminal opens and attaches to sessions in the development environments
+([the calls](../packages/system/README.md#a-session-and-the-first-download),
+[the stream](../packages/system/README.md#a-call-that-becomes-a-stream)). It says so in its `kit`
 section:
 
 ```json
@@ -312,6 +313,8 @@ section:
 
 - **The package then asks its sandbox for one socket,** to read
   (`filesystems=xdg-run/rouge-environments/sessions.sock:ro`): the file, not its folder.
+- **It does not see the service's other file,** which tells of changes: read the list again when the
+  window becomes active ([development environments](../packages/system/README.md#what-there-is)).
 - **The field asks, and the image decides,** as above: the service answers the image's own Terminal alone.
 - **Only `com.rougeos.Terminal`** may declare it, with a window. A trial build drops it.
 
