@@ -913,8 +913,9 @@ fn answers_have_their_room_again_once_they_are_sent() {
     let (first, _) = call(&heard);
     // Answers up to their room, and typed input behind them.
     let asks = "q\n".repeat((64 << 10) / "answer\n".len());
-    t.write(format!("{asks}p asked\n").into_bytes());
-    shows(&t, "asked");
+    t.write(format!("{asks}p asked\nt asked\n").into_bytes());
+    // A title, not the screen: it is told once the answers before it are queued.
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("asked".into()));
     t.input(&vec![b'a'; 4 * PIECE]);
     t.answered(first, Took::Written);
     let mut answered = 0;
