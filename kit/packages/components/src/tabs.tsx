@@ -10,18 +10,19 @@
 //   order: drawn as it is, with no motion.
 // Selecting another tab changes at once: the raised look is drawn in that tab, and goes with it as
 // the tabs move. A change that comes while another plays turns it from where it is drawn. With
-// Reduce Motion nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
-// window made narrower or wider has each tab at its place at once.
+// Reduce Motion nothing moves. Only a change of the tabs moves them: at any other time they carry no
+// motion, so a window made narrower or wider has each tab at its place at once.
 //
 // The row lies on a light track. A tab's icon is at its start and its name centered; under the
 // pointer the close button comes at its end, and a tab that is not selected has its name and icon
-// in the primary ink: no fill behind it, and no look of the button's own (the owner, 2026-12-31:
-// "D + Track behind the tabs", "on hover for D, let's brighten the text"). The button is as a
-// sidebar row's action, 22pt with a 14pt cross in a 28pt tab, 3pt from the tab's drawn top, bottom
-// and end in every size. A tab has a box of that size at each end for what the app shows there: its
-// icon or a picture at the start, a mark such as a bell at the end, which gives its place to the
-// button under the pointer. The words keep both boxes clear, filled or not, so that nothing moves. The ink and the button fade together, coming and
-// going: docs/motion.md, State. Selecting is still at once.
+// in the primary ink: no fill behind it, and no look of the button's own (the owner, 2026-12-31: "D
+// + Track behind the tabs", "on hover for D, let's brighten the text"). The button is as a sidebar
+// row's action, 22pt with a 14pt cross in a 28pt tab, 3pt from the tab's drawn top, bottom and end
+// in every size. A tab has a box of that size at each end for what the app shows there: its icon or
+// a picture at the start, a mark such as a bell at the end, which gives its place to the button
+// under the pointer. The words keep both boxes clear, filled or not, so that nothing moves. The ink
+// and the button fade together, coming and going: docs/motion.md, State. Selecting is still at
+// once.
 //
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
 // in once there is room for them, and a closed tab's are gone as it starts to close.
@@ -123,7 +124,8 @@ const CLOSE_GAP = 3;
 const CROSS = 14;
 const SMALL_CROSS = 12;
 // An icon in a tab's boxes at its start and end, in every size.
-const ICONS = { size: 14, stroke: 1.75 };
+const ICON_SIDE = 14;
+const ICON_STROKE = 1.75;
 
 // How long the elements the pointer changes keep their motion: longer than State takes to come to
 // rest. Not for ever, or a window made narrower would see them glide to their new places.
@@ -342,23 +344,8 @@ const Spot = tiwi.view`
   }}
 `;
 
-// The words and the icon say their own color: one that is only inherited lands at once, with no fade.
-const Mark = tiwi(Icon)`
-  shrink-0
-
-  ${{
-    ink: {
-      primary: `text-primary`,
-      secondary: `
-        text-secondary
-        inactive:text-secondary
-      `,
-      material: `text-secondary-material`,
-    },
-    fading: `motion-state`,
-  }}
-`;
-
+// The words say their own color, and the icons theirs (IconContext): one that is only inherited
+// lands at once, with no fade.
 const Title = tiwi.text`
   min-w-0
   shrink
@@ -714,7 +701,7 @@ export const Tabs: FC<TabsProps> = props => {
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
                 const ink = isSelected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
-                const start = leading ?? (icon ? <Mark icon={icon} $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-icon`} /> : undefined);
+                const start = leading ?? (icon ? <Icon icon={icon} testID={testID && `${testID}-${id}-icon`} /> : undefined);
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} style={{ min_w: isNone ? 0 : LEAST_WIDTH }}
                     aria-hidden={item.isGone}
@@ -754,7 +741,7 @@ export const Tabs: FC<TabsProps> = props => {
                       }}>
                       {isClosing ? undefined : (
                         <Face role="none" $entering={!!item.isNew} style={{ pl: closeRoom, pr: closeRoom }}>
-                          <IconContext.Provider value={ICONS}>
+                          <IconContext.Provider value={{ size: ICON_SIDE, stroke: ICON_STROKE, ink, isFading }}>
                             {start ? (
                               <Spot role="none" aria-hidden $side="start" $ink={ink} $fading={isFading}
                                 style={{ w: closeSide, h: closeSide, mt: CLOSE_GAP, ml: CLOSE_GAP }} testID={testID && `${testID}-${id}-leading`}>

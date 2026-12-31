@@ -22,6 +22,12 @@ export interface IconMetrics {
   readonly size: number;
   /** The outline's stroke width, in units of the icon's 24 unit grid. */
   readonly stroke: number;
+  /** The ink of a control that changes it: said by the icon itself, as one only inherited lands at
+   *  once, with no fade. A color in the icon's `className` is over it. Without it the icon draws in
+   *  the current text color. */
+  readonly ink?: "primary" | "secondary" | "material";
+  /** The ink's change fades (docs/motion.md, State). */
+  readonly isFading?: boolean;
 }
 
 //
@@ -57,6 +63,18 @@ export type IconProps = IconCommonProps & (
 
 const Glyph = tiwi.icon`
   shrink-0
+
+  ${{
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
+    fading: `motion-state`,
+  }}
 `;
 
 //
@@ -75,6 +93,8 @@ export const Icon: FC<IconProps> = props => {
       stroke={stroke ?? metrics.stroke}
       style={{ w: side, h: side }}
       className={className}
+      $ink={metrics.ink}
+      $fading={metrics.isFading}
       testID={testID}
       role={label ? "image" : "none"}
       aria-label={label}
