@@ -108,7 +108,9 @@ class Page:
 
     def top(self):
         """The page back at its top, by the wheel, so each check starts alike."""
-        self.point("plain")
+        # By the window, not by a slider: a scrolled page may have carried it out of the window.
+        ask(self.ctl, {"cmd": "test_motion", "x": self.w["x"] + PADDING + WIDTH / 2, "y": self.w["y"] + 250})
+        time.sleep(0.2)
         for _ in range(60):
             if self.place() < 1:
                 break
@@ -166,10 +168,13 @@ def checks(p):
         p.top()
         p.point(above=50, aside=aside)
         value, place = p.read("far"), p.place()
+        _, ky, _, kh = p.knob("far")
+        under = ky + kh / 2 - (p.knob("swiped")[1] + kh / 2 - 50)
         p.swipe(dy=40, n=6, rest=False)
         went[where] = p.rest() - place
-    check("slider-swipe.coasting", went["over"] > 420 and went["over"] > 0.7 * went["aside"] and p.read("far")[:2] == value[:2],
-          {"page went": went, "value": [value, p.read("far")]})
+    # `under`: how far the page had to go for the slider to reach the pointer, more than the fingers took it.
+    check("slider-swipe.coasting", 240 < under < went["over"] and went["over"] > 0.8 * went["aside"] > 0 and p.read("far")[:2] == value[:2],
+          {"page went": went, "slider under after": under, "value": [value, p.read("far")]})
 
     p.top()
     value, place = p.read(), p.place()
