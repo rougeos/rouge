@@ -38,7 +38,7 @@ def drags(lines):
 def run():
     work = tempfile.mkdtemp(prefix="drag-own-")
     os.chmod(work, 0o700)
-    for name in ["dragged.txt", "v-thing", "w-thing", "g-a", "g-b", "l-a", "l-b"] + [f"t-{k}" for k in "abcde"]:
+    for name in ["dragged.txt", "v-thing", "w-thing", "g-a", "g-b", "l-a", "l-b"] + [f"t-{k}" for k in "abcdef"]:
         with open(os.path.join(work, name), "w") as f:
             f.write("dragged\n")
     os.environ["OWN_SOCK"] = os.path.join(work, "own.sock")
@@ -170,6 +170,13 @@ def run():
         if not panels:
             raise RuntimeError("the panel's process was not found")
         order("panel-held", stopped(panels[-1]))
+
+        # The row is far out of view when it is let go: its element is no longer built.
+        told("row-out-of-view", "t-f", "dropped", True, "table-f", at_end=lambda at: (time.sleep(1.5), desk.button(at, "release")))
+        app.stop()
+        desk.apps.remove(app)
+        source = desk.app("dragOwn", "360x640")
+        app, window = source
 
         # Ends that the renderer cannot tell: the row goes, the table goes, the window closes.
         def gone(name, what, row, of=source):

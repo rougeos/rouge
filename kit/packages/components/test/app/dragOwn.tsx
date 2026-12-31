@@ -19,7 +19,7 @@ import { Column, IconGrid, List, Table, type ListItem, type TableColumn } from "
 const HERE = dirname(process.env.DRAG_FILE ?? "/nowhere/dragged.txt");
 const SOCKET = process.env.OWN_SOCK;
 const BUSY = Number(process.env.BUSY_MS ?? 0);
-const KEYS = ["a", "b", "c", "d", "e"];
+const KEYS = ["a", "b", "c", "d", "e", "f"];
 const CHOSEN = ["c", "a"];
 const COLUMNS: readonly TableColumn<string>[] = [{ id: "name", title: "Name", value: (key) => `Row ${key}` }];
 const FILES: readonly ListItem[] = ["a", "b"].map((key) => ({ id: key, title: `List ${key}`, offer: { files: [join(HERE, `l-${key}`)] } }));
@@ -98,6 +98,8 @@ const App: FC = () => {
     const timer = setTimeout(() => {
       if (dragged === "t-d") setRows((was) => was.filter((key) => key !== "d"));
       if (dragged === "t-e") setTable(false);
+      // As many rows above it as take it far out of view.
+      if (dragged === "t-f") setRows((was) => [...Array.from({ length: 200 }, (_, i) => `n${i}`), ...was]);
       if (dragged === "w-thing") setSecond(false);
     }, 600);
     return () => clearTimeout(timer);
