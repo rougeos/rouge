@@ -5,6 +5,7 @@
 //!
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
+//! - `keys`: the title ends in ` |` and each key's press and release with the code of its place.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
 //! - `refuses`: the address is not loaded, and the engine's page about it is shown, as the real engine does it: the
 //!   address stays the last document's, and that page loads once more.
@@ -72,6 +73,8 @@ mod stand_in {
     struct Page {
         profile: Profile,
         words: Vec<String>,
+        /// How many presses and releases of keys a `keys` page has noted.
+        steps_of_keys: u32,
         address: String,
         /// The last document's address, and whether the page about a failure is over it.
         document: Option<String>,
@@ -298,7 +301,13 @@ mod stand_in {
 
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
+            let text = if p.has("writes") {
+                format!(" [{}|{}]", p.written, p.composed)
+            } else if p.has("keys") {
+                format!(" |{}", p.written)
+            } else {
+                String::new()
+            };
             let shown = if !p.has("shown") { "" } else if p.is_hidden { " hidden" } else { " shown" };
             p.title = title.unwrap_or_else(|| format!("{} {}{}{text}{shown}", std::process::id(), p.steps, p.answers));
             let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
@@ -319,6 +328,25 @@ mod stand_in {
             let Some(p) = self.pages.get_mut(&page).filter(|p| !p.is_hidden) else { return };
             let (size, blue) = (p.size.pixels(), p.steps as u8);
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
+        }
+
+        /// Each press and release of a key, in the title after ` |`: `d` or `u`, the key's own code, then its name,
+        /// `r` before that of a repeat.
+        fn note_key(&mut self, page: u32, input: &Input) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            let Input::Key { key, down, repeat, native, .. } = input else { return };
+            let name = match key {
+                kit_core::surface::Key::Text(t) => t.clone(),
+                other => format!("{other:?}"),
+            };
+            let kind = if !down { "u" } else if *repeat { "r" } else { "d" };
+            // Numbered, and only the newest kept: a title has a limit.
+            p.steps_of_keys += 1;
+            p.written.push_str(&format!("{}.{kind}{native}:{name};", p.steps_of_keys));
+            while p.written.matches(';').count() > 50 {
+                p.written.drain(..=p.written.find(';').unwrap_or_default());
+            }
+            self.state(page, None, Life::Live, false);
         }
 
         fn write(&mut self, page: u32, input: &Input) {
@@ -399,6 +427,9 @@ mod stand_in {
             }
             if self.pages[&page].has("writes") {
                 self.write(page, input);
+            }
+            if self.pages[&page].has("keys") {
+                self.note_key(page, input);
             }
             if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
                 return self.state(page, None, Life::Crashed, false);
@@ -492,7 +523,7 @@ mod stand_in {
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
             let (history, at, is_hidden) = (Vec::new(), 0, false);
-            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
+            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, steps_of_keys: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {
