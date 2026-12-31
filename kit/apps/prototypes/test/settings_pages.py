@@ -60,7 +60,8 @@ def run(bundle, is_opened_scrolled):
             at = stands(a)
             print("OPENED", area, "stands at", at)
             screenshot(a, os.path.join(OUT, "%s-%02d-%s.png" % (os.path.basename(bundle)[:-4], k, area)))
-            if at is None or at < PANE:
+            # Pressing the area that is shown already changes nothing: the first page stays as it was opened.
+            if at is None or (at < PANE and not (is_opened_scrolled and k == 0)):
                 failed.append("%s (%s)" % (area, at))
             # Leave it scrolled to its end, so that a place kept for the next page would show.
             pointer("move", 600, 380)
