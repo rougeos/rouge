@@ -3,6 +3,7 @@
 // two read as one shape and not as a box stuck under a bar. It is the outside of a circle in a square
 // box: a black ring around a hole of the curve's radius, clipped to the box.
 import { useContext, type FC } from "react";
+import { useDisplayScale } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { PillRoundContext } from "./barPill.tsx";
 
@@ -49,9 +50,9 @@ const Edge = tiwi.view`
 
   ${{
     line: {
-      hairline: `w-[21px] h-[21px] border-hairline border-white/20`,
-      point: `w-[22px] h-[22px] border border-white/20`,
-      faint: `w-[22px] h-[22px] border border-white/10`,
+      hairline: `border-hairline border-white/20`,
+      point: `border border-white/20`,
+      faint: `border border-white/10`,
       none: `hidden`,
     },
   }}
@@ -83,13 +84,16 @@ export const BarFillet: FC<BarFilletProps> = props => {
   const { side, isShown, top } = props;
 
   const { rim } = useContext(PillRoundContext);
-  const line = rim === "hairline" ? 0.5 : rim === "none" ? 0 : 1;
+  const scale = useDisplayScale();
+  // The line as wide as it is drawn: never under a screen pixel. A circle that much wider than the hole
+  // keeps the whole line on the black, at a scale of 1 too.
+  const line = rim === "hairline" ? Math.max(0.5, 1 / scale) : rim === "none" ? 0 : 1;
   const isStart = side === "start";
 
   return (
     <Box role="none" $shown={isShown ? "yes" : "no"} style={{ mt: top, w: 10 + line, ms: isStart ? 0 : -line, me: isStart ? -line : 0 }}>
       <Ring role="none" $side={side} style={isStart ? undefined : { abs: [-10 + line, -10] }} />
-      <Edge role="none" $line={rim} style={{ abs: [isStart ? -10 - line : 0, -line] }} />
+      <Edge role="none" $line={rim} style={{ abs: [isStart ? -10 - line : 0, -line], w: 20 + 2 * line, h: 20 + 2 * line }} />
     </Box>
   );
 };
