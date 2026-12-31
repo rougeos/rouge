@@ -1637,17 +1637,35 @@ def after_rules(check):
 
 
 # A trial, not a test: (restart NetworkManager before, busy programs, minutes).
-TRIAL = (True, 0, 30)
+TRIAL = (False, 8, 30)
 
 
-def heard_of_sleep(log):
-    """NetworkManager's lines about a sleep, each with its monotonic second."""
-    found = []
+def row(log):
+    """What the Wi-Fi port did around the sleep, out of NetworkManager's and the
+    login service's lines, each with its monotonic second."""
+    signal_at = state = starting = prepared = finished = None
+    after = []
     for line in log.splitlines():
-        said = re.search(r"^\[\s*([\d.]+)\].*?((?:power-monitor|manager: sleep|sleep:).*)", line)
-        if said and "inhibit" not in said[2]:
-            found.append(f"{said[1]} {said[2][:70]}")
-    return found
+        at = re.match(r"\[\s*([\d.]+)\]", line)
+        if not at:
+            continue
+        at = float(at[1])
+        change = re.search(r"\(wlan0\): state change: (\S+) -> (\S+) \(reason '([^']+)'", line)
+        if "received SLEEP" in line and signal_at is None:
+            signal_at = at
+        elif "(wlan0): Activation: starting connection" in line and starting is None:
+            starting = at
+        elif "Operation 'suspend' finished" in line:
+            finished = at
+        elif change:
+            if change[2] == "prepare" and starting is not None and prepared is None:
+                prepared = at
+            if signal_at is None:
+                state = change[2]
+            elif len(after) < 3:
+                after.append(f"{change[2]}({change[3]}) +{(at - signal_at) * 1000:.0f}ms")
+    over = f"{finished - signal_at:.1f}" if finished and signal_at else None
+    return f"signal {signal_at}, port then {state}, starting {starting}, prepare {prepared}, after the signal {after}, suspend over after {over} s"
 
 
 def sleeploop(check):
@@ -1679,7 +1697,7 @@ def many_sleeps(check):
         return name and name in saved() and not tried() and "joining" not in wifi() and on() == HOME
     station(2, WORK, "wpa2", RIGHT, "no-addresses")
     end_at, i, reds = time.monotonic() + 60 * minutes, 0, 0
-    while time.monotonic() < end_at and reds < 4:
+    while time.monotonic() < end_at and reds < 6:
         i += 1
         if restart:
             must("systemctl", "stop", "NetworkManager.service")
@@ -1695,16 +1713,18 @@ def many_sleeps(check):
         asked, answer = time.monotonic(), sh("systemctl", "suspend")
         got = pending.result()
         is_cut = answer[0] == 0 and end(got) == "NotJoined interrupted"
-        _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", "--unit=NetworkManager.service")
-        heard = heard_of_sleep(log)
-        print(f"sleeploop {i}: {'ok' if is_cut else 'RED'}: {end(got)} after {took(got)} s; join at {began:.3f}, suspend at {asked:.3f}, {answer}; NetworkManager: {heard[:4]}", flush=True)
+        print(f"sleeploop {i}: {'ok' if is_cut else 'RED'}: {end(got)} after {took(got)} s; join at {began:.3f}, suspend at {asked:.3f}, {answer}", flush=True)
+        until(lambda: sh("systemctl", "is-active", "systemd-suspend.service")[1] not in ("activating", "active"), 30)
+        awake = time.monotonic()
+        back = until(is_back, 90, 0.5)
+        _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager",
+                    *[f"--unit={u}.service" for u in ("NetworkManager", "systemd-logind", "rouge-network", "systemd-suspend")])
+        print(f"sleeprow {i}: {'ok' if is_cut else 'RED'}: {row(log)}; on HOME again {time.monotonic() - awake:.1f} s after the sleep was over: {bool(back)}; saved {len(saved())}, tried {len(tried())}", flush=True)
         if not is_cut:
             reds += 1
-            _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager",
-                        *[f"--unit={u}.service" for u in ("NetworkManager", "systemd-logind", "rouge-network", "systemd-suspend")])
-            print("sleeploop: red, from just before the join:", *[line[:220] for line in log.splitlines()[:200]], sep="\n  ", flush=True)
-        until(lambda: sh("systemctl", "is-active", "systemd-suspend.service")[1] not in ("activating", "active"), 30)
-        if not until(is_back, 90, 0.5):
+            lines = [line[:220] for line in log.splitlines() if not re.search(r"Got message|Sent message|varlink", line)]
+            print("sleeploop: red, from just before the join:", *lines[:200], sep="\n  ", flush=True)
+        if not back:
             print(f"sleeploop {i}: not back", state(), saved(), tried(), flush=True)
             at_home()
     check(f"{i} times, each cut by the sleep", reds == 0, reds)
