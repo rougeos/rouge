@@ -22,6 +22,8 @@ The [board](14-task-board.md) holds evidence and outstanding work. The [app list
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
+Keep Open Preview usable during design review (T2843). Check which Apps branches already have a matching native module and prepare any missing builds on hosted Macs. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
+
 ## Order of work
 
 **Desktop 81 and image 33 (December 30).** Desktop 81 landed at `c0b80c9d85`. Its dock responds across the full height of an item (T2790). Software and Cosmos landed together at `f148979be1`, the common revision in the image 33 build (`231cdf883a`). Both Linux architectures passed the Apps unit and screen checks. All 43 active jobs in the full run (52785374414) passed. Kit’s report flagged six checks per processor without a verdict in five runs. Kit tracks GTK drag and app launch coverage in T2800. T2668 tracks the external disk check. Verify the installed packages before closing T851 and T503.

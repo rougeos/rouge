@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:30Z
+updated: 2026-12-31T01:55Z
 blocked: Waiting for the owner’s review of the translucent close button and picture surround in iteration 12. Kit’s PDF design remains separate in T102.
 waiting: the owner
 parent: T102
@@ -350,3 +350,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-31T00:30Z I reviewed 3f0cbb6c7a in the focused preview. Both layouts and the loading panel use the shared window tint and blur. The close button keeps its 20 × 20 pt target. The × stays visible at rest.
   - The canvas tabs and toolbar match main. The focused canvas differs only in two imports for the old folder layout. I checked both tabs off screen. The board still flags older menu edits that the new tabs replaced.
 - 2026-12-31T00:30Z blocked: Waiting for the owner’s review of the translucent close button and picture surround in iteration 12. Kit’s PDF design remains separate in T102.
+- 2026-12-31T01:55Z Kit is comparing three translucent gray buttons over different backgrounds in T2306. Keep the approved size and current preview while that review is open. Use the shared result for the final appearance.
