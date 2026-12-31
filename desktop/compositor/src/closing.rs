@@ -611,6 +611,8 @@ impl Comp {
         // end asks for itself. Its piece is told, as the end may be taken back and the order is not.
         self.quit_refused();
         self.quit_back(|_| true);
+        // The apps are about to be asked: their windows are where they can ask.
+        self.way_back_ends_now();
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();
         let asked = self.ask_from_now(of, self.shell[i].client.iter().cloned().collect());

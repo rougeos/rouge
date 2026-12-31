@@ -262,6 +262,7 @@ impl Comp {
         }
         // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
         // (A press that leads to a hidden app brings back all that hiding took.)
+        self.way_back_ends();
         self.unhide_app_of(&w);
         if is_moved {
             self.dock_move_begin(&w);

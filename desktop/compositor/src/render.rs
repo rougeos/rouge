@@ -192,6 +192,8 @@ pub struct SceneInput<'a> {
     pub cards: Vec<crate::row::CardAt>,
     /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
     pub of_screen: Option<ScreenId>,
+    /// Windows slide to the desktop's side or back (way_back.rs): those away are drawn too.
+    pub is_sliding: bool,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.
@@ -300,7 +302,9 @@ where
 impl SceneInput<'_> {
     /// The windows of the pass, back to front.
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
+        let sliding = Some(crate::desktops::SHOWN).filter(|_| self.is_sliding && self.away.is_none());
+        let under = sliding.into_iter().flat_map(|d| self.space.of(Some(d)));
+        under.chain(self.space.of(self.away)).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
 
     /// What the materials' fills are colored by, in a pass at `scale`.
@@ -340,6 +344,7 @@ macro_rules! scene_input {
             away: None,
             cards: $c.cards(screen),
             of_screen: $c.pass_of(screen),
+            is_sliding: $c.way_back.is_sliding(),
             output: &$c.screens[screen].output,
             scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
@@ -2760,7 +2765,7 @@ where
             }
         }
         tag(s, &out[before..], "grip tint");
-        let Some(loc) = s.space.element_location(w) else { continue };
+        let Some(loc) = s.space.drawn_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
         // A fullscreen window's smaller buffer is drawn centered (mode.rs).
@@ -3795,6 +3800,7 @@ impl Comp {
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
         self.edge_frame(screen);
+        self.way_back_frame(screen);
         self.hiding_frame(screen);
         self.bar_frame(screen);
         self.row_frame(screen);

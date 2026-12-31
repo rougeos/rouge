@@ -356,6 +356,8 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// Whether the desktop is shown, and the windows that are away for it (way_back.rs).
+    WayBack,
     PersonalSetup,
     /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
     /// the screen and the reader were such that it is.
@@ -1166,6 +1168,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             said["ok"] = true.into();
             said
         }
+        Request::WayBack => json!({"ok": true, "way_back": state.way_back_report()}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
             "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),

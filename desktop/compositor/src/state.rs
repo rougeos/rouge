@@ -352,6 +352,8 @@ pub struct Comp {
     pub next_window_id: u64,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
+    /// The way back to the desktop (way_back.rs).
+    pub way_back: crate::way_back::WayBack,
     /// What is under a still pointer may have changed since the loop's last
     /// pass: a commit or a layer (`pointer_recheck`: the focus again if
     /// another surface is under it), or a window placed by its mode
@@ -769,6 +771,7 @@ impl Comp {
             control_path,
             next_window_id: 1,
             last_take_out: None,
+            way_back: Default::default(),
             pointer_recheck: false,
             behind: Default::default(),
             pointer_moved: false,
@@ -2180,6 +2183,11 @@ impl Comp {
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
     /// key is kept: it types the password. The key that locks is kept too.
     pub fn key_input(&mut self, code: smithay::input::keyboard::Keycode, state: smithay::backend::input::KeyState, time: smithay::backend::input::InputTime) {
+        // The way back to the desktop waits for no typing method and no app (way_back.rs): it is seen as it
+        // arrives, and what waits in front of it is done now, as before any shortcut.
+        if state == smithay::backend::input::KeyState::Pressed && self.is_way_back_arriving(code) {
+            self.typing_settles();
+        }
         let field = self.typing_field();
         if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {
             self.typing.is_leaving |= state == smithay::backend::input::KeyState::Pressed && self.is_way_out(code);
@@ -2395,6 +2403,10 @@ impl Comp {
                 KeyFate::System(key)
             } else if is_arriving && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 KeyFate::Dropped
+            } else if !is_locked && !is_arriving && crate::way_back::is_key(first, held) && data.switching().is_none() {
+                // Before whatever else wants an Escape: a question, a menu, the dock, a drag.
+                goes_back = true;
+                KeyFate::Dropped
             } else if (data.lock.is_shut() || data.asking.has_input()) && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
@@ -2413,9 +2425,6 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
-            } else if is_setup && crate::way_back::is_key(first, held) {
-                goes_back = true;
-                KeyFate::Dropped
             } else if is_dock && !is_for_dock
                 || is_beside
                     && (is_menu
@@ -4009,7 +4018,9 @@ impl Comp {
         self.space.map_element(window.clone(), loc, false);
         // A dialog of a window out of sight is with it, and takes nothing.
         self.go_along(window);
-        if back.is_none() && let Some(press) = self.opened_by(window, is_first) {
+        let press = self.opened_by(window, is_first).filter(|_| back.is_none());
+        self.way_back_window_came(window, press);
+        if let Some(press) = press {
             self.open_where_asked(window, press);
         }
         let in_front = in_front.filter(|_| self.space.is_in_sight(window));

@@ -475,7 +475,7 @@ impl Comp {
             // A server frame: our radius, the shadow around the whole frame,
             // the content's bottom corners (the bar's ground is cut at the
             // top). Otherwise the radius the window declared, around its content.
-            let shape = match self.frame_rect(w).filter(|_| frame.ground.is_some()) {
+            let shape = match self.frame_rect(w).map(|f| Rectangle::new(f.loc + self.space.slide(w), f.size)).filter(|_| frame.ground.is_some()) {
                 Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
                 // A shape object's radius (0: square, no shadow), else the
                 // check's test radius, else ours for a frame of its own.
@@ -484,7 +484,7 @@ impl Comp {
                     None => data.borrow().radius.or_else(|| self.own_frame_radius(w)),
                 }
                 .and_then(|radius| {
-                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false })
+                    Some(Shape { radius, shadow: Rectangle::new(self.space.drawn_location(w)?, crate::shape::geometry(w).size), bottom_only: false })
                 }),
             };
             data.borrow_mut().frame.drawn = 0;
@@ -497,7 +497,7 @@ impl Comp {
             // kept relative to the window. A window that starts or stops
             // being cut is drawn in full (its elements are not `Rounded`
             // on both sides of the change).
-            if let Some(loc) = self.space.element_location(w) {
+            if let Some(loc) = self.space.drawn_location(w) {
                 let rel = |rect: Rectangle<i32, Logical>, d: Point<i32, Logical>| Rectangle::new(rect.loc + d, rect.size);
                 let round_now = frame.round.map(|r| (r.radius, r.bottom_only, rel(r.rect, Point::default() - loc)));
                 let shown = self.screens[screen].round_shown.get(&crate::state::win_id(w)).copied();
@@ -569,7 +569,7 @@ impl Comp {
         if !is_stuck && ring.is_none() {
             return false;
         }
-        let Some(loc) = self.space.element_location(w) else { return false };
+        let Some(loc) = self.space.drawn_location(w) else { return false };
         let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
         let content = match frame.clip {
             Some(c) => content.intersection(c),
@@ -667,7 +667,7 @@ impl Comp {
         if full {
             return;
         }
-        let Some(loc) = self.space.element_location(w) else { return };
+        let Some(loc) = self.space.drawn_location(w) else { return };
         let geo = crate::shape::geometry(w);
         let g = Rectangle::new(loc, geo.size);
         // The largest radius up to the one asked that a rectangle can have.

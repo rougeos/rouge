@@ -433,7 +433,8 @@ impl Comp {
     /// place, its geometry's origin and the point).
     fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>, Point<f64, Logical>) -> bool) -> WinHit {
         for w in self.windows_in_sight().rev() {
-            let Some(loc) = self.space.element_location(w) else { continue };
+            // (One that slides back is not where it is seen: way_back.rs.)
+            let Some(loc) = self.space.element_location(w).filter(|_| self.space.slide(w) == Point::default()) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;

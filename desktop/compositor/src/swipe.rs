@@ -1,23 +1,28 @@
-//! A swipe of three or four fingers takes a screen's row of desktops along (T629;
-//! docs/proposals/several-desktops.md, "How it moves"). Never an app's, whatever has the pointer.
+//! A swipe of three or four fingers. Sideways it takes a screen's row of desktops along (T629;
+//! docs/proposals/several-desktops.md, "How it moves"); upwards it is the way back to the desktop that always
+//! works (way_back.rs; D575). Never an app's, whatever has the pointer.
 //!
-//! **While they are down** the row follows them, and nothing is chosen yet. The first movement says
-//! whether it goes sideways; if not, the swipe is nothing here. A swipe goes one desktop at most: past the
-//! one beside the desktop that it began at the row resists, as it does past either end. Past the last
-//! desktop that has windows there is an empty one, as for the keys.
+//! **While they are down** what it moves follows them, and nothing is chosen yet. The first movement says
+//! which way it goes; down, or neither way clearly, it is nothing here.
 //!
-//! **At the lift** what the speed is worth is added to the way they have gone. More than half a desktop
+//! **Sideways** a swipe goes one desktop at most: past the one beside the desktop that it began at the row
+//! resists, as it does past either end. Past the last desktop that has windows there is an empty one, as for
+//! the keys. At the lift what the speed is worth is added to the way they have gone. More than half a desktop
 //! goes to the next one, less comes back. That counts from the desktop that was chosen as they came down,
 //! wherever they caught the row, so two quick swipes go two desktops along. From there on it is the same
 //! as after a key (row.rs), with the speed of the fingers.
 //!
-//! **It is over,** and the row goes back, when the input library cancels it, its touchpad goes, or a grab
-//! or the lock comes. (The library does so when a fourth finger lands. The swipe that begins then catches
-//! the row where the first one left it.) Whatever else moves the row or puts it at rest takes it from the
-//! fingers. Fingers that rest on a row on its way hold it.
+//! **Upwards** the windows slide with the fingers, out if they are there and back if the desktop is shown. At
+//! the lift, past half the way with what the speed is worth, the action is done; else all goes back.
 //!
-//! While a button is held there is none, unless what it holds comes along (carried.rs). Up and down do
-//! nothing yet.
+//! **It is over,** and what moved goes back, when the input library cancels it, its touchpad goes, or the
+//! lock comes. (The library does so when a fourth finger lands. The swipe that begins then catches what moved
+//! where the first one left it.) A grab of an app's takes the row from the fingers and not the way up: no app
+//! can hold that back. Whatever else moves the row or puts it at rest takes it from the fingers. Fingers that
+//! rest on a row on its way hold it.
+//!
+//! While a button is held, or a question of the system stands, the row is not moved (unless what the button
+//! holds comes along: carried.rs). Upwards works all the same.
 
 use smithay::backend::input::InputTime;
 
@@ -30,6 +35,8 @@ const DESKTOP: f64 = 60.0;
 const AHEAD: f64 = 0.25;
 /// The way that says where a swipe goes, in millimeters.
 const FIRST: f64 = 2.0;
+/// The fingers' way that takes the windows the whole way out, in millimeters. (A starting value too.)
+const UP: f64 = 60.0;
 /// Sideways: so many times as far across as up or down.
 const ACROSS: f64 = 2.0;
 /// How far the row gives where it resists, in desktops: never this much, and half of it once the fingers
@@ -43,7 +50,8 @@ enum Toward {
     /// Not known: it has gone so far, in millimeters.
     Open([f64; 2]),
     Sideways,
-    /// Up or down.
+    Up,
+    /// Down, or neither.
     Elsewhere,
 }
 
@@ -54,6 +62,8 @@ pub struct Swipe {
     device: String,
     pub screen: ScreenId,
     stroke: Stroke,
+    /// Whether the row is theirs to move: not while a button is held, or a question stands.
+    pub has_row: bool,
 }
 
 /// What they have done.
@@ -82,16 +92,28 @@ impl Stroke {
                     Toward::Open([x, y])
                 } else if x.abs() >= ACROSS * y.abs() {
                     Toward::Sideways
+                } else if -y >= x.abs() {
+                    Toward::Up
                 } else {
                     Toward::Elsewhere
                 };
-                // (The row begins to move where it is: the way so far is not made up for.)
-                self.speed.add(time, -by[0] / DESKTOP);
+                // (The row begins to move where it is: the way so far is not made up for. The windows go
+                // with the whole of the way up.)
+                if self.toward == Toward::Up {
+                    self.moved = -y / UP;
+                    self.speed.add(time, -by[1] / UP);
+                } else {
+                    self.speed.add(time, -by[0] / DESKTOP);
+                }
             }
             Toward::Sideways => {
                 // The row goes with the fingers: to the left, to the next.
                 self.moved -= by[0] / DESKTOP;
                 self.speed.add(time, -by[0] / DESKTOP);
+            }
+            Toward::Up => {
+                self.moved -= by[1] / UP;
+                self.speed.add(time, -by[1] / UP);
             }
             Toward::Elsewhere => {}
         }
@@ -106,7 +128,7 @@ impl Stroke {
     /// The place that the row goes to as they lift, and its speed, in desktops a second. `chosen`: the
     /// desktop that was in sight all along.
     fn lifts(&mut self, time: u64, chosen: f64, ends: [f64; 2]) -> (f64, f64) {
-        if self.toward == Toward::Elsewhere {
+        if matches!(self.toward, Toward::Up | Toward::Elsewhere) {
             return (chosen, 0.0);
         }
         let raw = self.raw();
@@ -116,6 +138,14 @@ impl Stroke {
         // Enough by itself goes one along, wherever it caught the row.
         let to = if reach.abs() > 0.5 { chosen + reach.signum() } else { (resisted(raw, ends) + speed * AHEAD).round() };
         (to.clamp(ends[0], ends[1]), speed)
+    }
+}
+
+impl Stroke {
+    /// Of a way up: whether it went far enough as they lift, and its speed, in whole ways a second.
+    fn lifts_up(&mut self, time: u64) -> (bool, f64) {
+        let speed = self.speed.add(time, 0.0);
+        (self.moved + speed * AHEAD > 0.5, speed)
     }
 }
 
@@ -143,19 +173,23 @@ impl Comp {
 
     /// Fingers came down on a touchpad, to swipe or to rest. A row on its way stays where it is, under them.
     pub fn swipe_begins(&mut self, device: &str, fingers: u32) {
-        self.swipe_ends();
-        if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights {
+        self.swipe_ends_for_good();
+        // (Not `input_is_taken`: a question of the system does not hold the way up back.)
+        if !(3..=4).contains(&fingers) || !self.way_back_is_free() || self.desktop_is_covered() || self.unused.only_lights {
             return;
         }
         // (With a touchpad alone this is the way out of a held pointer: also with a button down.)
         self.hold_leaves();
-        if !self.row_is_free() {
-            return;
-        }
-        self.switcher_cancel();
+        let has_row = !self.input_is_taken() && self.row_is_free();
         let screen = self.pointer_screen();
-        let at = self.row_held(screen);
-        self.swipe = Some(Swipe { device: device.to_owned(), screen, stroke: Stroke::new(at, self.reach(screen).1) });
+        let stroke = if has_row {
+            self.switcher_cancel();
+            let at = self.row_held(screen);
+            Stroke::new(at, self.reach(screen).1)
+        } else {
+            Stroke::new(0.0, [0.0, 0.0])
+        };
+        self.swipe = Some(Swipe { device: device.to_owned(), screen, stroke, has_row });
     }
 
     /// The swipe in progress, if it is that touchpad's.
@@ -167,11 +201,25 @@ impl Comp {
     pub fn swipe_moves(&mut self, device: &str, by: [f64; 2], time: InputTime) {
         let Some(mut swipe) = self.swipe_taken(device) else { return };
         let (screen, was) = (swipe.screen, swipe.stroke.toward);
-        if !swipe.stroke.goes(by, time.micros()) {
+        let is_sideways = swipe.stroke.goes(by, time.micros());
+        if swipe.stroke.toward == Toward::Up {
+            if was != Toward::Up {
+                if std::mem::take(&mut swipe.has_row) {
+                    self.row_let_go_of(swipe.screen);
+                }
+                self.switcher_cancel();
+            }
+            let up = swipe.stroke.moved;
+            self.swipe = Some(swipe);
+            return self.way_back_follows(up);
+        }
+        if !is_sideways || !swipe.has_row {
             self.swipe = Some(swipe);
             return;
         }
         if was != Toward::Sideways {
+            // Another desktop is wished for: the windows are back first.
+            self.way_back_ends_now();
             self.row_begins();
         }
         // Past the last there is an empty one.
@@ -187,13 +235,34 @@ impl Comp {
     /// They lifted, or do something else now (`is_cancelled`).
     pub fn swipe_lifts(&mut self, device: &str, is_cancelled: bool, time: InputTime) {
         let Some(mut swipe) = self.swipe_taken(device) else { return };
+        if swipe.stroke.toward == Toward::Up {
+            let (is_far, speed) = swipe.stroke.lifts_up(time.micros());
+            return self.way_back_lifts(is_far && !is_cancelled, if is_cancelled { 0.0 } else { speed });
+        }
+        if !swipe.has_row {
+            return;
+        }
         let (chosen, ends) = self.reach(swipe.screen);
         let (to, speed) = if is_cancelled { (chosen, 0.0) } else { swipe.stroke.lifts(time.micros(), chosen, ends) };
         self.row_let_go(swipe.screen, to as usize, speed);
     }
 
-    /// The swipe in progress, if any, is over, and comes to nothing.
+    /// A grab comes, or the like: the row is not the fingers' any more. The way up stays theirs, whatever
+    /// an app does; only the lock takes it.
     pub fn swipe_ends(&mut self) {
+        let Some(mut swipe) = self.swipe.take() else { return };
+        if !matches!(swipe.stroke.toward, Toward::Open(_) | Toward::Up) || !self.way_back_is_free() {
+            self.swipe = Some(swipe);
+            return self.swipe_ends_for_good();
+        }
+        if std::mem::take(&mut swipe.has_row) {
+            self.row_let_go_of(swipe.screen);
+        }
+        self.swipe = Some(swipe);
+    }
+
+    /// The swipe in progress, if any, is over, and comes to nothing.
+    pub fn swipe_ends_for_good(&mut self) {
         if let Some(device) = self.swipe.as_ref().map(|s| s.device.clone()) {
             self.swipe_lifts(&device, true, InputTime::now());
         }
@@ -202,7 +271,15 @@ impl Comp {
     /// The same for a touchpad that went away.
     pub fn swipe_device_removed(&mut self, device: &str) {
         if self.swipe.as_ref().is_some_and(|s| s.device == device) {
-            self.swipe_ends();
+            self.swipe_ends_for_good();
+        }
+    }
+
+    /// The row that the fingers held goes back to the desktop in sight.
+    fn row_let_go_of(&mut self, screen: ScreenId) {
+        if self.screens.has(screen) {
+            let chosen = self.reach(screen).0;
+            self.row_let_go(screen, chosen as usize, 0.0);
         }
     }
 

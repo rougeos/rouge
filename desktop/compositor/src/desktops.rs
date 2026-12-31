@@ -75,6 +75,10 @@ impl DesktopId {
 /// Where the minimized windows are (minimize.rs): a desktop of no screen's row, so never shown.
 pub const MINIMIZED: DesktopId = DesktopId(0);
 
+/// Where the windows are while the desktop is shown (way_back.rs): a desktop of no screen's row too. One on it
+/// counts as of the desktop in sight where it lies.
+pub const SHOWN: DesktopId = DesktopId(u32::MAX);
+
 /// The changes of desktop that are remembered, for the windows that are still to come from a press
 /// before them.
 const CHANGES: usize = 32;
@@ -185,6 +189,8 @@ impl Comp {
         if self.input_is_taken() || !self.row_is_free() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
             return;
         }
+        // Another desktop is wished for: the windows are back first.
+        self.way_back_ends_now();
         let row = &self.screens[screen].row;
         let to = match way {
             Way::Left => row.at.checked_sub(1).map(|n| row.desktops[n]),
@@ -259,6 +265,7 @@ impl Comp {
     pub fn desktop_of(&self, w: &Window) -> DesktopId {
         let on = match self.space.away(w) {
             Some(MINIMIZED) => desktop_before(&root_of(w)).filter(|d| self.screens.ids().any(|s| self.screens[s].row.position(*d).is_some())),
+            Some(SHOWN) => None,
             on => on,
         };
         on.unwrap_or_else(|| self.screens[self.window_screen(&root_of(w))].row.in_sight())
@@ -289,6 +296,7 @@ impl Comp {
         if !self.row_is_free() {
             return Err("a button is held");
         }
+        self.way_back_ends_now();
         let was = self.screens[screen].row.place();
         self.row_begins();
         // What the pointer moves comes along, and keeps the keyboard (carried.rs).
@@ -338,6 +346,13 @@ impl Comp {
     pub fn go_to_window(&mut self, w: &Window, press: u64, moved: Option<(ScreenId, DesktopId)>) -> Result<Option<(ScreenId, DesktopId)>, ()> {
         if self.is_minimized_since(w, press) {
             return Err(());
+        }
+        // While the desktop is shown: a later press brings all back, an earlier one brings nothing.
+        if self.way_back.is_shown() {
+            if !self.way_back_is_after(press) {
+                return if self.space.away(w).is_none() { Ok(None) } else { Err(()) };
+            }
+            self.way_back_ends();
         }
         self.unhide_app_of(w);
         self.unminimize(w, false);
@@ -429,7 +444,7 @@ impl Comp {
     }
 
     /// Windows go to a desktop that is out of sight, on top of those there, in their order.
-    fn hide(&mut self, windows: &[Window], desktop: DesktopId) {
+    pub(crate) fn hide(&mut self, windows: &[Window], desktop: DesktopId) {
         for w in windows {
             self.space.put(w, Some(desktop));
             self.forget_window(w);

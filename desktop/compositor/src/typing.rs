@@ -445,6 +445,21 @@ impl Typing {
         self.waiting.iter().any(|w| matches!(w, Waiting::Key(c, KeyState::Released, ..) if *c == code))
     }
 
+    /// `down`: the keys that are down, as they will be once all that waits is done.
+    pub fn lets_be_down(&self, down: &mut std::collections::HashSet<Keycode>) {
+        for what in &self.waiting {
+            match what {
+                Waiting::Key(code, KeyState::Pressed, ..) => {
+                    down.insert(*code);
+                }
+                Waiting::Key(code, KeyState::Released, ..) => {
+                    down.remove(code);
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Whether it owes an answer that nobody waits for any more (for the check).
     pub fn is_late(&self) -> bool {
         self.owes

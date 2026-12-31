@@ -142,7 +142,8 @@ impl Comp {
 
     /// The desktops out of sight that are seen on their way.
     fn passing(&self, screen: ScreenId) -> Vec<DesktopId> {
-        self.cards(screen).iter().filter_map(|c| c.away).collect()
+        let slides = Some(crate::desktops::SHOWN).filter(|_| self.way_back.is_sliding());
+        self.cards(screen).iter().filter_map(|c| c.away).chain(slides).collect()
     }
 
     /// The windows that a pass of `screen` may have: those in sight, and while its row moves those of
@@ -189,7 +190,7 @@ impl Comp {
 
     /// The fingers on the row of `screen` have it no more (swipe.rs).
     fn row_taken(&mut self, screen: ScreenId) {
-        self.swipe.take_if(|s| s.screen == screen);
+        self.swipe.take_if(|s| s.screen == screen && s.has_row);
     }
 
     /// The row of `screen`, which was at `was` with `from` in sight, goes to the desktop that is in

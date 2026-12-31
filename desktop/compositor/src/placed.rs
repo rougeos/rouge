@@ -46,6 +46,8 @@ struct Place {
     away: Cell<Option<DesktopId>>,
     /// None: its place alone says where it is drawn.
     rest: Cell<Option<Rest>>,
+    /// How far from its place it is drawn while it slides (way_back.rs). Its place says where it is.
+    slide: Cell<Point<i32, Logical>>,
 }
 
 impl std::ops::Deref for PlacedWindows {
@@ -61,6 +63,23 @@ impl PlacedWindows {
     /// search, unlike the library's own.
     pub fn element_location(&self, w: &Window) -> Option<Point<i32, Logical>> {
         w.user_data().get::<Place>()?.at.get()
+    }
+
+    /// Where a window is drawn: its place, and its slide.
+    pub fn drawn_location(&self, w: &Window) -> Option<Point<i32, Logical>> {
+        Some(self.element_location(w)? + self.slide(w))
+    }
+
+    pub fn slide(&self, w: &Window) -> Point<i32, Logical> {
+        w.user_data().get::<Place>().map_or_else(Default::default, |p| p.slide.get())
+    }
+
+    pub fn set_slide(&mut self, w: &Window, by: Point<i32, Logical>) {
+        if let Some(place) = w.user_data().get::<Place>()
+            && place.slide.replace(by) != by
+        {
+            self.is_changed = true;
+        }
     }
 
     /// The same, with its size.

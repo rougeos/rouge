@@ -344,6 +344,7 @@ impl Comp {
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
         self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
+        self.way_back_ends();
         self.unhide_app(app);
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
         // (A minimized one comes back only for an app that has no other.)
@@ -393,6 +394,7 @@ impl Comp {
 
     /// `w` comes back if it is minimized, and its desktop comes, if it is out of sight. False: it cannot.
     pub fn switcher_bring(&mut self, w: &Window) -> bool {
+        self.way_back_ends();
         self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()

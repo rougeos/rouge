@@ -832,7 +832,7 @@ impl Comp {
     /// surfaces' real bounding box, not their declared geometry. None: not
     /// cut.
     pub fn mode_clip(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        let loc = self.space.element_location(w)?;
+        let loc = self.space.drawn_location(w)?;
         let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
             Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
@@ -852,7 +852,13 @@ impl Comp {
     /// A fullscreen window's black backdrop (global): the output, the
     /// window's own (a press there reaches no client).
     pub fn mode_backdrop(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect(self.window_screen(w)))
+        let is_full = matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some();
+        // (It slides with its window.)
+        is_full.then(|| {
+            let mut out = self.output_rect(self.window_screen(w));
+            out.loc += self.space.slide(w);
+            out
+        })
     }
 
     /// The backdrop's rectangle and buffer, for drawing.

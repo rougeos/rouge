@@ -1014,7 +1014,8 @@ impl Comp {
     pub(crate) fn is_where_pressed(&self, window: &Window) -> bool {
         let Some(press) = self.activation.link.as_ref().map(|l| l.press) else { return false };
         let screen = self.window_screen(window);
-        self.space.away(window).unwrap_or(self.screens[screen].row.in_sight()) == self.desktop_at(screen, press)
+        let away = self.space.away(window).filter(|d| *d != crate::desktops::SHOWN);
+        away.unwrap_or(self.screens[screen].row.in_sight()) == self.desktop_at(screen, press)
     }
 
     /// The window of a good token, once it is shown and nothing holds the
