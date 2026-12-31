@@ -905,15 +905,15 @@ class AudioFeeder(threading.Thread):
             return self._next_seq - 1
 
     def _build_block(self, mode: str) -> tuple[array.array, int]:
+        seq = self._next_seq
+        self._next_seq += 1
         if mode == "silence":
-            return self._silence_block, 0
+            return self._silence_block, seq
         if mode == "square":
             blk = array.array("i", self._square_left)
         else:
             blk = array.array("i", self._left_blocks[self._tone_idx % len(self._left_blocks)])
             self._tone_idx += 1
-        seq = self._next_seq
-        self._next_seq += 1
         blk[1::2] = encode_tag_channel(seq)
         return blk, seq
 
@@ -1005,10 +1005,11 @@ def run_c2_random_sigstop_suite(
 ) -> int:
     """C2: 200 random-moment SIGSTOP pauses (26..120 ms) verifying zero pre-stall blocks played."""
     rng = random.Random(0x600C2)
+    start_decoded = recorder.total_decoded
     feeder.set_mode("tone")
-    assert wait_for_condition(lambda: recorder.total_decoded >= 5, timeout_s=2.0), (
-        "C2: numbered blocks did not arrive before random SIGSTOP suite"
-    )
+    assert wait_for_condition(
+        lambda: recorder.total_decoded >= start_decoded + 5, timeout_s=3.0
+    ), "C2: numbered blocks did not arrive before random SIGSTOP suite"
     stale_violations = 0
     on_time = 0
     for i in range(1, count + 1):
@@ -1214,6 +1215,8 @@ def run_stage2a_g1_suite(
             )
 
             # S2a-3: Lookahead zero-replay under random SIGSTOP stalls (26..120 ms).
+            feeder.set_mode("closed")
+            time.sleep(0.060)
             proc = start_service_for_dir(s2a_dir)
             s2a_pauses = min(args.c2_pauses, 40)
             run_c2_random_sigstop_suite(
