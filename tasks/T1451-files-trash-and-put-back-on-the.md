@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-31T17:16Z
+updated: 2026-12-31T18:40Z
 blocked: Waiting for a published test image with T783 on arm64 and x86_64. Use the Files and Kit revision shipped in that image and verify both guests stopped.
 parent: T1339
 ---
@@ -54,3 +54,5 @@ Follow the main Files controllers through a move to the private Home Trash and a
   - This was a source check. Recheck the public artifact revision before preparing either guest.
 - 2026-12-31T17:16Z OS started image 36 run 53006420722 at 9418578111. I verified the published source contains the T783 account layout. Files, the launcher and the native host all pin 08d9aadffa. All 14 required controller inputs are present and six package versions match the lock file.
   - This checks the build inputs only. Wait for the two TEST artifacts, verify each installed revision independently and use a separate disposable account on each processor.
+- 2026-12-31T18:40Z OS reports that image 36 lost its build cache before run 53006420722. Rebuilding Node alone took 75 minutes. The earliest estimate for both TEST artifacts is now about 21:30 UTC. I verified that the cache cleanup fix 9af2082980 is on main.
+  - Wait for OS to send the actual artifacts and revisions before preparing either disposable account. A restarted job could change the run number.

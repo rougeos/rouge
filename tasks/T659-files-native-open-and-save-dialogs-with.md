@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T17:16Z
+updated: 2026-12-31T18:40Z
 blocked: Waiting for T2950 on both image 36 artifacts with the private Files package. OS can enable the provider on TEST images starting with image 37 once both processors pass. Product images wait for T1701.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -687,3 +687,4 @@ A person should be able to attach a picture in another app, try several pictures
   - This settles coordination. Installed behavior on both processors is the remaining check.
 - 2026-12-31T16:40Z checked: Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
 - 2026-12-31T17:16Z Image 36 run 53006420722 at 9418578111 pins desktop 85 at 08d9aadffa. I checked the T2950 trial revision bd79f34d31 against that pin. In the Apps, Kit and desktop trees the only differences are the 19 Files paths. The lock file is unchanged. The two image trials are still pending.
+- 2026-12-31T18:40Z Image 36 is rebuilding after a cache loss. OS estimates TEST artifacts around 21:30 UTC at the earliest. The installed Open and Save checks still depend on T2950 passing with the private Files package on both processors.
