@@ -8,6 +8,14 @@ import type { SoundRow } from "./soundModel.ts";
 import type { SoundController } from "./useSound.ts";
 
 //
+// Constants.
+//
+
+/** The widest the sound menu gets, under the bar and under the tile: a device's name of some 40 letters
+ *  is whole, and a longer one fades out. */
+export const SOUND_MENU_MAX_WIDTH = 320;
+
+//
 // Functions.
 //
 

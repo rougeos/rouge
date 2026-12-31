@@ -52,6 +52,8 @@ interface QuickTileProps {
   readonly menuLabel?: Text;
   /** The setting's menu, opened by the chevron. */
   readonly menu?: MenuEntry[];
+  /** As Menu's `maxWidth`. */
+  readonly menuMaxWidth?: number;
   /** As Menu's `minWidth`. */
   readonly menuMinWidth?: number;
   /** Previews only: the menu open. */
@@ -223,7 +225,7 @@ const Fact = tiwi(Row)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, menuMinWidth, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, menuMinWidth, menuMaxWidth, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   // A toggle's pressed state is told by itself: a line that only says it is not part of the name.
@@ -261,6 +263,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
           entries={menu}
           align="end"
           minWidth={menuMinWidth}
+          maxWidth={menuMaxWidth}
           isInitiallyOpen={isMenuInitiallyOpen}
           openRequest={menuOpenRequest}
           testID={`${testID}-detail`}

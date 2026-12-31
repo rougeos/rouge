@@ -24,6 +24,10 @@ export interface MenuProps {
    *  devices), so that it does not change its width with them. Of this list alone, not of its
    *  submenus. Never less than a menu's own least (160). */
   readonly minWidth?: number;
+  /** The widest the menu gets, in points: for one whose names are another's and of any length. A longer
+   *  label fades out at its end and is still said whole to assistive technology. Of this list alone, not
+   *  of its submenus, and not of the system's menu (macOS). Without it, as wide as its widest row. */
+  readonly maxWidth?: number;
   /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
    *  an icon's place in the dock. */
   readonly over?: string;
@@ -81,7 +85,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", minWidth, over, anchor, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
+  const { label, entries, align = "start", minWidth, maxWidth, over, anchor, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -132,6 +136,7 @@ export const Menu: FC<MenuProps> = props => {
           entries={entries}
           role="menu"
           minWidth={minWidth}
+          maxWidth={maxWidth}
           overlay={over
             ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true, within }
             : { anchor: anchor ?? key, opener: anchor === undefined ? undefined : key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}

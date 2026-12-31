@@ -119,6 +119,10 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   return !(neg && pos);
 }
 
+/** Another's name that is the whole label, without the isolation that sets it apart inside a sentence: with
+ *  it the text reads as left to right, and a Hebrew or Arabic name would lose its beginning to the fade. */
+const alone = (label: Text): Text => String(label).replace(/^\u2068([^\u2068\u2069]*)\u2069$/, "$1");
+
 const systemIcon = ({ icon }: MenuItem) => (icon && !isDrawnIcon(icon) ? icon : undefined);
 
 /** The entries as the system's menu takes them. */
@@ -151,6 +155,8 @@ export interface MenuListProps {
   /** A list box's chosen value: its row shows the check. */
   readonly selected?: string;
   readonly minWidth?: number;
+  /** As Menu's `maxWidth`. */
+  readonly maxWidth?: number;
   /** The rows' size; a submenu takes its menu's. */
   readonly size: ControlSize;
   /** Previews only: this item's submenu shows. */
@@ -261,6 +267,11 @@ const Label = tiwi.text`
 
   ${{
     heading: "font-semibold",
+    // In a menu with a widest size.
+    faded: `
+      min-w-0
+      truncate-fade
+    `,
   }}
 `;
 
@@ -273,6 +284,14 @@ const Labels = tiwi.view`
   flex
   flex-col
   shrink-0
+
+  ${{
+    // In a menu with a widest size it gives way to the row's end.
+    shrinks: `
+      shrink
+      min-w-0
+    `,
+  }}
 `;
 
 const UnseenLabel = tiwi.view`
@@ -356,7 +375,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    label, description, entries, role, overlay, control, initial, selected, minWidth, maxWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onSwitch, onHighlight, onClose, onBack, onLeaving, onPointerInside, onSide, isOptionHeld = false,
   } = props;
   // Heard by the list that has the keys, and passed on to its submenus.
@@ -683,7 +702,7 @@ export const MenuList: FC<MenuListProps> = props => {
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
       keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Ctrl+Escape", "Mod+Escape", "Tab", "*"]}
       onKeyDown={keysTo ? undefined : onKey}
-      style={minWidth ? { min_w: minWidth } : undefined}
+      style={minWidth || maxWidth ? { min_w: minWidth, max_w: maxWidth } : undefined}
     >
       {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
           them (T535). */}
@@ -731,8 +750,8 @@ export const MenuList: FC<MenuListProps> = props => {
                   </SliderSlot>
                 ) : (
                   <>
-                    <Labels role="none">
-                      <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{shownLabel(e)}</Label>
+                    <Labels $shrinks={!!maxWidth} role="none">
+                      <Label $heading={isSwitch(e)} $faded={!!maxWidth} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{maxWidth ? alone(shownLabel(e)) : shownLabel(e)}</Label>
                       {e.alternate ? <UnseenLabel role="none"><Label style={labelStyle(m)}>{alternate ? e.label : e.alternate.label}</Label></UnseenLabel> : undefined}
                     </Labels>
                     <Spacer />

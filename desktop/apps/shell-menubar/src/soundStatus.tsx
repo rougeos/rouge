@@ -3,7 +3,7 @@
 import { useState, type FC } from "react";
 import { Menu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { soundEntries, soundPick } from "@rouge-kit/shell-controls/soundMenu";
+import { SOUND_MENU_MAX_WIDTH, soundEntries, soundPick } from "@rouge-kit/shell-controls/soundMenu";
 import { soundGlyph } from "@rouge-kit/shell-controls/soundModel";
 import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { StatusItem } from "./statusItem.tsx";
@@ -37,6 +37,7 @@ export const SoundStatus: FC<SoundStatusProps> = props => {
       label={label}
       entries={soundEntries(controller)}
       align="end"
+      maxWidth={SOUND_MENU_MAX_WIDTH}
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-sound"
       anchor="menu-bar-sound-shape"

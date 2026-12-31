@@ -82,6 +82,20 @@ const OPTIONS = { group: "Desktop/Sound", size: [900, 520] as [number, number], 
 
 export const TwoOfEach = entry("Two outputs, two microphones", () => <Case controller={soundFixture()} />, OPTIONS);
 
+const LONG_OUTPUT = "Living Room Television Speakers (HDMI eARC)";
+
+export const LongNames = entry("Long device names", () => <Case controller={soundFixture({
+  output: { ...fixtureOutput, name: LONG_OUTPUT },
+  outputs: [
+    fixtureSoundRow(1, LONG_OUTPUT, true),
+    fixtureSoundRow(2, "Professional Studio Reference Monitor Controller, Digital Stereo Output (IEC958)"),
+  ],
+  inputs: [
+    fixtureSoundRow(3, "Kopfhörer mit Mikrofon für die Besprechung im großen Konferenzraum", true),
+    fixtureSoundRow(4, "ميكروفون قاعة الاجتماعات الكبيرة في الطابق الثاني من المبنى"),
+  ],
+})} />, OPTIONS);
+
 export const Muted = entry("Muted", () => <Case controller={soundFixture({ level: 0, output: { ...fixtureOutput, isMuted: true } })} />, OPTIONS);
 
 export const LongName = entry("A long name", () => <Case controller={soundFixture({ outputs: [fixtureSoundRow(1, "Cinema Display with a Very Long Name Speakers Digital Stereo (HDMI)", true), fixtureOutputs[1]] })} />, OPTIONS);
