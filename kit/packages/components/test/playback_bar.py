@@ -321,21 +321,26 @@ def glide_checks():
     finally:
         a.inspect.call("reduced_motion", on=None)
         a.stop()
+    # (A run that asks about one fault leaves the long ones out: PLAYBACK_SKIP=zero,cost.)
+    skip = os.environ.get("PLAYBACK_SKIP", "").split(",")
     # A two hour film from 0: after a minute the fill ends where the place is, to a pixel.
-    began = time.time()
-    a = glide_app(7200, 1, 0)
-    try:
-        time.sleep(max(0, 60 - (time.time() - began)))
-        a.inspect.present()
-        x, _, w, _ = node(a, "bar-line")["bounds"]
-        played = a.inspect.drawn("bar-played")["bounds"]
-        took = time.time() - began
-        # The line is the press's area less 4 at each end.
-        line, end = w - 8, played[0] + played[2] - (x + 4)
-        want = took / 7200 * line
-        check("playback-bar.glide.from-zero", abs(end - want) <= 1.0, {"fill ends at": end, "wanted": want, "after s": took, "line": line})
-    finally:
-        a.stop()
+    if "zero" not in skip:
+        began = time.time()
+        a = glide_app(7200, 1, 0)
+        try:
+            time.sleep(max(0, 60 - (time.time() - began)))
+            a.inspect.present()
+            x, _, w, _ = node(a, "bar-line")["bounds"]
+            played = a.inspect.drawn("bar-played")["bounds"]
+            took = time.time() - began
+            # The line is the press's area less 4 at each end.
+            line, end = w - 8, played[0] + played[2] - (x + 4)
+            want = took / 7200 * line
+            check("playback-bar.glide.from-zero", abs(end - want) <= 1.0, {"fill ends at": end, "wanted": want, "after s": took, "line": line})
+        finally:
+            a.stop()
+    if "cost" in skip:
+        return
     # What it costs over 30 s: paused, a 3 minute song, a 2 hour film. The words change once a second.
     for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 90), ("film", 7200, 1, 25, 40)):
         a = glide_app(length, rate)
