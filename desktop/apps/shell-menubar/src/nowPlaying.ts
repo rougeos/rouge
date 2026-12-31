@@ -2,6 +2,7 @@
 // design is the Desktop prototype's (T313, T194; its nowPlaying.ts, nowPlayingGrowth.tsx,
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
+import { createContext } from "react";
 import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 
 //
@@ -16,6 +17,9 @@ export interface NowPlaying {
   readonly artist: string | undefined;
   /** The player's own name ("Music"). */
   readonly source: string | undefined;
+  /** The app behind the player, as the system found it (T825), never by what the player says of
+   *  itself; undefined where that is not certain. */
+  readonly appId: string | undefined;
   readonly isPlaying: boolean;
   readonly canPlay: boolean;
   readonly canPause: boolean;
@@ -28,6 +32,13 @@ export interface NowPlaying {
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;
+}
+
+/** The presses that opened the player's app from the panel (T2913): at each the panel goes back, and
+ *  comes again only once the pointer has left. The panel says it, the hover hears it. */
+export interface NowPlayingOpenings {
+  readonly count: number;
+  readonly onOpened: () => void;
 }
 
 /** The colors a track's gradient is drawn in (NowPlayingArtwork). */
@@ -101,6 +112,12 @@ export const NOW_PLAYING_SEEK_MS = 1000;
 export const NOW_PLAYING_COVERS = [
   "ember", "harbor", "orchard", "rose", "amber", "lagoon", "iris", "brick", "moss", "sky", "plum", "slate",
 ] as const;
+
+//
+// Context.
+//
+
+export const NowPlayingOpeningsContext = createContext<NowPlayingOpenings>({ count: 0, onOpened: () => {} });
 
 //
 // Functions.
