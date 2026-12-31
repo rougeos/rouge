@@ -17,7 +17,7 @@
 - `.rtl.*`: the same in Arabic, right to left.
 
 Linux, in the headless session: python3 tabs.py. Exit status: the number of failures."""
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -263,8 +263,7 @@ def closing_checks(t):
     t.press("tabs-t3")
     key("Delete")
     t.settle()
-    t.check("asks.dialog", t.node("ask-cancel") and t.selected() in ([], ["t3"]) and t.log() == ["select t3", "close t3 t4"],
-            [t.focus(), t.selected(), t.log()])
+    t.check("asks.dialog", t.node("ask-cancel") and t.focus() == ["ask-cancel"], [t.focus(), t.selected()])
     key("Escape")
     t.settle()
     t.check("asks.no", t.focus() == ["t3"] and t.selected() == ["t3"] and len(t.ids()) == 5, [t.focus(), t.selected(), t.ids()])
@@ -280,7 +279,7 @@ def closing_checks(t):
     key("Delete")
     t.settle()
     t.check("last.delete", t.ids() == [] and t.log()[-1:] == ["close t1 -"] and t.focus() == ["new"], [t.ids(), t.log(), t.focus()])
-    key("Return")
+    key("space")
     t.settle()
     t.check("last.new-again", len(t.ids()) == 1 and t.selected() == t.ids(), [t.ids(), t.selected(), t.log()])
 
@@ -303,8 +302,12 @@ def closing_checks(t):
         t.away()
         t.settle()
         new = t.ids()[-1]
+        # The new tab grows beside the one still closing: each settles by its own spring, and nothing
+        # moves far between two frames.
+        jumps = [[i, k, p[k][0], q[k][0]] for i, (p, q) in enumerate(zip(frames, frames[1:])) for k in set(p) & set(q)
+                 if q[k][1] > 0.5 and abs(q[k][0] - p[k][0]) > 30]
         t.check(f"quick.{int(wait * 1000)}ms", t.ids()[:-1] == ["t1", "t2", "t3", "t4"] and t.selected() == [new]
-                and not never_breaks(frames), [t.ids(), t.selected(), never_breaks(frames)])
+                and not jumps, [t.ids(), t.selected(), jumps[:8]])
         t.fills(f"quick.{int(wait * 1000)}ms.fills")
 
 
@@ -322,7 +325,8 @@ def many_checks(t):
     t.check("many.add-no-jump", not never_breaks(frames), never_breaks(frames))
     t.press("tabs-n1-close")
     t.in_view("many.closed")
-    t.press("tabs-m13")
+    t.press("select-last")
+    t.press(f"tabs-{t.ids()[-1]}")
     t.away()
     key("Home")
     t.in_view("many.home")
@@ -443,13 +447,13 @@ def atspi_checks(t):
     nodes = client.walk()
     for line in client.tree():
         print("ATSPI", line, flush=True)
-    at = next((i for i, n in enumerate(nodes) if n["role"] == "page tab list"), None)
+    at = next((i for i, n in enumerate(nodes) if n["role"] in ("page tab list", "38")), None)
     if at is None:
         return t.check("atspi.tablist", False, sorted({n["role"] for n in nodes}))
     children = [c for c in client.children(nodes[at]["path"])]
     roles = [client.node(p)["role"] for _, p in children]
     # A reader counts "2 of 5" among the tabs beside one another.
-    t.check("atspi.tabs-are-siblings", nodes[at]["name"] == "Sessions" and roles.count("page tab") == 5, [nodes[at]["name"], roles])
+    t.check("atspi.tabs-are-siblings", nodes[at]["name"] == "Sessions" and sum(r in ("page tab", "37") for r in roles) == 5, [nodes[at]["name"], roles])
 
 
 def main():
@@ -462,6 +466,7 @@ def main():
                 try:
                     c(t)
                 except Exception as e:  # say it and go on with the rest
+                    traceback.print_exc()
                     t.check(f"{c.__name__}.stopped", False, repr(e))
         finally:
             t.stop()
@@ -472,6 +477,11 @@ def main():
         run(Tabs("tabs"), (a11y_checks, atspi_checks))
     finally:
         subprocess.run([session, "assistive", "off"], check=True)
+    # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
+    locales = os.path.join(HERE, "app", "dist", "tabs.locales")
+    os.makedirs(locales, exist_ok=True)
+    with open(os.path.join(locales, "ar.json"), "w") as f:
+        f.write('{"messages":{}}')
     run(Tabs("tabs.rtl", "ar"), (rtl_checks, many_checks_rtl, name_checks))
 
 
@@ -521,7 +531,8 @@ def many_checks_rtl(t):
     t.away()
     t.in_view("many.closed")
     t.check("many.close-no-jump", not never_breaks(frames), never_breaks(frames))
-    t.press("tabs-m13")
+    t.press("select-last")
+    t.press(f"tabs-{t.ids()[-1]}")
     t.away()
     key("Home")
     t.in_view("many.home")

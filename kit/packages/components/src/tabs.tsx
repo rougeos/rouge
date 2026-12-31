@@ -25,7 +25,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import { native, notifyOnNextCommit, useIsMotionReduced, type HostNode } from "@rouge-kit/react";
+import { native, notifyOnNextCommit, useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
@@ -230,6 +230,14 @@ const Raised = tiwi.view`
   }}
 `;
 
+// Takes the focus only where nothing in the window has it: after a dialog gave it back to a tab
+// that had gone by then.
+const FocusCatch = tiwi.view`
+  absolute
+  w-0
+  h-0
+`;
+
 // Where the focus goes when no tab is left to take it.
 const NewSpot = tiwi.view`
   flex
@@ -278,6 +286,7 @@ const Label = tiwi.view`
   flex
   flex-row
   min-w-0
+  shrink
   items-center
   justify-center
   gap-1.5
@@ -335,6 +344,9 @@ export const Tabs: FC<TabsProps> = props => {
   const newSpot = useRef<HostNode>(null);
   /** The tab that has the focus. */
   const focused = useRef<string | undefined>(undefined);
+  /** The tab Delete last asked to close. */
+  const asked = useRef<string | undefined>(undefined);
+  const [isFocusSought, setFocusSought] = useState(false);
   const scroller = useRef<HostNode>(null);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
@@ -484,6 +496,16 @@ export const Tabs: FC<TabsProps> = props => {
     }
   }, [drawn.scroll]);
 
+  const focusOn = (next: string | undefined) => {
+    const isLone = !!isHiddenWhenAlone && tabs.length === 1;
+    const node = next === undefined || isLone ? undefined : nodes.current.get(next);
+    if (node) {
+      native.focus(node);
+    } else if (newSpot.current) {
+      void native.focusFirst(newSpot.current);
+    }
+  };
+
   // A tab that had the focus has gone, or every tab has been drawn anew (another list, a new
   // order): the focus goes to that tab if it is still there, or else to the selected one.
   const before = useRef({ ids: drawn.ids, list: drawn.list });
@@ -491,6 +513,13 @@ export const Tabs: FC<TabsProps> = props => {
     const last = before.current;
     before.current = { ids: drawn.ids, list: drawn.list };
     const id = focused.current;
+    const gone = asked.current !== undefined && !drawn.ids.includes(asked.current);
+    if (gone) {
+      asked.current = undefined;
+      // The app asked first, in a dialog, and the dialog has the focus to give back to a tab that
+      // is no longer there.
+      setFocusSought(id === undefined);
+    }
     const isKept = id !== undefined && drawn.ids.includes(id);
     if (id === undefined || (isKept && last.list === drawn.list)) {
       return;
@@ -498,23 +527,26 @@ export const Tabs: FC<TabsProps> = props => {
     focused.current = undefined;
     const at = last.ids.indexOf(id);
     const near = [...last.ids.slice(at + 1), ...last.ids.slice(0, at).reverse()].find(other => drawn.ids.includes(other));
-    const next = isKept ? id : drawn.ids.includes(selected) ? selected : near ?? drawn.ids[0];
-    const isLone = !!isHiddenWhenAlone && drawn.ids.length === 1;
-    const node = next === undefined || isLone ? undefined : nodes.current.get(next);
-    if (node) {
-      native.focus(node);
-    } else if (newSpot.current) {
-      void native.focusFirst(newSpot.current);
-    }
+    focusOn(isKept ? id : drawn.ids.includes(selected) ? selected : near ?? drawn.ids[0]);
   }, [drawn.ids]);
 
-  // The selected tab is kept in view, once it has its width.
+  // Not taken: something else has the focus.
+  useEffect(() => {
+    if (!isFocusSought) {
+      return;
+    }
+    const timer = setTimeout(() => setFocusSought(false), DRAWN_WITHIN_MS);
+    return () => clearTimeout(timer);
+  }, [isFocusSought]);
+
+  // The selected tab is kept in view, once it has its width, and when the row's width changes.
+  const area = useViewSize(scroller);
   useLayoutEffect(() => {
     const node = nodes.current.get(selected);
     if (node && !isPending) {
       native.reveal(node);
     }
-  }, [selected, isPending, drawn.list]);
+  }, [selected, isPending, drawn.list, area?.width]);
 
   const current = new Map(tabs.map(tab => [tab.id, tab]));
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
@@ -615,7 +647,10 @@ export const Tabs: FC<TabsProps> = props => {
                       style={{ radius: metrics.radius }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
-                      onKeyDown={() => close(id)}>
+                      onKeyDown={() => {
+                        asked.current = id;
+                        close(id);
+                      }}>
                       {isClosing ? undefined : (
                         <Label role="none" $entering={!!item.isNew}>
                           {icon ? <Icon icon={icon} size={14} /> : undefined}
@@ -638,6 +673,12 @@ export const Tabs: FC<TabsProps> = props => {
           </Content>
         </Bleed>
       </Scroller>
+      {isFocusSought ? (
+        <FocusCatch role="none" focusable autoFocus onFocus={() => {
+          setFocusSought(false);
+          focusOn(selected);
+        }} />
+      ) : undefined}
       {onNew ? (
         <NewSpot role="none" ref={newSpot}>
           <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} />
