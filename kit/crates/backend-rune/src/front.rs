@@ -38,6 +38,11 @@ pub(crate) fn set(slot: Slot, is_front: bool) {
     }
 }
 
+/// One of the windows in front, where there is one.
+pub(crate) fn one() -> Option<Slot> {
+    IN_FRONT.with_borrow(|windows| windows.iter().next().copied())
+}
+
 /// Asks or gives back, when the answer is another than the last one.
 fn settle() {
     let is_asked = IN_FRONT.with_borrow(|windows| !windows.is_empty());

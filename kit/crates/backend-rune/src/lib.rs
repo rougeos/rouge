@@ -27,6 +27,8 @@ mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
 mod capture;
+#[cfg(target_os = "linux")]
+mod chooser_parent;
 mod busy;
 mod clip_box;
 mod closing;
@@ -140,6 +142,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kit_core::backend::{Backend, EventSink, WindowSpec};
+#[cfg(target_os = "linux")]
+use kit_core::folder_choice;
 use kit_core::protocol::{Batch, Event, QuitWord, Request};
 use rune::{App, AppHandle, AppSpec, Tx};
 use serde_json::{Value, json};
@@ -784,6 +788,27 @@ impl Backend for RuneBackend {
             }
             false
         });
+    }
+
+    /// The dialog is asked over the window in front, or else the one used last; with no window, over
+    /// none. The window is picked and asked for its handle on the drawing thread.
+    #[cfg(target_os = "linux")]
+    fn choose_folder(&self, asked: folder_choice::Asked, request: Arc<folder_choice::Request>, answer: Box<dyn FnOnce(folder_choice::Chosen) + Send>) {
+        let Some(h) = HANDLE.get() else { return bus::chooser::start(asked, request, None, None, answer) };
+        let mut call = Some((asked, request, answer));
+        h.app.update_if(move |_, _| {
+            if let Some((asked, request, answer)) = call.take() {
+                let slot = front::one().filter(|slot| windows::is_open(*slot)).or_else(|| windows::used_last().map(|(slot, _)| slot));
+                let parent = slot.and_then(windows::native).and_then(|window| chooser_parent::export(&window));
+                bus::chooser::start(asked, request, slot, parent, answer);
+            }
+            false
+        });
+    }
+
+    #[cfg(target_os = "linux")]
+    fn follow_folder_chooser(&self, on_value: Box<dyn Fn(bool) + Send>) -> Box<dyn FnOnce() + Send> {
+        bus::chooser::follow(on_value)
     }
 
     #[cfg(target_os = "linux")]

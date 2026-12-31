@@ -53,6 +53,8 @@ export type { AnswersList } from "./answersList.ts";
 export type {
   Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
+export { chooseFolder, folderChooser } from "./folderChooser.ts";
+export type { ChooseFolderOptions, ChooseFolderResult, ChosenPath, FolderChooser } from "./folderChooser.ts";
 export { fileDialogFailure } from "./fileDialogFailure.ts";
 export type { FileDialogFailure } from "./fileDialogFailure.ts";
 export { takeAppNotices } from "./appNoticesService.ts";

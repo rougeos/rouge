@@ -27,6 +27,7 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
 import type { ComputerKeyboard, OwnSource, Remembered, SoundDevices } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
@@ -585,6 +586,17 @@ export const fakeDevelopmentEnvironments: {
   preparing: { kind: "preparing" },
   folderRefused: { kind: "refused", reason: "folder", folder: "/home/ada/Desktop" },
 };
+
+/** What `folderChooser` says, for the fake controller of a canvas entry. */
+export const fakeFolderChooser: {
+  readonly available: FolderChooser;
+  readonly unavailable: FolderChooser;
+} = { available: { isAvailable: true }, unavailable: { isAvailable: false } };
+
+/** A `chooseFolder` that answers what the entry says, and opens nothing. */
+export function fakeChooseFolder(result: ChooseFolderResult): (options: ChooseFolderOptions) => Promise<ChooseFolderResult> {
+  return async () => result;
+}
 
 export interface FakeComputerStart {
   /** Each starts unanswered and with nothing in force where it is left out. */

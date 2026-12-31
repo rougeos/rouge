@@ -31,8 +31,11 @@ declare -A node_sha=(
 # video in a window (packages/components/test/video.py): the sound server that it plays into.
 # `file` is what xdg-open asks for a file's kind; without it, it ends with status 3.
 # python3-gobject-base is GLib for Python, for the desktop's file dialogs' check (part portal-dialogs).
+# xdg-desktop-portal is the portal's front end, for the folder dialog's check (part folder-choice-portal),
+# which starts it by its path: its services' files are taken out below, so that no other check's bus
+# starts it by itself.
 pkgs=(sway wtype grim at-spi2-core dbus-daemon xdg-dbus-proxy glib2 xdg-utils file mesa-dri-drivers mesa-vulkan-drivers vulkan-loader
-  python3 python3-pillow python3-gobject-base fontconfig dejavu-sans-fonts google-noto-sans-fonts google-noto-color-emoji-fonts
+  python3 python3-pillow python3-gobject-base xdg-desktop-portal fontconfig dejavu-sans-fonts google-noto-sans-fonts google-noto-color-emoji-fonts
   google-noto-sans-cjk-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts
   git jq procps-ng util-linux-core findutils coreutils gawk sed diffutils xz tar gzip zstd which time
   rsync curl ca-certificates shadow-utils libatomic libstdc++
@@ -53,6 +56,9 @@ if [ -n "$install" ]; then
     || { echo "dnf: attempt 1 failed or ran past 5 minutes; once more"; timeout 300 dnf "${dnf_opts[@]}" --refresh install "${pkgs[@]}"; }
   echo "dnf: $(( $(date +%s) - t )) s"
   echo "::endgroup::"
+  rm -f /usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service \
+    /usr/share/dbus-1/services/org.freedesktop.portal.Documents.service \
+    /usr/share/dbus-1/services/org.freedesktop.impl.portal.PermissionStore.service
 
   case "$(uname -m)" in aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "unknown machine $(uname -m)" >&2; exit 1 ;; esac
   if [ "$(/opt/node/bin/node --version 2>/dev/null)" != "v$node_version" ]; then
