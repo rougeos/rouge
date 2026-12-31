@@ -769,7 +769,8 @@ test("nothing is said of an app's name until what is installed is read (T2530)",
 test("who does not have the keys is told so also while there is a wait (T2530)", t => {
   const s = asked(t, { ...asking("unlock", "appSays"), hasKeys: false, check: "wait", until: 30 });
   const line = String(s.host("question-message")["aria-label"]);
-  assert.ok(line.endsWith(" Click here to type your password.") && line.length > 40, line);
+  assert.equal(line, "Click here to type your password.");
+  assert.match(String(s.host("question-field")["aria-description"]), /^Too many attempts/);
   assert.ok(s.words().includes("Click here to type your password."), s.words());
   assert.ok(s.heard().includes("Click here to type your password."), s.heard());
 });
@@ -862,8 +863,21 @@ test("it says why a password was not taken", t => {
     [{ isCapsLockOn: true }, "Caps Lock is on"],
   ]) {
     s.now(state);
-    assert.equal(String(s.host("question-message")["aria-label"]), want);
+    // A fault is the field's, in its bubble; what is none stands under it.
+    const field = s.host("question-field");
+    const isFault = !state.isCapsLockOn;
+    assert.equal(String(isFault ? field["aria-description"] : s.host("question-message")["aria-label"]), want);
+    assert.deepEqual([field["aria-invalid"] === true, s.host("question-field-error") !== undefined, String(s.host("question-message")["aria-label"])], [isFault, isFault, isFault ? "" : want]);
   }
+});
+
+test("at too many attempts it says nothing of more administrators (T2380)", t => {
+  const s = asked(t, { moreAdministrators: 2 });
+  assert.ok(s.host("question-more"));
+  s.now({ check: "wrong", until: 42 });
+  assert.equal(s.host("question-more"), undefined);
+  s.now({ check: "wrong", until: undefined });
+  assert.ok(s.host("question-more"));
 });
 
 // (A reader hears no focus on these screens: what is at each key is told in words, T2610.)

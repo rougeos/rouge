@@ -24,6 +24,9 @@ interface SecretFieldProps {
   /** Return and Tab are the field's, and not a button's beside it: it is drawn with the focus. */
   readonly hasKeys: boolean;
   readonly isInvalid: boolean;
+  /** Why the password was not taken, in the library's bubble under the field (textInput.tsx). The locked
+   *  and the sign-in screen give none: they say it in a place of their own. */
+  readonly error?: Text;
   /** Nothing can be typed now. */
   readonly isClosed: boolean;
   /** A control inside the field, at its end. */
@@ -58,7 +61,7 @@ const Beam = tiwi.view`
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, trailing, testID } = props;
+  const { label, placeholder, size, typed, hasKeys, isInvalid, error, isClosed, trailing, testID } = props;
   const { height, line, lower, pad, text } = useMetrics(size);
   // The button at the field's end keeps its own pointer.
   const end = trailing ? height : 0;
@@ -75,6 +78,8 @@ export const SecretField: FC<SecretFieldProps> = props => {
           size={size}
           isSecure
           isInvalid={isInvalid}
+          error={error}
+          isErrorShown
           isDisabled={isClosed}
           forceState={hasKeys && !isClosed ? ["focus"] : undefined}
           trailing={trailing}

@@ -680,6 +680,10 @@ pub struct ShrinkCache {
     /// that every compose is given them.
     pub blur_gles: crate::blur::Cache<GlesTexture>,
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
+    /// Those of the question for a password, which is over a finished picture (`asked_blur_gles`);
+    /// none while none is asked.
+    asked_gles: Option<crate::blur::Cache<GlesTexture>>,
+    asked_pixman: Option<crate::blur::Cache<PixmanTexture>>,
     /// What the last pass composed showed through a material's blur alone (`seen_through`).
     pub seen_through: HashSet<Id>,
     /// The wallpaper's gradient (wallpaper.rs), the same way.
@@ -1823,6 +1827,18 @@ where
     let mut out = pointer(r, s, scale);
     if let Some(l) = q.surface {
         out.extend(whole_surface(r, l, scale, 1.0));
+        // Its material (the card's), behind what the program painted and in front of the dark layer:
+        // what is blurred is the dimmed desktop. Never with a cover up, or on the lock's move: the
+        // only surfaces whose materials are drawn are those over an open screen.
+        if s.cover.is_none() && s.moved.is_none() {
+            let parts = crate::blur::parts_px(l.wl_surface(), Point::default(), scale);
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, &s.colors(scale)).map(OutElems::Fill));
+            if s.material
+                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
+            {
+                out.push(OutElems::Material(m));
+            }
+        }
     }
     let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * BEHIND_QUESTION;
     let dim = SolidColorRenderElement::new(q.dim.clone(), Rectangle::from_size(px), CommitCounter::default(), color, Kind::Unspecified);
@@ -1949,8 +1965,34 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
     }
     let (over, s) = over_desktop(r, s);
     let mut c = desktop_gles(r, &s, cache, screen);
+    let front = over.len();
     c.elems.splice(0..0, over);
+    asked_blur_gles(r, &s, cache, &mut c, front, screen);
     c
+}
+
+/// Whether what is over the desktop has the question's material or its fill (`asked`).
+fn has_asked_material<R>(front: &[OutElem<R>], s: &SceneInput<'_>) -> bool
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    s.question.is_some() && front.iter().any(|e| matches!(e, OutElems::Material(_) | OutElems::Fill(_)))
+}
+
+/// The pictures of the question's material, once what is over the desktop is in front of it: the
+/// first `front` elements. Those of the desktop have theirs, from their own pass.
+fn asked_blur_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, c: &mut Composed<GlesRenderer>, front: usize, screen: bool) {
+    let Some(px) = pass_px(s).filter(|_| has_asked_material(&c.elems[..front], s)) else {
+        cache.asked_gles = None;
+        return;
+    };
+    let scale = s.output.current_scale().fractional_scale();
+    let blur = cache.asked_gles.get_or_insert_with(|| cache.blur_gles.another());
+    blur.front = Some(front);
+    crate::blur::prepass_gles(r, &mut c.elems, scale, px, blur);
+    // The prepass sets its own filters: the pass's again.
+    c.whole |= outer_filter(r, s, cache, scale, true, screen);
 }
 
 /// `compose_gles` for pixman.
@@ -1969,7 +2011,18 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     let (over, s) = over_desktop(r, s);
     // SAFETY: the caller's, passed on.
     let mut c = unsafe { desktop_pixman(r, &s, cache, screen) };
+    let front = over.len();
     c.elems.splice(0..0, over);
+    match pass_px(&s).filter(|_| has_asked_material(&c.elems[..front], &s)) {
+        Some(px) => {
+            let scale = s.output.current_scale().fractional_scale();
+            let blur = cache.asked_pixman.get_or_insert_with(|| cache.blur_pixman.another());
+            blur.front = Some(front);
+            crate::blur::prepass_pixman(r, &mut c.elems, scale, px, blur);
+            c.whole |= outer_filter(r, &s, cache, scale, true, screen);
+        }
+        None => cache.asked_pixman = None,
+    }
     c
 }
 

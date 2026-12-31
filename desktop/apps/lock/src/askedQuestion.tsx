@@ -129,6 +129,9 @@ function shortId(id: string): string {
 
 interface AskedQuestionProps {
   readonly question: Question;
+  /** What is behind the card is drawn in the same window (the canvas), and the blur of the material is
+   *  the renderer's own. On the screen it is the compositor's. */
+  readonly isOverPicture?: boolean;
   readonly onSubmit: () => void;
 }
 
@@ -142,18 +145,26 @@ const Layout = tiwi(Column)`
   justify-center
 `;
 
+// The material of the desktop's other questions (shell-questions' questionCard.tsx).
 const Panel = tiwi(Column)`
   w-96
   gap-fields
   p-dialog
   rounded-[20px]
   corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
+  bg-chrome
+  translucent:bg-material
   text-primary
   border-hairline
   border-line-2
   shadow-dialog
+
+  ${{
+    pictured: `
+      bg-material
+      backdrop-material
+    `,
+  }}
 `;
 
 const Words = tiwi(Column)`
@@ -226,7 +237,8 @@ const Chevron = tiwi.view`
   text-secondary
 `;
 
-// Its height is there with nothing to say, so that the buttons stay where they are.
+// Its height is there with nothing to say, so that the buttons stay where they are. It is also where the
+// field's bubble comes, over no button, while it is one line.
 const Message = tiwi(Column)`
   w-full
   min-h-6
@@ -254,7 +266,7 @@ const Actions = tiwi(Row)`
 //
 
 export const AskedQuestion: FC<AskedQuestionProps> = props => {
-  const { question, onSubmit } = props;
+  const { question, isOverPicture = false, onSubmit } = props;
   const { administrators, app, check, chosen, hasKeys, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
   // With an app that asks, the password is the person's own, and nobody is to be chosen.
   const isOwn = app !== undefined;
@@ -275,13 +287,17 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
     ...(canSubmit ? [{ id: CONFIRM, onPress: onSubmit }] : []),
   ], false, ROOM);
   const title = titleOf(question);
-  const message = isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
+  const isTooMany = left !== undefined || (isUnknown && check !== "ready");
+  // Why the password was not taken: in the field's bubble. The rest is no fault, and stands plain.
+  const error = isChecking ? undefined
     : left !== undefined ? waitMessage(left)
-    : isUnknown && check !== "ready" ? t`Too many attempts. Try again later.`
+    : isTooMany ? t`Too many attempts. Try again later.`
     : check === "cannot" ? cannotMessage(why, name)
-    : check === "ready" && isCapsLockOn ? t`Caps Lock is on`
     : check === "wrong" ? t`Incorrect password. Try again.`
     : check === "wait" && until === undefined ? t`Another check is going on. Try again in a moment.`
+    : undefined;
+  const note = isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
+    : error === undefined && check === "ready" && isCapsLockOn ? t`Caps Lock is on`
     : undefined;
   // Said beside whatever else there is to say: whoever does not have the keys is told so.
   const hint = hasKeys === false ? t`Click here to type your password.` : undefined;
@@ -311,7 +327,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
     : keys.stop === CONFIRM ? asButton(confirm)
     : fieldLabel,
   );
-  useHeard(isKnown ? message : undefined);
+  useHeard(isKnown ? error ?? note : undefined);
   useHeard(isKnown ? hint : undefined);
   useHeard(!isKnown || layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
   // An app's own words come last, after ours that say whose they are.
@@ -320,7 +336,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   return (
     <Layout role="none" testID={ROOM}>
       {/* Where the keys are not its own yet, only a press on the card gives them (questionDisplay.tsx). */}
-      <Panel role="dialog" aria-label={title} testID="question-panel" takesPointer={isOwn}>
+      <Panel isWindowMaterial $pictured={isOverPicture} role="dialog" aria-label={title} testID="question-panel" takesPointer={isOwn}>
         <Words role="none">
           <Title>{title}</Title>
           <Clipped role="none">
@@ -371,15 +387,16 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
             size="large"
             typed={typed}
             hasKeys={hasKeys === true && keys.stop === undefined}
-            isInvalid={check === "wrong" && left === undefined}
+            isInvalid={error !== undefined}
+            error={error}
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"
           />
-          <Message role="group" aria-label={[message, hint].filter(said => said !== undefined).join(" ")} testID="question-message">
-            {message ? <MessageText role="none">{message}</MessageText> : undefined}
+          <Message role="group" aria-label={[note, hint].filter(said => said !== undefined).join(" ")} testID="question-message">
+            {note ? <MessageText role="none">{note}</MessageText> : undefined}
             {hint ? <MessageText role="none">{hint}</MessageText> : undefined}
           </Message>
-          {moreAdministrators > 0 ? (
+          {moreAdministrators > 0 && !isTooMany ? (
             <Note testID="question-more">{more}</Note>
           ) : undefined}
         </Column>

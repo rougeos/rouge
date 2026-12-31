@@ -1,10 +1,13 @@
 // The question for a password on the canvas (T2380, T2530), as the locked screen's program draws it, in each state
-// the compositor can tell it of: for an administrator, and whether it is really the person. Behind it is a plain ground, dimmed: on the desktop the compositor dims what is
-// there. Every name is made up.
+// the compositor can tell it of: for an administrator, and whether it is really the person. Behind it are a
+// wallpaper and two windows, dimmed as on the screen, where the compositor dims what is there and draws the
+// material's blur; here the renderer blurs. Every name is made up.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { WallpaperField } from "../../../../kit/apps/prototypes/materials/wallpaperField.tsx";
+import { WALLPAPERS } from "../../../../kit/apps/prototypes/materials/wallpaper-tint.ts";
 import type { AskingApp, LockLayouts, NamedPerson, AskedQuestion as Question } from "./lockLine.ts";
 import { AskedQuestion } from "./askedQuestion.tsx";
 import { useAskingName } from "./useAskingName.ts";
@@ -34,6 +37,8 @@ const asked = (what: Question["what"], sure: AskingApp["sure"], id = "com.exampl
 
 const noop = () => undefined;
 
+const [WIDTH, HEIGHT] = [560, 440];
+
 //
 // Props.
 //
@@ -47,14 +52,46 @@ interface AskedProps {
 // Style.
 //
 
-const Behind = tiwi.view`
+const Screen = tiwi.view`
+  relative
   size-full
-  bg-surface-2
+  overflow-hidden
 `;
 
+const Window = tiwi.view`
+  absolute
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  border-hairline
+  border-line-1
+  shadow-floating
+`;
+
+const Words = tiwi.text`
+  absolute
+  text-base
+  font-semibold
+  text-primary
+`;
+
+const Block = tiwi.view`
+  absolute
+  rounded-lg
+
+  ${{
+    hue: {
+      blue: "bg-[#2f6fe0]",
+      red: "bg-[#c8453c]",
+    },
+  }}
+`;
+
+// As dark as the compositor makes what is behind a question (render.rs, `BEHIND_QUESTION`).
 const Dimmed = tiwi.view`
-  size-full
-  bg-scrim
+  absolute
+  inset-0
+  bg-[#0000004d]
 `;
 
 //
@@ -66,11 +103,19 @@ const Asked: FC<AskedProps> = props => {
 
   return (
     <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow })), fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })), fake(useAskingName, (id: string | undefined) => ({ name: id === undefined ? undefined : APPS[id], isRead: true }))]}>
-      <Behind role="none">
-        <Dimmed role="none">
-          <AskedQuestion question={{ ...RESTART, ...question }} onSubmit={noop} />
-        </Dimmed>
-      </Behind>
+      <Screen role="none">
+        <WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={HEIGHT} />
+        <Window role="none" style={{ abs: [24, 28], w: 300, h: 250 }}>
+          <Words style={{ abs: [16, 12] }}>Trip to Lisbon</Words>
+          <Block role="none" $hue="blue" style={{ abs: [16, 44], w: 268, h: 180 }} />
+        </Window>
+        <Window role="none" style={{ abs: [260, 190], w: 270, h: 220 }}>
+          <Words style={{ abs: [16, 12] }}>Documents</Words>
+          <Block role="none" $hue="red" style={{ abs: [16, 44], w: 180, h: 140 }} />
+        </Window>
+        <Dimmed role="none" />
+        <AskedQuestion question={{ ...RESTART, ...question }} isOverPicture onSubmit={noop} />
+      </Screen>
     </Fakes>
   );
 };
@@ -79,7 +124,7 @@ const Asked: FC<AskedProps> = props => {
 // Entries.
 //
 
-const OPTIONS = { group: "Desktop/Administrator’s Question", size: [560, 440] as [number, number], padding: 0 };
+const OPTIONS = { group: "Desktop/Administrator’s Question", size: [WIDTH, HEIGHT] as [number, number], padding: 0 };
 
 export const Restart = entry("A restart", () => <Asked />, OPTIONS);
 export const Typed = entry("Typed, with Caps Lock", () => <Asked question={{ typed: 7, isCapsLockOn: true }} />, OPTIONS);

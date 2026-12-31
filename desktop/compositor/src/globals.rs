@@ -123,6 +123,9 @@ const OF_LOCK: &[&str] = &[
     "wp_viewporter",
     "wp_cursor_shape_manager_v1",
     "zwlr_layer_shell_v1",
+    // The card of the question for a password is on the material (T2380). It learns nothing of
+    // what is behind, and no material of the locked screen is drawn (render.rs, `asked`).
+    "rouge_material_manager_v1",
     // Our framework does not start without it. A window of it ends the program.
     "xdg_wm_base",
 ];

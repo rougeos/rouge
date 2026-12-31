@@ -56,6 +56,9 @@ export interface TextInputProps {
   /** The red look alone, for a field whose reason the app draws itself in a place that is always there
    *  (the locked screen's password). Everything else gives `error`. */
   readonly isInvalid?: boolean;
+  /** `error`'s reason is drawn whether or not the field has the keyboard: for a field that is told it has
+   *  none, as where the compositor takes a password (lock-look's `SecretField`). */
+  readonly isErrorShown?: boolean;
   readonly isDisabled?: boolean;
   /** Dots in the place of the text, which `onChange` still gives. A password that the app does not
    *  need itself is asked for with `PasswordInput`, which gives it to nobody. */
@@ -286,13 +289,13 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isErrorShown = false, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isRow = variant === "row";
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
-  const refusal = useFieldError(error, !!forced.forceState?.includes("focus"), testID);
+  const refusal = useFieldError(error, isErrorShown || !!forced.forceState?.includes("focus"), testID);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;

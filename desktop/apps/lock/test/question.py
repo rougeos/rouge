@@ -202,7 +202,7 @@ def run(work, bus):
         of = lambda name: find(tree, name) or {}
         drawn = "".join(texts(inspect.call("nodes"), "question"))
         return {
-            "title": of("question-panel").get("label"), "field": of("question-field").get("label"), "line": of("question-message").get("label") or "",
+            "title": of("question-panel").get("label"), "field": of("question-field").get("label"), "line": of("question-message").get("label") or of("question-field").get("description") or "",
             "can": bool(of("question-confirm")) and "disabled" not in (of("question-confirm").get("states") or []),
             "dots": drawn.count("•"), "spoken dots": json.dumps(tree, ensure_ascii=False).count("•"), "drawn": drawn,
         }

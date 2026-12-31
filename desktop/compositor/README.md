@@ -912,6 +912,9 @@ shares no build with the renderer.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
     screen. The program that draws the locked screen draws it, on a surface of its own (`src/lock_program.rs`).
+    The card is on the material: the blur of the dimmed desktop, with pictures of its own (`asked_blur_gles` in
+    `src/render.rs`), as it is over a finished picture. No material of the locked screen is drawn, and a picture of
+    the screen has neither.
   - **It has the person's input as the lock has it** (`Comp::input_is_taken`), though the screen stays open: no app, no
     typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
     light work, and so do the one that locks and those for another terminal.

@@ -20,8 +20,9 @@ export interface FieldError {
   readonly sayAgain: () => void;
 }
 
-/** `isForcedFocus`: a preview that shows the field focused. */
-export function useFieldError(error: Text | undefined, isForcedFocus: boolean, testID: string | undefined): FieldError {
+/** `isHeld`: the bubble shows with no focus, for a preview that shows the field focused and a field
+ *  that never has the keyboard (`isErrorShown`, textInput.tsx). */
+export function useFieldError(error: Text | undefined, isHeld: boolean, testID: string | undefined): FieldError {
   const id = useId();
   const [hasFocus, setHasFocus] = useState(false);
   const [given, setGiven] = useState(error);
@@ -37,7 +38,7 @@ export function useFieldError(error: Text | undefined, isForcedFocus: boolean, t
 
   return {
     anchor: testID ?? `kit-field${id.replace(/[^a-zA-Z0-9]/g, "")}`,
-    isShown: isRefused && (hasFocus || isForcedFocus),
+    isShown: isRefused && (hasFocus || isHeld),
     said,
     onFocus: () => setHasFocus(true),
     onBlur: () => {

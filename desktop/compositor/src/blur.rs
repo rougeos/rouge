@@ -1379,6 +1379,9 @@ pub struct Cache<T> {
     /// Every admitted material blurred again at the next prepass (the check's timing of a frame
     /// where everything behind moved).
     again: bool,
+    /// Only the materials and fills among so many of the first elements are this cache's: those
+    /// behind have their pictures already, and are read as they are (render.rs, `asked_blur_gles`).
+    pub front: Option<usize>,
     /// Every admitted material blurred again in every frame that is drawn, until told
     /// otherwise: the kept picture off (`set_material` `reblur`, to measure a blur).
     pub reblur: bool,
@@ -1438,6 +1441,7 @@ impl<T> Default for Cache<T> {
             entries: HashMap::new(),
             scratch: Scratch::default(),
             again: false,
+            front: None,
             reblur: false,
             is_last_drawn: false,
             stops_at_two: true,
@@ -2002,11 +2006,12 @@ fn prepass<R, F, S, C>(
     C: FnMut(&mut R, &CutJob<'_, R>, Option<Cut<R::TextureId>>) -> Result<Cut<R::TextureId>, String>,
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
-    fill(r, elems, &mut cache.fills);
+    let front = cache.front.unwrap_or(usize::MAX).min(elems.len());
+    fill(r, &mut elems[..front], &mut cache.fills);
     let t0 = Instant::now();
     cache.again |= cache.reblur;
     let out_rect = Rectangle::from_size(out);
-    let idx: Vec<usize> = elems.iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
+    let idx: Vec<usize> = elems[..front].iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
     if cache.no_programs || cache.health.off() {
         // Off: one blur tried again when its time comes, of a small picture of our own through
         // the same passes, over nothing (so that no client's material, nor its content, is
@@ -2055,8 +2060,8 @@ fn prepass<R, F, S, C>(
     let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| mats[k].1.filter(|_| wanted[k]).map(charged));
     let keys: HashSet<Key> =
         idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
-    if cache.fills.settle(elems, |k| keys.contains(k)) {
-        fill(r, elems, &mut cache.fills);
+    if cache.fills.settle(&mut elems[..front], |k| keys.contains(k)) {
+        fill(r, &mut elems[..front], &mut cache.fills);
     }
     cache.entries.retain(|k, _| keys.contains(k));
     // An admitted one's old picture that no longer fits (another size or scale) goes now, not at
