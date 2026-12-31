@@ -1,0 +1,15 @@
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/drag.rs b/crates/rune-runtime/src/runtime/input/pointer/drag.rs
+index e2a5016..7d79cb6 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/drag.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/drag.rs
+@@ -298,6 +298,10 @@ impl RuntimeCore {
+         let Some(item) = f(app.states_ref()).filter(|item| !item.is_empty()) else { return false };
+         let n = self.tree.node(i);
+         let node_path = n.path.clone();
++        // The element can go while it is dragged (a row that leaves a virtual list's view): its
++        // handlers are kept, so that the start and the end are still told.
++        let (on_start, on_end) = (n.handlers.on_drag_start.clone(), n.handlers.on_drag_end.clone());
++        self.pointer.app_drag.fallbacks.push(&path, on_start, on_end);
+         let r = self.offset_xywh_for_presented(i, self.paint.drawn.get(i).copied().unwrap_or_else(|| self.target_rect_in_window(i)));
+         let clip = self.presented_clip_for(i, self.screen_clip_of_parent(n.parent()).map(|v| v / self.env.scale), false);
+         let (x0, y0) = (r[0].max(clip[0]), r[1].max(clip[1]));

@@ -71,10 +71,10 @@ def run():
         source = desk.app("dragOwn", "360x640")
         app, window = source
 
-        def one(row, to=bin_at, at_end=None, of=source):
+        def one(row, to=bin_at, at_end=None, of=None):
             """A drag of `row` to `to`, ended by `at_end`; what the program heard of it."""
             mark = os.path.getsize(app.err_path)
-            _, began = desk.begin(of, row)
+            _, began = desk.begin(of or source, row)
             desk.move((to[0] - 1, to[1]))
             desk.move(to)
             time.sleep(0.6)
@@ -125,12 +125,12 @@ def run():
         desk.click(source, "thing")
 
         # The order of the program's end and the panel's request.
-        def order(label, hold=lambda: None, of=source, holder=None):
+        def order(label, hold=lambda: None, of=None, holder=None):
             gaps, wrong = [], []
             for _ in range(ROUNDS):
                 mark = os.path.getsize(holder.err_path if holder else app.err_path)
                 log = holder or app
-                _, began = desk.begin(of, "thing")
+                _, began = desk.begin(of or source, "thing")
                 desk.move((bin_at[0] - 1, bin_at[1]))
                 desk.move(bin_at)
                 time.sleep(0.6)
@@ -171,16 +171,22 @@ def run():
             raise RuntimeError("the panel's process was not found")
         order("panel-held", stopped(panels[-1]))
 
-        # The row is far out of view when it is let go: its element is no longer built.
-        told("row-out-of-view", "t-f", "dropped", True, "table-f", at_end=lambda at: (time.sleep(1.5), desk.button(at, "release")))
+        # The row is far out of view when it is let go: its element is no longer built. The renderer
+        # at today's pin then tells no end (patches/rune/proposed/drag-out-ends-with-its-element-gone);
+        # with it, `dropped`. Never `canceled`.
+        began, lines = one("table-f", at_end=lambda at: (time.sleep(1.5), desk.button(at, "release")))
+        said_, _ = drags(lines)
+        check("drag-own.row-out-of-view", began and said_ in ([("start", "t-f")], [("start", "t-f"), ("end", "dropped")])
+              and [rest for word, rest, _ in lines if word == "request"] == ["t-f"], {"began": began, "heard": lines})
+        print("END of a row out of view: %s" % ("told" if len(said_) == 2 else "not told"), flush=True)
         app.stop()
         desk.apps.remove(app)
         source = desk.app("dragOwn", "360x640")
         app, window = source
 
         # Ends that the renderer cannot tell: the row goes, the table goes, the window closes.
-        def gone(name, what, row, of=source):
-            began, lines = one(row, to=NOTHING, at_end=lambda at: (time.sleep(1.5), seen.append(drags(heard(app, seen_from[0]))[0]), desk.button(at, "release")), of=of)
+        def gone(name, what, row):
+            began, lines = one(row, to=NOTHING, at_end=lambda at: (time.sleep(1.5), seen.append(drags(heard(app, seen_from[0]))[0]), desk.button(at, "release")))
             said_, numbers = drags(lines)
             check(f"drag-own.{name}", began and said_ == [("start", what), ("end", "canceled")] and seen[-1] == said_,
                   {"began": began, "heard": lines, "before_release": seen[-1]})

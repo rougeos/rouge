@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -3978,3 +3978,14 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **What could notice**: `Tx::scroll_center` and its kin on a sideways viewport now glide on x.
 - **Used by**: `kit-backend-rune` (`moves.rs`), which needs no change for it.
 - **Tests**: none in the renderer. Behaviour `reveal-moves.strip.program`, KNOWN without it.
+
+## drag-out-ends-with-its-element-gone.patch
+
+- **What**: `on_drag_start` and `on_drag_end` of an OS drag are kept when the drag starts, as they
+  already are when an in-app drag hands off to the system.
+- **Why**: a row of a virtual list that leaves the view while it is dragged is no longer built, so
+  `on_drag_end` has nowhere to go and is dropped. A program that offers files then never hears how
+  the drag ended (docs/drags.md, "Which drag it was"; T2903).
+- **Status**: proposed, not in the pin. Against `eace46eb`.
+- **Check**: `drag-own.row-out-of-view` (packages/components/test/drag_own.py) accepts no end
+  today. With the patch carried it hears `dropped`, and the check should ask for that.

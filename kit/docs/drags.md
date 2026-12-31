@@ -345,6 +345,10 @@ its own drags instead, and nobody else does (T2903):
 - A computer has one drag at a time. The numbers keep two that follow each other apart, also when
   the program was busy and hears of both late. A drag from another program is not told.
 - A program that dies takes what it knew with it.
+- One end is not told today: a row that is far out of the list's view when the drag ends (the
+  list's content moved under the drag) is no longer built, and the renderer drops its end. The next
+  drag's start is then the word that this one is over. A patch for the fork is proposed
+  (`patches/rune/proposed/drag-out-ends-with-its-element-gone.patch`).
 
 A receiver that hands the paths back to the program by another road (the dock to Files) races with
 the end. **Both orders happen:** under our compositor the two were within 2 ms of each other, the end
