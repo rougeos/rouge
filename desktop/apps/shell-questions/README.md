@@ -16,5 +16,6 @@ settled what is asked and when.
   a check in the running system is wanted, the desktop can ship a list of the words it draws alone for the
   image to install and the service to read.
 - **A desktop that does not know a word** draws nothing and never calls `Shown`, so nothing is answered or
-  kept. The service lets the question stand, and after 10 seconds puts it behind the others, so another
-  question can wait that long. The app stays refused.
+  kept, and the app stays refused. The service lets the question stand, and after 10 seconds puts it behind
+  any other in line. But the service asks its `alone` questions one at a time (`ask_alone`): while this one
+  stands, no other app's microphone question is put. So it must not ask a desktop for a word it cannot draw.
