@@ -22,10 +22,12 @@ export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveServic
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
 export { appearance, appReopening, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
 export type {
-  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ReopenSettings, ReopenWrite, ScreenSettings, ScreenWrite, SessionNotices,
+  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, ComputerName, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ReopenSettings, ReopenWrite, ScreenSettings, ScreenWrite, SessionNotices,
   SessionWork, SoundDevice, SoundDeviceKind, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StatusMenu, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export { soundDeviceName } from "./soundNames.ts";
+export { checkComputerName } from "./computerName.ts";
+export type { ComputerNameCheck } from "./computerName.ts";
 export type { NamedSoundDevice } from "./soundNames.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";
