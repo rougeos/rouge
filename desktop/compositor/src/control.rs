@@ -942,7 +942,7 @@ pub(crate) fn frame_watched(state: &mut Comp, screen: ScreenId) {
     let Some(w) = state.watched.as_mut() else { return };
     // (A picture holds some thousands of frames' worth of numbers at most.)
     if w.differing.len() < 4096 {
-        let differing = now.chunks_exact(4).zip(w.before.chunks_exact(4)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 2)).count();
+        let differing = now.as_chunks::<4>().0.iter().zip(w.before.as_chunks::<4>().0).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 2)).count();
         w.differing.push(differing as u32);
     }
 }
