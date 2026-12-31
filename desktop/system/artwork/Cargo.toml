@@ -7,6 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The calls rustix has no safe form of: the web client's confinement, the route asked over netlink,
+# libcurl loaded by name. Already in the build.
+libc = "0.2"
 rustix.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

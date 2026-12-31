@@ -23,3 +23,9 @@
 {"name":"set-dev-mode-on","stage":7,"request":{"method":"com.rougeos.Accounts.SetDevMode","parameters":{"revision":7,"dev_mode":true,"password":"YW4gZXhhbXBsZSwgbm90IGEgcGFzc3dvcmQ="}}}
 {"name":"set-dev-mode-off","stage":7,"request":{"method":"com.rougeos.Accounts.SetDevMode","parameters":{"revision":8,"dev_mode":false}}}
 {"name":"set-dev-mode-done","stage":7,"answer":{"parameters":{"revision":8}}}
+{"name":"list-own-privacy-ahead","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"app_data_changes":false,"signed_in":true,"may":["change","password","recovery_key","remove"],"privacy":{"location":false,"usage":true,"place":{"city":1001,"name":"Testville","latitude":12.34,"longitude":-56.78}},"personal_setup":"due","events":[{"what":"privacy_changed","time":1798459200,"new":true}],"event_counts":[{"what":"privacy_changed","count":1,"last":1798459200}]}]}}
+{"name":"privacy-change","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"privacy":{"location":false,"usage":true,"errors":false,"place":{"city":1001,"name":"Testville","latitude":12.34,"longitude":-56.78}}}}}
+{"name":"privacy-change-location-on","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"privacy":{"location":true}}}}
+{"name":"privacy-change-take-the-place-away","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"privacy":{"place":{"city":0,"name":"","latitude":0,"longitude":0}}}}}
+{"name":"privacy-personal-setup-done","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"personal_setup":""}}}
+{"name":"privacy-refused","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"privacy"}}}
