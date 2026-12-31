@@ -41,6 +41,16 @@ const drawn = ({ width, height }: PageShape, page: number): ImageSource => {
 };
 
 //
+// Props.
+//
+
+export interface PagesSampleProps {
+  /** Says the zoom and how far it is scrolled too, for test/pages.py. The view tells its first zoom only once it
+   *  is drawn, so the first picture has another number than the second (T2855). */
+  readonly isPlaceTold?: boolean;
+}
+
+//
 // Style.
 //
 
@@ -84,7 +94,8 @@ const Sheet = tiwi(Image)`
 // Component.
 //
 
-export const PagesSample: FC = () => {
+export const PagesSample: FC<PagesSampleProps> = props => {
+  const { isPlaceTold = false } = props;
   const view = useRef<ZoomViewHandle<"fit-width">>(null);
   const [shown, setShown] = useState<ZoomViewState<"fit-width">>();
   const [isSidebarShown, setIsSidebarShown] = useState(false);
@@ -110,7 +121,7 @@ export const PagesSample: FC = () => {
         <Button testID="pages-sidebar" onPress={() => setIsSidebarShown(was => !was)}>{t`Thumbnails`}</Button>
         <Button testID="pages-out" onPress={() => zoom(0.8)}>{t`Zoom Out`}</Button>
         <Button testID="pages-in" onPress={() => zoom(1.25)}>{t`Zoom In`}</Button>
-        <Text testID="pages-told">{t`Page ${page} of ${count}, ${percent}%, ${offset}`}</Text>
+        <Text testID="pages-told">{isPlaceTold ? t`Page ${page} of ${count}, ${percent}%, ${offset}` : t`Page ${page} of ${count}`}</Text>
       </Bar>
       <Body>
         {isSidebarShown ? <PageThumbnails count={SHAPES.length} shapes={shapes} thumbnails={pictures} page={page} label={t`Thumbnails`} isFocusable className="bg-surface-1" testID="pages" onChoose={turnTo} /> : undefined}
