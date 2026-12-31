@@ -216,6 +216,20 @@ def who_may(hc, say, renderer, target, work):
         d.click(a)
         say(a.wait("locked", mark) is not None, f"which gives it again: {a.since(mark)}")
 
+        # A press is forgotten as its window leaves the front, with nothing held by it.
+        a("free")
+        d.front(b)
+        b("free")
+        d.front(a)
+        d.ask("test_motion", **d.at(a))
+        mark = a.mark()
+        a("lock keep")
+        say(not a.since(mark, "locked"), f"a press from before the window left the front counts no more: {a.since(mark)}")
+        d.click(a)
+        say(a.wait("locked", mark) is not None, f"a new one does: {a.since(mark)}")
+        d.front(b)
+        b("lock keep")
+
         # A window behind: its lock waits, and a press that brings it forward counts.
         d.front(b)
         a_mark = a.mark()
