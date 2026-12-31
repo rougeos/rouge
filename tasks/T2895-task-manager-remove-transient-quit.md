@@ -5,8 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:49Z
+updated: 2026-12-31T08:01Z
+blocked: Does the failure message in Task Manager look right?
+waiting: the owner
 parent: T506
+preview: canvas kit/t2895-quit-banner: Apps/Task Manager/Running apps; Apps/Task Manager/Quit failure
 ---
 
 ## Goal
@@ -19,6 +22,15 @@ The task manager has a sort of weird status bar at the bottom that shows for jus
 
 Keep Quit / Force Quit quiet on success (no brief bottom status strip while the quit request is in flight); if Quit fails, surface the failure with the standard in-window banner used in Notes.
 
+## Thread
+
+- 2026-12-31T08:01Z agent, iteration 1: Does the failure message in Task Manager look right?
+  - Click Open Preview in this task. No real app will close.
+  - In the first example, “Running apps”, select an app and click Quit. Its row disappears without a message.
+  - In the second example, “Quit failure”, you’ll see a banner as soon as you open the tab. The sample app Waveform has stopped responding. Click Dismiss to hide the banner. Select Waveform and click Quit to see it again.
+  - In this preview the banner covers the bottom edge of the last CPU reading. We’re fixing that separately.
+  - Your turn: Is the Waveform message clear, or what would you change?
+
 ## Done when
 
 - [ ] Remove the transient bottom status bar shown while Task Manager is quitting an app.
@@ -30,3 +42,19 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
 - 2026-12-31T07:47Z started: Compare the brief status strip reported on the Air with the failure banner in T2784. Keep the memory preview in T2887 separate.
 - 2026-12-31T07:49Z Kit confirmed the shared Banner at b45173b6d3. Table does not yet reserve space below its last row. Kit is adding that in T2784. The preview uses the current Task Manager and canvas over the shared component at 49daa9cab3.
   - The first offline dependency check lacked the older branch’s package versions. The pinned install passed using a matching project cache.
+- 2026-12-31T07:49Z The bottom strip renders every request state, including both pending states. Mixed replies also warn today even when one copy accepted Quit and another already closed.
+  - Kit can track each launch separately, including one whose sandbox outlives the launcher. Use that to limit the banner to the copies that failed.
+- 2026-12-31T07:53Z Task Manager now gives Kit’s Banner a message only for failed requests. Dismiss returns focus to the table. The app’s type check passed.
+  - The Quit failure entry starts with an unresponsive Waveform. Retry with Quit or confirm Force Quit on the sample app. Running apps keeps its normal successful sample actions.
+- 2026-12-31T07:54Z The offscreen snapshot stopped before rendering. Its only matching native module belongs to the Kit banner branch. The Apps coordinator has the details. No new module was built.
+- 2026-12-31T07:55Z The shared preview module can only run on its own branch. Started module-only run 52927007749 at 07:54 UTC for the previously published Kit banner base b45173b6d3. The Task Manager design stays local. A typical run takes about four minutes. Check by 08:08 UTC.
+- 2026-12-31T07:55Z Source review and final type check passed. The preview changes are with the Apps coordinator for the offscreen render once the matching module is available.
+  - No interaction tests or architecture checks ran in this design pass.
+- 2026-12-31T07:56Z Review found that opening the sample failure before selecting a row can invite Force Quit while its button is disabled. Show that suggestion only when the action is available. Keep the selection safeguards from T2544.
+- 2026-12-31T07:57Z The preview at 19773fcd27 suggests Force Quit only while the action is enabled. Type checking passed again. The draft keeps launch identity checks and the confirmation. No in-flight notice or ordinary close message remains. Waiting on the branch module for pictures.
+- 2026-12-31T07:58Z At 07:58 UTC the module had run for 3 minutes 26 seconds on the expected Kit revision. It was still building. The next check is at 08:00 UTC. The Sound preview was published during that wait.
+- 2026-12-31T08:00Z Module-only run 52927007749 passed on b45173b6d3 in 3 minutes 43 seconds. The check at 08:00 UTC saw the completed result. Rendering both sample windows with the local Task Manager changes.
+- 2026-12-31T08:01Z Both entries drew in light and dark with the real Banner. The first picture of Quit failure shows Waveform without a suggestion to use the disabled Force Quit button. The banner overlaps the bottom of the last CPU reading on this version of Table. Asked Kit for the revision to use with its scroll fix.
+- 2026-12-31T08:01Z preview: canvas kit/t2895-quit-banner: Apps/Task Manager/Running apps; Apps/Task Manager/Quit failure
+- 2026-12-31T08:01Z Kit is checking the Table fix for the last row. Keep the current preview at 19773fcd27 with the overlap identified until the checked revision arrives. The banner color stays in T2784. The examples use sample data. Button presses, live failures, scrolling and the installed app remain to be checked.
+- 2026-12-31T08:01Z blocked: Does the failure message in Task Manager look right?
