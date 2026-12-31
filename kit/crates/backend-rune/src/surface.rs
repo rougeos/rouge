@@ -1723,9 +1723,21 @@ mod tests {
             send(Moved, 8.0, 0.0);
             assert!(crate::swipe::is_under_way());
             send(Ended, 0.0, 0.0);
+            // A second later, as hands go.
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            at += 1.0;
+            let mut send = |phase, dx, dy| {
+                at += 0.016;
+                let mut w = rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true);
+                w.time = Some(at);
+                rt.wheel_event(w);
+                rt.frame(0.016);
+            };
             send(Began, 0.0, -1.0);
             send(Moved, 13.0, 0.0);
-            assert!(crate::swipe::is_under_way());
+            assert!(crate::swipe::is_under_way(), "the second stroke");
         });
     }
 
