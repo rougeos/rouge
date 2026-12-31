@@ -13,14 +13,16 @@
 //! cancellation with `SIGKILL` + `wait`, and the worker exits immediately upon
 //! completion so all accelerator BOs and model weights are released by the OS.
 
-use crate::accel::{resolve_backend, AccelError, DEFAULT_PROFILES_ROOT};
+use crate::accel::{resolve_backend, AccelError, EncoderOutput, DEFAULT_PROFILES_ROOT};
 use crate::decoder::DecoderModel;
 use crate::ipc::{
     is_valid_language, is_valid_model_id, peer_has_left, read_exact_audio_fd, MAX_SAMPLE_COUNT,
     MIN_SAMPLE_COUNT, REQUIRED_SAMPLE_RATE,
 };
 use crate::json;
-use crate::mel::{extract_mel_features, pcm16le_to_f32, DEFAULT_DITHER, HOP_LENGTH};
+use crate::mel::{
+    extract_mel_features, max_samples_for_frames, pcm16le_to_f32, DEFAULT_DITHER,
+};
 use crate::models::{
     load_pinned_keys, open_and_verify_model_file, verify_manifest_in_dir, ModelError,
     ModelManifest, DEFAULT_KEYS_DIR,
@@ -345,9 +347,9 @@ pub fn spawn_worker_job(
     }
 
     // Reap worker with remaining budget; kill if it somehow lingered after closing pipe.
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_status)) => break,
+            Ok(Some(status)) => break status,
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
@@ -359,12 +361,23 @@ pub fn spawn_worker_job(
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                break;
+                return WorkerOutcome::Error {
+                    error: "Failed".into(),
+                    code: "worker_wait_failed".into(),
+                };
             }
         }
-    }
+    };
 
-    parse_worker_result(&out_buf)
+    let outcome = parse_worker_result(&out_buf);
+    if status.code().is_none() || (matches!(outcome, WorkerOutcome::Ok { .. }) && !status.success())
+    {
+        return WorkerOutcome::Error {
+            error: "Failed".into(),
+            code: "worker_crashed".into(),
+        };
+    }
+    outcome
 }
 
 pub fn parse_worker_result(bytes: &[u8]) -> WorkerOutcome {
@@ -482,7 +495,7 @@ where
         &ModelManifest,
         &[f32],
         usize,
-    ) -> Result<Vec<f32>, (&'static str, &'static str)>,
+    ) -> Result<EncoderOutput, (&'static str, &'static str)>,
 {
     let started = Instant::now();
     if !is_valid_model_id(&args.model_id) {
@@ -510,7 +523,14 @@ where
         };
     }
 
-    let expected_bytes = (args.sample_count as usize) * 2;
+    let Some(expected_bytes) =
+        usize::try_from(args.sample_count).ok().and_then(|n| n.checked_mul(2))
+    else {
+        return WorkerOutcome::Error {
+            error: "InvalidParameter".into(),
+            code: "sample_count".into(),
+        };
+    };
     let raw_pcm = match read_exact_audio_fd(audio_fd.as_fd(), expected_bytes, Duration::from_secs(10))
     {
         Ok(b) => b,
@@ -560,9 +580,9 @@ where
         }
     }
 
-    // Reject recordings whose valid mel frame count exceeds the compiled model's
-    // fixed encoder frame capacity (never silently truncate audio).
-    if samples.len() / HOP_LENGTH > manifest.mel_frames {
+    // Reject recordings exceeding the compiled model's fixed frame capacity
+    // (aligned exactly with mel::extract_mel_features; never silently truncate).
+    if samples.len() > max_samples_for_frames(manifest.mel_frames) {
         return WorkerOutcome::Error {
             error: "InvalidParameter".into(),
             code: "audio_too_long".into(),
@@ -577,6 +597,12 @@ where
             }
         }
     };
+    if mel.valid_frames > manifest.mel_frames || mel.frames != manifest.mel_frames {
+        return WorkerOutcome::Error {
+            error: "Failed".into(),
+            code: "mel_frame_mismatch".into(),
+        };
+    }
     drop(samples);
 
     // Phase 1: Stream encoder subgraphs one-by-one BEFORE loading decoder weights
@@ -584,7 +610,7 @@ where
     // in memory.
     let valid_mel_frames = mel.valid_frames;
     let total_mel_frames = mel.frames;
-    let enc_hidden = match run_encoder(model_dir_fd.as_fd(), &manifest, &mel.data, mel.frames) {
+    let enc_out = match run_encoder(model_dir_fd.as_fd(), &manifest, &mel.data, mel.frames) {
         Ok(out) => out,
         Err((error, code)) => {
             return WorkerOutcome::Error {
@@ -694,13 +720,17 @@ where
         }
     }
     let enc_proj_size = decoder.cfg.enc_proj_size;
-    if enc_proj_size == 0 || enc_hidden.is_empty() || enc_hidden.len() % enc_proj_size != 0 {
+    if enc_proj_size == 0
+        || enc_out.frames == 0
+        || enc_out.dim != enc_proj_size
+        || enc_out.frames.checked_mul(enc_out.dim) != Some(enc_out.data.len())
+    {
         return WorkerOutcome::Error {
             error: "Failed".into(),
             code: "accel_output_shape".into(),
         };
     }
-    let t_enc = enc_hidden.len() / enc_proj_size;
+    let t_enc = enc_out.frames;
     if let Some(expected_frames) = manifest.enc_frames {
         if t_enc != expected_frames {
             return WorkerOutcome::Error {
@@ -713,7 +743,7 @@ where
     // Slice encoder output to the valid (non-padded) audio span so right-padded
     // silence frames in fixed-window bundles do not enter decoder cross-attention.
     let valid_t_enc = valid_encoder_frames(valid_mel_frames, total_mel_frames, t_enc);
-    let enc_slice = &enc_hidden[..valid_t_enc * enc_proj_size];
+    let enc_slice = &enc_out.data[..valid_t_enc * enc_proj_size];
 
     let generated = match decoder.greedy_decode_with_eos(
         enc_slice,
@@ -755,117 +785,220 @@ where
     }
 }
 
-fn parse_worker_cli(argv: &[String]) -> Result<WorkerCliArgs, &'static str> {
-    let mut model_id = None;
-    let mut language = None;
-    let mut sample_rate = None;
-    let mut sample_count = None;
+fn parse_worker_cli(argv: &[String]) -> Result<WorkerCliArgs, (Option<RawFd>, &'static str)> {
+    let mut model_id: Option<String> = None;
+    let mut language: Option<String> = None;
+    let mut sample_rate: Option<u32> = None;
+    let mut sample_count: Option<u32> = None;
     let mut keys_dir = PathBuf::from(DEFAULT_KEYS_DIR);
     let mut profiles_root = PathBuf::from(DEFAULT_PROFILES_ROOT);
     let mut accel_device: Option<String> = None;
-    let mut audio_fd = WORKER_AUDIO_FD;
-    let mut model_dir_fd = WORKER_MODEL_DIR_FD;
-    let mut result_fd = WORKER_RESULT_FD;
+    let mut audio_fd: Option<RawFd> = None;
+    let mut model_dir_fd: Option<RawFd> = None;
+    let mut result_fd: Option<RawFd> = None;
+    let mut result_fd_invalid = false;
+    let mut first_err: Option<&'static str> = None;
+
+    let mut note_err = |err: &'static str| {
+        if first_err.is_none() {
+            first_err = Some(err);
+        }
+    };
 
     let mut i = 0;
     while i < argv.len() {
         match argv[i].as_str() {
             "--worker" => i += 1,
             "--model-id" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                model_id = Some(v.clone());
+                match argv.get(i + 1) {
+                    Some(v) => model_id = Some(v.clone()),
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--language" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                language = Some(v.clone());
+                match argv.get(i + 1) {
+                    Some(v) => language = Some(v.clone()),
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--sample-rate" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                sample_rate = Some(v.parse::<u32>().map_err(|_| "bad_sample_rate")?);
+                match argv.get(i + 1) {
+                    Some(v) => match v.parse::<u32>() {
+                        Ok(n) => sample_rate = Some(n),
+                        Err(_) => note_err("bad_sample_rate"),
+                    },
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--sample-count" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                sample_count = Some(v.parse::<u32>().map_err(|_| "bad_sample_count")?);
+                match argv.get(i + 1) {
+                    Some(v) => match v.parse::<u32>() {
+                        Ok(n) => sample_count = Some(n),
+                        Err(_) => note_err("bad_sample_count"),
+                    },
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--keys-dir" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                keys_dir = PathBuf::from(v);
+                match argv.get(i + 1) {
+                    Some(v) => keys_dir = PathBuf::from(v),
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--profiles-root" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                profiles_root = PathBuf::from(v);
+                match argv.get(i + 1) {
+                    Some(v) => profiles_root = PathBuf::from(v),
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--accel-device" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                accel_device = Some(v.clone());
+                match argv.get(i + 1) {
+                    Some(v) => accel_device = Some(v.clone()),
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--audio-fd" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                audio_fd = v.parse::<RawFd>().map_err(|_| "bad_fd_arg")?;
+                match argv.get(i + 1) {
+                    Some(v) => match v.parse::<RawFd>() {
+                        Ok(fd) => audio_fd = Some(fd),
+                        Err(_) => note_err("bad_fd_arg"),
+                    },
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--model-dir-fd" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                model_dir_fd = v.parse::<RawFd>().map_err(|_| "bad_fd_arg")?;
+                match argv.get(i + 1) {
+                    Some(v) => match v.parse::<RawFd>() {
+                        Ok(fd) => model_dir_fd = Some(fd),
+                        Err(_) => note_err("bad_fd_arg"),
+                    },
+                    None => {
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
             "--result-fd" => {
-                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                result_fd = v.parse::<RawFd>().map_err(|_| "bad_fd_arg")?;
+                match argv.get(i + 1) {
+                    Some(v) => {
+                        if result_fd.is_some() || result_fd_invalid {
+                            result_fd = None;
+                            result_fd_invalid = true;
+                            note_err("duplicate_result_fd");
+                        } else {
+                            match v.parse::<RawFd>() {
+                                Ok(fd) if fd >= 3 => result_fd = Some(fd),
+                                _ => {
+                                    result_fd_invalid = true;
+                                    note_err("bad_fd_arg");
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        result_fd = None;
+                        result_fd_invalid = true;
+                        note_err("missing_arg_value");
+                        break;
+                    }
+                }
                 i += 2;
             }
-            _ => return Err("unknown_arg"),
+            _ => {
+                note_err("unknown_arg");
+                break;
+            }
         }
     }
 
-    if audio_fd < 3
-        || model_dir_fd < 3
-        || result_fd < 3
-        || audio_fd == model_dir_fd
-        || audio_fd == result_fd
-        || model_dir_fd == result_fd
-    {
-        return Err("bad_fd_arg");
+    // Only report an error over `--result-fd` if it was explicitly supplied,
+    // valid (>= 3), not duplicated, and distinct from any parsed audio/model FD.
+    let explicit_safe_result_fd = if result_fd_invalid {
+        None
+    } else {
+        result_fd.filter(|&rfd| rfd >= 3 && Some(rfd) != audio_fd && Some(rfd) != model_dir_fd)
+    };
+
+    if let Some(err) = first_err {
+        return Err((explicit_safe_result_fd, err));
     }
+
+    let resolved_audio_fd = audio_fd.unwrap_or(WORKER_AUDIO_FD);
+    let resolved_model_dir_fd = model_dir_fd.unwrap_or(WORKER_MODEL_DIR_FD);
+    let resolved_result_fd = result_fd.unwrap_or(WORKER_RESULT_FD);
+
+    if resolved_audio_fd < 3
+        || resolved_model_dir_fd < 3
+        || resolved_result_fd < 3
+        || resolved_audio_fd == resolved_model_dir_fd
+        || resolved_audio_fd == resolved_result_fd
+        || resolved_model_dir_fd == resolved_result_fd
+    {
+        let err_rfd = explicit_safe_result_fd
+            .filter(|&rfd| rfd != resolved_audio_fd && rfd != resolved_model_dir_fd);
+        return Err((err_rfd, "bad_fd_arg"));
+    }
+
+    let Some(model_id) = model_id else {
+        return Err((explicit_safe_result_fd, "missing_model_id"));
+    };
+    let Some(language) = language else {
+        return Err((explicit_safe_result_fd, "missing_language"));
+    };
+    let Some(sample_rate) = sample_rate else {
+        return Err((explicit_safe_result_fd, "missing_sample_rate"));
+    };
+    let Some(sample_count) = sample_count else {
+        return Err((explicit_safe_result_fd, "missing_sample_count"));
+    };
 
     Ok(WorkerCliArgs {
         args: WorkerArgs {
-            model_id: model_id.ok_or("missing_model_id")?,
-            language: language.ok_or("missing_language")?,
-            sample_rate: sample_rate.ok_or("missing_sample_rate")?,
-            sample_count: sample_count.ok_or("missing_sample_count")?,
+            model_id,
+            language,
+            sample_rate,
+            sample_count,
             keys_dir,
             profiles_root,
             accel_device,
         },
-        audio_fd,
-        model_dir_fd,
-        result_fd,
+        audio_fd: resolved_audio_fd,
+        model_dir_fd: resolved_model_dir_fd,
+        result_fd: resolved_result_fd,
     })
-}
-
-/// Extract `--result-fd` even if another CLI flag fails so the worker can still
-/// report `BadRequest` on the exact result pipe the parent is reading.
-fn peek_result_fd(argv: &[String]) -> RawFd {
-    let mut i = 0;
-    while i + 1 < argv.len() {
-        if argv[i] == "--result-fd" {
-            if let Ok(fd) = argv[i + 1].parse::<RawFd>() {
-                if fd >= 3 {
-                    return fd;
-                }
-            }
-        }
-        i += 1;
-    }
-    WORKER_RESULT_FD
 }
 
 /// Entry point when invoked as `rouge-dictation --worker ...`.
@@ -873,16 +1006,19 @@ fn peek_result_fd(argv: &[String]) -> RawFd {
 pub fn run_worker_cli(argv: &[String]) -> i32 {
     let parsed = match parse_worker_cli(argv) {
         Ok(p) => p,
-        Err(code) => {
-            // SAFETY: parent passed result pipe FD (defaulting to WORKER_RESULT_FD).
-            let result_file = unsafe { File::from_raw_fd(peek_result_fd(argv)) };
-            write_worker_result(
-                result_file,
-                &WorkerOutcome::Error {
-                    error: "BadRequest".into(),
-                    code: code.into(),
-                },
-            );
+        Err((maybe_result_fd, code)) => {
+            if let Some(rfd) = maybe_result_fd {
+                // SAFETY: caller explicitly supplied a validated `--result-fd >= 3`
+                // distinct from any parsed audio/model FD.
+                let result_file = unsafe { File::from_raw_fd(rfd) };
+                write_worker_result(
+                    result_file,
+                    &WorkerOutcome::Error {
+                        error: "BadRequest".into(),
+                        code: code.into(),
+                    },
+                );
+            }
             return 1;
         }
     };
@@ -1110,7 +1246,11 @@ mod tests {
                         .map_err(|_| ("ModelInvalid", "hash_mismatch"))?;
                 parse_anec_header(&anec_bytes).map_err(|_| ("ModelInvalid", "anec_invalid"))?;
                 mel_seen = true;
-                Ok(vec![0.5f32; 2 * 4])
+                Ok(EncoderOutput {
+                    data: vec![0.5f32; 2 * 4],
+                    frames: 2,
+                    dim: 4,
+                })
             });
         assert!(mel_seen);
         match outcome {
@@ -1125,44 +1265,160 @@ mod tests {
             other => panic!("expected Ok outcome, got {other:?}"),
         }
 
+        // Mismatched EncoderOutput shape (4x2 instead of 2x4) must fail instead of
+        // silently reinterpreting the 8 floats as 2x4!
+        let audio_file2 = File::open(&audio_path).unwrap();
+        let audio_fd2 = unsafe { OwnedFd::from_raw_fd(audio_file2.into_raw_fd()) };
+        let mdir_fd2 = open_model_dir(&models_root, "tiny-en").unwrap();
+        let bad_shape =
+            execute_worker_pipeline(&args, audio_fd2, mdir_fd2, |_mdir, _manifest, _mel, _frames| {
+                Ok(EncoderOutput {
+                    data: vec![0.5f32; 8],
+                    frames: 4,
+                    dim: 2,
+                })
+            });
+        assert_eq!(
+            bad_shape,
+            WorkerOutcome::Error {
+                error: "Failed".into(),
+                code: "accel_output_shape".into(),
+            }
+        );
+
+        // 16 frames * 160 = 2560 samples fits; 2561 samples (1 sample past capacity)
+        // must be rejected with audio_too_long instead of silently truncating.
+        let audio_2561 = base.join("audio2561.pcm");
+        fs::write(&audio_2561, vec![0u8; 2561 * 2]).unwrap();
+        let audio_fd3 =
+            unsafe { OwnedFd::from_raw_fd(File::open(&audio_2561).unwrap().into_raw_fd()) };
+        let mdir_fd3 = open_model_dir(&models_root, "tiny-en").unwrap();
+        let mut args_2561 = args.clone();
+        args_2561.sample_count = 2561;
+        let too_long =
+            execute_worker_pipeline(&args_2561, audio_fd3, mdir_fd3, |_, _, _, _| {
+                unreachable!("encoder must not run when audio exceeds model mel_frames")
+            });
+        assert_eq!(
+            too_long,
+            WorkerOutcome::Error {
+                error: "InvalidParameter".into(),
+                code: "audio_too_long".into(),
+            }
+        );
+
         let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn parse_worker_cli_rejects_missing_option_values() {
-        let argv: Vec<String> = vec![
-            "--worker",
-            "--model-id",
-            "m1",
-            "--language",
-            "en",
-            "--sample-rate",
-            "16000",
-            "--sample-count",
-            "1600",
-            "--keys-dir",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        assert_eq!(parse_worker_cli(&argv).unwrap_err(), "missing_arg_value");
+    fn parse_worker_cli_rejects_missing_values_spoofed_or_duplicate_result_fd() {
+        let mk = |items: &[&str]| -> Vec<String> { items.iter().map(|s| (*s).to_string()).collect() };
 
-        let argv2: Vec<String> = vec![
-            "--worker",
-            "--model-id",
-            "m1",
-            "--language",
-            "en",
-            "--sample-rate",
-            "16000",
-            "--sample-count",
-            "1600",
-            "--accel-device",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        assert_eq!(parse_worker_cli(&argv2).unwrap_err(), "missing_arg_value");
+        // Missing values without --result-fd yield None (never fabricating FD 5).
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--model-id",
+                "m1",
+                "--language",
+                "en",
+                "--sample-rate",
+                "16000",
+                "--sample-count",
+                "1600",
+                "--keys-dir",
+            ]))
+            .unwrap_err(),
+            (None, "missing_arg_value")
+        );
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--model-id",
+                "m1",
+                "--language",
+                "en",
+                "--sample-rate",
+                "16000",
+                "--sample-count",
+                "1600",
+                "--accel-device",
+            ]))
+            .unwrap_err(),
+            (None, "missing_arg_value")
+        );
+
+        // Explicit valid --result-fd 7 with a later CLI error yields Some(7).
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--sample-rate",
+                "notanumber",
+                "--result-fd",
+                "7",
+            ]))
+            .unwrap_err(),
+            (Some(7), "bad_sample_rate")
+        );
+
+        // Flag-value spoofing: "--result-fd" used as the value of "--model-id" must NOT
+        // be parsed as a real --result-fd!
+        assert_eq!(
+            parse_worker_cli(&mk(&["--worker", "--model-id", "--result-fd", "9"]))
+                .unwrap_err(),
+            (None, "unknown_arg")
+        );
+
+        // Duplicate --result-fd must be rejected with None.
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--model-id",
+                "m1",
+                "--language",
+                "en",
+                "--sample-rate",
+                "16000",
+                "--sample-count",
+                "1600",
+                "--result-fd",
+                "7",
+                "--result-fd",
+                "8",
+            ]))
+            .unwrap_err(),
+            (None, "duplicate_result_fd")
+        );
+
+        // Colliding --result-fd with --audio-fd or --model-dir-fd must yield None.
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--audio-fd",
+                "7",
+                "--result-fd",
+                "7",
+            ]))
+            .unwrap_err(),
+            (None, "bad_fd_arg")
+        );
+        assert_eq!(
+            parse_worker_cli(&mk(&[
+                "--worker",
+                "--model-dir-fd",
+                "8",
+                "--result-fd",
+                "8",
+            ]))
+            .unwrap_err(),
+            (None, "bad_fd_arg")
+        );
+
+        // --result-fd < 3 must yield None.
+        assert_eq!(
+            parse_worker_cli(&mk(&["--worker", "--result-fd", "2"])).unwrap_err(),
+            (None, "bad_fd_arg")
+        );
     }
 
     #[test]

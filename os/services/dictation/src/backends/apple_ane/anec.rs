@@ -76,6 +76,12 @@ impl AnecHeader {
         if idx < ANEC_FIRST_IO_SLOT || idx >= ANEC_TILE_COUNT {
             return Err(format!("invalid ANEC I/O slot {slot}"));
         }
+        if !matches!(self.bar_roles[idx], BAR_ROLE_INPUT | BAR_ROLE_OUTPUT) {
+            return Err(format!(
+                "ANEC slot {slot} has non-I/O BAR role {}",
+                self.bar_roles[idx]
+            ));
+        }
         let tile_bytes = usize::try_from(self.tiles[idx])
             .map_err(|_| "ANEC tile size overflow".to_string())?;
         if tile_bytes == 0 {
@@ -122,7 +128,7 @@ impl AnecHeader {
         } else {
             usize::try_from(row[4]).map_err(|_| "ANEC plane_stride overflow".to_string())?
         };
-        if plane_stride_bytes < min_plane_stride {
+        if plane_stride_bytes < min_plane_stride || plane_stride_bytes % 2 != 0 {
             return Err(format!("ANEC slot {slot} invalid plane_stride"));
         }
 

@@ -153,9 +153,27 @@ fn open_dir_root(path: &Path) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
+#[cfg(target_os = "linux")]
+unsafe fn errno_ptr() -> *mut libc::c_int {
+    libc::__errno_location()
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn errno_ptr() -> *mut libc::c_int {
+    libc::__error()
+}
+
 /// Enumerate entry names directly from an already-opened directory descriptor
-/// via `dup` + `fdopendir` + `readdir` (zero path TOCTOU).
-fn read_dir_names_from_fd(dir_fd: BorrowedFd<'_>) -> io::Result<Vec<String>> {
+/// via `dup` + `fdopendir` + `rewinddir` + `readdir` (zero path TOCTOU).
+///
+/// Clears `errno` before every `readdir` call so I/O errors are never mistaken
+/// for end-of-directory. When `strict_utf8` is true, any non-UTF-8 entry fails
+/// closed with `ErrorKind::InvalidData`; when false, non-UTF-8 entries are
+/// skipped.
+pub(crate) fn read_dir_names_from_fd(
+    dir_fd: BorrowedFd<'_>,
+    strict_utf8: bool,
+) -> io::Result<Vec<String>> {
     // SAFETY: dup creates an independent FD for fdopendir to own/close.
     let dup_fd = unsafe { libc::fcntl(dir_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
     if dup_fd < 0 {
@@ -170,26 +188,56 @@ fn read_dir_names_from_fd(dir_fd: BorrowedFd<'_>) -> io::Result<Vec<String>> {
         }
         return Err(err);
     }
+    // SAFETY: rewind ensures iteration starts from offset 0 even if the caller
+    // reused the directory descriptor.
+    unsafe {
+        libc::rewinddir(dirp);
+    }
 
     let mut names = Vec::new();
+    let mut read_err: Option<io::Error> = None;
     loop {
+        // SAFETY: zero thread-local errno before readdir so a NULL return can
+        // distinguish end-of-stream (errno == 0) from an I/O error (errno != 0).
+        unsafe {
+            *errno_ptr() = 0;
+        }
         // SAFETY: dirp is a live DIR* owned exclusively by this call.
         let ent = unsafe { libc::readdir(dirp) };
         if ent.is_null() {
+            // SAFETY: inspect errno immediately before closedir can clobber it.
+            let err_no = unsafe { *errno_ptr() };
+            if err_no != 0 {
+                read_err = Some(io::Error::last_os_error());
+            }
             break;
         }
         // SAFETY: d_name is NUL-terminated per POSIX.
         let cstr = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
-        if let Ok(s) = cstr.to_str() {
-            if s != "." && s != ".." {
-                names.push(s.to_string());
+        match cstr.to_str() {
+            Ok(s) => {
+                if s != "." && s != ".." {
+                    names.push(s.to_string());
+                }
             }
+            Err(_) if strict_utf8 => {
+                read_err = Some(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "non-UTF-8 directory entry",
+                ));
+                break;
+            }
+            Err(_) => {}
         }
     }
     // SAFETY: closes dirp and its underlying dup_fd exactly once.
     unsafe {
         libc::closedir(dirp);
     }
+    if let Some(err) = read_err {
+        return Err(err);
+    }
+    names.sort();
     Ok(names)
 }
 
@@ -281,7 +329,7 @@ pub fn load_pinned_keys(keys_dir: &Path) -> Vec<[u8; 32]> {
     let Ok(dir_fd) = open_dir_root(keys_dir) else {
         return Vec::new();
     };
-    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd()) else {
+    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd(), false) else {
         return Vec::new();
     };
     let mut keys = Vec::new();
@@ -733,7 +781,7 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
     let Ok(root_fd) = open_dir_root(models_root) else {
         return Vec::new();
     };
-    let Ok(names) = read_dir_names_from_fd(root_fd.as_fd()) else {
+    let Ok(names) = read_dir_names_from_fd(root_fd.as_fd(), false) else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -879,5 +927,37 @@ mod tests {
             parse_manifest(base_json("host_consts.bin").as_bytes(), "m1").unwrap_err(),
             ModelError::Invalid("missing_required_file")
         );
+    }
+
+    #[test]
+    fn read_dir_names_rewinds_and_enforces_strict_utf8() {
+        let base = std::env::temp_dir().join(format!(
+            "rouge-dictation-readdir-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("b.txt"), b"b").unwrap();
+        fs::write(base.join("a.txt"), b"a").unwrap();
+
+        let dir_fd = open_dir_root(&base).unwrap();
+        // Calling twice on the same directory descriptor must rewind and return identical entries.
+        let first = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
+        let second = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
+        assert_eq!(first, vec!["a.txt".to_string(), "b.txt".to_string()]);
+        assert_eq!(second, first);
+
+        #[cfg(target_os = "linux")]
+        {
+            use std::ffi::OsStr;
+            use std::os::unix::ffi::OsStrExt;
+            fs::write(base.join(OsStr::from_bytes(b"bad_\xff.txt")), b"x").unwrap();
+            let err = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+            let non_strict = read_dir_names_from_fd(dir_fd.as_fd(), false).unwrap();
+            assert_eq!(non_strict, vec!["a.txt".to_string(), "b.txt".to_string()]);
+        }
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

@@ -18,6 +18,12 @@ pub const DEFAULT_DITHER: f32 = 1e-5;
 pub const LOG_ZERO_GUARD_VALUE: f32 = 5.960_464_5e-8;
 pub const NORM_EPSILON: f32 = 1e-5;
 
+/// Maximum PCM16 sample count that fits within `mel_frames` without truncating
+/// any trailing audio past the model's compiled frame capacity.
+pub fn max_samples_for_frames(mel_frames: usize) -> usize {
+    mel_frames.saturating_mul(HOP_LENGTH)
+}
+
 #[derive(Debug, Clone)]
 pub struct MelOutput {
     /// Row-major `[frames, 128]` FP32 log-mel features.
@@ -209,9 +215,12 @@ pub fn extract_mel_features(
         Some(t) if t > 0 => t,
         _ => stft_frames,
     };
-    if valid_frames > out_frames {
+    if valid_frames > out_frames
+        || (target_frames.is_some_and(|t| t > 0) && wav.len() > max_samples_for_frames(out_frames))
+    {
         return Err(format!(
-            "audio exceeds model frame limit: {valid_frames} > {out_frames}"
+            "audio exceeds model frame limit: {} samples ({valid_frames} frames) > {out_frames} frames",
+            wav.len()
         ));
     }
 

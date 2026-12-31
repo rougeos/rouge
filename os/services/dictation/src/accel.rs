@@ -8,9 +8,9 @@
 
 use crate::backends::apple_ane::AppleAneBackend;
 use crate::json;
-use crate::models::ModelManifest;
+use crate::models::{read_dir_names_from_fd, ModelManifest};
 
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -47,6 +47,16 @@ pub enum AccelError {
     Failed(&'static str),
 }
 
+/// Encoder hidden-state output returned by an [`AccelBackend`], preserving
+/// explicit `[frames, dim]` dimensions so callers never silently reinterpret a
+/// flattened vector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EncoderOutput {
+    pub data: Vec<f32>,
+    pub frames: usize,
+    pub dim: usize,
+}
+
 /// Maker-agnostic inference accelerator backend interface.
 pub trait AccelBackend: Send + Sync {
     /// Probe whether the configured hardware accelerator is currently usable.
@@ -58,14 +68,15 @@ pub trait AccelBackend: Send + Sync {
     fn matches_accelerator(&self, model_accel: &str) -> bool;
 
     /// Stream and execute the precompiled encoder subgraphs listed in `manifest`
-    /// from `model_dir_fd`, returning flat `f32` encoder hidden states.
+    /// from `model_dir_fd`, returning `f32` encoder hidden states with explicit
+    /// `[frames, dim]` dimensions.
     fn run_encoder(
         &self,
         model_dir_fd: BorrowedFd<'_>,
         manifest: &ModelManifest,
         mel_data: &[f32],
         mel_frames: usize,
-    ) -> Result<Vec<f32>, AccelError>;
+    ) -> Result<EncoderOutput, AccelError>;
 }
 
 /// No-op fail-closed backend used when no matching hardware profile is installed.
@@ -87,7 +98,7 @@ impl AccelBackend for NoAccelBackend {
         _manifest: &ModelManifest,
         _mel_data: &[f32],
         _mel_frames: usize,
-    ) -> Result<Vec<f32>, AccelError> {
+    ) -> Result<EncoderOutput, AccelError> {
         Err(AccelError::Unavailable("no_accelerator"))
     }
 }
@@ -190,43 +201,24 @@ fn open_dir_root(path: &Path) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-fn read_dir_names_from_fd(dir_fd: BorrowedFd<'_>) -> io::Result<Vec<String>> {
-    // SAFETY: dup creates an independent FD for fdopendir to own/close.
-    let dup_fd = unsafe { libc::fcntl(dir_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
-    if dup_fd < 0 {
-        return Err(io::Error::last_os_error());
+fn lstat_ftype(dir_fd: BorrowedFd<'_>, name: &str) -> Option<libc::mode_t> {
+    let cname = CString::new(name).ok()?;
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: fstatat with AT_SYMLINK_NOFOLLOW inspects the directory entry itself.
+    if unsafe { libc::fstatat(dir_fd.as_raw_fd(), cname.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) }
+        != 0
+    {
+        return None;
     }
-    // SAFETY: dup_fd is a valid directory FD; fdopendir takes ownership on success.
-    let dirp = unsafe { libc::fdopendir(dup_fd) };
-    if dirp.is_null() {
-        let err = io::Error::last_os_error();
-        unsafe {
-            libc::close(dup_fd);
-        }
-        return Err(err);
-    }
+    Some(st.st_mode & libc::S_IFMT)
+}
 
-    let mut names = Vec::new();
-    loop {
-        // SAFETY: dirp is a live DIR* owned exclusively by this call.
-        let ent = unsafe { libc::readdir(dirp) };
-        if ent.is_null() {
-            break;
-        }
-        // SAFETY: d_name is NUL-terminated per POSIX.
-        let cstr = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
-        if let Ok(s) = cstr.to_str() {
-            if s != "." && s != ".." {
-                names.push(s.to_string());
-            }
-        }
-    }
-    // SAFETY: closes dirp and its underlying dup_fd once.
-    unsafe {
-        libc::closedir(dirp);
-    }
-    names.sort();
-    Ok(names)
+fn is_non_dir_non_symlink_entry(dir_fd: BorrowedFd<'_>, name: &str) -> bool {
+    matches!(lstat_ftype(dir_fd, name), Some(ft) if ft != libc::S_IFDIR && ft != libc::S_IFLNK)
+}
+
+fn is_symlink_entry(dir_fd: BorrowedFd<'_>, name: &str) -> bool {
+    lstat_ftype(dir_fd, name) == Some(libc::S_IFLNK)
 }
 
 fn read_regular_profile_fd(fd: OwnedFd) -> Result<Vec<u8>, AccelProfileError> {
@@ -364,16 +356,34 @@ pub fn load_accel_profile(profiles_root: &Path) -> Result<Option<AccelProfile>, 
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(AccelProfileError::UnsafePath),
     };
-    let vendors = read_dir_names_from_fd(root_fd.as_fd())
+    let vendors = read_dir_names_from_fd(root_fd.as_fd(), true)
         .map_err(|_| AccelProfileError::UnsafePath)?;
 
     let mut found: Vec<AccelProfile> = Vec::new();
     for vendor in vendors {
+        // Shared top-level /usr/share/rouge/variants/ may hold unrelated
+        // non-directory files or dotfiles; skip those while still rejecting
+        // symlinks and unsafe vendor directories.
+        if vendor.starts_with('.') {
+            if is_symlink_entry(root_fd.as_fd(), &vendor) {
+                return Err(AccelProfileError::UnsafePath);
+            }
+            continue;
+        }
         if !is_safe_component(&vendor) {
+            if is_non_dir_non_symlink_entry(root_fd.as_fd(), &vendor) {
+                continue;
+            }
             return Err(AccelProfileError::UnsafePath);
         }
         let vendor_fd = match openat_beneath(root_fd.as_fd(), &vendor, true) {
             Ok(fd) => fd,
+            Err(e)
+                if e.raw_os_error() == Some(libc::ENOTDIR)
+                    && is_non_dir_non_symlink_entry(root_fd.as_fd(), &vendor) =>
+            {
+                continue;
+            }
             Err(_) => return Err(AccelProfileError::UnsafePath),
         };
         let dict_fd = match openat_beneath(vendor_fd.as_fd(), "dictation", true) {
@@ -381,7 +391,7 @@ pub fn load_accel_profile(profiles_root: &Path) -> Result<Option<AccelProfile>, 
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(_) => return Err(AccelProfileError::UnsafePath),
         };
-        let entries = read_dir_names_from_fd(dict_fd.as_fd())
+        let entries = read_dir_names_from_fd(dict_fd.as_fd(), true)
             .map_err(|_| AccelProfileError::UnsafePath)?;
         for name in entries {
             if !name.ends_with(".json") {
@@ -426,7 +436,13 @@ pub fn resolve_backend(
             "apple-ane-v1" => Box::new(AppleAneBackend::from_profile(profile)),
             _ => Box::new(NoAccelBackend),
         },
-        Ok(None) | Err(_) => Box::new(NoAccelBackend),
+        Ok(None) => Box::new(NoAccelBackend),
+        Err(e) => {
+            crate::log!(
+                "rouge-dictation: accelerator profile validation failed ({e:?}); accelerator disabled"
+            );
+            Box::new(NoAccelBackend)
+        }
     }
 }
 

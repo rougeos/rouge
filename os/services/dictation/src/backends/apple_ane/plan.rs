@@ -20,6 +20,7 @@ pub const MAX_PLAN_JSON_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_PLAN_STEPS: usize = 128;
 pub const MAX_HOST_CONSTS_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_HOST_CONST_ENTRIES: usize = 256;
+pub const MAX_LIVE_TENSOR_BYTES: usize = 128 << 20;
 pub const MAX_STEP_SURFACES: usize = ANEC_TILE_COUNT - ANEC_FIRST_IO_SLOT;
 pub const MAX_TENSOR_ELEMS: usize = 16_777_216;
 pub const MAX_TENSOR_NAME_LEN: usize = 256;
@@ -77,6 +78,17 @@ pub struct BundlePlan {
     pub output: IoTensorSpec,
     pub host_consts: Vec<HostConstSpec>,
     pub steps: Vec<AneStep>,
+}
+
+impl BundlePlan {
+    /// Extract validated `(frames, dim)` from `self.output.shape` (`[1, T, D]` or `[T, D]`).
+    pub fn output_frames_dim(&self) -> Result<(usize, usize), AccelError> {
+        match self.output.shape.as_slice() {
+            [1, t, d] => Ok((*t, *d)),
+            [t, d] => Ok((*t, *d)),
+            _ => Err(AccelError::ModelInvalid("plan_output_shape")),
+        }
+    }
 }
 
 fn checked_shape_elems(shape: &[usize]) -> Result<usize, AccelError> {
@@ -181,7 +193,13 @@ fn validate_surface_mapping(
         (0, StorageKind::Nchw) => nchw == [1, 1, 1, 1],
         (1, StorageKind::Nchw) => nchw == [1, logical_shape[0], 1, 1],
         (2, StorageKind::SeqPacked) => nchw == [1, logical_shape[1], 1, logical_shape[0]],
-        (2, StorageKind::Nchw) => true,
+        (2, StorageKind::Nchw) => {
+            let (d0, d1) = (logical_shape[0], logical_shape[1]);
+            nchw == [1, 1, d0, d1]
+                || nchw == [1, d0, 1, d1]
+                || nchw == [1, d0, d1, 1]
+                || nchw == [d0, d1, 1, 1]
+        }
         (3, StorageKind::SeqPacked) => {
             nchw == [logical_shape[0], logical_shape[2], 1, logical_shape[1]]
         }
@@ -300,30 +318,18 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
             .map_err(|_| AccelError::ModelInvalid("plan_output"))?,
         "plan.output",
     )?;
-    if output.shape.len() == 3 && output.shape[0] == 1 {
-        if let Some(ef) = manifest.enc_frames {
-            if output.shape[1] != ef {
-                return Err(AccelError::ModelInvalid("plan_output_shape"));
-            }
+    let (out_frames, out_dim) = match output.shape.as_slice() {
+        [1, t, d] => (*t, *d),
+        [t, d] => (*t, *d),
+        _ => return Err(AccelError::ModelInvalid("plan_output_shape")),
+    };
+    if let Some(ef) = manifest.enc_frames {
+        if out_frames != ef {
+            return Err(AccelError::ModelInvalid("plan_output_shape"));
         }
-        if let Some(ed) = manifest.enc_dim {
-            if output.shape[2] != ed {
-                return Err(AccelError::ModelInvalid("plan_output_shape"));
-            }
-        }
-    } else if output.shape.len() == 2 {
-        if let Some(ef) = manifest.enc_frames {
-            if output.shape[0] != ef {
-                return Err(AccelError::ModelInvalid("plan_output_shape"));
-            }
-        }
-        if let Some(ed) = manifest.enc_dim {
-            if output.shape[1] != ed {
-                return Err(AccelError::ModelInvalid("plan_output_shape"));
-            }
-        }
-    } else if let (Some(ef), Some(ed)) = (manifest.enc_frames, manifest.enc_dim) {
-        if ef.checked_mul(ed) != Some(output.elems) {
+    }
+    if let Some(ed) = manifest.enc_dim {
+        if out_dim != ed {
             return Err(AccelError::ModelInvalid("plan_output_shape"));
         }
     }
@@ -343,6 +349,8 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
             return Err(AccelError::ModelInvalid("plan_host_consts"));
         }
         host_consts.reserve(arr.len());
+        let mut total_hc_bytes = 0usize;
+        let mut hc_ranges: Vec<(usize, usize)> = Vec::with_capacity(arr.len());
         for item in arr {
             item.require_known_fields(
                 &["name", "dtype", "shape", "offset", "bytes"],
@@ -382,6 +390,13 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
             if end > MAX_HOST_CONSTS_BYTES {
                 return Err(AccelError::ModelInvalid("plan_const_bounds"));
             }
+            total_hc_bytes = total_hc_bytes
+                .checked_add(bytes)
+                .ok_or(AccelError::ModelInvalid("plan_const_bounds"))?;
+            if total_hc_bytes > MAX_HOST_CONSTS_BYTES {
+                return Err(AccelError::ModelInvalid("plan_const_bounds"));
+            }
+            hc_ranges.push((offset, end));
             available.insert(name.clone(), shape.clone());
             host_consts.push(HostConstSpec {
                 name,
@@ -389,6 +404,12 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
                 offset,
                 bytes,
             });
+        }
+        hc_ranges.sort_unstable();
+        for pair in hc_ranges.windows(2) {
+            if pair[0].1 > pair[1].0 {
+                return Err(AccelError::ModelInvalid("plan_const_overlap"));
+            }
         }
     }
 
@@ -399,6 +420,7 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
         return Err(AccelError::ModelInvalid("plan_steps"));
     }
 
+    let mut step_produced: HashSet<String> = HashSet::new();
     let mut steps = Vec::with_capacity(steps_arr.len());
     for (step_idx, item) in steps_arr.iter().enumerate() {
         let kind = item
@@ -486,6 +508,7 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
                 return Err(AccelError::ModelInvalid("plan_duplicate_tensor"));
             }
             available.insert(spec.name.clone(), spec.logical_shape.clone());
+            step_produced.insert(spec.name.clone());
             outputs.push(spec);
         }
 
@@ -497,6 +520,9 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
         });
     }
 
+    if !step_produced.contains(&output.name) {
+        return Err(AccelError::ModelInvalid("plan_missing_output"));
+    }
     let Some(final_shape) = available.get(&output.name) else {
         return Err(AccelError::ModelInvalid("plan_missing_output"));
     };
@@ -514,7 +540,7 @@ pub fn parse_bundle_plan(bytes: &[u8], manifest: &ModelManifest) -> Result<Bundl
 }
 
 /// Validate and decode `f32` host constants from a verified `host_consts.bin`
-/// byte slice.
+/// byte slice, enforcing cumulative size and non-overlapping byte ranges.
 pub fn parse_host_consts(
     specs: &[HostConstSpec],
     blob: &[u8],
@@ -522,7 +548,8 @@ pub fn parse_host_consts(
     if blob.len() > MAX_HOST_CONSTS_BYTES {
         return Err(AccelError::ModelInvalid("plan_const_bounds"));
     }
-    let mut out = HashMap::with_capacity(specs.len());
+    let mut total_bytes = 0usize;
+    let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(specs.len());
     for spec in specs {
         let end = spec
             .offset
@@ -531,6 +558,24 @@ pub fn parse_host_consts(
         if end > blob.len() || spec.bytes % 4 != 0 {
             return Err(AccelError::ModelInvalid("plan_const_bounds"));
         }
+        total_bytes = total_bytes
+            .checked_add(spec.bytes)
+            .ok_or(AccelError::ModelInvalid("plan_const_bounds"))?;
+        if total_bytes > MAX_HOST_CONSTS_BYTES {
+            return Err(AccelError::ModelInvalid("plan_const_bounds"));
+        }
+        ranges.push((spec.offset, end));
+    }
+    ranges.sort_unstable();
+    for pair in ranges.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(AccelError::ModelInvalid("plan_const_overlap"));
+        }
+    }
+
+    let mut out = HashMap::with_capacity(specs.len());
+    for spec in specs {
+        let end = spec.offset + spec.bytes;
         let slice = &blob[spec.offset..end];
         let mut vals = Vec::with_capacity(spec.bytes / 4);
         for chunk in slice.chunks_exact(4) {
@@ -714,12 +759,45 @@ where
     )
 }
 
+fn tensor_f32_bytes(v: &[f32]) -> Result<usize, AccelError> {
+    v.len()
+        .checked_mul(std::mem::size_of::<f32>())
+        .ok_or(AccelError::ModelInvalid("plan_live_budget"))
+}
+
 fn execute_bundle_plan_with_observer<F, O>(
     plan: &BundlePlan,
     model_dir_fd: BorrowedFd<'_>,
     manifest: &ModelManifest,
     mel_data: &[f32],
+    host_consts: HashMap<String, Vec<f32>>,
+    run_step: F,
+    on_step_done: O,
+) -> Result<Vec<f32>, AccelError>
+where
+    F: FnMut(&[u8], &[(u8, &[u8])]) -> Result<Vec<(u8, Vec<u8>)>, AccelError>,
+    O: FnMut(usize, &HashMap<String, Vec<f32>>),
+{
+    execute_bundle_plan_with_budget_and_observer(
+        plan,
+        model_dir_fd,
+        manifest,
+        mel_data,
+        host_consts,
+        MAX_LIVE_TENSOR_BYTES,
+        run_step,
+        on_step_done,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_bundle_plan_with_budget_and_observer<F, O>(
+    plan: &BundlePlan,
+    model_dir_fd: BorrowedFd<'_>,
+    manifest: &ModelManifest,
+    mel_data: &[f32],
     mut host_consts: HashMap<String, Vec<f32>>,
+    max_live_bytes: usize,
     mut run_step: F,
     mut on_step_done: O,
 ) -> Result<Vec<f32>, AccelError>
@@ -731,8 +809,31 @@ where
         return Err(AccelError::Failed("mel_shape_mismatch"));
     }
     let last_use = compute_last_use_steps(plan);
+
+    // Drop any host_consts not referenced by any step before accounting live RSS.
+    host_consts.retain(|name, _| last_use.contains_key(name));
+    let mut live_bytes = 0usize;
+    for v in host_consts.values() {
+        live_bytes = live_bytes
+            .checked_add(tensor_f32_bytes(v)?)
+            .ok_or(AccelError::ModelInvalid("plan_live_budget"))?;
+        if live_bytes > max_live_bytes {
+            return Err(AccelError::ModelInvalid("plan_live_budget"));
+        }
+    }
+
     let mut live: HashMap<String, Vec<f32>> = HashMap::new();
-    live.insert(plan.input.name.clone(), mel_data.to_vec());
+    // Skip inserting unused input tensor if no step consumes it.
+    if last_use.contains_key(&plan.input.name) {
+        let input_bytes = tensor_f32_bytes(mel_data)?;
+        live_bytes = live_bytes
+            .checked_add(input_bytes)
+            .ok_or(AccelError::ModelInvalid("plan_live_budget"))?;
+        if live_bytes > max_live_bytes {
+            return Err(AccelError::ModelInvalid("plan_live_budget"));
+        }
+        live.insert(plan.input.name.clone(), mel_data.to_vec());
+    }
 
     for (step_idx, step) in plan.steps.iter().enumerate() {
         let anec_bytes =
@@ -754,6 +855,19 @@ where
             packed_inputs.push((surf.bar_slot, dense));
         }
 
+        // Evict last-use input tensors immediately after packing (before run_step)
+        // so dead FP32 intermediates do not coexist with step execution and output allocation.
+        for surf in &step.inputs {
+            if last_use.get(&surf.name).copied().unwrap_or(0) <= step_idx {
+                if let Some(evicted) = live.remove(&surf.name) {
+                    live_bytes = live_bytes.saturating_sub(evicted.len() * std::mem::size_of::<f32>());
+                }
+                if let Some(evicted) = host_consts.remove(&surf.name) {
+                    live_bytes = live_bytes.saturating_sub(evicted.len() * std::mem::size_of::<f32>());
+                }
+            }
+        }
+
         let in_refs: Vec<(u8, &[u8])> = packed_inputs
             .iter()
             .map(|(slot, buf)| (*slot, buf.as_slice()))
@@ -766,27 +880,36 @@ where
         if outputs.len() != step.outputs.len() {
             return Err(AccelError::Failed("accel_output_count"));
         }
-        for surf in &step.outputs {
-            let (_, raw) = outputs
+        let mut seen_out_slots = HashSet::with_capacity(step.outputs.len());
+        for (slot, raw) in outputs.into_iter() {
+            if !seen_out_slots.insert(slot) {
+                return Err(AccelError::Failed("accel_output_count"));
+            }
+            let surf = step
+                .outputs
                 .iter()
-                .find(|(slot, _)| *slot == surf.bar_slot)
+                .find(|s| s.bar_slot == slot)
                 .ok_or(AccelError::Failed("accel_no_output"))?;
             if raw.len() != surf.logical_fp16_bytes() {
                 return Err(AccelError::Failed("accel_output_shape"));
             }
             if last_use.contains_key(&surf.name) {
-                let unpacked = unpack_dense_nchw_fp16_to_f32(raw, surf)?;
+                let unpacked = unpack_dense_nchw_fp16_to_f32(&raw, surf)?;
+                drop(raw);
+                let add_bytes = tensor_f32_bytes(&unpacked)?;
+                live_bytes = live_bytes
+                    .checked_add(add_bytes)
+                    .ok_or(AccelError::ModelInvalid("plan_live_budget"))?;
+                if live_bytes > max_live_bytes {
+                    return Err(AccelError::ModelInvalid("plan_live_budget"));
+                }
                 live.insert(surf.name.clone(), unpacked);
             }
         }
-        drop(outputs);
-
-        for surf in &step.inputs {
-            if last_use.get(&surf.name).copied().unwrap_or(0) <= step_idx {
-                live.remove(&surf.name);
-                host_consts.remove(&surf.name);
-            }
+        if seen_out_slots.len() != step.outputs.len() {
+            return Err(AccelError::Failed("accel_no_output"));
         }
+
         on_step_done(step_idx, &live);
     }
 
@@ -1372,5 +1495,139 @@ mod tests {
             validate_step_anec_header(&step, &parse_anec_header(&extra_out).unwrap()).unwrap_err(),
             AccelError::ModelInvalid("anec_io_count")
         );
+    }
+
+    #[test]
+    fn live_tensor_budget_skips_unused_and_evicts_before_run_step() {
+        let base = std::env::temp_dir().join(format!(
+            "rouge-dictation-plan-budget-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let models_root = base.join("models");
+        let model_dir = models_root.join("budget-test");
+        let keys_dir = base.join("keys");
+        fs::create_dir_all(&model_dir).unwrap();
+        fs::create_dir_all(&keys_dir).unwrap();
+
+        let seed = [0x44u8; 32];
+        fs::write(keys_dir.join("k.pub"), ed25519_public_key(&seed)).unwrap();
+
+        // Single step: mel [1, 4, 128] (512 f32 = 2048 B) -> out [1, 2, 256] (512 f32 = 2048 B)
+        let sg0 = build_anec_for_surfaces(&[(5, [1, 128, 1, 4])], &[(4, [1, 256, 1, 2])]);
+        let plan_json = r#"{
+  "schema_version": "ane_bundle_v1",
+  "frames": 4,
+  "input": {"name": "input_features", "shape": [1, 4, 128], "dtype": "f32"},
+  "output": {"name": "last_hidden_state", "shape": [1, 2, 256], "dtype": "f32"},
+  "steps": [
+    {"kind": "ane", "id": 0, "anec": "sg_000.anec",
+     "inputs": [{"name":"input_features","bar_slot":5,"logical_shape":[1,4,128],"nchw":[1,128,1,4],"storage":"seq_packed"}],
+     "outputs": [{"name":"last_hidden_state","bar_slot":4,"logical_shape":[1,2,256],"nchw":[1,256,1,2],"storage":"seq_packed"}]}
+  ]
+}"#;
+        let files_to_write: &[(&str, &[u8])] = &[
+            ("sg_000.anec", &sg0),
+            ("plan.json", plan_json.as_bytes()),
+            ("decoder.cad2", b"CAD2"),
+            ("tokenizer.json", b"{}"),
+        ];
+        let mut entries = Vec::new();
+        for &(name, data) in files_to_write {
+            fs::write(model_dir.join(name), data).unwrap();
+            entries.push(format!(
+                r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
+                sha256_hex(data),
+                data.len()
+            ));
+        }
+        let manifest_json = format!(
+            r#"{{
+  "format_version": 1,
+  "model_id": "budget-test",
+  "accelerator": "apple-h13",
+  "mel_frames": 4,
+  "enc_frames": 2,
+  "enc_dim": 256,
+  "encoder_subgraphs": ["sg_000.anec"],
+  "plan_json": "plan.json",
+  "decoder_cad2": "decoder.cad2",
+  "tokenizer_json": "tokenizer.json",
+  "files": [{}]
+}}"#,
+            entries.join(", ")
+        );
+        fs::write(model_dir.join("manifest.json"), manifest_json.as_bytes()).unwrap();
+        fs::write(
+            model_dir.join("manifest.sig"),
+            ed25519_sign(&seed, manifest_json.as_bytes()),
+        )
+        .unwrap();
+
+        let keys = load_pinned_keys(&keys_dir);
+        let dir_fd = open_model_dir(&models_root, "budget-test").unwrap();
+        let manifest = verify_manifest_in_dir(dir_fd.as_fd(), "budget-test", &keys).unwrap();
+        let plan_bytes = load_verified_file(dir_fd.as_fd(), &manifest, "plan.json").unwrap();
+        let plan = parse_bundle_plan(&plan_bytes, &manifest).unwrap();
+
+        let mel = vec![1.0f32; 4 * 128]; // 2048 B
+        let out_fp16 = vec![0u8; 2 * 256 * 2];
+
+        // Unused host_const larger than the budget must be skipped rather than failing.
+        let mut hc_unused = HashMap::new();
+        hc_unused.insert("unused_const".to_string(), vec![0.0f32; 4096]);
+
+        // With budget == 2048 B (exact size of input OR output, NOT input + output),
+        // execution succeeds ONLY because input is evicted BEFORE run_step / output insertion.
+        let ok = execute_bundle_plan_with_budget_and_observer(
+            &plan,
+            dir_fd.as_fd(),
+            &manifest,
+            &mel,
+            hc_unused,
+            2048,
+            |_anec, _inputs| Ok(vec![(4, out_fp16.clone())]),
+            |_, _| {},
+        );
+        assert!(ok.is_ok(), "eviction before run_step must keep peak live bytes <= 2048: {ok:?}");
+
+        // With budget == 2044 B (< 2048 B), execution must fail closed with plan_live_budget.
+        let err = execute_bundle_plan_with_budget_and_observer(
+            &plan,
+            dir_fd.as_fd(),
+            &manifest,
+            &mel,
+            HashMap::new(),
+            2044,
+            |_anec, _inputs| Ok(vec![(4, out_fp16.clone())]),
+            |_, _| {},
+        )
+        .unwrap_err();
+        assert_eq!(err, AccelError::ModelInvalid("plan_live_budget"));
+
+        // Direct parse_host_consts must also reject overlapping ranges.
+        assert_eq!(
+            parse_host_consts(
+                &[
+                    HostConstSpec {
+                        name: "a".into(),
+                        shape: vec![4],
+                        offset: 0,
+                        bytes: 16,
+                    },
+                    HostConstSpec {
+                        name: "b".into(),
+                        shape: vec![4],
+                        offset: 8,
+                        bytes: 16,
+                    },
+                ],
+                &[0u8; 32],
+            )
+            .unwrap_err(),
+            AccelError::ModelInvalid("plan_const_overlap")
+        );
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

@@ -297,6 +297,34 @@ fn scalar_is_canonical(s: &[u8; 32]) -> bool {
     false
 }
 
+/// Constant-time check that a 32-byte Ed25519 compressed point encoding is
+/// canonical:
+/// - `y < p = 2^255 - 19` (ignoring the sign bit in bit 7 of byte 31), and
+/// - not either of the two non-canonical `x == 0` sign-bit-1 encodings
+///   (`[0x01, 0..0, 0x80]` and `[0xec, 0xff..0xff, 0xff]`).
+fn point_encoding_is_canonical(pt: &[u8; 32]) -> bool {
+    const NON_CANON_X0_POS: [u8; 32] = [
+        0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x80,
+    ];
+    const NON_CANON_X0_NEG: [u8; 32] = [
+        0xec, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff,
+    ];
+    let mut mid_all_ff = 0xffu8;
+    for &b in &pt[1..31] {
+        mid_all_ff &= b;
+    }
+    let top_is_7f = ((pt[31] & 0x7f) ^ 0x7f) == 0;
+    let mid_is_ff = core::hint::black_box(mid_all_ff) == 0xff;
+    let low_ge_ed = pt[0] >= 0xed;
+    let y_ge_p = top_is_7f & mid_is_ff & low_ge_ed;
+    let bad_x0 = ct_eq(pt, &NON_CANON_X0_POS) | ct_eq(pt, &NON_CANON_X0_NEG);
+    !(y_ge_p | bad_x0)
+}
+
 fn is_small_order_point(pk: &[u8; 32]) -> bool {
     let mut matched = false;
     for pt in &SMALL_ORDER_POINTS {
@@ -308,12 +336,18 @@ fn is_small_order_point(pk: &[u8; 32]) -> bool {
 /// Strict RFC 8032 PureEdDSA Ed25519 signature verification via OpenSSL `libcrypto`.
 ///
 /// Rejects:
+/// - non-canonical public key or `R` point encodings (`y >= 2^255 - 19` or `x == 0` with sign bit 1),
 /// - low-order / identity public keys,
 /// - non-canonical scalars (`S >= L`),
-/// - non-canonical or off-curve point encodings,
+/// - off-curve point encodings,
 /// - any signature not passing OpenSSL `EVP_DigestVerify`.
 pub fn ed25519_verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool {
-    if is_small_order_point(public_key) {
+    let mut r_bytes = [0u8; 32];
+    r_bytes.copy_from_slice(&signature[0..32]);
+    if !point_encoding_is_canonical(public_key)
+        || !point_encoding_is_canonical(&r_bytes)
+        || is_small_order_point(public_key)
+    {
         return false;
     }
     let mut s_bytes = [0u8; 32];
@@ -585,6 +619,85 @@ mod tests {
         for small_pk in &SMALL_ORDER_POINTS {
             assert!(!ed25519_verify(small_pk, b"", &sig1));
             assert!(!ed25519_verify(small_pk, b"forged", &forged_zero));
+        }
+    }
+
+    #[test]
+    fn ed25519_canonical_point_encoding_checks_boundaries_and_r() {
+        // y = p - 1 = 2^255 - 20 with sign bit 0 is canonical, sign bit 1 is non-canonical (x == 0).
+        let mut y_p_minus_1_s0 = [0xffu8; 32];
+        y_p_minus_1_s0[0] = 0xec;
+        y_p_minus_1_s0[31] = 0x7f;
+        assert!(point_encoding_is_canonical(&y_p_minus_1_s0));
+
+        let mut y_p_minus_1_s1 = y_p_minus_1_s0;
+        y_p_minus_1_s1[31] = 0xff;
+        assert!(!point_encoding_is_canonical(&y_p_minus_1_s1));
+
+        // y = 1 with sign bit 0 is canonical, sign bit 1 is non-canonical (x == 0).
+        let mut y_1_s0 = [0u8; 32];
+        y_1_s0[0] = 0x01;
+        assert!(point_encoding_is_canonical(&y_1_s0));
+
+        let mut y_1_s1 = y_1_s0;
+        y_1_s1[31] = 0x80;
+        assert!(!point_encoding_is_canonical(&y_1_s1));
+
+        // All y >= p (0xed..=0xff with bytes 1..31 == 0xff and top 7 bits == 0x7f) are non-canonical
+        // for both sign bits (0x7f and 0xff).
+        for low in [0xedu8, 0xee, 0xef, 0xf0, 0xff] {
+            for top in [0x7fu8, 0xff] {
+                let mut pt = [0xffu8; 32];
+                pt[0] = low;
+                pt[31] = top;
+                assert!(
+                    !point_encoding_is_canonical(&pt),
+                    "y >= p encoding (low={low:#x}, top={top:#x}) must be rejected"
+                );
+            }
+        }
+
+        // Flipping any middle byte below 0xff drops y below p.
+        let mut below_p = [0xffu8; 32];
+        below_p[0] = 0xff;
+        below_p[15] = 0xfe;
+        below_p[31] = 0x7f;
+        assert!(point_encoding_is_canonical(&below_p));
+
+        // Non-canonical R values with a valid key must be rejected before OpenSSL.
+        let pk1: [u8; 32] =
+            decode_arr("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        for bad_r in [
+            y_1_s1,
+            y_p_minus_1_s1,
+            {
+                let mut p = [0xffu8; 32];
+                p[0] = 0xed;
+                p[31] = 0x7f;
+                p
+            },
+            {
+                let mut p = [0xffu8; 32];
+                p[0] = 0xed;
+                p[31] = 0xff;
+                p
+            },
+            {
+                let mut p = [0xffu8; 32];
+                p[0] = 0xee;
+                p[31] = 0x7f;
+                p
+            },
+            {
+                let mut p = [0xffu8; 32];
+                p[0] = 0xee;
+                p[31] = 0xff;
+                p
+            },
+        ] {
+            let mut sig = [0u8; 64];
+            sig[0..32].copy_from_slice(&bad_r);
+            assert!(!ed25519_verify(&pk1, b"test", &sig));
         }
     }
 

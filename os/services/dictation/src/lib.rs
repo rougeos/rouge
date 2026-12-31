@@ -46,10 +46,12 @@ use crate::policy::{CallerKind, VerifiedCaller};
 use crate::screen::{at_screen, AtScreen};
 use crate::worker::{spawn_worker_job, WorkerArgs, WorkerOutcome};
 
+use std::fmt;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,12 +59,24 @@ pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DEFAULT_JOB_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Strategy for determining the active session on `seat0`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum ScreenLookup {
     /// Live `libsystemd.so.0` active-seat query (`seat0`).
     Live,
     /// Fixed deterministic seat state for unit and integration tests.
     Fixed(Option<AtScreen>),
+    /// Dynamic callback for tests simulating seat/VT switches across queries.
+    Dynamic(Arc<dyn Fn() -> Option<AtScreen> + Send + Sync>),
+}
+
+impl fmt::Debug for ScreenLookup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ScreenLookup::Live => f.write_str("ScreenLookup::Live"),
+            ScreenLookup::Fixed(s) => f.debug_tuple("ScreenLookup::Fixed").field(s).finish(),
+            ScreenLookup::Dynamic(_) => f.write_str("ScreenLookup::Dynamic(..)"),
+        }
+    }
 }
 
 impl ScreenLookup {
@@ -70,6 +84,7 @@ impl ScreenLookup {
         match self {
             ScreenLookup::Live => at_screen(),
             ScreenLookup::Fixed(s) => s.clone(),
+            ScreenLookup::Dynamic(cb) => cb(),
         }
     }
 }
@@ -148,14 +163,18 @@ impl DictationService {
         }
     }
 
-    /// Handle one already-authenticated Varlink connection.
-    /// Never logs audio samples, sample stats, or transcript content.
-    pub fn handle_connection(&self, stream: UnixStream, caller: VerifiedCaller) {
+    fn is_caller_authorized(&self, caller: &VerifiedCaller) -> bool {
         let screen = match caller.kind {
             CallerKind::UserUnsandboxed => self.cfg.screen_lookup.query(),
             _ => None,
         };
-        if !caller.is_authorized(screen.as_ref()) {
+        caller.is_authorized(screen.as_ref())
+    }
+
+    /// Handle one already-authenticated Varlink connection.
+    /// Never logs audio samples, sample stats, or transcript content.
+    pub fn handle_connection(&self, stream: UnixStream, caller: VerifiedCaller) {
+        if !self.is_caller_authorized(&caller) {
             static REFUSED: AtomicU64 = AtomicU64::new(0);
             let n = REFUSED.fetch_add(1, Ordering::Relaxed);
             if n % 100 == 0 {
@@ -237,11 +256,21 @@ impl DictationService {
                 sample_rate,
                 sample_count,
             } => {
-                if fds.len() != 1 {
+                // Re-verify active-seat authorization right before Transcribe dispatch
+                // to close the accept-to-request VT-switch TOCTOU window.
+                if !self.is_caller_authorized(&caller) {
+                    error_reply("NotAllowed", None)
+                } else if fds.len() != 1 {
                     error_reply("InvalidParameter", Some("audio_fd_count"))
                 } else {
                     let audio_fd = fds.pop().unwrap();
-                    let expected_bytes = (sample_count as usize) * 2;
+                    let Some(expected_bytes) =
+                        usize::try_from(sample_count).ok().and_then(|n| n.checked_mul(2))
+                    else {
+                        let reply = error_reply("InvalidParameter", Some("sample_count"));
+                        let _ = write_varlink(&stream, reply.as_bytes(), WRITE_TIMEOUT);
+                        return;
+                    };
                     if let Err(code) = validate_audio_fd(audio_fd.as_fd(), expected_bytes) {
                         error_reply("InvalidParameter", Some(code))
                     } else {

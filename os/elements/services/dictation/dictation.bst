@@ -36,6 +36,8 @@ build-depends:
 - freedesktop-sdk.bst:components/python3.bst
 
 depends:
+# libsystemd.so.0 is dlopen'd at runtime (matching services/network/network.bst;
+# provided by systemd in rouge/system.bst).
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/openssl.bst
 - rouge/dictation-rights.bst
@@ -76,7 +78,9 @@ config:
         )
         shs.append((sh_name, sh_type, sh_off, sh_sz, sh_link, sh_entsize))
     symtabs = [s for s in shs if s[1] == 2]
+    dynsyms = [s for s in shs if s[1] == 11]
     assert symtabs, "expected SHT_SYMTAB in unstripped binary before symbol audit"
+    assert dynsyms, "expected SHT_DYNSYM in unstripped binary before symbol audit"
     forbidden = (
         "ed25519_sign",
         "sign_manifest",
@@ -85,16 +89,17 @@ config:
         "EVP_DigestSign",
         "EVP_PKEY_new_raw_private_key",
     )
-    for _, _, sh_off, sh_sz, sh_link, sh_entsize in symtabs:
+    for _, sh_type, sh_off, sh_sz, sh_link, sh_entsize in symtabs + dynsyms:
         assert sh_entsize >= 24 and sh_link < len(shs)
         str_off, str_sz = shs[sh_link][2], shs[sh_link][3]
         strtab = data[str_off:str_off + str_sz]
+        sec_kind = ".symtab" if sh_type == 2 else ".dynsym"
         for off in range(sh_off, sh_off + sh_sz, sh_entsize):
             st_name = struct.unpack_from(endian + "I", data, off)[0]
             end = strtab.find(b"\0", st_name)
             sym = strtab[st_name:end].decode("ascii", "replace")
             for bad in forbidden:
-                assert bad not in sym, f"forbidden symbol {bad!r} found in unstripped .symtab: {sym!r}"
+                assert bad not in sym, f"forbidden symbol {bad!r} found in unstripped {sec_kind}: {sym!r}"
     PY
     strip --strip-all "$unstripped"
   install-commands:
@@ -190,6 +195,7 @@ config:
     PY
     for forbidden in \
       'sign-manifest' \
+      'sign_manifest' \
       'ed25519_sign' \
       'ROUGE_DICTATION_TEST_MOCK' \
       'EVP_DigestSign' \
