@@ -11,15 +11,17 @@ import { List, type ListShape } from "./lookList.tsx";
 // Types.
 //
 
-type Kind = "cities" | "languages" | "networks" | "settings" | "dialog" | "long";
+type Kind = "cities" | "languages" | "networks" | "settings" | "dialog" | "long" | "wifi";
 
 //
 // Constants.
 //
 
-const NAMES: Record<ListShape, string> = { well: "A · Quiet well", well6: "A2 · 6 pt around", well8: "A3 · 8 pt around", card: "B · Settings card", open: "C · No box", piece: "D · One piece", today: "Today" };
+const NAMES: Record<ListShape, string> = { well: "A · Quiet well", well6: "A2 · 6 pt around", well8: "A3 · 8 pt around", card: "B · Settings card, 40 pt rows", row: "B2 · Rows as high as the field", open: "C · No box", piece: "D · One piece", today: "Today" };
 const SHAPES: readonly ListShape[] = ["well", "card", "open", "piece"];
 // A, whose rows stand 4 pt in from the box, and two with more. The box's corner grows with it, so that it stays around the selection's.
+// B, and B with the large field's height for its rows and the field's corner for its box.
+const CARDS: readonly ListShape[] = ["row", "card"];
 const PADDED: readonly ListShape[] = ["well", "well6", "well8"];
 const MORE: Partial<Record<ListShape, number>> = { well6: 4, well8: 8 };
 const ZONES = ["Los Angeles", "Amsterdam", "Anchorage", "Athens", "Auckland", "Austin", "Bangkok", "Barcelona", "Beijing", "Berlin", "Bogota", "Boston", "Brisbane", "Brussels", "Cairo"];
@@ -34,6 +36,8 @@ const networks: ListItem[] = [
   { id: "Neighbor", title: "Neighbor", icon: wifi, iconTone: "secondary", accessory: "Secured" },
   { id: "Printer", title: "Printer setup", icon: lock, iconTone: "secondary", accessory: "Out of range", isDisabled: true },
 ];
+// The same with nothing under a name, so that every row is one line.
+const wifiLines: ListItem[] = networks.map(({ subtitle, ...item }) => subtitle ? { ...item, accessory: "Connected" } : item);
 const settings: ListItem[] = [
   { id: "a", title: "English (United States)", icon: globe, accessory: "Primary" },
   { id: "b", title: "Français (France)", icon: globe },
@@ -50,6 +54,7 @@ const CONTENT: Record<Kind, { items: ListItem[]; chosen: string; search?: string
   cities: { items: cities, chosen: "Los Angeles", search: "Search cities", row: 32, height: 232 },
   languages: { items: languages, chosen: "English", row: 44, height: 232 },
   networks: { items: networks, chosen: "Home", row: 44, height: 228 },
+  wifi: { items: wifiLines, chosen: "Home", row: 40, height: 200 },
   settings: { items: settings, chosen: "a", row: 40, height: 160 },
   dialog: { items: dialog, chosen: "b", row: 32, height: 156 },
   long: { items: long, chosen: "n3", row: 32, height: 260 },
@@ -88,6 +93,7 @@ const Box = tiwi(Column)`
       well6: "rounded-2xl bg-fill-1",
       well8: "rounded-3xl bg-fill-1",
       card: "rounded-lg bg-fill-1",
+      row: "rounded-[10px] bg-fill-1",
       open: "",
       piece: "rounded-xl border-hairline border-line-2",
       today: "rounded-xl bg-fill-1 p-2",
@@ -171,7 +177,8 @@ const Sample: FC<SampleProps> = props => {
   const [selected, setSelected] = useState([content.chosen]);
   const items = (isEmpty ? [] : content.items).filter(item => String(item.title).toLowerCase().includes(query.toLowerCase()));
   const isPiece = shape === "piece";
-  const rows = shape === "today" ? 34 : shape === "card" ? Math.max(content.row ?? 40, 40) : content.row ?? 32;
+  const isTwoLine = items.some(item => item.subtitle);
+  const rows = shape === "row" ? (isTwoLine ? 40 : 28) : shape === "today" ? 34 : shape === "card" ? Math.max(content.row ?? 40, 40) : content.row ?? 32;
   const list = (
     <List shape={shape} label={String(content.search ?? kind)} items={items} size="large" rowHeight={rows} selected={selected}
       emptyText={content.search ? "No cities found" : "Nothing here"} onSelectionChange={setSelected} />
@@ -190,7 +197,7 @@ const Sample: FC<SampleProps> = props => {
           </Head>
         ) : undefined}
         {isPiece && field ? <Divider /> : undefined}
-        <Column style={{ h: content.height + (MORE[shape] ?? 0) + (kind === "settings" && PADDED.includes(shape) ? 8 : 0) }}>
+        <Column style={{ h: CARDS.includes(shape) ? rows * Math.min(items.length || 5, shape === "row" && !isTwoLine ? 8 : 5) : content.height + (MORE[shape] ?? 0) + (kind === "settings" && PADDED.includes(shape) ? 8 : 0) }}>
           {isFocused ? <SelectionLookContext.Provider value={{ focus: true }}>{list}</SelectionLookContext.Provider> : list}
         </Column>
       </Box>
@@ -218,7 +225,7 @@ const Looks: FC<LooksProps> = props => {
 
 const One: FC<BoardProps> = props => {
   const { kinds } = props;
-  const knobs = useKnobs({ look: knob<ListShape>("well6", [...PADDED, "card", "open", "piece"]), isFocused: true, isEmpty: false });
+  const knobs = useKnobs({ look: knob<ListShape>("row", [...PADDED, "row", "card", "open", "piece"]), isFocused: true, isEmpty: false });
   return (
     <Panel>
       <Heading>{NAMES[knobs.look]}</Heading>
@@ -233,6 +240,8 @@ const One: FC<BoardProps> = props => {
 
 const STAGE = { group: "Prototypes/Lists", size: "content", padding: 24, background: "window" } as const;
 
+export const Cards = entry("Lists: B with rows as high as the field", () => <Looks shapes={CARDS} kinds={["cities", "wifi", "dialog"]} />, STAGE);
+export const CardsRest = entry("Lists: B with rows as high as the field, other lists", () => <Looks shapes={CARDS} kinds={["settings", "languages", "long"]} />, STAGE);
 export const Padded = entry("Lists: A with more padding", () => <Looks shapes={PADDED} kinds={["cities", "networks", "dialog"]} />, STAGE);
 export const PaddedRest = entry("Lists: A with more padding, other lists", () => <Looks shapes={PADDED} kinds={["languages", "settings", "long"]} />, STAGE);
 export const Today = entry("Lists: as setup has it today", () => <Panel><Sample shape="today" kind="cities" /><Sample shape="today" kind="networks" isFocused /></Panel>, STAGE);

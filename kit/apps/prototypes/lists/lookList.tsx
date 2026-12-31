@@ -143,7 +143,7 @@ function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): I
 // Props.
 //
 
-export type ListShape = "well" | "well6" | "well8" | "card" | "open" | "piece" | "today";
+export type ListShape = "well" | "well6" | "well8" | "card" | "row" | "open" | "piece" | "today";
 
 export interface ListProps {
   readonly shape: ListShape;
@@ -298,7 +298,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
-    ends: { well: "py-1", well6: "py-1.5", well8: "py-2", card: "", open: "py-1", piece: "py-1", today: "py-[3px]" },
+    ends: { well: "py-1", well6: "py-1.5", well8: "py-2", card: "", row: "", open: "py-1", piece: "py-1", today: "py-[3px]" },
     fade: "scroll-fade",
     reaching: "pe-2.5",
   }}
@@ -320,6 +320,7 @@ const Outer = tiwi.view`
       well6: "ps-1.5 pe-1.5",
       well8: "ps-2 pe-2",
       card: "",
+      row: "",
       open: "",
       piece: "ps-1 pe-1",
       today: "ps-2.5 pe-2.5",
@@ -362,6 +363,7 @@ const Line = tiwi.view`
       well6: "px-2",
       well8: "px-2",
       card: "px-3",
+      row: "px-2.5",
       open: "px-2.5",
       piece: "px-1.5",
       today: "px-1.5",
@@ -466,8 +468,10 @@ const Outline = tiwi.view`
   ring-inset
 `;
 
+// The sign, and 8 pt to the text.
 const IconCell = tiwi.view`
-  w-[22px]
+  w-4
+  me-2
   h-full
   shrink-0
   items-center
@@ -726,10 +730,18 @@ const BadgeText = tiwi.text`
 const Rule = tiwi.view`
   absolute
   top-0
-  start-3
-  end-3
+  end-0
   h-px
   bg-line-1
+
+  ${{
+    from: {
+      card: "start-3",
+      cardIcon: "start-9",
+      row: "start-2.5",
+      rowIcon: "start-[34px]",
+    },
+  }}
 `;
 
 //
@@ -750,6 +762,8 @@ export const List: FC<ListProps> = props => {
   const hasDetails = useMemo(() => isSidebarRow && items.some((i) => i.detail), [isSidebarRow, items]);
   const m = useMetrics(isSidebarRow ? DEFAULT_SIZE : size);
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
+  const isCard = shape === "card" || shape === "row";
+  const ruleFrom = `${shape === "row" ? "row" : "card"}${items.some((i) => i.icon) ? "Icon" : ""}` as "card" | "cardIcon" | "row" | "rowIcon";
   const isPlain = useMemo(() => isSidebarRow && !items.some((i) => i.avatar || i.icon), [isSidebarRow, items]);
   const rowHeight = hasDetails ? SIDEBAR_DETAIL_ROW_HEIGHT : isSidebarRow ? SIDEBAR_ROW_HEIGHT
     : rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
@@ -761,7 +775,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, inset: shape === "card" ? 0 : shape === "today" ? 3 : shape === "well6" ? 6 : shape === "well8" ? 8 : 4, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
+    order, disabled, rowHeight, inset: isCard ? 0 : shape === "today" ? 3 : shape === "well6" ? 6 : shape === "well8" ? 8 : 4, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
@@ -794,13 +808,13 @@ export const List: FC<ListProps> = props => {
     const next = new Map<string, { item: ListItem; sig: string; rec: Rec }>();
     const out = items.map((it, i) => {
       const isOn = s.state.selected.has(it.id);
-      const sel: Sel = it.isDisabled ? "off" : !isOn ? "rest" : shape === "card" ? (`${family}m` as Sel) : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = it.isDisabled ? "off" : !isOn ? "rest" : isCard ? (`${family}m` as Sel) : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus. While a menu is
       // open there is no ring but the one on the row it is about.
       const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === it.id || undefined;
-      const hasRule = shape === "card" && i > 0 && !isOn && !s.state.selected.has(order[i - 1]!);
+      const hasRule = isCard && i > 0 && !isOn && !s.state.selected.has(order[i - 1]!);
       const sig = `${hasRule}${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
       const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
       const drawing = drawn && drawnOf(drawn, false);
@@ -870,6 +884,7 @@ export const List: FC<ListProps> = props => {
       <RowFrame role="none" style={{ h: rowHeight }} onContextMenu={onContextMenu}>
         <Outer role="none" $shape={shape}>
           <Band role="none" $band={v.band}>
+            {when(r.hasRule, <Rule role="none" $from={ruleFrom} />)}
             <Line
               $plain={isPlain}
               $pad={shape}
@@ -890,7 +905,6 @@ export const List: FC<ListProps> = props => {
                 }
               }}
             >
-              {when(r.hasRule, <Rule role="none" />)}
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
               {when(r.hasIcon, (
@@ -1005,7 +1019,7 @@ export const List: FC<ListProps> = props => {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               $bounce={shouldBounce}
-              $fade={shape !== "card" && shape !== "today"}
+              $fade={!isCard && shape !== "today"}
               $ends={shape}
               $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
