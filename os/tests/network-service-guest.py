@@ -1635,7 +1635,60 @@ def after_rules(check):
     check("and its own one forgets it", end(got) == "done" and saved() == [], [got["said"], saved()])
 
 
-PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
+# A trial, not a test: (restart NetworkManager before, busy programs, minutes).
+TRIAL = (True, 8, 30)
+
+
+def sleeploop(check):
+    restart, busy, minutes = TRIAL
+    at_home()
+    drop = "/run/systemd/system/systemd-suspend.service.d"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/99-nw.conf", "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/usr/bin/sleep 4\n")
+    must("systemctl", "daemon-reload")
+    must("busctl", "set-property", "org.freedesktop.login1", "/org/freedesktop/LogControl1", "org.freedesktop.LogControl1", "LogLevel", "s", "debug")
+    print("sleeploop: processors", os.cpu_count(), flush=True)
+    for n in range(busy):
+        must("systemd-run", "-q", f"--unit=nw-busy{n}", "/bin/sh", "-c", "while :; do :; done")
+
+    def is_back():
+        name = wifi().get("joined", {}).get("network")
+        return name and name in saved() and not tried() and "joining" not in wifi() and on() == HOME
+    station(2, WORK, "wpa2", RIGHT, "no-addresses")
+    end_at, i, reds = time.monotonic() + 60 * minutes, 0, 0
+    while time.monotonic() < end_at and reds < 4:
+        i += 1
+        if restart:
+            must("systemctl", "stop", "NetworkManager.service")
+            until(lambda: state() is None, 10)
+            must("systemctl", "start", "NetworkManager.service")
+            if not until(lambda: on() == HOME, 90):
+                print(f"sleeploop {i}: not back on HOME after the restart", state(), flush=True)
+        sh("nmcli", "general", "logging", "level", "INFO", "domains", "DEFAULT,SUSPEND:DEBUG")
+        since = time.time()
+        began = time.monotonic()
+        pending = POOL.submit(join, "ann", WORK, RIGHT)
+        until(lambda: wifi().get("joining") and "joined" not in wifi(), 20)
+        asked, answer = time.monotonic(), sh("systemctl", "suspend")
+        got = pending.result()
+        is_cut = answer[0] == 0 and end(got) == "NotJoined interrupted"
+        _, heard = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", "--unit=NetworkManager.service")
+        heard = [line.split("]")[0].strip("[ ") + " " + line.split("sleep", 1)[1][:60] for line in heard.splitlines() if "power-monitor" in line or "sleep:" in line]
+        print(f"sleeploop {i}: {'ok' if is_cut else 'RED'}: {end(got)} after {took(got)} s; join at {began:.3f}, suspend at {asked:.3f}, {answer}; NetworkManager: {heard[:4]}", flush=True)
+        if not is_cut:
+            reds += 1
+            _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager",
+                        *[f"--unit={u}.service" for u in ("NetworkManager", "systemd-logind", "rouge-network", "systemd-suspend")])
+            print("sleeploop: red, from just before the join:", *[line[:220] for line in log.splitlines()[:200]], sep="\n  ", flush=True)
+        until(lambda: sh("systemctl", "is-active", "systemd-suspend.service")[1] not in ("activating", "active"), 30)
+        if not until(is_back, 90, 0.5):
+            print(f"sleeploop {i}: not back", state(), saved(), tried(), flush=True)
+            at_home()
+    check(f"{i} times, each cut by the sleep", reds == 0, reds)
+
+
+PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "sleeploop": sleeploop, "names": names,
          "looks": looks, "flood": flood, "room": room, "addresses": addresses, "costs": costs, "closed": closed, "after-closed": after_closed,
          "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept,
          "rules": rules, "choices": choices, "after-rules": after_rules}

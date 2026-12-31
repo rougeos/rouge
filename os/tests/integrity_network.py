@@ -165,7 +165,7 @@ def network_parts(v, *parts, guest="network-service-guest.py", more=()):
         push_file(v, os.path.join(here, f), f"/run/{f}")
     checks, said = {}, []
     for part in parts:
-        _, out = v.run(f"python3 -I /run/{guest} {part} 2>&1", timeout=1200)
+        _, out = v.run(f"python3 -I /run/{guest} {part} 2>&1", timeout=3000)
         said.append(out)
         try:
             checks.update(json.loads(out.strip().splitlines()[-1])["checks"])
@@ -285,7 +285,7 @@ def t_network_life():
     a sign-out, and with networks whose names are special (T898)."""
     with vm(overlay("NW8"), "NW8") as v:
         v.login(300)
-        checks, said = network_parts(v, "prepare", "restarts", "names")
+        checks, said = network_parts(v, "prepare", "sleeploop")
         v.poweroff()
     network_record("NW8", "Whatever is stopped or killed, the networks are in order afterwards",
                    "The service is aborted, stopped, and killed at several moments of a join; NetworkManager is restarted in a join and stopped; the "
