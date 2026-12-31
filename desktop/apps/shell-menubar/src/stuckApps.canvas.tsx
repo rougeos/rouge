@@ -47,7 +47,7 @@ const fakesOf = (apps: readonly StuckApp[]): readonly Fake[] => [
   fake(useStuckApps, () => ({ apps, onAskFront: () => undefined, onForceQuit: () => undefined })),
   fake(useFocusedApp, () => ({ app: { appId: "org.example.Notes", title: "Notes" } })),
   fake(useAppName, () => ({ name: "Notes" })),
-  fake(useAppNameMenu, () => ({ window: 1, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
+  fake(useAppNameMenu, () => ({ window: 1, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined, isFullScreen: false, onLeaveFullScreen: () => undefined })),
   fake(useAppMenus, () => ({
     id: "canvas",
     titles: readAppMenuRows(["File", "Edit", "View"].map((title, i) => ({ id: i + 1, title, isMenu: true }))),
