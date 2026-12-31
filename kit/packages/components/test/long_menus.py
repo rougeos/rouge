@@ -332,9 +332,11 @@ def strips(r, path):
     # highlight, a strip's mark or a shadow on its way out.
     differ = None if still else ImageChops.difference(a, b).getbbox()
     if not still:
-        os.makedirs(FILES, exist_ok=True)
+        # In a workflow run only the log folder is uploaded.
+        kept = os.environ.get("KIT_CI_LOGS") or FILES
+        os.makedirs(kept, exist_ok=True)
         for when, img in (("first", a), ("second", b)):
-            img.save(os.path.join(FILES, f"{'surface' if r.surfaces else 'window'}-{o.PAINTER}-left-{when}.png"))
+            img.save(os.path.join(kept, f"{'surface' if r.surfaces else 'window'}-{o.PAINTER}-left-{when}.png"))
     check(f"long.{path}.rest-top-and-leave", moving and still,
           f"between the ends while resting={moving}, still once left={still}" + ("" if still else f", differing in {differ} of a list at {r.rect}"))
     r.shut("long-menu")
