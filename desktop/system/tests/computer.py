@@ -384,12 +384,13 @@ try:
     states.pop("timeZones", None)
     started = time.monotonic()
     # A choice goes while the list is waited for.
+    asking = called()
     zone = write("timeZone", "Etc/UTC")
     sent = called()
     early = "timeZones" in states
     listed(keyboard=SWISS, language="de_CH.UTF-8", name="a" * 63, timeZone="Etc/UTC")
-    got = sent and sent[0], result(zone), early
-    report(got == ("SetTimezone", "done", False), "zones-waited-for-holds-up-nothing", got)
+    got = asking and asking[0], sent and sent[0], result(zone), early
+    report(got == ("ListTimezones", "SetTimezone", "done", False), "zones-waited-for-holds-up-nothing", got)
     take(lambda: "timeZones" in states, 20.0)
     got = zones(), round(time.monotonic() - started)
     report(got[0] == failed_list and 8 <= got[1] <= 15, "zones-no-answer-is-failed-after-a-limit", got)
