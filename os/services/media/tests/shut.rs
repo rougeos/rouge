@@ -9,6 +9,14 @@ use rouge_media::{shut, Shares, VIDEO_STREAMS};
 const NO: i32 = libc::EPERM;
 const NOT_SHUT: i32 = 250;
 
+/// A child has a copy of every open file of this program, those of a test in
+/// another thread among them, and a lock stays while one copy is open. So the
+/// tests, which all start children, run one at a time.
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Runs `act` in a child after `close`; gives the child's exit code.
 fn child(close: impl FnOnce() -> std::io::Result<()>, act: impl FnOnce() -> i32) -> i32 {
     // SAFETY: the child calls only what is below, and leaves with _exit.
@@ -131,6 +139,7 @@ fn kernel_can() -> bool {
 
 #[test]
 fn nothing_can_be_opened_started_traced_or_reached() {
+    let _alone = alone();
     if !kernel_can() {
         return;
     }
@@ -164,6 +173,7 @@ fn nothing_can_be_opened_started_traced_or_reached() {
 /// network and what is outside its domain.
 #[test]
 fn landlock_and_the_filter_each_close_on_their_own() {
+    let _alone = alone();
     if !kernel_can() {
         return;
     }
@@ -191,6 +201,7 @@ fn landlock_and_the_filter_each_close_on_their_own() {
 /// Calls that are listed, with what they may not be asked for.
 #[test]
 fn a_listed_call_is_held_to_its_arguments() {
+    let _alone = alone();
     if !kernel_can() {
         return;
     }
@@ -240,6 +251,7 @@ fn a_listed_call_is_held_to_its_arguments() {
 /// A stream's place goes back when its process ends and no sooner.
 #[test]
 fn a_place_taken_cannot_be_given_back_from_inside() {
+    let _alone = alone();
     if !kernel_can() {
         return;
     }
@@ -273,6 +285,7 @@ fn a_place_taken_cannot_be_given_back_from_inside() {
 /// The person's manager hands every unit its environment.
 #[test]
 fn nothing_of_the_environment_stays() {
+    let _alone = alone();
     const SECRET: &str = "ROUGE_MEDIA_TEST_SECRET";
     if std::env::var_os(SECRET).is_some() {
         shut::forget_environment();
@@ -293,6 +306,7 @@ fn nothing_of_the_environment_stays() {
 /// Threads that are there already would stay open, so there may be none.
 #[test]
 fn a_program_with_two_threads_is_not_closed() {
+    let _alone = alone();
     fn second_thread() -> std::io::Result<()> {
         let (go, wait) = std::sync::mpsc::channel::<()>();
         std::thread::spawn(move || wait.recv());
@@ -317,6 +331,7 @@ impl Drop for Places {
 /// A process that is killed gives nothing back by itself: the kernel does.
 #[test]
 fn a_killed_process_gives_its_place_back() {
+    let _alone = alone();
     let places = Places(std::env::temp_dir().join(format!("rouge-media-killed-{}", std::process::id())));
     let mut shares: Vec<_> = (0..VIDEO_STREAMS + 1).map(|_| Shares::open(&places.0, "org.rouge.One").unwrap()).collect();
     let (mut told, mut tell) = UnixStream::pair().unwrap();
