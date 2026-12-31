@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-31T03:47Z
+updated: 2026-12-31T04:27Z
 parent: T605
 ---
 
@@ -62,3 +62,10 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
   - Verified 15s (56 ANE subgraphs) and 35.2s (98 ANE subgraphs) Cohere Transcribe 2.0 Nano encoder bundles live on the M1 laptop (/dev/accel/accel0) at 100% ANE coverage, zero host fallback, 0% WER exact transcript on Cohere's official 10s English sample, and zero IOMMU/DART faults or extra kernel taint.
   - Implemented confined os/services/dictation/ service (rouge-dictation UID/GID 863, rouge-accel GID 846, 72-accel-rouge-apple.rules stripping uaccess, DevicePolicy=closed, rouge-peer Flatpak/unit refusal, openat2 RESOLVE_NO_SYMLINKS|RESOLVE_BENEATH, pure-Rust RFC 8032 Ed25519 + zero-TOCTOU SHA-256 verification, 1-shot worker subprocess, standard Linux DRM accel UAPI only with zero hardware register definitions, GPL-3.0-only / MIT-OR-Apache-2.0 varlink) on local branch mac/t2621-dictation-service (ed22bea27b; ane.ko stays blacklisted).
   - Completed Round 1 (45 findings fixed red-before-fix) and Round 2 (0 Critical/High findings; 7 remaining polish items fixed red-before-fix) of both outside security readings (codex Astra 6.3 xhigh and agy Gemini Neon 4 high; scratch folders emptied). Verified 38/38 release tests on both macOS and Linux aarch64 (RUSTFLAGS=-D warnings), ELF64 PIE + Full RELRO + NX + unstripped symtab guards, and all 6 os/repo checks (service-check, interface-words, log-lines, own-elements, include-check, notices). Ready for os-coordinator read before CI and unprivileged/Flatpak refusal guest testing.
+- 2026-12-31T03:53Z Started implementing the 4 pre-merge items from os-coordinator (#20403) on branch mac/t2621-dictation-service (merging origin/main first): OpenSSL libcrypto replacement for src/crypto.rs, maker-agnostic AccelBackend + Apple variant profile (D193), streaming 35.2s Nano subgraph execution + M1 peak RSS measurement, and active-seat check + DT1-DT3 guest refusal suite.
+- 2026-12-31T04:09Z Completed all 4 pre-merge items from os-coordinator (#20403) on mac/t2621-dictation-service (d7a013af4628, merged origin/main 457bdf4871): OpenSSL libcrypto FFI replacing custom crypto.rs (zero new crates, 43/43 release tests on Linux aarch64), maker-agnostic AccelBackend + os/files/variants/apple/dictation/apple-ane.json (D193), streaming single-subgraph encoder execution (raised caps to 256 files / 128 subgraphs for 35.2s Nano), and active seat0 multi-user policy + DT1-DT3 guest refusal suite (check-sources 54/54 pass, accounts.py check 45/45 pass). Pushed branch and started CI run 52899117473 (accounts + lint + x86_64 + aarch64 + variant=apple).
+- 2026-12-31T04:27Z Verified real end-to-end 35.2s Cohere Transcribe 2.0 Nano transcription and worker peak RSS live on M1 (/dev/accel/accel0) using the hardened stripped aarch64 rouge-dictation binary (586c04481ebd, adding ane_bundle_v1 plan.json + host_consts.bin DAG runner, ANEC v2 stride-order fix, and valid_encoder_frames trimming):
+  - Signed 102-file / 98-subgraph bundle (857.6 MiB on disk) verified via OpenSSL Ed25519 + streaming SHA-256 and executed 1-shot end-to-end from 10.02s 16 kHz PCM16 audio in 1,608 ms wall time with exact 0.00% WER transcript.
+  - Measured kernel ru_maxrss (peak RSS): 342,944 KiB (334.9 MiB) vs MemoryMax=2G (6.1x headroom).
+  - Zero IOMMU/DART faults, zero new dmesg lines, zero extra kernel taint; ane.ko unloaded cleanly afterwards (zero reboot).
+  - Waiting on CI run 52899117473 before pushing 586c04481ebd for final full CI run; starting focused Round 3 two-harness outside security review of the new libcrypto/screen/accel/plan changes in parallel.

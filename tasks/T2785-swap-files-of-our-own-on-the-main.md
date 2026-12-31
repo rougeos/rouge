@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:54Z
+updated: 2026-12-31T04:31Z
 parent: T086
 ---
 
@@ -48,3 +48,25 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Most of the time had gone into waking a second processor, not into the encryption.
   - Both outside readings have begun. Not known yet: how much of it holds on a real M1, which is measured there.
 - 2026-12-31T00:54Z Coordinator: both outside readings are in and judged. Neither found a way for readable pages to reach the disk. The review points are being repaired, and the fault tests are repeated on the final version.
+- 2026-12-31T01:51Z review points repaired
+- 2026-12-31T01:52Z Coordinator: the review points are repaired, and the fault tests hold on the final version with pages of 4 and 16 KiB. No readable page was found on the disk in the test that looks for one.
+  - One point of a reader, which I had accepted, was not a fault. A trial shows that the kernel already keeps that case apart.
+  - A correction to the entry of 00:5xZ on speed: this time the middle values did not confirm the gain for single pages. The build machine was busy, and the values jump by a factor of ten. The best runs are near the earlier figures. What it is worth is measured on a quiet computer, and on the first Mac.
+  - The difference goes to both outside readers now.
+- 2026-12-31T01:57Z Coordinator: both outside readers have read the difference. A correction to my last entry: the point I had withdrawn is a real one, reached in another order than the one that was tried. It is being repaired, with a test for that order, and is read again.
+- 2026-12-31T02:23Z Coordinator: the point of both readers is confirmed and repaired. The order they described makes the earlier version fail, and the repaired one holds. The fault tests ran again with pages of 4 and 16 KiB, without a failure. One more guard is added before the readers see it again, since our service will add and remove swap files while the computer runs.
+- 2026-12-31T02:37Z Coordinator: the further guard is in, with a test that fails without it. Both outside readers have the result for a third reading.
+- 2026-12-31T02:46Z Coordinator: neither outside reader could break the repaired path. They name further places with the same cause. Since this is the third round about it, the cause itself is to be removed: swapoff waits once more before it lets go of an area, and the single guards go out again. The agent first tries to refute that.
+- 2026-12-31T03:03Z Coordinator: the cause itself is gone: swapoff waits once more before it lets go of an area, which takes about 13 ms. The single guards are out again. One further fault of ours came up on the way and is repaired. The fault tests hold with pages of 4 and 16 KiB. Both outside readers have this one idea for a last look, and the speed is measured again while the machine is quiet.
+- 2026-12-31T03:10Z Coordinator: the outside reading is finished. In four rounds the readers found two faults of weight, both repaired at their cause. In the last one the second reader found no way for a page to reach a wrong area or the disk in clear; the first reader declined that part. One line for ARM processors is added, then comes the service that makes and removes the swap files.
+- 2026-12-31T03:37Z Coordinator: the speed is measured properly now, with every variant in one boot, in a virtual machine with 16 KiB pages.
+  - With one disk queue the extra change for faster single reads gives 10 to 12 % with one reader and nothing with eight. With processors that never sleep it even costs 8 % there.
+  - So it comes out, and the change to Linux gets smaller. With several queues, as in a PC's SSD, it gave about 45 %; it is kept aside and can come back after a measurement on real hardware.
+  - Encrypted against clear, without it: single pages 380 against 474 MiB/s with one reader; large reads in order 1.8 against 3.1 GB/s.
+  - Next: the service that makes and removes the swap files.
+- 2026-12-31T03:44Z Coordinator: the change to Linux is in its final form for this stage, about 260 lines in 6 files. The five main tests hold on it, with nothing readable on the disk.
+  - Still to repeat on this last version: a full disk, memory that runs out, faults of the disk and a power cut. They held on the versions before it.
+  - x86_64 has to be built again, and no real computer has run it.
+  - The next piece is the service, by a new agent, which begins with those repeats.
+- 2026-12-31T04:29Z Repeating the remaining tests on the final kernel change. The trial's source matches the pinned Linux plus the committed patch exactly; fresh kernels are being built.
+- 2026-12-31T04:31Z Writing the service that makes and removes the swap files, on a branch of its own; nothing of it is switched on in an image.

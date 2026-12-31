@@ -2854,7 +2854,128 @@ def folders(user, pw):
     manager(user)
     res["after_restart"] = inside("read")
     res["after_restart_state"] = state()
+    res["locks"] = tmp_locks(user)
     as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
+    return res
+
+
+# --- F12: lock files left in an app's /tmp (T2802) ------------------------------
+
+# A launcher of one copy, as Minecraft's: it writes its process number in /tmp
+# and ends at once, without a word of fault, while that number is alive.
+LOCKS_SH = r"""
+set -u
+lock=/tmp/fg-launcher.$UID.pid.lock
+if [ "$1" = keep ]; then
+  echo export > /tmp/fg-export; echo part > "$TMPDIR/fg-download.part"
+  echo '# for later' > /tmp/fg-Cargo.lock; echo '{}' > "$TMPDIR/fg-flake.lock"
+  exit 0
+fi
+if [ -e "$lock" ] && kill -0 "$(<"$lock")" 2>/dev/null; then echo already; else printf %s $$ > "$lock"; echo started=$$; fi
+for f in fg-export fg-download.part fg-Cargo.lock fg-flake.lock fg-sub/below.lock "${lock##*/}" \
+         fg-number.pid fg-empty.lock .X7-lock fg-fifo.lock fg-link.lock fg-sock; do
+  if [ -e "/tmp/$f" ] || [ -L "/tmp/$f" ]; then echo "has=$f"; else echo "lacks=$f"; fi
+done
+case "$1" in
+  killed) kill -KILL $$ ;;
+  stays) read -t 600 <> <(:) ;;
+esac
+"""
+
+
+# Stands for another launcher that is stopped while it holds .first ($1
+# "first"), or for a copy that begins to run while the folder is walked ($1
+# "ref": takes its lock as soon as the file $4 is gone). $3 says it is ready.
+HOLD_PY = r"""
+import fcntl, os, sys, time
+kind, path, ready = sys.argv[1:4]
+fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+if kind == "first":
+    fcntl.lockf(fd, fcntl.LOCK_EX)
+open(ready, "w").close()
+if kind == "ref":
+    until = time.monotonic() + 60
+    while os.path.exists(sys.argv[4]) and time.monotonic() < until:
+        time.sleep(0.001)
+    fcntl.lockf(fd, fcntl.LOCK_SH)
+time.sleep(40)
+"""
+
+
+def tmp_locks(user):
+    """An app that was ended hard starts again: what only says that it runs
+    is gone from its tmp folder at its first start, and no other file; a
+    second copy, started while one runs, finds the first one's lock."""
+    home = f"/home/{user}"
+    top = f"{home}/apps/{APP}"
+    lock = f"{top}/tmp/fg-launcher.{uid_of(user)}.pid.lock"
+    res = {}
+    with open(f"{WORK}/locks.sh", "w") as f:
+        f.write(LOCKS_SH)
+    os.chmod(f"{WORK}/locks.sh", 0o644)
+    command = f"flatpak run --command=bash {APP} -c \"$(cat {WORK}/locks.sh)\" x"
+
+    def run(what):
+        return as_user(user, f"{command} {what}", timeout=120)
+
+    # What a program leaves that was ended hard, beside its lock: put there as
+    # the person, since the test's runtime makes no socket and no FIFO.
+    def leave():
+        return as_user(user, f"cd {top}/tmp && echo 123 > fg-number.pid && : > fg-empty.lock && "
+                             "printf '         7\\n' > .X7-lock && rm -f fg-fifo.lock && mkfifo fg-fifo.lock && "
+                             f"echo 2 > {home}/user/fg-target && ln -sfn {home}/user/fg-target fg-link.lock && "
+                             "rm -f fg-sock && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind(\"fg-sock\")'")
+
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock")
+    res["keep"] = run("keep")
+    as_user(user, f"mkdir -p {top}/tmp/fg-sub && echo 2 > {top}/tmp/fg-sub/below.lock")
+    res["killed"] = run("killed")
+    res["left"] = leave()
+    res["again"] = run("again")
+    res["target"] = sh(f"cat {home}/user/fg-target")[1]
+
+    # While a copy runs, a second one takes nothing away.
+    scopes = f"systemctl --user list-units --type=scope --state=running --no-legend --plain 'app-flatpak-{APP}-*.scope'"
+    as_user(user, f"rm -f {lock}")
+    # --expand-environment=no: systemd-run would make the script's $$ a $.
+    res["running"] = as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-locks {command} stays; "
+                                   f"for i in $(seq 100); do [ -s {lock} ] && break; sleep 0.2; done; cat {lock}", timeout=120)
+    res["left_running"] = leave()
+    res["second"] = run("second")
+    res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' fg-locks.service 2>&1; "
+                                   f"for i in $(seq 100); do [ -z \"$({scopes})\" ] && break; sleep 0.2; done; {scopes}; ls {lock}")
+    res["after"] = run("after")
+
+    # .first held by a launcher that does not go on: the start waits a little
+    # and goes on without removing. Then a copy that takes .ref while the
+    # folder is walked: the walk ends.
+    with open(f"{WORK}/hold.py", "w") as f:
+        f.write(HOLD_PY)
+    os.chmod(f"{WORK}/hold.py", 0o644)
+    apps = f"/run/user/{uid_of(user)}/.flatpak/{APP}"
+    ready = f"{home}/user/fg-held"
+
+    def hold(kind, *more):
+        return as_user(user, f"rm -f {ready}; systemd-run --user --quiet --collect --unit=fg-hold python3 -I {WORK}/hold.py "
+                             f"{kind} {apps}/.{kind} {ready} {' '.join(more)}; "
+                             f"for i in $(seq 100); do [ -e {ready} ] && break; sleep 0.1; done; ls {ready}")
+
+    def let_go():
+        as_user(user, f"systemctl --user stop fg-hold.service; rm -f {ready}")
+
+    res["hold_first"] = hold("first")
+    as_user(user, f"printf 2 > {lock}")
+    res["held"] = as_user(user, f"timeout 20 {command} held", timeout=120)
+    let_go()
+    res["let_go"] = run("let-go")
+
+    res["walk_made"] = as_user(user, f"cd {top}/tmp && python3 -I -c 'for i in range(20000): open(\"fg-walk%d.lock\" % i, \"w\").close()'")
+    res["hold_ref"] = hold("ref", f"{top}/tmp/fg-walk0.lock")
+    res["walk"] = run("walk")
+    res["walk_left"] = sh(f"find {top}/tmp -name 'fg-walk*' | wc -l")[1]
+    let_go()
+    as_user(user, f"find {top}/tmp -maxdepth 1 -name 'fg-walk*' -delete")
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock {home}/user/fg-target")
     return res
 
 

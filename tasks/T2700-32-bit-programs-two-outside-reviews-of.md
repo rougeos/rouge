@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T05:50Z
+updated: 2026-12-31T04:34Z
 parent: T1954
 ---
 
@@ -17,7 +17,7 @@ They ask one thing above all: can a hostile app do more with the translator than
 
 ## Done when
 
-- [ ] Both outside readers have read each part of the translator
+- [x] Both outside readers have read each part of the translator
 - [ ] Every point is judged; what can harm more than the app itself is repaired, with a test seen red without the repair
 - [ ] The owner gets the result in a few plain sentences, or the reason to stop
 
@@ -37,3 +37,4 @@ They ask one thing above all: can a hostile app do more with the translator than
   - Not tried: Steam itself, a 3D game, sound, a controller.
   - Left: the coordinator reads the repairs, then the merge into the image after the M1 laptop's needs. The translator stays switched off.
 - 2026-12-30T05:50Z The repairs after the two outside readings are read and accepted. They go into image 33. Before people use it: the repairs read once more, a check on an image, a switch for each app, and 3D, sound and a controller tried.
+- 2026-12-31T04:34Z checked: Both outside readers have read each part of the translator

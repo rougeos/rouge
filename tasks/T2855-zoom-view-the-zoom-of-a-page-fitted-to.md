@@ -1,11 +1,11 @@
 ---
 id: T2855
 title: Zoom view: the zoom of a page fitted to its width is known in the first picture
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:45Z
+updated: 2026-12-31T04:18Z
 parent: T2816
 ---
 
@@ -21,3 +21,9 @@ The example takes the zoom from what the view tells once it has settled. An app 
 
 - [ ] The example's first picture says the zoom that it has, by the check of first pictures, repeated on both processors
 - [ ] An app can show a fitted view's zoom in its first picture, or the task says why only the example changes
+
+## Log
+
+- 2026-12-31T04:08Z started: The same check failed on arm64 in main's own run (52896288187), so it is repaired now. The example says only what is right from the first picture; the zoom and the place are said for its own check (kit/joint-84, 5e055b3bb7). Repeated 15 times on each processor, hosted
+- 2026-12-31T04:13Z The first repair (the label, 5e055b3bb7) is not enough: of 15 repeats 7 failed on arm64 (gh-52898998911) and 1 on x86_64 (gh-52899006777). Something else changes after the first picture. gh-52899606527 keeps the pictures of a failure; nothing goes to main before a repair holds in the repeats
+- 2026-12-31T04:18Z Found with the kept pictures (gh-52899606527): the example's page pictures are decoded beside the drawing and may come one frame after the rest. That is how Image is made to work, so the page area is declared as arriving later (ea4e3e4f05); the rest of the entry is still judged. 20 repeats on each processor: gh-52900247603, gh-52900259025

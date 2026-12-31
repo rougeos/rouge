@@ -12,20 +12,31 @@ Design for T1662, 2026-12-27. Built: the extension, its test app, the packaging,
 | Branch | `<number>-<platform's branch>`, today `1-26.08`. The number is `NUMBER` in `kit/crates/web/src/line.rs` [read], taken from there by the element |
 | Mounted at | `/app/lib/web-engine` |
 | Metadata | `[Runtime] name=…`, and `[Rouge Web Engine]`: `interface=1`, the engine's version, `ready-made=true` |
-| Program | `kit-web-engine` (kit's crate `web-cef`), built from our source at a pinned commit |
+| Launcher | `kit-web-engine`, a script that starts the engine of one folder through the helper that shuts pages in |
+| One folder | `<build>/`: everything below, and the helper. `<build>` is the hash of all that is in it |
+| Program | `<build>/kit-web-engine` (kit's crate `web-cef`), built from our source at a pinned commit |
+| Helper | `<build>/zypak/`: [zypak](https://github.com/refi64/zypak), built from source at a pinned commit with patches of ours (`delivery/zypak.bst`, `os/patches/zypak/`) |
 | Engine | `libcef.so` without debug symbols, `v8_context_snapshot.bin`, the `.pak` files, `icudtl.dat`, `locales/`, the software Vulkan files |
-| Licences | CEF's `LICENSE.txt` (BSD), Chromium's `CREDITS.html` for its third-party parts, ours and the Rust crates' |
+| Licences | CEF's `LICENSE.txt` (BSD), Chromium's `CREDITS.html` for its third-party parts, the helper's (BSD), ours and the Rust crates' |
 | One empty file | `lib/web-engine/.ref` inside the extension's files. See [updates](#updates) |
 
 `chrome-sandbox` (setuid) is left out. Ready-made CEF builds carry no H.264 or AAC [inf].
 
-**Two new elements.** `delivery/cef-ready-made.bst` is the only one that knows where the engine's files come from, so our own build replaces it alone. It takes the archive of `kit/crates/web-cef/fetch.sh`, checks that script's SHA-1 and pins a SHA-256. Both archives match the script's sums today, and both hold the two licence files [tried]. `delivery/web-engine.bst` makes the extension. It stops on a library that is neither in the Platform's list nor in the extension.
+**Three elements.** `delivery/zypak.bst` builds the helper. `delivery/cef-ready-made.bst` is the only one that knows where the engine's files come from, so our own build replaces it alone. It takes the archive of `kit/crates/web-cef/fetch.sh`, checks that script's SHA-1 and pins a SHA-256. Both archives match the script's sums today, and both hold the two licence files [tried]. `delivery/web-engine.bst` makes the extension. It stops on a library of the engine's or the helper's that is neither in the Platform's list nor in the extension.
 
 The branch holds the platform's branch because the program and its libraries are built against one Platform. A repair keeps the branch, so it replaces the engine in place and no app is built again.
 
+## Pages are shut in
+
+Pages are shut in by the engine's own protection through a helper (T2783). Flatpak lets nothing inside a package make the engine's own sandbox, so the helper stands where the engine looks for its own, and each page's process is started in a smaller sandbox of the app's, with the engine's filter inside it. The app asks for no right for this.
+
+- The launcher starts the engine through the helper. Without the helper, or where Flatpak gives no smaller sandbox, the engine shows **no page** in a package and says why.
+- Because every file of the engine is in a folder named after its contents, a smaller sandbox, which Flatpak starts with the newest of an extension's files, never runs a newer engine's files under an open app's program. An engine that an app starts after an update shows no page and asks for a restart of the app.
+- `os/tests/web-walls.py` reads, from outside the app's sandbox, what a page's process reaches: no file of the person's, no network of its own, no bus, no other process of the app's. DL7, DL8 and G7's Cosmos run it. `os/tests/web-walls-hosted` runs it on a hosted runner, with the two cases that have to be red (no helper; a helper that runs pages open).
+
 ## A product may not take it
 
-Chromium's own sandbox is off in this program (`no_sandbox` [read]), and the files are not our build. Decided in D570: the ready-made engine may be on the TEST and development images, pinned by hash and with its licences, until our own build is there; never on a product image; nobody signs in to an account until pages are shut in (T2732).
+The files are not our build of Chromium. Decided in D570: the ready-made engine may be on the TEST and development images, pinned by hash and with its licences, until our own build is there; never on a product image.
 
 - the image takes the extension straight into its own installation, for Cosmos (`delivery/core.bst`, T2731), and puts the engine's licence and Chromium's credits in `/usr/share/licenses/rouge-web-engine`;
 - the elements are in `os/files/product-absent`;
@@ -65,9 +76,7 @@ For the system's side, two meanings of `com.rougeos.Apps` are wider (agreed, bui
 
 ## The trap of a smaller sandbox
 
-Flatpak's portal holds the app's and runtime's builds for a smaller sandbox, and no extension's [read]. Today this cannot happen: the engine's processes are children in the app's own sandbox, with the files it started with.
-
-When the pages get their own smaller sandbox, the first one started after an update would load new engine files under the old program. At first: before each such start, the engine looks for `.updated` and, if it is there, starts none and asks for a restart of the app. An update between the look and the start remains; the two programs then compare builds and end. Holding the build in the portal is a patch to Flatpak, and the owner's ruling. The framework's picture helper has the same trap, once its branch is numbered.
+Flatpak's portal holds the app's and runtime's builds for a smaller sandbox, and no extension's [read]: a smaller sandbox gets the newest of an extension's files. So the engine's files are in a folder named after their contents (above), and an engine that would start under an app whose extension was updated looks for `.updated` first and shows no page, with the reason [read, `walls.rs`]. Holding the build in the portal is a patch to Flatpak, and the owner's ruling. The framework's picture helper has the same trap, once its branch is numbered.
 
 ## Disk
 
@@ -91,7 +100,7 @@ A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps n
 | Test | Exists | Shows | Red when |
 | --- | --- | --- | --- |
 | DL6 | yes | the sample app's install brings no engine; the web app's brings it; publishing without the flag is refused | the sample app declares the extension; or the mark is taken out |
-| DL7 | yes | the web app's page is drawn and reports its title; a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE` |
+| DL7 | yes | the web app's page is drawn and reports its title; its process is shut in (`web-walls.py`, and the three checks of `kit/crates/web/tests/walls.rs`); a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE`; the launcher starts the engine with no helper, or with one that runs pages open |
 | DL8 | yes | with the app open, a new engine is installed (by `flatpak update`; the service waits while the app is open, D540); the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
 | DL9 | in DL8 | the disk of two accounts, and of one with an old engine open, written down; after the app closes and the next operation nothing waits to be removed | the old checkout is still there |
 | DL10 | yes | a new engine is published and nothing asks for it: with the app open and somebody there the service's round puts it off (D540), with nobody there the service fetches it; the open app keeps its old files; the next start has the new one (T2378) | updates turned off |

@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T03:49Z
+updated: 2026-12-31T04:23Z
+blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
 parent: T1490
 ---
 
@@ -203,3 +204,18 @@ Lean: 1
 - 2026-12-31T03:47Z unblocked: Desktop 83 landed at 6d5310e686 with T2835. Grouping 031f7ea963 and its test fix 8495b2bee4 with Software for the Apps checks. Installed restore checks remain separate.
 - 2026-12-31T03:48Z Signed e139cdc0b7 on kit/apps-short83 with T851. The Files tree matches 8495b2bee4. Desktop 83 on main matches the tested 8ae83a9a08 outside Markdown. Waiting for the native and compositor builds in 52896288187.
 - 2026-12-31T03:49Z Checked run 52896288187 at 03:49 UTC. Neither architecture had both artifacts yet. The build normally takes four to six minutes. Check until 04:03 UTC, then ask Kit if the builds are still missing.
+- 2026-12-31T03:55Z Both compilers and both compositors had published their files by 03:55 UTC. Pushed e139cdc0b7 on kit/apps-short83. Allow six and a half minutes for the short checks and ten more before checking with Kit.
+- 2026-12-31T03:57Z The 15-second plan in 52897332399 selected the short path for e139cdc0b7. Four jobs running at 03:57 UTC, unit and screens on arm64 and x86_64.
+- 2026-12-31T04:06Z Run 52897332399 passed at e139cdc0b7. I checked all four job summaries. Both architectures passed the unit and screen checks, including 336 component checks and two conformance checks apiece, with no unjudged results. Files matches 8495b2bee4.
+- 2026-12-31T04:07Z Landed with Software at c21330eeac on main. Verified that the merged Apps tree matches e139cdc0b7. OS and Kit have the revision and database change. Full run 52898727777 queued at 04:06 UTC. Check by 04:34 UTC.
+- 2026-12-31T04:07Z blocked: Needs the first TEST image containing c21330eeac. Check keyboard focus on sign-in, desktop restore, a refused write, a crash partway through restore, manual launch, Close and expiry. Preserve unrelated folders and uncertain rows.
+- 2026-12-31T04:07Z OS confirmed c21330eeac for image 35, after image 34 lands. This will be the first installed check with the desktop and Files fixes together.
+- 2026-12-31T04:09Z unblocked: I checked the image 35 trial against c21330eeac. Its preflight expects 81468113 as an ancestor. Desktop 83 landed in a combined commit and fails that test. Fix the preflight and check that restored rows belong to the new Files process before running on the image.
+- 2026-12-31T04:10Z The image 35 candidate at c042363850 pins c21330eeac in Files, the Kit host and both compositor elements. Both landed changes are ancestors of that pin. The Files source matches 8495b2bee4 and all three compositor files from the keyboard repair match 4e1521f751.
+- 2026-12-31T04:11Z Prepared the image 35 trial. It checks schema 8 and the running Files unit on both sides of each saved-row reading at the ownership checkpoints. Reports must change owner across the desktop restart before input while keeping its folder, key and placement.
+  - The local preflight accepted c042363850 and rejected image 33. Shell, Python and the generated read-only G8 reader passed syntax checks. The focus sampling routines are unchanged. No hosted job or guest ran.
+- 2026-12-31T04:12Z I compared the focus and observation routines with the image 33 follow-up. They are unchanged. I ran the revised preflight against three revisions. It accepts the image 35 candidate and rejects both image 34 and image 33. No installed result yet.
+- 2026-12-31T04:12Z blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
+- 2026-12-31T04:14Z Full run 52898727777 was still queued after seven minutes behind desktop 83. I checked the earlier run. Kit has the one failed Pages sample. The Apps jobs on the short branch passed.
+- 2026-12-31T04:22Z OS started full image 35 run 52900457815 at c042363850. I asked for the TEST artifact and matching work branch for the x86_64 check. Our full Kit run started at 04:17 UTC after 11 minutes in the queue.
+- 2026-12-31T04:23Z OS confirmed base/joint-35 at c042363850 for the trial. Run it once the x86_64 image job in 52900457815 has passed and its TEST artifact is available. OS will send the result of the image job.

@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T07:04Z
-blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
+updated: 2026-12-31T04:34Z
+blocked: Left: a real stick pulled out at the test PC, the cost for one large file, and the dialog that names the app.
 parent: T2034
 ---
 
@@ -26,7 +26,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 
 ## Done when
 
-- [ ] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- [x] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
 - [ ] The service says for each drive: safe to pull out, being written to, or in use, and by which app or program, with the name a person knows
 - [ ] What it costs in speed is measured: many small files and one large one, with and without it
 - [ ] An app that holds the drive can be asked to close, and the eject goes on after it; nothing is ended without the person's yes, and what an app has not saved is said first
@@ -251,3 +251,5 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Repaired in the test: 0 of 60 blank sticks failed with it, 15 of 240 without. A stick formatted elsewhere is read normally.
   - Left: a real stick at the test PC, and the cost in speed.
 - 2026-12-30T07:04Z On the test PC with image 30. Left: a real stick, and what it costs in speed.
+- 2026-12-31T04:34Z checked: A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- 2026-12-31T04:34Z blocked: Left: a real stick pulled out at the test PC, the cost for one large file, and the dialog that names the app.
