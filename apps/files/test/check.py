@@ -3,7 +3,6 @@ from pathlib import Path
 import json
 import os
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -325,77 +324,69 @@ def trash_unavailable(app, home):
         check(f"files-home.trash-{route}-kept", kept == originals and not node(app, dialog), [kept, focused(app)])
 
 
-def trash_view(bundle, args):
-    """T2885. Open Trash and Put Back over the account's private Trash. Files finds it at a fixed
-    place under /home, so this makes one there, only in CI and only where nothing exists."""
-    volume = Path(f"/home/.volume/{os.getuid()}")
-    if not os.environ.get("CI") or volume.exists():
-        print("SKIP files-home.trash-view: no private Trash can be made here", flush=True)
-        return
-    try:
-        volume.mkdir(parents=True)
-    except OSError as error:
-        print(f"SKIP files-home.trash-view: {error}", flush=True)
-        return
+def trash_view(root):
+    """T2885. Open Trash and Put Back over a generated volume with its own private Trash."""
+    bundle = str(root / "trash.mjs")
+    subprocess.run([NODE, CLI, "build", "--entry", "test/trash.ts", "--css", "src/app.css", "--out", bundle],
+                   cwd=APP, check=True, timeout=60)
+    volume = root / "volume"
     home = volume / "files"
     trash = volume / "trash" / "files"
+    for folder in (home / "Documents", trash, volume / "trash" / "info"):
+        folder.mkdir(parents=True, mode=0o700)
+    (home / "A.txt").write_bytes(b"first")
+    (home / "Z.txt").write_bytes(b"last")
+
+    def start():
+        return App(bundle=bundle, cwd=APP, size=None,
+                   env={**launch_env(root), "KIT_LANG": "en", "FILES_TRIAL": str(volume)})
+
+    def names():
+        return sorted(path.name for path in trash.iterdir())
+
+    app = start()
     try:
-        for folder in (home / "Documents", trash, volume / "trash" / "info"):
-            folder.mkdir(parents=True, mode=0o700)
-        (home / "A.txt").write_bytes(b"first")
-        (home / "Z.txt").write_bytes(b"last")
-
-        def start():
-            return App(bundle=bundle, cwd=APP, size=None, args=args, env={**launch_env(home), "KIT_LANG": "en"})
-
-        def names():
-            return sorted(path.name for path in trash.iterdir())
-
-        app = start()
-        try:
-            for name in ("A.txt", "Z.txt"):
-                click(app, "files-table-" + name)
-                key("Delete")
-                check(f"files-home.trash-move-{name[0]}", wait_for(lambda: name in names()), names())
-        finally:
-            app.stop()
-
-        # Another window, after the one that moved them is gone.
-        app = start()
-        try:
-            check("files-home.trash-place", bool(wait_for(lambda: node(app, "files-sidebar-/trash"))), focused(app))
-            click(app, "files-sidebar-/trash")
-            check("files-home.trash-list", bool(wait_for(
-                lambda: node(app, "files-trash-A.txt") and node(app, "files-trash-Z.txt"))), names())
-            capture(app, "trash-view")
-            click(app, "files-trash-A.txt")
+        for name in ("A.txt", "Z.txt"):
+            click(app, "files-table-" + name)
             key("Delete")
-            key("ctrl+BackSpace")
-            app.inspect.idle(5)
-            check("files-home.trash-delete-keeps", names() == ["A.txt", "Z.txt"] and not node(app, "files-restore"),
-                  names())
-            click(app, "files-toolbar-put-back")
-            check("files-home.trash-put-back", wait_for(lambda: (home / "A.txt").is_file()
-                  and "selected" in node(app, "files-table-A.txt").get("states", [])), [names(), focused(app)])
-
-            (home / "Z.txt").write_bytes(b"occupant")
-            click(app, "files-sidebar-/trash")
-            check("files-home.trash-remaining", bool(wait_for(
-                lambda: node(app, "files-trash-Z.txt") and not node(app, "files-trash-A.txt"))), names())
-            click(app, "files-trash-Z.txt")
-            click(app, "files-toolbar-put-back")
-            problem = wait_for(lambda: node(app, "files-restore"))
-            check("files-home.trash-keep-both", problem.get("label") == "Keep Both Files?", problem.get("label"))
-            if problem:
-                capture(app, "trash-keep-both")
-                click(app, "files-restore-confirm")
-            check("files-home.trash-kept-both", wait_for(lambda: (home / "Z 2.txt").is_file())
-                  and (home / "Z 2.txt").read_bytes() == b"last" and (home / "Z.txt").read_bytes() == b"occupant"
-                  and names() == [], names())
-        finally:
-            app.stop()
+            check(f"files-home.trash-move-{name[0]}", wait_for(lambda: name in names()), names())
     finally:
-        shutil.rmtree(volume)
+        app.stop()
+
+    # Another window, after the one that moved them is gone.
+    app = start()
+    try:
+        check("files-home.trash-place", bool(wait_for(lambda: node(app, "files-sidebar-/trash"))), focused(app))
+        click(app, "files-sidebar-/trash")
+        check("files-home.trash-list", bool(wait_for(
+            lambda: node(app, "files-trash-A.txt") and node(app, "files-trash-Z.txt"))), names())
+        capture(app, "trash-view")
+        click(app, "files-trash-A.txt")
+        key("Delete")
+        key("ctrl+BackSpace")
+        app.inspect.idle(5)
+        check("files-home.trash-delete-keeps", names() == ["A.txt", "Z.txt"] and not node(app, "files-restore"),
+              names())
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-put-back", wait_for(lambda: (home / "A.txt").is_file()
+              and "selected" in node(app, "files-table-A.txt").get("states", [])), [names(), focused(app)])
+
+        (home / "Z.txt").write_bytes(b"occupant")
+        click(app, "files-sidebar-/trash")
+        check("files-home.trash-remaining", bool(wait_for(
+            lambda: node(app, "files-trash-Z.txt") and not node(app, "files-trash-A.txt"))), names())
+        click(app, "files-trash-Z.txt")
+        click(app, "files-toolbar-put-back")
+        problem = wait_for(lambda: node(app, "files-restore"))
+        check("files-home.trash-keep-both", problem.get("label") == "Keep Both Files?", problem.get("label"))
+        if problem:
+            capture(app, "trash-keep-both")
+            click(app, "files-restore-confirm")
+        check("files-home.trash-kept-both", wait_for(lambda: (home / "Z 2.txt").is_file())
+              and (home / "Z 2.txt").read_bytes() == b"last" and (home / "Z.txt").read_bytes() == b"occupant"
+              and names() == [], names())
+    finally:
+        app.stop()
 
 
 def rename_from_menu(app, view, pane, previous, original):
@@ -842,7 +833,8 @@ def main():
         finally:
             app.stop()
     show_item(bundle)
-    trash_view(bundle, args[args.index("--bundle") + 2:])
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-") as root:
+        trash_view(Path(root).resolve())
     with tempfile.TemporaryDirectory(dir=output, prefix="files-disks-") as root:
         disk_scenes(Path(root).resolve())
 
