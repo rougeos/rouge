@@ -162,8 +162,10 @@ def run(d, manager):
     time.sleep(3.5)
     d.click_in(notes)
     again = d.comes()
-    # At once, on the button: it does not count yet.
+    # At once, on each button: neither counts yet. Wait first, which the compositor judges nothing of.
     if again:
+        d.button(notes, "cancel")
+    if again and d.shown() is not None:
         d.button(notes, "confirm")
     time.sleep(0.8)
     was = ended(manager)
