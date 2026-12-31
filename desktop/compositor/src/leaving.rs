@@ -684,7 +684,7 @@ impl Comp {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             // On two screens, it is of the one that shows most of it: a popup as well.
             if !is_moving
-                && let Some(loc) = self.space.element_location(w)
+                && let Some(loc) = self.space.drawn_location(w)
                 && with_states(root, |s| surface_primary_scanout_output(root, s)).is_some_and(|o| o == *output)
             {
                 let id = win_id(w);
@@ -695,7 +695,7 @@ impl Comp {
                 continue;
             }
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
-            let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
+            let Some(loc) = self.space.drawn_location(w).filter(|_| !popups.is_empty()) else { continue };
             // Its window's surface in the scene (render.rs, `content` and `window_framed`).
             let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
             let corner = crate::shape::sane_rect(w.geometry()).loc;

@@ -836,7 +836,11 @@ impl Comp {
         let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
             Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
-            Mode::Maximized => self.zoomed_rect(w.toplevel()?),
+            Mode::Maximized => {
+                let mut to = self.zoomed_rect(w.toplevel()?);
+                to.loc += self.space.slide(w);
+                to
+            }
             Mode::Normal => Rectangle::new(loc, crop?),
         };
         let geo = crate::shape::own(w);

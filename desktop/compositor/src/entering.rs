@@ -299,7 +299,7 @@ impl Comp {
                 return self.ways.has(root);
             }
             let Some(at) = self.space.element_location(w) else { return false };
-            e.middle = self.middle_of(w, at, at, corner, scale);
+            e.middle = self.middle_of(w, at, at + self.space.slide(w), corner, scale);
             let since = *e.since.get_or_insert(first);
             (e.look, e.speed) = look(held.unwrap_or_else(|| now.saturating_duration_since(since)), is_reduced);
             held.is_some() || e.look.strength <= 1.0 - ENDED

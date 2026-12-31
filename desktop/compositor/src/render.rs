@@ -194,6 +194,10 @@ pub struct SceneInput<'a> {
     pub of_screen: Option<ScreenId>,
     /// Windows slide to the desktop's side or back (way_back.rs): those away are drawn too.
     pub is_sliding: bool,
+    /// Of those that slide, the ones drawn over the bar and the dock (way_back.rs, `way_back_over_the_bar`),
+    /// and whether this is their part of the pass: the rest of the windows is drawn without them.
+    pub over_bar: Vec<Window>,
+    pub is_over_pass: bool,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.
@@ -345,6 +349,8 @@ macro_rules! scene_input {
             cards: $c.cards(screen),
             of_screen: $c.pass_of(screen),
             is_sliding: $c.way_back.is_sliding(),
+            over_bar: $c.way_back_over_the_bar(screen),
+            is_over_pass: false,
             output: &$c.screens[screen].output,
             scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
@@ -2408,6 +2414,16 @@ where
         .rev()
         .filter(|l| !crate::personal_setup::is_of_setup(l.wl_surface()) && !s.setup.surfaces.contains(*l))
         .partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // A full screen window that slides is over the bar and the dock, which it uncovers (way_back.rs): the
+    // rest is as with none.
+    let is_covering = s.front_full || !s.over_bar.is_empty();
+    let as_with_none;
+    let s = if s.over_bar.is_empty() {
+        s
+    } else {
+        as_with_none = SceneInput { front_full: false, bar_down: None, ..s.clone() };
+        &as_with_none
+    };
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it. What lies
     // beside the desktop's edge has its own place, whichever it asks for.
@@ -2417,7 +2433,7 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
-        .filter(|l| s.front_full && s.bar_down.is_none_or(|(down, height)| down < height) || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
+        .filter(|l| is_covering && s.bar_down.is_none_or(|(down, height)| down < height) || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
         .partition(|l| l.layer() == Layer::Overlay);
     // Under the question about the paused apps, which is over all others, the color that says so. On
     // every screen.
@@ -2431,6 +2447,9 @@ where
         out.push(OutElems::Solid(scrim));
     }
     layers(r, &mut out, s, &map, overlay, scale);
+    if !s.over_bar.is_empty() {
+        windows(r, &mut out, &SceneInput { is_over_pass: true, ..s.clone() }, out_geo, scale);
+    }
     if !cards.is_empty() {
         let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
         layers(r, &mut out, s, &map, &bar, scale);
@@ -2747,7 +2766,7 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    for w in s.windows().rev() {
+    for w in s.windows().rev().filter(|w| s.over_bar.contains(w) == s.is_over_pass) {
         // What has gone from over it (leaving.rs).
         if !s.gone_windows.is_empty() {
             let id = crate::state::win_id(w);
@@ -2815,7 +2834,7 @@ where
         }
         s.entering.has(crate::state::win_id(w), own, out.len());
     }
-    if !s.gone_windows.is_empty() {
+    if !s.gone_windows.is_empty() && !s.is_over_pass {
         let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
         crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }
