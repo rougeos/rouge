@@ -253,7 +253,8 @@ fn dashes(n: u32, cell: CellPixels, rects: &mut Vec<Rect>) {
     let is_upright = at >= 2;
     let (long, short) = if is_upright { (cell.height, cell.width) } else { (cell.width, cell.height) };
     let Some((a, b)) = across(weight, (short - cell.light) / 2, cell.light)[0] else { return };
-    let gap = (long / (count * 3)).max(1);
+    // Half of a dash and its gap, so that a gap shows at every size.
+    let gap = (long / (count * 2)).max(1);
     for i in 0..count {
         let from = i * long / count + gap / 2;
         let to = ((i + 1) * long / count - (gap - gap / 2)).max(from + 1);
