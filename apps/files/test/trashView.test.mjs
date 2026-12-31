@@ -328,6 +328,39 @@ test("the list follows items that arrive and leave from elsewhere", async t => {
   assert.ok(account.reads.handles.every(handle => handle.fd === -1));
 });
 
+test("a long run of changes from elsewhere neither fails the list nor reads for each one", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  const pause = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
+  const counts = [];
+  // Every read is overtaken by another arrival, as while another window moves many items.
+  let arrivals = 0;
+  account.reads.wait = async () => {
+    counts.push(ui.table().rows.length);
+    if (arrivals < 8) {
+      await writeFile(join(account.trash, `Arrival ${++arrivals}.txt`), "new");
+      // A watch on a Mac can report this much later than one on Linux.
+      await pause(150);
+      throw Object.assign(new Error(), { code: "ESTALE" });
+    }
+  };
+  await writeFile(join(account.trash, "Arrival 0.txt"), "new");
+  for (let i = 0; i < 500 && !ui.table().rows.some(row => row.name === "Arrival 8.txt"); i++) {
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)));
+  }
+  assert.ok(ui.table().rows.some(row => row.name === "Arrival 8.txt"));
+  assert.ok(counts.every(count => count > 0), "the list stayed up: " + counts);
+
+  account.reads.wait = async () => { counts.push("read"); };
+  counts.length = 0;
+  for (let i = 0; i < 30; i++) {
+    await writeFile(join(account.trash, `Later ${i}.txt`), "new");
+    await act(() => pause());
+  }
+  await until(() => ui.table().rows.some(row => row.name === "Later 29.txt"));
+  assert.ok(counts.length <= 5, `${counts.length} reads for 30 arrivals`);
+});
+
 test("an item another window restored is not put back twice", async t => {
   const account = await home(t);
   const ui = await trashScreen(t, account);

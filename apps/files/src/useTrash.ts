@@ -3,6 +3,7 @@
 import { watch, type FSWatcher } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { controller, log } from "@rouge-kit/react";
 import { byteLabel, nameBytes, nameKey } from "./byteNames.ts";
@@ -54,6 +55,9 @@ interface Listing {
 const LOADING: Listing = { status: "loading", items: [] };
 // A folder that never settles is reported rather than read for ever.
 const CHANGED_READS = 5;
+// Another window moving many items changes Trash every few milliseconds. The
+// next read waits, so that reading does not take the time from the moving.
+const READ_PAUSE = 250;
 
 export function keyLabel(key: string) {
   return key.startsWith("\0") ? byteLabel(nameBytes(key)) : key;
@@ -181,7 +185,7 @@ export const useTrash = controller(function useTrash(
         await trash.directory.close().catch(() => {});
       }
     };
-    // One read at a time. Changes that arrive meanwhile make one more.
+    // One read at a time. Changes that arrive meanwhile make one more, after a pause.
     const read = async () => {
       isDirty = true;
       if (isReading) return;
@@ -195,12 +199,15 @@ export const useTrash = controller(function useTrash(
           if (!stop.signal.aborted) setListing(next);
         } catch (error) {
           if (stop.signal.aborted) break;
-          if ((error as NodeJS.ErrnoException).code === "ESTALE" && ++changed < CHANGED_READS) {
+          // A change reported during the read explains it: keep what is shown.
+          const isStale = (error as NodeJS.ErrnoException).code === "ESTALE";
+          if (isStale && !isDirty && ++changed < CHANGED_READS) {
             isDirty = true;
-          } else {
+          } else if (!isStale || !isDirty) {
             setListing({ status: "failed", items: [] });
           }
         }
+        await setTimeout(READ_PAUSE, undefined, { signal: stop.signal }).catch(() => {});
       }
       isReading = false;
       if (stop.signal.aborted) unwatch();
