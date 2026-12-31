@@ -28,7 +28,8 @@ pub fn is_folder(word: &str) -> bool {
         Some(own) => are_parts(own),
         None => name.split_once('/').map_or_else(|| name == "user" || BASES.contains(&name), |(base, below)| BASES.contains(&base) && are_parts(below)),
     };
-    is_one && name.chars().count() <= NAME_MAX && !name.chars().any(is_refused)
+    // All of the person's folders to change them is the word `files` alone.
+    is_one && word != "folder:rw:user" && name.chars().count() <= NAME_MAX && !name.chars().any(is_refused)
 }
 
 /// Control characters, and those that change which way a line is read.
@@ -68,7 +69,8 @@ mod tests {
     fn a_folder_word_has_one_form() {
         let long = "x".repeat(NAME_MAX - "xdg-download/".len());
         let longest = format!("xdg-download/{long}");
-        for name in ["user", "~/user/Projects", "~/user/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
+        assert!(is_folder("folder:ro:user"));
+        for name in ["~/user/Projects", "~/user/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
             for level in ["rw", "ro"] {
                 assert!(is_folder(&format!("folder:{level}:{name}")), "{name}");
             }
@@ -77,7 +79,7 @@ mod tests {
         for name in ["", "home", "host", "~/x", "~/user", "~/user/", "~/user/.x", "~/user/a/..", "user/Projects", "xdg-templates", "xdg-config/x", "Downloads", "/media", "xdg-download/", "xdg-download//x", "xdg-download/..", "xdg-download/../x", "xdg-download/.", "xdg-download/.x", "xdg-download/a\nb", "xdg-download/a\u{202e}b", "xdg-download/a\u{2066}b", &longer] {
             assert!(!is_folder(&format!("folder:rw:{name}")), "{name:?}");
         }
-        for word in ["folder:xdg-download", "folder:create:xdg-download", "folder::xdg-download", "files", "folder:rw"] {
+        for word in ["folder:xdg-download", "folder:create:xdg-download", "folder::xdg-download", "folder:rw:user", "files", "folder:rw"] {
             assert!(!is_folder(word), "{word}");
         }
     }
