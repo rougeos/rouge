@@ -903,7 +903,7 @@ impl Tree {
 
     /// The node is in the tree: not deleted, and not of a window that has been taken out and waits
     /// to be let go.
-    pub fn is_attached(&self, id: NodeId) -> bool {
+    pub fn is_shown(&self, id: NodeId) -> bool {
         self.top_of(id).is_some_and(|top| self.root.contains(&top))
     }
 
