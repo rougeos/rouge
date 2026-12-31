@@ -58,9 +58,15 @@ const Target = tiwi(Pressable)`
   ${{
     look: {
       status: `px-0.5`,
-      mark: `ps-2 pe-0.5`,
+      mark: `
+        ps-2
+        pe-0.5
+      `,
       title: `pe-0.5`,
-      clock: `ps-0.5 pe-2`,
+      clock: `
+        ps-0.5
+        pe-2
+      `,
       tile: `px-0.5`,
       apps: `px-0.5`,
       count: `px-0.5`,

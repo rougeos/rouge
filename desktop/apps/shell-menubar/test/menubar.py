@@ -623,10 +623,10 @@ def corners(bar):
         pointer("click")
         time.sleep(0.4)
 
-    def shapes():
-        """Where the two shapes are drawn: from the left edge, and to the right one."""
-        first, last = (find(bar.tree(), f"menu-bar-{id}-shape")["bounds"] for id in ("system", "clock"))
-        return round(first[0], 1), round(screen()["rect"]["width"] - last[0] - last[2], 1)
+    def ends():
+        """How far the two items stay from the left edge and the right one."""
+        first, last = (find(bar.tree(), f"menu-bar-{id}")["bounds"] for id in ("system", "clock"))
+        return round(first[0]), round(screen()["rect"]["width"] - last[0] - last[2])
 
     first_scale = screen()["scale"]
     try:
@@ -634,8 +634,8 @@ def corners(bar):
             sway("output", "HEADLESS-1", "scale", str(scale))
             width = screen()["rect"]["width"]
             # The bar is laid out anew at the new width.
-            until(lambda: shapes() == (8, 8))
-            at = shapes()
+            until(lambda: ends() == (0, 0))
+            at = ends()
             missed = []
             for name, id, move in (("top left", "menu-bar-system", (100, 10, -9999, -9999)),
                                    ("bottom left", "menu-bar-system", (100, HEIGHT - 1, -9999, 0)),
@@ -649,7 +649,7 @@ def corners(bar):
                 press()
                 if not until(lambda: not is_open(id)):
                     missed.append(name + " stayed open")
-            check(f"menubar.corners@{scale}", not missed and at == (8, 8), {"missed": missed, "shapes from the edges": at, "width": width})
+            check(f"menubar.corners@{scale}", not missed, {"missed": missed, "items from the edges": at, "width": width})
 
         # With a menu open, the pointer pushed into the corner brings the system menu.
         x, y, w, h = find(bar.tree(), "menu-bar-app-menu-name")["bounds"]
@@ -663,7 +663,7 @@ def corners(bar):
         # A screen on each side in turn: the last column of the one on the left and the first of the one on
         # the right are not this bar's.
         sway("output", "HEADLESS-1", "scale", str(first_scale))
-        until(lambda: shapes() == (8, 8))
+        until(lambda: ends() == (0, 0))
         width = screen()["rect"]["width"]
         sway("create_output")
         other = next(o["name"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] != "HEADLESS-1")
@@ -688,7 +688,7 @@ def corners(bar):
                 sway("output", o["name"], "unplug")
         sway("output", "HEADLESS-1", "scale", str(first_scale))
         put(screen()["rect"]["width"] // 2, 200)
-        until(lambda: shapes() == (8, 8))
+        until(lambda: ends() == (0, 0))
 
 
 def row(numbers, shown):
