@@ -1,11 +1,11 @@
 ---
 id: T2881
 title: Web view: replace Chrome's default scrollbars with Rouge's scrollbar look
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:16Z
+updated: 2026-12-31T10:51Z
 parent: T2691
 ---
 
@@ -38,3 +38,8 @@ In browser, the scrollbars are Chrome's and the intertial scrolling doesn't work
   - Not seen yet in a real window on the laptop.
 - 2026-12-31T09:16Z assigned: kit-coordinator
 - 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 85th desktop build. Web pages have the desktop's own scroll bars. Not yet seen in a real window on the laptop.

@@ -2,10 +2,10 @@
 id: T2888
 title: Drags: files dragged out of a table and an icon grid, and a place that shows it takes them
 status: in-progress
-owner: t2888-drag-files
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:04Z
+updated: 2026-12-31T11:44Z
 parent: T1627
 ---
 
@@ -43,3 +43,5 @@ Today a row of a `List` and any single element can be dragged out (T1627). Files
 - 2026-12-31T09:30Z Its agent found that one of the framework's own tests, the list of what the core and the apps say to each other, was not brought up to date. The repair is running; the 86th build takes the repaired version.
 - 2026-12-31T09:41Z Repaired and ready for the 86th build (26da93f6b3): the framework's own tests pass on both processors, and a new test finds two events that share one number.
 - 2026-12-31T10:04Z Read and accepted for the 86th build. Selected rows of a table can be dragged out as files; with 10,000 files the arrow keys cost the same as before.
+- 2026-12-31T11:44Z assigned: kit-coordinator
+- 2026-12-31T11:44Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

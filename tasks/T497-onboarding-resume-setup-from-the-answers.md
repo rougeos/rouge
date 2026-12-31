@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:05Z
-blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
-waiting: the owner
+updated: 2026-12-31T12:21Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -114,6 +112,16 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Kit is comparing designs for the two-line rows in T2823. This preview keeps the current row so you can judge the shorter wording separately.
   - Is the location explanation short enough now?
 - 2026-12-31T07:05Z agent: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
+- 2026-12-31T11:07Z owner: - Shorter location services description needed. Maybe just: Data is sent to rouge servers to estimate your location.
+  - Enable all by default.
+  - When moving to the personal setup, we need to blur fade the background wallpaper. Like we do on lock screen when switching profile.
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: I’ll shorten the location line, start all three switches on and match the lock screen’s wallpaper transition into Personal setup. This preview sends nothing.
+- 2026-12-31T11:17Z agent, iteration 11: Does the wallpaper fade into Personal setup the way you expected? Start in Your first account. Enter a made-up name and continue. Tick “I’ve saved my recovery key” and continue again. The key is a sample. You don’t need to copy it.
+  - In Privacy, all three switches now start on and the location explanation takes one line. The preview sends nothing.
+- 2026-12-31T11:51Z owner: Yes, that's good. Ship it!
+- 2026-12-31T12:00Z agent, state: seen
+- 2026-12-31T12:00Z agent: I’ll take the approved Privacy page and wallpaper transition through verification. The reporting switches will stay local until the separate decisions about sending reports are settled.
 
 ## Done when
 
@@ -408,3 +416,35 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - OS confirmed that setup can change the static computer name. The real app should suggest the system name and check that an edit is accepted and kept. The preview still uses the sample account suggestion.
 - 2026-12-30T23:52Z blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
 - 2026-12-31T07:05Z blocked: Does the Privacy screen during first setup explain location briefly enough? Location starts on. Check how the computer estimates your location and how to enter your city instead.
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - - Shorter location services description needed. Maybe just: Data is sent to rouge servers to estimate your location.
+  - Enable all by default.
+  - When moving to the personal setup, we need to blur fade the background wallpaper. Like we do on lock screen when switching profile.
+- 2026-12-31T11:16Z The lock screen uses CrossFade with a 600 ms duration and 12 pt blur when profiles change. The renderer keeps a short fade without blur for reduced motion. I’ll use that same transition on the setup background alone.
+- 2026-12-31T11:16Z All three switches start on. The location explanation fits one line. Turning location off still reveals City or town. Choices stay local to the preview.
+  - The onboarding type check passed and all six entries drew in light and dark at 1× and 2×. Both Privacy trees show three checked switches.
+  - To see the wallpaper fade, start in Your first account, enter a sample name, continue, confirm the sample recovery key and continue again. Personal setup opens after the transition. The off-screen pictures show the endpoints only.
+- 2026-12-31T11:17Z I inspected Privacy and Personal setup on kit/t497-round5 at 57992a692b. Location, usage data and error reports each start on. The session still stores no answers. The lock screen transition applies to the wallpaper only. The owner can try the motion from Your first account.
+- 2026-12-31T11:17Z blocked: Does the wallpaper fade into Personal setup the way you expected? Start in Your first account. Enter a made-up name and continue. Tick “I’ve saved my recovery key” and continue again. The key is a sample. You don’t need to copy it.
+- 2026-12-31T11:21Z D576 records the owner’s December 31 choice for the three switches in setup. It replaces the earlier instruction to start the two reporting switches off. Report contents, recipients and protections stay open in Q129. This preview sends nothing.
+- 2026-12-31T12:00Z unblocked
+- 2026-12-31T12:00Z The owner, 2026-12-31, on iteration 11
+  - Yes, that's good. Ship it!
+- 2026-12-31T12:01Z Approved design frozen at 57992a692b on kit/t497-round5. The Privacy page follows the time zone. Three switches start on. The location explanation occupies one line and switching location off reveals the city field. The blur is 12 pt and the fade lasts 600 ms. Only the wallpaper changes during the transition to Personal setup.
+  - The old branch includes an earlier copy of Kit controls and its account and network callbacks simulate success. Carry the approved screens onto current Kit separately. Coordinate the T1757 entry and sign-in handoff with OS and Kit. Keep reporting off while Q129 is open.
+- 2026-12-31T12:03Z Kit requested the first reviewed pieces on main for desktop 87. Started kit/t497-setup from b1f86486a3 with no changes from the old framework. OS T2944 covers the installed program. OS T2945 covers the privacy answers including city. There is no agreed storage location for them yet.
+  - Implement the approved Privacy controls separately from persistence and sending. Check the initial choices, each switch, a manual city and restored answers. Coordinate the signed-in screen with Kit. The two starts cannot share a process.
+- 2026-12-31T12:03Z Read-only handoff review found that T1817 passes the account name, language and keyboard. The setup folder is cleared after creation. OS and Kit need a durable handoff for the three privacy choices and optional place, plus a way to open unfinished Personal setup at sign-in. T2944 covers the image.
+- 2026-12-31T12:03Z Privacy controls will take a draft from the parent. Confirming with location on will omit any city still in the draft.
+- 2026-12-31T12:04Z Separating the 504 × 528 setup panel from the approved screen. The caller supplies the question, answers and navigation handlers.
+- 2026-12-31T12:04Z Extracted SetupPanel and compared it with 57992a692b. The question scrolls above Back and Continue, with the same IDs and larger text and contrast options. Integration checks follow with Privacy.
+- 2026-12-31T12:04Z Privacy rows match the approved labels, descriptions and control IDs. Added tests for all eight switch combinations and for omitting hidden or blank cities. The coordinator will run the checks.
+- 2026-12-31T12:06Z Kit T2946 covers Personal setup before the desktop in the signed-in session. Confirm the appearance changes before clearing the due flag. A failed read is different from an absent flag. After an uncertain write, reread the account. Kit accepted the wallpaper timing and sharp controls. T2947 covers the saved computer name.
+  - OS T2945 proposes saving answers per account when it is created. Missing consent cannot enable any sharing. OS T2948 will provide the offline list. Only a selected city may become an answer. Keep unmatched text in the draft alone.
+- 2026-12-31T12:06Z The new workspace passed the immutable install and the lock check with 48 workspaces. The focused type check, six structure checks and four initial answer tests passed. The ordinary and larger text Privacy panels rendered in both appearances at 1× and 2×. I compared the 1× heading, switches and navigation bounds with iteration 11. All six match.
+  - The draft helper still accepts any typed city. Tighten that before handoff. These are checks of a panel in isolation, with no system bar, real account or installed service.
+- 2026-12-31T12:10Z I read the full proposal for T2946 at dc200ad710. The program draws the gold, wallpaper and controls. The compositor keeps the desktop covered. Use a shared clock for the gold on both starts. The last computer frame has only the bar and gold. Use LeavingScreen over the actual desktop for the way out.
+  - T2949 covers Match Wallpaper. Keep the choice independent of the color itself. Verify the five built-in pictures on the real desktop. OS corrected rollback behavior. If an older image rewrites the account, unknown fields can be lost. A missing privacy choice cannot authorize sharing.
+- 2026-12-31T12:21Z The setup panel and Privacy page are on kit/t2868-account at 181236e0cf for desktop 87. The five answer checks include all eight switch combinations, missing answers and refusing unselected city text. The panel, title, switches and navigation match iteration 11 at 1× and 2×. I also checked larger text with a city. The new workspace installs with the existing dependency versions.
+  - This is a panel and a draft only. The isolated canvas omits the system bar. It cannot create accounts, look up cities, install the program or send reports. Shared Linux trials with T2868 are running.

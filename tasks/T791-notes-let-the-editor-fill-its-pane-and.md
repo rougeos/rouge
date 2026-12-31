@@ -2,10 +2,10 @@
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
 status: in-progress
-owner: t791-note-place
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T10:10Z
+updated: 2026-12-31T11:50Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -305,3 +305,5 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - After a crash the last few seconds of movement can be lost, never text.
 - 2026-12-31T10:10Z Head 72e94a41fc. The four points: the comment says { line }; without the change 19 of 22 place checks fail on arm64, the tightened first-frame check among them (gh-52942353712); x86_64 kit-core whole and 22 place checks pass (gh-52942368717); canvas 'Places' rendered on a hosted runner and looked at, vp lint has the same 8 warnings as the base and no new one (gh-52945411455). yarn test's openFile and matchFilters pass with the checks' hooks built in; remote.md says so.
 - 2026-12-31T10:10Z Finished and accepted for the 86th build: a note opens again where it was left, with the first picture already there. 22 checks of it are green on both processors, and 19 of them are red without the change.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
