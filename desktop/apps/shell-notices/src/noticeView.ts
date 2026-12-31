@@ -1,6 +1,6 @@
 // A notice as it is drawn: its row made into words, in the language of this moment, with its app's
 // name and icon and what a press on it does.
-import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit/intl";
+import { currentLanguage, formatDate, formatTime, languageTag, plural, t, type Text } from "@rouge-kit/intl";
 import type { AppIconFile } from "@rouge-kit/system";
 import { DiskText, diskName } from "@rouge-kit/system/disks";
 import type { NoticeCardAction } from "./noticeCard.tsx";
@@ -67,36 +67,23 @@ function diskWords({ disk: told, what, isReopened }: NoticeData): Pick<NoticeVie
   }
 }
 
-/** When the computer turns itself off, and what to do. */
-function batteryWords({ percent, minutes, offPercent }: NoticeData, isNearlyEmpty: boolean): Pick<NoticeView, "title" | "body"> {
+/** What to do, and how long is left, or how much where no time is known: one line. */
+function batteryWords({ percent, minutes }: NoticeData, isNearlyEmpty: boolean): Pick<NoticeView, "title" | "body"> {
   const title = isNearlyEmpty ? t`Battery is almost empty` : t`Battery is low`;
-  // Before the base's service is read, only the charge is known.
-  if (offPercent === undefined) {
-    return { title, body: percent === undefined ? t`Plug in the power adapter.` : t`${plural(percent, { other: "#" })}% is left. Plug in the power adapter.` };
-  }
   if (minutes !== undefined) {
-    const until = Math.max(minutes, 1);
+    const left = Math.max(minutes, 1);
     return {
       title,
       body: isNearlyEmpty
-        ? t`${plural(until, { one: "Connect the charger now. The computer turns off in about a minute.", other: "Connect the charger now. The computer turns off in about # minutes." })}`
-        : t`${plural(until, { one: "Connect the charger. The computer turns off in about a minute.", other: "Connect the charger. The computer turns off in about # minutes." })}`,
+        ? t`${plural(left, { one: "Connect the charger now. # minute left.", other: "Connect the charger now. # minutes left." })}`
+        : t`${plural(left, { one: "Connect the charger soon. # minute left.", other: "Connect the charger soon. # minutes left." })}`,
     };
   }
   if (percent !== undefined) {
-    return {
-      title,
-      body: isNearlyEmpty
-        ? t`Connect the charger now. ${percent}% is left, and the computer turns off at ${offPercent}%.`
-        : t`Connect the charger. ${percent}% is left, and the computer turns off at ${offPercent}%.`,
-    };
+    const charge = new Intl.NumberFormat(languageTag(currentLanguage()), { style: "percent" }).format(percent / 100);
+    return { title, body: isNearlyEmpty ? t`Connect the charger now. ${charge} left.` : t`Connect the charger soon. ${charge} left.` };
   }
-  return {
-    title,
-    body: isNearlyEmpty
-      ? t`Connect the charger now. The computer turns off at ${offPercent}%.`
-      : t`Connect the charger. The computer turns off at ${offPercent}%.`,
-  };
+  return { title, body: isNearlyEmpty ? t`Connect the charger now.` : t`Connect the charger soon.` };
 }
 
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {

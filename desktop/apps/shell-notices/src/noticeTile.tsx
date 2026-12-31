@@ -12,6 +12,10 @@ import type { NoticeView } from "./noticeView.ts";
 //
 
 const SIDE = 32;
+// A battery is centred by its body, its cap hanging beside it: the body is drawn 2 of the glyph's 24
+// units left of the middle, 1.5 pt at 18. A translation stays put right to left, as the glyph does
+// (it is not mirrored); a margin would change sides.
+const BATTERY: ReadonlySet<NoticeView["kind"]> = new Set<NoticeView["kind"]>(["battery", "batteryOut"]);
 const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
   app: appWindow,
   appQuit: appWindow,
@@ -71,7 +75,7 @@ export const NoticeTile: FC<NoticeTileProps> = props => {
     <AppIcon icon={icon} size={SIDE} />
   ) : (
     <Tile role="none" $critical={isCritical} $plain={!isCritical}>
-      <Icon icon={GLYPHS[kind]} size={18} stroke={1.75} />
+      <Icon icon={GLYPHS[kind]} size={18} stroke={1.75} className={BATTERY.has(kind) ? "translate-x-[1.5px]" : undefined} />
     </Tile>
   );
 };

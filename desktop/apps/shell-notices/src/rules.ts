@@ -74,11 +74,9 @@ export type NoticeRow = Row & {
 export interface NoticeData {
   /** Of little space: the bytes that can still be written. */
   readonly bytes?: number;
-  /** Of the battery: its charge, 0 to 100, the minutes until the computer turns itself off, and the
-   *  percent at which it does. */
+  /** Of the battery: its charge, 0 to 100, and the minutes until the computer turns itself off. */
   readonly percent?: number;
   readonly minutes?: number;
-  readonly offPercent?: number;
   /** Of a join that failed: the network's name, as it is shown. A notice with one is never written to the file. */
   readonly network?: string;
   /** Of the offer: how many apps it opens, and how many of those that were open have been removed. */

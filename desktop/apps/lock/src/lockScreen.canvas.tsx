@@ -101,7 +101,7 @@ interface ScreenProps {
 }
 
 const WARNED = noticeView({
-  id: 1, kind: "battery", app: "", appKey: "", title: null, body: null, data: JSON.stringify({ percent: 10, minutes: 14, offPercent: 3 }), posted: NOW.getTime(), isSeen: 0,
+  id: 1, kind: "battery", app: "", appKey: "", title: null, body: null, data: JSON.stringify({ percent: 10, minutes: 14 }), posted: NOW.getTime(), isSeen: 0,
 }, new Map(), new Map(), NOW.getTime());
 
 //
