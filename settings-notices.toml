@@ -543,6 +543,13 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
+[[notice]]
+name = "speakersafetyd's speaker data for the M1 MacBook Air"
+license = "MIT"
+used = "the Apple variant's speaker protection"
+keeper = "mac"
+text = ["os/files/variants/apple/audio-dsp/NOTICE"]
+
 # The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
 # with the package that does.
 

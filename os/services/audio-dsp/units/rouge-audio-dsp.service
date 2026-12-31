@@ -16,8 +16,9 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
-# ProtectSystem=strict keeps the filesystem read-only while granting write access
-# strictly to our private runtime electrical-fault latch directory (/run/rouge-audio-dsp).
+# The run folder is read-only but for the service's own folder, which holds the
+# electrical-fault latch (/run/rouge-audio-dsp).
+ReadOnlyPaths=/run
 RuntimeDirectory=rouge-audio-dsp
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
