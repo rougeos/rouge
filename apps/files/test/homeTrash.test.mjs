@@ -506,6 +506,78 @@ test("Trash lists payloads after reopening and keeps each numbered move separate
   ]);
 });
 
+test("only a matching mark warns about possible missing contents, even without a Put Back path", async t => {
+  const { cache, trash, volume } = await fixture(t);
+  await mkdir(join(volume, files, target.key));
+  let answer = { ...record, isPartial: true };
+  trash.fs.readTrashRecord = async (_, name) => String(name) === target.key ? answer : { kind: "missing" };
+  const row = async () => (await cache.listTrash(trash)).find(entry => entry.key === target.key);
+  const read = () => readTrashItem(trash, target.key);
+  assert.deepEqual(await row(), { kind: "directory", key: target.key, target, deletedAt: undefined, isPartial: true });
+  assert.deepEqual(await read(), { kind: "read", target, isPartial: true });
+
+  for (const field of ["parent", "path"]) {
+    answer = { ...record, isPartial: true, [field]: undefined };
+    assert.deepEqual(await row(), { kind: "directory", key: target.key, target: undefined, deletedAt: undefined, isPartial: true });
+    assert.deepEqual(await read(), { kind: "incomplete", isPartial: true });
+  }
+  for (answer of [{ ...record, isPartial: false }, record]) {
+    assert.equal((await row()).isPartial, undefined);
+    assert.deepEqual(await read(), { kind: "read", target });
+  }
+  for (answer of [{ kind: "missing" }, { kind: "unreadable" }, { ...record, isPartial: true, item: undefined }]) {
+    assert.equal((await row()).isPartial, undefined);
+    assert.equal((await read()).isPartial, undefined);
+  }
+});
+
+test("a fresh marked read checks the current payload and closes only the files folder", async t => {
+  const { cache, trash, volume } = await fixture(t);
+  await mkdir(join(volume, files, target.key));
+  trash.fs.readTrashRecord = async () => ({ ...record, isPartial: true });
+  let current = identified(item);
+  let payload;
+  trash.fs.identifyEntries = async (folder, names) => {
+    payload = folder;
+    return { directory: identified(parent), entries: names.map(() => current) };
+  };
+  const rows = await cache.listTrash(trash);
+  assert.equal(rows.find(row => row.key === target.key).isPartial, true);
+  for (current of [identified(parent), { kind: "unavailable" }, { kind: "failed", code: "EACCES" }, { kind: "missing" }]) {
+    payload = undefined;
+    const read = await readTrashItem(trash, target.key);
+    assert.equal(read.isPartial, undefined);
+    assert.equal(payload.fd, -1);
+    assert.notEqual(trash.directory.fd, -1);
+  }
+  current = identified(parent);
+  assert.ok((await cache.listTrash(trash)).every(row => row.isPartial === undefined && !row.target));
+});
+
+test("a warning cannot follow the files folder when it is replaced during identification", async t => {
+  const { trash, volume } = await fixture(t);
+  const original = join(volume, files);
+  await mkdir(join(original, target.key));
+  trash.fs.readTrashRecord = async () => ({ ...record, isPartial: true });
+  let payload;
+  let checkedNames;
+  trash.fs.identifyEntries = async (folder, names) => {
+    payload = folder;
+    checkedNames = names;
+    await rename(original, join(volume, "previous"));
+    await mkdir(original);
+    await mkdir(join(original, target.key));
+    return { directory: identified(parent), entries: [identified(item)] };
+  };
+  const read = await readTrashItem(trash, target.key);
+  assert.deepEqual(checkedNames, [Buffer.from(target.key)]);
+  assert.deepEqual(await readdir(join(volume, "previous", target.key)), []);
+  assert.deepEqual(await readdir(join(original, target.key)), []);
+  assert.equal(read.isPartial, undefined);
+  assert.equal(payload.fd, -1);
+  assert.notEqual(trash.directory.fd, -1);
+});
+
 test("unverified payloads stay visible without trusting a stale name or following a link", async t => {
   const { cache, trash, volume, note } = await fixture(t);
   await mkdir(join(volume, files, "folder"));
