@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:19Z
-blocked: Kit T2938 covers the shared dialog rule. Waiting for that answer and for the installed Trash service and folder operations in T783 and T2889. The sample preview stays available.
+updated: 2026-12-31T11:35Z
+blocked: Move to Trash and Put Back await T783 and T1451. Permanent deletion also awaits Kit’s recovery changes in T2889 after desktop 86 and the dialog rule in T2938.
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -100,3 +100,7 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T11:17Z blocked: Should Return confirm Delete Immediately and Empty Trash when you’ve chosen those commands?
 - 2026-12-31T11:19Z blocked: Kit T2938 covers the shared dialog rule. Waiting for that answer and for the installed Trash service and folder operations in T783 and T2889. The sample preview stays available.
 - 2026-12-31T11:19Z no answer needed: Kit has the shared decision about Return in T2938. One answer there covers both Trash warnings. The Files preview remains available to try the two shortcuts.
+- 2026-12-31T11:35Z Kit has deferred permanent removal past desktop 86 after a review found a risk of losing files. I checked Files and the Kit file package on main at f66470903b and in the desktop 86 candidate at 27d317e0cc. The source trees match. Neither exposes Delete Immediately or Empty Trash.
+  - Keep both commands confined to sample files, including requests from the dock. After T2889 lands, verify what survived and which items recovery could not return. Never retry deletion automatically.
+  - Move to Trash and Put Back can proceed separately. The installed check in T1451 needs the private Trash from T783 on both processors.
+- 2026-12-31T11:35Z blocked: Move to Trash and Put Back await T783 and T1451. Permanent deletion also awaits Kit’s recovery changes in T2889 after desktop 86 and the dialog rule in T2938.

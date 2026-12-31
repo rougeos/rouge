@@ -8,7 +8,9 @@
 
   OS tested account setup and recovery at five interruption points in a small VM (T783). Image 36 or 37 should include the private Trash for new and existing accounts. Check Files against the image’s own framework on both processors. Move a generated file, reopen the reader and put it back. If another file has taken its name, verify both copies survive. Check the suggested name again when the person chooses Keep Both.
 
-  Coordinate the [dock entry, selected drags and confirmation](16-files-app.md#trash-and-restore-under-review) with Kit (T2884, T2888, T2889). Files supplies the count even with no window open. Use the icon chosen in T2884. Match each drop to the drag Files started (T2903) and verify each item’s identity before enabling drops. Check that a drag over Kit’s 1 MiB limit for file addresses moves nothing. Check what remains in Trash after an interruption before allowing permanent removal.
+  Check Move to Trash and Put Back independently of permanent deletion. Kit deferred permanent deletion beyond desktop 86 after a review found a risk of losing files (T2889). Keep Delete Immediately and Empty Trash in the sample previews only, including the dock menu. Once Kit lands the revised operation, check that later additions and replacements survive, that recovery reports any items it could not return and that reopening Files never repeats a deletion.
+
+  Coordinate the [dock entry, selected drags and confirmation](16-files-app.md#trash-and-restore-under-review) with Kit (T2884, T2888). Files supplies the count even with no window open. Use the icon chosen in T2884. Match each drop to the drag Files started (T2903) and verify each item’s identity before enabling drops. Check that a drag over Kit’s 1 MiB limit for file addresses moves nothing.
 
 - **Open and Save (T659).** Pair the Files listener with the desktop provider and the OS change at the same desktop revision as the next image (T935, T1701). Check from a sandboxed caller on the Air path, including cancellation, editing and replacement. Keep the trial private.
 
