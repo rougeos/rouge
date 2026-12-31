@@ -16,11 +16,16 @@
 // Right to left: the line, its fill and the press are all told from the start edge, so that the bar
 // mirrors with its layout (the framework does not mirror layouts yet, Q86).
 //
-// The position is a number of seconds, which the caller advances, or a point in time and a rate
-// (`MediaPosition`), which the bar advances itself: the bar knows when a place is held or asked for,
-// and then it must not move, so every caller would otherwise write the same timer and be told when
-// to stop it. While drawn and moving it has one timer, at the turn of each second of the item, the
-// coarsest step the times need; still, asked for, at the end, or not drawn, it has none.
+// The position is a point in time and a rate (`MediaPosition`), which the bar moves the fill by
+// itself, or a number of seconds, which is shown as it is. The fill moves a screen pixel at a time,
+// each step when it is due: a three minute song on 300 pt at scale 2 takes about three steps a
+// second, a two hour film one in twelve seconds, and none is a render of the app (a shared value
+// that the fill's width is bound to). The words change once a second. A new report up to 1.5 s from
+// where the fill is is taken up over 2 s or more, never backwards; a farther one is a jump, shown at
+// once. A pause stops the fill where it is. A press, a drag and a seek are shown with no easing.
+// With Reduce Motion it is as ProgressBar there, each new value at once: the fill moves with the
+// words, once a second. Still, asked for, at the end, or not drawn, it has no timer. The bar is not
+// told that its window is minimized or covered: its timers go on there.
 //
 // The times, the time played and the time left, are the bar's own (`hasTimes`), because they follow
 // the pointer, which only the bar knows.
@@ -29,9 +34,9 @@
 // value. The keyboard reaches it unless `isFocusable` is false, with the ring around the place that
 // takes a press: the arrows go 5 seconds (mirrored by the renderer in a right-to-left element), Page Up and Page Down ten times
 // that, Home and End to the ends. With times it is also a group whose name says the time.
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import type { AdjustEvent, CompiledStyle, TrackEvent } from "@rouge-kit/react";
+import { native, useDisplayScale, useIsMotionReduced, useViewSize, type AdjustEvent, type CompiledStyle, type HostNode, type TrackEvent } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 import { Row } from "./row.tsx";
@@ -48,6 +53,26 @@ const STEP = 5;
 
 /** How long a place asked for is shown while the player has not said where it is. */
 const WAIT_MS = 1000;
+
+/** A report this far from where the fill is, in seconds, or nearer is taken up gently. */
+const NEAR = 1.5;
+/** The shortest time it is taken up in. */
+const TAKE_UP_MS = 2000;
+
+/** What the player last said, and how far from it the fill still is: `offset` seconds, which go to
+ *  none over `ms` from `at`, or stay while `ms` is 0 (paused where the fill was). */
+interface Said {
+  readonly position: number | MediaPosition;
+  readonly itemKey: string | number | undefined;
+  readonly offset: number;
+  readonly at: number;
+  readonly ms: number;
+}
+
+/** Where the fill is at `now`, in seconds. */
+const shownAt = (said: Said, length: number | undefined, now: number) =>
+  (typeof said.position === "number" ? said.position : mediaPositionAt(said.position, length, now))
+  + said.offset * (said.ms === 0 ? 1 : Math.max(0, 1 - (now - said.at) / said.ms));
 
 /** m:ss, and −m:ss for what is left (a minus sign: with figures of one width a hyphen stood apart
  *  from the digits). */
@@ -66,7 +91,8 @@ export interface PlaybackBarProps {
   /** What tells the song or the file from another: when it changes, a hold ends and nothing is
    *  asked. */
   readonly itemKey: string | number | undefined;
-  /** Where the player is: seconds, or a point in time and a rate, which the bar advances. */
+  /** Where the player is: a point in time and a rate, which the bar moves by itself, or seconds.
+   *  The same object until the player says something new. */
   readonly position: number | MediaPosition;
   /** The length in seconds; undefined while not known: the line is empty and takes no press. */
   readonly length: number | undefined;
@@ -168,18 +194,42 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
     label, itemKey, position, length, canSeek, hasTimes, isOnDarkGround, isFocusable = true,
     className, style, testID, onSeek, onHoldChange,
   } = props;
-  const [now, setNow] = useState(() => performance.now());
+  const [beat, setBeat] = useState(0);
   // The place under the pointer, then the one asked for until the player says where it is.
   const [asked, setAsked] = useState<number | undefined>(undefined);
   const isHeld = useRef(false);
   // The item the line was pressed on.
   const pressed = useRef(itemKey);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const said = useRef<Said>({ position, itemKey, offset: 0, at: 0, ms: 0 });
+  const line = useRef<HostNode>(null);
+  const size = useViewSize(line);
+  const scale = useDisplayScale();
+  const isMotionReduced = useIsMotionReduced();
+  // The position whose steps the fill's width is bound to.
+  const [bound, setBound] = useState<number | MediaPosition | undefined>(undefined);
+  const step = `playback${useId()}`;
+  const now = performance.now();
   const rate = typeof position === "number" ? 0 : position.rate;
   const isKnown = length !== undefined && length > 0;
   const isTaking = canSeek && isKnown;
   const end = length ?? Infinity;
-  const elapsed = Math.max(0, Math.min(end, asked ?? (typeof position === "number" ? position : mediaPositionAt(position, length, now))));
+  // A new report, taken before it is drawn, so that the fill does not jump to it for a frame.
+  if (position !== said.current.position || itemKey !== said.current.itemKey) {
+    const last = said.current;
+    const offset = shownAt(last, length, now) - shownAt({ position, itemKey, offset: 0, at: 0, ms: 0 }, length, now);
+    const isTakenUp = itemKey === last.itemKey && asked === undefined && !isMotionReduced && Math.abs(offset) <= NEAR
+      && typeof position !== "number" && typeof last.position !== "number" && (rate > 0 || last.position.rate > 0);
+    said.current = {
+      position, itemKey, at: now,
+      offset: isTakenUp ? offset : 0,
+      ms: isTakenUp && rate > 0 ? Math.max(TAKE_UP_MS, (Math.abs(offset) / rate) * TAKE_UP_MS) : 0,
+    };
+  }
+  const elapsed = Math.max(0, Math.min(end, asked ?? shownAt(said.current, length, now)));
+  // The line in screen pixels, the steps the fill moves in.
+  const pixels = Math.round((size?.width ?? 0) * scale);
+  const isGliding = rate > 0 && asked === undefined && !isMotionReduced && isKnown && pixels > 0 && elapsed < length;
 
   // At the turn of the item's next second, while it moves, has not ended and something shows it.
   useEffect(() => {
@@ -187,13 +237,40 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
       return undefined;
     }
     const toNext = ((Math.floor(elapsed) + 1 - elapsed) / rate) * 1000;
-    const tick = setTimeout(() => setNow(performance.now()), Math.max(16, toNext));
+    const tick = setTimeout(() => setBeat(n => n + 1), Math.max(16, toNext));
     return () => clearTimeout(tick);
-  }, [now, rate, position, length, asked, hasTimes]);
+  }, [beat, rate, position, length, asked, hasTimes]);
 
-  // A new position (a seek, another item): read from it at once.
+  // Between the words' renders the fill goes on a screen pixel at a time, by itself.
   useEffect(() => {
-    setNow(performance.now());
+    if (!isGliding) {
+      setBound(undefined);
+      return undefined;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    let drawn = -1;
+    const wait = () => {
+      const here = shownAt(said.current, length, performance.now());
+      const next = ((Math.round((here / length) * pixels) + 0.5) / pixels) * length;
+      timer = setTimeout(() => {
+        const there = Math.min(length, shownAt(said.current, length, performance.now()));
+        const pixel = Math.round((there / length) * pixels);
+        if (pixel !== drawn) {
+          drawn = pixel;
+          native.setValue(step, pixel / scale);
+          setBound(position);
+        }
+        if (there < length) {
+          wait();
+        }
+      }, Math.max(16, ((next - here) / rate) * 1000 + 1));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [isGliding, position, pixels, length]);
+
+  // A new position (a seek, another item): what was asked is answered.
+  useEffect(() => {
     if (!isHeld.current || itemKey !== pressed.current) {
       clearTimeout(waiting.current);
       setAsked(undefined);
@@ -221,11 +298,11 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
   );
 
   const seek = (seconds: number) => {
+    said.current = { ...said.current, offset: 0 };
     setAsked(seconds);
     clearTimeout(waiting.current);
     waiting.current = setTimeout(() => {
       setAsked(undefined);
-      setNow(performance.now());
     }, WAIT_MS);
     onSeek(seconds);
   };
@@ -241,7 +318,6 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
       onHoldChange?.(false);
       if (e.canceled || isAnotherItem) {
         setAsked(undefined);
-        setNow(performance.now());
       } else {
         seek(place);
       }
@@ -263,7 +339,8 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
     }
   };
 
-  const share = isKnown ? elapsed / length : 0;
+  // While it glides, on a whole pixel, so that no render draws less than a step.
+  const share = !isKnown ? 0 : isGliding ? Math.round((elapsed / length) * pixels) / pixels : elapsed / length;
   const played = Math.floor(elapsed);
   const name = String(label);
   const time = clock(played, false);
@@ -281,9 +358,12 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
       testID={testID}
     >
       {hasTimes ? <Time $app={!isOnDarkGround} $dark={isOnDarkGround} $start>{time}</Time> : undefined}
-      <Line $app={!isOnDarkGround} $dark={isOnDarkGround} role={isShownOnly ? "progressbar" : "none"}
+      <Line ref={line} $app={!isOnDarkGround} $dark={isOnDarkGround} role={isShownOnly ? "progressbar" : "none"}
         aria-label={isShownOnly ? label : undefined} range={isShownOnly ? range : undefined}>
-        {isKnown ? <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" style={{ w: `${share * 100}%` }} /> : undefined}
+        {isKnown ? (
+          <Played $app={!isOnDarkGround} $dark={isOnDarkGround} role="none" style={{ w: `${share * 100}%` }} testID={testID && `${testID}-played`}
+            bind={isGliding && bound === position ? [{ p: "w", src: step, i: [0, 1], o: [0, 1], extend: true }] : undefined} />
+        ) : undefined}
         {isTaking ? (
           <Catcher
             role="slider"

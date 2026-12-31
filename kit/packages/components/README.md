@@ -129,8 +129,12 @@ once, on release. Use it for playback; a value a person sets is a `Slider`, and 
   canSeek hasTimes onSeek={video.seek} />
 ```
 
-- `position` is in seconds, and the caller advances it, or `{ seconds, at, rate }`
-  (`MediaPosition` of `@rouge-kit/system`), which the bar advances itself, once a second.
+- `position` is `{ seconds, at, rate }` (`MediaPosition` of `@rouge-kit/system`; `at` is
+  `performance.now()` when it was so), from which the fill moves by itself, or a number of seconds,
+  shown as it is. Keep the object until the player says something new.
+- The fill moves a screen pixel at a time, without rendering the app; a report up to 1.5 s off is
+  taken up gently, a farther one is shown at once. With Reduce Motion it moves once a second.
+  Paused, it draws nothing. A minimized or covered window is not told to the bar.
 - `length` undefined (not known): the line is empty and takes no press.
 - `itemKey` tells one song or file from another: a change ends a hold, and nothing is asked.
 - `hasTimes` draws the time played and the time left, which follow the pointer. Times of an app's

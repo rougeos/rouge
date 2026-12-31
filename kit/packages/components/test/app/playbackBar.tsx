@@ -7,7 +7,7 @@
 // Buttons: play (play or pause), mute (the player stops answering), unknown (the length), fixed (it
 // can no longer go to a place), and other-soon and fixed-soon, which change the item, or take the
 // seek away, a moment later, while the line is held. What was asked, and the holds, are written out.
-import { useEffect, useState, type FC } from "react";
+import { Profiler, useEffect, useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, PlaybackBar, Row } from "../../src/index.ts";
@@ -115,4 +115,34 @@ const App: FC = () => {
   );
 };
 
-render(<App />);
+/** One bar, 300 pt, whose position is a point in time, for how its fill moves and what that costs:
+ *  GLIDE_LENGTH seconds, GLIDE_RATE. Its player reports when a button says so, and `tell` writes
+ *  how often the bar was rendered. */
+const Glide: FC = () => {
+  const length = Number(process.env.GLIDE_LENGTH);
+  const [position, setPosition] = useState(() => ({ seconds: length / 4, at: performance.now(), rate: Number(process.env.GLIDE_RATE) }));
+  const [renders, setRenders] = useState(0);
+  const count = useRef(0);
+  const report = (off: number, rate = position.rate) =>
+    setPosition({ seconds: position.seconds + ((performance.now() - position.at) / 1000) * position.rate + off, at: performance.now(), rate });
+
+  return (
+    <Page>
+      <view style={{ w: 300 }}>
+        <Profiler id="bar" onRender={() => { count.current += 1; }}>
+          <PlaybackBar label="Position" itemKey={1} position={position} length={length} canSeek hasTimes testID="bar" onSeek={() => {}} />
+        </Profiler>
+      </view>
+      <Row className="gap-2">
+        <Button testID="agree" onPress={() => report(0)}>Agree</Button>
+        <Button testID="off" onPress={() => report(-0.8)}>Off</Button>
+        <Button testID="jump" onPress={() => report(length / 2)}>Jump</Button>
+        <Button testID="pause" onPress={() => report(0, 0)}>Pause</Button>
+        <Button testID="tell" onPress={() => setRenders(count.current)}>Tell</Button>
+      </Row>
+      <Out id="out-renders" v={renders} />
+    </Page>
+  );
+};
+
+render(process.env.GLIDE_LENGTH ? <Glide /> : <App />);

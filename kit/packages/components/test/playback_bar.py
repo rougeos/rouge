@@ -18,7 +18,7 @@ value asks for the place; where it takes no press there is no slider and the gro
 time.
 
     python3 playback_bar.py   # in the headless session (tests/lib/session.sh). Linux only."""
-import os, sys, time
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -251,6 +251,93 @@ def reader_checks(a):
     check("playback-bar.reader-sets", asked(a) == ["50"], asked(a))
 
 
+def glide_app(length, rate=1):
+    a = App(bundle=BUNDLE, size="480x200", n=0, env={"GLIDE_LENGTH": str(length), "GLIDE_RATE": str(rate), "KIT_WATCH_DRAWN": "bar-played"})
+    a.wait_first_frame()
+    a.wait_sockets()
+    time.sleep(1.5)
+    return a
+
+
+def frames(a, seconds, act=None):
+    """The frames drawn over `seconds` (after `act`): (ms, the fill's width or None)."""
+    a.inspect.call("lists", record=True)
+    if act:
+        act()
+    time.sleep(seconds)
+    drawn = a.inspect.call("lists", record=False).get("drawn") or []
+    return [(f["at"], (f["nodes"].get("bar-played") or {}).get("rect", [0, 0, None])[2]) for f in drawn]
+
+
+def steps(fs):
+    """The changes of the fill's width from one drawn width to the next."""
+    w = [w for _, w in fs if w is not None]
+    return [round(q - p, 2) for p, q in zip(w, w[1:]) if q != p]
+
+
+def renders(a):
+    click(a, "tell")
+    return int(out(a, "renders"))
+
+
+def cpu(pid):
+    f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+    return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def glide_checks():
+    # 40 s on a line of about 216 pt: some 5 pt a second.
+    a = glide_app(40)
+    try:
+        before = renders(a)
+        d = steps(frames(a, 3))
+        made = renders(a) - before
+        check("playback-bar.glide.steps", len(d) >= 10 and all(0 < s <= 2 for s in d), {"steps of the fill, pt, in 3 s": d})
+        check("playback-bar.glide.no-render-a-step", made <= 9 and len(d) >= 10, {"renders, the two presses with them": made, "steps": len(d)})
+        for name in ("agree", "off"):
+            d = steps(frames(a, 2.5, lambda: click(a, name)))
+            check(f"playback-bar.glide.{name}", bool(d) and all(0 <= s <= 2 for s in d), {"steps": d})
+        d = steps(frames(a, 0.8, lambda: click(a, "jump")))
+        check("playback-bar.glide.jump", bool(d) and max(d) > 80, {"steps": d})
+        click(a, "pause")
+        time.sleep(0.5)
+        d = frames(a, 2)
+        check("playback-bar.glide.pause", len(d) <= 1 and not steps(d), {"frames in 2 s": len(d), "steps": steps(d)})
+    finally:
+        a.stop()
+    a = glide_app(40)
+    try:
+        a.inspect.call("reduced_motion", on=True)
+        time.sleep(1.5)
+        d = steps(frames(a, 4))
+        check("playback-bar.glide.reduced", 2 <= len(d) <= 5 and all(s > 3 for s in d), {"steps in 4 s": d})
+    finally:
+        a.inspect.call("reduced_motion", on=None)
+        a.stop()
+    # What it costs over 30 s: paused, a 3 minute song, a 2 hour film. The words change once a second.
+    for name, length, rate, least, most in (("paused", 180, 0, 0, 1), ("song", 180, 1, 30, 75), ("film", 7200, 1, 25, 40)):
+        a = glide_app(length, rate)
+        try:
+            before, c, t = renders(a), cpu(a.p.pid), time.monotonic()
+            fs = frames(a, 30)
+            used, took = cpu(a.p.pid) - c, time.monotonic() - t
+            made = renders(a) - before
+            print(f"MEASURE playback-bar.cost.{name}: {len(fs)} frames, {len(steps(fs))} steps of the fill, {made} renders, {used:.2f} s of processor in {took:.0f} s", flush=True)
+            check(f"playback-bar.cost.{name}", least <= len(fs) <= most, {"frames in 30 s": len(fs), "from": least, "to": most})
+        finally:
+            a.stop()
+    # A window that is not on the screen (sway's scratchpad): what is drawn for it.
+    a = glide_app(40)
+    try:
+        subprocess.run(["swaymsg", f"[pid={a.p.pid}] move scratchpad"], check=True, capture_output=True, timeout=5)
+        time.sleep(1.0)
+        c = cpu(a.p.pid)
+        fs = frames(a, 10)
+        print(f"MEASURE playback-bar.cost.hidden-window: {len(fs)} frames, {cpu(a.p.pid) - c:.2f} s of processor in 10 s", flush=True)
+    finally:
+        a.stop()
+
+
 def run(checks):
     a = start()
     try:
@@ -266,6 +353,10 @@ def run(checks):
 def main():
     os.makedirs(OUT, exist_ok=True)
     run((pointer_checks, keyboard_checks))
+    try:
+        glide_checks()
+    except Exception as e:  # noqa: BLE001
+        check("playback-bar.glide", False, {"error": repr(e)[:800]})
     assistive(True)
     try:
         run((reader_checks,))

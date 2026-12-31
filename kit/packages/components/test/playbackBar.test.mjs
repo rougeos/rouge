@@ -21,7 +21,8 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export { PlaybackBar } from "./src/playbackBar.tsx";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export { PlaybackBar } from "./src/playbackBar.tsx";
+export { native, Fakes, fake, useViewSize, useDisplayScale, useIsMotionReduced } from "@rouge-kit/react";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "playbackBar.mjs"),
   bundle: true,
   platform: "node",
@@ -198,4 +199,87 @@ test("no timer while paused, with a number of seconds, at the end, or once gone"
   const t = moving();
   t.unmount();
   assert.equal(timers(() => {}), 0);
+});
+
+// The fill's own movement: the line measured (192 pt at scale 1 unless said) and the values the bar
+// sets read here; where they are drawn is test/playback_bar.py's.
+function gliding(props, { width = 192, isReduced = false } = {}) {
+  const set = [];
+  m.native.setValue = (name, v) => set.push({ at: now, v });
+  const full = { label: "Position", itemKey: 1, position: { seconds: 34, at: 0, rate: 1 }, length: 96, canSeek: true, hasTimes: true, testID: "p", onSeek: () => {}, ...props };
+  const fakes = [m.fake(m.useViewSize, () => ({ width, height: 6 })), m.fake(m.useDisplayScale, () => 1), m.fake(m.useIsMotionReduced, () => isReduced)];
+  const of = () => h(m.Fakes, { fakes }, h(m.PlaybackBar, full));
+  let tree;
+  act(() => {
+    tree = create(of());
+  });
+  const hosts = (matches) => tree.root.findAll((n) => typeof n.type === "string" && matches(n.props));
+  const played = () => hosts((p) => p.testID === "p-played")[0].props;
+  return {
+    set,
+    played,
+    /** The seconds the fill is drawn at, by its bound value or else its style. */
+    at: () => (played().bind ? set.at(-1).v / width : parseFloat(played().style.w) / 100) * full.length,
+    line: () => hosts((p) => p.role === "slider")[0],
+    report: (position) => act(() => tree.update((Object.assign(full, { position }), of()))),
+  };
+}
+
+test("moving, the fill takes a step when it has a pixel to go, and no render makes it", () => {
+  const t = gliding({});
+  pass(3000);
+  assert.ok(t.set.length >= 5 && t.set.length <= 7, `half a second a pixel: ${t.set.length} steps in 3 s`);
+  const steps = t.set.slice(1).map((s, i) => [s.v - t.set[i].v, s.at - t.set[i].at]);
+  assert.ok(steps.every(([v, ms]) => v === 1 && ms >= 480 && ms <= 530), JSON.stringify(steps));
+  assert.ok(t.played().bind);
+  const film = gliding({ length: 7200 }, { width: 300 });
+  pass(30000);
+  assert.ok(film.set.length <= 2, `a two hour film: ${film.set.length} steps in 30 s`);
+});
+
+test("paused, with Reduce Motion, or with seconds alone, the fill has no steps", () => {
+  for (const [props, how] of [[{ position: { seconds: 34, at: 0, rate: 0 } }, {}], [{ position: 34 }, {}], [{}, { isReduced: true }]]) {
+    const t = gliding(props, how);
+    pass(3000);
+    assert.deepEqual(t.set, []);
+    assert.equal(t.played().bind, undefined);
+  }
+});
+
+test("a report that agrees, or is a little off, makes no jump; a far one is shown at once", () => {
+  const t = gliding({});
+  pass(3000);
+  let before = t.at();
+  t.report({ seconds: 37, at: 3000, rate: 1 });
+  assert.ok(Math.abs(t.at() - before) <= 0.5, "agrees");
+  pass(1000);
+  before = t.at();
+  t.report({ seconds: 37.2, at: 4000, rate: 1 });
+  assert.ok(Math.abs(t.at() - before) <= 0.5, `0.8 s behind: ${before} to ${t.at()}`);
+  const from = t.set.length;
+  pass(2500);
+  assert.ok(t.set.slice(from).every((s, i, all) => i === 0 || s.v - all[i - 1].v <= 1 && s.v >= all[i - 1].v), "taken up, never backwards");
+  assert.ok(Math.abs(t.at() - 39.7) <= 0.5, `on the report again: ${t.at()}`);
+  t.report({ seconds: 70, at: 6500, rate: 1 });
+  assert.ok(Math.abs(t.at() - 70) <= 0.5, `a jump: ${t.at()}`);
+});
+
+test("a pause stops the fill where it is", () => {
+  const t = gliding({});
+  pass(3000);
+  const before = t.at();
+  t.report({ seconds: 36.6, at: 3000, rate: 0 });
+  assert.ok(Math.abs(t.at() - before) <= 0.5, `${before} to ${t.at()}`);
+  const from = t.set.length;
+  pass(3000);
+  assert.equal(t.set.length, from);
+  assert.equal(t.played().bind, undefined);
+});
+
+test("held, the fill is under the pointer with no easing", () => {
+  const t = gliding({});
+  pass(2000);
+  act(() => t.line().props.onTrack({ phase: "down", x: 4 + 0.75 * 192, y: 10, w: 200, h: 22, canceled: false }));
+  assert.equal(t.played().bind, undefined);
+  assert.equal(t.played().style.w, "75%");
 });
