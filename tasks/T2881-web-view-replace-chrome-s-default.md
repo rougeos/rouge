@@ -2,10 +2,10 @@
 id: T2881
 title: Web view: replace Chrome's default scrollbars with Rouge's scrollbar look
 status: in-progress
-owner: t2881-page-scrollbars
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:56Z
+updated: 2026-12-31T09:16Z
 parent: T2691
 ---
 
@@ -36,3 +36,5 @@ In browser, the scrollbars are Chrome's and the intertial scrolling doesn't work
 - 2026-12-31T08:56Z Read by the coordinator, looked at in pictures and joined to the 85th build. On Linux a page's scroll bars are thin, lie over the page and take no room, in light and dark, also in boxes inside a page.
   - What is still Chrome's own: under the pointer the bar widens and shows small arrows at its ends, ours does not; its thumb is 4 points wide, ours 6. Changing that needs a change in the engine's source (T2736).
   - Not seen yet in a real window on the laptop.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

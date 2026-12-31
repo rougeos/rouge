@@ -2,10 +2,10 @@
 id: T2892
 title: Windows: maximizing aligns to the dock's actual edge, not its shadow
 status: in-progress
-owner: t2892-maximize-dock
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:27Z
+updated: 2026-12-31T09:16Z
 parent: T2751
 ---
 
@@ -38,3 +38,5 @@ T2751 fixed dragged-edge alignment in desktop/compositor/src/align.rs to use the
 - 2026-12-31T08:27Z Read by the coordinator, looked at in pictures, and joined to the 85th build. A maximized window ends 1 point over the dock's drawn edge, before 8; new windows and their largest size follow. The spec says it.
   - Side docks and tiling do not exist yet: when they come, they read the same usable area.
   - Open: the owner's laptop, with image 36.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

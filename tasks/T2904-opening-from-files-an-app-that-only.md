@@ -1,11 +1,11 @@
 ---
 id: T2904
 title: Opening from Files: an app that only shows files gets them read-only
-status: queued
+status: in-progress
 owner: t2904-read-only-open
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:10Z
+updated: 2026-12-31T09:18Z
 parent: T625
 ---
 
@@ -28,3 +28,5 @@ To be there before Preview is in the image.
 ## Log
 
 - 2026-12-31T09:10Z assigned: t2904-read-only-open
+- 2026-12-31T09:18Z started
+- 2026-12-31T09:18Z Built: the opener gives a Flatpak with the line each file by the document portal with read alone, and starts it with that path; the word's reading is now one function in kit-core that the portal backend uses too. Pushed on kit/t2904-read-only-open; hosted checks next.

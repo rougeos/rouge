@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T06:15Z
+updated: 2026-12-31T09:16Z
 parent: T2721
 ---
 
@@ -45,3 +45,5 @@ The proposal: nothing is sent until the person has said Paste to "These lines ma
 - 2026-12-31T06:09Z assigned: kit-coordinator
 - 2026-12-31T06:09Z Read whole by the coordinator and accepted for the 85th build at b3fc3e8216.
 - 2026-12-31T06:15Z Joined into the 85th build.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

@@ -1,0 +1,31 @@
+---
+id: T2907
+title: Now playing: blur-fade out when the playing app leaves instead of disappearing instantly
+status: in-progress
+owner: t2907-now-playing-exit
+area: kit
+created: 2026-12-31
+updated: 2026-12-31T09:33Z
+parent: T555
+---
+
+## Goal
+
+When a music/media app quits or disappears from MPRIS while playing, the Now Playing indicator in the menu bar disappears instantaneously instead of blur-fading out smoothly the way it blur-fades in.
+
+Owner, 2026-12-31 (M1 Air on Image 34):
+
+Bug: when an app playing music leaves, the now playing state disappears instantly, instant of blurfading out like it appears.
+
+Keep the last track's visual content mounted briefly during the exit transition so it blur-fades out symmetrically to its entrance (and respects Reduce Motion), rather than unmounting immediately when the MPRIS player vanishes.
+
+## Done when
+
+- [ ] When the active MPRIS player leaves/exits while Now Playing is visible, the Now Playing indicator blur-fades out smoothly (matching its blur-fade entrance) instead of disappearing in one frame.
+- [ ] Reduced motion still fades cleanly without blur; verified with a red-before-fix menu-bar animation check on both architectures and landed on main.
+
+## Log
+
+- 2026-12-31T09:32Z assigned: t2907-now-playing-exit
+- 2026-12-31T09:33Z started
+- 2026-12-31T09:33Z A check that reads the item's way out frame by frame is on the branch; its run without any repair is on.
