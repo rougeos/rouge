@@ -128,6 +128,26 @@ with the terminal's own ground (`bg-window-content`, or a `WindowContent` panel)
 Faded over its own color the ground does not change, and letters, cursor, selection and a program's
 backgrounds come nearer to it. Over another color the ground would change too.
 
+## Lines and blocks
+
+Terminal draws these characters itself, made for the cell in device pixels, and takes none from the font,
+so that they join in every font, at every size and scale (T2933; `crates/backend-rune/src/terminal_glyphs.rs`):
+
+- U+2500 to U+257F: light, heavy, double, mixed and dashed lines, rounded corners, diagonals, half lines.
+- U+2580 to U+259F: blocks, eighths, quadrants, and the three shades as an even quarter, half and three
+  quarters of the text's color.
+- U+2800 to U+28FF: braille, as square dots.
+- U+E0B0 to U+E0B7: the wedges and half rounds of shell prompts.
+- U+1FB00 to U+1FB3B: sextants.
+
+A light line is a thirteenth of the font's size in device pixels, rounded, one at least: 1 at 13 points on a
+1x screen, 2 on a 2x one. A heavy line is twice that, a double one two light lines a light one apart. A
+line stands on the same pixel in every cell. Arcs, diagonals and wedges are smooth, all else sharp.
+
+Color, reverse, dim, selection, cursor, underline, copying and the screen reader are as for letters. A
+wide cell, or one with a combining mark, is drawn by the font. The other private-use symbols of prompt
+fonts (U+E0A0 to U+E0A3, U+E0B8 and on) and the other block symbols of U+1FB3C and on are the font's.
+
 ## Without a view
 
 A tab that is not in front, or a split that is being rearranged. The terminal runs, and the hook's
@@ -196,6 +216,7 @@ the cells and not with rows times rows.
 | Which rows are built again | `crates/core/src/terminal/screen.rs` |
 | Colors, light and dark | `crates/core/src/terminal/palette.rs` |
 | Drawing | `crates/backend-rune/src/terminal.rs` |
+| Lines, blocks, braille, wedges | `crates/backend-rune/src/terminal_glyphs.rs` |
 | Node calls | `crates/node-host/src/terminal.rs` |
 | The handle | `packages/components/src/terminal-session.ts` |
 

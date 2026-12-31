@@ -449,16 +449,32 @@ mod pictures {
             .collect()
     }
 
+    /// The monospace families that the lines are checked beside: the one of today, and Commit
+    /// Mono (D492) where its file is in kit/fonts (T2934).
+    fn fonts() -> &'static [String] {
+        static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        FONTS.get_or_init(|| {
+            let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fonts/files");
+            ["FiraCode-VF.ttf", "CommitMono-VF.ttf"]
+                .iter()
+                .filter_map(|file| std::fs::read(folder.join(file)).ok())
+                .filter_map(|bytes| rune::text::add_font(bytes).into_iter().next().map(|f| f.to_string()))
+                .collect()
+        })
+    }
+
     /// The lines at this size and scale, the rows made taller by `taller`, as with a font whose
     /// own lines are shorter than the row.
     fn paint(lines: &[&str], size: f32, scale: f32, taller: f32) -> Picture {
+        paint_in(&fonts()[0], lines, size, scale, taller)
+    }
+
+    fn paint_in(font: &str, lines: &[&str], size: f32, scale: f32, taller: f32) -> Picture {
         rune::credentials::scoped_headless(|| {
-            static FIRA: std::sync::Once = std::sync::Once::new();
-            FIRA.call_once(|| _ = rune::text::add_font(include_bytes!("../../../fonts/files/FiraCode-VF.ttf").to_vec().into()));
             crate::paint::text_look();
             let columns = lines.iter().map(|l| l.chars().count()).max().unwrap() as u16;
             let mut spec = AppSpec::<Shown>::new("glyphs", (100.0, 100.0), Shown::default, view);
-            spec.families.1 = "Fira Code, monospace";
+            spec.families.1 = Box::leak(format!("{font}, monospace").into_boxed_str());
             let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((100.0, 100.0), Env::new(false, scale));
             rt.set_renderer_kind(RendererKind::Cpu);
             // A first frame, so that the font is measured as the runtime will draw it.
@@ -508,9 +524,9 @@ mod pictures {
             let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
             for size in SIZES {
                 for scale in SCALES {
-                    for taller in [1.0, 1.3] {
-                        let said = format!("{drawn} at {size} points, scale {scale}, rows {taller}");
-                        let p = paint(&lines, size, scale, taller);
+                    for (font, taller) in fonts().iter().flat_map(|f| [(f, 1.0), (f, 1.3)]) {
+                        let said = format!("{drawn} at {size} points, scale {scale}, rows {taller}, {font}");
+                        let p = paint_in(font, &lines, size, scale, taller);
                         let (w, h) = p.cell;
                         let ink = p.at(w / 2, 5 * h + h / 2);
                         let is_ink = |x, y| p.at(x, y) == ink;
@@ -660,4 +676,80 @@ mod pictures {
             }
         }
     }
+
+    /// Not a check: what a screen of 200 by 50 costs on the CPU painter, of letters or of drawn
+    /// characters (`KIT_FIGURE`), new at each frame and scrolled by a row.
+    #[test]
+    #[ignore = "figures, one screen a process"]
+    fn figures_for_a_screen() {
+        use std::time::Instant;
+
+        let of = std::env::var("KIT_FIGURE").unwrap_or_else(|_| "letters".to_owned());
+        let cycle: &str = match of.as_str() {
+            "lines" => "─│┌┐└┘├┤┬┴┼╭╮╯╰━┃╋═║╬",
+            "blocks" => "▁▂▃▄▅▆▇█▌▐▖▗▘▝▚▞",
+            "shades" => "░▒▓",
+            "braille" => "⣿⡷⢾⣇⣸⠿",
+            "slants" => "╱╲╳╭╮╯╰",
+            _ => "abcdefghijklmnopqrstuvwxyzABCDEFGH0123456789",
+        };
+        let letters: Vec<char> = cycle.chars().collect();
+        let line = |at: usize| (0..200).map(|c| letters[(at * 7 + c) % letters.len()]).collect::<String>();
+        let memory = || std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split(' ').nth(1)?.parse::<u64>().ok()).unwrap_or(0) * page() / 1024;
+        fn page() -> u64 {
+            std::process::Command::new("getconf").arg("PAGESIZE").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(4096)
+        }
+        rune::credentials::scoped_headless(|| {
+            let font = fonts()[0].clone();
+            crate::paint::text_look();
+            let mut spec = AppSpec::<Shown>::new("figures", (100.0, 100.0), Shown::default, view);
+            spec.families.1 = Box::leak(format!("{font}, monospace").into_boxed_str());
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((100.0, 100.0), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.frame(0.0);
+            let m = metrics(1.0, None);
+            let (width, height) = ((m.width * 200.0) as u32, (m.height * 50.0) as u32);
+            rt.set_viewport((width as f32, height as f32), 1.0);
+            let mut painter = CpuPainter::new(1);
+            let mut pixels = vec![0; (width * height * 4) as usize];
+            let mut draw = |rt: &mut rune::Runtime<Shown>, rows: Vec<Rc<GridRow>>, at: f64| {
+                rt.update(move |s, _tx| *s = Shown { rows, cell: [m.width, m.height], columns: 200 });
+                rt.frame(at);
+                painter.paint_runtime(rt, (width, height), &mut pixels).expect("drawn");
+            };
+            let before = memory();
+            let screen = |from: usize| {
+                let lines: Vec<String> = (from..from + 50).map(line).collect();
+                built(&lines.iter().map(String::as_str).collect::<Vec<_>>(), m, None)
+            };
+            let median = |mut times: Vec<f64>| {
+                times.sort_by(f64::total_cmp);
+                times[times.len() / 2]
+            };
+            let new = median(
+                (0..60)
+                    .map(|n| {
+                        let began = Instant::now();
+                        draw(&mut rt, screen(n * 50), n as f64);
+                        began.elapsed().as_secs_f64() * 1000.0
+                    })
+                    .collect(),
+            );
+            let mut rows = screen(0);
+            let scrolled = median(
+                (0..120)
+                    .map(|n| {
+                        let began = Instant::now();
+                        rows.remove(0);
+                        let added = line(50 + n);
+                        rows.extend(built(&[added.as_str()], m, None));
+                        draw(&mut rt, rows.clone(), 100.0 + n as f64);
+                        began.elapsed().as_secs_f64() * 1000.0
+                    })
+                    .collect(),
+            );
+            println!("FIGURE {of}: {width}x{height}, new screen {new:.2} ms, scrolled {scrolled:.2} ms, {} KB more memory", memory().saturating_sub(before));
+        });
+    }
+
 }
