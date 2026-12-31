@@ -2,10 +2,10 @@
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
 status: in-progress
-owner: t783-home-trash
+owner: t783-accounts
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:17Z
+updated: 2026-12-31T07:20Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -69,3 +69,5 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
 - 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.
 - 2026-12-26T10:17Z blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
+- 2026-12-31T07:20Z The second half starts: new accounts get their Trash, and the accounts that exist are moved. The two versions before (images 33 and 34) can open both arrangements, so going back keeps working. The owner asked for it on 2026-12-30: files cannot be deleted in Files today.
+- 2026-12-31T07:20Z assigned: t783-accounts
