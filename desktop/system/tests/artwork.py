@@ -568,7 +568,7 @@ def children(pid):
 
 def probe(*words):
     """What the probe said, and how it ended."""
-    run = subprocess.run([ARTWORK, "probe", *map(str, words)], capture_output=True, timeout=20, env=env, cwd=state)
+    run = subprocess.run([os.path.abspath(ARTWORK), "probe", *map(str, words)], capture_output=True, timeout=20, env=env, cwd=state)
     return run.stdout.decode(), run.returncode
 
 
