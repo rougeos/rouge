@@ -2,8 +2,8 @@
 // password, its short confirmation judged as it is left, and a second row under it. Each call is kept in
 // `out-left` with what it was given, and written to standard error, where it can be read once the window
 // is gone.
-import { useContext, useEffect, useState, type FC } from "react";
-import { addWindowSignalListener, render, SurfaceContext, usePassword } from "@rouge-kit/react";
+import { useState, type FC } from "react";
+import { render, usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, PasswordInput, Row, Section, SectionRow, TextInput } from "../../src/index.ts";
 
@@ -41,11 +41,6 @@ const App: FC = () => {
   const [error, setError] = useState<string>();
   const [isDisabled, setIsDisabled] = useState(false);
   const [isRemoved, setIsRemoved] = useState(false);
-  const [window, setWindow] = useState("");
-  const surface = useContext(SurfaceContext);
-
-  useEffect(() => surface && addWindowSignalListener(({ kind }) => { if (kind !== "shown") { setWindow(now => `${now}${kind} `); } }, surface), [surface]);
-
   // Takes whatever the call gives it, so that the check sees if that is ever something.
   const note = (name: string) => (...given: unknown[]) => {
     const call = `${name}${JSON.stringify(given)}`;
@@ -58,7 +53,7 @@ const App: FC = () => {
     <Page>
       <Section>
         <SectionRow label="Password" isLabelOfControl>
-          <PasswordInput variant="row" label="Password" password={first} testID="first" onSubmit={submit} onLeave={note("first")} />
+          <PasswordInput variant="row" label="Password" password={first} testID="first" onSubmit={submit} onCancel={() => {}} onLeave={note("first")} />
         </SectionRow>
         {isRemoved ? undefined : (
           <SectionRow label="Confirm password" isLabelOfControl>
@@ -82,7 +77,6 @@ const App: FC = () => {
       <Out role="status" aria-label={`out-left=${left}`} testID="out-left" />
       <Out role="status" aria-label={`out-returns=${returns}`} testID="out-returns" />
       <Out role="status" aria-label={`out-refused=${error !== undefined}`} testID="out-refused" />
-      <Out role="status" aria-label={`out-window=${window}`} testID="out-window" />
     </Page>
   );
 };

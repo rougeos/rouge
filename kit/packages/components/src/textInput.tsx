@@ -106,8 +106,9 @@ export interface TextInputProps {
   readonly onSubmit?: (text: string) => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
-  /** The person has left the field for something else in its window: Tab, a press elsewhere, or
-   *  the app moving the focus. For what is judged once they are done, such as a short confirmation
+  /** The person has left the field: the keyboard went from it to something else in its window
+   *  (Tab, a press elsewhere, the app moving the focus), or to nothing (a press on the bare
+   *  window, Escape in a field with no `onCancel`). For what is judged once they are done, such as a short confirmation
    *  of a password. It is given nothing. The field's own handling of leaving runs first. Return
    *  alone does not call it, nor does typing. Nor do a window that comes in front of this one, the
    *  field's own menu, disabling the field while it has the keyboard (it keeps it), removing it or
