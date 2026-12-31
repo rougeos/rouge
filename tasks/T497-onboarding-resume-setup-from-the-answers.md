@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T14:31Z
+updated: 2026-12-31T14:48Z
+blocked: Waiting for Kit’s display and key interface (T2964), appearance saves (T2949) and real button confirmation (T2956) on desktop 87. The computer entry needs time zones and cities (T2961, T2962) to go beyond Wi-Fi. Check the installed handover on image 38 with T2944 and T2945.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -523,3 +524,24 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T14:31Z unblocked: Kit accepted the compositor work for Personal setup. Check what the program can read for each display and the volume and brightness keys before wiring the first signed-in screen.
 - 2026-12-31T14:31Z At 0661fbcbe6 the lock receives the display list and level events on its own connection. A Personal setup program cannot use that connection. A volume reading cannot show that Volume Up was pressed at full volume. Brightness may change automatically.
   - Filed T2964 with Kit for both readings. Use the menu bar’s OverlayPill on the panel display and leave the actual key handling to the desktop.
+- 2026-12-31T14:33Z The account’s permissions can change without a new revision. The finish operation will check the current person, permission and revision before clearing the flag.
+  - A missing reply needs another reading. Only the signed-in person’s confirmed account can show that setup has ended.
+- 2026-12-31T14:33Z Kit accepted T2964 for desktop 87. The menu bar will handle each key once. Setup gets display changes and the confirmed level to show.
+  - The accounts interface is already in 856353551b. Check the finish action independently of the new display interface. Keep one watch and one pending request for the whole program, across display changes.
+- 2026-12-31T14:35Z All six local checks of Finish passed with generated account readings. A lost reply counts as complete only when a newer reading confirms it for the same person.
+  - A changed account or missing permission prevented the request. Canceling during the initial read also sent nothing. No real account was changed.
+- 2026-12-31T14:37Z Kit joined live language switching at f8cfe593e7 (T2957). Connect the Language control on the running computer entry. Keep a selected keyboard and change no saved setting until Continue. Verify the open selector and the return to Welcome.
+- 2026-12-31T14:38Z The stand-in accepted a single Finish even after two presses and a lost reply. Missing account readings, a refusal and closing during the check all kept setup from declaring success. On macOS a brand-new folder’s delayed creation events interrupted the initial read. I traced two dropped watches and waited for the test folder to settle before pressing. No delay in the program.
+- 2026-12-31T14:38Z Kit reads the computer’s locale directly, including regional choices such as fr_CH.UTF-8. The Language selector closes before its change handler runs. Kit also refreshes layout names, but the conjunction between multiple layouts still uses the startup language.
+- 2026-12-31T14:39Z The six finish checks, four controller checks and ten network checks passed together five times on the Mac. The confirmation guard is exercised through a generated window until T2956. The signed-in screen is not connected yet.
+- 2026-12-31T14:40Z The computer entry switches Kit’s language at selection. It uses the current draft first, then the saved locale, then the installer suggestion. Multiple keyboard names now use the selected language to join them.
+  - All 11 computer answer tests and the type check passed. A regional choice can be restored before the keyboard list arrives. Canvas stays separate and only Continue can save the computer’s choices. The running selector and installed check remain with the coordinator.
+- 2026-12-31T14:42Z Pushed 9e9e5d43f2 on kit/t497-program from f8cfe593e7. In a generated window, selecting each of eight languages changed the running page and closed the menu. The selected Swiss French keyboard stayed. A saved Swiss German locale also changed Welcome. Canvas left the shared language alone. The two live cases failed with the earlier program.
+  - All 40 setup tests, six structure checks, types, seven release catalogs and the bundle passed locally. Linux trials 52983820175 and 52983834439 cover both processors. Check by 14:54 UTC. No installed or hardware checks yet.
+- 2026-12-31T14:43Z I read both hosted trials of 9e9e5d43f2. All 40 tests, types, lockfile and seven catalog checks passed on arm64 (52983820175) and x86_64 (52983834439). Both built identical bundles. The checks took 4 s and 5 s after 38 s and 31 s of preparation. I sent the branch to Kit.
+  - The selector test uses the real setup tree and menus with generated readings. Finish used a stand-in account. The signed-in program still needs T2946, T2964 and T2949 in the combined branch.
+- 2026-12-31T14:44Z Verified 72733f3c11 contains the tested Apps tree unchanged and the compositor work from T2946. Kit’s T2964 interface for displays and key levels is available separately. Check the surfaces and shared indicator against that interface. Keep the signed-in entry off until it can display and save the approved choices.
+- 2026-12-31T14:48Z Kit supplied the proposed display and key interfaces at fd9c6275ef. I tried the Apps surfaces locally with the actual Kit reader on a socket and a generated display host. Both displays got a background. Only the main one got the panel and keyboard. Removing it transferred both, and leaving released input.
+  - Kit’s OverlayPill showed volume at full, mute, brightness at 75% and keyboard light at 25%, then went away. The setup declaration generated personal_setup = yes for a separate personal bundle. Sent OS and Kit the proposed package layout.
+  - The display work is local until T2964 joins desktop 87. No installed check, wallpaper handover or test with physical keys yet.
+- 2026-12-31T14:48Z blocked: Waiting for Kit’s display and key interface (T2964), appearance saves (T2949) and real button confirmation (T2956) on desktop 87. The computer entry needs time zones and cities (T2961, T2962) to go beyond Wi-Fi. Check the installed handover on image 38 with T2944 and T2945.
