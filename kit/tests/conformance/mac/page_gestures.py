@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Writes the trackpad strokes that are made over a recording page (packages/web/test/web_gestures.html),
-in the form of mac/post_scroll.swift.
+in the form of mac/post_scroll.swift, and sums up what the page was given of them.
 
-    page_gestures.py FOLDER
+    page_gestures.py FOLDER              write the strokes
+    page_gestures.py --sum FOLDER RUN... each RUN folder holds STROKE.page, the page's log while it was made
 """
-import json, os, sys
+import collections, json, os, sys
 
 MAY_BEGIN, BEGAN, CHANGED, ENDED, CANCELLED = 128, 1, 2, 4, 8
 M_BEGIN, M_ON, M_END = 1, 2, 3
@@ -55,7 +56,26 @@ def gestures():
             "pinch": pinch(20, 0.03)}
 
 
+def add(events, key):
+    return sum(e.get(key, 0) for e in events)
+
+
+def summed(strokes, runs):
+    for run in runs:
+        for name in gestures():
+            page = [json.loads(line) for line in open(os.path.join(run, name + ".page"))]
+            sent = json.load(open(os.path.join(strokes, name + ".json")))["events"]
+            wheel = [e for e in page if e["k"] == "wheel"]
+            scroll = [e for e in page if e["k"] == "scroll"]
+            moved = (scroll[-1]["sx"] - page[0]["sx"], scroll[-1]["sy"] - page[0]["sy"]) if scroll else (0, 0)
+            print(f"{run} {name}: sent {len(sent)} events, {add(sent, 'dx')} by {add(sent, 'dy')}, magnify {add(sent, 'magnify'):.2f}; "
+                  f"page {len(wheel)} wheel, {add(wheel, 'dx')} by {add(wheel, 'dy')}, wheelDeltaY {add(wheel, 'wdy')}, moved {moved}, "
+                  f"{dict(collections.Counter(e['k'] for e in page))}")
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--sum":
+        sys.exit(summed(sys.argv[2], sys.argv[3:]))
     os.makedirs(sys.argv[1], exist_ok=True)
     for name, events in gestures().items():
         with open(os.path.join(sys.argv[1], name + ".json"), "w") as f:

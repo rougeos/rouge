@@ -182,8 +182,8 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     // `glided`).
     if let WindowEvent::Wheel { delta, phase, .. } = ev {
         match delta {
-            WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
-            _ if *phase == GesturePhase::Began => crate::surface::fingers_began(),
+            rune::WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
+            _ if *phase == rune::GesturePhase::Began => crate::surface::fingers_began(),
             _ => {}
         }
     }

@@ -457,6 +457,22 @@ An engine that never says its first word leaves each page with an `error` that s
 
 The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
 
+## The momentum after a flick
+
+On macOS the system sends the glide after a flick as events of its own, and the kit takes them from the whole
+window, as our lists glide themselves (`own_glide`, docs/scrolling.md). A surface has no glide of ours. So the
+window hands them to the surface whose stroke lifted (`glided`, crates/backend-rune/src/surface.rs), after that
+stroke's own events, and the page is given the system's momentum with its start and its end, as Safari's is. A
+stroke that the page let go (below) takes its momentum with it. A popup's window does not have this hook.
+
+On Linux the system sends no momentum, and nothing makes one for a page: a flick stops where the fingers leave
+it.
+
+What a page is given is measured with `packages/web/test/web_gestures.html` (served by `web_gestures.py`), the
+app `test/app/webGestures.tsx` and the strokes of `tests/conformance/mac/page_gestures.py`, posted with
+`mac/post_scroll.swift` on the macOS test machine and compared with Safari under the same ones. Not given yet: a
+pinch (the page hears nothing), the older `wheelDelta` (0), and the hold of one axis that browsers have on a Mac.
+
 ## A sideways stroke
 
 A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
