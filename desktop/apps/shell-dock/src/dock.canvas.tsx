@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { Button, Preview, Row } from "@rouge-kit/components";
-import { addKeyListener, fake, Fakes, native, type DecodedImage, type HostNode } from "@rouge-kit/react";
+import { addKeyListener, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../../kit/packages/components/canvas/approvedIcons.ts";
 import { paintedPicture, type Scene } from "../../../../kit/apps/prototypes/dock/painted-pictures.ts";
@@ -79,9 +79,10 @@ const FORTY = [
 
 /** The dock to try (T2747): narrow enough to be seen whole at 100%, with room over it for a folder's card. */
 const TRY_WIDTH = 880, TRY_ROOM = 420;
+// (Not parts of the system, so that one with no window has Quit in its menu.)
 const TRY_APPS: readonly DockApp[] = [
   app("Files", "running"), app("Browser", "running"), app("Mail"), app("Messages", "running"), app("Notes"), app("Music"),
-];
+].map(each => ({ ...each, isSystem: false }));
 const TRY_WINDOWS: readonly DockWindow[] = [
   { window: 1, name: "Boat trip.jpg", icon: approvedIconFile("Photos"), picture: [300, 200], isComing: false },
   { window: 2, name: "Trip to Lisbon", icon: approvedIconFile("Notes"), picture: undefined, isComing: false },
@@ -103,6 +104,7 @@ interface ShownProps {
   readonly folders?: readonly DockFolder[];
   /** The room over the dock, for a card that is open in it. */
   readonly room?: number;
+  readonly width?: number;
 }
 
 interface TryItProps {
@@ -116,12 +118,6 @@ interface TryItProps {
 const Tools = tiwi(Row)`
   absolute
   gap-2
-`;
-
-/** Where the keyboard goes as it leaves the dock: on the desktop, to the window in front. */
-const Away = tiwi.view`
-  size-px
-  outline-none
 `;
 
 const Screen = tiwi.view`
@@ -143,7 +139,7 @@ const Bottom = tiwi.view`
 //
 
 const Shown: FC<ShownProps> = props => {
-  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0 } = props;
+  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0, width = WIDTH } = props;
   const height = surfaceHeight(size) + room;
   const nothing = () => {};
 
@@ -155,9 +151,9 @@ const Shown: FC<ShownProps> = props => {
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
       ]}
     >
-      <Screen role="none" style={{ w: WIDTH, h: height }}>
-        <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
-        <Bottom role="none" style={{ abs: [0, room], w: WIDTH, h: surfaceHeight(size) }}><DockBar size={size} isHiding={false} areFoldersOpen={room > 0} testID="dock" onHide={nothing} /></Bottom>
+      <Screen role="none" style={{ w: width, h: height }}>
+        <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={width} h={AREA} /></Wallpaper>
+        <Bottom role="none" style={{ abs: [0, room], w: width, h: surfaceHeight(size) }}><DockBar size={size} isHiding={false} areFoldersOpen={room > 0} testID="dock" onHide={nothing} /></Bottom>
       </Screen>
     </Fakes>
   );
@@ -174,17 +170,11 @@ const TryIt: FC<TryItProps> = props => {
   const [hasFolder, setHasFolder] = useState(true);
   const [times, setTimes] = useState<number>();
   const brought = useRef(0);
-  const away = useRef<HostNode>(null);
   const folders = useMemo(() => (hasFolder ? [downloads(holding(FOUR), view)] : NO_FOLDER), [hasFolder, view]);
   const height = surfaceHeight(size) + TRY_ROOM;
   const nothing = () => {};
 
-  const leave = () => {
-    setTimes(undefined);
-    if (away.current) {
-      native.focus(away.current);
-    }
-  };
+  const leave = () => setTimes(undefined);
   const bringKeys = () => setTimes(++brought.current);
   const change = (id: string, to: Partial<DockApp>) => setApps(now => now.map(each => (each.id === id ? { ...each, ...to } : each)));
 
@@ -231,7 +221,6 @@ const TryIt: FC<TryItProps> = props => {
         <Tools role="none" style={{ abs: [16, 16] }}>
           <Button testID="try-focus" onPress={bringKeys}>Focus the Dock</Button>
           <Button testID="try-again" onPress={onStartOver}>Start Over</Button>
-          <Away ref={away} focusable role="none" />
         </Tools>
         <Bottom role="none" style={{ abs: [0, TRY_ROOM], w: TRY_WIDTH, h: surfaceHeight(size) }}><DockBar size={size} isHiding={false} testID="dock" onHide={nothing} /></Bottom>
       </Screen>
@@ -245,18 +234,27 @@ const Trial: FC = () => {
 };
 
 /** The pointer held on an app, a folder and both windows, the folder's card open and the keyboard on the first item. */
-const Held: FC = () => (
-  <Preview forced={Object.fromEntries(["com.rougeos.Browser", "folder-downloads", "window-1", "window-2"].map(id => [`dock-${id}`, ["press"] as const]))}>
-    <Fakes
-      fakes={[
-        fake(useDockKeys, () => ({ times: 1 })),
-        fake(useWindowStandIn, window => ({ standIn: window === 1 ? TRY_PICTURE : undefined })),
-      ]}
-    >
-      <Shown apps={TRY_APPS} minimized={TRY_WINDOWS} size="regular" folders={[downloads(holding(FOUR))]} room={240} />
-    </Fakes>
-  </Preview>
-);
+const Held: FC = () => {
+  // The keyboard comes once the items are there, as with the desktop's key.
+  const [times, setTimes] = useState<number>();
+  useEffect(() => {
+    const timer = setTimeout(() => setTimes(1), 300);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <Preview forced={Object.fromEntries(["com.rougeos.Browser", "folder-downloads", "window-1", "window-2"].map(id => [`dock-${id}`, ["press"] as const]))}>
+      <Fakes
+        fakes={[
+          fake(useDockKeys, () => ({ times })),
+          fake(useWindowStandIn, window => ({ standIn: window === 1 ? TRY_PICTURE : undefined })),
+        ]}
+      >
+        <Shown apps={TRY_APPS} minimized={TRY_WINDOWS} size="regular" folders={[downloads(holding(FOUR))]} room={240} width={TRY_WIDTH} />
+      </Fakes>
+    </Preview>
+  );
+};
 
 //
 // Entries.
