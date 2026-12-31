@@ -24,7 +24,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 All 30 open Apps previews could find a matching native module on December 30 (T2843). A hosted Mac supplied the one missing build for external disks. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
 
-**Desktop 84 (T2849, T102).** Files needs the new Peek panel and its page shortcuts in the same build. Keep the thumbnail choice with each window. Check stepping between files, dismissal and slow reads in the file dialog on both processors. Move Preview’s reader (T643) to the same page column and shortcuts independently.
+**Desktop 84 (T2849, T102).** Kit has the Files change at `19c43cbb3f` for the same build as the new Peek panel. Each Linux processor passed 891 Files tests, including page keys, a separate thumbnail choice for each dialog, dismissal and late reads. The dialog test uses a substitute decoder. Check the combined build, including two quick presses of Page Down, before closing T2849. Preview’s reader (T643) uses the same page column and shortcuts on a separate branch.
 
 ## Order of work
 
@@ -184,7 +184,9 @@ The automatic question needs the system to tell the desktop when an app is waiti
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The combined Files and Preview checks passed on both processors. Before landing, resolve the interrupted transfer notice in Files (T1689) and repeat the combined checks.
+The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The combined Files and Preview checks passed on both processors. Before landing, resolve the interrupted transfer notice in Files (T1689) and repeat the combined checks with desktop 84’s shared reader.
+
+At `3e83a5b1a8` Preview and Peek use Kit’s page column and page keys. Preview counts two quick key presses from the requested page even while the first one is still scrolling. Both processors passed 40 tests and produced identical pictures of the three PDF examples in light and dark at 1× and 2×. Opening an installed document still needs T844.
 
 The owner approved the PDF layout in T643 iteration 12. Open PDFs at the size of the first page, filling the content area. Connect continuous scrolling and the optional thumbnail sidebar to the reader shared with Peek (T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize. Stop if the document changes between reads. The shared reader decoded the same scan twice at the same size. The second read took 220 ms at 1× and 237 ms at 2× on x86_64. On arm64 it took 245 ms and 263 ms respectively. Each result is the median of three reads on hosted runners. Kit tracks reusing the first picture in T2830. Measure when the first page appears in a real window separately.
 
@@ -240,7 +242,7 @@ Review interrupted copies and moves in the same window (T1689). Distinguish a co
 
 Then check how Files can warn before a copy that cannot fit (T2508). Account for a Home that grows and for copies that share disk blocks. Keep handling a full disk during the copy, including when the initial estimate is missing.
 
-Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. Check keyboard reordering when Kit supplies it.
+Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. With desktop 83, check Option-Up and Option-Down on a focused row. Home should open no menu when there are no actions.
 
 For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 
