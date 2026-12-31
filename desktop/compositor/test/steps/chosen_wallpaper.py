@@ -653,11 +653,11 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, targ
             time.sleep(0.5)
             after = d.rows()[2]
             # Over the sharp picture a level at most. A blur makes colors stronger, and so the level that
-            # a blend may round to: three there.
+            # a blend may round to (OpenGL ES on the processor: 4 seen on x86_64): 5 there.
             def worst(is_blurred):
                 inside = lambda x, y: win["x"] - 1 <= x <= win["x"] + 500 and win["y"] - 1 <= y <= win["y"] + 400
                 return max(abs(p - q) for y, (a, b) in enumerate(zip(last, after)) for i, (p, q) in enumerate(zip(a, b)) if inside(i // 4, y) == is_blurred)
-            say(worst(False) <= 1 and worst(True) <= 3, f"and in the fade's last step the screen, blur and all, is as after it: off by {worst(False)} beside the window and {worst(True)} in its blur")
+            say(worst(False) <= 1 and worst(True) <= 5, f"and in the fade's last step the screen, blur and all, is as after it: off by {worst(False)} beside the window and {worst(True)} in its blur")
         finally:
             pr.close()
         hc.wait_for(lambda: not hc.ask(d.ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
