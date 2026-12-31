@@ -183,16 +183,26 @@ def press(a, k):
     a.inspect.idle(5)
 
 
+def alt(a, arrow):
+    """Option-Up or Option-Down, from vinput's keyboard: the US layout's, where Alt is a modifier. The
+    keymap wtype makes for itself has none."""
+    code = {"Up": 103, "Down": 108}[arrow]
+    for line in ((56, "down"), (code, "down"), (code, "up"), (56, "up")):
+        pointer("key", *line)
+    time.sleep(0.25)
+    a.inspect.idle(5)
+
+
 def keys(a, folder):
     """Option-Up and Option-Down on the keyboard's row."""
     reset(a)
     pick(a, "projects")
-    press(a, "alt+Up")
+    alt(a, "Up")
     told = wait_for(lambda: "Projects, 2 of 5" in places_said(a))
     now = state(a)
     check("row-reorder-sidebar.keys.up", now["asked"] == "projects>documents" and now["order"] == "projects documents downloads backup" and now["selected"] == "projects", now)
     check("row-reorder-sidebar.keys.the-new-place-is-said", bool(told), places_said(a))
-    press(a, "alt+Up")
+    alt(a, "Up")
     now = state(a)
     check("row-reorder-sidebar.keys.nothing-at-the-top", now["asked"] == "projects>documents" and now["selected"] == "projects", now)
     # The keyboard is on the moved row still: the plain arrow goes to the one now under it.
@@ -200,14 +210,14 @@ def keys(a, folder):
     now = state(a)
     check("row-reorder-sidebar.keys.the-keyboard-stays-on-the-row", now["selected"] == "documents", now)
 
-    press(a, "alt+Down")
+    alt(a, "Down")
     told = wait_for(lambda: "Documents, 4 of 5" in places_said(a))
     now = state(a)
     check("row-reorder-sidebar.keys.down-with-children", now["asked"].endswith(" documents>backup") and now["order"] == "projects downloads documents backup" and now["selected"] == "documents" and bool(told), {"said": places_said(a), **now})
     tops = [bounds(a, f"sb-{row}")[1] for row in ("downloads", "documents", "invoices", "letters", "backup")]
     check("row-reorder-sidebar.keys.the-children-go-with-it", tops == sorted(tops), tops)
-    press(a, "alt+Down")
-    press(a, "alt+Down")
+    alt(a, "Down")
+    alt(a, "Down")
     now = state(a)
     check("row-reorder-sidebar.keys.nothing-at-the-bottom", now["asked"].split(" ")[2:] == ["documents>end"] and now["order"] == "projects downloads backup documents" and now["selected"] == "documents", now)
 
@@ -215,17 +225,17 @@ def keys(a, folder):
     reset(a)
     pick(a, "downloads")
     press(a, "Down")
-    press(a, "alt+Up")
+    alt(a, "Up")
     now = state(a)
     check("row-reorder-sidebar.keys.a-row-not-selected", now["asked"] == "backup>downloads" and now["order"] == "documents projects backup downloads" and now["selected"] == "downloads", now)
 
     reset(a)
     pick(a, "home")
-    press(a, "alt+Down")
+    alt(a, "Down")
     now = state(a)
     check("row-reorder-sidebar.keys.a-fixed-row-takes-them-as-arrows", now["asked"] == "" and now["order"] == ORDER and now["selected"] == "documents", now)
     pick(a, "letters")
-    press(a, "alt+Up")
+    alt(a, "Up")
     now = state(a)
     check("row-reorder-sidebar.keys.a-child-takes-them-as-arrows", now["asked"] == "" and now["order"] == ORDER and now["selected"] == "invoices", now)
 
@@ -255,7 +265,7 @@ def brought(a, folder):
         pointer("scroll", 600)
         away = wait_for(lambda: not in_view(a, "m1"))
         a.inspect.idle(5)
-        press(a, "alt+Up")
+        alt(a, "Up")
         moved_up = wait_for(lambda: out(a, "more").startswith("m1 m0"))
         time.sleep(0.6)
         a.inspect.idle(5)
@@ -412,6 +422,8 @@ def main():
                     check(f"row-reorder-sidebar.{part.__name__}", False, {"error": repr(e)[:800]})
                     # The next part starts with no button held.
                     pointer("up")
+                finally:
+                    pointer("key-stop")
     finally:
         a.stop()
         assistive(False)
