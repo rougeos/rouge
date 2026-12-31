@@ -9,7 +9,7 @@ import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
 import {
-  Column, Icon, Row, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, usePressable, WindowChromeContext, WindowContent,
+  Column, Icon, Pressable, Row, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowChromeContext, WindowContent,
   WindowFrame, WindowTitle,
 } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -283,6 +283,14 @@ const Hit = tiwi.view`
   size-5
 `;
 
+// The same square, taking a press.
+const Target = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  size-5
+`;
+
 const Face = tiwi.view`
   items-center
   justify-center
@@ -435,15 +443,11 @@ const Disc: FC<DiscProps> = props => {
 const Button: FC<ButtonProps> = props => {
   const { strength, kind, isGray, hasSign, isRefused } = props;
   const [isHeld, setIsHeld] = useState(false);
-  const host = usePressable({
-    label: kind,
-    isDisabled: isRefused,
-    onTrack: e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h),
-  });
   return (
-    <Hit {...host} focusable={false}>
+    <Target label={kind} isDisabled={isRefused} isFocusable={false}
+      onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
       <Disc strength={strength} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
-    </Hit>
+    </Target>
   );
 };
 
