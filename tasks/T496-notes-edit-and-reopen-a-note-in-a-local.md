@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:41Z
-blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
+updated: 2026-12-31T09:50Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -317,3 +316,9 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T08:23Z The replacement trial built both images and passed lint on both processors. Its x86_64 integration check was still running after 22 minutes. App launch, editing and reopening remain unverified.
 - 2026-12-31T08:41Z I checked both Notes pictures and the editor tree in the installed x86_64 trial 52920740012. The launcher opened an empty library. I saw “seven green apples” before closing and after relaunching in a new window. The checks passed in 22 seconds.
   - The trial did not compare text selection. The integration job failed in Terminal. Repeat on an image from main on both processors.
+- 2026-12-31T09:47Z unblocked: Kit accepted saving the selection and scroll position for desktop 86. Prepare the Notes side on that branch while the installed check waits for T2853.
+- 2026-12-31T09:47Z I read the T791 interface at 5888438e0b. The editor expects the position when it opens a note. It reports changes after half a second of rest, every five seconds during continuous movement, and when leaving the note or closing the app.
+  - Keep the position with the library and note IDs. Check that a late update cannot move another note or affect the document revision.
+- 2026-12-31T09:49Z Kit keeps a copy before any earlier schema, including a prototype Notes refuses. The Notes upgrade will check for an accepted version 3 library before asking Kit to keep it. Cursor movement will write a separate row by library and note so it does not refresh the document or advance its revision.
+- 2026-12-31T09:50Z The repeated x86_64 trial 52937945187 passed all four Notes checks. I saw “seven green apples” in the reopened note and sidebar. The trial used the earlier editor and did not measure the caret or scrolling.
+  - Kit confirmed the interface for desktop 86. Add checks for a delayed update after deletion and two windows on the same note. Use the latest reported position.

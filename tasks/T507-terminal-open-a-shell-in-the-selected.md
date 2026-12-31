@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T09:40Z
+updated: 2026-12-31T09:50Z
 blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
 waiting: the owner
 parent: T118
@@ -408,3 +408,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - A separate test folder could not be created. I notified OS of both issues. The integration job failed. Test the repaired run before judging any of those steps.
 - 2026-12-31T09:40Z I read the x86_64 report and pictures for 52933171931. New Shell opened the selected environment. The typed command drew “answered” and returned to the prompt.
   - The first size was 30 rows by 110 columns. The test pressed outside the window. It recorded no second size and the original window was still open without focus. The checks for closing, resuming and app isolation also failed. OS is repeating the corrected test in 52937945187.
+- 2026-12-31T09:50Z I read the x86_64 trial report for 52937945187. All 103 checks in G7 passed. The shell read 30 rows by 110 columns, then 22 by 87. It kept its variable while the window was closed and answered after relaunch. The app isolation checks passed.
+  - The pictures show a separate fault. The first prompt splits at the right edge on reopening. Several blank rows precede the second size command.
