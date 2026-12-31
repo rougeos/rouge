@@ -236,6 +236,9 @@ const FocusCatch = tiwi.view`
   absolute
   w-0
   h-0
+  opacity-0
+  focus-visible:ring-2
+  ring-focus-ring
 `;
 
 // Where the focus goes when no tab is left to take it.
