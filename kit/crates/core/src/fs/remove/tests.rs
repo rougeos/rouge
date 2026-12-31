@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use super::super::tests::{Scratch, volumes};
 use super::super::{Item, identify_entries, move_to_trash, put_back, read_trash_record};
-use super::linux::{AHEAD, At, remove, volume_now};
+use super::linux::{AHEAD, At, open_beneath, read_names, remove, volume_now};
 use super::*;
 
 /// A made-up Trash, and a folder outside it for what must never be touched.
@@ -358,6 +358,53 @@ fn a_folder_that_takes_the_name_keeps_its_permissions() {
         assert!(matches!(removal, Removal::Changed), "{removal:?}");
         assert_eq!(bin.mode("f"), 0o300);
     }
+}
+
+/// What is held open is compared too: another folder that has the name just when the item is opened
+/// would give its permissions and its facts to the confirmed one.
+#[test]
+fn another_folder_that_has_the_name_when_the_item_is_opened_ends_it() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "opened");
+        bin.make_folder("f");
+        let f = bin.discard(b"f");
+        let asked = bin.outside.path(b"asked");
+        let removal = bin.run(&f, &RemoveControl::new(), |step| {
+            if step == At::Named {
+                fs::rename(bin.at("f"), &asked).unwrap();
+                fs::create_dir(bin.at("f")).unwrap();
+                set_mode(&bin.at("f"), 0o500);
+            }
+            // Not reached: were it, the confirmed folder would be back under its name.
+            if step == At::Compared {
+                fs::remove_dir(bin.at("f")).unwrap();
+                fs::rename(&asked, bin.at("f")).unwrap();
+            }
+        });
+        assert!(matches!(removal, Removal::Changed), "{removal:?}");
+        assert_eq!(tree(&asked), ["a", "a/in", "b", "b/in", "top"]);
+        assert_eq!(bin.mode("f"), 0o500);
+    }
+}
+
+/// A part of a Trash that is a mount is not opened. `/proc` is one on every Linux.
+#[test]
+fn nothing_is_opened_across_a_mount() {
+    let root = File::open("/").unwrap();
+    let opened = open_beneath(root.as_raw_fd(), c"proc", libc::O_PATH | libc::O_DIRECTORY);
+    assert_eq!(opened.map(drop).map_err(|e| e.raw_os_error()), Err(Some(libc::EXDEV)));
+}
+
+/// The names of a folder are not read past the most that can be listed.
+#[test]
+fn no_more_names_are_read_than_can_be_listed() {
+    let scratch = Scratch::new("names");
+    for name in [b"a", b"b", b"c"] {
+        scratch.write(name, "x");
+    }
+    let folder = File::open(scratch.path(b"")).unwrap();
+    assert!(read_names(&folder, 2).unwrap().is_none());
+    assert_eq!(read_names(&folder, 3).unwrap().map(|names| names.len()), Some(3));
 }
 
 #[test]

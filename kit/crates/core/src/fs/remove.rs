@@ -130,6 +130,8 @@ mod linux {
     /// Where the checks stop the process or interfere.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(super) enum At {
+        /// The item's name compared; the item is not held yet.
+        Named,
         /// The item and its record compared, and held.
         Compared,
         /// The start is taken.
@@ -279,6 +281,7 @@ mod linux {
             // Nothing proves that it is the one.
             Err(_) => return Removal::Changed,
         }
+        at(At::Named);
         // Held from here on: what is changed on the item is changed through this.
         let held = match open_beneath(trash.files.as_raw_fd(), &c_name, libc::O_PATH | libc::O_NOFOLLOW) {
             Ok(held) => held,
@@ -563,7 +566,7 @@ mod linux {
     }
 
     /// Opens `name` of `directory`: that entry itself, on the same mount.
-    fn open_beneath(directory: libc::c_int, name: &CStr, flags: libc::c_int) -> io::Result<File> {
+    pub(super) fn open_beneath(directory: libc::c_int, name: &CStr, flags: libc::c_int) -> io::Result<File> {
         // SAFETY: a struct of three numbers, for which 0 is a value.
         let mut how: libc::open_how = unsafe { std::mem::zeroed() };
         how.flags = (flags | libc::O_CLOEXEC) as u64;
@@ -579,7 +582,7 @@ mod linux {
 
     /// The names in an open folder, without `.` and `..`: None, with no more read, if they are more
     /// than `most`.
-    fn read_names(folder: &File, most: usize) -> io::Result<Option<Vec<CString>>> {
+    pub(super) fn read_names(folder: &File, most: usize) -> io::Result<Option<Vec<CString>>> {
         // A descriptor of its own, which the stream takes and closes.
         // SAFETY: the name is NUL-terminated, and the folder is open.
         let fd = unsafe { libc::openat(folder.as_raw_fd(), c".".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
