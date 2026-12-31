@@ -1,13 +1,13 @@
-//! `kit-system-fake-computer`: stand-ins for systemd's `locale1`, `timedate1` and `login1`, for the
-//! checks only.
+//! `kit-system-fake-computer`: stand-ins for systemd's `locale1`, `timedate1`, `hostname1` and `login1`, for
+//! the checks only.
 //!
-//! On the bus at DBUS_SESSION_BUS_ADDRESS (a private bus the check starts), it takes both names and
+//! On the bus at DBUS_SESSION_BUS_ADDRESS (a private bus the check starts), it takes their names and
 //! answers what `kit-system computer` reads and calls. It prints `fake-computer: ready` once it
 //! holds them, `read NAME` for each property read and `call METHOD [arguments]` for each call, the
 //! last argument of which is whether the caller lets the user be asked for a password.
 //!
-//! Its standard input takes one line of JSON a command: `{"mode":"yes"|"refuse"|"noReply"}` says
-//! how the next calls are answered; `{"restart":"locale"}` gives the locale service's name to
+//! Its standard input takes one line of JSON a command: `{"mode":"yes"|"refuse"|"noReply"|"lost"}` says
+//! how the next calls are answered (`lost`: the change is made, with no signal, and the answer is lost); `{"restart":"locale"}` gives the locale service's name to
 //! another connection that waits for it; `{"late":N}` makes the next N reads of the locale
 //! service's properties answer only after 4 s; `{"signals":N}` sends N signals of a change of it in
 //! a row. The end of the input ends it.
@@ -28,6 +28,7 @@ use zbus::zvariant::Value;
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const LOCALE: (&str, &str) = ("org.freedesktop.locale1", "/org/freedesktop/locale1");
 const TIME: (&str, &str) = ("org.freedesktop.timedate1", "/org/freedesktop/timedate1");
+const HOST: (&str, &str) = ("org.freedesktop.hostname1", "/org/freedesktop/hostname1");
 
 struct State {
     mode: String,
@@ -38,6 +39,8 @@ struct State {
     variant: String,
     options: String,
     zone: String,
+    name: String,
+    default_name: String,
     lines: Vec<Inhibitor>,
     lines_then: Option<Vec<Inhibitor>>,
 }
@@ -73,6 +76,10 @@ fn call(of: &Shared, method: &str, arguments: Json, header: &Header<'_>, change:
     match state.mode.as_str() {
         "refuse" => Err(zbus::fdo::Error::AccessDenied("not allowed here".into())),
         "noReply" => Err(zbus::fdo::Error::NoReply("the answer was lost".into())),
+        "lost" => {
+            change(&mut state);
+            Err(zbus::fdo::Error::NoReply("the answer was lost".into()))
+        }
         _ => {
             change(&mut state);
             Ok(())
@@ -146,6 +153,27 @@ impl Time {
     }
 }
 
+struct Host(Shared);
+
+#[interface(name = "org.freedesktop.hostname1")]
+impl Host {
+    #[zbus(property)]
+    fn static_hostname(&self) -> String {
+        read(&self.0, "StaticHostname", |s| &s.name)
+    }
+    #[zbus(property)]
+    fn default_hostname(&self) -> String {
+        read(&self.0, "DefaultHostname", |s| &s.default_name)
+    }
+    async fn set_static_hostname(
+        &self, name: String, _interactive: bool, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        call(&self.0, "SetStaticHostname", json!([name]), &header, |s| s.name = name.clone())?;
+        changed(conn, HOST).await;
+        Ok(())
+    }
+}
+
 struct Login(Shared);
 
 #[interface(name = "org.freedesktop.login1.Manager")]
@@ -174,6 +202,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         variant: "fr".into(),
         options: "caps:escape".into(),
         zone: "Europe/Zurich".into(),
+        // As on a computer that was never named.
+        name: String::new(),
+        default_name: "rouge-d60f".into(),
         lines: Vec::new(),
         lines_then: None,
     }));
@@ -195,10 +226,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .serve_at(LOCALE.1, Locale(state.clone()))?
             .serve_at(TIME.1, Time(state.clone()))?
+            .serve_at(HOST.1, Host(state.clone()))?
             .serve_at("/org/freedesktop/login1", Login(state.clone()))?
             .name("org.freedesktop.login1")?
             .name(LOCALE.0)?
             .name(TIME.0)?
+            .name(HOST.0)?
             .build()
             .await?;
         // Waits for the locale service's name, and serves the same.
