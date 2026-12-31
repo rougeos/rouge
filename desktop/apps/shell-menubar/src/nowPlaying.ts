@@ -2,7 +2,7 @@
 // design is the Desktop prototype's (T313, T194; its nowPlaying.ts, nowPlayingGrowth.tsx,
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
-import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
+import { mediaPositionAt, type MediaArtworkPixels, type MediaPosition } from "@rouge-kit/system";
 
 //
 // Types.
@@ -11,6 +11,8 @@ import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 /** The player shown, as the bar draws it: never another app's text unchecked (the system's values
  *  clean it), never empty. */
 export interface NowPlaying {
+  /** The system's number of the player: another player, another number. */
+  readonly player: number | undefined;
   /** The title, or the player's own name where there is none. */
   readonly title: string;
   readonly artist: string | undefined;
@@ -28,6 +30,8 @@ export interface NowPlaying {
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;
+  /** The song's own picture; undefined until it has come, or with none. */
+  readonly picture: MediaArtworkPixels | undefined;
 }
 
 /** The colors a track's gradient is drawn in (NowPlayingArtwork). */
@@ -96,6 +100,10 @@ export const NOW_PLAYING_SEEK_STEP = 5;
 
 /** How long a position asked for is shown while the player has not said it is there. */
 export const NOW_PLAYING_SEEK_MS = 1000;
+
+/** How long what the artwork shows stays when the next song's picture has not come yet, in
+ *  milliseconds: the picture then turns in once, and not the colors first and it after. */
+export const NOW_PLAYING_HOLD_MS = 300;
 
 /** The gradients a track can have; the first three are the prototype's. */
 export const NOW_PLAYING_COVERS = [

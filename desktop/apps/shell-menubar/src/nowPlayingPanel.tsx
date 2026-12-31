@@ -85,7 +85,7 @@ export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
   return (
     <Layout role="group" aria-label={t`Now Playing`} testID={testID} style={{ w: NOW_PLAYING_PANEL.w, h: NOW_PLAYING_PANEL.h }}>
       <Head role="none">
-        <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} size={ART} />
+        <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} song={nowPlaying} size={ART} />
         <Words role="none">
           <NowPlayingTitle
             title={title}

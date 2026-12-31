@@ -38,6 +38,7 @@ const Bar: FC = () => {
   }, []);
   const player: NowPlayingController = {
     nowPlaying: {
+      player: undefined,
       ...SONGS[song]!,
       source: undefined,
       isPlaying: process.env.STATE !== "paused",
@@ -48,6 +49,7 @@ const Bar: FC = () => {
       canSeek: false,
       length: undefined,
       position: undefined,
+      picture: undefined,
     },
     onPlayPause: () => {},
     onNext: () => {},
