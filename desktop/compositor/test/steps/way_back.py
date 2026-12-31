@@ -94,6 +94,8 @@ def basics(w):
         was = places(d.windows())
         middle = d.at(b, 220, 150)
         d.ask("test_motion", x=10, y=590)
+        # (A new window fades in.)
+        hc.wait_for(lambda: color_at(d, middle) == (0x33, 0x44, 0xaa), 5)
         colored = color_at(d, middle)
         mark_a, mark = a.mark(), b.mark()
         back(d)
