@@ -27,8 +27,8 @@
 // arrows go 5 seconds (mirrored right to left by the renderer), Page Up and Page Down ten times
 // that, Home and End to the ends. With times it is also a group whose name says the time.
 import { useEffect, useRef, useState, type FC } from "react";
-import { tiwi, type CompiledStyle } from "@rouge-kit/style";
-import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import type { AdjustEvent, CompiledStyle, TrackEvent } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 import { Row } from "./row.tsx";

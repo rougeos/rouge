@@ -413,26 +413,10 @@
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
       "translation": "Siguiente"
     },
-    "r6Rj5KMQ": {
-      "source": "Position, {$time} of {$total}",
-      "where": [
-        "src/nowPlayingPosition.tsx:198"
-      ],
-      "state": "draft",
-      "translation": "Posición, {$time} de {$total}"
-    },
-    "Yl0ACEo0": {
-      "source": "{$time} of {$total}",
-      "where": [
-        "src/nowPlayingPosition.tsx:199"
-      ],
-      "state": "draft",
-      "translation": "{$time} de {$total}"
-    },
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:209"
+        "src/nowPlayingPosition.tsx:37"
       ],
       "state": "draft",
       "translation": "Posición"
