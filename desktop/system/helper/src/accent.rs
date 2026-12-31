@@ -324,11 +324,14 @@ mod tests {
         sampler.accent()
     }
 
+    /// Bands of colors with their shares, and the accent wanted of them.
+    type Case<'a> = (&'a [(u32, u32)], Option<u32>);
+
     #[test]
     fn the_nearest_of_our_accents_to_the_main_color_or_none() {
         let (yellow, green, teal, blue, purple, red) = (Some(0xf0b100), Some(0x00c950), Some(0x00bba7), Some(0x2b7fff), Some(0x8e51ff), Some(0xfb2c36));
         let mixed = [(0xc8102e, 1), (0xe0a800, 1), (0x3cb043, 1), (0x1aa99a, 1), (0x3a8ee6, 1), (0x8b5cf6, 1)];
-        let table: &[(&[(u32, u32)], Option<u32>)] = &[
+        let table: &[Case] = &[
             (&[(0x3a8ee6, 1)], blue),
             (&[(0x3cb043, 1)], green),
             (&[(0x1aa99a, 1)], teal),

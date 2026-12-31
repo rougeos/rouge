@@ -52,8 +52,10 @@ pub struct Kind {
     is_unknown_when_bad: bool,
     /// What is told of the keys that are set, in this folder. The last is the whole file, where one is
     /// there: that there is one says something too.
-    told: fn(&Path, &Map<String, Json>, Option<&Map<String, Json>>) -> Map<String, Json>,
+    told: Told,
 }
+
+type Told = fn(&Path, &Map<String, Json>, Option<&Map<String, Json>>) -> Map<String, Json>;
 
 pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false, told: as_set };
 pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false, told: as_set };
