@@ -26,7 +26,7 @@ import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import type { NowPlayingInCenter } from "./bar-center.ts";
-import { NOW_PLAYING_MAX, NOW_PLAYING_SMALL_W, type NowPlayingRoom } from "./nowPlayingRoom.ts";
+import { NOW_PLAYING_MAX, NOW_PLAYING_NOT_TEXT, NOW_PLAYING_SMALL_W, type NowPlayingRoom } from "./barLayout.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -99,12 +99,12 @@ const Middle = tiwi.view`
   flex
   flex-row
   items-center
-  motion-resize
+  justify-center
 
   ${{
-    align: {
-      middle: `justify-center`,
-      end: `justify-end`,
+    moves: {
+      yes: `motion-resize`,
+      no: ``,
     },
   }}
 `;
@@ -190,8 +190,8 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   };
   // The shape starts as a pill around the item, the bar's height.
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const at = room ?? { x: (screenWidth - NOW_PLAYING_MAX) / 2, w: NOW_PLAYING_MAX, align: "middle", look: "whole" };
-  const itemX = at.align === "end" ? at.x + at.w - size[0] : at.x + (at.w - size[0]) / 2;
+  const at = room ?? { x: (screenWidth - NOW_PLAYING_MAX) / 2, w: NOW_PLAYING_MAX, textMax: NOW_PLAYING_MAX - NOW_PLAYING_NOT_TEXT, isArriving: false };
+  const itemX = at.x + (at.w - size[0]) / 2;
   const from = { x: itemX - NOW_PLAYING_START_PAD, y: 0, w: fromW, h: barHeight };
   // The panel under the item's middle, inside the screen.
   const rest = nowPlayingPanelBox(screenWidth, barHeight);
@@ -237,14 +237,14 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       {room && isExpanded && !hold ? (
         <Gap role="none" style={{ abs: [from.x, 0], w: from.w, h: barHeight }} onHoverChange={onGapHover} />
       ) : null}
-      <Middle role="none" $align={at.align} style={{ abs: [at.x, 0], w: at.w, h: barHeight }}>
+      <Middle role="none" $moves={at.isArriving ? "no" : "yes"} style={{ abs: [at.x, 0], w: at.w, h: barHeight }}>
         {isShown ? (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
               <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                 <NowPlayingArtwork track={track} size={16} flip={change} />
                 {look === "whole" ? (
-                  <NowPlayingTitle track={track} lines="one" maxWidth={at.w - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
+                  <NowPlayingTitle track={track} lines="one" maxWidth={at.textMax} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
                 ) : null}
                 <LevelPlace role="none" testID={`${testID}-level`}>
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />

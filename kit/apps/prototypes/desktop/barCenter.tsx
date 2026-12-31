@@ -20,7 +20,7 @@ import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { useBarCenter, type BarCenterHolds } from "./useBarCenter.ts";
 import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
-import type { NowPlayingRoom } from "./nowPlayingRoom.ts";
+import type { NowPlayingRoom } from "./barLayout.ts";
 import { NOW_PLAYING_RATE, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import {
   BAR_GROW,

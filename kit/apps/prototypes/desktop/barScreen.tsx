@@ -2,7 +2,7 @@
 // (T606, barMenus.canvas.tsx): with a camera housing or without one, of any width, under an app
 // with a few menus or many, while something plays. The menus, the now playing item and the overlays
 // of a system change are the prototypes' own (Desktop, BarCenter), so what is tried is where they go.
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { MenuBarMenu } from "@rouge-kit/components";
 import { BarCenter } from "./barCenter.tsx";
@@ -11,10 +11,11 @@ import { Desktop } from "./desktop.tsx";
 import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
-import { NOW_PLAYING_SMALL_W, nowPlayingRoomIn, type NowPlayingRoom } from "./nowPlayingRoom.ts";
+import { barLayoutIn, NOW_PLAYING_SMALL_W, type BarAsked, type BarLayout, type BarWidths, type NowPlayingRoom } from "./barLayout.ts";
+import { BarMeasure } from "./barMeasure.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
-import type { BarFree } from "./useBarRoom.ts";
+import { strings } from "./strings.ts";
 
 //
 // Types.
@@ -22,6 +23,19 @@ import type { BarFree } from "./useBarRoom.ts";
 
 export type BarHousing = "none" | "outlined" | "seen";
 export type BarMenuList = "few" | "many";
+
+/** The words last measured, and the menus they are of. */
+interface Measured {
+  readonly menuList: BarMenuList;
+  readonly widths: BarWidths;
+}
+
+/** What the bar was last laid out for, and where the now playing item went. */
+interface LaidOut {
+  readonly key: string;
+  readonly was: NonNullable<BarAsked["was"]>;
+  readonly layout: BarLayout;
+}
 
 //
 // Constants.
@@ -48,8 +62,11 @@ const APPS: Readonly<Record<BarMenuList, { readonly name: string; readonly menus
   many: { name: "Drawing", menus: menusOf(MANY) },
 };
 
-/** What plays has no room: it is not drawn. */
-const NO_ROOM: NowPlayingRoom = { x: 0, w: 0, align: "end", look: "small" };
+/** What plays has had no room yet: it is not drawn. */
+const NO_ROOM: NowPlayingRoom = { x: 0, w: NOW_PLAYING_SMALL_W, textMax: 0, look: "small", place: "end" };
+
+/** How many status items the bar has before its clock. */
+const STATUS_ITEMS = 3;
 
 const noop = () => undefined;
 
@@ -124,20 +141,48 @@ export const BarScreen: FC<BarScreenProps> = props => {
     width, height, shownHeight, housing, menuList, isLight, isBarAlone, openMenu, hold, playback, track, elapsed, report, isAnimated, testID,
     onPrevious, onPlayPause, onNext,
   } = props;
-  const [free, setFree] = useState<BarFree | undefined>(undefined);
   const hasHousing = housing !== "none";
   const barHeight = hasHousing ? HOUSING.h : DESKTOP_BAR.h;
   const middle = hasHousing ? { x: (width - HOUSING.w) / 2 - SIDE_W, w: HOUSING.w + 2 * SIDE_W } : undefined;
-  const room = !hasHousing && free ? nowPlayingRoomIn(free, width) : undefined;
-  const kept = !hasHousing && playback === "playing" ? NOW_PLAYING_SMALL_W : 0;
+  const frame = barFrame("r16", "black", { ...DESKTOP_BAR, w: width, h: barHeight })!;
+  // The bar is laid out from its words' widths, all in one step. New menus are shown once theirs are
+  // known, so the bar goes from the old layout to the new with nothing in between.
+  const [measured, setMeasured] = useState<Measured | undefined>(undefined);
+  const app = APPS[measured?.menuList ?? menuList];
+  const laid = useRef<LaidOut | undefined>(undefined);
+  if (measured) {
+    // After a change of the width alone, the item takes a roomier place only with room to spare, so
+    // that it does not flip about a limit while the screen is narrowed or widened.
+    const key = `${measured.menuList} ${playback} ${housing}`;
+    const layout = barLayoutIn({
+      widths: measured.widths,
+      width,
+      start: frame.ps - 8,
+      end: frame.pe - 8,
+      middle,
+      isPlaying: playback === "playing",
+      statusItems: STATUS_ITEMS,
+      was: laid.current?.key === key ? laid.current.was : undefined,
+    });
+    laid.current = { key, was: layout.song ? (layout.song.look === "small" ? "small" : layout.song.place) : "none", layout };
+  }
+  const layout = laid.current?.layout;
+  // The item's last place: it leaves from there, and comes back without travelling to the new one.
+  const last = useRef<{ readonly room: NowPlayingRoom; readonly wasShown: boolean }>({ room: NO_ROOM, wasShown: false });
+  const song = !hasHousing && playback !== "none" ? layout?.song : undefined;
+  if (song) {
+    last.current = { room: { ...song, isArriving: !last.current.wasShown }, wasShown: true };
+  } else {
+    last.current = { room: last.current.room, wasShown: false };
+  }
 
   return (
     <Screen role="none" style={{ w: width, h: shownHeight }}>
       <ScreenMask corner="r16" w={width} h={height} shownHeight={shownHeight}>
         <Desktop
           layout="bar-and-dock"
-          barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: width, h: barHeight })}
-          barApp={{ ...APPS[menuList], room: { middle, kept, onFree: setFree } }}
+          barFrame={frame}
+          barApp={{ ...app, places: layout }}
           openMenu={openMenu}
           hasWindows={!isBarAlone}
           hasDock={!isBarAlone}
@@ -146,14 +191,14 @@ export const BarScreen: FC<BarScreenProps> = props => {
         />
       </ScreenMask>
       <BarCenter
-        playback={hasHousing || room ? playback : "none"}
+        playback={hasHousing || song ? playback : "none"}
         track={track}
         elapsed={Math.min(elapsed, track.length)}
         report={report}
         screenWidth={width}
         barHeight={barHeight}
         notchWidth={hasHousing ? HOUSING.w : undefined}
-        room={hasHousing ? undefined : room ?? NO_ROOM}
+        room={hasHousing ? undefined : last.current.room}
         hasOutline={false}
         whilePanel="inPanel"
         isReduced={false}
@@ -165,6 +210,13 @@ export const BarScreen: FC<BarScreenProps> = props => {
         onPrevious={onPrevious}
         onPlayPause={onPlayPause}
         onNext={onNext}
+      />
+      <BarMeasure
+        name={APPS[menuList].name}
+        titles={APPS[menuList].menus.map(m => String(m.title))}
+        clock={strings.clockText}
+        track={track}
+        onMeasure={widths => setMeasured({ menuList, widths })}
       />
       {hasHousing ? (
         <Housing role="none" $outlined={housing === "outlined"} style={{ abs: [(width - HOUSING.w) / 2, 0], w: HOUSING.w, h: HOUSING.h }} />
