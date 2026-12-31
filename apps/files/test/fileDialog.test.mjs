@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open as openFile, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -39,13 +39,24 @@ test("a Files session serves the chooser without a browser or a saved window", {
     external: ["react", "react/*", "bun:*"],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     plugins: [styleCompilerEsbuild(), {
-      name: "standard-folders",
+      name: "dialog-services",
       setup(b) {
         b.onResolve({ filter: /^@rouge-kit\/system$/ }, ({ importer }) =>
           importer.endsWith("/useStandardFolders.ts") ? { path: "roles", namespace: "test" } : undefined);
-        b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
+        b.onLoad({ filter: /^roles$/, namespace: "test" }, () => ({
           contents: `export const folders = { standard: {} };
             export const useSystemValue = () => ({ kind: "value", value: { documents: "Projects/Documents" } });`,
+        }));
+        // The system decoder is absent. Kit still opens the file and reads its pages.
+        b.onResolve({ filter: /^@rouge-kit\/pictures$/, namespace: "file" }, () => ({ path: "pictures", namespace: "test" }));
+        b.onLoad({ filter: /^pictures$/, namespace: "test" }, () => ({
+          resolveDir: app,
+          contents: `export * from "@rouge-kit/pictures";
+            export async function readPicture({ page, formats }) {
+              if (!formats.includes("pdf")) { return { kind: "unsupported" }; }
+              return { kind: "picture", format: "pdf", page, pages: 3, original: { width: 600, height: 800, unit: "points" },
+                image: { width: 1, height: 1, toJSON: () => ({ pixels: page }), release() {} } };
+            }`,
         }));
       },
     }],
@@ -113,6 +124,28 @@ test("a Files session serves the chooser without a browser or a saved window", {
   });
   const shown = root => send({ t: "windowshown", root, ms: 1, shown: "display" });
   const press = (root, id, early) => send({ t: "press", root, id, early });
+  // The host has no layout. Tell Quick Look the space between the bars
+  // and the width across the window. Its overlay exists even while reading.
+  const showPreview = async (root, name, button) => {
+    const from = ops.length;
+    const previous = control("quick-look");
+    if (button) {
+      press(root, button);
+    } else {
+      key(root, " ");
+    }
+    const overlay = () => ops.slice(from).find(op => op[0] === "c" && op[3].overlay?.within?.startsWith("quick-look"));
+    await until(overlay);
+    const measured = ops.slice(from).filter(op => op[0] === "u" && op[2].follows_size);
+    assert.equal(measured.length, 2);
+    for (const [, id] of measured) {
+      send({ t: "size", root, id, w: 800, h: 440 });
+    }
+    if (name) {
+      await until(() => control("quick-look") !== previous && lookingAt(name));
+    }
+    return overlay()[1];
+  };
   const submit = (root, v) => send({ t: "submit", root, id: control("name"), v });
   const rejectedName = async reason => {
     await until(() => property(control("name"), "invalid"));
@@ -188,18 +221,16 @@ test("a Files session serves the chooser without a browser or a saved window", {
   send({ t: "row", root: openRoot, id: row("note.txt")[1], key: "note.txt", action: 0 });
   await until(() => enabled("open"));
 
-  // Space and the panel arrows compare one of several attachments. No
+  // Space and the list arrows compare one of several attachments. No
   // action in the panel may launch another app or change the pinned set.
   send({ t: "row", root: openRoot, id: row("other.txt")[1], key: "other.txt", action: 0, cmd: true });
   await until(() => text("2 items selected"));
-  key(openRoot, " ");
-  await until(() => lookingAt("note.txt"));
-  const firstPanel = control("quick-look");
+  const firstPanel = await showPreview(openRoot, "note.txt");
   assert.equal(control("quick-look-open"), undefined);
   assert.ok(!property(control("cancel"), "cancel_action"));
   key(openRoot, "ArrowDown");
   await until(() => lookingAt("other.txt"));
-  press(openRoot, control("quick-look-previous"));
+  key(openRoot, "ArrowUp");
   await until(() => lookingAt("note.txt"));
   assert.deepEqual(pins, []);
   press(saveRoot, saveID);
@@ -241,9 +272,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   // overlay dismissal and a lost file selection each close only the panel.
   send({ t: "row", root: third, id: row("note.txt")[1], key: "note.txt", action: 0 });
   await until(() => enabled("toolbar-quick-look"));
-  press(third, control("toolbar-quick-look"));
-  await until(() => control("quick-look") !== firstPanel && lookingAt("note.txt"));
-  const secondPanel = control("quick-look");
+  const secondPanel = await showPreview(third, "note.txt", control("toolbar-quick-look"));
   assert.equal(control("quick-look-open"), undefined);
   key(third, "ArrowDown");
   await until(() => lookingAt("other.txt"));
@@ -251,15 +280,11 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.ok(!property(control("cancel"), "cancel_action"));
   key(third, " ");
   await until(() => removed(secondPanel));
-  key(third, " ");
-  await until(() => control("quick-look") !== secondPanel);
-  const nextPanel = control("quick-look");
+  const nextPanel = await showPreview(third, "other.txt");
   send({ t: "dismiss", root: third, id: nextPanel });
   await until(() => removed(nextPanel));
   assert.equal(property(control("cancel"), "cancel_action"), true);
-  key(third, " ");
-  await until(() => control("quick-look") !== nextPanel);
-  const lastPanel = control("quick-look");
+  const lastPanel = await showPreview(third, "other.txt");
   send({ t: "row", root: third, id: row("Documents")[1], key: "Documents", action: 0 });
   await until(() => removed(lastPanel));
   assert.equal(pins.length, 2);
@@ -308,11 +333,12 @@ test("a Files session serves the chooser without a browser or a saved window", {
   send({ t: "row", root: fifth, id: row("Map.png")[1], key: "Map.png", action: 0 });
   await until(() => enabled("toolbar-quick-look"));
   assert.equal(acquire.mock.callCount(), 0);
-  key(fifth, " ");
+  const previousPanel = control("quick-look");
+  const pending = await showPreview(fifth);
   await until(() => acquire.mock.callCount() === 1);
   const [folder, entry, signal] = acquire.mock.calls[0].arguments;
   assert.deepEqual([folder, entry.name], ["Documents", "Map.png"]);
-  const pending = control("quick-look");
+  assert.equal(control("quick-look"), previousPanel);
   send({ t: "key", root: fifth, key: "ArrowUp", cmd: true });
   await until(() => signal.aborted && removed(pending));
   const beforeBack = row("Map.png");
@@ -321,8 +347,9 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const close = t.mock.fn(async () => {});
   late.resolve({ close });
   await until(() => close.mock.callCount() === 1);
-  assert.equal(control("quick-look"), pending);
+  assert.equal(control("quick-look"), previousPanel);
   assert.equal(acquire.mock.callCount(), 1);
+  acquire.mock.restore();
   press(fifth, control("cancel"));
   assert.deepEqual(await again, { kind: "canceled" });
   assert.equal(pins.length, 3);
@@ -461,6 +488,68 @@ test("a Files session serves the chooser without a browser or a saved window", {
     assert.deepEqual(await retry, { kind: "chosen", choice, filter: undefined });
     assert.equal(pinChoice.mock.callCount(), 3);
   }
+
+  // Two windows look at the same PDF. Only the first shows thumbnails,
+  // including when its panel is opened again.
+  const nextPicture = Promise.withResolvers();
+  const read = t.mock.method(cache, "openForQuickLook", (_, entry) =>
+    entry.name === "Map.png" ? nextPicture.promise : openFile(join(home, "Documents/Card.pdf"), "r"));
+  const selected = () => row("Card.pdf")[4].find(item => item.isSelected)?.key;
+  const previewPDF = async id => {
+    const before = row("Card.pdf");
+    const request = server.choose({ ...base, id, kind: "open", picks: "files", allowsSeveral: false,
+      folder: join(home, "Documents") }, turn);
+    await until(() => row("Card.pdf") !== before);
+    const root = roots().at(-1)[1];
+    shown(root);
+    send({ t: "row", root, id: row("Card.pdf")[1], key: "Card.pdf", action: 0 });
+    await until(() => selected() === "Card.pdf");
+    const panel = await showPreview(root, "Card.pdf");
+    const toggle = control("quick-look-thumbnails-button");
+    assert.equal(property(toggle, "checked"), false);
+    return { root, request, panel, toggle, cancel: control("cancel") };
+  };
+  const first = await previewPDF("first-pdf");
+  const pages = control("quick-look-pages");
+  const page = () => property(control("quick-look-size"), "text");
+  assert.equal(page(), "Page 1 of 3");
+  // Send the keys to the table and report where Kit scrolled the PDF.
+  for (const [arrow, number] of [["PageDown", 2], ["PageUp", 1]]) {
+    const start = ops.length;
+    key(first.root, arrow);
+    const scroll = () => ops.slice(start).find(op => op[0] === "s" && op[1] === pages);
+    await until(scroll);
+    send({ t: "scroll", root: first.root, id: pages, x: 0, y: scroll()[3] });
+    await until(() => page() === `Page ${number} of 3`);
+    assert.equal(selected(), "Card.pdf");
+  }
+  press(first.root, first.toggle);
+  await until(() => control("quick-look-thumbnails"));
+  const thumbnails = control("quick-look-thumbnails");
+  key(first.root, " ");
+  await until(() => removed(first.panel));
+  const reopened = await showPreview(first.root, "Card.pdf");
+  const kept = control("quick-look-thumbnails-button");
+  assert.equal(property(kept, "checked"), true);
+  assert.notEqual(control("quick-look-thumbnails"), thumbnails);
+  const second = await previewPDF("second-pdf");
+  assert.equal(property(kept, "checked"), true);
+
+  // The previous picture stays until the next file has an answer.
+  key(second.root, "ArrowDown");
+  await until(() => read.mock.calls.at(-1).arguments[1].name === "Map.png");
+  assert.equal(selected(), "Map.png");
+  assert.equal(removed(second.panel), false);
+  assert.ok(lookingAt("Card.pdf"));
+  nextPicture.reject(new Error("No picture"));
+  await until(() => lookingAt("Map.png"));
+  for (const { root, request, cancel } of [second, first]) {
+    send({ t: "key", root, key: "Escape" });
+    await until(() => property(cancel, "cancel_action"));
+    press(root, cancel);
+    assert.deepEqual(await request, { kind: "canceled" });
+  }
+  assert.ok(removed(reopened));
   send({ t: "closing", reason: "quit" });
   assert.equal(stopped, true);
 });
