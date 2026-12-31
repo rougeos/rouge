@@ -27,6 +27,13 @@ const SETS: Record<string, readonly TabItem[]> = {
   two: [tab("t1", "Shell 1"), tab("t2", "Shell 2")],
   one: [tab("t1", "Shell 1")],
   many: numbered(14),
+  // In the short row: tabs under 128pt, with a short name and a long one, with an icon and without.
+  mixed: [
+    tab("short", "sh"),
+    tab("wordy", "Server logs for the staging environment"),
+    { id: "bare", title: "sh" },
+    { id: "bareWordy", title: "Server logs for the staging environment" },
+  ],
   names: [
     tab("long", "Server logs for the staging environment, read since this morning"),
     tab("empty", ""),
@@ -117,6 +124,7 @@ const App: FC = () => {
           <Button testID="hidden" onPress={() => setHidden(value => !value)}>Lone</Button>
           <Button testID="select-last" onPress={() => setSelected(tabs[tabs.length - 1].id)}>Last</Button>
           <Button testID="select-first" onPress={() => setSelected(tabs[0].id)}>First</Button>
+          <Button testID="retitle" onPress={() => setTabs(list => list.map(item => item.id === "short" ? { ...item, title: "Server logs for the staging environment" } : item))}>Retitle</Button>
           <Button testID="clear" onPress={() => setLog([])}>Clear</Button>
         </Buttons>
         <Text aria-label={`out-selected=${selected}`} testID="out-selected">{selected}</Text>

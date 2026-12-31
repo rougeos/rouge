@@ -25,8 +25,8 @@
 //
 // Tabs share the control's width equally, down to a least width; then they scroll, fading toward
 // an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
-// Delete closes. The close button shows while the pointer is on the tab. In a tab with little room
-// it takes the icon's place there.
+// Delete closes. The close button shows while the pointer is on the tab. Where it would be over the
+// icon, it takes the icon's place (tabLabel.tsx).
 //
 // The app may keep a tab it was asked to close, or close it later (it asks the person first): the
 // focus moves only when the tab has gone, to the selected tab, or to the New button.
@@ -39,6 +39,7 @@ import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { useOnMaterial } from "./material-context.ts";
 import { Pressable } from "./pressable.tsx";
+import { TabLabel } from "./tabLabel.tsx";
 import { SCALE, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 
 //
@@ -100,7 +101,7 @@ const DRAWN_WITHIN_MS = 100;
 const LEAST_WIDTH = 80;
 
 // The room a tab's words have to have between two close buttons' widths. A narrower tab keeps only
-// NARROW_PAD at each side, and its close button takes the icon's place.
+// NARROW_PAD at each side, so that the button can come over its icon (tabLabel.tsx).
 const ROOMY_WORDS = 80;
 const NARROW_PAD = 8;
 
@@ -292,62 +293,6 @@ const TabFrame = tiwi(Pressable)`
   ${{
     press: `active:bg-fill-3`,
     pointed: `bg-fill-2`,
-    fading: `motion-state`,
-  }}
-`;
-
-// What a tab says. A new tab's waits for its room: the tab is 9 tenths grown after 200 ms.
-const Label = tiwi.view`
-  flex
-  flex-row
-  min-w-0
-  shrink
-  items-center
-  justify-center
-  gap-1.5
-
-  ${{
-    entering: `
-      enter-fade
-      enter-delay-200
-    `,
-  }}
-`;
-
-// The words and the icon say their own color: one that is only inherited lands at once, with no fade.
-// The tab's icon is unseen where the close button is over it.
-const Mark = tiwi(Icon)`
-  shrink-0
-
-  ${{
-    ink: {
-      primary: `text-primary`,
-      secondary: `
-        text-secondary
-        inactive:text-secondary
-      `,
-      material: `text-secondary-material`,
-    },
-    covered: `opacity-0`,
-    fading: `motion-state`,
-  }}
-`;
-
-const Title = tiwi.text`
-  min-w-0
-  shrink
-  text-xs
-  truncate
-
-  ${{
-    ink: {
-      primary: `text-primary`,
-      secondary: `
-        text-secondary
-        inactive:text-secondary
-      `,
-      material: `text-secondary-material`,
-    },
     fading: `motion-state`,
   }}
 `;
@@ -698,11 +643,9 @@ export const Tabs: FC<TabsProps> = props => {
                 const isSelected = id === selected && !item.isGone;
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
-                const isCovered = isNarrow && !!onClose && id === hovered && !item.isGone;
                 const isPointed = id === hovered && !item.isGone;
                 const ink = id === selected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
-                // Under the pointer, words with no icon before them start past the close button.
-                const start = !isNarrow || (isCovered && !icon) ? closeRoom : NARROW_PAD;
+                const padding = isNarrow ? NARROW_PAD : closeRoom;
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     onHoverChange={isOver => {
@@ -734,7 +677,7 @@ export const Tabs: FC<TabsProps> = props => {
                       $press={id !== selected}
                       $pointed={isPointed && id !== selected}
                       $fading={isFading}
-                      style={{ radius: metrics.radius, pl: start, pr: isNarrow ? NARROW_PAD : closeRoom }}
+                      style={{ radius: metrics.radius, pl: padding, pr: padding }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
                       onKeyDown={() => {
@@ -742,10 +685,8 @@ export const Tabs: FC<TabsProps> = props => {
                         close(id);
                       }}>
                       {isClosing ? undefined : (
-                        <Label role="none" $entering={!!item.isNew}>
-                          {icon ? <Mark icon={icon} size={14} $ink={ink} $covered={isCovered} $fading={isFading} /> : undefined}
-                          <Title $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-title`}>{title}</Title>
-                        </Label>
+                        <TabLabel title={title} icon={icon} ink={ink} isButtonShown={!!onClose && isPointed} isEntering={!!item.isNew}
+                          isFading={isFading} closeRoom={closeRoom} padding={padding} testID={testID && `${testID}-${id}`} />
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (

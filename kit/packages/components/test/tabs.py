@@ -31,8 +31,8 @@ from reading import out, walk, focused  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 IDS = [f"t{i}" for i in range(1, 6)] + [f"m{i}" for i in range(1, 15)] + [f"n{i}" for i in range(1, 8)] \
-    + ["long", "empty", "emoji", "hebrew", "mixed"]
-WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title")] + ["tabs-raised"])
+    + ["long", "empty", "emoji", "hebrew", "mixed", "short", "wordy", "bare", "bareWordy"]
+WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title", "icon")] + ["tabs-raised"])
 SIZE = (760, 320)
 
 
@@ -469,6 +469,54 @@ def resize_checks(t):
     t.settle()
 
 
+def icon_checks(t):
+    """The icon gives way to the close button only where it would be under it; words with no icon
+    move past the button only there."""
+    def seen(id):
+        got = (t.a.inspect.call("drawn", ids=[f"tabs-{id}-icon"]) or {}).get(f"tabs-{id}-icon")
+        return got.get("opacity", 1) if got else 0
+
+    def hovered(id):
+        """[icon's opacity at rest and under the pointer, how far the words moved, the icon's or
+        words' start from the button's end]."""
+        t.away()
+        t.settle(0.6)
+        rest, at = seen(id), t.box(f"tabs-{id}-title")
+        t.move(f"tabs-{id}")
+        t.settle(0.6)
+        over, now = seen(id), t.box(f"tabs-{id}-title")
+        close = t.box(f"tabs-{id}-close")
+        first = t.box(f"tabs-{id}-icon") if over > 0.5 else now
+        return {"rest": rest, "over": over, "moved": round(now[0] - at[0], 1), "clear": round(first[0] - close[0] - close[2], 1)}
+
+    def checked(name, id, icon, moves):
+        got = hovered(id)
+        ok = (abs(got["moved"]) > 1 if moves else abs(got["moved"]) <= 0.5)
+        if icon is not None:
+            ok = ok and got["rest"] > 0.9 and (got["over"] > 0.9 if icon else got["over"] < 0.1)
+        if icon is not False:
+            ok = ok and got["clear"] >= 1.4
+        t.check(f"icon.{name}", ok, got)
+
+    t.reset("mixed")
+    t.press("short", 0.2)
+    t.away()
+    t.settle()
+    widths = [w for _, w in t.places().values()]
+    t.check("icon.narrow", max(widths) < 128, widths)
+    checked("short-stays", "short", True, False)
+    t.shot("icon-short")
+    checked("long-gives-way", "wordy", False, False)
+    t.shot("icon-long")
+    checked("bare-short-stays", "bare", None, False)
+    checked("bare-long-moves", "bareWordy", None, True)
+    t.press("retitle", 0.2)
+    checked("new-title-gives-way", "short", False, False)
+    # Wide tabs: a long name is cut clear of the button.
+    t.press("short", 0.2)
+    checked("wide-long-stays", "wordy", True, False)
+
+
 def reduced_checks(t):
     t.reset()
     t.press("reduced")
@@ -547,7 +595,7 @@ def main():
         finally:
             t.stop()
 
-    run(Tabs("tabs"), (input_checks, closing_checks, many_checks, resize_checks, reduced_checks, name_checks, a11y_checks))
+    run(Tabs("tabs"), (input_checks, closing_checks, many_checks, resize_checks, icon_checks, reduced_checks, name_checks, a11y_checks))
     subprocess.run([session, "assistive", "on"], check=True)
     try:
         run(Tabs("tabs"), (a11y_checks, atspi_checks))

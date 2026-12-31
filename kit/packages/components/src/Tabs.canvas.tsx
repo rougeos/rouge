@@ -46,7 +46,7 @@ interface Sessions {
 const tab = (id: string, title: Text): TabItem => ({ id, title, icon: terminal });
 
 const SESSIONS: readonly Session[] = [
-  { id: "several", name: t`Several Tabs`, selected: "s1", tabs: [tab("s1", t`Shell`), tab("s2", t`Build Watch`)] },
+  { id: "several", name: t`Several Tabs`, selected: "s1", tabs: [tab("s1", t`Shell`), tab("s2", t`Server logs for the staging environment`)] },
   { id: "one", name: t`One Tab`, selected: "o1", tabs: [tab("o1", t`Shell`)] },
   {
     id: "long", name: t`Long Names`, selected: "l2",
