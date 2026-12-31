@@ -642,7 +642,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           <TrashDialog
             question={discarded.question}
             problem={discarded.problem}
-            testID={`${testID}-trash-question`}
+            testID={`${testID}-restore`}
             onConfirm={discarded.confirm}
             onCancel={discarded.cancel}
           />
