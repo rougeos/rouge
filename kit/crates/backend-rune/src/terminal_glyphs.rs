@@ -1,6 +1,7 @@
 //! The characters that a terminal draws itself, so that they join from cell to cell in any font:
-//! box drawing, blocks, shades, braille, the prompts' wedges and half rounds, and sextants. None
-//! is taken from the font (T2933; docs/terminal.md, "Lines and blocks").
+//! box drawing, blocks, shades, the prompts' wedges and half rounds, and sextants. None is taken
+//! from the font (T2933; docs/terminal.md, "Lines and blocks"). Braille is: its dots need not
+//! join, and a screen of rectangles for them costs the software painter far more than letters.
 //!
 //! Each is made for one cell size in whole device pixels, kept while that size lasts. Straight
 //! parts are rectangles on whole pixels; arcs, diagonals and wedges are smooth polygons.
@@ -14,7 +15,7 @@ use rune::{Color, Shape};
 
 /// Whether this character is drawn here.
 pub(crate) fn is_ours(c: char) -> bool {
-    matches!(u32::from(c), 0x2500..=0x259F | 0x2800..=0x28FF | 0xE0B0..=0xE0B7 | 0x1FB00..=0x1FB3B)
+    matches!(u32::from(c), 0x2500..=0x259F | 0xE0B0..=0xE0B7 | 0x1FB00..=0x1FB3B)
 }
 
 /// A cell in device pixels, and the thickness of a light line in it.
@@ -118,7 +119,6 @@ fn make(c: char, cell: CellPixels) -> Glyph {
             rects.push([0, 0, cell.width, cell.height]);
         }
         0x2580..=0x259F => blocks(n, cell, &mut rects),
-        0x2800..=0x28FF => braille(n - 0x2800, cell, &mut rects),
         0xE0B0..=0xE0B7 => prompt(n, cell, &mut polygons),
         _ => sextant(n - 0x1FB00, cell, &mut rects),
     }
@@ -335,21 +335,6 @@ fn blocks(n: u32, cell: CellPixels, rects: &mut Vec<Rect>) {
             let which: u32 = [4, 8, 1, 13, 9, 7, 11, 2, 6, 14][(n - 0x2596) as usize];
             let quadrants = [[0, 0, mx, my], [mx, 0, w, my], [0, my, mx, h], [mx, my, w, h]];
             rects.extend(quadrants.into_iter().enumerate().filter(|(i, _)| which >> i & 1 == 1).map(|(_, r)| r));
-        }
-    }
-}
-
-/// Eight square dots, two across and four down, spaced evenly over the cells around too.
-fn braille(dots: u32, cell: CellPixels, rects: &mut Vec<Rect>) {
-    let CellPixels { width: w, height: h, .. } = cell;
-    let side = ((w / 2).min(h / 4) / 2).max(1);
-    let place = |i: i32, count: i32, long: i32| ((2 * i + 1) * long - side * 2 * count + count) / (2 * count);
-    // The column and row of each bit.
-    const AT: [(i32, i32); 8] = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)];
-    for (bit, (column, row)) in AT.into_iter().enumerate() {
-        if dots >> bit & 1 == 1 {
-            let (x, y) = (place(column, 2, w), place(row, 4, h));
-            rects.push([x, y, x + side, y + side]);
         }
     }
 }
@@ -601,10 +586,10 @@ mod pictures {
     }
 
     #[test]
-    fn eighths_grow_shades_are_even_and_braille_is_dots() {
+    fn eighths_grow_and_shades_are_even() {
         for size in SIZES {
             for scale in SCALES {
-                let p = paint(&["▁▂▃▄▅▆▇█", "▏▎▍▌▋▊▉█", "░░▒▒▓▓██", "⣿⠁⢀"], size, scale, 1.0);
+                let p = paint(&["▁▂▃▄▅▆▇█", "▏▎▍▌▋▊▉█", "░░▒▒▓▓██"], size, scale, 1.0);
                 let (w, h) = p.cell;
                 let ink = p.at(7 * w + w / 2, h / 2);
                 let tall: Vec<usize> = (0..8).map(|c| (0..h).filter(|&y| p.at(c * w, y) == ink).count()).collect();
@@ -620,10 +605,19 @@ mod pictures {
                     u32::from(first[0]) + u32::from(first[1]) + u32::from(first[2])
                 });
                 assert!(shade.windows(2).all(|s| s[0] > s[1]), "{shade:?}");
-                let dots = |c: usize| (c * w..(c + 1) * w).map(|x| runs(|y| p.at(x, y) == ink, 3 * h, 4 * h).len()).max().unwrap();
-                assert_eq!((dots(0), dots(1), dots(2)), (4, 1, 1), "{size} at {scale}");
             }
         }
+    }
+
+    #[test]
+    fn braille_is_drawn_by_the_font_in_its_cells() {
+        rune::credentials::scoped_headless(|| {
+            let built = built(&["⣿⠁⢀⣇"], metrics(1.0, None), None);
+            // Each in its own column, as any letter beyond the font's own line, and no shape.
+            assert_eq!((built[0].cell_count(), built[0].overlay_shape()), (4, None));
+            assert_eq!(built[0].cells.iter().map(|c| (c.col, c.width)).collect::<Vec<_>>(), [(0, 1), (1, 1), (2, 1), (3, 1)]);
+            assert_eq!(built[0].reading_line_text(), None);
+        });
     }
 
     #[test]
@@ -645,8 +639,8 @@ mod pictures {
         rune::credentials::scoped_headless(|| {
             let m = metrics(1.0, None);
             let cursor = CursorState { column: 1, row: 0, is_visible: true, ..CursorState::default() };
-            let built = built(&["a│⣿"], m, Some(cursor));
-            assert_eq!(built[0].reading_line_text(), Some("a│⣿"));
+            let built = built(&["a│┼"], m, Some(cursor));
+            assert_eq!(built[0].reading_line_text(), Some("a│┼"));
             assert_eq!(built[0].text(), "a  ");
             assert_eq!(built[0].fill_count(), 1);
         });
@@ -660,11 +654,11 @@ mod pictures {
             for scale in SCALES {
                 let m = (size as f32 * 0.6 * scale).round();
                 let cell = CellPixels::new(m / scale, (size as f32 * 1.35 * scale).round() / scale, size as f32, scale);
-                let all = (0x2500..=0x259F).chain(0x2800..=0x28FF).chain(0xE0B0..=0xE0B7).chain(0x1FB00..=0x1FB3B);
+                let all = (0x2500..=0x259F).chain(0xE0B0..=0xE0B7).chain(0x1FB00..=0x1FB3B);
                 for c in all.map(|n| char::from_u32(n).unwrap()) {
                     assert!(is_ours(c));
                     let g = make(c, cell);
-                    assert!(!g.rects.is_empty() || !g.polygons.is_empty() || c == '\u{2800}', "{c}");
+                    assert!(!g.rects.is_empty() || !g.polygons.is_empty(), "{c}");
                     for (i, &[l, t, r, b]) in g.rects.iter().enumerate() {
                         assert!(0 <= l && l < r && r <= cell.width && 0 <= t && t < b && b <= cell.height, "{c} at {size}, {scale}");
                         assert!(g.rects[..i].iter().all(|o| o[0] >= r || o[2] <= l || o[1] >= b || o[3] <= t), "{c} laps");
@@ -695,7 +689,6 @@ mod pictures {
             "lines" => "─│┌┐└┘├┤┬┴┼╭╮╯╰━┃╋═║╬",
             "blocks" => "▁▂▃▄▅▆▇█▌▐▖▗▘▝▚▞",
             "shades" => "░▒▓",
-            "braille" => "⣿⡷⢾⣇⣸⠿",
             "slants" => "╱╲╳╭╮╯╰",
             // Rules, as a program's frames and tables have them: mostly flat lines, some upright.
             "tables" => "───────┬───────│abcdefgh│",
