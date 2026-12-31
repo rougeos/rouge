@@ -1,20 +1,25 @@
 """An app's dialog from a second connection of its (T2968): VS Code shows its GTK dialogs so, with
 another app id and no parent. It takes the keyboard as a window on the first connection does. Who is
 one app is the sandbox's word or the kernel's, never the window's: another app's window stays behind,
-and so does the app's own once the person has gone to another."""
+and so does the app's own once the person has gone to another. Covered by a press on the app's window, it
+comes back by the app's icon in the dock; it opens on the screen of its app's window; and as it closes,
+the window it came over takes the keys."""
+import json
 import os
+import socket
 import struct
 import time
 
 SECONDS = (10, 10)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Code", "org.example.Film"
+DOCK = "org.rouge.Shell.dock"
 LIFE = 1.0
 
 
-def wire_window(hc, wire, width, height, app_id):
-    """A window on a connection written by hand, and its surface: two such connections are of one
-    process, this one."""
+def wire_window(hc, wire, width, height, app_id, framed=False):
+    """A window on a connection written by hand, and its three objects, the surface first: two such
+    connections are of one process, this one. `framed`: under a bar of the compositor's."""
     comp, wm, shm = wire.bind("wl_compositor"), wire.bind("xdg_wm_base"), wire.bind("wl_shm")
     surface = wire.new_id()
     wire.send(comp, 0, struct.pack("<I", surface))
@@ -23,6 +28,10 @@ def wire_window(hc, wire, width, height, app_id):
     top = wire.new_id()
     wire.send(shell, 1, struct.pack("<I", top))
     wire.send(top, 3, wire.string(app_id))
+    if framed:
+        manager, frame = wire.bind("zxdg_decoration_manager_v1"), wire.new_id()
+        wire.send(manager, 1, struct.pack("<II", frame, top))
+        wire.send(frame, 1, struct.pack("<I", 2))
     wire.send(surface, 6)
     assert hc.wait_for(lambda: wire.sync() and shell in wire.said, 5), ("no first size", wire.error)
     wire.send(shell, 4, wire.said[shell][:4])
@@ -37,7 +46,23 @@ def wire_window(hc, wire, width, height, app_id):
     wire.send(surface, 6)
     assert wire.sync(), wire.error
     os.close(fd)
-    return surface
+    return surface, shell, top
+
+
+def keyboard(wire):
+    """The connection's keyboard: its events are kept in `wire.ops`."""
+    seat, keys = wire.bind("wl_seat"), wire.new_id()
+    wire.ops[keys] = []
+    wire.send(seat, 1, struct.pack("<I", keys))
+    assert wire.sync(), wire.error
+    return keys
+
+
+def close_window(wire, objects):
+    surface, shell, top = objects
+    for o in (top, shell, surface):
+        wire.send(o, 0)
+    assert wire.sync(), wire.error
 
 
 def ask_forward(wire, surface):
@@ -56,8 +81,18 @@ def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-own-dialog")
     os.mkdir(rt, 0o700)
     name = "wayland-own-dialog"
+    folder, sock = os.path.join(rt, "shell.d"), os.path.join(rt, "dock.sock")
+    os.mkdir(folder)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe_path = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe_path} --connect {sock}\norder = 10\nfeed = yes\ndock = {DOCK}\n")
     comp, ctl, asked, log = hc.start(renderer, target, rt, name,
-                                     {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": str(int(LIFE * 1000))})
+                                     {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": str(int(LIFE * 1000))},
+                                     ("--shell-folders", folder))
+    dock = hc.ShellProbe(listener)
     # With no token for a window as it opens: the dialogs of the report show none.
     plain = {k: v for k, v in asked.items() if k != "PROBE_CONTROL"}
     path = os.path.join(rt, name)
@@ -102,6 +137,28 @@ def step(hc, renderer, target, work):
         assert new is not None, r
         return new
 
+    def bring(number):
+        """The person presses the app's icon in the dock, which names its window used last."""
+        before = dock("pointer").split()[3]
+        do("test_click", x=hc.SIZE[0] // 2, y=hc.SIZE[1] - 30)
+        hc.wait_for(lambda: dock("pointer").split()[3] != before, 3)
+        r = dock("feed-write " + (json.dumps({"bring": number}) + "\n").encode().hex())
+        assert r == "wrote", r
+        time.sleep(0.5)
+
+    def is_left(what, front):
+        before = order()
+        bring(front)
+        say(focused() == [front] and order() == before, f"the icon, {what}: nothing moves: keyboard {focused()}, order {order()}, was {before}")
+
+    def takes_keys(what, on, keys, window):
+        ok = hc.wait_for(lambda: focused() == [window], 3)
+        on.sync()
+        on.ops[keys].clear()
+        do("test_key", code=30)
+        got = hc.wait_for(lambda: on.sync() and 3 in on.ops[keys], 3)
+        say(ok and got, f"{what}: the window it came over has the keyboard and takes a key: keyboard {focused()}, want {window}, its events {on.ops[keys]}")
+
     def click(i):
         """A press on window `i`, at a point that no window covers."""
         ws = windows()
@@ -124,10 +181,10 @@ def step(hc, renderer, target, work):
         ok = focused() == [front] and order()[-1] == front and w["attention"]
         say(ok, f"{what}: behind, marked: keyboard {focused()}, order {order()}, the dialog {d}, marked {w['attention']}; want {front} on top")
 
-    def shown(on, width, height, color_or_id):
-        """A window on a new connection by hand: the connection, its surface, the window's number."""
+    def shown(on, width, height, app_id, framed=False):
+        """A window on a new connection by hand: the connection, its objects, the window's number."""
         w, made = wire() if on is None else wire(on["WAYLAND_DISPLAY"]), []
-        i = opened(lambda: made.append(wire_window(hc, w, width, height, color_or_id)))
+        i = opened(lambda: made.append(wire_window(hc, w, width, height, app_id, framed)))
         return w, made[0], i
 
     def ends(*them):
@@ -137,19 +194,42 @@ def step(hc, renderer, target, work):
         hc.wait_for(lambda: len(order()) == kept, 3)
 
     try:
+        dock(f"layer {DOCK} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
         film = client(box(OTHER))
         f = opened(lambda: film("toplevel 700 100 55aa33"))
         sandbox = box(APP)
         main, _, a = shown(sandbox, 500, 350, APP)
         kept = 2
 
+        keys = keyboard(main)
         click(a)
-        second, _, d = shown(sandbox, 260, 160, "code")
+        second, made, d = shown(sandbox, 260, 160, "code")
         is_in_front("one process in a sandbox, another app id and no parent", d)
+        close_window(second, made)
+        takes_keys("as it closes", main, keys, a)
         ends(second)
 
+        click(a)
+        second, made, d = shown(sandbox, 260, 160, "code")
+        click(a)
+        say(order()[-1] == a and focused() == [a], f"a press on the app's window covers it: keyboard {focused()}, order {order()}")
+        bring(a)
+        is_in_front("then the app's icon", d)
+        is_left("again, with the dialog in front", d)
+        close_window(second, made)
+        takes_keys("closed after the icon brought it", main, keys, a)
+        ends(second)
+
+        extra = opened(lambda: wire_window(hc, main, 200, 120, APP))
+        click(a)
+        is_left("with two windows on one connection", a)
+        kept = 1
+        ends(main)
+        kept = 2
+        main, _, a = shown(sandbox, 500, 350, APP)
+
         click(f)
-        second, surface, d = shown(sandbox, 260, 160, "code")
+        second, (surface, *_), d = shown(sandbox, 260, 160, "code")
         is_behind("after the person went to another app", d, f)
         click(a)
         ask_forward(second, surface)
@@ -166,6 +246,7 @@ def step(hc, renderer, target, work):
         copy = client(sandbox)
         d = opened(lambda: copy(f"toplevel 260 160 3355aa app={APP}"))
         is_behind("another process of the same app, a second copy", d, a)
+        is_left("with a second copy's window behind", a)
         kept = 1
         ends(copy, main)
 
@@ -179,6 +260,20 @@ def step(hc, renderer, target, work):
         two = client()
         d = opened(lambda: two("toplevel 260 160 3355aa app=code"))
         is_behind("outside a sandbox, from another process", d, o)
+
+        kept = 1
+        ends(two, main)
+
+        # Two screens: the app's window is dragged to the second.
+        do("test_screen_add", width=hc.SIZE[0], height=hc.SIZE[1])
+        main, _, a = shown(None, 300, 200, APP, framed=True)
+        at = win(a)
+        do("test_drag", x=at["x"] + 100, y=at["y"] - 16, to_x=at["x"] + 100 + hc.SIZE[0], to_y=at["y"] - 16)
+        assert hc.wait_for(lambda: win(a)["x"] >= hc.SIZE[0], 3), ("the window did not go to the second screen", win(a))
+        click(a)
+        second, _, d = shown(None, 200, 120, "code")
+        is_in_front("with the app's window on a second screen", d)
+        say(win(d)["x"] >= hc.SIZE[0], f"and opens on that screen: at {win(d)['x']}, the app's window at {win(a)['x']}, the screen ends at {hc.SIZE[0]}")
     finally:
         for w in wires:
             w.close()

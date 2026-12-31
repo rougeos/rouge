@@ -271,8 +271,7 @@ impl Comp {
         if let Some(parent) = crate::dialogs::parent_of(window) {
             return self.window_screen(&parent);
         }
-        let client = window.toplevel().and_then(|t| t.wl_surface().client());
-        let of_app = self.windows().rev().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()) == client);
+        let of_app = self.windows().rev().find(|w| crate::activation::is_of_same_app(w, window));
         of_app.map_or_else(|| self.main_screen(), |w| self.window_screen(w))
     }
 
