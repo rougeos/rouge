@@ -299,19 +299,13 @@ press's travel on, with a picture of the element under the pointer.
   before the drag starts (`DragItem::image` replaces the picture, and `on_image` only shows it).
 - Moving instead of copying, a drop on the window the drag came from, a given file read inside a
   sandbox.
-- The identity of a file in the offer (below).
 
 ### A receiver that must know it is the same file
 
-The drop gives paths. Between the drawing and the drop, a path may come to name something else. A
-receiver that compares device and inode (the dock's Trash, T2884) needs from the offer, for each
-file and in the same order: the path's bytes, the device and the inode, read by the source without
-following a link. Neither side can carry that today: an offer holds text paths (a name that is not
-UTF-8 cannot be offered), the drag has no form of its own for more, and the renderer hands a
-receiver only files and texts. Carrying it takes a type of the drag's own, which the renderer can
-send (`DragItem::data`) and cannot yet hand to an element that takes it: a change on the fork.
-Without one, the receiver can hand the paths to the app that offered them (Files), which knows what
-it drew and compares there.
+The drop gives paths, and between the drawing and the drop a path may come to name something else.
+The drag carries no identity of a file for that: it is agreed with Apps that Files acts only on
+files which it itself offered in that drag. The dock hands Files the paths, and Files, which knows
+what it drew, compares them there.
 
 ## What it does not cover
 
