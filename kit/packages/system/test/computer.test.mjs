@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const { current, watch, write } = await import("../src/family.ts");
 const { computer } = await import("../src/sources.ts");
 const { startFakeComputer } = await import("../src/testing.ts");
+const { checkComputerName } = await import("../src/index.ts");
 
 async function until(condition) {
   const end = Date.now() + 60_000;
@@ -140,4 +141,79 @@ test("a write that the helper took with it is not known, never unsent", async ()
 
 test("nor is one under way as its last watcher leaves", async () => {
   assert.deepEqual(await endOfLostWrite(false), { kind: "unknown" });
+});
+
+// The computer's name (T2947).
+const unnamed = { inForce: "", defaultName: "rouge-d60f", kept: { kind: "unanswered" } };
+
+async function withName(start, then) {
+  const fake = await startFakeComputer(start);
+  const stop = watch(computer.name, () => {});
+  try {
+    await until(() => current(computer.name).kind === "value");
+    await then(fake);
+  } finally {
+    stop();
+    await sleep(500);
+    await fake.stop();
+  }
+}
+
+test("no static name, a default one, and a service that does not say stay apart", async () => {
+  await withName({ name: unnamed }, async () => assert.deepEqual(current(computer.name).value, unnamed));
+  await withName({ name: { kept: { kind: "unknown" } } }, async () => {
+    assert.deepEqual(current(computer.name).value, { inForce: undefined, defaultName: undefined, kept: { kind: "unknown" } });
+  });
+});
+
+test("a name that is kept shows, and the default stays", async () => {
+  await withName({ name: unnamed }, async (fake) => {
+    assert.deepEqual(await write(computer.name, "annas-laptop"), { kind: "done" });
+    await until(() => current(computer.name).value.inForce === "annas-laptop");
+    assert.deepEqual(current(computer.name).value,
+      { inForce: "annas-laptop", defaultName: "rouge-d60f", kept: { kind: "answered", value: "annas-laptop" } });
+    assert.deepEqual(fake.writes(), [{ question: "name", value: "annas-laptop" }]);
+  });
+});
+
+test("a refusal, an unavailable service and an unknown end are three answers", async () => {
+  for (const result of ["refused", "unavailable", "unknown"]) {
+    await withName({ name: unnamed, result }, async () => {
+      assert.equal((await write(computer.name, "annas-laptop")).kind, result);
+      assert.deepEqual(current(computer.name).value.kept, { kind: "unanswered" });
+    });
+  }
+});
+
+test("the stand-in turns a name away as the helper does", async () => {
+  await withName({ name: unnamed }, async () => {
+    assert.deepEqual(await write(computer.name, "Anna's laptop"), { kind: "invalid" });
+    assert.equal(current(computer.name).value.inForce, "");
+  });
+});
+
+test("a field is told whether a name can be used, and what could be", () => {
+  const long = "a".repeat(63);
+  for (const usable of ["rouge-d60f", "Annas-Laptop", "a", "7", "lab.local", long, `${long}.`.slice(0, 63)]) {
+    assert.deepEqual(checkComputerName(usable), { isUsable: true, suggestion: usable }, usable);
+  }
+  const forms = [
+    ["Anna's laptop", "Annas-laptop"],
+    ["Anna\u2019s  Laptop ", "Annas-Laptop"],
+    ["  M\u00fcnchen B\u00fcro ", "Munchen-Buro"],
+    ["Stra\u00dfe_\u00d8", "Strasse-O"],
+    ["-a..b-.", "a.b"],
+    ["r-????", "r"],
+    ["a".repeat(64), long],
+    [`${"a".repeat(40)} ${"b".repeat(40)}`, `${"a".repeat(40)}-${"b".repeat(22)}`],
+    [`${"a".repeat(62)} b`, "a".repeat(62)],
+  ];
+  for (const [typed, suggestion] of forms) {
+    const check = checkComputerName(typed);
+    assert.deepEqual(check, { isUsable: false, suggestion }, typed);
+    assert.equal(checkComputerName(suggestion).isUsable, true, suggestion);
+  }
+  for (const nothing of ["", "   ", "'", "---", "\u65e5\u672c", "?"]) {
+    assert.deepEqual(checkComputerName(nothing), { isUsable: false, suggestion: undefined }, nothing);
+  }
 });

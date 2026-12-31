@@ -974,7 +974,7 @@ function readName(json: unknown): string | undefined {
   return typeof json === "string" && json !== "" ? json : undefined;
 }
 
-function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableSource<Remembered<T>, T> {
+function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableHelperSource<Remembered<T>, T> {
   return {
     family: "computer",
     name,
@@ -992,13 +992,38 @@ function remembered<T>(name: string, read: (json: unknown) => T | undefined): Wr
   };
 }
 
-/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`) and time
- *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`). A write is `done` once the choice
+/** The computer's name, the static one. */
+export interface ComputerName extends Remembered<string> {
+  /** `""` where no name was ever set, which is no error; undefined where the service does not say. */
+  readonly inForce: string | undefined;
+  /** What the system calls a computer that was never named (`rouge-d60f`): the name to offer then. */
+  readonly defaultName: string | undefined;
+}
+
+function computerName(): WritableSource<ComputerName, string> {
+  const source = remembered("computer.name", readName);
+  return {
+    ...source,
+    read: (json, at) => {
+      const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+      return {
+        ...source.read(json, at),
+        inForce: typeof o.inForce === "string" ? o.inForce : undefined,
+        defaultName: readName(o.defaultName),
+      };
+    },
+  };
+}
+
+/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`), time
+ *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`) and name (`checkComputerName`
+ *  says what can be one). A write is `done` once the choice
  *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
 export const computer = {
   keyboard: remembered("computer.keyboard", readKeyboard),
   language: remembered("computer.language", readName),
   timeZone: remembered("computer.timeZone", readName),
+  name: computerName(),
 } as const;
 
 /** What the account service says to a session at its start (T1621). */

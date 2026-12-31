@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState, useSyncExternalStore, type FC } from "react";
+import { Column } from "@rouge-kit/components";
+import { batteryLevel, keyboard, network as cable, personArmsSpread, sun, wifi, wifiOff, wifiZero } from "@rouge-kit/icons";
+import { t } from "@rouge-kit/intl";
+import { GoldBackground, LockBar, type LockBarItem } from "@rouge-kit/lock-look";
+import { useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { layoutName, type computer, type Network } from "@rouge-kit/system";
+import { computerPage, languageDraft, listedKeyboard, type computerDraft, type ComputerAnswers, type ComputerPage, type InstallerSuggestions } from "./computerAnswers.ts";
+import { SetupLanguage } from "./setupLanguage.tsx";
+import { SetupNetwork } from "./setupNetwork.tsx";
+import { SetupPanel } from "./setupPanel.tsx";
+import { useComputerSetup } from "./useComputerSetup.ts";
+
+//
+// Props.
+//
+
+interface ComputerSetupProps {
+  readonly draft: ReturnType<typeof computerDraft>;
+  readonly suggestions: InstallerSuggestions;
+  readonly settings: typeof computer | undefined;
+  readonly network: Network | undefined;
+  readonly isFrozen?: boolean;
+}
+
+//
+// Style.
+//
+
+const Screen = tiwi(Column)`
+  size-full
+  overflow-hidden
+  bg-black
+`;
+
+const Center = tiwi(Column)`
+  absolute
+  inset-0
+  items-center
+  justify-center
+`;
+
+//
+// Component.
+//
+
+export const ComputerSetup: FC<ComputerSetupProps> = props => {
+  const { draft, suggestions, settings, network, isFrozen } = props;
+  const { isNew, reading, layouts, battery, connection, isSaving, failure, askAgain, save } = useComputerSetup(settings);
+  const screen = useRef<HostNode>(null);
+  const size = useViewSize(screen);
+  const reduced = useIsMotionReduced();
+  const [isLarge, setLarge] = useState(suggestions.isLarge ?? false);
+  const [isStrong, setStrong] = useState(suggestions.isStrong ?? false);
+  const [isStill, setStill] = useState(suggestions.isStill ?? false);
+  const { page, edits } = useSyncExternalStore(draft.subscribe, draft.read);
+  const value = languageDraft(reading, layouts, suggestions, edits);
+  const canUse = value !== undefined && listedKeyboard(layouts, value.keyboard);
+  const current = computerPage(reading, canUse ? value : undefined, page);
+  const hasChanged = page === "network" && current !== "network";
+  // Take the restored pair once. Later changes must be compared with it, even
+  // when both newly reported settings look like complete answers.
+  useEffect(() => {
+    if (isNew && !page && current === "network" && value) {
+      draft.keep({ edits: value, page: "network" });
+    }
+  }, [current, draft, isNew, page, value]);
+  const setPage = (next: ComputerPage) => draft.keep({ page: next, edits });
+  const confirm = async (answers: ComputerAnswers) => {
+    const saving = save(answers);
+    if (!saving) {
+      return;
+    }
+    // While the two writes run, even a fully matching reading cannot navigate.
+    const pending = { edits: answers, page: "language" } as const;
+    draft.keep(pending);
+    if (await saving && draft.read() === pending) {
+      draft.keep({ edits: answers, page: "network" });
+    }
+  };
+
+  const items: LockBarItem[] = [];
+  if (battery?.isPresent && battery.percentage !== undefined) {
+    const level = Math.round(battery.percentage);
+    items.push({ kind: "status", label: t`Battery ${level}%`, testID: "setup-battery",
+      icon: batteryLevel(level, battery.state === "charging"), text: t`${level}%` });
+  }
+  if (connection && connection.kind !== "noDevice") {
+    const sign = connection.kind === "cable" ? { icon: cable, label: t`Ethernet connected` }
+      : connection.kind === "wifi" ? { icon: wifi, label: t`Wi-Fi connected` }
+      : connection.kind === "wifiOff" ? { icon: wifiOff, label: t`Wi-Fi off` }
+      : { icon: wifiZero, label: t`Wi-Fi disconnected` };
+    items.push({ kind: "status", testID: "setup-wifi", ...sign });
+  }
+  items.push({
+    kind: "menu", label: t`Accessibility`, testID: "setup-access", trigger: personArmsSpread,
+    entries: [
+      { value: "large", label: t`Larger Text`, isChecked: isLarge },
+      { value: "contrast", label: t`High Contrast`, isChecked: isStrong },
+      { value: "motion", label: t`Reduce Motion`, isChecked: reduced || isStill, isDisabled: reduced },
+    ],
+    onAction: aid => {
+      if (aid === "large") {
+        setLarge(!isLarge);
+      } else if (aid === "contrast") {
+        setStrong(!isStrong);
+      } else if (aid === "motion") {
+        setStill(!isStill);
+      }
+    },
+  });
+  const active = reading.keyboard?.inForce;
+  const layout = active && layoutName(layouts, active);
+  if (layout) {
+    items.push({ kind: "status", label: t`Keyboard Layout · ${layout}`, testID: "setup-layout-menu", icon: keyboard, text: layout });
+  }
+
+  return (
+    <Screen ref={screen} role="none">
+      {size ? (
+        <GoldBackground w={size.width} h={size.height} color="#f0b100" speed={1} density="medium"
+          isFrozen={isFrozen} isHeld={reduced || isStill} isSharedClock light="shafts" cornerRadius={16}
+          veil={isStrong ? 0.65 : 0.2} />
+      ) : undefined}
+      <Center role="none">
+        {askAgain ? (
+          <SetupPanel page="retry" icon={sun} title={t`Can’t check this computer`}
+            description={t`Setup needs to check whether this computer already has an account.`}
+            isLarge={isLarge} isStrong={isStrong} action={t`Try Again`} onContinue={askAgain} />
+        ) : !isNew ? undefined : current === "network" ? (
+          <SetupNetwork isLarge={isLarge} isStrong={isStrong} network={network} onBack={() => setPage("language")} />
+        ) : current === "language" ? (
+          <SetupLanguage value={value} layouts={layouts} isLarge={isLarge} isStrong={isStrong} isSaving={isSaving}
+            failure={hasChanged && !failure ? "unknown" : failure}
+            onChange={edit => draft.keep({ page: "language", edits: { ...edits, ...edit } })}
+            onBack={() => setPage("welcome")} onSave={canUse ? confirm : undefined} />
+        ) : (
+          <SetupPanel page="welcome" icon={sun} title={t`Welcome to Rouge`}
+            description={t`Set up this computer, online or offline.`}
+            isLarge={isLarge} isStrong={isStrong} action={t`Get Started`} onContinue={() => setPage("language")} />
+        )}
+      </Center>
+      <LockBar label={t`System`} testID="setup-controls" inset={20} items={items} />
+    </Screen>
+  );
+};

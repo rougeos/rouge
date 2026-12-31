@@ -1098,8 +1098,8 @@ mode is per account.
 
 ## What the computer remembers
 
-For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
-`computer.language` and `computer.timeZone`. A person's own keyboard is not one of them. Each is what is **in
+For setup and Settings (T1780, T2947): the computer's own keyboard, language, time zone and name,
+`computer.keyboard`, `computer.language`, `computer.timeZone` and `computer.name`. A person's own keyboard is not one of them. Each is what is **in
 force** and what is **kept** on the disk, and the two can differ: the system's service says yes to a change
 that it could not write, and then repeats it.
 
@@ -1142,7 +1142,9 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
-- **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
+- **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
+  fresh by then. It still proves nothing: only `kept` says saved.
+- **Not here:** the lists of languages, keyboards and zones to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
 
 ### After `unknown`
@@ -1199,6 +1201,86 @@ const fake = await startFakeComputer({
 // … watch and write as the app does; `fake.writes()` says what came …
 await fake.stop();
 ```
+
+### The computer's name
+
+`computer.name` is the **static** name, read and written like the others. The pretty name ("Anna's laptop") is
+neither read nor written: the computer does not keep it over a restart.
+
+- **`inForce`** is `""` on a computer that was never named. That is no error. `undefined` means that the service
+  does not say.
+- **`defaultName`** is what the system calls such a computer (`rouge-d60f`, the same after every restart): offer
+  it in the field. Saving it unchanged keeps it like any other name.
+- **What can be a name:** 1 to 64 characters in all, `A`–`Z`, `a`–`z`, digits and `-`, in parts split by dots.
+  A part has 1 to 63, and no `-` at either end. systemd's hostname1 also takes `?` (it puts digits there) and a
+  part of 64; the computer does not keep those, so they end `invalid`, unsent, like a space or an apostrophe.
+- **`checkComputerName(typed)`** says `isUsable`, and gives `suggestion`, a usable form: "Anna's laptop" gives
+  `Annas-laptop`. `suggestion` is `undefined` where nothing can be made of it (empty, or other letters).
+- **Who may:** the first setup may. A person in a session may not yet, administrator or not: the system would
+  ask for a password, and the desktop's question does not cover this action, so the write ends `refused`. The
+  keyboard, language and time zone end the same way.
+
+The field, in Onboarding and in Settings. What the person types is theirs: nothing that comes later, a late
+value or a failed write, goes over it.
+
+```ts
+import { useState } from "react";
+import { checkComputerName, computer, useSystemValue, useSystemWrite, type SystemRefusal } from "@rouge-kit/system";
+
+export interface ComputerNameField {
+  readonly name: string;
+  /** Offered beside the field where `name` cannot be used. */
+  readonly suggestion: string | undefined;
+  readonly canSave: boolean;
+  /** This very name is on the disk. */
+  readonly isSaved: boolean;
+  readonly refusal: SystemRefusal | undefined;
+  readonly onType: (name: string) => void;
+  readonly onSave: () => void;
+}
+
+export const useComputerName = controller(function useComputerName(): ComputerNameField {
+  const value = useSystemValue(computer.name);
+  const { set, isPending, refusal } = useSystemWrite(computer.name);
+  // Undefined until the person types; from then on the field shows this alone.
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const now = value.kind === "value" ? value.value : undefined;
+  const kept = now?.kept.kind === "answered" ? now.kept.value : undefined;
+  const name = draft ?? (kept || now?.inForce || now?.defaultName || "");
+  const check = checkComputerName(name);
+  return {
+    name,
+    suggestion: check.isUsable ? undefined : check.suggestion,
+    canSave: check.isUsable && !isPending,
+    isSaved: kept === name,
+    refusal,
+    onType: setDraft,
+    onSave: () => set(name),
+  };
+});
+```
+
+- **Onboarding** calls `onSave` when the person goes on, also with the offered name untouched, and goes past the
+  computer's part only on `isSaved`. It keeps the draft where setup keeps its progress, as `useState` is lost
+  with the program.
+- **Settings** says on `refused` that the name cannot be changed here, and on `notKept` that it was not saved.
+- **On `unknown`**, say that the change is not confirmed, keep the draft, and let `isSaved` turn true by
+  itself (below, "After `unknown`").
+
+A test, with the app's code as it is. `unavailable` is a service that is not there:
+
+```ts
+const unnamed = { inForce: "", defaultName: "rouge-d60f", kept: { kind: "unanswered" } } as const;
+
+const fake = await startFakeComputer({ name: unnamed, result: "refused" });
+await write(computer.name, "Annas-laptop");     // { kind: "refused", … }
+await fake.set({ result: "unavailable" });
+await write(computer.name, "Annas-laptop");     // { kind: "unavailable" }
+await write(computer.name, "Anna's laptop");    // { kind: "invalid" }, whatever `result` says
+await fake.stop();
+```
+
+A canvas entry fakes the controller: `<Fakes fakes={[fake(useComputerName, …)]}>`.
 
 ## The app's own folders
 
