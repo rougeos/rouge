@@ -303,7 +303,261 @@ def step(hc, renderer, target, work):
         time.sleep(0.5)
         say(first and focused() == [b] and do("desktops")["rows"][0]["in_sight"] == here,
             f"the app's word counts once: its second names nothing more: {first}, {seen()}, not {b}, {here}; {far}")
+
+        # What was noted before the link's press, or between it and the window, does not get in its way.
+        others = [browser, other, claims]
+
+        def fresh():
+            """The browser with no window and no connection, on the first desktop, nothing held."""
+            do("test_launched_hold", hold=False)
+            for p in others:
+                p.close()
+            others.clear()
+            assert hc.wait_for(lambda: {w["id"] for w in windows()} <= {a, f}, 3), windows()
+            do("test_desktop_go", desktop=here)
+
+        def one_browser():
+            others.append(sandbox(BROWSER))
+            return others[-1]
+
+        programs = os.path.join(rt, "programs.sock")
+        started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        started.bind(programs)
+        started.listen(4)
+
+        def program(parent):
+            """One that `parent` starts after the person's press, in the same sandbox."""
+            r = parent(f"start {programs}")
+            assert r.startswith("started "), r
+            others.append(hc.ShellProbe(started))
+            probes.append(others[-1])
+            return others[-1]
+
+        # Started from the desktop once, and closed: the note of that start is older than the link.
+        fresh()
+        dock("layer bar top 800 28 336699 anchor=tlr")
+        time.sleep(0.3)
+        before = int(dock("pointer").split()[3])
+        do("test_click", x=10, y=10)
+        assert hc.wait_for(lambda: int(dock("pointer").split()[3]) > before, 3), "the bar has not the press"
+        r = dock(f"token last {BROWSER}")
+        assert r.startswith("token "), r
+        browser = one_browser()
+        opened(browser, "3355aa", 400)
+        dock("layer-destroy bar")
+        fresh()
+        token = pressed()
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        say(is_front(b), f"(1) started from the desktop before and closed, its window for the link comes to the front: {seen()}, not {b}")
+
+        # It runs with no window, started by a press that is long over.
+        fresh()
+        parent = one_browser()
+        pw = opened(parent, "3355aa", 400)
+        click(pw)
+        child = program(parent)
+        close(parent, pw)
+        token = pressed()
+        goes(token)
+        b = opened(child, "3355aa", 400)
+        say(is_front(b), f"(2) running with no window since a start that a press made, its window for the link comes to the front: {seen()}, not {b}")
+
+        # It is not known yet who started it, and it turns out that the press's app did not.
+        fresh()
+        do("test_launched_hold", hold=True)
+        token = pressed()
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        first = is_front(b)
+        do("test_launched_hold", hold=False)
+        time.sleep(0.3)
+        say(first and focused() == [b], f"(2) no answer yet on who started the browser: the link's press counts without it: {first}, {seen()}, not {b}")
+
+        # A window at its start, and then the one that it names for the link.
+        fresh()
+        token = pressed()
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        first = is_front(b)
+        second = one_browser()
+        n = opened(second, "11cc11")
+        second(f"activate {token}")
+        say(first and is_front(n), f"(3) closed before, the window that it then names with the token comes to the front: {first}, {seen()}, not {n}")
+        browser(f"activate {token}")
+        say(stays(n), f"(3) and that once: {seen()}, not {n}")
+
+        # Its own token, made before it was known whether it was started for the press.
+        for names in (True, False):
+            fresh()
+            parent = one_browser()
+            pw = opened(parent, "3355aa", 400)
+            do("test_launched_hold", hold=True)
+            click(pw)
+            child = program(parent)
+            own = child("token none")
+            assert own.startswith("token "), own
+            r = service(f"press-ask {BROWSER}")
+            assert r.startswith("pressed "), r
+            goes(r.split()[-1])
+            n = opened(child, "11cc11")
+            if names:
+                child(f"activate {own.split()[1]}")
+            do("test_launched_hold", hold=False)
+            if names:
+                say(is_front(n), f"(4) a token that could be judged only later counts as the app's word: {seen()}, not {n}")
+            else:
+                say(stays(pw), f"(4) a window that names none gets nothing more: {seen()}, not {pw}")
+
+        # A browser with no window has as long as a start from the desktop.
+        fresh()
+        token = pressed()
+        time.sleep(3.2)
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        say(is_front(b), f"(6) it has no window and the portal answers late, its window still comes to the front: {seen()}, not {b}")
+
+        # The window we guessed closes, and the app names another.
+        fresh()
+        there = do("test_desktop_add", output=row["output"])["desktop"]
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        do("test_focus", id=b)
+        browser("minimize")
+        assert hc.wait_for(lambda: next(w for w in windows() if w["id"] == b)["minimized"], 3), "not minimized"
+        do("test_desktop_go", desktop=there)
+        far = one_more("11cc11")
+        do("test_desktop_go", desktop=here)
+        token = pressed()
+        goes(token)
+        assert hc.wait_for(lambda: do("desktops")["rows"][0]["in_sight"] == there, 3), "not there"
+        gone_extras()
+        browser(f"activate {token}")
+        say(is_front(b) and do("desktops")["rows"][0]["in_sight"] == here,
+            f"(7) we took the person elsewhere and that window closed, the one it names here comes back: {seen()}, not {b}, {here}")
+
+        # The asking app cannot take the press back once the link's app is said.
+        fresh()
+        token = pressed()
+        own = app("token last")
+        assert own.startswith("token "), own
+        goes(token)
+        app(f"activate {own.split()[1]}")
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        say(is_front(b), f"(n5) the app that asked uses its own token of that press meanwhile, the link's app comes to the front all the same: {seen()}, not {b}")
+
+        # Once a window took the link, a later one is not held to the desktop of that press.
+        do("test_desktop_go", desktop=here)
+        there = do("test_desktop_add", output=row["output"])["desktop"]
+        do("test_desktop_go", desktop=there)
+        n = opened(one_browser(), "11cc11")
+        w = next(w for w in windows() if w["id"] == n)
+        say(w["in_sight"], f"(n5) a later window opens where the person is, not on the desktop of that press: {w['in_sight']}, desktop {do('desktops')['rows'][0]['in_sight']}")
+
+        # The app names the very window that we guessed: that is all.
+        fresh()
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        browser("minimize")
+        assert hc.wait_for(lambda: next(w for w in windows() if w["id"] == b)["minimized"], 3), "not minimized"
+        n = one_more("11cc11")
+        token = pressed()
+        goes(token)
+        assert is_front(n), seen()
+        dock("layer keys overlay 200 60 444444 keyboard=exclusive")
+        time.sleep(0.3)
+        browser(f"activate-extra {token}")
+        time.sleep(0.3)
+        marked = next(w for w in windows() if w["id"] == n)["attention"]
+        say(not marked, f"(n2) it names the window that we guessed, while a panel has the keyboard: that window does not ask for attention: {marked}")
+        dock("layer-destroy keys")
+        time.sleep(0.3)
+        browser(f"activate {token}")
+        time.sleep(0.5)
+        still_minimized = next(w for w in windows() if w["id"] == b)["minimized"]
+        say(still_minimized, f"(n2) and after that it names no other: {still_minimized}, {seen()}")
+
+        # Two screens: a guess on the second one does not count as our having moved the first.
+        fresh()
+        second = do("test_screen_add", width=800, height=600)["output"]
+        time.sleep(0.5)
+        low, high = one_browser(), one_browser()
+        b = opened(low, "3355aa", 300)
+        n = opened(high, "11cc11", 300)
+        do("test_focus", id=n)
+        w = next(w for w in windows() if w["id"] == n)
+        do("test_button", x=w["x"] + 30, y=w["y"] + 30, state="press")
+        time.sleep(0.2)
+        high("move")
+        do("test_motion", x=1200, y=300)
+        do("test_button", x=1200, y=300, state="release")
+        assert hc.wait_for(lambda: next(w for w in windows() if w["id"] == n)["x"] >= 800, 3), windows()
+        there = do("test_desktop_add", output=row["output"])["desktop"]
+        do("test_desktop_go", desktop=here)
+        token = pressed()
+        goes(token)
+        assert is_front(n), seen()
+        do("test_desktop_go", desktop=there)
+        low(f"activate {token}")
+        time.sleep(0.5)
+        say(do("desktops")["rows"][0]["in_sight"] == there,
+            f"(n4) the window we guessed is on the second screen, the person turns the first one's desktop: it is not turned back: {seen()}, not {there}; {b}")
+        fresh()
+        do("test_screen_remove", output=second)
+        time.sleep(0.5)
+
+        # Another sandbox than Flatpak's, or a unit's name, is not the app.
+        fresh()
+        token = pressed()
+        goes(token)
+        box = hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.example.box", app=BROWSER, instance="99")
+        boxes.append(box)
+        false = probe(dict(bare, WAYLAND_DISPLAY=box.path))
+        others.append(false)
+        n = opened(false, "33aaaa", 200)
+        say(stays(a), f"(n6) a sandbox that is not Flatpak's, with the browser's id, gets nothing: {seen()}, not {[a]}")
+
+        fresh()
+        token = pressed()
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        assert is_front(b), seen()
+        close(browser, b)
+        open(os.path.join(entries, BROWSER + ".desktop"), "w").close()
+        do("test_units", entries=entries, group=f"{MANAGER}/app.slice/app-{BROWSER}-1.scope")
+        named = probe(bare)
+        named("globals")
+        do("test_units", entries=entries, group=None)
+        others.append(named)
+        click(a)
+        token = pressed()
+        goes(token)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        assert is_front(b), seen()
+        close(browser, b)
+        opened(named, "33aaaa", 200)
+        say(stays(a), f"(n6) after the browser's window closed, a program in a unit of that name does not take its place: {seen()}, not {[a]}")
+
+        # A lock ends it.
+        fresh()
+        token = pressed()
+        goes(token)
+        do("lock")
+        time.sleep(0.5)
+        do("unlock")
+        time.sleep(0.5)
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        say(focused() != [b], f"(n8) locked and unlocked before the app's window: it does not take the keyboard: {seen()}, not {b}")
     finally:
+        do("test_launched_hold", hold=False)
         for p in probes:
             p.close()
         for box in boxes:
