@@ -65,7 +65,7 @@ const MADE: Record<string, DecodedPixels> = {
     [(x, y) => box(x, y - 0.24, 0.035, 0.24, 0.02), [122, 88, 52]],
     [(x, y) => Math.max(disc(x - 0.2, y + 0.24, 0.44), disc(x + 0.2, y - 0.14, 0.44)), [62, 160, 70]],
   ]),
-  corners: drawn(undefined, [[(x, y) => box(x, y, 0.44, 0.44, 0.04), [188, 80, 158]], [(x, y) => box(x, y, 0.22, 0.09, 0.02), [255, 255, 255]]]),
+  corners: drawn(undefined, [[(x, y) => box(x, y, 0.4, 0.4, 0.04), [188, 80, 158]], [(x, y) => box(x, y, 0.22, 0.09, 0.02), [255, 255, 255]]]),
   wide: drawn(undefined, [
     [(x, y) => box(x, y, 0.49, 0.24, 0.05), [230, 139, 30]],
     [(x, y) => disc(x + 0.28, y, 0.1), [255, 255, 255]],
@@ -188,7 +188,7 @@ const Icons: FC<IconsProps> = props => {
       {shown.map(({ name, isOnPlainTile }) => (
         <BorderedAppIcon
           key={name}
-          icon={name in MADE ? { folder: "approved", file: name, stamp: "1" } : approvedIconFile(name as "Files")}
+          icon={name in MADE ? { folder: "made", file: name, stamp: "1" } : approvedIconFile(name as "Files")}
           size={size}
           strength={isOnEvery || isOnPlainTile ? strength : "none"}
         />
@@ -204,7 +204,7 @@ const DockStrip: FC<DockStripProps> = props => {
   return (
     <Strip role="none" style={{ w: DOCK_SIDE, h: DOCK_HEIGHT }}>
       <WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={DOCK_SIDE} h={DOCK_HEIGHT} />
-      <Dock role="none" style={{ abs: [16, 6], w: DOCK_SIDE - 32, h: DOCK_HEIGHT - 12, bg: onBackdrop(MATERIAL_RECIPE, under, isDark) }}>
+      <Dock role="none" style={{ abs: [16, 6], w: DOCK_SIDE - 32, h: DOCK_HEIGHT - 12, fill: onBackdrop(MATERIAL_RECIPE, under, isDark) }}>
         <Icons shown={IN_DOCK} size={48} strength={strength} isOnEvery={isOnEvery} />
       </Dock>
     </Strip>
@@ -213,24 +213,23 @@ const DockStrip: FC<DockStripProps> = props => {
 
 const AppearanceColumn: FC<AppearanceColumnProps> = props => {
   const { isDark, strength, isOnEvery } = props;
-  const choice = { strength, isOnEvery };
 
   return (
     <Sheet appearance={isDark ? "dark" : "light"}>
       <Label>In a list, 16 and 20</Label>
       {[16, 20].map(size => (
         <Groups key={size}>
-          {[PLAIN, SQUARES, OURS].map((shown, i) => <Icons key={i} shown={shown} size={size} {...choice} />)}
+          {[PLAIN, SQUARES, OURS].map((shown, i) => <Icons key={i} shown={shown} size={size} strength={strength} isOnEvery={isOnEvery} />)}
         </Groups>
       ))}
       <Label>32</Label>
-      <Groups>{[PLAIN, SQUARES, OURS].map((shown, i) => <Icons key={i} shown={shown} size={32} {...choice} />)}</Groups>
+      <Groups>{[PLAIN, SQUARES, OURS].map((shown, i) => <Icons key={i} shown={shown} size={32} strength={strength} isOnEvery={isOnEvery} />)}</Groups>
       <Label>The dock, 48, over a light and a dark wallpaper</Label>
-      <DockStrip wallpaper="bright" isDark={isDark} {...choice} />
-      <DockStrip wallpaper="night" isDark={isDark} {...choice} />
+      <DockStrip wallpaper="bright" isDark={isDark} strength={strength} isOnEvery={isOnEvery} />
+      <DockStrip wallpaper="night" isDark={isDark} strength={strength} isOnEvery={isOnEvery} />
       <Label>A store, 64 and 128</Label>
-      {IN_STORE.map((shown, i) => <Icons key={i} shown={shown} size={64} {...choice} />)}
-      <Icons shown={LARGE} size={128} {...choice} />
+      {IN_STORE.map((shown, i) => <Icons key={i} shown={shown} size={64} strength={strength} isOnEvery={isOnEvery} />)}
+      <Icons shown={LARGE} size={128} strength={strength} isOnEvery={isOnEvery} />
     </Sheet>
   );
 };
