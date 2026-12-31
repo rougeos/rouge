@@ -1,0 +1,47 @@
+//! The window a dialog goes over where the app named none, `rouge_parent_v1`
+//! (desktop/compositor/protocols/): a connection for each request, whose end withdraws the handle.
+use std::fmt;
+use std::io;
+use std::time::Duration;
+
+use zbus::Connection;
+
+use crate::awake::compositor::{Wire, Word, text};
+
+const MANAGER: &str = "rouge_parent_manager_v1";
+/// Of the manager.
+const ASK: u16 = 1;
+/// Of the answer.
+const PARENT: u16 = 0;
+/// How long a request waits for the compositor. Past it, the dialog is shown with no parent.
+pub const ASK_WITHIN: Duration = Duration::from_millis(250);
+
+/// A window's handle, good until this is dropped.
+pub struct Parent {
+    pub handle: String,
+    _connection: Wire,
+}
+
+/// The handle is for Files alone, and in no log.
+impl fmt::Debug for Parent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Parent")
+    }
+}
+
+/// None: the app has no such window, or the compositor does not say in time.
+pub async fn ask(bus: &Connection, app: &str) -> Option<Parent> {
+    tokio::time::timeout(ASK_WITHIN, try_ask(bus, app)).await.ok()?.ok()?
+}
+
+async fn try_ask(bus: &Connection, app: &str) -> io::Result<Option<Parent>> {
+    let (mut wire, manager) = Wire::connect(bus, MANAGER).await?;
+    let object = wire.ids.take();
+    wire.watched = Some(object);
+    wire.write(manager, ASK, &[Word::Number(object), Word::Text(app)]);
+    wire.settle().await?;
+    let Some((event, words)) = wire.heard.take() else { return Ok(None) };
+    let mut words = words.as_slice();
+    let handle = text(&mut words).filter(|_| event == PARENT).and_then(|handle| String::from_utf8(handle.to_vec()).ok());
+    Ok(handle.map(|handle| Parent { handle, _connection: wire }))
+}

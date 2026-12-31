@@ -89,6 +89,9 @@ const TABLE: &[(&str, Rule)] = &[
     // Whether the person just pressed something in an app, asked by the portal service for a web
     // link (press_asked.rs).
     ("rouge_press_manager_v1", Portal),
+    // Which window of an app a file dialog goes over, where the app named none, asked by the portal
+    // service (parent_asked.rs).
+    ("rouge_parent_manager_v1", Portal),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
@@ -154,5 +157,6 @@ mod tests {
         assert_eq!(rule("not_a_global_of_ours"), Shell);
         assert_eq!(rule("zwlr_layer_shell_v1"), Shell);
         assert_eq!(rule("rouge_quit_manager_v1"), TaskManager);
+        assert_eq!((rule("rouge_parent_manager_v1"), rule("rouge_press_manager_v1")), (Portal, Portal));
     }
 }

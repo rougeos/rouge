@@ -7,6 +7,7 @@
 mod entry;
 mod failed;
 mod look;
+mod parent;
 mod request;
 
 use std::collections::HashMap;
@@ -25,6 +26,7 @@ use zbus::{Connection, Message};
 use self::entry::Entry;
 use self::failed::{Case, Told};
 use self::look::{Answer, Choice, Found, Progress};
+use self::parent::Parent;
 use self::request::{Kind, Request};
 use crate::disks;
 use crate::{PATH, say};
@@ -100,6 +102,8 @@ pub enum Event {
     Looked(u64, Result<Found, &'static str>),
     /// The entry of a request's app has been read.
     Entry(u64, Entry),
+    /// The compositor has been asked which window a request's dialog goes over.
+    Over(u64, Option<Parent>),
     /// What was chosen is held: these are the addresses to answer with, and the ticket of the hold. None:
     /// its drive was closed meanwhile and could not be had again.
     Held(u64, Option<(Vec<String>, Option<u64>)>),
@@ -236,6 +240,14 @@ enum About {
     Known(Entry),
 }
 
+/// The window that the compositor is asked for where the app named none.
+#[derive(Debug)]
+enum Over {
+    Asking,
+    /// What it said, kept until the request ends: then the handle is withdrawn.
+    Known(Option<Parent>),
+}
+
 /// A thread that looks at a disk, also when nobody waits for it any more.
 #[derive(Debug)]
 struct Look {
@@ -300,6 +312,7 @@ struct Open {
     /// has said it is ending. The next one is asked then.
     old_files: Option<String>,
     about: About,
+    over: Over,
     stage: Stage,
     /// The filter that was in use, and whether the app may save what was chosen: once Files has
     /// answered.
@@ -413,6 +426,7 @@ impl Dialogs {
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, entry) => self.learned(id, entry, now),
+            Event::Over(id, parent) => self.parent_told(id, parent),
             Event::Held(id, uris) => self.held(id, uris, now)?,
         }
         self.go_on(now)
@@ -467,7 +481,16 @@ impl Dialogs {
         let is_asked = request.kind != Kind::Save && !request.app.is_empty();
         let about = if is_asked { About::Nothing } else { About::Known(Entry::Free) };
         let old_files = self.files.owner.clone();
-        self.requests.insert(id, Open { request, answer, started: now, old_files, about, stage: Stage::Waiting, filter: None, may_save: false });
+        // At once: the person is still where they asked from.
+        let over = if request.needs_parent() { Over::Asking } else { Over::Known(None) };
+        if matches!(over, Over::Asking) {
+            let (bus, tell, app) = (self.connection.clone(), self.tell.clone(), request.app.clone());
+            tokio::spawn(async move {
+                let parent = parent::ask(&bus, &app).await;
+                let _ = tell.send(Event::Over(id, parent)).await;
+            });
+        }
+        self.requests.insert(id, Open { request, answer, started: now, old_files, about, over, stage: Stage::Waiting, filter: None, may_save: false });
     }
 
     /// Reads the entries that wait for it, the oldest request's first. One that is not read in time is
@@ -510,6 +533,16 @@ impl Dialogs {
             }
             Entry::Shows | Entry::Free => {}
         }
+    }
+
+    /// Which window the dialog goes over, or none. For a request that has ended meanwhile the answer
+    /// is dropped, and with it the handle.
+    fn parent_told(&mut self, id: u64, parent: Option<Parent>) {
+        let Some(open) = self.requests.get_mut(&id) else { return };
+        if let Some(parent) = &parent {
+            open.request.set_parent(&parent.handle);
+        }
+        open.over = Over::Known(parent);
     }
 
     // ---- What Files and the bus answer.
@@ -786,7 +819,7 @@ impl Dialogs {
         }
         self.files.ending = None;
         if self.files.is_ready && !self.files.hangs(now) {
-            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_))));
+            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_)) && matches!(open.over, Over::Known(_))));
             if waiting.is_empty() {
                 return Ok(());
             }

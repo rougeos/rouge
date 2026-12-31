@@ -112,6 +112,16 @@ impl Request {
         Ok(Self { kind, handle: handle.to_string(), app, allows_several, filters, menus, details })
     }
 
+    /// Whether the app named no window of its own for the dialog.
+    pub fn needs_parent(&self) -> bool {
+        !self.app.is_empty() && !self.details.contains_key("parent")
+    }
+
+    /// The window that the compositor names for it, by its handle.
+    pub fn set_parent(&mut self, handle: &str) {
+        self.details.insert("parent", format!("wayland:{handle}").into());
+    }
+
     /// The dialog is to offer the choice between saving and reading only. It begins with saving, for no
     /// app can ask for the other.
     pub fn offer_access(&mut self) {
@@ -253,6 +263,17 @@ pub mod tests {
         assert_eq!((request.kind, request.for_files().0, text(&request, "picks").as_deref()), (Kind::OpenFolders, "open", Some("folders")));
         assert!(request.allows_several && request.results(Vec::new(), true, None).contains_key("writable"));
         assert_eq!(Request::read(Kind::Save, &call(options())).expect("a request").kind, Kind::Save, "a save knows no such word");
+    }
+
+    #[test]
+    fn only_a_request_that_names_no_window_is_given_one() {
+        let read = |app, parent| Request::read(Kind::OpenFiles, &with((app, parent, "", HashMap::new()))).expect("a request");
+        assert!(!read("org.example.App", "wayland:abc").needs_parent(), "it names its own");
+        assert!(!read("", "").needs_parent(), "no app to ask about");
+        let mut request = read("org.example.App", "x11:12");
+        assert!(request.needs_parent());
+        request.set_parent("abc");
+        assert_eq!(text(&request, "parent").as_deref(), Some("wayland:abc"));
     }
 
     #[test]

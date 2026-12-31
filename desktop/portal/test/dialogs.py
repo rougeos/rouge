@@ -8,7 +8,7 @@ front end. The step `through` has the real front end, and an app before it.
 Needs what check.py needs. The steps run side by side, each with a bus and a program of its own:
 some of them wait for two minutes.
 """
-import argparse, contextlib, itertools, json, os, signal, statistics, subprocess, sys, tempfile, threading, time, traceback
+import argparse, contextlib, itertools, json, os, signal, socket, statistics, struct, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 from urllib.parse import quote_from_bytes
 
@@ -1501,7 +1501,123 @@ def framework_before(desk):
     check("no key was passed over", "passed over" not in desk.log(), desk.log()[-600:])
 
 
-STEPS = [framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
+class Parents:
+    """A compositor that has only `rouge_parent_v1`. `says`: a handle, None for "none", or "stuck": it
+    answers nothing to `ask`. `asked`: the apps; `open`: the connections that asked and are still there."""
+
+    def __init__(self, path, offers=True):
+        self.says, self.offers, self.asked, self.open = "h1", offers, [], set()
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = self.listener.accept()
+                threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def serve(self, connection):
+        objects, hung = {1: "display"}, False
+        def tell(object, event, body=b""):
+            connection.sendall(struct.pack("=II", object, (8 + len(body)) << 16 | event) + body)
+        def text(value):
+            return struct.pack("=I", len(value) + 1) + value + bytes(4 - len(value) % 4)
+        def take(size):
+            data = b""
+            while len(data) < size:
+                if not (more := connection.recv(size - len(data))):
+                    raise EOFError
+                data += more
+            return data
+        with contextlib.suppress(EOFError, OSError):
+            while True:
+                object, second = struct.unpack("=II", take(8))
+                request, body = second & 0xffff, take((second >> 16) - 8)
+                kind = objects.get(object)
+                if (kind, request) == ("display", 0):
+                    if not hung:
+                        id, = struct.unpack("=I", body)
+                        tell(id, 0, bytes(4))
+                        tell(1, 1, body)
+                elif (kind, request) == ("display", 1):
+                    id, = struct.unpack("=I", body)
+                    objects[id] = "registry"
+                    if self.offers:
+                        tell(id, 0, struct.pack("=I", 7) + text(b"rouge_parent_manager_v1") + struct.pack("=I", 1))
+                elif (kind, request) == ("registry", 0):
+                    objects[struct.unpack("=I", body[-4:])[0]] = "manager"
+                elif (kind, request) == ("manager", 1):
+                    id, size = struct.unpack("=II", body[:8])
+                    self.asked.append(body[8:8 + size - 1].decode())
+                    objects[id] = "answer"
+                    self.open.add(connection)
+                    if self.says == "stuck":
+                        hung = True
+                    elif self.says:
+                        tell(id, 0, text(self.says.encode()))
+                    else:
+                        tell(id, 1)
+        self.open.discard(connection)
+
+
+def parents(desk):
+    """A request that names no window is given the one that the compositor names, for as long as it lasts."""
+    node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.systemd1.Manager"><property name="Environment" type="as" access="read"/></interface></node>')
+    manager, environment = desk.bus.connect(), ["WAYLAND_DISPLAY=wayland-p"]
+    manager.register_object("/org/freedesktop/systemd1", node.interfaces[0], None, lambda *_: GLib.Variant("as", environment), None)
+    manager.call_sync(*BUS, "RequestName", GLib.Variant("(su)", ("org.freedesktop.systemd1", 4)), None, 0, 5000, None)
+    compositor = Parents(desk.work / "run/wayland-p")
+    # An app of its own for each request: one app is slowed down.
+    ids = (f"org.example.Mail{number}" for number in itertools.count())
+    given = lambda dialog: dialog.details.get("parent")
+    over = lambda count: desk.until(lambda: len(compositor.open) == count)
+
+    asked, dialog = desk.show(app=next(ids), parent="wayland:w1")
+    check("a request that names its window keeps it, and nothing is asked", given(dialog) == "wayland:w1" and compositor.asked == [], (given(dialog), compositor.asked))
+    dialog.end("canceled")
+    desk.ended(asked)
+    for what, parent in (("none", ""), ("another system's", "x11:12")):
+        app = next(ids)
+        asked, dialog = desk.show(app=app, parent=parent)
+        check(f"a parent that is {what}: the compositor is asked by the app's id, and Files gets its window", given(dialog) == "wayland:h1" and compositor.asked[-1] == app, (given(dialog), compositor.asked))
+        check("the handle stands while the dialog is there", over(1) and dialog.is_open, len(compositor.open))
+        dialog.choose(desk.folder, "one.txt")
+        check("and is withdrawn once the request is answered", desk.ended(asked) == DONE and over(0), (asked.result, len(compositor.open)))
+    asked, dialog = desk.show(app=next(ids), parent="")
+    asked.close()
+    check("withdrawn when the app closes the request", desk.until(lambda: not dialog.is_open) and over(0), len(compositor.open))
+    asked, dialog = desk.show(app=next(ids), parent="")
+    desk.front.close_sync(None)
+    check("withdrawn when the front end is gone", over(0), len(compositor.open))
+    desk.front = desk.front_end()
+    before = len(compositor.asked)
+    asked, dialog = desk.show(app="", parent="")
+    check("an app with no id: nothing is asked", given(dialog) is None and len(compositor.asked) == before, given(dialog))
+    dialog.end("canceled")
+    desk.ended(asked)
+    compositor.says = None
+    asked, dialog = desk.show(app=next(ids), parent="")
+    check("no such window: the dialog has no parent, and nothing is kept", given(dialog) is None and over(0), (given(dialog), len(compositor.open)))
+    dialog.end("canceled")
+    desk.ended(asked)
+    compositor.says = "stuck"
+    before = desk.count()
+    asked = Asked(desk, app=next(ids), parent="")
+    seconds = timed(lambda: desk.dialog(before + 1))
+    dialog = desk.files.dialogs[-1]
+    check("a compositor that does not answer is waited for a quarter of a second, and the dialog comes", given(dialog) is None and 0.2 < seconds < AT_ONCE and over(0), (seconds, given(dialog), len(compositor.open)))
+    dialog.end("canceled")
+    desk.ended(asked)
+    compositor.says, compositor.offers = "h1", False
+    asked, dialog = desk.show(app=next(ids), parent="")
+    check("one that has no such global: the same, with no wait", given(dialog) is None, given(dialog))
+    dialog.end("canceled")
+    desk.ended(asked)
+
+
+STEPS = [parents, framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):
