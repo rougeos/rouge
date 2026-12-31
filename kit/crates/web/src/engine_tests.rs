@@ -156,6 +156,11 @@ impl Both {
 
     /// A new engine, with numbers that begin again.
     fn starts(&mut self) {
+        self.starts_as(vec![]);
+    }
+
+    /// A new engine that says in its hello that it `can`.
+    fn starts_as(&mut self, can: Vec<String>) {
         let (ours, theirs) = pair().unwrap();
         self.engine = Served::new(Line::new(Way::new(theirs).unwrap()));
         (self.pages, self.on_offer, self.questions, self.offered) = (BTreeSet::new(), BTreeSet::new(), 0, 0);
@@ -163,7 +168,7 @@ impl Both {
         s.runs += 1;
         s.run = Some(Run::new(s.runs, Arc::new(Line::new(Way::new(ours).unwrap()))));
         drop(s);
-        self.engine.line.send(ToApp::Hello { number: NUMBER, can: vec![] }, vec![]).unwrap();
+        self.engine.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).unwrap();
         self.app_reads().unwrap();
     }
 
@@ -1317,6 +1322,34 @@ fn a_hidden_page_is_told_so_and_has_no_keyboard() {
     view.show(true);
     both.engine_reads();
     assert!(both.done == [ToEngine::Show { page, on: true }]);
+}
+
+/// Where the system's momentum begins and ends are new values of the line: an engine is given them only when
+/// its hello said that it takes them. No movement is lost to one that did not.
+#[test]
+fn only_an_engine_that_takes_the_ends_of_momentum_is_given_them() {
+    use WheelPhase::{Momentum, MomentumBegan, MomentumEnded};
+    for (can, given) in [
+        (vec![], vec![(Momentum, -20.0), (Momentum, -10.0)]),
+        (vec![crate::serve::MOMENTUM_ENDS.to_string()], vec![(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)]),
+    ] {
+        let mut both = Both::new();
+        both.stops();
+        both.starts_as(can);
+        let surface = Noted::new(&both.app);
+        let _view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+        both.engine_reads();
+        let client = surface.client.lock().unwrap().clone().unwrap();
+        both.done.clear();
+        let mut heard = vec![];
+        for (phase, dy) in [(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)] {
+            client.input(Input::Wheel { x: 1.0, y: 1.0, dx: 0.0, dy, precise: true, phase, mods: Mods::default() });
+            // Read one at a time: what waits on the line may be joined.
+            both.engine_reads();
+            heard.extend(both.done.drain(..).filter_map(|m| if let ToEngine::Input { input: Input::Wheel { dy, phase, .. }, .. } = m { Some((phase, dy)) } else { None }));
+        }
+        assert_eq!(heard, given);
+    }
 }
 
 /// A view that wants to know of strokes, on a page that the engine has, and its surface's side of it.

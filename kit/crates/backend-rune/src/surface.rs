@@ -32,9 +32,10 @@
 //! whole box, whose key names the element and the source: a new surface is told by its own first
 //! layout, once, as the box is then (T688).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, Weak};
 
 use kit_core::NodeId;
 use kit_core::protocol::Kind;
@@ -223,6 +224,50 @@ pub fn revision() -> u64 {
     REVISION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+// The system's momentum after a lift. Our own scrolling has its own glide, so the window takes these events
+// before any element hears them (platform.rs, `on_scroll_event`); a surface's producer has no glide of
+// ours, and is given them.
+thread_local! {
+    // The window's hook and the elements' handlers run on the drawing thread.
+    static GLIDE: RefCell<Glide> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Glide {
+    /// The surface whose stroke lifted, and where.
+    to: Option<(Weak<RuneSurface>, f32, f32, ks::Mods)>,
+    /// What came before that surface heard of the lift: the fingers' events wait for the next frame, and they
+    /// go to the producer first.
+    waiting: Vec<(f32, f32, ks::WheelPhase)>,
+}
+
+/// More than a frame's worth of them by far; with no surface to take them they are dropped.
+const WAITING: usize = 32;
+
+/// A new stroke of the fingers: what comes of the one before is over.
+pub(crate) fn fingers_began() {
+    GLIDE.take();
+}
+
+/// One event of the system's momentum, in the window's points.
+pub(crate) fn glided(dx: f32, dy: f32, phase: rune::GesturePhase) {
+    let phase = match phase {
+        rune::GesturePhase::Began => ks::WheelPhase::MomentumBegan,
+        rune::GesturePhase::Ended => ks::WheelPhase::MomentumEnded,
+        _ => ks::WheelPhase::Momentum,
+    };
+    let to = GLIDE.with_borrow_mut(|glide| {
+        let to = glide.to.as_ref().and_then(|(s, x, y, mods)| Some((s.upgrade()?, *x, *y, *mods)));
+        if to.is_none() && glide.waiting.len() < WAITING {
+            glide.waiting.push((dx, dy, phase));
+        }
+        to
+    });
+    if let Some((surface, x, y, mods)) = to {
+        surface.send(Input::Wheel { x, y, dx, dy, precise: true, phase, mods });
+    }
+}
+
 impl RuneSurface {
     /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
     fn rebuild(&self) {
@@ -287,6 +332,17 @@ impl RuneSurface {
                 self.send(input);
                 true
             }
+        }
+    }
+
+    /// A stroke that this surface kept has lifted: the system's momentum after it is this surface's too.
+    fn lifted(self: &Arc<Self>, x: f32, y: f32, mods: ks::Mods) {
+        let waiting = GLIDE.with_borrow_mut(|glide| {
+            glide.to = Some((Arc::downgrade(self), x, y, mods));
+            std::mem::take(&mut glide.waiting)
+        });
+        for (dx, dy, phase) in waiting {
+            self.send(Input::Wheel { x, y, dx, dy, precise: true, phase, mods });
         }
     }
 
@@ -1391,12 +1447,16 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         };
         let input = Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) };
         tx.live_only();
-        if is_stroke && s5.client().is_some_and(|c| c.takes_free_strokes()) {
+        let is_kept = if is_stroke && s5.client().is_some_and(|c| c.takes_free_strokes()) {
             s5.stroke(&w, input)
         } else {
             s5.send(input);
             true
+        };
+        if is_stroke && is_kept && !w.momentum && w.phase == rune::GesturePhase::Ended {
+            s5.lifted(w.x, w.y, mods(w.mods));
         }
+        is_kept
     });
     let s6 = s.clone();
     e = e.on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
@@ -1700,6 +1760,21 @@ mod tests {
     /// A surface in an element that keeps every movement it hears, and none of a start that moves nothing: what
     /// the page saw of the wheel, and what came around it.
     fn strokes(name: &'static str, is_free: bool, is_deaf: bool, events: &[(rune::GesturePhase, f32, f32, bool)]) -> (Vec<String>, Vec<String>) {
+        stroked(name, is_free, is_deaf, |rt| {
+            for &(phase, dx, dy, momentum) in events {
+                fingers(rt, phase, dx, dy, momentum);
+                rt.frame(0.016);
+            }
+        })
+    }
+
+    /// One wheel event at the surface, as the window hands it on: it is heard at the next frame.
+    fn fingers(rt: &mut rune::Runtime<Host>, phase: rune::GesturePhase, dx: f32, dy: f32, momentum: bool) {
+        rt.wheel_event(rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true).momentum(momentum));
+    }
+
+    /// The same surface and what is around it, driven by `drive`.
+    fn stroked(name: &'static str, is_free: bool, is_deaf: bool, drive: impl FnOnce(&mut rune::Runtime<Host>)) -> (Vec<String>, Vec<String>) {
         fn view(h: &Host, _: &mut rune::Cx<Host>) -> El {
             let name = h.tree().nodes[&1].props.source.clone().unwrap();
             let around = el().size(200.0, 100.0).on_wheel(|_: &mut Host, w: rune::WheelEvent, _: &mut Tx| {
@@ -1721,16 +1796,52 @@ mod tests {
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
             rt.pointer_move(50.0, 50.0);
-            for &(phase, dx, dy, momentum) in events {
-                rt.wheel_event(rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true).momentum(momentum));
-                rt.frame(0.016);
-            }
+            drive(&mut rt);
             said = Some((std::mem::take(&mut *client.heard.lock().unwrap()), AROUND.take()));
         });
         said.unwrap()
     }
 
     use rune::GesturePhase::{Began, Ended, Moved};
+
+    /// The system's momentum, which the window's hook takes before any element (`glided`), goes to the surface
+    /// whose stroke lifted, after the lift, however late the frame that hands the fingers' events over.
+    #[test]
+    fn the_systems_momentum_follows_the_fingers_into_a_surface() {
+        for is_late in [false, true] {
+            let (page, _) = stroked("glides", false, true, |rt| {
+                fingers_began();
+                for (phase, dy) in [(Began, 0.0), (Moved, -30.0), (Ended, 0.0)] {
+                    fingers(rt, phase, 0.0, dy, false);
+                    if !is_late {
+                        rt.frame(0.016);
+                    }
+                }
+                glided(0.0, -20.0, Began);
+                rt.frame(0.016);
+                glided(0.0, -10.0, Moved);
+                glided(0.0, 0.0, Ended);
+                rt.frame(0.016);
+            });
+            assert_eq!(page, ["Began 0 0", "Moved 0 -30", "Ended 0 0", "MomentumBegan 0 -20", "Momentum 0 -10", "MomentumEnded 0 0"], "late: {is_late}");
+        }
+    }
+
+    /// A stroke that is not the surface's leaves it the momentum of none, and so does a new one.
+    #[test]
+    fn momentum_of_a_stroke_the_surface_let_go_is_not_its() {
+        let (page, _) = stroked("lets-go", true, false, |rt| {
+            fingers_began();
+            for (phase, dx) in [(Began, 0.0), (Moved, 8.0), (Ended, 0.0)] {
+                fingers(rt, phase, dx, 0.0, false);
+                rt.frame(0.016);
+            }
+            glided(5.0, 0.0, Began);
+            fingers_began();
+            glided(5.0, 0.0, Moved);
+        });
+        assert_eq!(page, ["Began 0 0", "Moved 8 0", "asked", "Ended 0 0"]);
+    }
 
     /// Fingers that go right and then up and down, lift, and glide.
     const SIDEWAYS: &[(rune::GesturePhase, f32, f32, bool)] =

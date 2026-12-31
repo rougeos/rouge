@@ -68,7 +68,7 @@ mod stand_in {
     use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Cause, Command, Editing, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
-    use kit_web::serve::{Lender, Served, serve};
+    use kit_web::serve::{Lender, MOMENTUM_ENDS, Served, serve};
 
     struct Page {
         profile: Profile,
@@ -115,7 +115,7 @@ mod stand_in {
         let (wake, woken) = sync_channel(1);
         let Ok((served, folder)) = serve(move || _ = wake.try_send(())) else { return };
         std::thread::sleep(starts_in);
-        served.hello(vec![]);
+        served.hello(vec![MOMENTUM_ENDS.into()]);
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {

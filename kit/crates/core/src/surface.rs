@@ -217,8 +217,11 @@ pub enum WheelPhase {
     Began,
     Moved,
     Ended,
-    /// Coasting after the fingers lifted.
+    /// Coasting after the fingers lifted: the system's momentum, its first movement, those after it and its
+    /// end. Where only `Momentum` is given, the platform does not say where it starts and ends.
+    MomentumBegan,
     Momentum,
+    MomentumEnded,
 }
 
 /// A key, by what it does rather than by where it is.
