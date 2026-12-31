@@ -782,7 +782,7 @@ def open_submenu(r):
     time.sleep(0.6)
     o.settle(r.a)
     new = [i for i in o.opened_ids(r.a) if i not in before]
-    r.rect = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node)
+    r.rect = held_rect(o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node), r.surfaces)
 
 
 def others(r, path):
