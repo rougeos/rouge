@@ -13,10 +13,10 @@ list to include."
 What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
 `settings-notices.toml` in the same change.
 
-- A `[[notice]]` line for each thing that is not a crate or an npm package: fonts, icons, word
+- A `[[notice]]` line for each thing that is not a crate or a JavaScript package: fonts, icons, word
   lists, pictures, copied code, tables made from others' data, a fork or a patched project, a
   group of the base system. Its fields are explained at the top of the file.
-- A `[[packages]]` line for each lock file. Crates and npm packages are not written by hand: they
+- A `[[packages]]` line for each lock file. Crates and JavaScript packages are not written by hand: they
   are read from the lock files of what ships.
 - Every license or notice file of the repository, also one for something that does not ship
   (`ships = false`).
@@ -41,12 +41,15 @@ job runs it for the desktop's locks. It fails when:
 - a license or notice file in the repository is on no line;
 - a lock file is not named, or a named one is gone;
 - a line names a file that is gone;
-- a license is outside the set of `kit/system/tests/spdx.py` and the line, or a
-  `[[package_license]]` entry, names no decision for it.
+- a license is outside the set of `desktop/system/tests/spdx.py` and the line, or a
+  `[[package_license]]` entry, names no decision for it;
+- the border between the repository's two licenses is crossed (`border.py`, D477): something
+  in `kit/` imports, links, embeds or builds from a `GPL-3.0-only` part, or a manifest names another
+  license than its folder's. It says which folders of other areas are still `MIT`.
 
 It prints, without failing, each line marked `undecided` (`NOT DECIDED`) and each line whose text
 the image does not carry yet (`NOT IN IMAGE`). Another license is the owner's word each time
-([D122](../../decisions/D122-mit-license.md)): the set is not widened to make the check green.
+([D477](../../decisions/D477-gpl3-with-permissive-kit-and-cla.md)): the set is not widened to make the check green.
 
 What it cannot see: a font, picture or piece of code that came with no license file, and what a
 crate holds inside under another license than its field says. Those are on the list only because

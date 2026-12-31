@@ -16,6 +16,10 @@
 //! with the reason, and the interface is told with a kind (`overBound`, `badNumbers`). A set's
 //! name is checked before it is sent, and a fifth set in ten seconds is refused here.
 //!
+//! The pieces are in the accent the person chose (accent.rs), and the compositor keeps them by the
+//! set's name: in another accent than ours the name said is the interface's with the accent after it,
+//! and a change says it anew, no more often than the compositor lets us.
+//!
 //! When the link ends (the compositor gone, or an error of ours it reports), the interface is
 //! told; the shell starts the painter again (its restart rule). Nothing here reconnects.
 
@@ -58,10 +62,9 @@ const FAILED_REASON_MAX: usize = 256;
 /// A piece's bound in pixels, by kind (the XML's `kind` enum).
 fn bound(piece: Piece) -> (u32, u32) {
     match piece {
-        Piece::BarStart | Piece::BarEnd => (256, 128),
-        Piece::BarMiddle => (1024, 128),
-        Piece::Button | Piece::CornerMask => (128, 128),
+        Piece::Button => (128, 128),
         Piece::Shadow => (512, 512),
+        Piece::Rim => (256, 256),
         Piece::Title => (2048, 128),
         Piece::Cursor => (256, 256),
         // 11 cells of at most 92 pixels a side: under 4 MiB.
@@ -89,15 +92,12 @@ pub(crate) fn set_name_ok(set: &str) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, width: u32, height: u32, text: String) -> Option<Request> {
     let piece = match kind {
-        0 => Piece::BarStart,
-        1 => Piece::BarMiddle,
-        2 => Piece::BarEnd,
         3 => Piece::Button,
         4 => Piece::Shadow,
-        5 => Piece::CornerMask,
         6 => Piece::Title,
         7 => Piece::Cursor,
         8 => Piece::Spinner,
+        9 => Piece::Rim,
         _ => return None,
     };
     if scale120 == 0 || width == 0 || height == 0 {
@@ -125,14 +125,12 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         columns: None,
     };
     match piece {
-        Piece::BarStart | Piece::BarMiddle | Piece::BarEnd | Piece::Title => {
+        Piece::Title => {
             if state > 1 {
                 return None;
             }
             r.is_active = Some(state == 0);
-            if piece == Piece::Title {
-                r.title = Some(text);
-            }
+            r.title = Some(text);
         }
         Piece::Button => {
             r.button = Some(match state / 4 {
@@ -147,7 +145,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
             r.is_active = Some(state & 1 == 0);
             r.radius = Some(state >> 1);
         }
-        Piece::CornerMask => r.radius = Some(state),
+        Piece::Rim => r.radius = Some(state),
         Piece::Cursor => {
             r.frame = Some(state);
             r.cursor = Some(text);
@@ -184,6 +182,8 @@ struct Link {
     /// The open questions, by serial; a hello closes them all.
     asked: Mutex<HashMap<u32, Asked>>,
     hellos: Mutex<VecDeque<Instant>>,
+    /// The interface's name for its set, and the name last said to the compositor.
+    set: Mutex<(String, String)>,
 }
 
 static LINK: OnceLock<Arc<Link>> = OnceLock::new();
@@ -261,11 +261,13 @@ pub(crate) fn serve(set: &str, display: Option<i32>, sink: Sink) -> Result<(), S
         sink,
         asked: Mutex::new(HashMap::new()),
         hellos: Mutex::new(VecDeque::new()),
+        set: Mutex::new(Default::default()),
     });
     if LINK.set(link.clone()).is_err() {
         return Err("this process already serves as the painter; name another set instead".into());
     }
     hello(&link, set)?;
+    follow_accent(link.clone());
     std::thread::Builder::new()
         .name("kit-painter".into())
         .spawn(move || {
@@ -295,7 +297,45 @@ pub(crate) fn set(set: &str) -> Result<(), String> {
     hello(link, set)
 }
 
+/// The set's name with the accent its pieces are painted in, which has 7 of a name's 64 letters.
+fn name_in_accent(set: &str) -> String {
+    match kit_core::accent::key() {
+        0 => set.to_owned(),
+        key => format!("{}-{:06x}", &set[..set.len().min(57)], key & 0xff_ffff),
+    }
+}
+
+/// How long another accent waits for its hello, after those of `hellos`: until a third of the
+/// protocol's time has gone since the last one, and there is room for one more. The start's own hello
+/// alone holds nothing up, as the desktop's word on the accent comes just after it.
+fn pause(hellos: &VecDeque<Instant>, now: Instant) -> Duration {
+    let apart = hellos.back().filter(|_| hellos.len() > 1).map(|last| *last + HELLO_WINDOW / 3);
+    let room = hellos.len().checked_sub(HELLOS_MAX).map(|oldest| hellos[oldest] + HELLO_WINDOW);
+    apart.max(room).map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
+}
+
+/// Has the pieces painted again whenever another accent is chosen. The person may try several in a
+/// row: what is said after a pause is the accent as it is by then.
+fn follow_accent(link: Arc<Link>) {
+    static WATCH: OnceLock<rune::DesktopSettingWatch> = OnceLock::new();
+    WATCH.get_or_init(|| {
+        crate::accent::follow(move || {
+            let pause = pause(&link.hellos.lock().unwrap(), Instant::now());
+            std::thread::sleep(pause);
+            crate::accent::read();
+            let (set, said) = link.set.lock().unwrap().clone();
+            if name_in_accent(&set) != said
+                && let Err(why) = hello(&link, &set)
+            {
+                eprintln!("kit: painter: the accent's pieces: {why}");
+            }
+        })
+    });
+}
+
+/// Says the set `set`, in the accent as it is now.
 fn hello(link: &Link, set: &str) -> Result<(), String> {
+    let name = name_in_accent(set);
     let now = Instant::now();
     let mut hellos = link.hellos.lock().unwrap();
     hellos.retain(|t| now.duration_since(*t) < HELLO_WINDOW);
@@ -306,7 +346,8 @@ fn hello(link: &Link, set: &str) -> Result<(), String> {
     // The questions open are closed by the hello: their answers are dropped here.
     let mut asked = link.asked.lock().unwrap();
     asked.clear();
-    link.manager.hello(set.to_owned());
+    link.manager.hello(name.clone());
+    *link.set.lock().unwrap() = (set.to_owned(), name);
     drop(asked);
     link.conn.flush().map_err(|e| format!("the link to the compositor: {e}"))
 }
@@ -334,7 +375,7 @@ pub(crate) fn answer(serial: u32, answer: Result<Answer, String>) {
         };
         return fail(link, serial, Failure::new(FailKind::BadNumbers, what));
     }
-    let spec = Spec { width: w as f32 / asked.scale, height: h as f32 / asked.scale, scale: asked.scale, appearance: asked.appearance };
+    let spec = Spec { width: w as f32 / asked.scale, height: h as f32 / asked.scale, scale: asked.scale, appearance: asked.appearance, accent: None };
     crate::picture::render_exact(
         spec,
         (w, h),
@@ -412,8 +453,11 @@ mod tests {
         assert_eq!((r.piece, r.radius, r.is_active), (Piece::Shadow, Some(10), Some(false)));
         let r = decode(7, 6, 0, 180, 0, 300, 42, "Documents".into()).unwrap();
         assert_eq!((r.title.as_deref(), r.is_active, r.width), (Some("Documents"), Some(true), 200.0));
-        assert!(decode(8, 9, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
-        assert!(decode(9, 0, 2, 120, 0, 10, 10, String::new()).is_none(), "a bar's unknown state");
+        let r = decode(15, 9, 18, 240, 1, 93, 93, String::new()).unwrap();
+        assert_eq!((r.piece, r.radius, r.is_active, r.width), (Piece::Rim, Some(18), None, 46.5));
+        assert!(decode(8, 10, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
+        assert!([0, 1, 2, 5].iter().all(|kind| decode(16, *kind, 0, 120, 0, 10, 10, String::new()).is_none()), "kinds that are no more");
+        assert!(decode(9, 6, 2, 120, 0, 10, 10, String::new()).is_none(), "a title's unknown state");
         assert!(decode(10, 3, 12, 120, 0, 10, 10, String::new()).is_none(), "a fourth button");
         let r = decode(11, 8, 0, 240, 0, 704, 704, String::new()).unwrap();
         assert_eq!((r.piece, r.phases, r.columns, r.width), (Piece::Spinner, Some(116), Some(11), 352.0));
@@ -421,6 +465,27 @@ mod tests {
         assert!(decode(12, 8, 2, 240, 0, 704, 704, String::new()).is_none(), "a spinner's unknown state");
         assert!(decode(13, 8, 0, 240, 0, 704, 693, String::new()).is_none(), "a spinner's sheet not square");
         assert!(decode(14, 8, 0, 240, 0, 700, 700, String::new()).is_none(), "a spinner's sheet not of whole cells");
+    }
+
+    #[test]
+    fn a_set_is_named_by_its_accent_and_no_more_often_than_the_protocol_lets_us() {
+        assert_eq!(name_in_accent("rouge-1"), "rouge-1", "ours");
+        kit_core::accent::within(Some(kit_core::style::Color::rgb(0x2b7fff)), || {
+            assert_eq!(name_in_accent("rouge-1"), "rouge-1-2b7fff");
+            assert!(set_name_ok(&name_in_accent(&"a".repeat(64))));
+        });
+        // Another accent at every moment: what is said stays within the protocol's number.
+        let start = Instant::now();
+        let mut hellos = VecDeque::from([start]);
+        let mut now = start;
+        assert_eq!(pause(&hellos, now), Duration::ZERO, "the first word comes just after the start's");
+        for _ in 0..20 {
+            now += pause(&hellos, now);
+            hellos.retain(|t| now.duration_since(*t) < HELLO_WINDOW);
+            assert!(hellos.len() < HELLOS_MAX);
+            hellos.push_back(now);
+        }
+        assert!(now.duration_since(start) < HELLO_WINDOW * 7, "and none waits longer than a third of its time");
     }
 
     #[test]

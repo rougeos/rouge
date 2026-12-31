@@ -1,0 +1,17 @@
+# Where the service that answers host commands passes the call of an app to
+# rouge-environments-sessions.service, which proves the caller and runs a
+# linked app's command in its environment (os/services/environments/README.md,
+# "Links"; task T2356). Not in any app's folder: no app is given it.
+[Unit]
+Description=Rouge dev environments: the socket of apps' commands
+
+[Socket]
+ListenStream=%t/rouge-environments/commands.sock
+SocketMode=0600
+DirectoryMode=0700
+Service=rouge-environments-sessions.service
+FileDescriptorName=commands
+# A start that fails closes the connections that wait, so that each call costs
+# one try, and the socket stays (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0

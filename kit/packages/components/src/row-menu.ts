@@ -1,5 +1,6 @@
 // The menu of a list's rows (T1670): what a ContextMenu whose entries are made for the rows gives the
-// list inside it, and what that list does for it. The app writes the entries and no more: which rows a
+// table, list, grid of icons or sidebar inside it, and what that one does for it (in the grid a "row"
+// is an item). The app writes the entries and no more: which rows a
 // menu is about, where it opens and when it goes are here, for every list the same.
 //
 // As a Mac's lists do (D63): a secondary press on a row that is not selected is about that row alone and
@@ -7,9 +8,14 @@
 // rows, about none. A header and a disabled row open no menu. The menu key and Shift F10 are about the
 // selection, and the menu opens under the keyboard's row.
 //
+// While a name is edited, its own row opens no menu, and a press on another one only takes the focus
+// from the field, so that the app says whether the edit ends.
+//
 // Rows are named by their keys throughout. The core says which record was pressed, and where, so a list
 // that scrolled or was sorted in the same frame cannot give another row.
-import { createContext, useCallback, useContext, useEffect, useId, useRef } from "react";
+import { native, type HostNode } from "@rouge-kit/react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, type RefObject } from "react";
+import { GRID_KEYS, SELECTABLE_KEYS } from "./selectable.ts";
 
 /** Where a menu opens: at a point in the window, or under an element, by its key (`testID`). */
 export type MenuPlace = { readonly at: [number, number] } | { readonly under: string };
@@ -22,6 +28,8 @@ export interface OpenMenu {
   readonly list: string | undefined;
   /** The menu key asked, and no pointer: its first item is highlighted, as in a Menu opened by Space. */
   readonly isByKeys: boolean;
+  /** Told when the menu is closed with nothing chosen, or has nothing to show and does not open. */
+  readonly onNothingChosen?: () => void;
 }
 
 export interface RowMenu {
@@ -35,6 +43,14 @@ export const RowMenuContext = createContext<RowMenu | undefined>(undefined);
 
 /** The menu key and Shift F10, by the one name the core gives both. */
 export const MENU_KEY = "ContextMenu";
+/** A control's keys inside a menu for its rows. */
+export const KEYS_WITH_MENU = [...SELECTABLE_KEYS, MENU_KEY];
+export const GRID_KEYS_WITH_MENU = [...GRID_KEYS, MENU_KEY];
+/** The menu's own, over something other than rows, whose controls keep theirs. */
+export const MENU_KEYS = [MENU_KEY];
+
+/** A secondary press that opens nothing, and that nothing around it hears. */
+export const noMenu = () => {};
 
 export interface RowMenuOptions {
   /** Every row's key in display order. */
@@ -47,10 +63,14 @@ export interface RowMenuOptions {
   readonly elementOf: (row: string) => string;
   /** The list has the focus. */
   readonly isFocused: boolean;
-  /** Gives the list the focus. */
-  readonly focus: () => void;
+  /** What has the list's focus: a press on a row gives it that. */
+  readonly holder: RefObject<HostNode | null>;
+  /** A row's name is being edited. */
+  readonly isEditing?: RefObject<boolean>;
   /** Brings a row into view in the commit that opens the menu. */
   readonly keep: (row: string) => void;
+  /** A menu the list asked for went away, or never opened, with nothing chosen. */
+  readonly onNothingChosen?: () => void;
   /** Where a menu about no row opens from the keyboard. */
   readonly blankPlace: () => [number, number] | undefined;
 }
@@ -82,18 +102,30 @@ export function useRowMenu(o: RowMenuOptions) {
   const isFocused = open ? had.current || open.list === list : o.isFocused;
 
   // A template row's handlers are captured once: they reach the current state through this.
+  const focus = () => {
+    if (o.holder.current) {
+      native.focus(o.holder.current);
+    }
+  };
   const press = (row: string, at: { readonly x: number; readonly y: number }) => {
+    // The other button's press leaves the field, and the app says whether the edit ends.
+    if (o.isEditing?.current) {
+      focus();
+      return;
+    }
     if (o.disabled.has(row)) {
+      o.onNothingChosen?.();
       return;
     }
     const isSelected = o.selected.has(row);
     // As the other button's press does. It also leaves no other focus ring beside the outline.
-    o.focus();
+    focus();
     menu?.show({
       place: { at: [at.x, at.y] },
       rows: isSelected ? o.order.filter(key => o.selected.has(key)) : [row],
       list,
       isByKeys: false,
+      onNothingChosen: o.onNothingChosen,
     });
   };
   const live = useRef(press);
@@ -118,7 +150,7 @@ export function useRowMenu(o: RowMenuOptions) {
       const under = o.cursor !== null && o.selected.has(o.cursor) ? o.cursor : rows[0];
       if (under !== undefined) {
         o.keep(under);
-        menu.show({ place: { under: o.elementOf(under) }, rows, list, isByKeys: true });
+        menu.show({ place: { under: o.elementOf(under) }, rows, list, isByKeys: true, onNothingChosen: o.onNothingChosen });
         return;
       }
       const at = o.blankPlace();

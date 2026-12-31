@@ -5,7 +5,14 @@ continuous curve, black outside them as a laptop panel's bezel, and the top bar 
 tried in the canvas, in the entries "Desktop: global menu bar and dock (compare)" and "Materials:
 the desktop's menu bar and dock", where it is a mask over the example (the corners, the mask and
 the bar's fits are shared: `apps/prototypes/desktop/screen-corners.ts`; the Materials entry's
-cases: `apps/prototypes/materials/cornersDesktop.tsx`). Square is the default, there and everywhere.
+cases: `apps/prototypes/materials/cornersDesktop.tsx`). Square is the default in the canvas.
+
+## In the compositor
+
+On by default since 2026-12-28 (the owner): the area under the bar has all four corners rounded at
+the windows' radius, 18 points with the continuous curve. A window that takes the whole screen, the
+lock's cover and the sign-in screen are whole. How it is drawn and set is in
+`desktop/compositor/README.md`, "The desktop's rounded corners".
 
 ## Direction
 
@@ -71,7 +78,9 @@ decision: "might".
 
 ## Questions for the real thing
 
-Each of these is open; none is answered here.
+Each of these was open when the look was tried. The compositor answers the first (above the windows
+and under the bar, not over the lock or the sign-in screen, not over full screen) and the pointer's
+(it passes over, and a press reaches what is under it); the rest are open.
 
 - **Where are the corners drawn?** Above every surface, as the compositor's last layer, so that
   no app, full-screen or not, can draw into them? Over the lock screen and the login screen too?

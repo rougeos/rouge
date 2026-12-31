@@ -72,7 +72,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 ## Several files
 
 - **An app gets its files together, in the order you passed them:** an app of ours as one launch,
-  `{ kind: "open", paths }`. How many windows it opens for them is its own choice.
+  `{ kind: "open", paths }`. How many windows it opens for them is its own choice. With `isInNewWindow: true`
+  among the options it is asked for a new one, and leaves those it has open as they are (`Launch.isInNewWindow`).
 - **Each file is judged by itself.** One that is missing, has no app or needs a choice has that answer,
   and the others open. To ask once for all the files of a kind, collect those that answered `needsChoice`
   and call `openFilesWith`.
@@ -122,8 +123,9 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
-- **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
-  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
+- **`page`** is one of a short list: `apps.defaults`, Default Apps; `battery`; `sound`; `wifi`; `bluetooth`;
+  `keyboard`. `BUILT_SETTINGS_PAGES` says which of them Settings has, for a row that offers one. `kind` is for
+  `apps.defaults`: the kind of file it is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
   Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
 - **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
   the default, or what the person did.
@@ -285,6 +287,9 @@ const stop = serveFileRequests({
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
 | `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
+| `nameRefused` | `items` | A save: new names that the folder's disk does not take, as FAT, exFAT and NTFS do with `what?.txt` ([the names](../fs/README.md#names-that-a-fat-exfat-or-ntfs-disk-does-not-take)). |
+| `noRoom` | `items` | A save over these files on an NTFS disk with too little room. There, with none left, saving can lose the old file. |
+| `roomUnknown` | `items` | The same, and the disk did not say how much room it has. Do not tell the person that it is safe. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
 
@@ -370,6 +375,12 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. `tooMany` has no `app` either (above). |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
+| `closedBeforeDelivery` | | The file's external drive was closed before the file was handed over: nothing went out. |
+
+- **`closedBeforeDelivery`:** a drive that nobody uses is closed by itself. Open the volume again
+  (`disks.open`), find the file by its place in the volume (its old path is dead), and ask anew: that
+  is not sending twice. Of several files, each answer says whether it went out; ask again only for
+  those that did not.
 
 - **`fileKind`** is a MIME type, for code and never to show.
 - **An app's `name`** is safe to show, and is the only text of a result that is.
@@ -402,7 +413,7 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 
 ## Checks
 
-`npm test` in this folder. The rules and hostile entries are checked in Rust
+`yarn test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
 files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
 filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`. The

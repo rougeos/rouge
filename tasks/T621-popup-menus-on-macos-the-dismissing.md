@@ -5,8 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:16Z
-blocked: Not started: the owner asked whether macOS could take the system's own menus instead (T624). If it does, both faults here are gone for menus, and this task is closed or kept only for what is not a menu.
+updated: 2026-12-29T18:53Z
 ---
 
 ## Goal
@@ -30,3 +29,5 @@ Both are in the renderer's macOS popup code, so both are changes on our fork.
 - 2026-12-23T05:36Z blocked: Not started: the owner asked whether macOS could take the system's own menus instead (T624). If it does, both faults here are gone for menus, and this task is closed or kept only for what is not a menu.
 - 2026-12-23T09:16Z A gap beside this one, from the code, not tried: a menu drawn inside its window closes only when the window loses the keyboard (T560). On a Mac a Command-press outside does not bring the other app forward, so the menu should stay open; perhaps also after a press on the menu bar or the Dock. A native menu, and our popup, close on any press.
   - The fix would be to watch presses that go to other apps while an overlay is open, about 40 lines in the backend, estimated. The coordinator's ruling: not now; decided with the owner's answer on T624.
+- 2026-12-29T18:53Z The owner has decided it: on a Mac our apps use the Mac's own menus (D231), and that is on main. So the two faults are gone for menus. What is left is our own popups that are no menu: a press outside, and a Command chord while one is open. It comes after what the desktop itself needs.
+- 2026-12-29T18:53Z unblocked

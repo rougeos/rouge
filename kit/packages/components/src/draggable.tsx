@@ -44,7 +44,7 @@ export interface DraggableProps {
   /** A shared value that moves with it, for what must be drawn with it in the same frame. */
   readonly drives?: DragDrives;
   /** Its value, for one that the keyboard and assistive technology move too (`onAdjust`). */
-  readonly range?: { readonly v: number; readonly min: number; readonly max: number; readonly step?: number };
+  readonly range?: { readonly v: number; readonly min: number; readonly max: number; readonly step?: number; readonly text?: string };
   /** Takes no input, and is not dragged. */
   readonly isDisabled?: boolean;
   /** Previews only: the states painted. */

@@ -38,6 +38,9 @@ systemd-reboot.service
 systemd-halt.service
 # asked for a restart to the firmware's settings, which only it can set
 systemd-logind.service
+# the screen's session: its folder in memory (XDG_RUNTIME_DIR). No user@:
+# the session is user-light.
+user-runtime-dir@.service
 systemd-fsck@.service
 # memory
 dev-zram0.swap
@@ -56,5 +59,17 @@ dbus.service
 rouge-installer.socket
 rouge-installer.service
 rouge-setup-screen.service
+# sound and voice, only once the screen asks for a line (rouge-voice.socket)
+rouge-voice.slice
+rouge-voice.socket
+rouge-voice.service
+rouge-voice-pipewire.socket
+rouge-voice-pipewire.service
+rouge-voice-pulse.socket
+rouge-voice-pulse.service
+rouge-voice-wireplumber.service
+rouge-start-gate@.service
+# what it means when that screen cannot be shown
+rouge-setup-screen-failed.service
 # I9's way in, on a TEST stick only (the product has no such unit)
 rouge-installer-test.service

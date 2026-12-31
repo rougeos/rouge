@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:00Z
+updated: 2026-12-28T08:10Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ To settle: whether a device is let in by itself where the memory protection is t
 - [ ] A dock's network and disk work after it is plugged in, at a start with it plugged in and after a sleep; tried on real hardware
 - [ ] Where the memory protection is not there, no device is let in by itself; shown by a test
 - [ ] An external disk in a Thunderbolt case is listed as external
+
+## Log
+
+- 2026-12-28T08:10Z From the Macs' side: the memory protection is always there, and their docks follow the same rule of being let in as on other computers.

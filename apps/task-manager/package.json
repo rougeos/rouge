@@ -3,16 +3,45 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
+  "description": "Compare CPU and memory use by app",
+  "kit": {
+    "id": "com.rougeos.TaskManager",
+    "name": "Task Manager",
+    "summary": "Compare CPU and memory use by app",
+    "description": "Find your running apps, sort them by CPU or memory use and expand an app to see its individual launches.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "size": [
+      640,
+      460
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      480,
+      280
+    ]
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
     "react-test-renderer": "19.3.1"
   }
 }

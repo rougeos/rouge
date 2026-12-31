@@ -3,3 +3,8 @@ shared=network;
 sockets=pulseaudio;wayland;
 devices=dri;
 filesystems=xdg-config/gtk-4.0/gtk.css:ro;~/user;xdg-config/gtk-3.0/gtk.css:ro;
+
+[Environment]
+XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
+QT_QPA_PLATFORMTHEME=kde
+PLASMA_INTEGRATION_USE_PORTAL=1

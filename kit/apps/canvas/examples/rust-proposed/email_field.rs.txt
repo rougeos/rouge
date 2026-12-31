@@ -1,4 +1,4 @@
-use kit::components::{Column, Spelling, TextInput};
+use kit::components::{Button, Column, Row, Spelling, TextInput};
 use kit::prelude::*;
 
 //
@@ -17,9 +17,8 @@ tiwi! {
         text-primary
     "
 
-    Problem = text "
-        text-xs
-        text-danger
+    Actions = Row "
+        justify-end
     "
 }
 
@@ -29,7 +28,14 @@ tiwi! {
 
 pub fn email_field() -> Element {
     let email = use_state(String::new);
-    let is_invalid = email.with(|e| !e.is_empty() && !e.contains('@'));
+    let error = use_state(|| None);
+
+    // Add is never dimmed: a press says what is wrong.
+    let add = move || {
+        if !email.with(|e| e.contains('@')) {
+            error.set(Some("An address needs an @."));
+        }
+    };
 
     Layout::new()
         .child(Label::new().child("Email"))
@@ -37,10 +43,14 @@ pub fn email_field() -> Element {
             TextInput::new("Email")
                 .placeholder("name@example.com")
                 .value(email.get())
-                .is_invalid(is_invalid)
+                .error(error.get())
                 .spelling(Spelling::Off)
-                .on_change(move |text| email.set(text)),
+                .on_change(move |text| {
+                    email.set(text);
+                    error.set(None);
+                })
+                .on_submit(move |_| add()),
         )
-        .child(is_invalid.then(|| Problem::new().child("An email address needs an @.")))
+        .child(Actions::new().child(Button::new("Add").on_press(add)))
         .into()
 }

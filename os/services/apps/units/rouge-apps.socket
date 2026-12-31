@@ -15,9 +15,13 @@ DirectoryMode=0700
 # is there before the service.
 ExecStartPre=/usr/bin/mkdir -p %t/.flatpak
 # The same for the parts of Flatpak's folder that the service may only read.
-ExecStartPre=/usr/bin/mkdir -p %h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides
+ExecStartPre=/usr/bin/mkdir -p %h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides %h/config/flatpak/rouge-records
 # One service for all connections; it threads them itself.
 Accept=no
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=default.target

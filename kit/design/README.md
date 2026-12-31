@@ -5,6 +5,7 @@ The look of our framework's component library, written for someone who will neve
 | File | What it holds |
 | --- | --- |
 | [tokens.md](tokens.md) | Every token with light and dark values, and where each is used |
+| [accent.md](accent.md) | The accent a person chooses: the one rule that makes the other colors from it, with its contrasts, and what does not follow (T1530) |
 | [theme.css](theme.css) | The same tokens in Tailwind v4 `@theme` form, for our compiler and the editor |
 | [components.md](components.md) | Each component: anatomy, variants, states, behaviour, accessibility; the build order |
 | [inventory.md](inventory.md) | Everything the library needs, first set and later, with the core primitives each needs |
@@ -12,10 +13,13 @@ The look of our framework's component library, written for someone who will neve
 | [gray.md](gray.md) | Where the interface's gray comes from, measured surface by surface, and the switches that try other looks (T127) |
 | [status-items.md](status-items.md) | The menu bar's status items and the menus they open: what macOS, Windows and GNOME show, what we would show, what each needs from the base system; a proposal for the owner (T193) |
 | [app-grid.md](app-grid.md) | The launcher that shows every installed app as a grid: what Launchpad, macOS 26, GNOME, the iPad, Windows 11, ChromeOS, KDE and Android do, four candidates in the canvas, a recommendation; a proposal for the owner (T204) |
+| [window-overview.md](window-overview.md) | An overview of every open window: how macOS, GNOME, KDE, Windows, ChromeOS and niri place and group windows, what people say of it and what was measured; two layouts where things stay, in the canvas; a proposal for the owner (T801) |
 | [notifications.md](notifications.md) | Notifications and where they are kept: what macOS, GNOME, Windows 11, KDE, iOS and Android do, three banner places and three centers in the canvas, each use of hover named; a proposal for the owner (T203) |
 | [lock-screen.md](lock-screen.md) | The lock and sign-in screen: choosing a person, the password field and its states, three layouts and two animated backgrounds in the canvas with their frame cost, what the base system must give before sign-in; a proposal for the owner (T205) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
 | [app-icons.md](app-icons.md) | The apps' own icons (dock, app grid, launcher): the style (a white symbol with depth on a tile of the app's color), the tile's color rule and palette, the small-size rules, the SVG features allowed (T224) |
+| [folder-icons.md](folder-icons.md) | The folder's icon (dock, Files): the drawing, its colors from the accent, the signs of Documents, Downloads and Projects, a download's bar (T1907) |
+| [file-icons.md](file-icons.md) | The icons of the kinds of file (Files): the sheet of paper, its signs, what is still open (T1128) |
 | [motion.md](motion.md) | Motion: what Apple, Material 3, Fluent, Carbon and the spring libraries publish, every curve and duration we use today, what the framework can run; six purposes in three candidate sets in the canvas; a proposal for the owner (T291) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |

@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useState, type FC } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import {
   Button, Column, Dialog, QuickLook, Row, Select, Sidebar, WindowContent, WindowFrame, useMetrics, type SidebarSection,
 } from "@rouge-kit/components";
 import { download, fileText, folderCode, house } from "@rouge-kit/icons";
 import { plural, t, Tr, type Text } from "@rouge-kit/intl";
-import type { WindowSize } from "@rouge-kit/react";
+import { native, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { destinationName, isTextName } from "./byteNames.ts";
 import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
@@ -13,6 +13,7 @@ import type { DialogState } from "./dialogRequest.ts";
 import { DialogTable } from "./dialogTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderIndex } from "./folderRows.ts";
+import { invalidName } from "./rename.ts";
 import { SaveActions } from "./saveActions.tsx";
 import { useFileDialog, type FilePreview } from "./useFileDialog.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
@@ -36,7 +37,7 @@ export interface FileDialogProps {
   readonly isAppWindow?: boolean;
   readonly isInitiallyBrowsing?: boolean;
   readonly testID: string;
-  readonly onMinimumChange?: (size: WindowSize) => void;
+  readonly onSimpleSizeChange?: (size: WindowSize | undefined) => void;
 }
 
 //
@@ -130,7 +131,7 @@ const Confirm = tiwi.view`
 //
 
 export const FileDialog: FC<FileDialogProps> = props => {
-  const { title, isAppWindow, isInitiallyBrowsing, testID, onMinimumChange } = props;
+  const { title, isAppWindow, isInitiallyBrowsing, testID, onSimpleSizeChange } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
   const [preview, setPreview] = useState<FilePreview>();
   const view = useFileDialog(preview);
@@ -138,8 +139,21 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const { path, selected, name, snapshot, filters, filter, isMatching } = state;
   const { go, step, parent, canGoBack, canGoForward, hasParent, search, setSearch } = navigation;
   const [isSimple, setSimple] = useState(name !== undefined && !isInitiallyBrowsing);
+  const [refusal, setRefusal] = useState<{ name: string; reason: Text }>();
+  const nameField = useRef<HostNode>(null);
   const [replacement, setReplacement] = useState<DialogState>();
   const isReplacing = replacement === state;
+
+  // A conflict belongs to the listing that rejected the name.
+  useLayoutEffect(() => {
+    setRefusal(undefined);
+  }, [path, snapshot]);
+
+  useLayoutEffect(() => {
+    if (check?.kind === "nameRefused") {
+      void native.focusFirst(nameField);
+    }
+  }, [check]);
 
   const { destinations } = useStandardFolders();
   const { folder, places, sections, fullPath, needsPath } = useMemo(() => {
@@ -180,22 +194,20 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const canOpen = selectedCount === 1 && !links.isDisabled(selected[0])
     && (isFolder || (name !== undefined ? isTextName(selected[0]) : links.openChoice?.kind === "eligible"));
   const isChecking = check?.kind === "checking";
-  const existing = name && snapshot ? folderIndex(snapshot).get(name) : undefined;
-  const problem = name && (!isTextName(name) || Buffer.byteLength(name) > 255) ? t`Choose a valid file name.`
-    : existing && existing.kind !== "file" ? t`Choose a name that isn’t already in use.` : undefined;
   const { openChoice, reviewDestination } = links;
   const status = isChecking ? t`Checking…`
     : check?.kind === "changed" ? t`The selection changed. Check it again.`
     : check?.kind === "notAllowed" ? t`Choose a different file.`
     : check?.kind === "folderUnavailable" || snapshot?.error ? t`Can’t open this folder`
     : check?.kind === "noAnswer" ? t`The disk didn’t respond. Try again.`
+    : check?.kind === "noRoom" ? t`Not enough space. Try another disk.`
+    : check?.kind === "roomUnknown" ? t`Can’t check free space. Try again.`
     : reviewDestination ? t`Check the destination again.`
     : openChoice?.kind === "tooMany" ? t`Choose at most ${openChoice.limit} files.`
     : openChoice?.kind === "reselect" ? t`Select the files again.`
     : undefined;
-  const notice = problem ?? status;
   const canConfirm = !!snapshot && !snapshot.error && !isChecking && !isMatching
-    && (isFolder || (name !== undefined ? !!name && !problem && !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
+    && (isFolder || (name !== undefined ? !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
 
   const canQuickLook = !!snapshot && !isChecking && !isMatching && !isReplacing && !isSimple && selectedCount > 0
     && selected.every(key => !links.isDisabled(key) && folderIndex(snapshot).get(key)?.kind === "file");
@@ -237,17 +249,34 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const hasOptions = showPath || filters.length > 0;
   const controlHeight = useMetrics("large").height;
   // A 38 pt title and 5 pt inset leave the same 16 pt gap as the rows.
-  const simpleHeight = isReplacing ? 288 : 38 + 5 + 3 * controlHeight + 48 + (notice ? 22 : 0)
+  const simpleHeight = isReplacing ? 288 : 38 + 5 + 3 * controlHeight + 48 + (status ? 22 : 0)
     + (showPath ? 48 : hasOptions ? controlHeight + 8 : 0);
   useLayoutEffect(() => {
-    onMinimumChange?.(isSimple ? { width: 440, height: simpleHeight } : { width: 680, height: 360 });
-  }, [isSimple, simpleHeight, onMinimumChange]);
+    onSimpleSizeChange?.(isSimple ? { width: 440, height: simpleHeight } : undefined);
+  }, [isSimple, simpleHeight, onSimpleSizeChange]);
 
-  const confirm = async (replace?: "replace") => {
+  const changeName = (value: string) => {
+    setRefusal(undefined);
+    view.changeName(value);
+  };
+  const confirm = async (replace?: "replace", submittedName = name) => {
     if (!mayConfirm() || !canConfirm || isReplacing !== !!replace) {
       return;
     }
     dismiss();
+    if (!isFolder && submittedName !== undefined) {
+      // Return can carry the last edit before it renders. Explain that
+      // spelling, but only confirm the name the request has observed.
+      const existing = snapshot && folderIndex(snapshot).get(submittedName);
+      const reason = invalidName(submittedName)
+        ?? (existing && existing.kind !== "file" ? t`Choose a name that isn’t already in use.` : undefined);
+      if (reason) {
+        setRefusal({ name: submittedName, reason });
+        void native.focusFirst(nameField);
+        return;
+      }
+      if (submittedName !== name) return;
+    }
     if (!isFolder && reviewDestination) {
       await reviewDestination();
       return;
@@ -269,7 +298,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
       links.open(keys);
     } else if (name !== undefined) {
       if (isTextName(key) && snapshot && folderIndex(snapshot).get(key)?.kind === "file") {
-        view.changeName(key);
+        changeName(key);
       }
     } else if (selected.length === 1 && selected[0] === key) {
       void confirm();
@@ -301,19 +330,21 @@ export const FileDialog: FC<FileDialogProps> = props => {
       path={path}
       folder={folder}
       places={places}
-      problem={notice}
+      status={status}
       name={name}
-      isInvalid={!!problem}
+      nameField={nameField}
+      error={check?.kind === "nameRefused" ? t`Choose a name Windows can use on this disk.`
+        : refusal?.name === name ? refusal.reason : undefined}
       isLoading={!snapshot}
       isQuickLookOpen={!!item}
       canSave={canConfirm && !isReplacing}
       action={isFolder ? t`Open Folder` : reviewDestination ? t`Review` : acceptLabel || t`Save`}
       testID={testID}
       onFocusName={() => { dismiss(); links.focusName(); }}
-      onChange={value => { dismiss(); view.changeName(value); }}
+      onChange={value => { dismiss(); changeName(value); }}
       onVisit={go}
       onToggle={() => setSimple(false)}
-      onSave={() => void confirm()}
+      onSave={value => void confirm(undefined, value)}
       onCancel={cancel}
     />
   );

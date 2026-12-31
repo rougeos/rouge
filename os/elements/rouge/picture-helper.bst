@@ -18,7 +18,7 @@
 # TEST and dev images only for now, with the framework and Files, which use
 # it: os/files/product-absent names this element. The image test is G11.
 #
-# Licences: the source is ours (MIT). libjpeg-turbo (IJG, BSD, zlib) and
+# Licences: the source is ours (GPL-3.0-only). libjpeg-turbo (IJG, BSD, zlib) and
 # LittleCMS (MIT) are linked as shared libraries, and so is libglycin
 # (MPL-2.0 or LGPL-2.1-or-later). Poppler is GPL: its commands are started
 # as programs of their own and nothing of it is linked. The one crate

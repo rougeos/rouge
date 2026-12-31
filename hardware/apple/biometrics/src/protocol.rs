@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strictly typed Varlink wire protocol for `com.rougeos.Biometrics`.
 //!
 //! Modeled on `os/services/example/src/common.rs`:
@@ -22,6 +22,10 @@ pub const INTERFACE: &str = "com.rougeos.Biometrics";
 
 /// Hard upper bound on any single Varlink call frame (bytes, excluding NUL).
 pub const MESSAGE_MAX: usize = 4096;
+
+/// Wire error name returned when `Verify` or `Enroll` is refused while the
+/// laptop lid is closed or the lid state cannot be determined (fail-closed).
+pub const LID_REFUSED_ERROR: &str = "Unavailable";
 
 /// Parsed, validated incoming Varlink request.
 #[derive(Debug, PartialEq, Eq)]

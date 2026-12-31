@@ -6,7 +6,7 @@ date: 2026-12-16
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D464]
 specs:
   - specs/26-account-service.md
   - specs/04-state-model.md
@@ -43,7 +43,7 @@ The owner gave no reason beyond the statement. None is added here.
 ## Costs and consequences accepted
 
 - **People who share a machine cannot hand each other files on it.** They need something outside the accounts: a removable disk, a network service, or later a cloud service.
-- **An administrator cannot read a user's files either.** Administrators can remove an account or reset the machine ([D112](D112-administration.md)), not open a folder.
+- **An administrator cannot read a user's files either.** Administrators can remove an account or reset the machine ([D112](D112-administration.md)), not open a folder. *Changed on 2026-12-28 by [D464](D464-an-administrator-can-give-a-new-password.md): they can set a new password for somebody who is not an administrator, unless that person turned on advanced protection.*
 
 ## Links
 

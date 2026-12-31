@@ -38,6 +38,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   text: { ...SHORT, body: "text" },
   wraps: { alternate: "Immer mit dieser App öffnen", confirm: "Einmal öffnen", cancel: "Abbrechen", body: "none" },
   cut: { alternate: "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen", confirm: "Einmal öffnen", body: "none" },
+  stacks: { alternate: "Immer mit dieser App öffnen", confirm: "Mit dieser Anwendung einmal öffnen", cancel: "Öffnen doch lieber abbrechen", body: "none" },
   destructive: { ...SHORT, body: "none", isDestructive: true },
   noAlternate: { ...SHORT, body: "none", isAlternateDisabled: true },
   noConfirm: { ...SHORT, body: "none", isConfirmDisabled: true },

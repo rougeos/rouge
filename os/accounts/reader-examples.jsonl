@@ -1,0 +1,8 @@
+{"name":"ready","answer":{"say":"ready"}}
+{"name":"on","request":{"op":"reader","on":true,"number":1},"answer":{"answer":"done","number":1}}
+{"name":"the-same-again","request":{"op":"reader","on":true,"number":2},"answer":{"answer":"done","number":2}}
+{"name":"off","request":{"op":"reader","on":false,"number":3},"answer":{"answer":"done","number":3}}
+{"name":"old","request":{"op":"reader","on":true,"number":2},"answer":{"answer":"old","number":2}}
+{"name":"session","then":"session","request":{"op":"reader","on":true,"number":4},"answer":{"answer":"unavailable","reason":"session","number":4}}
+{"name":"account","then":"account","request":{"op":"reader","on":true,"number":5},"answer":{"answer":"unavailable","reason":"account","number":5}}
+{"name":"not-a-request","request":{"op":"reader","on":true},"answer":{"answer":"unavailable","reason":"request"}}

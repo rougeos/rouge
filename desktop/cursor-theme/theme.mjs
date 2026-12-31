@@ -8,7 +8,7 @@
 //   node desktop/cursor-theme/theme.mjs --check    fails when the theme no longer matches its sources
 //
 // Rendering needs resvg (pinned in kit/design/cursors/tools/package.json, installed under build/cursors/tools by
-// npm ci) and runs on Linux, in a build machine, never on the owner's Mac. The files it writes
+// yarn install) and runs on Linux, in a build machine, never on the owner's Mac. The files it writes
 // are committed: the image installs them as they are, so it does not depend on a rasterizer's
 // rounding, and the compositor reads what the image installs.
 //
@@ -39,13 +39,19 @@ const SIZES = [24, 36, 48, 72];
 const FRAMES = 16;
 
 // The names a theme answers to, for each of our cursors: the CSS names (cursor-shape's), the
-// older X11 names toolkits try, and the CSS names our set has no drawing for yet, which show the
+// older X11 names toolkits try, and the CSS names without a drawing of their own, which show the
 // near one of ours as the compositor does (desktop/compositor/docs/cursors.md, "Names and the
 // set"). Each name other than the cursor's own is a link to its file.
 const NAMES = {
-  "default": ["left_ptr", "arrow", "top_left_arrow",
-    "cell", "plus", "vertical-text", "move", "dnd-move", "all-scroll", "fleur", "size_all",
-    "zoom-in", "zoom_in", "zoom-out", "zoom_out", "dnd-ask", "all-resize"],
+  // dnd-move is what a toolkit shows while it drags something that will move: the plain arrow,
+  // as on macOS.
+  "default": ["left_ptr", "arrow", "top_left_arrow", "dnd-move"],
+  "cell": ["plus"],
+  "vertical-text": [],
+  "move": ["fleur", "size_all", "all-scroll", "all-resize"],
+  "zoom-in": ["zoom_in"],
+  "zoom-out": ["zoom_out"],
+  "dnd-ask": [],
   "context-menu": [],
   "help": ["question_arrow", "whats_this", "left_ptr_help"],
   "pointer": ["pointing_hand", "hand2", "hand1", "hand"],
@@ -172,7 +178,7 @@ function readXcursor(buf) {
 async function rasterizer() {
   const tools = path.join(root, "build", "cursors", "tools");
   if (!fs.existsSync(path.join(tools, "node_modules/@resvg/resvg-js"))) {
-    throw new Error(`no resvg under ${rel(tools)}: copy kit/design/cursors/tools/package.json and package-lock.json there and run npm ci (on Linux)`);
+    throw new Error(`no resvg under ${rel(tools)}: copy kit/design/cursors/tools/package.json and yarn.lock there and run tools/yarn install --immutable in it (on Linux)`);
   }
   const { createRequire } = await import("node:module");
   const req = createRequire(path.join(tools, "package.json"));

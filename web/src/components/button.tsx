@@ -1,20 +1,20 @@
-import type { FC, ReactNode } from 'react'
-import { Button as BaseButton } from '@base-ui/react/button'
-import tiwi from 'tiwi'
+import {Button as BaseButton} from "@base-ui/react/button";
+import type {FC, ReactNode} from "react";
+import tiwi from "tiwi";
 
 //
 // Props.
 //
 
 interface ButtonProps {
-  readonly intent?: 'primary' | 'secondary' | 'ghost'
-  readonly size?: 'small' | 'regular' | 'large'
-  readonly type?: 'button' | 'submit' | 'reset'
-  readonly isDisabled?: boolean
-  readonly isFullWidth?: boolean
-  readonly ariaLabel?: string
-  readonly children: ReactNode
-  readonly onClick?: () => void
+  readonly intent?: "primary" | "secondary" | "ghost";
+  readonly size?: "small" | "regular" | "large";
+  readonly type?: "button" | "submit" | "reset";
+  readonly isDisabled?: boolean;
+  readonly isFullWidth?: boolean;
+  readonly ariaLabel?: string;
+  readonly children: ReactNode;
+  readonly onClick?: () => void;
 }
 
 //
@@ -22,25 +22,25 @@ interface ButtonProps {
 //
 
 const StyledButton = tiwi(BaseButton)`
+  focus-visible:ring-focus-ring
+  disabled:opacity-disabled
   inline-flex
   items-center
   justify-center
   gap-2
   rounded-lg
+
   font-medium
   transition-colors
+  focus-visible:ring-2
 
   focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-
   disabled:pointer-events-none
-  disabled:opacity-disabled
 
   ${{
     $defaultVariants: {
-      intent: 'secondary',
-      size: 'regular',
+      intent: "secondary",
+      size: "regular",
     },
     intent: {
       primary: `
@@ -50,12 +50,12 @@ const StyledButton = tiwi(BaseButton)`
         active:opacity-75
       `,
       secondary: `
-        border
         border-line-1
         bg-surface-2
         text-primary
         hover:bg-fill-2
         active:bg-fill-3
+        border
       `,
       ghost: `
         text-secondary
@@ -88,7 +88,7 @@ const StyledButton = tiwi(BaseButton)`
       w-full
     `,
   }}
-`
+`;
 
 //
 // Component.
@@ -98,13 +98,13 @@ export const Button: FC<ButtonProps> = props => {
   const {
     intent,
     size,
-    type = 'button',
+    type = "button",
     isDisabled,
     isFullWidth,
     ariaLabel,
     children,
     onClick,
-  } = props
+  } = props;
 
   return (
     <StyledButton
@@ -118,5 +118,5 @@ export const Button: FC<ButtonProps> = props => {
     >
       {children}
     </StyledButton>
-  )
-}
+  );
+};

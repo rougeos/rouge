@@ -58,7 +58,7 @@ test("the first watch reads once: the file that the reading writes is no reason 
   await pause(QUIET_MS);
   assert.deepEqual(current(list), {
     kind: "value",
-    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }] }] },
+    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }, { word: "reached", state: "unanswered", mayAsk: true }] }] },
   });
   assert.deepEqual([told, reads()], [[41], 1]);
 });
@@ -307,11 +307,11 @@ test("another person's file is not heeded", async (t) => {
   assert.equal(reads(), 1);
 });
 
-test("a reading that fails leaves unknown, is not tried again, and the file or `refresh` ends it", async (t) => {
+test("a reading that the service fails leaves unknown, is not tried again, and the file or `refresh` ends it", async (t) => {
   const { fake, list, told, reads, state, word, settled } = await watched(t);
   await settled();
-  // The service starts again: the file goes, and the one reading meets no answer.
-  state.end = (call) => call.close();
+  // The service starts again: the file goes, and the one reading fails.
+  state.end = (call) => call.fail("Failed");
   const lines = [];
   t.mock.method(process.stderr, "write", (line) => lines.push(line) && true);
   fake.restart();
@@ -330,6 +330,28 @@ test("a reading that fails leaves unknown, is not tried again, and the file or `
   assert.ok(lines.length > 0 && lines.every((line) => !line.includes(MAPS)), "no app's name in a log");
 });
 
+test("a reading that is closed with no answer for five seconds comes back by itself", async (t) => {
+  const { fake, list, reads, state, settled } = await watched(t);
+  await settled();
+  const backAt = performance.now() + 5000;
+  state.end = (call) => {
+    if (performance.now() < backAt) return call.close();
+    state.end = undefined;
+    call.answer({ apps: [], revision: 50 });
+  };
+  t.mock.method(process.stderr, "write", () => true);
+  await fake.answers.refresh();
+  assert.equal(current(list).kind, "unknown");
+  // Nothing more is said by the file.
+  const giveUp = performance.now() + 20_000;
+  while (current(list).kind !== "value") {
+    assert.ok(performance.now() < giveUp, "the list by itself");
+    await pause(50);
+  }
+  assert.equal(current(list).value.revision, 50);
+  assert.equal(reads(), 5);
+});
+
 test("no service at all is `noService`, never an empty list", async (t) => {
   const { told } = await watched(t, {}, (fake) => answersAt(`${fake.path}-not-there`, fake.folder));
   await until(() => told.length === 1, "a word");
@@ -344,4 +366,18 @@ test("after the end nothing is read or told", async (t) => {
   await fake.answers.refresh();
   await pause(QUIET_MS);
   assert.deepEqual([told, reads()], [[41], 1]);
+});
+
+test("a watch that ends during a reading settles that reading's refresh", async (t) => {
+  const { fake, state, reads, settled, stop } = await watched(t);
+  await settled();
+  // Held open: the call is never answered.
+  state.end = () => {};
+  const before = reads();
+  let isOver = false;
+  void fake.answers.refresh().then(() => { isOver = true; });
+  await until(() => reads() > before, "the reading");
+  stop();
+  await pause(500);
+  assert.equal(isOver, true);
 });

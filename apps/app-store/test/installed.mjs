@@ -90,7 +90,7 @@ function follow(method, args, options) {
 
 const stream = storeJobs(follow);
 function Probe() {
-  const store = useStoreInventory(selection, call, follow);
+  const store = useStoreInventory("manage", selection, call, follow);
   const { snapshot } = useStoreJobs(stream);
   const actions = useStoreActions(store, stream, call);
   useLayoutEffect(() => { view = { store, snapshot, actions }; });
@@ -130,6 +130,11 @@ async function reading(previous, commit, offer) {
       const found = page.offered.value;
       assert(found.branch === "stable" && found.commit === offer);
       assert.equal(found.can, commit ? "AlreadyInstalled" : "yes");
+      if (commit) {
+        // After Refresh, List can see the new catalog before Watch does.
+        assert.equal(page.installed.hasUpdate.value, true);
+        return view.actions.catalogs.isCurrent() && view.actions.update !== undefined;
+      }
     }
     return true;
   });

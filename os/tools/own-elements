@@ -36,6 +36,10 @@
 # in an entry of their own (os/docs/hardware-variant.md). Prints one element
 # per line.
 #
+# The lists below have one element a line, with the comment of its group above
+# it, so that two branches that each add one seldom meet in a line. A new
+# element goes into its group, not to the end of the list.
+#
 #   check   every element file under os/elements is
 #           1. in one of the cache lists above (for some architecture,
 #              kernel and account service), or of a kind that is not cached
@@ -49,6 +53,9 @@
 #              it: the desktop, the framework, its apps and the portal speak
 #              to each other, and one left behind goes unseen (task T1292). A
 #              hardware variant's own elements move by themselves.
+#              One in no image may be at another commit for a while, with the
+#              comment `# Another commit of ours: WHY`, which goes once it is
+#              at the common one again.
 #           4. with its license texts in the image, or with a word why not
 #              (`license-texts` below).
 #           Exit 1 with the names.
@@ -173,13 +180,22 @@ if [ "${1:-}" = check ]; then
   # elements are its own job's, which keeps its kernel and its build tools
   # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
-  # the second must come out different each time; the three parts of
-  # delivery/repo.bst are in it.
+  # the second must come out different each time; the parts of
+  # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/files-trial\.bst$')
+    -e '^delivery/app-store\.bst$' -e '^delivery/cosmos\.bst$'
+    -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
+    # The web engine (T1662): built from sources it downloads, and too large
+    # to keep. Not our build of Chromium, so it is not compared either; what
+    # the image holds of it is compared with the image's files (T2731).
+    -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
+    -e '^delivery/web-test-repo\.bst$')
   # Not cached: what composes an image.
-  uncached=(-e '^oci/')
+  uncached=(-e '^oci/'
+    # The image's app installation (T515): about 1.5 GB of copies, made in
+    # minutes from cached pieces; its files are compared in again-image.
+    -e '^delivery/core\.bst$' -e '^delivery/core-files\.bst$')
   # Not compared: what an image is made from (its files are compared in the
   # image).
   uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$')
@@ -197,26 +213,39 @@ if [ "${1:-}" = check ]; then
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
   pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
+  apart="$(cd "${here}/../elements" && grep -rl --exclude-dir=variants '^# Another commit of ours: .' . | sed 's#^\./##' || true)"
+  strays="$(grep -F -f <(sed 's/$/ /' <<<"${apart:-none}") <<<"${pins}" || true)"
+  pins="$(grep -vF -f <(sed 's/$/ /' <<<"${apart:-none}") <<<"${pins}" || true)"
   [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
+  [ -z "${strays}" ] || ! grep -qF "${pins##* }" <<<"${strays}" || { echo "own-elements: at the common commit again, so its comment 'Another commit of ours' goes:" >&2; grep -F "${pins##* }" <<<"${strays}" | sed 's/^/  /' >&2; bad=1; }
   license_texts "${here}/../elements" || bad=1
   [ "${bad}" = 0 ] || exit 1
   count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
-  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
+  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }${strays:+; apart, as they say: ${strays}}"
   exit 0
 fi
 arch="$1"; kernel="$2"; what="${3:-cache}"; variant="${4:-generic}"
 
+# list: the elements of a list written below, without its comments.
+list() { sed -e 's/^ *//' -e '/^#/d' -e '/^$/d'; }
+
 kernel_elements() {
   if [ "${variant}" != generic ]; then
-    printf '%s\n' "variants/${variant}/kernel.bst" "variants/${variant}/relink-kit.bst"
+    list <<END
+      variants/${variant}/kernel.bst
+      variants/${variant}/relink-kit.bst
+END
   elif [ "${kernel}" = rouge ]; then
-    printf '%s\n' kernel/linux.bst kernel/relink-kit.bst
+    list <<'END'
+      kernel/linux.bst
+      kernel/relink-kit.bst
+END
   fi
 }
 
 vtools_elements() {
   if [ "${variant}" != generic ] && [ -f "$(cd "$(dirname "$0")/.." && pwd)/elements/variants/${variant}/arm-none-eabi-gcc.bst" ]; then
-    printf '%s\n' "variants/${variant}/arm-none-eabi-gcc.bst"
+    echo "variants/${variant}/arm-none-eabi-gcc.bst"
   fi
 }
 
@@ -225,88 +254,259 @@ vtools_elements() {
 nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
 
 cache_elements() {
-  printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
+  list <<'END'
+    rouge/bootc.bst
+    rouge/bootc-config.bst
+END
+  # The translator for 32-bit programs (task T2408), x86_64 only, TEST image
+  # only: one small Rust build with no crate of anybody else's.
+  if [ "${arch}" = x86_64 ]; then echo rouge/translate-32.bst; fi
   # Our kernel's license texts (T1730): small, but it stages the kernel's
   # whole source.
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
-  printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst
-  printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
-    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
-    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
-  # test/btvirt.bst, the last of these, is in the TEST image only and never in
-  # the product (T896): os/files/product-absent names it, and the build fails
-  # if a product image holds it. It is listed here to be kept in the cache.
-  # The service skeleton with its tests, and two test elements of the TEST
-  # image's stack: missing from this list until the review of 2026-12-21
-  # (T411), so built again in every run (`check` below now says so).
-  printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
-  # The App Store's service (task T807), TEST/dev image only for now.
-  echo services/apps/apps.bst
-  # The picture of the song that plays (task T882), with the framework.
-  echo services/now-playing/now-playing.bst
-  # An X11 app's own X server (task T919): the program, a Rust build of its
-  # own crates, and its units with their small check.
-  printf '%s\n' rouge/xwayland-satellite.bst services/x11/x11.bst
-  # The graphics test tools (task T069), TEST image only.
-  printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
-  # The TEST/dev image's signature policy and keys (task T1546).
-  echo rouge/image-policy.bst
-  # Our own compositor (task T240), TEST/dev image only for now.
-  printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
-  # The desktop's portal backend (task T341), TEST/dev image only: a small
-  # Rust build.
-  echo services/portal/portal.bst
-  # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
-  echo services/secrets/secrets.bst
-  # Sign out, restart and shut down (task T878), with what the base lets it
-  # do: TEST/dev image only for now; a small Rust build.
-  printf '%s\n' services/leave/leave.bst rouge/leave-rights.bst
-  # What an app may do, each person's answers (task T1733), TEST/dev image
-  # only: a small Rust build.
-  printf '%s\n' services/answers/answers.bst rouge/answers-rights.bst
-  # The questions about it (the same task), TEST/dev image only: a small Rust
-  # build.
-  echo services/permissions/permissions.bst
-  # The computer's networks (task T898), with what the base gives the service:
-  # TEST/dev image only for now; a small Rust build.
-  printf '%s\n' services/network/network.bst rouge/network-rights.bst
-  # Whether a network wants a sign-in page (task T751), with that service.
-  echo services/online/online.bst
-  # External disks (task T2034), with what the base gives the service:
-  # TEST/dev image only for now.
-  printf '%s\n' services/disks/disks.bst rouge/disks-rights.bst
-  # Unprivileged per-user power and brightness session service (task T601),
-  # TEST/dev image only: a small Rust build.
-  echo services/power/power.bst
-  # The setup screens' user and units (task T1561), TEST/dev image only, with
-  # what the base lets them do and the stand-in for their program (T1757).
-  printf '%s\n' services/setup/setup.bst rouge/setup-rights.bst test/setup-standin.bst
-  # The framework's launcher and the desktop's program (T257, T809), TEST/dev
-  # image only; small, so in this entry.
-  echo kit/launcher.bst
-  # The play set (task T299): TEST/dev image only, small too.
-  echo kit/play.bst
-  echo kit/painter.bst
-  # The framework's helper for system values (task T571): TEST/dev image
-  # only; a small Rust build (58 crates), so in this entry.
-  echo kit/system.bst
-  # The battery menu's power modes (task T899): TEST/dev image only; one
-  # small Rust build.
-  echo rouge/power-modes.bst
-  # The picture helper (task T675): TEST/dev image only; one crate.
-  echo rouge/picture-helper.bst
-  # Our apps in the image (task T519, os/docs/apps.md): Files and the list
-  # of system apps, TEST/dev image only for now; small, so in this entry.
-  printf '%s\n' apps/files.bst apps/system-apps.bst
-  # The framework's Flatpak extension and a TEST app in one repository (task
-  # T245), in no image. Only the repository: the elements it is made of
-  # are copies of files kept elsewhere, needed again only to make it again.
-  echo delivery/repo.bst
-  # Software's catalog reader (T2068), in no image: a small Rust build for
-  # its app's package.
-  echo delivery/app-store-catalog-reader.bst
-  if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
+  list <<'END'
+    # Accounts and sessions.
+    rouge/accounts.bst
+    rouge/session.bst
+    test/accounts-test-hook.bst
+    test/session.bst
+
+    # The base.
+    rouge/machine-area.bst
+    rouge/computer.bst
+    rouge/bluetooth.bst
+    rouge/network.bst
+    rouge/networkd.bst
+    services/cable-write/cable-write.bst
+    rouge/upower-config.bst
+    rouge/sleep.bst
+    rouge/idle-guard.bst
+    rouge/presets.bst
+    rouge/system.bst
+    rouge/initial-scripts.bst
+    rouge/update.bst
+    rouge/initramfs.bst
+    rouge/oci-tools.bst
+    rouge/seal-tools.bst
+    rouge/layerkeep.bst
+    rouge/crash-logs.bst
+    rouge/game-controllers.bst
+    rouge/firmware.bst
+    rouge/memory.bst
+    rouge/memory-guard.bst
+    rouge/memory-pausing.bst
+    rouge/person-net.bst
+    rouge/metadata-room.bst
+    rouge/hardening.bst
+    rouge/cannot-start.bst
+    rouge/start-up-loader.bst
+    rouge/sound.bst
+    rouge/game-mode.bst
+    rouge/gpu-cdi.bst
+    rouge/fonts.bst
+    rouge/noto-semibold.bst
+    rouge/locales-left-out.bst
+    rouge/desktop-fonts.bst
+    rouge/emoji-font.bst
+    rouge/not-opened.bst
+    rouge/esp-pieces.bst
+    rouge/system-programs.bst
+    rouge/flatpak.bst
+    rouge/xdg-dbus-proxy.bst
+    # The Terminal's engine and the compiler it takes (T2734): for the build
+    # only, neither is in an image by itself.
+    rouge/zig.bst
+    rouge/libghostty-vt.bst
+    rouge/flatpak-config.bst
+    rouge/xdg-desktop-portal.bst
+    rouge/xdg-desktop-portal-files.bst
+
+    # TEST image only.
+    test/autologin.bst
+    test/dev.bst
+    test/install.bst
+    test/sleep-evidence.bst
+    test/memory-tests.bst
+    test/node-addon.bst
+    test/sound-card.bst
+    # Never in the product (T896): os/files/product-absent names it, and the
+    # build fails if a product image holds it. It is listed here to be kept in
+    # the cache.
+    test/btvirt.bst
+
+    # The service skeleton with its tests, and two test elements of the TEST
+    # image's stack: missing from this list until the review of 2026-12-21
+    # (T411), so built again in every run (`check` below now says so).
+    services/example/example.bst
+    services/audio-dsp/audio-dsp.bst
+    test/flatpak-ceiling.bst
+    test/machine-secret-none.bst
+
+    # The video and AAC decoder (task T2628), TEST/dev image only: FFmpeg's
+    # three decoders and a small Rust build.
+    services/media/ffmpeg.bst
+    services/media/media.bst
+    rouge/media-rights.bst
+
+    # The App Store's service (task T807), TEST/dev image only for now.
+    services/apps/apps.bst
+
+    # The picture of the song that plays (task T882), with the framework.
+    services/now-playing/now-playing.bst
+
+    # An X11 app's own X server (task T919): the program, a Rust build of its
+    # own crates, and its units with their small check.
+    rouge/xwayland-satellite.bst
+    services/x11/x11.bst
+
+    # The graphics test tools (task T069), TEST image only.
+    test/anvil.bst
+    test/gfx-client.bst
+    test/kmscube.bst
+    test/graphics-helper.bst
+    test/graphics.bst
+
+    # The TEST/dev image's signature policy and keys (task T1546).
+    rouge/image-policy.bst
+
+    # Our own compositor (task T240), TEST/dev image only for now.
+    rouge/compositor.bst
+    test/compositor-hooks.bst
+
+    # fcitx5 with its Korean and pinyin engines (task T2308), TEST/dev image only
+    # for now: rouge/typing.bst takes its files from the others, which are built
+    # for that alone.
+    rouge/nlohmann-json.bst
+    rouge/libhangul.bst
+    rouge/fcitx5.bst
+    rouge/fcitx5-hangul.bst
+    rouge/typing.bst
+    rouge/boost-iostreams.bst
+    rouge/libime.bst
+    rouge/fcitx5-chinese-addons.bst
+    rouge/pinyin-words.bst
+
+    # The desktop's portal backend (task T341), TEST/dev image only: a small
+    # Rust build.
+    services/portal/portal.bst
+
+    # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
+    services/secrets/secrets.bst
+
+    # Sign out, restart and shut down (task T878), with what the base lets it
+    # do: TEST/dev image only for now; a small Rust build.
+    services/leave/leave.bst
+    rouge/leave-rights.bst
+
+    # What an app may do, each person's answers (task T1733), TEST/dev image
+    # only: a small Rust build.
+    services/answers/answers.bst
+    rouge/answers-rights.bst
+
+    # The questions about it (the same task), TEST/dev image only: a small Rust
+    # build.
+    services/permissions/permissions.bst
+
+    # The microphone shut until a yes (task T2299), TEST/dev image only: one
+    # small C file.
+    rouge/microphone.bst
+
+    # What answers org.freedesktop.Flatpak (task T2355), in every image: a small
+    # Rust build.
+    services/environments/environments.bst
+
+    # The computer's networks (task T898), with what the base gives the service:
+    # TEST/dev image only for now; a small Rust build.
+    services/network/network.bst
+    rouge/network-rights.bst
+
+    # The computer's Bluetooth (task T2252), with what the base gives the
+    # service: TEST/dev image only for now; a small Rust build.
+    services/bluetooth/bluetooth.bst
+    rouge/bluetooth-rights.bst
+
+    # Whether a network wants a sign-in page (task T751), with that service.
+    services/online/online.bst
+
+    # External disks (task T2034), with what the base gives the service:
+    # TEST/dev image only for now.
+    services/disks/disks.bst
+    rouge/disks-rights.bst
+    rouge/disk-views.bst
+
+    # Unprivileged per-user power and brightness session service (task T601),
+    # TEST/dev image only: a small Rust build.
+    services/power/power.bst
+
+    # The setup screens' user and units (task T1561), TEST/dev image only, with
+    # what the base lets them do and the stand-in for their program (T1757).
+    services/setup/setup.bst
+    rouge/setup-rights.bst
+    test/setup-standin.bst
+    test/installer-screen-standin.bst
+
+    # The framework's launcher and the desktop's program (T257, T809), TEST/dev
+    # image only; small, so in this entry.
+    kit/launcher.bst
+
+    # The play set (task T299): TEST/dev image only, small too.
+    kit/play.bst
+    kit/painter.bst
+
+    # The program that draws the locked screen (task T2296), small as the
+    # painter.
+    kit/lock.bst
+
+    # The framework's helper for system values (task T571): TEST/dev image
+    # only; a small Rust build (58 crates), so in this entry.
+    kit/system.bst
+
+    # The battery menu's power modes (task T899): TEST/dev image only; one
+    # small Rust build.
+    rouge/power-modes.bst
+
+    # The "is it really you?" actions (task T2530): files, in every image.
+    rouge/auth-actions.bst
+
+    # The screen reader's voice (task T2423), TEST/dev image only for now: C and
+    # C++, a few minutes.
+    reader/espeak-ng.bst
+    reader/dotconf.bst
+    reader/speech-dispatcher.bst
+
+    # The screen reader (task T2423): the newer accessibility library, what the
+    # reader talks D-Bus with, and Orca itself; TEST/dev image only for now.
+    reader/at-spi2-core.bst
+    reader/dasbus.bst
+    reader/orca.bst
+
+    # The picture helper (task T675): TEST/dev image only; one crate.
+    rouge/picture-helper.bst
+
+    # Our apps in the image (tasks T519, T2387, T853, os/docs/apps.md): Files, the list
+    # of system apps, Settings and Task Manager, TEST/dev image only for now; small, so in this entry.
+    apps/files.bst
+    apps/system-apps.bst
+    apps/settings.bst
+    apps/task-manager.bst
+
+    # The framework's Flatpak extension and a TEST app in one repository (task
+    # T245), in no image. Only the repository: the elements it is made of
+    # are copies of files kept elsewhere, needed again only to make it again.
+    delivery/repo.bst
+
+    # Software's catalog reader (T2068): a small Rust build for its app's
+    # package (delivery/app-store.bst).
+    delivery/app-store-catalog-reader.bst
+END
+  if nvidia; then
+    list <<'END'
+      nvidia/kernel-modules.bst
+      nvidia/userspace.bst
+      nvidia/settings.bst
+      nvidia/stack.bst
+END
+  fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after
   # it (task T320) restores it from this entry instead of building it again.
@@ -338,13 +538,24 @@ case "${what}" in
   vtools) vtools_elements ;;
   node) echo rouge/nodejs.bst ;;
   kit) echo kit/node-host.bst ;;
-  kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;
+  kitbuild)
+    list <<'END'
+      kit/tools/oxc-parser.bst
+      kit/tools/esbuild.bst
+      kit/tools/npm-packages.bst
+END
+    ;;
   again-kernel) again_kernel ;;
   again-node) "$0" "${arch}" "${kernel}" node ;;
   again-rust) again_rust ;;
   again-image)
     cache_elements | grep -vxF -f <(again_kernel; again_rust)
-    printf '%s\n' oci/image.bst oci/test/image.bst
+    list <<'END'
+      delivery/core-files.bst
+      delivery/core.bst
+      oci/image.bst
+      oci/test/image.bst
+END
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
   *) echo "own-elements: cache, blobs, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;

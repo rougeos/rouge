@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "Browse folders in Home",
   "kit": {
     "id": "com.rougeos.Files",
@@ -13,7 +13,9 @@
     "icon": "icon.svg",
     "hasWindow": true,
     "runsWithoutWindow": true,
-    "opens": ["inode/directory"],
+    "opens": [
+      "inode/directory"
+    ],
     "opensWithin": "home",
     "size": [
       980,
@@ -32,21 +34,22 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/apps": "*",
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/commands": "*",
-    "@rouge-kit/components": "*",
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/pictures": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/pictures": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*",
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
     "react-test-renderer": "19.3.1"
   }
 }

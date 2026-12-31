@@ -10,7 +10,7 @@ read back through the inspect interface while real keys and pointer presses driv
   empties;
 - the note selected is removed by Remove.
 
-Linux, after `npm run build` in the app's folder, inside a session
+Linux, after `yarn build` in the app's folder, inside a session
 (`eval "$(kit/tests/lib/session.sh start 1)"`):
 
     python3 test/check.py

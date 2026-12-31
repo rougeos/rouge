@@ -1,7 +1,7 @@
 # Notifications and the Control Center on the real desktop
 
 **State: accepted** (T1599, 2026-12-26), but for the owner's question in section 10. Step 1 is built, and of
-step 2 the desktop's own notices (T1781, `apps/shell-notices`): their table, banners, the column's list, Do Not
+step 2 the desktop's own notices (T1781, `desktop/apps/shell-notices`): their table, banners, the column's list, Do Not
 Disturb and the lock. Steps 3 to 5 are not. The look is settled and is not discussed here: [notifications.md](../../design/notifications.md), section 15.
 
 ## In short
@@ -221,6 +221,10 @@ that came from the receiver always carries an app's id, so no app can make one o
 kind of notice: no row, message or app can set it. There is one notice of a kind at a time, and for faults one an app.
 Banners show above a full-screen window; none show over the first-start setup or the sign-in screen, where the
 desktop's program does not run.
+
+**While a game has game mode** (T1961) only the critical ones have a banner. The others are in the column at once. As the
+mode ends the newest three have their banners, each once, also where the desktop's program started again meanwhile. None
+comes behind the lock, with Do Not Disturb, or once the column has been open. A passing one is dropped.
 
 ## 9. The steps
 

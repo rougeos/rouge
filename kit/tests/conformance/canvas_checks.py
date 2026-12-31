@@ -33,18 +33,53 @@ def t_canvas():
               {"exit": p.returncode, "failed": idx.get("failed"), "error": err[:120]})
     finally:
         shutil.rmtree(broken, ignore_errors=True)
+    # A picture is taken once the entry is at rest (T2448): what this entry draws to its measured size
+    # comes 600 ms after it was told the size.
+    late = tempfile.mkdtemp(prefix="canvas-late-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "late.canvas.txt"), os.path.join(late, "late.canvas.tsx"))
+        lout = os.path.join(late, "out")
+        p = subprocess.run([NODE, cli, "snapshot", late, "--out", lout], cwd=kit, capture_output=True, text=True, timeout=120)
+        trees = [open(os.path.join(lout, f)).read() for f in os.listdir(lout) if f.endswith(".tree.json")] if os.path.exists(lout) else []
+        check("canvas.late-entry", p.returncode == 0 and len(trees) == 1 and '"late-text"' in trees[0],
+              {"exit": p.returncode, "trees": len(trees), "drawn": bool(trees) and '"late-text"' in trees[0]})
+    finally:
+        shutil.rmtree(late, ignore_errors=True)
+    # The pictures that an entry draws itself are waited for, and named as missing where they do not come (T2523).
+    drawing = tempfile.mkdtemp(prefix="canvas-drawing-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "drawing.canvas.txt"), os.path.join(drawing, "drawing.canvas.tsx"))
+        dout = os.path.join(drawing, "out")
+        p = subprocess.run([NODE, cli, "snapshot", drawing, "--out", dout], cwd=kit, capture_output=True, text=True, timeout=120)
+        idx = json.load(open(os.path.join(dout, "index.json"))) if os.path.exists(os.path.join(dout, "index.json")) else {}
+        errors = {r["title"]: r.get("error") for r in idx.get("results", [])}
+        tree = os.path.join(dout, "drawing--draws-itself.tree.json")
+        drawn = os.path.exists(tree) and '"all-drawn"' in open(tree).read()
+        told = {"exit": p.returncode, "drawn": drawn, "errors": errors, "stderr": "" if errors else p.stderr[-600:]}
+        check("canvas.draws-itself", drawn and errors.get("Draws itself", "none") is None, told)
+        check("canvas.pictures-that-never-come", p.returncode != 0 and idx.get("failed") == 2 and "not all there after" in (errors.get("Never done") or "")
+              and "not drawn: tooLarge" in (errors.get("Too large") or "") and "[snapshot] FAIL Drawing / Never done" in p.stderr, told)
+    finally:
+        shutil.rmtree(drawing, ignore_errors=True)
+
+
+def lock_entries(copy):
+    """yarn.lock's entries, {resolution: the whole entry}."""
+    with open(os.path.join(copy, "yarn.lock")) as f:
+        blocks = f.read().split("\n\n")
+    return {m[1]: b.strip() for b in blocks if (m := re.search(r'^  resolution: "([^"]+)"$', b, re.M))}
 
 
 def t_clean_install():
     """A clean install loads every entry: a copy of the workspace (the repository's package.json,
-    its lock, kit/ and apps/) without node_modules, `npm ci` from the lock file, then a canvas
+    its lock, kit/ and apps/) without node_modules, `yarn install --immutable` from the lock file, then a canvas
     snapshot of kit/ and apps/ with no entry file failing to load and no entry failing. (The lock
     file once did not know two workspace packages: a clean install did not link them and every
     component entry failed to load, silently.) Every entry file is loaded, and the first entry of
     each is drawn (`--one-per-file`, T418): the pictures job draws them all, and drawing all 291
     here in light and dark took 118 to 158 s of the job that most often ends a run last. In the
-    copy, an app is first created under apps/ (`kit-react create`) and installed (`npm install`),
-    as an app of ours is: the install adds exactly its two lines to the lock, and its entry file
+    copy, an app is first created under apps/ (`kit-react create`) and installed (`yarn install`),
+    as an app of ours is: the install adds exactly its own entry to the lock, and its entry file
     loads and is drawn with the rest (T244)."""
     import shutil
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -54,34 +89,37 @@ def t_clean_install():
     shutil.rmtree(work, ignore_errors=True)
     skip = {"node_modules", "target", "build", "results", "run", "dist", ".git"}  # run: live sockets
     os.makedirs(copy)
-    for f in ("package.json", "package-lock.json"):
+    for f in ("package.json", "yarn.lock", ".yarnrc.yml"):
         shutil.copy(os.path.join(top, f), copy)
-    for d in ("kit", "apps"):
+    shutil.copytree(os.path.join(top, ".yarn", "releases"), os.path.join(copy, ".yarn", "releases"))
+    os.makedirs(os.path.join(copy, "tools"))
+    shutil.copy(os.path.join(top, "tools", "yarn"), os.path.join(copy, "tools"))
+    for d in ("kit", "apps") + ("desktop/apps", "tools/tasks", "tools/website-shots"):
         if os.path.isdir(os.path.join(top, d)):
             shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda _, names: [n for n in names if n in skip])
     os.symlink(os.path.join(kit, "target"), os.path.join(copy, "kit", "target"))  # the native module, built
     t = time.time()
-    p = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
+    p = subprocess.run([os.path.join(copy, "tools", "yarn"), "install", "--immutable"], cwd=copy, capture_output=True, text=True, timeout=300)
     ci_s = round(time.time() - t, 1)
     if p.returncode != 0:
-        check("clean-install", False, {"step": "npm ci", "exit": p.returncode, "stderr": p.stderr[-600:]})
+        check("clean-install", False, {"step": "yarn install --immutable", "exit": p.returncode, "stderr": (p.stdout + p.stderr)[-600:]})
         return
     cli = os.path.join(copy, "kit", "packages", "cli", "node", "cli.mjs")
     sibling = os.path.join(copy, "apps", "clean-install-sibling")
-    before = json.load(open(os.path.join(copy, "package-lock.json")))["packages"]
+    before = lock_entries(copy)
     t = time.time()
     p = subprocess.run([NODE, cli, "create", sibling, "--id", "com.rougeos.CleanInstallSibling", "--name", "Clean Install Sibling"], cwd=copy, capture_output=True, text=True, timeout=60)
     if p.returncode == 0:
-        p = subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
+        p = subprocess.run([os.path.join(copy, "tools", "yarn"), "install", "--no-immutable"], cwd=copy, capture_output=True, text=True, timeout=300)
     install_s = round(time.time() - t, 1)
-    after = json.load(open(os.path.join(copy, "package-lock.json")))["packages"]
+    after = lock_entries(copy)
     added = sorted(set(after) - set(before))
     changed = sorted(k for k in before if after.get(k) != before[k])
     linked = os.path.realpath(os.path.join(copy, "node_modules", "@rouge-apps", "clean-install-sibling")) == os.path.realpath(sibling)
-    check("clean-install.sibling", p.returncode == 0 and added == ["apps/clean-install-sibling", "node_modules/@rouge-apps/clean-install-sibling"]
+    check("clean-install.sibling", p.returncode == 0 and added == ["@rouge-apps/clean-install-sibling@workspace:apps/clean-install-sibling"]
           and not changed and linked,
           {"exit": p.returncode, "install_s": install_s, "added": added, "changed": changed[:5], "linked": linked,
-           "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
+           "stderr": "" if p.returncode == 0 else (p.stdout + p.stderr)[-600:]})
     out = os.path.join(work, "out")
     t = time.time()
     p = subprocess.run([NODE, os.path.join(copy, "kit", "packages", "canvas", "node", "cli.mjs"), "snapshot", os.path.join(copy, "kit"), os.path.join(copy, "apps"),

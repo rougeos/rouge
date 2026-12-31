@@ -2,7 +2,7 @@
 """Menus at a small window's edges on macOS (T535, T624; the Linux check is overlay_surfaces.py).
 
 The app of test/app/overlaySurfaces.tsx in a real 360x240 window without its title bar, with
-input posted through the system (CGEvent, apps/tasks/test/macpointer.swift). Run on three paths:
+input posted through the system (CGEvent, ../tools/tasks/test/macpointer.swift). Run on three paths:
 - `window`: the menus drawn in the window (KIT_SYSTEM_MENUS=0);
 - `surface`: in child panels of their own (KIT_SYSTEM_MENUS=0, KIT_OVERLAY_SURFACES=1);
 - `system`: the system's own menus, as an app started with neither shows them
@@ -37,7 +37,7 @@ own three buttons, which lie over the content's top left in a window without its
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
 Exit status: 1 with any failure, 2 with any group UNJUDGED, else 0. The workflow's macOS job runs
-it after `npm ci` and the bundle's build, and takes 2 as a warning."""
+it after `yarn install` and the bundle's build, and takes 2 as a warning."""
 import json, os, shutil, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,7 +53,7 @@ from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 PICTURE_SRC = os.path.join(HERE, "macpicture.swift")
 WINDOW = "360x240"
 ESC, ENTER, DOWN, UP, C, W = 53, 36, 125, 126, 8, 13

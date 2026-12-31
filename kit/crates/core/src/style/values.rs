@@ -2,6 +2,7 @@
 //! motion, shadows, corners, borders and rings, each with how it is read from the wire.
 
 use super::*;
+use crate::accent::Part;
 
 /// An sRGB colour with straight alpha, 8 bits per channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -53,6 +54,9 @@ impl<'de> Deserialize<'de> for Color {
 #[serde(untagged)]
 pub enum ColorValue {
     Fixed(Color),
+    /// Made from the accent the person chose, by what it is for ([`crate::accent`]); the pair is our
+    /// own, which stands until someone chooses.
+    Chosen { a: Part, l: Color, d: Color },
     LightDark { l: Color, d: Color },
 }
 
@@ -61,6 +65,7 @@ impl ColorValue {
         match *self {
             ColorValue::Fixed(c) => c,
             ColorValue::LightDark { l, d } => if dark { d } else { l },
+            ColorValue::Chosen { a, l, d } => crate::accent::color(a, dark, if dark { d } else { l }),
         }
     }
 }
@@ -332,6 +337,19 @@ impl Truncate {
             Truncate::Middle => "middle",
         }
     }
+}
+
+/// Where a text that wraps breaks its lines (CSS's `text-wrap-style`). Never in more lines than
+/// `Auto` takes.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum WrapStyle {
+    /// Each line takes as many words as fit (`text-wrap`).
+    Auto,
+    /// Lines of about equal length, in a text of at most six (`text-balance`).
+    Balance,
+    /// The last line is not one short word (`text-pretty`).
+    Pretty,
 }
 
 /// Horizontal alignment of text; `right` is `end`.

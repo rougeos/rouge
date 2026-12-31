@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D268]
 refines: [D210]
 specs:
   - specs/02-desktop-environment.md
@@ -16,7 +16,7 @@ specs:
 
 The menu of the Wi-Fi item starts with the word "Wi-Fi" and a switch, with the networks below it. Turning the switch leaves the menu open. The menu is the same one in the menu bar and in the Control Center. The Bluetooth menu is made the same way.
 
-**Status:** decided by the owner on 2026-12-28, in task T1897. The Wi-Fi menu is built. The Bluetooth menu is designed (task T2224) and not decided yet in its other points.
+**Status:** decided by the owner on 2026-12-28, in task T1897. The Wi-Fi menu is built. The other points of the Bluetooth menu were decided later the same day ([D268](D268-bluetooths-menu-connects-what-is-paired.md)).
 
 ## Context
 

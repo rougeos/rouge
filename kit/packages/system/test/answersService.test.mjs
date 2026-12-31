@@ -12,11 +12,18 @@ import { callService } from "../src/serviceCall.ts";
 import { fakeAnswers, startFakeAnswers } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
-const FILE = readInterface(readFileSync(new URL("../../../../os/services/answers/com.rougeos.Answers.varlink", import.meta.url), "utf8"));
+const SERVICE = new URL("../../../../os/services/answers/", import.meta.url);
+const TEXT = readFileSync(new URL("com.rougeos.Answers.varlink", SERVICE), "utf8");
+const FILE = readInterface(TEXT);
+/** The image's words, one a line after the header. */
+const IMAGE_WORDS = readFileSync(new URL("words", SERVICE), "utf8").split("\n").slice(1).filter((line) => line && !line.startsWith("#"));
 
 const MAPS = "org.gnome.Maps";
 const ON = [{ word: "notifications", yes: true }];
 const said = (state, mayAsk = false) => ({ id: MAPS, words: [{ word: "notifications", state, mayAsk }] });
+/** The stand-in says this of every app until it is saved. */
+const HOME = { word: "reached", state: "unanswered", mayAsk: true };
+const stands = (state, mayAsk = false) => ({ id: MAPS, words: [...said(state, mayAsk).words, HOME] });
 
 async function standIn(t, answers, onCall) {
   const fake = await startFakeAnswers(answers, onCall);
@@ -74,12 +81,60 @@ test("read: every state, every app or one, and an app nobody answered for", asyn
   const fake = await standIn(t, { [MAPS]: false, "org.gnome.Calendar": true });
   assert.deepEqual(await fake.service.read(), {
     kind: "read", revision: 41,
-    apps: [{ id: "org.gnome.Calendar", words: [{ word: "notifications", state: "yes", mayAsk: false }] }, said("no")],
+    apps: [{ id: "org.gnome.Calendar", words: [{ word: "notifications", state: "yes", mayAsk: false }, HOME] }, stands("no")],
   });
   assert.deepEqual(await fake.service.read("org.example.New"), {
-    kind: "read", revision: 41, apps: [{ id: "org.example.New", words: [{ word: "notifications", state: "unanswered", mayAsk: true }] }],
+    kind: "read", revision: 41, apps: [{ id: "org.example.New", words: [{ word: "notifications", state: "unanswered", mayAsk: true }, HOME] }],
   });
   assert.deepEqual(FILE.types.State.words, ["yes", "no", "unanswered"]);
+});
+
+test("every word of the image's list is read, but the one for files", async (t) => {
+  // The interface file names each word where it says what a word is. A new one turns this red.
+  const named = TEXT.slice(TEXT.indexOf("# One of the image's words."), TEXT.indexOf("word: string,"));
+  assert.deepEqual(IMAGE_WORDS.filter((word) => !new RegExp(`\\b${word}\\b`).test(named)), []);
+  const words = IMAGE_WORDS.map((word) => ({ word, state: "unanswered", may_ask: true }));
+  const fake = await standIn(t, {}, (call) => call.answer({ apps: [{ id: MAPS, words }], revision: 41 }));
+  const read = await fake.service.read(MAPS);
+  assert.deepEqual(read.apps[0].words.map((w) => w.word), IMAGE_WORDS.filter((word) => word !== "files"));
+});
+
+test("devices at home: unanswered for an app that never asked, and a first answer is kept", async (t) => {
+  const fake = await standIn(t);
+  const reached = async () => (await fake.service.read(MAPS)).apps[0].words.find((w) => w.word === "reached");
+  assert.deepEqual(await reached(), { word: "reached", state: "unanswered", mayAsk: true });
+  const { revision } = await fake.service.read(MAPS);
+  const saved = await fake.service.save(MAPS, [{ word: "reached", yes: true }], { revision });
+  assert.equal(saved.kind, "kept");
+  assert.deepEqual(await reached(), { word: "reached", state: "yes", mayAsk: false });
+  await fake.service.save(MAPS, [{ word: "reached", yes: false }], { revision: saved.revision });
+  assert.deepEqual(await reached(), { word: "reached", state: "no", mayAsk: false });
+  fake.forget(MAPS);
+  assert.deepEqual(await reached(), { word: "reached", state: "unanswered", mayAsk: true });
+});
+
+test("the word for confirming that it is you is kept and read back", async (t) => {
+  const fake = await standIn(t);
+  const before = await fake.service.read(MAPS);
+  await fake.service.save(MAPS, [{ word: "reauthentication", yes: true }], { revision: before.revision });
+  const after = await fake.service.read(MAPS);
+  assert.deepEqual(after.apps[0].words.find((w) => w.word === "reauthentication"), { word: "reauthentication", state: "yes", mayAsk: false });
+});
+
+test("the microphone: a saved no stands beside the other answers, and one change leaves them", async (t) => {
+  const fake = await standIn(t, { [MAPS]: true });
+  const words = async () => (await fake.service.read(MAPS)).apps[0].words;
+  const notifications = { word: "notifications", state: "yes", mayAsk: false };
+  // Nobody has answered it, or the service is one from before the word: it is not there, which is no yes.
+  assert.deepEqual(await words(), [notifications, HOME]);
+  const saved = await fake.service.save(MAPS, [{ word: "microphone", yes: false }], { revision: 41 });
+  assert.equal(saved.kind, "kept");
+  assert.deepEqual(await words(), [notifications, { word: "microphone", state: "no", mayAsk: false }, HOME]);
+  assert.deepEqual(await fake.service.save(MAPS, [{ word: "microphone", yes: true }], { revision: 41 }), { kind: "refused", reason: "changed" });
+  await fake.service.save(MAPS, [{ word: "microphone", yes: true }], { revision: saved.revision });
+  assert.deepEqual(await words(), [notifications, { word: "microphone", state: "yes", mayAsk: false }, HOME]);
+  fake.forget(MAPS);
+  assert.deepEqual((await fake.service.read()).apps, []);
 });
 
 test("read: a word, a state or a field of a later service is left out, and is no error", async (t) => {
@@ -110,8 +165,8 @@ test("a word or an app said twice is no answer", async (t) => {
 test("save: kept, and the answer shows what is kept", async (t) => {
   const fake = await standIn(t);
   const { revision } = await fake.service.read(MAPS);
-  assert.deepEqual(await fake.service.save(MAPS, ON, { revision }), { kind: "kept", app: said("yes"), revision: 42 });
-  assert.deepEqual(await fake.service.read(), { kind: "read", revision: 42, apps: [said("yes")] });
+  assert.deepEqual(await fake.service.save(MAPS, ON, { revision }), { kind: "kept", app: stands("yes"), revision: 42 });
+  assert.deepEqual(await fake.service.read(), { kind: "read", revision: 42, apps: [stands("yes")] });
 });
 
 test("save: an app removed meanwhile is changed, and nothing is kept", async (t) => {

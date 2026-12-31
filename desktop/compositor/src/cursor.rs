@@ -5,7 +5,9 @@
 //! does. A client names a standard shape (cursor-shape-v1), and the near
 //! names share one of ours (`ours`, and the table in docs/cursors.md); a
 //! client's own surface cursor is drawn as it is. Without a painter, or
-//! while a piece is being asked, the built-in arrow below.
+//! while a piece is being asked, ours from the theme on the image
+//! (theme_cursor.rs); the built-in arrow below is the last way, where
+//! that can not be read.
 
 use smithay::backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer};
 use smithay::input::pointer::CursorIcon;
@@ -35,7 +37,7 @@ pub struct Spin {
 }
 
 /// Our set's cursors and their boxes (the SVGs' own width and height).
-pub(crate) const SET: [(&str, (u32, u32)); 17] = [
+pub(crate) const SET: [(&str, (u32, u32)); 23] = [
     ("default", (24, 24)),
     ("context-menu", (28, 40)),
     ("help", (28, 40)),
@@ -53,10 +55,16 @@ pub(crate) const SET: [(&str, (u32, u32)); 17] = [
     ("ns-resize", (24, 24)),
     ("nesw-resize", (24, 24)),
     ("nwse-resize", (24, 24)),
+    ("cell", (24, 24)),
+    ("vertical-text", (24, 24)),
+    ("move", (28, 28)),
+    ("zoom-in", (24, 24)),
+    ("zoom-out", (24, 24)),
+    ("dnd-ask", (28, 40)),
 ];
 
-/// Our cursor for a shape's CSS name: its own, a near one, or the arrow
-/// (the gaps of the set: docs/cursors.md).
+/// Our cursor for a shape's CSS name: its own or a near one (the table in
+/// docs/cursors.md), and the arrow for a name we do not know.
 pub fn ours(css: &str) -> &'static str {
     match css {
         "e-resize" | "w-resize" | "col-resize" => "ew-resize",
@@ -64,6 +72,7 @@ pub fn ours(css: &str) -> &'static str {
         "ne-resize" | "sw-resize" => "nesw-resize",
         "nw-resize" | "se-resize" => "nwse-resize",
         "no-drop" => "not-allowed",
+        "all-scroll" | "all-resize" => "move",
         other => SET.iter().find(|(n, _)| *n == other).map_or("default", |(n, _)| n),
     }
 }
@@ -103,8 +112,8 @@ pub fn for_edges(edges: u32) -> &'static str {
 /// What the pointer shows this frame, made before the scene
 /// (`Comp::cursor_prepare`): the piece and the spinner's cell, each with
 /// its top-left corner from the pointer, in pixels, its size in points
-/// and in pixels. Empty: the scene draws as before (the built-in arrow, or
-/// a client's surface).
+/// and its buffer's in pixels. Empty: the scene draws the built-in arrow,
+/// or a client's surface.
 #[derive(Default)]
 pub struct Draw {
     pub piece: Option<Shown>,
@@ -230,7 +239,7 @@ impl crate::state::Comp {
         let Some(pointer) = self.seat.get_pointer() else { return (None, None) };
         if pointer.current_focus().is_none() {
             // (On a locked screen there is no window under it.)
-            let hit = (!self.lock.is_shut()).then(|| self.window_hit(pointer.current_location()));
+            let hit = (!self.input_is_taken()).then(|| self.window_hit(pointer.current_location()));
             let l = look(match hit {
                 Some(crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e))) => for_edges(e),
                 _ => "default",
@@ -259,17 +268,16 @@ impl crate::state::Comp {
     /// offset, as wl_pointer.set_cursor says (T382). Smithay at our pin
     /// leaves the offset in the surface's state and does not fold it. Every
     /// surface that has the cursor role is followed, shown or not, so that
-    /// the hot spot is right when it is shown again. Saturating: the offset
-    /// is the client's number (a hot spot that far off is then not drawn,
-    /// `render::cursor_surface_ok`).
+    /// the hot spot is right when it is shown again. The offset is the
+    /// client's number, near as all are (`numbers.rs`; a hot spot that far
+    /// off is then not drawn, `render::cursor_surface_ok`).
     pub(crate) fn cursor_commit(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
         use smithay::{input::pointer::CursorImageSurfaceData, wayland::compositor::{SurfaceAttributes, with_states}};
         with_states(surface, |states| {
             let Some(data) = states.data_map.get::<CursorImageSurfaceData>() else { return };
             let Some(d) = states.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take() else { return };
             if let Ok(mut attrs) = data.lock() {
-                let h = attrs.hotspot;
-                attrs.hotspot = (h.x.saturating_sub(d.x), h.y.saturating_sub(d.y)).into();
+                attrs.hotspot = crate::numbers::moved(attrs.hotspot, (-d.x, -d.y).into());
             }
         });
     }
@@ -303,38 +311,66 @@ impl crate::state::Comp {
         turning
     }
 
-    /// Our drawing of `l` into `cursor_draw`; true if its cell turns.
+    /// Our drawing of `l` into `cursor_draw`: the painter's; where it has
+    /// none to give, the theme's. True if it turns: the next frame is asked
+    /// for.
     fn cursor_build(&mut self, screen: ScreenId, l: Look, scale: f64, s120: u32) -> bool {
+        let painted = self.cursor_painted(screen, l, scale, s120);
+        if let Some((draw, turns, true)) = painted {
+            self.cursor_draw = draw;
+            return turns;
+        }
+        if let Some(turns) = self.cursor_themed(l, scale) {
+            return turns;
+        }
+        // No theme: a spinner's ring made in code, if that is all there is
+        // (else nothing of ours, and `pointer` draws as before).
+        let Some((draw, turns, _)) = painted else { return false };
+        self.cursor_draw = draw;
+        turns
+    }
+
+    /// The painter's drawing of `l`, whether it turns, and whether all of it
+    /// is the painter's (false: a spinner's ring made in code). None while a
+    /// piece is missing: a cursor of two parts (the progress arrow and its
+    /// spinner) is never shown with one alone.
+    fn cursor_painted(&mut self, screen: ScreenId, l: Look, scale: f64, s120: u32) -> Option<(Draw, bool, bool)> {
         let px = |pt: f64| (pt * scale).round() as i32;
-        // Built here and published whole at the end: a cursor of two parts
-        // (the progress arrow and its spinner) is never shown with one
-        // alone; a miss on either leaves nothing of ours, and the client's
-        // own picture, if it sent one, is drawn instead.
         let mut draw = Draw::default();
         // The hot spot, in pixels from the box's corner: the piece's, or
         // the disc's centre for the wait cursor (no piece).
         let mut hot = None;
         if !l.cell_only {
             let (w, h) = (px(l.size.0 as f64).max(1) as u32, px(l.size.1 as f64).max(1) as u32);
-            let Some(key) = crate::painter::Key::new(crate::painter::CURSOR, 0, w, h, s120, crate::painter::Appearance::Light, l.name) else { return false };
+            let key = crate::painter::Key::new(crate::painter::CURSOR, 0, w, h, s120, crate::painter::Appearance::Light, l.name)?;
             self.painter.want(&key);
-            // Not painted yet, or no painter: the built-in arrow.
-            let Some((buf, a, b)) = self.painter.cursor(&key) else { return false };
+            let (buf, a, b) = self.painter.cursor(&key)?;
             draw.piece = Some((buf, Point::from((-a, -b)), (l.size.0 as i32, l.size.1 as i32), (w as i32, h as i32)));
             hot = Some((a, b));
         }
-        let Some(spin) = l.spin else {
-            self.cursor_draw = draw;
-            return false;
-        };
+        let Some(spin) = l.spin else { return Some((draw, false, true)) };
         let side = px(spin.side as f64).clamp(1, crate::painter::SPINNER_CELL_MAX as i32) as u32;
-        let Some((buf, sheet)) = self.spinner_cell(screen, true, side, s120) else { return false };
+        let (buf, sheet) = self.spinner_cell(screen, true, side, s120)?;
         let (cx, cy) = (px(spin.centre.0), px(spin.centre.1));
         let (hx, hy) = hot.unwrap_or((cx, cy));
         let corner = Point::from((cx - side as i32 / 2 - hx, cy - side as i32 / 2 - hy));
         draw.cell = Some((buf, corner, (spin.side as i32, spin.side as i32), (side as i32, side as i32)));
-        self.cursor_draw = draw;
-        sheet && !self.reduced_motion
+        Some((draw, sheet && !self.reduced_motion, sheet))
+    }
+
+    /// The theme's picture of `l` into `cursor_draw`, whole (a spinner
+    /// cursor's disc is in it); None if the theme has none. True if it turns.
+    fn cursor_themed(&mut self, l: Look, scale: f64) -> Option<bool> {
+        let cursor = self.cursor_theme.cursor(l.name, scale)?;
+        let turns = cursor.turns() && !self.reduced_motion;
+        let ms = if turns { self.start.elapsed().as_millis() as u64 } else { 0 };
+        let f = cursor.at(ms);
+        // The box in pixels, as the painter is asked for it; the hot spot goes with the picture's size.
+        let px = |pt: u32| (pt as f64 * scale).round().max(1.0);
+        let hot = |v: i32, out: f64, of: i32| (v as f64 * out / of as f64).round() as i32;
+        let corner = Point::from((-hot(f.hot.0, px(l.size.0), f.size.0), -hot(f.hot.1, px(l.size.1), f.size.1)));
+        self.cursor_draw = Draw { piece: Some((f.buf.clone(), corner, (l.size.0 as i32, l.size.1 as i32), f.size)), cell: None };
+        Some(turns)
     }
 }
 
@@ -344,16 +380,22 @@ mod tests {
 
     #[test]
     fn names_and_edges() {
-        // Ours by their own names, the near names, and the arrow for a gap.
+        // Ours by their own names, the near names, and the arrow for a name we do not know.
         for n in SET.iter().map(|(n, _)| *n) {
             assert_eq!(ours(n), n);
         }
-        let near = [("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("n-resize", "ns-resize"), ("row-resize", "ns-resize"), ("ne-resize", "nesw-resize"), ("sw-resize", "nesw-resize"), ("nw-resize", "nwse-resize"), ("se-resize", "nwse-resize"), ("no-drop", "not-allowed")];
+        let near = [("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("n-resize", "ns-resize"), ("row-resize", "ns-resize"), ("ne-resize", "nesw-resize"), ("sw-resize", "nesw-resize"), ("nw-resize", "nwse-resize"), ("se-resize", "nwse-resize"), ("no-drop", "not-allowed"), ("all-scroll", "move"), ("all-resize", "move")];
         for (css, want) in near {
             assert_eq!(ours(css), want, "{css}");
         }
-        for gap in ["move", "all-scroll", "cell", "vertical-text", "zoom-in", "zoom-out", "dnd-ask", "all-resize", "", "constructor"] {
-            assert_eq!(ours(gap), "default", "{gap}");
+        // Every shape a client can name (cursor-shape version 2: the CSS
+        // names and its own two) has a cursor of its own or a near one.
+        let shapes = ["context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "e-resize", "n-resize", "ne-resize", "nw-resize", "s-resize", "se-resize", "sw-resize", "w-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "col-resize", "row-resize", "all-scroll", "zoom-in", "zoom-out", "dnd-ask", "all-resize"];
+        for css in shapes {
+            assert_ne!(ours(css), "default", "{css}");
+        }
+        for unknown in ["", "constructor"] {
+            assert_eq!(ours(unknown), "default", "{unknown}");
         }
         // xdg_toplevel's edges: top 1, bottom 2, left 4, right 8.
         assert_eq!([1, 2, 4, 8].map(for_edges), ["ns-resize", "ns-resize", "ew-resize", "ew-resize"]);

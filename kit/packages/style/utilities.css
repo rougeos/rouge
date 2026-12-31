@@ -125,8 +125,8 @@
    (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much
    further in from its edge it runs. t/b are the vertical bar's top and bottom, s/e the
    horizontal bar's start and end, y and x both of one bar's ends, the bare form all four.
-   Spacing values (4 is 16 points) or [12px]. An element with rounded corners keeps its bar clear
-   of them by itself; scroll-bar-corners-none turns that off. */
+   Spacing values (4 is 16 points) or [12px]. An element keeps its bar clear of its own rounded
+   corners and of those around it by itself; scroll-bar-corners-none turns that off. */
 @utility scroll-bar-inset-* { --ui-bar-top: calc(var(--spacing) * --value(number)); --ui-bar-top: --value([length]); --ui-bar-bottom: calc(var(--spacing) * --value(number)); --ui-bar-bottom: --value([length]); --ui-bar-start: calc(var(--spacing) * --value(number)); --ui-bar-start: --value([length]); --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }
 @utility scroll-bar-inset-y-* { --ui-bar-top: calc(var(--spacing) * --value(number)); --ui-bar-top: --value([length]); --ui-bar-bottom: calc(var(--spacing) * --value(number)); --ui-bar-bottom: --value([length]); }
 @utility scroll-bar-inset-x-* { --ui-bar-start: calc(var(--spacing) * --value(number)); --ui-bar-start: --value([length]); --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }

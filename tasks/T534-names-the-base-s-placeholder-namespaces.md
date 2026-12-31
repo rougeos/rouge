@@ -1,12 +1,11 @@
 ---
 id: T534
 title: Names: the base's placeholder namespaces move to com.rougeos
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-26T02:46Z
-blocked: Only the reserved ids are left (T527), and that piece waits for its last review point.
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -27,7 +26,7 @@ Not a build of its own: each part rides with the next change that already runs t
 - [x] The account service's user-database name is com.rougeos.Accounts, with the accounts tests green
 - [x] The image's tests use the desktop's new app ids, in the merge of the pin that renames them
 - [x] The tests' made-up ids are outside com.rougeos (org.rouge.Test), so that they are treated as anyone else's
-- [ ] T527's reserved namespace reads com.rougeos from the image
+- [x] T527's reserved namespace reads com.rougeos from the image
 
 ## Log
 
@@ -50,3 +49,10 @@ Not a build of its own: each part rides with the next change that already runs t
 - 2026-12-24T18:23Z reworded item 3 of 'Done when'; it was: The tests' made-up ids are under com.rougeos.test
 - 2026-12-24T18:23Z checked: The tests' made-up ids are outside com.rougeos (org.rouge.Test), so that they are treated as anyone else's
 - 2026-12-26T02:46Z blocked: Only the reserved ids are left (T527), and that piece waits for its last review point.
+- 2026-12-28T11:19Z blocked: Waits for the seventeenth joint branch, which has the reserved ids (T527).
+- 2026-12-28T13:56Z checked: T527's reserved namespace reads com.rougeos from the image
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch: the kept ids read com.rougeos from the image.

@@ -2,15 +2,19 @@
 // optional picture (a colored tile, an app's icon, a person's picture: the row takes an element);
 // at the end a value, a control, or nothing. A control too wide for the end stands under the
 // label (`isWide`). A long label wraps; a long value keeps its width up to half the row and then
-// wraps too, so that nothing is cut off.
+// wraps too, so that nothing is cut off. A value
+// typed in the row is its child `<TextInput variant="row" />` (the child itself, not a wrapper).
 //
 // A row with `onPress` opens something ("Show All" too): it is one press target over the whole
 // width of the panel, with a chevron at its end, and takes no control. Its press fill, its
 // keyboard ring and the mark of a found row span that width, square between the panel's first
 // and last row. While it is pressed, the lines above and under it hide, as the separators beside a
 // pressed table header or joined button do (owner, 2026-12-28, T372: "When section rows are
-// pressed, we should hide separators, like we do in other similar controls.").
-import { useContext, type FC, type ReactNode } from "react";
+// pressed, we should hide separators, like we do in other similar controls."). One that does
+// something at once, and opens nothing, has no chevron (`isAction`).
+//
+// What is no row (a chart, a bar, a picture) is a SectionPart (sectionPart.tsx).
+import { isValidElement, useContext, type FC, type ReactNode } from "react";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -20,6 +24,7 @@ import { Pressable } from "./pressable.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SectionPlaceContext } from "./section-context.ts";
+import { SectionLine } from "./sectionLine.tsx";
 
 //
 // Props.
@@ -32,6 +37,8 @@ export interface SectionRowProps {
   readonly spokenLabel?: Text;
   /** A line under the label. */
   readonly detail?: Text;
+  /** The detail takes three lines at most: for a stranger's text. */
+  readonly isDetailClamped?: boolean;
   /** At the end, in the secondary ink. */
   readonly value?: Text;
   /** The value is a number that stands over or under other rows' numbers: its digits line up with
@@ -50,6 +57,14 @@ export interface SectionRowProps {
   /** The control is given this row's label as its own name, so assistive technology is not told
    *  the label twice: `<SectionRow label={t`Wi-Fi`} isLabelOfControl><Switch label={t`Wi-Fi`} />`. */
   readonly isLabelOfControl?: boolean;
+  /** For a row with `onPress`: it does something at once and opens nothing (joins a network,
+   *  checks again), so it has no chevron. */
+  readonly isAction?: boolean;
+  /** The line under the label says how something stands, and a screen reader is told when it
+   *  changes or comes, once; a row with no such line and no control says it with its label. What
+   *  runs beside it (a percentage, the time left) goes in `value`, which is not told. Not for a row
+   *  with `onPress`. */
+  readonly isStatus?: boolean;
   /** Previews only, for a row with `onPress`: paint as pressed or keyboard focused. */
   readonly forceState?: readonly ForcedState[];
   readonly testID?: string;
@@ -67,8 +82,12 @@ const Still = tiwi(Column)`
   corner-continuous
 
   ${{
-    first: "rounded-t-2xl",
-    last: "rounded-b-2xl",
+    place: {
+      first: "rounded-t-2xl",
+      middle: "",
+      last: "rounded-b-2xl",
+      only: "rounded-2xl",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -87,20 +106,14 @@ const Opening = tiwi(Pressable)`
   ring-inset
 
   ${{
-    first: "rounded-t-2xl",
-    last: "rounded-b-2xl",
+    place: {
+      first: "rounded-t-2xl",
+      middle: "",
+      last: "rounded-b-2xl",
+      only: "rounded-2xl",
+    },
     marked: "bg-accent-tint",
   }}
-`;
-
-// The hairline stands 12 pt in from the panel's edges, between two rows and in neither, so that it
-// hides while the row on either side of it is pressed. Hidden by ink, its point kept, so nothing moves.
-const Line = tiwi.view`
-  h-px
-  mx-3
-  shrink-0
-  bg-line-0
-  adjacent-active:bg-transparent
 `;
 
 const Inset = tiwi(Column)`
@@ -125,6 +138,14 @@ const Start = tiwi(Row)`
 const Labels = tiwi(Column)`
   flex-1
   gap-px
+
+  ${{
+    // Beside a field, which takes the rest of the row, the label keeps its own width.
+    field: `
+      flex-auto
+      grow-0
+    `,
+  }}
 `;
 
 const Label = tiwi.text`
@@ -146,6 +167,7 @@ const Detail = tiwi.text`
   ${{
     warning: "text-danger",
     disabled: "opacity-disabled",
+    clamped: "line-clamp-3",
   }}
 `;
 
@@ -186,37 +208,37 @@ const Chevron = tiwi.view`
 // and controls (test/checks.mjs, rowCentring).
 
 export const SectionRow: FC<SectionRowProps> = props => {
-  const { label, spokenLabel, detail, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
+  const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
-  const isFirst = place === "first" || place === "only";
-  const isLast = place === "last" || place === "only";
+  // Read off the child itself, so that the row is right in its first frame.
+  const hasField = !isWide && isValidElement<{ readonly variant?: unknown }>(children) && children.props.variant === "row";
 
   const content = (
     <Inset role="none">
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
-        <Labels role="group">
-          <Label role={isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
-          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} testID={testID && `${testID}-detail`}>{detail}</Detail>}
+        <Labels $field={hasField} role="group">
+          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
+          {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
         {value !== undefined && <Value $aligned={isAlignedNumber} $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
         {!isWide && children}
-        {onPress && <Chevron role="none" $disabled={isDisabled}><Icon icon={chevronRight} size={14} /></Chevron>}
+        {onPress && !isAction && <Chevron role="none" $disabled={isDisabled}><Icon icon={chevronRight} size={14} /></Chevron>}
       </Content>
     </Inset>
   );
 
   return (
     <>
-      {!isFirst && <Line role="none" testID={testID && `${testID}-line`} />}
+      <SectionLine isMarked={isMarked ?? false} testID={testID && `${testID}-line`} />
       {onPress ? (
         <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
-          isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
+          isDisabled={isDisabled} forceState={forceState} $place={place} $marked={isMarked} testID={testID} onPress={onPress}>
           {content}
         </Opening>
       ) : (
-        <Still role="none" $first={isFirst} $last={isLast} $marked={isMarked} testID={testID}>{content}</Still>
+        <Still role="none" $place={place} $marked={isMarked} testID={testID}>{content}</Still>
       )}
     </>
   );

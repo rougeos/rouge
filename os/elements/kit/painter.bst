@@ -20,7 +20,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -61,13 +61,13 @@ config:
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - |
     set -eu
-    cd kit/apps/shell-painter
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+    cd desktop/apps/shell-painter
+    node ../../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
     node -e '
       const d = JSON.parse(require("fs").readFileSync("package.json", "utf8")).kit || {};
       if (d.id !== "com.rougeos.Painter" || d.hasWindow !== false || d.hasSurfaces !== false) {
         console.error("shell-painter declares", d); process.exit(1); }'
-    node ../../packages/cli/node/cli.mjs shell-piece --name painter --installed "%{appsdir}/painter" \
+    node ../../../kit/packages/cli/node/cli.mjs shell-piece --name painter --installed "%{appsdir}/painter" \
       --order 5 --out ../../../painter.shell
     cat ../../../painter.shell
     want="command = %{bindir}/kit-react start --app %{appsdir}/painter --bundle %{appsdir}/painter/dist/app.mjs"
@@ -75,7 +75,7 @@ config:
     echo "painter.shell: no line '$want'"; exit 1
 
   install-commands:
-  - install -Dm644 kit/apps/shell-painter/package.json "%{install-root}%{appsdir}/painter/package.json"
-  - install -Dm644 kit/apps/shell-painter/dist/app.mjs "%{install-root}%{appsdir}/painter/dist/app.mjs"
-  - install -Dm644 -t "%{install-root}%{appsdir}/painter/dist/app.locales" kit/apps/shell-painter/dist/app.locales/*.json
+  - install -Dm644 desktop/apps/shell-painter/package.json "%{install-root}%{appsdir}/painter/package.json"
+  - install -Dm644 desktop/apps/shell-painter/dist/app.mjs "%{install-root}%{appsdir}/painter/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/painter/dist/app.locales" desktop/apps/shell-painter/dist/app.locales/*.json
   - install -Dm644 painter.shell "%{install-root}%{datadir}/rouge/shell.d/painter.shell"

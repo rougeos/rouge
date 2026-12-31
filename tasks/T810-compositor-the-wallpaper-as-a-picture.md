@@ -5,7 +5,7 @@ status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-25T07:13Z
+updated: 2026-12-28T09:04Z
 ---
 
 ## Goal
@@ -106,6 +106,7 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
 - 2026-12-25T07:13Z checked: The blur behind windows and the wallpaper's tint (T612) read the same picture
 - 2026-12-25T07:13Z checked: No background program runs in the session; memory before and after measured on the test PC
 - 2026-12-25T07:13Z done
+- 2026-12-28T09:04Z A chosen wallpaper must keep a copy of the picture (or hold its drive): the file may be on an external disk, which can rest and be pulled out (T2325, Kit coordinator, 2026-12-28).
 
 ## Result
 

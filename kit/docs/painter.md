@@ -1,7 +1,7 @@
 # The desktop's painter
 
 The compositor draws every window's frame (its title bar, the buttons, the title, the shadow, the
-rounded corners), the cursor and the spinner over a window whose app is not answering from pieces
+light line on its edge, the rounded corners), the cursor and the spinner over a window whose app is not answering from pieces
 that a process of the shell paints for it: the
 painter. The painter is a kit app with no window. It names the set of pieces it paints (a look),
 and the compositor asks it for each piece it needs, by kind, state, size, scale and appearance.
@@ -11,7 +11,7 @@ together for every window; the app never sees how the pieces travel.
 
 Linux only, and only in a process the shell started as its painter (the compositor's side, its
 rules and its fallbacks are in `desktop/compositor/README.md`, "The painter"). T258, stage 2;
-the painter app itself is stage 3 (`kit/apps/shell-painter`, below).
+the painter app itself is stage 3 (`desktop/apps/shell-painter`, below).
 
 ## Use
 
@@ -29,12 +29,12 @@ painter.serve("rouge", request => {
 });
 ```
 
-- **The request** (`PieceRequest`): `piece` (`barStart`, `barMiddle`, `barEnd`, `button`,
-  `shadow`, `cornerMask`, `title`, `cursor`, `spinner`), its size in points (`width`, `height`)
-  and in pixels (`pixelWidth`, `pixelHeight`), `scale`, `appearance`; then, by piece: `isActive`
-  (bars, titles, shadows), `button` (`close`, `minimize`, `zoom`) and `look` (`normal`, `hover`,
-  `pressed`, `inactive`), `radius` in points (shadows, corner masks), `title`, `cursor` and
-  `frame`, and the spinner's `phases` (116) and `columns` (11).
+- **The request** (`PieceRequest`): `piece` (`button`, `shadow`, `title`, `cursor`, `spinner`,
+  `rim`), its size in points (`width`, `height`) and in pixels (`pixelWidth`, `pixelHeight`),
+  `scale`, `appearance`; then, by piece: `isActive` (titles, shadows), `button` (`close`,
+  `minimize`, `zoom`) and `look` (`normal`, `hover`, `pressed`, `inactive`), `radius` in points
+  (shadows, rims), `title`, `cursor` and `frame`, and the spinner's `phases` (116) and `columns`
+  (11).
 - **The spinner** (D202): one square sheet of its phases, `columns` cells a row, left to right
   then top to bottom, the first `phases` of them one clockwise turn starting at twelve o'clock
   (the rest are not read). The compositor asks for 32-point cells (at most 92 pixels each, so the
@@ -50,6 +50,11 @@ painter.serve("rouge", request => {
 - **Sets**: `painter.use(name)` names another set while serving (a set's name is 1 to 64 letters,
   digits, `.`, `_` or `-`). At most four names in ten seconds, the first included; a fifth throws
   here rather than reaching the compositor.
+- **The accent**: the pieces are in the accent the person chose, and the compositor asks for them
+  again when another is chosen, with nothing for `paint` to do. The name that reaches the
+  compositor then has the accent after it (`rouge-1-2b7fff`). When several are chosen in a row, a
+  new name waits until a third of those ten seconds has gone since the last; the last one chosen
+  is always named.
 - **Failures**: `onFailed` (option) gets each piece that was not handed over, as `{kind, detail}`:
   a picture's kinds (`needsGpu`, `busy`, `failed`, see [pictures.md](pictures.md)), and two of the
   painter's own, for a piece the compositor would refuse: `overBound` (larger than its kind may
@@ -69,24 +74,23 @@ painter.serve("rouge", request => {
 
 ## The desktop's painter app
 
-`kit/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
+`desktop/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
 our apps draw for themselves (`packages/components/src/windowFrame.tsx`), from the same parts: the
 controls are `WindowControl` and the title `WindowTitle` (both taken out of the window frame,
-which uses them), the bar is the divided layout's bar (its tone, the line under it, the frame's
-hairline edge along its top and outer side), the shadow is the window's own token
-(`shadow-window`, `shadow-window-inactive`) cast by a box with the window's continuous corners,
-and the corner mask is that corner. It paints at whatever size it is asked: the geometry is the
-compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries under
+which uses them), the shadow is the window's own token (`shadow-window`, `shadow-window-inactive`)
+cast by a box with the window's continuous corners, and the rim is the frame's ring on that box (the
+light line just inside the edge: one line around the whole window, laid over the app's content by
+the compositor; T828). What the bar is behind them is no piece: it is the material of our own
+windows, which the compositor draws for both by the same code
+(`desktop/compositor/docs/window-frames.md`). The app paints at whatever size it is asked: the geometry is the
+compositor's, held to the window frame's short title bar (`titleBarSize`) by a plain test.
+`src/paint.tsx` answers each request; the app serves it, and the canvas entries under
 "Desktop/Window frame" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
-from them as the compositor assembles it, at the design's geometry, with a long title and a
-right-to-left one.
+from them as the compositor assembles it, with a long title and a right-to-left one.
 
 Where it and the compositor on `main` still differ (2026-12-21; the compositor's follow-up changes
 them):
 
-- **Geometry**: the compositor asks for a 28-point bar, 14-point buttons 8 in and 20 apart, and a
-  corner radius of 10; the design's are a 38-point bar, 12-point lights in 20-point squares with
-  the first one's center 19 in from the corner, and a radius of 18.
 - **Shadow reach**: the compositor asks each window's shadow with room for a reach of 59 points, the
   design's largest, in a piece of at most 512 pixels a side (the protocol's bound). The token's
   reach, from `painter.shadowReach`: 59 points active and 24 inactive, in light and in dark (T155;
@@ -115,7 +119,7 @@ Cursors are T106's: the app answers them as failed, and the compositor keeps its
 To declare it as a piece of the shell, as the background is ([shell-surfaces.md](shell-surfaces.md)):
 
 ```
-cd apps/shell-painter
+cd ../desktop/apps/shell-painter
 kit-react shell-piece --name painter --installed /usr/lib/rouge/apps/painter --order 5 \
   --out "$DESTDIR/usr/share/rouge/shell.d/painter.shell"
 ```
@@ -139,7 +143,7 @@ dropped.
 - `crates/backend-rune/src/picture.rs`: the pictures thread, which renders the pieces.
 - `crates/node-host/src/lib.rs`: `painterServe`, `painterSet`, `painterAnswer`.
 - `packages/react/src/painter.ts`: `painter.serve`, `painter.use` and `painter.shadowReach`.
-- `apps/shell-painter`: the desktop's painter app.
+- `desktop/apps/shell-painter`: the desktop's painter app.
 
 The Rust interface for apps (`crates/kit`) is not started; until it is, the backend's
 `painter_serve`, `painter_set` and `painter_answer` (`kit_core::backend::Backend`) are what Rust
@@ -150,8 +154,8 @@ code calls.
 The behaviour part `painter` (`packages/components/test/painter.py`, second shard) starts our
 compositor headless with the test painter (`test/app/painter.tsx`) as its shell process, at scale
 1 and 2, shows pieces with the control socket's test input and reads them back from its picture:
-the set named; a bar's middle with its 1 point edge one pixel deep at scale 1 and two at scale 2,
-and its dark appearance; each button's color; a title's ink; a cursor; a refused shadow
+the set named; a band with a 1 point edge, one pixel deep at scale 1 and two at scale 2, and its
+dark appearance; each button's color; a title's ink; a cursor; a refused shadow
 (`badNumbers`) and a piece whose `paint` throws, answered failed with the painter still running and
 no protocol error; a second set; five names at once, the fifth refused here. It needs the
 compositor's binary (`KIT_COMPOSITOR`, or `target/compositor/rouge-compositor`), which the
@@ -160,9 +164,9 @@ it the part prints an UNJUDGED line (in the run's summary, never a pass), except
 where a missing binary is a FAIL.
 
 The same part then starts the desktop's painter app as the shell starts it (`kit-react start
---app`), at scale 1 and 2, and reads its pieces back: its set named; the bar's hairline edge above
-its tone and the line under it; the controls in the accent, each a step darker, grey when
-inactive; a title's ink; a corner mask; the active shadow refused (`badNumbers`) and the inactive
+--app`), at scale 1 and 2, and reads its pieces back: its set named; the rim on every side and
+corner and nowhere else; the controls in the accent, each a step darker, grey when inactive; a
+title's ink; the active shadow refused (`badNumbers`) and the inactive
 one painted, at the compositor's size on `main`; the active one painted when asked large enough;
 a cursor refused; the spinner's sheet, phase 0 and a quarter turn read on the track's circle
 (the accent arc where it should be, the grey track elsewhere); a sheet at the bound of 1012 pixels

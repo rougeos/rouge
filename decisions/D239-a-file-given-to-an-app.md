@@ -64,6 +64,20 @@ Asked on task T935 whether an app may read and save everything in a folder that 
 - **An app outside a sandbox** gets no choice either. Nothing could hold it to one.
 - **An app that may already read and save in the person's folder** gets no choice either: it could save to the file without the dialog, and a choice that nothing keeps is not shown. Many apps are given that folder as they are installed, so few of them have the choice until a person can refuse it to an app ([D190](D190-app-permissions-first-rulings.md)).
 
-A dialog's answer has one right for all that was chosen. If the person cannot save one of the chosen files themselves, the app may read them all and save none.
+A dialog's answer had one right for all that was chosen: with one file among them that the person could not save themselves, the app could read them all and save none. The refinement of 2026-12-30 changes that.
+
+## Refinement, 2026-12-30: each chosen file keeps its own rights
+
+Shown the Open dialog on task T659, with a warning that one read-only file makes the whole choice read-only, the owner said:
+
+"But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? [...] I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save."
+
+And on the design that followed: "Ship it."
+
+- **The box "Allow changes to the original file"** stays in the dialog and is checked at first, where the app may save at all.
+- **Checked,** each chosen file keeps its own right: the app may save those that the person can save, and reads the others. Saving over one of the others fails in the app, which says so.
+- **Not checked,** the app reads them all and saves none.
+- **A Read Only column** is in the list where the folder has an item that the person cannot save, and only in this dialog. There is no message about it.
+- **What it costs:** the choice of several files may now give an app two kinds of files at once, so an app finds out file by file. The standard request has one word for the whole answer, and it is "may save" as soon as one chosen file may be saved. For the others the file system refuses the save, not the portal: tried with the portal of the base as it is, no chosen file is left out, and nothing in it had to change (T2782).
 
 How it is built: [desktop/portal/docs/file-dialogs.md](../desktop/portal/docs/file-dialogs.md).

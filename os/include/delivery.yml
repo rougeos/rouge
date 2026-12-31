@@ -8,5 +8,15 @@ variables:
   # app's own program may not need more than (files/delivery/check-helper).
   # Read it again when the branch moves.
   platform-glibc: '2.44'
+  # The time that the apps and the framework of a build are stamped with
+  # (delivery/repo.bst). The step at sign-in orders the image's copy of an app
+  # and an account's by it (T515, D403). It is the time of the pinned commit of
+  # this repository, or later: move it with the pin. os/tools/app-date-check
+  # fails when the pinned commit is newer.
+  app-date: '2026-12-30T15:53:07Z'
   # The extension's name.
   framework-id: com.rougeos.Platform.Kit
+  # The web engine's extension, and where an app mounts it, below /app
+  # (files/delivery/kit-run names that folder too).
+  web-engine-id: com.rougeos.Platform.Web
+  web-engine-directory: lib/web-engine

@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D264]
+refined_by: [D264, D277]
 refines: [D63]
 specs:
   - specs/02-desktop-environment.md
@@ -56,6 +56,10 @@ On 2026-12-27, to the question:
 - Which of the two a new computer starts with, and where it is chosen.
 - What Command does in apps of other makers, which know only Control.
 - Which key the desktop's own shortcuts use for a person who chose Control.
+
+## Refinement, 2026-12-28: the start, and apps of other makers
+
+A new computer starts by its keyboard, and apps of other makers get Command by translation ([D277](D277-command-works-in-other-makers-apps.md)). This answers the first two points under "Open". Since the decision, the choice has been built for our own apps.
 
 ## Links
 

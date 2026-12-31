@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "The kit-react command: starts an app in one Node process (the launcher), dev mode with Vite and React Fast Refresh, production bundles, and the design language's fonts",
   "scripts": {
     "test": "node --test test/*.test.mjs"
@@ -21,7 +21,7 @@
     "kit-react": "./node/cli.mjs"
   },
   "dependencies": {
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   }
 }

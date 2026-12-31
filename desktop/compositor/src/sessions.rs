@@ -152,6 +152,8 @@ pub struct InSession {
     pub app: Option<String>,
     /// The name it had, once its app has let go of that.
     had: Option<Name>,
+    /// Its app gave that name to another window, which takes its place (uncovered.rs).
+    pub is_replaced: bool,
     /// Its place in the last session's order, until the person uses it.
     pub rank: Option<usize>,
     /// When the person asked for it to be closed.
@@ -212,7 +214,7 @@ fn owner_of(client: &Client) -> Option<Owner> {
     (id.is_some() || data.app.is_none()).then_some(Owner(id))
 }
 
-fn rect_of(r: Rectangle<i32, Logical>) -> places::Rect {
+pub fn rect_of(r: Rectangle<i32, Logical>) -> places::Rect {
     [r.loc.x, r.loc.y, r.size.w, r.size.h]
 }
 
@@ -605,8 +607,13 @@ impl Comp {
         if let Some(client) = toplevel.and_then(|t| t.wl_surface().client()).as_ref().and_then(|c| c.get_data::<ClientState>()) {
             client.has_named.store(true, Ordering::Relaxed);
         }
+        let client = |w: &Window| w.toplevel().and_then(|t| t.wl_surface().client());
+        for other in self.windows().chain(&self.unmapped).filter(|other| client(other) == client(&w)) {
+            with(other, |s| s.is_replaced |= s.had.as_ref().is_some_and(|had| had.session == session && had.name == name));
+        }
         self.name_had_no_more(&session, Some(&name));
         with(&w, |s| {
+            s.is_replaced = false;
             s.returning = known.map(|place| (place, Some(object.clone())));
             s.named = Some(Named { session, name, is_new: true, asked, object });
         });

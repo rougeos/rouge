@@ -7,14 +7,23 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accents;
+mod accounts_line;
 mod activation;
+mod administrator;
+mod alive;
+mod app_menus;
 mod app_scale;
 mod apps;
 mod awake;
 mod away;
 mod backend;
 mod behind;
+mod between;
 mod check;
+mod chord;
+mod chosen;
+mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]
 mod control;
@@ -28,36 +37,67 @@ mod desktops;
 mod devices;
 mod dialogs;
 mod disk;
+mod dock;
+mod dock_keys;
 mod display_props;
 mod drag;
+mod dumping;
+mod early;
 mod edge;
+mod edge_swipe;
 mod ending;
+mod engine;
+mod engine_limits;
+mod engine_line;
 mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
+mod game;
 mod glide;
 mod globals;
+mod greet;
 mod guard;
 mod grips;
 mod grips_show;
 mod held_screens;
+mod hiding;
 mod idle;
+mod kept;
+mod kept_room;
 mod launched;
 mod launcher;
+mod letters;
+mod lines;
+mod menu_key;
+mod minimize;
+mod numbers;
+mod pictures;
 mod light;
 mod layout;
+mod leave;
+mod leave_service;
 mod login;
+mod meet;
 mod mode;
 mod grabs;
+mod dock_move;
 mod painter;
+mod parts;
+mod questions;
+mod reader;
+mod reader_kept;
+mod reader_switch;
+mod reader_words;
 mod opening;
 mod password;
 mod pieces;
 mod placed;
 mod places;
+mod quit_orders;
 mod ready;
 mod recognize;
 mod record;
@@ -68,6 +108,8 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod press_asked;
+mod paused;
 mod schedule;
 mod speed;
 mod spring;
@@ -76,15 +118,22 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+// The picture reader's, which uses the rest of it.
+#[allow(dead_code)]
+#[path = "../../../os/picture-helper/src/calls.rs"]
+mod calls;
 mod card_times;
+mod capture;
 mod carried;
 mod fill;
 mod leaving;
 mod lock;
+mod lock_move;
 mod lock_program;
 mod align;
 mod material;
 mod shape;
+mod shares;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -94,15 +143,36 @@ mod socket_file;
 mod state;
 mod swipe;
 mod switcher;
+mod switcher_row;
+mod taken;
+mod text_input;
+mod theme_cursor;
+mod typing;
 mod test_hooks;
+mod small_method;
+mod to_dock;
 mod toolkit;
+mod top_edge;
 mod touchpad;
+mod translate;
+mod uncovered;
+mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
+mod spoken;
+mod voice;
+mod voice_machine;
+mod volume;
 mod wallpaper;
+mod way;
+mod word_list;
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     output::Mode,
@@ -243,10 +313,13 @@ fn parse_args() -> Args {
     a
 }
 
+/// How long the apps' requests are read in one turn of the loop: a frame has 16 ms, or 6.
+const CLIENTS_TURN: Duration = Duration::from_millis(4);
+
 /// The libraries' modules that handle keys (`log_to`).
 const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
 
-/// The log, on stderr. What is in it is what `asked` says
+/// The log, on stderr (lines.rs). What is in it is what `asked` says
 /// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
 /// that is not set or cannot be read. But the modules that handle keys write
 /// nothing below a warning, whatever it says: that is a filter of its own, and a
@@ -258,7 +331,7 @@ fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<>
         let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
         *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
     });
-    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(|| lines::Lines).with_ansi(false))
 }
 
 fn main() {
@@ -360,6 +433,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     })
     .map_err(|e| format!("signals: {e}"))?;
 
+    // Read once: whose screen this is. A session of class greeter is no person's: it is the sign-in
+    // screen, or, as that never opens, the setup of a new computer (`--start open`), which runs the
+    // one program that `--shell` names and is an open session in all else.
+    let is_nobodys = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    let is_setup = is_nobodys && args.start == Some(lock::Start::Open);
+    let is_greeter = is_nobodys && !is_setup;
+    // The early start's picture, by a thread of its own while the card is opened (early.rs). After the
+    // signals: they are kept from every thread that starts from here on.
+    let picture = test_hooks::var_os(Hook::EarlyPicture).map(PathBuf::from).or_else(|| (!args.headless).then(|| early::FILE.into()));
+    let picture = picture.filter(|_| is_nobodys).map(early::read);
+
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
         // A headless screen of another rate (the blur's trial).
@@ -408,12 +492,15 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // What the monitor says of itself is told to apps with several screens (`udev::SCREENS`).
     let named = if backend_open.as_ref().is_some_and(udev::UdevOpen::is_every_screen) { screen.clone() } else { Default::default() };
     let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named);
+    let early = picture.and_then(|p| p.picture(mode.size));
     let backend = match backend_open {
-        Some(open) => Backend::Udev(open.start(&output, &handle)?),
+        Some(open) => Backend::Udev(open.start(&output, &handle, early.as_ref())?),
         None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
     };
 
-    let display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
+    let mut display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
+    // One client's long read does not take more than the turn of them all (T2520).
+    display.backend().turn_lasts(CLIENTS_TURN);
     let dh = display.handle();
     // A compositor killed before it could clean up leaves wayland-N and its
     // lock behind. The name is taken back when nobody holds the lock (the
@@ -431,19 +518,40 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    let socket = match &args.socket {
-        Some(n) => ListeningSocket::bind(n),
-        None => ListeningSocket::bind_auto("wayland", 1..33),
-    }
-    .map_err(|e| format!("Wayland socket: {e}"))?;
-    let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+    let socket_name = if is_greeter {
+        // The sign-in screen serves the program that draws it, which has a connection from its
+        // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
+        args.socket.clone().unwrap_or_else(|| "wayland-1".into())
+    } else {
+        let socket = match &args.socket {
+            Some(n) => ListeningSocket::bind(n),
+            None => ListeningSocket::bind_auto("wayland", 1..33),
+        }
+        .map_err(|e| format!("Wayland socket: {e}"))?;
+        let name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
+        clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+        name
+    };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // SAFETY: the display is not dropped while the loop runs.
-            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
-                tracing::warn!("dispatching clients: {e}");
+            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+            let until = Instant::now() + CLIENTS_TURN;
+            loop {
+                // SAFETY: the display is not dropped while the loop runs.
+                match unsafe { display.get_mut().dispatch_clients(state) } {
+                    Ok(0) => break,
+                    Ok(_) if Instant::now() < until => {}
+                    Ok(_) => break,
+                    Err(e) => {
+                        tracing::warn!("dispatching clients: {e}");
+                        break;
+                    }
+                }
             }
+            state.look_at_all();
+            state.weigh();
+            // After these: what one that they ended was holding goes in this turn too.
             state.clients_left();
             Ok(PostAction::Continue)
         })
@@ -453,8 +561,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
-    layout::name(&mut state);
+    layout::begins(&mut state);
     state.speed.is_taken = is_speed_taken;
+    // (Behind another session no commit has shown it.)
+    state.early = early.filter(|_| state.is_in_front());
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
@@ -472,6 +582,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     state.start_way(state.main_screen(), args.way);
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
+    state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
@@ -481,6 +592,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::info!("no piece of the shell draws the locked screen: the cover is what is seen");
     }
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
+    if is_greeter {
+        state.shell.retain(|p| p.lock);
+    }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
     // Test input for the check: headless only, never on the screen.
@@ -488,6 +602,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
+        state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).map(Into::into);
         if let Some(ms) = test_hooks::parsed(Hook::PingMs) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
@@ -522,6 +637,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
+        }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
             state.lock_program.starts = std::time::Duration::from_millis(ms);
@@ -539,13 +662,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
-        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        // How long an answer of the password's check is waited for (check.rs and greet.rs), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
-            state.check.limit = std::time::Duration::from_millis(ms);
+            state.check.test_limit = Some(std::time::Duration::from_millis(ms));
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
@@ -567,16 +694,38 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
-    // Read once: whose screen this is.
-    state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    state.lock.is_greeter = is_greeter;
+    state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
-    // Headless there is nobody to ask, but for the check's own stand-in.
+    state.between_start();
+    // Headless there is nobody to ask, but for the check's own stand-in; and nobody in the setup, which
+    // no password could open again: so it is not locked.
     let service = match args.headless {
+        _ if is_setup => None,
+        false if state.lock.is_greeter => Some(greet::SOCKET.into()),
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
-    if let Some(socket) = service {
-        state.check_start(socket);
+    // Where a press of the screen reader's keys is said for keeping (reader_kept.rs). The hook is the check's.
+    let keeper = match () {
+        () if is_greeter => service.clone().map(|socket| (socket, false)),
+        () => {
+            let real = if is_setup { reader_kept::SETUP } else { reader_kept::SESSION };
+            let socket = if args.headless { test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from) } else { Some(real.into()) };
+            socket.map(|socket| (socket, !is_setup))
+        }
+    };
+    state.reader_kept.says_to(keeper);
+    match service {
+        Some(socket) if state.lock.is_greeter => state.greet_start(socket),
+        Some(socket) => state.check_start(socket),
+        None => {}
+    }
+    let leaves = if args.headless { test_hooks::var_os(Hook::Leave).map(PathBuf::from) } else { Some(leave_service::SOCKET.into()) };
+    if let Some(socket) = leaves.filter(|_| state.lock.is_greeter)
+        && let Err(e) = state.accounts_start(leave_service::LEAVE, socket)
+    {
+        tracing::warn!("the sign-in screen cannot restart the computer or shut it down: {e}");
     }
     state.lock_field();
     if state.is_in_front() {
@@ -598,10 +747,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         };
         state.restore.test_shift = of(Hook::Shift).is_some();
         state.restore.test_behind = of(Hook::Behind).is_some();
-        // The time between two signs of life (away.rs).
-        if let Some(ms) = of(Hook::AliveMs) {
-            state.away.alive_every = std::time::Duration::from_millis(ms.into());
-        }
+        // The longest between two signs of life (alive.rs).
+        state.alive.test_every = of(Hook::AliveMs).map(|ms| std::time::Duration::from_millis(ms.into()));
     }
     state.restore.is_sign_in = is_sign_in;
     let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
@@ -614,9 +761,21 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);
+    // The screen reader's keys: none at the sign-in screen. In the two setups it is the reader that the
+    // keys start there (reader_switch.rs); the stick's has no service manager to be known by.
+    let is_stick = is_setup && std::env::var_os("ROUGE_SETUP").is_some_and(|v| v == "stick");
+    if !is_greeter && let Err(e) = reader::start(&state.handle, &mut state.reader, is_stick) {
+        tracing::warn!("no screen reader gets keys: {e}");
+    }
     let _ending_file = is_session.then(|| {
-        match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
+        match login::start(&state.handle, test_hooks::var_os(Hook::WokeByFile)) {
+            Ok(login) => {
+                // (A session of this class is one that the login service does not lock.)
+                if !is_nobodys {
+                    state.lock.tells(login.clone());
+                }
+                state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
+            }
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
@@ -624,12 +783,59 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Err(e) = layout::start(&mut state, test_hooks::var_os(Hook::KeyboardFolder)) {
             tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
+        if is_greeter {
+            return None; // it has nothing to keep
+        }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
-    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
+    // An account with no choice yet is given one by its keyboards: in a person's session on a
+    // screen, and where the check lists some.
+    let is_screen = matches!(state.backend, Backend::Udev(_)) && !is_nobodys;
+    let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // The screen reader's two keys (reader_switch.rs). The kept choice is a person's alone.
+    if is_nobodys {
+        if is_setup {
+            state.voice.is_setup();
+        }
+        reader_switch::start_for_nobody(&mut state, is_setup, is_stick);
+        // (After the keys are ours: the voice starts for nobody's screen alone. Before the first picture,
+        // and nothing waits for it.)
+        if !is_setup && reader_kept::was_on() {
+            state.reader_switch.remembers();
+            state.voice_reader_remembered();
+        }
+    } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
+        tracing::warn!("whether the screen reader is on is not kept: {e}");
+    }
+    // Which apps of other makers are told Control where Command is held (translate.rs).
+    if let Err(e) = translate::start(&mut state) {
+        tracing::warn!("no app of another maker is given Command: {e}");
+    }
+    // The picture the person has chosen (chosen.rs). The sign-in screen is nobody's.
+    if args.wallpaper == wallpaper::Source::Gradient
+        && !state.lock.is_greeter
+        && let Err(e) = chosen::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
+    {
+        tracing::warn!("the wallpaper's choice is not followed: {e}");
+    }
+    // Light or dark, for the bar of a window whose app is not known to be either yet (top_edge.rs).
+    if !state.lock.is_greeter
+        && let Err(e) = top_edge::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
+    {
+        tracing::warn!("the choice of light or dark is not followed: {e}");
+    }
+    // Which of the person's apps are paused as memory runs out (paused.rs).
+    let guard = test_hooks::var_os(Hook::Memory).filter(|_| state.test_input).map(PathBuf::from);
+    if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
+        paused::start(&mut state, guard);
+    }
+    if let Some(ms) = test_hooks::parsed(Hook::MemoryLookMs).filter(|_| state.test_input) {
+        state.paused.look = std::time::Duration::from_millis(ms);
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
@@ -647,8 +853,28 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
     if is_session {
-        session::export_environment(&socket_name, session.as_deref())?;
-        shell::wait_ready(&mut state, format!("listening on {socket_name}"), start);
+        let status = if is_greeter {
+            "the sign-in screen".into()
+        } else {
+            // The stick that installs has no service manager for its one user: nothing but the setup's
+            // program runs there, and we start that ourselves (T2512). No setup waits for a manager or a
+            // bus that is late: the first picture and the keys come first.
+            if is_setup {
+                let (socket, session) = (socket_name.clone(), session.clone());
+                let tells = move || {
+                    if let Err(e) = session::export_environment(&socket, session.as_deref()) {
+                        tracing::warn!("the setup goes on with no service manager of its own: {e}");
+                    }
+                };
+                if let Err(e) = std::thread::Builder::new().name("environment".into()).spawn(tells) {
+                    tracing::warn!("the service manager is not told our display: {e}");
+                }
+            } else {
+                session::export_environment(&socket_name, session.as_deref())?;
+            }
+            format!("listening on {socket_name}")
+        };
+        shell::wait_ready(&mut state, status, start);
     }
     let screen = state.main_screen();
     state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
@@ -664,6 +890,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The shell's processes, each on a connection of its own.
     shell::start_all(&mut state);
+    let draws = test_hooks::parsed(Hook::SetupDrawsMs).map(std::time::Duration::from_millis);
+    if is_setup && (is_session || draws.is_some()) {
+        state.setup_starts(start, draws.unwrap_or(early::SETUP_DRAWS));
+    }
 
     // Which windows of the last session come back, before anything is drawn.
     state.restore_begins();
@@ -676,16 +906,31 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.spoken_turn();
+                state.sleep_turn();
+                state.early_turn();
+                state.between_turn();
+                state.switcher_row_turn();
+                state.launcher_turn();
+                state.word_list_turn();
                 state.menu_takes_pointer_back();
+                state.keyboard_follow();
                 state.pointer_follow();
                 state.restore_turn();
+                state.leave_follow();
+                state.closing_follow();
+                state.minimizing_follow();
                 state.sessions_follow();
                 state.behind_look();
+                state.alive_turn();
+                state.taken_turn();
                 let _ = state.dh.flush_clients();
+                state.clients_cut_off();
             })
             .map_err(|e| e.to_string())
     };

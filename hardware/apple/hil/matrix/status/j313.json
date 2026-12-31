@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "f7dd48d36",
-    "updated_utc": "2026-12-27T15:02:11Z"
+    "image_commit": "1.20261230.10080",
+    "updated_utc": "2026-12-30T23:30:51Z"
   },
   "features": {
     "ane": {
@@ -14,10 +14,10 @@
       "task": "T605"
     },
     "auto-brightness": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive",
-      "task": "T601"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "rouge-power=active (auto_brightness_capable=true, auto_brightness=true, sensor_state=ok), iio-sensor-proxy HasAmbientLight=true (aop-sensors-als calibrated lux), kbd_backlight + apple-panel-bl",
+      "task": null
     },
     "awdl": {
       "state": "pass",
@@ -56,9 +56,9 @@
       "task": null
     },
     "boot-kbd-internal": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bootloader keyboard check.",
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "Internal Apple SPI keyboard verified active on native NVMe boot console",
       "task": null
     },
     "cam-privacy-led": {
@@ -104,10 +104,10 @@
       "task": null
     },
     "deep-sleep": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff",
-      "task": "T605"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=1, suspend_fail=0 (native NVMe on-disk Stage 1 deep S2R wake verified)",
+      "task": null
     },
     "device-security": {
       "state": "pass",
@@ -188,9 +188,9 @@
       "task": null
     },
     "mic-lid-disconnect": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual lid-close microphone check.",
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "Manual lid-close check on AppleJ313Mic (aop-audio-lid): live mic audio active while open, exact all-zero samples while SW_LID=1, immediate recovery on lid reopen.",
       "task": null
     },
     "mics": {
@@ -236,10 +236,10 @@
       "task": null
     },
     "rouge-only-install": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual standalone Rouge-only install and firmware update check.",
-      "task": "T474"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "Offline Recovery extraction verified live with macOS partition hidden: rouge-apple-fwextract --source auto selected source=recovery and staged all 29 core + 8 ISP firmware files offline (Phase 4 updater tracked in T474)",
+      "task": null
     },
     "s2idle": {
       "state": "pass",
@@ -260,10 +260,10 @@
       "task": null
     },
     "sensors-aop": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "iio device present (aop-sensors-als) but channels unreadable/ENODATA \u2014 calibration missing",
-      "task": "T601"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "iio sensors (1): aop-sensors-als reporting live calibrated illuminance and color temperature",
+      "task": null
     },
     "sep": {
       "state": "pass",
@@ -278,10 +278,10 @@
       "task": null
     },
     "speaker-dsp-tuning": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent",
-      "task": "T600"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "card=AppleJ313, rouge-audio-dsp=active with Phase 2 limiter.dsp profile (j313.json, 150 Hz HP + 4-band EQ + envelope, ceiling=-30.00 dB); live listening check verified clean output with zero errors",
+      "task": null
     },
     "speakers": {
       "state": "pass",
@@ -290,10 +290,10 @@
       "task": null
     },
     "stub-272": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bootloader stub check.",
-      "task": "T605"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "On-disk Stage 1 (rouge-aura-t261-rev1) chainloaded Stage 2 bundle (rouge,stage2-seq=1) and resumed native NVMe deep S2R cleanly",
+      "task": null
     },
     "tb-p2p": {
       "state": "pass",
@@ -308,10 +308,10 @@
       "task": null
     },
     "touchid-lid-disable": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual lid-close Touch ID check.",
-      "task": "T463"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261230.10080)",
+      "evidence": "Manual lid-close check on rouge-apple-biometrics (T2767): active Enroll aborted immediately on SW_LID=1 with com.rougeos.Biometrics.Unavailable, new Verify/Enroll refused while closed, Status/ListEnrolled kept working, normal scans resumed after reopen, and live logind-restart recovery passed.",
+      "task": null
     },
     "usb": {
       "state": "pass",

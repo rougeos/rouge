@@ -1,7 +1,7 @@
 // Generates the icon set (@rouge-kit/icons) from its sources: every icon of Lucide at the pinned
 // version, our filled twins and our overrides layered on top (D68).
 //
-//   node scripts/generate.mjs <lucide-static package folder>      (lucide-static 1.92.0)
+//   node scripts/generate.mjs <lucide-static package folder>      (lucide-static 1.96.0)
 //
 // Sources, in order of precedence for each name:
 //   1. kit/design/icons/overrides/<name>.svg and <name>.filled.svg: our own drawings, or
@@ -24,7 +24,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PKG = join(here, "..");
 const KIT = join(PKG, "..", "..");
 const ICONS = join(KIT, "design", "icons");
-export const LUCIDE_VERSION = "1.92.0";
+export const LUCIDE_VERSION = "1.96.0";
 
 // ------------------------------------------------------------------ SVG to path data
 

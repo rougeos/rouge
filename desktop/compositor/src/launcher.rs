@@ -12,9 +12,11 @@
 //!   the one, if there are two; the other is told `closed`.
 //! - **Kept off the screen** means out of the output's layer map: it is not
 //!   drawn, hit, given the keyboard or counted as shown. It is still told its
-//!   size, the scale and that it is on the output, and it gets its frame
-//!   callbacks: a refresh apart at the most, and only for what it commits. So
-//!   what it shows at the key is not old. Presentation feedback is answered
+//!   size and the scale, and it gets its frame callbacks: a refresh apart at the
+//!   most, and only for what it commits. So what it shows at the key is not old.
+//!   Its program is told which output that is for, and that the panel is not on
+//!   it (`tell_drawn_for`): a screen reader hears of what is in the panel that it
+//!   is there and not showing (T2524). Presentation feedback is answered
 //!   `discarded`, and a popup is dismissed at once.
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
@@ -48,6 +50,8 @@
 //! - **The feed** (feed.rs) tells that piece whether its panel is `opened` or
 //!   `closed` and how often it was opened, in its state line, and
 //!   `{"launcher":"wanted"}` at a key that found no panel ready.
+//! - **The piece's own button** opens it as the key does: `{"launcher":"open"}` on
+//!   the feed, which counts once for a press on that piece (feed.rs).
 //! - **It comes back** when the piece asks, `{"launcher":"open","opening":N}`,
 //!   because an app that was started from it did not open: only for the app that
 //!   was started at that opening of it, while nobody has the keyboard for that
@@ -55,10 +59,20 @@
 //!   which says why, or `PICTURE` later if it has that. The piece asks once it
 //!   has read that the panel is `closed`: the feed and the display's connection
 //!   are two, and which is read first is not said.
+//! - **It shows one of two** (`View`, T741): the apps at Command-Space, and the list of
+//!   shortcuts at Command-?. The feed says which (`"launcherView"`), and the piece
+//!   draws it. Each key goes to its own from the other one, and puts its own away;
+//!   the piece's button goes to the other: `{"launcher":"open","view":"shortcuts"}`.
+//!   Kept, the panel is always drawn with the apps. So at Command-? it is shown once
+//!   the piece has drawn the list, or `PICTURE` later as it is. A key meanwhile is the
+//!   panel's: it is shown before the key goes on. The piece says which picture is there,
+//!   `{"launcher":"drawn","n":4}` with the number (`"launcherViews"`) that it was told with
+//!   the view: another picture may come before, as the caret goes with the keyboard.
 //! - **A timer that cannot be set:** the key does not wait then, and the kept
 //!   panel's callbacks come with its next commit. Both are said in the log.
 
 use std::{
+    cell::RefCell,
     collections::VecDeque,
     time::{Duration, Instant},
 };
@@ -66,6 +80,7 @@ use std::{
 use smithay::{
     backend::{input::InputTime, renderer::element::RenderElementStates},
     desktop::{LayerSurface, PopupManager, layer_map_for_output},
+    output::{Output, WeakOutput},
     input::keyboard::{ModifiersState, keysyms},
     reexports::{
         calloop::{
@@ -96,10 +111,27 @@ const PICTURE: Duration = Duration::from_millis(50);
 /// The openings whose times are kept.
 const SHOWN_MAX: usize = 64;
 
-/// The launcher's key: Command-Space, until the owner has chosen it. `first` is
-/// the key's first-level symbol, as for the system keys.
-pub fn is_key(first: Option<u32>, held: &ModifiersState) -> bool {
-    first == Some(keysyms::KEY_space) && held.logo && !(held.ctrl || held.alt || held.shift)
+/// What the panel shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    #[default]
+    Apps,
+    Shortcuts,
+}
+
+/// What a key asks the panel for: Command-Space, until the owner has chosen it, the
+/// apps, and Command-? the list of shortcuts. `first` is the key's first-level symbol,
+/// as for the system keys, and `typed` the one it types: the question mark has another
+/// place on each layout, with Shift on most.
+pub fn view_of_key(first: Option<u32>, typed: u32, held: &ModifiersState) -> Option<View> {
+    if !held.logo || held.ctrl || held.alt {
+        None
+    } else if first == Some(keysyms::KEY_space) && !held.shift {
+        Some(View::Apps)
+    } else {
+        (typed == keysyms::KEY_question).then_some(View::Shortcuts)
+    }
 }
 
 /// A press of the key that waits for the panel.
@@ -113,6 +145,14 @@ pub struct Waits {
     /// buttons that were held.
     from: Instant,
     /// Wakes when the wait is over, one way or the other.
+    timer: RegistrationToken,
+}
+
+/// The key found the panel ready and with the other view: shown with its next picture.
+#[derive(Debug)]
+struct Turns {
+    key_us: u64,
+    /// Wakes when that is waited for no longer.
     timer: RegistrationToken,
 }
 
@@ -161,7 +201,7 @@ pub fn tell_size(l: &LayerSurface, size: Size<i32, Logical>, answers: bool) {
 /// The panel stands in the middle of the output: with no edge and no margin, a
 /// layer surface is centered, at the size given here. Each commit brings back
 /// what it asked for.
-fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
+pub fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
     with_states(surface, |states| {
         let mut state = states.cached_state.get::<LayerSurfaceCachedState>();
         let state = state.current();
@@ -169,9 +209,50 @@ fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
     });
 }
 
+/// The output that a surface which is off the screen was on or told of last.
+#[derive(Default)]
+struct DrawnFor(RefCell<WeakOutput>);
+
+/// The surfaces of `l`, which is off the screen, are told that they came on `output` and left it, once until it is
+/// another one. A program goes by the last output that a surface was on, and closes the surface as that one is gone.
+/// `was_on`: they are off the screen since now, and were told so as they left it.
+pub fn tell_drawn_for(l: &LayerSurface, output: &Output, was_on: bool) {
+    l.with_surfaces(|s, states| {
+        states.data_map.insert_if_missing(DrawnFor::default);
+        let last = states.data_map.get::<DrawnFor>().unwrap().0.replace(output.downgrade());
+        if !was_on && last != *output {
+            output.enter(s);
+            output.leave(s);
+        }
+    });
+}
+
+/// What a layer surface that is off the screen is owed: (frame callbacks went out, some wait for
+/// `due`). Its surfaces are told which output they are drawn for, and feedback is `discarded`.
+pub fn call_off_screen(l: &LayerSurface, output: &Output, time: Duration, due: Duration) -> (bool, bool) {
+    tell_drawn_for(l, output, false);
+    let (mut sent, mut owed) = (false, false);
+    l.with_surfaces(|_, states| {
+        let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
+        feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
+        let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+        let pending = &mut attrs.current().frame_callbacks;
+        if pending.is_empty() {
+            return;
+        }
+        if time >= due {
+            pending.drain(..).for_each(|cb| cb.done(time.as_millis() as u32));
+            sent = true;
+        } else {
+            owed = true;
+        }
+    });
+    (sent, owed)
+}
+
 /// The panel's size: what it asked for, as far as the output has it, and the
 /// output's where it asked for 0.
-fn fitted(asked: Size<i32, Logical>, output: Size<i32, Logical>) -> Size<i32, Logical> {
+pub fn fitted(asked: Size<i32, Logical>, output: Size<i32, Logical>) -> Size<i32, Logical> {
     let one = |asked: i32, all: i32| if asked == 0 { all } else { asked.min(all) };
     (one(asked.w, output.w), one(asked.h, output.h)).into()
 }
@@ -183,6 +264,14 @@ pub struct Launcher {
     is_open: bool,
     /// How often it was, since the compositor started.
     openings: u64,
+    /// What it shows or is to show: the apps, while it is kept and no key waits.
+    view: View,
+    /// How often that became another; the newest of these the piece says it has drawn, and the
+    /// newest that counts, as its picture is here or was seen without.
+    views: u64,
+    said: u64,
+    drew: u64,
+    turns: Option<Turns>,
     /// What its last commit asked for and had.
     asked: Size<i32, Logical>,
     had_buffer: bool,
@@ -197,6 +286,9 @@ pub struct Launcher {
     /// screen; and whether such a frame is on its way.
     key_us: Option<u64>,
     is_queued: bool,
+    /// How many frames with it were drawn since it opened, for the checks: 1
+    /// is its first picture.
+    frames: u64,
     /// From the key to the screen, in microseconds, the last ones.
     shown_us: VecDeque<u64>,
     /// `PATIENCE` and `GIVEN_UP`, shorter for the check.
@@ -212,6 +304,11 @@ impl Default for Launcher {
             surface: None,
             is_open: false,
             openings: 0,
+            view: View::Apps,
+            views: 0,
+            said: 0,
+            drew: 0,
+            turns: None,
             asked: Size::default(),
             had_buffer: false,
             called: None,
@@ -220,6 +317,7 @@ impl Default for Launcher {
             was_ended: false,
             key_us: None,
             is_queued: false,
+            frames: 0,
             shown_us: VecDeque::new(),
             patience: PATIENCE,
             given_up: GIVEN_UP,
@@ -240,16 +338,32 @@ impl Launcher {
         self.kept().is_some_and(|l| l.layer_surface() == surface)
     }
 
-    /// How the feed says it: whether the panel is on the screen, and how often
-    /// it came there. (A state that was over before its line was sent is seen
-    /// in the count.)
-    pub fn told(&self) -> (&'static str, u64) {
-        (if self.is_open { "opened" } else { "closed" }, self.openings)
+    /// How the feed says it: whether the panel is on the screen, how often it
+    /// came there, what it is to show and the number of that. (A state that was over
+    /// before its line was sent is seen in the count.)
+    pub fn told(&self) -> (&'static str, u64, View, u64) {
+        (if self.is_open { "opened" } else { "closed" }, self.openings, self.view, self.views)
+    }
+
+    /// The piece has not drawn what it is to show.
+    fn is_stale(&self) -> bool {
+        self.drew < self.views
+    }
+
+    fn is_to_show(&mut self, view: View) -> bool {
+        let is_another = std::mem::replace(&mut self.view, view) != view;
+        self.views += u64::from(is_another);
+        is_another
     }
 
     /// Which opening of the panel this is, while it is on the screen.
     pub fn opening(&self) -> Option<u64> {
         self.is_open.then_some(self.openings)
+    }
+
+    /// How many frames with the open panel were drawn since it opened.
+    pub fn frames(&self) -> u64 {
+        self.frames
     }
 
     /// A frame was handed to the screen, with what `states` say: whether the
@@ -261,6 +375,7 @@ impl Launcher {
         }
         self.is_queued = is_in;
         if is_in {
+            self.frames += 1;
             self.was_ended = false;
         }
     }
@@ -295,7 +410,7 @@ impl Comp {
         let l = &self.launcher;
         serde_json::json!({
             "surface": l.surface.is_some(), "ready": self.launcher_is_ready(), "open": l.is_open, "waits": l.waits.is_some(),
-            "ended": l.was_ended, "shown_us": l.shown_us, "openings": l.openings,
+            "ended": l.was_ended, "shown_us": l.shown_us, "openings": l.openings, "view": l.view, "turns": l.turns.is_some(),
         })
     }
 
@@ -352,7 +467,7 @@ impl Comp {
     /// Whether nobody may be given the keyboard but who has it. The surface beside
     /// the desktop's area (edge.rs) makes way for the panel.
     fn launcher_is_kept_out(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_over_edge().is_some()
+        self.input_is_taken() || self.exclusive_over_edge().is_some()
     }
 
     /// A surface committed. True if it is the panel's and kept off the screen:
@@ -387,7 +502,7 @@ impl Comp {
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
-            crate::shell::layer_committed(self, i, first, has, None);
+            crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
         if !self.launcher_answer() && !self.launcher_comes_back() {
@@ -401,8 +516,13 @@ impl Comp {
         if !self.buttons_down.is_empty() || !self.launcher_is_ready() {
             return false;
         }
-        let Some(w) = self.launcher_forget() else { return false };
+        let Some(w) = self.launcher_waits_no_more() else { return false };
         if self.launcher_is_kept_out() {
+            self.launcher_is_to_show(View::Apps);
+            return false;
+        }
+        if self.launcher.is_stale() {
+            self.launcher_turns(w.key_us);
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -450,8 +570,9 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The output changed: the kept panel is told its size on it, once it has
-    /// had its first; the open one has its own when the layer map is arranged,
+    /// The output changed, or is another one: the kept panel is told its size on
+    /// it, once it has had its first, and which one it is while the old one is
+    /// there still; the open one has its own when the layer map is arranged,
     /// which is next.
     pub fn launcher_lay(&mut self) {
         let Some(l) = self.launcher.surface.clone().filter(IsAlive::alive) else { return };
@@ -459,35 +580,20 @@ impl Comp {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
             tell_size(&l, self.launcher_size(), false);
+            tell_drawn_for(&l, &self.screens[self.main_screen()].output, false);
         }
     }
 
-    /// What the kept panel is owed. Its surfaces are told that they are on the
-    /// output (once each): they are drawn for it. The feedback of a picture that
-    /// is not on the screen is `discarded`. The frame callbacks go at once, or a
-    /// refresh after the last ones: there is one only for what it committed.
+    /// What the kept panel is owed. Its surfaces are told which output they are
+    /// drawn for. The feedback of a picture that is not on the screen is
+    /// `discarded`. The frame callbacks go at once, or a refresh after the last
+    /// ones: there is one only for what it committed.
     fn launcher_call(&mut self) {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
         let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
-        let (mut sent, mut owed) = (false, false);
         let output = self.screens[self.main_screen()].output.clone();
-        l.with_surfaces(|s, states| {
-            output.enter(s);
-            let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
-            feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
-            let mut attrs = states.cached_state.get::<SurfaceAttributes>();
-            let pending = &mut attrs.current().frame_callbacks;
-            if pending.is_empty() {
-                return;
-            }
-            if time >= due {
-                pending.drain(..).for_each(|cb| cb.done(time.as_millis() as u32));
-                sent = true;
-            } else {
-                owed = true;
-            }
-        });
+        let (sent, owed) = call_off_screen(&l, &output, time, due);
         if sent {
             self.launcher.called = Some(time);
         }
@@ -504,14 +610,58 @@ impl Comp {
         }
     }
 
-    /// Its key, once the keyboard is done with it (state.rs, `key_input`).
-    pub fn launcher_key(&mut self, time: InputTime) {
+    /// What the panel shows, or is to show: the piece is told, and draws it.
+    fn launcher_is_to_show(&mut self, view: View) {
+        if self.launcher.is_to_show(view) {
+            self.feed_launcher();
+        }
+    }
+
+    /// The piece says that it has drawn the view it was told with this number.
+    pub fn launcher_says_drawn(&mut self, n: u64) {
+        if n <= self.launcher.views {
+            self.launcher.said = n;
+        }
+    }
+
+    /// Once a turn of the loop, after all that came in it: what the piece says counts once its
+    /// picture is here, and a panel that waits for it opens.
+    pub fn launcher_turn(&mut self) {
+        if self.launcher.said <= self.launcher.drew {
+            return;
+        }
+        let client = self.launcher_piece().and_then(|i| self.shell[i].client.as_ref());
+        if client.is_some_and(|c| self.held.has(c)) {
+            return;
+        }
+        self.launcher.drew = self.launcher.said;
+        if !self.launcher.is_stale() {
+            self.launcher_turned();
+        }
+    }
+
+    /// The panel's own button for `view`: the open panel stays, whatever it shows.
+    pub fn launcher_goes_to(&mut self, view: View, time: InputTime) {
         if self.launcher.is_open {
+            self.launcher_is_to_show(view);
+        } else {
+            self.launcher_key(view, time);
+        }
+    }
+
+    /// The key of a view, once the keyboard is done with it (state.rs, `key_input`), or a
+    /// press on the piece's own button for the panel (feed.rs).
+    pub fn launcher_key(&mut self, view: View, time: InputTime) {
+        let is_its = self.launcher.view == view;
+        if self.launcher.is_open {
+            if !is_its {
+                return self.launcher_is_to_show(view);
+            }
             self.opening_ends();
             return self.launcher_close("its key");
         }
         // Pressed again while it waits, it is taken back.
-        let was_waiting = self.launcher_forget().is_some();
+        let was_waiting = self.launcher_forget().is_some() && is_its;
         if self.launcher_is_kept_out() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
@@ -519,15 +669,51 @@ impl Comp {
         let (now, is_ready) = (Instant::now(), self.launcher_is_ready());
         // Before the keyboard is given back: it is the panel's next.
         if !was_waiting && is_ready && self.buttons_down.is_empty() {
-            return self.launcher_open(Some(time.micros()));
+            self.launcher_is_to_show(view);
+            return if self.launcher.is_stale() { self.launcher_turns(time.micros()) } else { self.launcher_open(Some(time.micros())) };
         }
         self.opening_over("the launcher's key");
         if was_waiting {
             return;
         }
+        self.launcher_is_to_show(view);
         self.launcher_wait(time.micros(), now, now);
         if !is_ready {
             self.feed_launcher_wanted();
+        }
+    }
+
+    /// The panel is shown once the piece has drawn its view, or `PICTURE` later as it is.
+    fn launcher_turns(&mut self, key_us: u64) {
+        let timer = self.handle.insert_source(Timer::from_duration(self.launcher.picture), |_, _, state| {
+            // (This timer ends by itself.)
+            if let Some(t) = state.launcher.turns.take() {
+                state.launcher_open_turned(t.key_us);
+            }
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(timer) => self.launcher.turns = Some(Turns { key_us, timer }),
+            Err(e) => {
+                tracing::warn!("the launcher does not wait for its picture: no timer ({e})");
+                self.launcher_open(Some(key_us));
+            }
+        }
+    }
+
+    /// Its picture is there, or a key comes that is the panel's: a panel that waited for it opens.
+    pub fn launcher_turned(&mut self) {
+        if let Some(t) = self.launcher.turns.take() {
+            self.handle.remove(t.timer);
+            self.launcher_open_turned(t.key_us);
+        }
+    }
+
+    fn launcher_open_turned(&mut self, key_us: u64) {
+        if self.launcher_is_ready() && !self.launcher_is_kept_out() {
+            self.launcher_open(Some(key_us));
+        } else {
+            self.launcher_is_to_show(View::Apps);
         }
     }
 
@@ -542,8 +728,9 @@ impl Comp {
             return;
         }
         let s = &mut self.launcher;
-        (s.is_open, s.key_us, s.is_queued) = (true, key_us, false);
+        (s.is_open, s.key_us, s.is_queued, s.frames) = (true, key_us, false, 0);
         s.openings += 1;
+        s.drew = s.views;
         self.feed_launcher();
         self.layers_changed();
     }
@@ -560,7 +747,9 @@ impl Comp {
     fn launcher_shut(&mut self, l: &LayerSurface, by: &str) {
         tracing::debug!("the launcher closes: {by}");
         let s = &mut self.launcher;
-        (s.is_open, s.key_us, s.is_queued) = (false, None, false);
+        (s.is_open, s.key_us, s.is_queued, s.frames) = (false, None, false, 0);
+        // (Told with the rest, below.)
+        s.is_to_show(View::Apps);
         self.end_menus_of(l.wl_surface());
         // The ones with no grab: nothing else ends them.
         let popups: Vec<_> = PopupManager::popups_for_surface(l.wl_surface()).map(|(p, _)| p).collect();
@@ -569,6 +758,7 @@ impl Comp {
         }
         let output = self.screens[self.main_screen()].output.clone();
         layer_map_for_output(&output).unmap_layer(l);
+        tell_drawn_for(l, &output, true);
         self.feed_launcher();
         self.layers_changed();
     }
@@ -594,7 +784,7 @@ impl Comp {
     /// The key waits, from `from` on for a panel. Nothing waits without its
     /// timer: a key that opened something long after would be a surprise.
     fn launcher_wait(&mut self, key_us: u64, since: Instant, from: Instant) {
-        self.launcher_forget();
+        self.launcher_waits_no_more();
         let over = since + self.launcher.given_up;
         // Not while a button is held: the panel may be ready, and is not looked at.
         let drew = self.launcher_piece().and_then(|i| self.shell[i].drew).filter(|_| self.buttons_down.is_empty());
@@ -612,15 +802,27 @@ impl Comp {
     }
 
     /// The wait is over, whatever became of it.
-    pub fn launcher_forget(&mut self) -> Option<Waits> {
+    fn launcher_waits_no_more(&mut self) -> Option<Waits> {
         let w = self.launcher.waits.take()?;
         self.handle.remove(w.timer);
         Some(w)
     }
 
+    /// The key that waits, for a panel or its picture, opens nothing any more.
+    pub fn launcher_forget(&mut self) -> Option<Waits> {
+        if let Some(t) = self.launcher.turns.take() {
+            self.handle.remove(t.timer);
+        }
+        let w = self.launcher_waits_no_more();
+        if !self.launcher.is_open {
+            self.launcher_is_to_show(View::Apps);
+        }
+        w
+    }
+
     /// The wait goes on, with its times looked at again.
     fn launcher_wait_on(&mut self, from: Option<Instant>) {
-        if let Some(w) = self.launcher_forget() {
+        if let Some(w) = self.launcher_waits_no_more() {
             self.launcher_wait(w.key_us, w.since, from.unwrap_or(w.from));
         }
     }
@@ -673,17 +875,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_key_is_command_space_alone() {
-        let space = Some(keysyms::KEY_space);
+    fn the_keys_are_command_space_alone_and_command_question_mark() {
+        const SPACE: (Option<u32>, u32) = (Some(keysyms::KEY_space), keysyms::KEY_space);
+        const QUESTION: (Option<u32>, u32) = (Some(keysyms::KEY_slash), keysyms::KEY_question);
+        let of = |(first, typed), held: &ModifiersState| view_of_key(first, typed, held);
         let logo = ModifiersState { logo: true, ..Default::default() };
-        assert!(is_key(space, &logo));
+        let shifted = ModifiersState { shift: true, ..logo };
+        assert_eq!(of(SPACE, &logo), Some(View::Apps));
+        assert_eq!(of(QUESTION, &shifted), Some(View::Shortcuts));
+        // A layout that has it without Shift.
+        assert_eq!(of((Some(keysyms::KEY_question), keysyms::KEY_question), &logo), Some(View::Shortcuts));
         // Caps Lock changes nothing.
-        assert!(is_key(space, &ModifiersState { caps_lock: true, ..logo }));
-        assert!(!is_key(space, &ModifiersState::default()));
-        assert!(!is_key(Some(keysyms::KEY_a), &logo));
-        assert!(!is_key(None, &logo));
-        for held in [ModifiersState { ctrl: true, ..logo }, ModifiersState { alt: true, ..logo }, ModifiersState { shift: true, ..logo }] {
-            assert!(!is_key(space, &held), "{held:?}");
+        assert_eq!(of(SPACE, &ModifiersState { caps_lock: true, ..logo }), Some(View::Apps));
+        assert_eq!(of(QUESTION, &ModifiersState { caps_lock: true, ..shifted }), Some(View::Shortcuts));
+        for (key, held) in [
+            (SPACE, ModifiersState::default()),
+            (SPACE, shifted),
+            ((Some(keysyms::KEY_a), keysyms::KEY_a), logo),
+            ((Some(keysyms::KEY_slash), keysyms::KEY_slash), logo),
+            ((None, keysyms::KEY_NoSymbol), logo),
+            (QUESTION, ModifiersState { shift: true, ..Default::default() }),
+        ] {
+            assert_eq!(of(key, &held), None, "{key:?} {held:?}");
+        }
+        for held in [ModifiersState { ctrl: true, ..logo }, ModifiersState { alt: true, ..logo }] {
+            assert_eq!((of(SPACE, &held), of(QUESTION, &ModifiersState { shift: true, ..held })), (None, None), "{held:?}");
         }
     }
 

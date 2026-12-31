@@ -138,6 +138,14 @@ export type PinResult =
   /** Items that no app can be given: a link, a pipe, a device; where folders are chosen, Home as a whole, a hidden
    *  folder in it, and what is neither in Home nor on a disk that was put in. Their indexes. */
   | { readonly kind: "notAllowed"; readonly items: readonly number[] }
+  /** A save: new names that the folder's disk does not take, as FAT, exFAT and NTFS do with `what?.txt`. Their
+   *  indexes. Nothing is held. */
+  | { readonly kind: "nameRefused"; readonly items: readonly number[] }
+  /** A save over files on an NTFS disk that has too little room for it: saving there could lose the old file.
+   *  Their indexes. Nothing is held. */
+  | { readonly kind: "noRoom"; readonly items: readonly number[] }
+  /** The same, where the disk did not say how much room it has: not to be told as safe. */
+  | { readonly kind: "roomUnknown"; readonly items: readonly number[] }
   /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. It
    *  comes at once, whatever the disk does. */
   | { readonly kind: "superseded" };

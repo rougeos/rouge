@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """A second implementation of the keeper's derivation, to check the fixed
 answers in the crate's tests against something that shares no code with it.
 

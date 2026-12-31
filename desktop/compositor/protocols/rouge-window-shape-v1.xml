@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_window_shape_v1">
-  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
   <interface name="rouge_window_shape_manager_v1" version="4">
     <description summary="a window's shape, for the frame the compositor keeps around it">
@@ -123,7 +123,8 @@
     <request name="set_controls">
       <description summary="where the compositor puts its three buttons">
         The start edge (x) and the center line (y) of the block of close,
-        minimize and zoom buttons, drawn by the compositor in the classic order
+        minimize and zoom buttons (of their discs, not of what is drawn around
+        them), drawn by the compositor in the classic order
         above the content, and working when the client does not answer. The
         block's size is the compositor's and is not told to the client in this
         version (the client takes it from its own theme, the numbers the painter
@@ -144,8 +145,9 @@
         just outside the window's edge, the three buttons, and the title bar of a
         window that has the compositor's frame. It says how the window is drawn,
         not what the user prefers, so a client sends it again whenever it draws
-        itself in the other appearance. Light is the default, and what a client
-        that never sends it gets.
+        itself in the other appearance. Light is the default. For a client that
+        never sends it and has the compositor's frame, the compositor may judge by
+        what the window shows; one that sends it is taken at its word.
       </description>
       <arg name="appearance" type="uint" enum="appearance"/>
     </request>

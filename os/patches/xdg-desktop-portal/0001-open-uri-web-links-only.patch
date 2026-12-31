@@ -1,0 +1,161 @@
+Subject: OpenURI: web links and apps' own links, and the backend is asked for each
+
+Against xdg-desktop-portal 1.22.2. Decision D255: a sandboxed app may open
+a web link, http and https alone, only right after a press in that app.
+D473: a browser may also open a link of an app's own kind, such as
+example://, in the app that declares it. The front end learns nothing of
+presses or of browsers, so the desktop's AppChooser backend judges each
+request, and the front end:
+
+1. asks the backend for every request, also where it would have opened the
+   default app by itself;
+2. refuses, before the backend is asked, every link that neither begins
+   with "http://" or "https://", in that spelling, nor has a kind of an
+   app's own: a well formed scheme in small letters that is not one of the
+   system's (system_kinds, and names that start with "rouge-" or
+   "com.rougeos.");
+3. refuses OpenFile and OpenDirectory;
+4. answers SchemeSupported with true for http and https alone.
+
+A refusal is org.freedesktop.portal.Error.NotAllowed, as for a system that
+has application handlers disabled.
+
+is_allowed_uri() is the one place where the kind of a link is judged.
+
+diff --git a/src/open-uri.c b/src/open-uri.c
+index 79e36f7..f4a8da3 100644
+--- a/src/open-uri.c
++++ b/src/open-uri.c
+@@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
+   return xdp_get_app_id_from_desktop_id (desktop_id);
+ }
+ 
++/* Rouge: the kinds of link that are the system's own, never an app's. The
++ * same list as os/services/apps/src/links.rs, held equal by a test.
++ */
++static const char * const system_kinds[] = {
++  "about", "admin", "afc", "afp", "appstream", "apt", "archive", "blob",
++  "burn", "calendar", "callto", "cdda", "chrome", "chrome-devtools",
++  "chrome-extension", "chrome-search", "chrome-untrusted", "cid", "computer",
++  "content", "cups", "data", "dav", "dav+sd", "davs", "davs+sd", "devtools",
++  "dns", "dns-sd", "edge", "fax", "feed", "file", "filesystem", "flatpak",
++  "flatpak+http", "flatpak+https", "ftp", "ftpes", "ftpis", "ftps", "geo",
++  "ghelp", "git", "google-drive", "gopher", "gphoto2", "help", "http", "https",
++  "im", "info", "intent", "ipp", "ipps", "irc", "ircs", "jar", "javascript",
++  "ldap", "ldaps", "magnet", "mailto", "man", "mid", "mms", "moz-extension",
++  "moz-icon", "mtp", "network", "news", "nfs", "nntp", "onedrive", "rdp",
++  "recent", "res", "resource", "rtmp", "rtsp", "sftp", "sip", "sips", "sms",
++  "smb", "smsto", "snap", "snews", "spice", "ssh", "svn", "tel", "telnet",
++  "trash", "urn", "vbscript", "view-source", "vnc", "webcal", "webcals", "ws",
++  "wss", "xmpp",
++};
++
++/* Rouge: whether the first length bytes of scheme name a kind of link of an
++ * app's own (D473): well formed, in small letters, and none of the system's.
++ */
++static gboolean
++is_app_kind (const char *scheme, size_t length)
++{
++  size_t i;
++
++  if (length < 2 || length > 255 || scheme[0] < 'a' || scheme[0] > 'z')
++    return FALSE;
++  for (i = 1; i < length; i++)
++    if (!((scheme[i] >= 'a' && scheme[i] <= 'z') ||
++          (scheme[i] >= '0' && scheme[i] <= '9') ||
++          scheme[i] == '+' || scheme[i] == '-' || scheme[i] == '.'))
++      return FALSE;
++  if (length >= 5 && strncmp (scheme, "rouge", 5) == 0 &&
++      (length == 5 || strchr ("+-.", scheme[5]) != NULL))
++    return FALSE;
++  if (length >= 12 && strncmp (scheme, "com.rougeos.", 12) == 0)
++    return FALSE;
++  for (i = 0; i < sizeof system_kinds / sizeof system_kinds[0]; i++)
++    if (strlen (system_kinds[i]) == length &&
++        strncmp (system_kinds[i], scheme, length) == 0)
++      return FALSE;
++  return TRUE;
++}
++
++/* Rouge: the one place where the kind of a link is judged. Web links, in this
++ * spelling, and links of an app's own kind: every other is refused. Who may
++ * open which is the desktop backend's to judge.
++ */
++static gboolean
++is_allowed_uri (const char *uri)
++{
++  const char *colon;
++
++  if (g_str_has_prefix (uri, "http://") || g_str_has_prefix (uri, "https://"))
++    return TRUE;
++  colon = strchr (uri, ':');
++  return colon != NULL && is_app_kind (uri, colon - uri);
++}
++
++static gboolean
++refuse (GDBusMethodInvocation *invocation)
++{
++  g_dbus_method_invocation_return_error (invocation,
++                                         XDG_DESKTOP_PORTAL_ERROR,
++                                         XDG_DESKTOP_PORTAL_ERROR_NOT_ALLOWED,
++                                         "Only web links and apps' own links can be opened");
++  return G_DBUS_METHOD_INVOCATION_HANDLED;
++}
++
+ static gboolean
+ is_file_uri (const char *uri)
+ {
+@@ -845,6 +917,9 @@ handle_open_in_thread_func (GTask *task,
+ 
+   g_debug ("%s", reason);
+ 
++  /* Rouge: the backend judges every request. */
++  skip_app_chooser = FALSE;
++
+   if (skip_app_chooser)
+     {
+       const char *app = NULL;
+@@ -938,7 +1013,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+       return G_DBUS_METHOD_INVOCATION_HANDLED;
+     }
+ 
+-  app_info = g_app_info_get_default_for_uri_scheme (arg_scheme);
++  /* Rouge: true for web links alone: an app's own kind is opened by a browser
++   * alone, and which apps are installed is not said to every app.
++   */
++  if (g_str_equal (arg_scheme, "http") || g_str_equal (arg_scheme, "https"))
++    app_info = g_app_info_get_default_for_uri_scheme (arg_scheme);
+ 
+   g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
+   g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
+@@ -970,6 +1049,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+       return G_DBUS_METHOD_INVOCATION_HANDLED;
+     }
+ 
++  /* Rouge */
++  if (!is_allowed_uri (arg_uri))
++    return refuse (invocation);
++
+   if (!g_variant_lookup (arg_options, "writable", "b", &writable))
+     writable = FALSE;
+ 
+@@ -1006,6 +1089,9 @@ handle_open_file (XdpDbusOpenURI *object,
+                  GVariant *arg_fd,
+                  GVariant *arg_options)
+ {
++  /* Rouge: files and folders are not opened through this portal. */
++  return refuse (invocation);
++
+   OpenURI *open_uri = (OpenURI *) object;
+   XdpRequest *request = xdp_request_from_invocation (invocation);
+   g_autoptr(GTask) task = NULL;
+@@ -1067,6 +1153,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+                        GVariant *arg_fd,
+                        GVariant *arg_options)
+ {
++  /* Rouge: files and folders are not opened through this portal. */
++  return refuse (invocation);
++
+   OpenURI *open_uri = (OpenURI *) object;
+   XdpRequest *request = xdp_request_from_invocation (invocation);
+   g_autoptr(GTask) task = NULL;

@@ -16,13 +16,15 @@ not run, with why. Nothing is installed. A new check of this kind is a line in
 CHECKS, not a step of the workflow.
 """
 import concurrent.futures
+import fcntl
 import os
+import signal
 import subprocess
 import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-LIMIT = 240  # seconds for one check
+LIMIT = 600  # seconds for one check
 PY = ["python3", "-I", "-B"]
 
 
@@ -32,6 +34,9 @@ def check(name, *commands, linux=None, timed=False):
 
 
 CHECKS = [
+    # AGENTS.md is read whole by every harness (T2585).
+    check("AGENTS.md is short enough to be read whole",
+          PY + ["os/tools/agents-size", "self-test"], PY + ["os/tools/agents-size"]),
     # The services checker against its planted faults (T213), as a user (an
     # unreadable folder) and as root (a device node, a file capability).
     check("self-test of the services checker, as a user", PY + ["os/tools/service-check-test"]),
@@ -49,20 +54,29 @@ CHECKS = [
     # The absence list's own check: a clean image passes; a listed
     # element carried, a failed listing and a name that is no element fail.
     check("self-test of the product absence check", ["os/tools/product-absent", "self-test"]),
+    # The translator for 32-bit programs is off in an image (T2408): each way
+    # of turning it on, planted in a made-up root.
+    check("self-test of os/tools/translate-32-off", PY + ["os/tools/translate-32-off", "self-test"]),
     # Which keepers of the machine's secret an image carries (T260).
     check("self-test of os/tools/keepers-check", PY + ["os/tools/keepers-check", "self-test"]),
     # How long the keys of other people's app sources last (T1172).
     check("self-test of os/tools/key-days", PY + ["os/tools/key-days", "self-test"]),
     # The moving tag's decisions on each case (T214), with no registry.
-    check("self-test of os/tools/lab-tag", ["os/tools/lab-tag", "self-test"]),
+    check("self-test of os/tools/dev-tag", ["os/tools/dev-tag", "self-test"]),
     # The version helper and the label rewrite of sealing (T325).
     check("self-test of the version helper and os/tools/oci-labels",
           PY + ["os/files/update/rouge_version.py", "self-test"], PY + ["os/tools/oci-labels", "self-test"]),
+    # The time that the image's apps are stamped with follows the pin (T515).
+    check("the date of the image's apps is not older than their pinned commit",
+          PY + ["os/tools/app-date-check", "self-test"], PY + ["os/tools/app-date-check"]),
     # Every element of ours is in a cache list, or of a kind not cached on
     # purpose (T411), and in a group of the reproducibility check or named as
     # not compared (T264).
     check("every element is in os/tools/own-elements",
           ["os/tools/own-elements", "self-test"], ["os/tools/own-elements", "check"]),
+    # What a crate takes in from outside its folder is in its element (T2597).
+    check("self-test of os/tools/include-check", PY + ["os/tools/include-check", "self-test"]),
+    check("every element stages what its crates take in", PY + ["os/tools/include-check"]),
     # Every license or notice file and every lock file has its line in
     # settings-notices.toml (Kit's T1595; kit/docs/notices.md).
     check("every license notice is on the list that Settings shows", PY + ["kit/tests/ci/notices.py", "--files"]),
@@ -70,28 +84,54 @@ CHECKS = [
     check("self-test of os/tools/build-again", PY + ["os/tools/build-again", "self-test"]),
     # The desktop entries' check's refused kinds (T576).
     check("self-test of os/tools/desktop-entries-check", PY + ["os/tools/desktop-entries-check", "self-test"]),
+    # The "is it really you?" actions: each fault planted, and the
+    # repository's list (T2530).
+    check("the actions that ask whether it is you",
+          PY + ["os/tools/auth-actions-lint", "self-test"],
+          PY + ["os/tools/auth-actions-lint", "list", "os/files/auth-actions/auth-actions.list"]),
     # The kinds no app opens by a click (T576).
     check("self-test of os/tools/not-opened-kinds", PY + ["os/tools/not-opened-kinds", "self-test"]),
     # The Flatpak ceiling's lint (T277).
     check("self-test of os/tools/flatpak-ceiling-lint", PY + ["os/tools/flatpak-ceiling-lint", "self-test"]),
+    # The product's list, which no image carries yet (T345).
+    check("the product's Flatpak ceiling passes the lint",
+          PY + ["os/tools/flatpak-ceiling-lint", "product", "os/files/flatpak-ceiling/ceiling"]),
+    check("the product's Flatpak ceiling holds the TEST image's lines",
+          PY + ["os/tools/flatpak-ceiling-lint", "compare", "os/files/test-flatpak/ceiling",
+                "os/files/flatpak-ceiling/ceiling"]),
+    # What an image gives an app of ours beyond the ceiling (T2403).
+    check("the grant files that we ship pass the lint", PY + ["os/tools/flatpak-ceiling-lint", "grants", "os/files"]),
     # What the compositor offers, the list against its table at the pinned
     # commit, which is fetched when it is not there (T611; os/docs/apps.md).
     check("the list of what the compositor offers is its table",
           PY + ["os/tools/offered-globals-check", "self-test"], PY + ["os/tools/offered-globals-check"]),
     # rouge-install's decisions on each case, with no disk (T214).
     check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"], timed=True),
+    # The keys the installer puts into the firmware, against a made-up one
+    # (T2361).
+    check("unit tests of rouge-enroll", PY + ["os/tests/test_enroll.py"],
+          linux="needs Linux (the cryptography library as the images have it)"),
     # The installer's service and the stick's mode (T1561).
     check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
           timed=True),
+    # What the stick says when its screen cannot be shown (T2512).
+    check("unit tests of the stick's text without a screen", ["python3", "-B", "os/tests/test_setup_screen_failed.py"]),
     # Every part of the accounts test has its row in the table (T1498).
     check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
+    # And of the updates test (T2583).
+    check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
-    check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
+    check("self-test of os/tools/from-branch", PY + ["os/tools/from-branch", "self-test"]),
     # Which cache entries are deleted (T2107).
     check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
     # What is saved under an exact name, and that name (T2107).
+    check("self-test of os/tools/ci-keys", ["os/tools/ci-keys", "self-test"]),
     check("self-test of os/tools/own-cache and os/tools/ci-blobs-key",
           ["os/tools/own-cache", "self-test"], ["os/tools/ci-blobs-key", "self-test"]),
+    # The count of the Mac's virtual machines and the wait for room (T2639).
+    check("self-test of os/tools/mac-vm", PY + ["os/tools/mac-vm", "self-test"]),
+    # A compositor build tried on a running TEST machine (T210).
+    check("self-test of os/tools/desktop-loop", PY + ["os/tools/desktop-loop", "self-test"]),
     # The dev image's publishing and start check (D189, T214).
     check("self-test of os/tools/dev-publish", PY + ["os/tools/dev-publish", "self-test"]),
     # The Mac's published image holds no firmware of Apple's or of its radio
@@ -99,7 +139,7 @@ CHECKS = [
     check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
     check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
     # rouge-update's decisions (T262).
-    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+    check("unit tests of rouge-update", PY + ["os/tests/rouge-update-unit.py"],
           timed=True),
     # Game mode: what it refuses, sets and gives back (T1955).
     check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
@@ -110,15 +150,27 @@ CHECKS = [
           linux="needs Linux (seal-image refuses a Mac's architecture)"),
     # The comparison of a unit's locks with its process (test G22, T1692).
     check("self-test of os/tests/unit-locks-guest.py", PY + ["os/tests/test_unit_locks.py"]),
+    # The wait that the scripts inside a test's machine share (T2587).
+    check("self-test of os/tests/guest_lib.py's wait", PY + ["os/tests/test_guest_lib.py"]),
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
+    # What an agent's own hosted job refuses and may reach (T2606).
+    check("self-test of os/tools/hosted and os-job.yml", PY + ["os/tools/hosted", "self-test"]),
     # What the computer itself remembers (T863): which files are refused.
     check("self-test of the computer's memory (test_computer.py)", PY + ["os/tests/test_computer.py"],
           linux="needs Linux (O_PATH)"),
     # The screen of a computer that cannot start; the lint job asks it again
     # beside the images.
     check("self-test of the cannot-start screen (test_rouge_screen.py)", PY + ["os/tests/test_rouge_screen.py"]),
+    # What rouge-cable-write writes for a card, and what it refuses (T2345).
+    check("self-test of rouge-cable-write (test_cable_write.py)", PY + ["os/tests/test_cable_write.py"]),
+    # G46's own parts, with no machine (T2055).
+    check("self-test of the web link rows (test_links.py)", PY + ["os/tests/test_links.py"]),
+    # Which links the portal's front end lets through, from our patch (T2597).
+    check("unit tests of the portal patch's judging of links (test_portal_links.py)", PY + ["os/tests/test_portal_links.py"]),
+    # The machine area's limits: none missing, and their sum fits (T2653).
+    check("self-test of the machine area's limits (test_area_limits.py)", PY + ["os/tests/test_area_limits.py"]),
     # GitHub refuses a workflow with a step's script over 21,000 characters.
     check("no step of base.yml is too long for GitHub",
           PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),
@@ -147,10 +199,28 @@ def run(entry):
     return passed, "\n".join(said), time.monotonic() - started
 
 
+def in_turn():
+    """On a Mac, where many agents check at once, one check at a time: together they take longer than one after
+    the other, and tests run out of time. Returns the lock, held until it is closed."""
+    git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    if sys.platform != "darwin" or git.returncode:
+        return None
+    lock = open(os.path.join(git.stdout.strip(), "check-sources.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("check-sources: waits for the one that runs", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main():
     if sys.argv[1:]:
         print(__doc__, file=sys.stderr)
         return 2
+    # A shell gives what it starts in the background an ignored SIGINT, which the tests that send one would inherit.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    lock = in_turn()  # noqa: F841 (held until the end)
     started, failed, left = time.monotonic(), [], 0
     here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:

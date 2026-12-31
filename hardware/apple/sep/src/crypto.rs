@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Pure-Rust, zero-dependency cryptographic primitives for `rouge-machine-secret-apple`:
 //! - SHA-256 (FIPS 180-4)
 //! - HMAC-SHA-256 (RFC 2104 / RFC 4231)

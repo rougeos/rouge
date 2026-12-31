@@ -232,8 +232,8 @@ The program is never ended then either.
 1. **The compositor:** the key, the surface kept back, the closing, the table above, and the times. Checked
    with a small test client. It takes a key, so both outside readers read it before it merges.
 2. **The framework:** `launcherSurface` in the declaration and `launcher` in the piece file, and the reader
-   of the feed in a small package of its own, `kit/apps/shell-feed`, since two parts now use it.
-3. **The part,** `kit/apps/shell-launcher`: the prototype's field, grid and results, its logic in controller
+   of the feed in a small package of its own, `desktop/apps/shell-feed`, since two parts now use it.
+3. **The part,** `desktop/apps/shell-launcher`: the prototype's field, grid and results, its logic in controller
    hooks, with canvas entries over fakes. The program then has two surfaces, so it stands on T808's step 2.
 4. **T455's first landing,** and with it the panel that comes back for such an app, which needs its hold.
    The shell asks with `{"launcher":"open","opening":3}` on the feed, the one thing it can say there: for an

@@ -5,8 +5,8 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:54Z
-blocked: The helper worked in an OS test app. Waiting for Software’s signed package with T516 stage C access to catalog data on both Linux architectures.
+updated: 2026-12-30T04:29Z
+blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.
 parent: T1003
 ---
 
@@ -52,3 +52,26 @@ Verify the display and search against a known catalog, including the language an
   - On the installed package, check returning to a previous generation and removing a verified empty catalog. Storage and eviction choices remain open.
 - 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde. The launcher supplies the packaged catalog reader through appHelper(). A checkout without a built helper can still return undefined.
   - The signed Software package, access to catalog data in T516 stage C and installed readings on both Linux architectures remain open.
+- 2026-12-28T12:22Z T2377 tracks the Kit bindings for T516 stage C. Verify the service supplies one complete marked catalog to Software and replace a catalog during the read. The Store gets no access to the source folder.
+- 2026-12-28T12:37Z T508 now passes a compressed example from OS through the native Mac reader to SQLite. Both catalog entries and their icon declarations matched. No source folder was used. A failed publication rolled back both tables. The installed checks remain open.
+- 2026-12-28T12:51Z OS specified xdg-run/rouge-apps/apps:ro for the signed Software manifest. Check that the socket works with this exact grant and that no folder grant is needed. Exercise a Busy reply for List and the limit of two Watch calls during a real import. OS has not yet tested this grant in Software.
+- 2026-12-28T14:14Z The catalog client T2377 landed in Kit 60 at 720176b4a. Still need T516 stage C and the signed Software package before measuring a live import.
+- 2026-12-28T14:24Z Kit 709d55482 writes Wayland and DRI access into a Flatpak. T516 also requires Software to request xdg-run/rouge-apps/apps:ro in the package metadata.
+  - The image grant covers that socket only. Checking the actual package and helper in a hosted trial while the signed install remains blocked.
+- 2026-12-28T14:24Z The package writer declares Wayland and DRI. The service also expects a request for its one read-only socket in Software’s metadata. Asked OS and Kit which step will add it before signing. No change to other apps.
+- 2026-12-28T14:26Z OS and Kit agreed to use T2400 for the socket declaration, checked by the packaging tool. T516 allows List, Watch, Text and Art only. The first signed trial must omit Access as well as Look and the operations that change apps.
+- 2026-12-28T14:27Z Hosted run 52314754350 built Software for Linux arm64 at 709d55482. All 12 reader tests passed against the executable inside the package.
+  - The locked release build passed the OS library check. All 13 compiled crates had license texts. The SVG matched and the OS tools made the 64 and 128 pixel icons and a sample catalog entry.
+  - This used the hosted toolchain and a trial framework declaration for Platform 26.08. Only Wayland and DRI were requested. T2400 is needed for the service socket. The signed installation and live catalog checks on both architectures remain open.
+- 2026-12-28T14:34Z Repeated on 4bfac35df. In arm64 run 52316170987 the unsigned package occupied 1,170,192 bytes before installation. Its reader passed all 12 tests. I opened the packaged bundle with the helper on Linux, without the service. Its 1024 × 724 and 640 × 360 pictures matched both earlier drawings byte for byte. This used the trial framework and no socket declaration.
+  - T2400 now has a testable branch with the request for the socket.
+- 2026-12-28T14:36Z I packaged the same reader with T2400 from 92dc47e12. The entire metadata changed by one line, requesting only the apps service’s read-only socket. For a trial app ID the socket request was absent in both the metadata and packaged declaration. This checks what is requested, not what the installed image grants.
+- 2026-12-28T15:03Z Both trial packages with the T2400 socket change declare follows-shortcut-key=true as required by Kit T1796. Use a freshly built package for the installed check.
+  - The launcher change in T2404 agrees with T527 and the T515 image design. Verify the name, icon and launched copy of Software from the image installation. The launcher checks so far used fixtures. The signed app still needs T2397 and the T516 service.
+- 2026-12-28T15:36Z OS reports all 11 F31 checks passed in a VM using image 17 with the T516 service and files added for the trial. The trial read 24 small pictures in about 10 ms and 8 MiB of text in 220 to 360 ms.
+  - The signed Software app still needs the installed service and socket grant. Verify both processor types with the actual T2397 package.
+- 2026-12-28T17:34Z Verified the catalog reader on main (T2377, Kit 60) and the packaged app declaration and launcher support (T2400 and T2404, Kit 63). Software requests the read-only apps service socket. The image supplies the grant.
+  - T515 reports that image run 52339330723 stopped before tests on both architectures. T2397 still needs the image installation and the T516 grant before the signed catalog import can be measured.
+- 2026-12-28T17:39Z Checked the image 20 branch at edfbc9e93. The read-only socket in the image grant matches the packaged declaration. T516 limits Software to List, Watch, Text and Art. The branch is still in testing. T2397 must deliver the signed app before checking the actual grant on both architectures.
+- 2026-12-30T04:29Z The service has allowed catalog reads since c679471ad, checked in F31 with a stand-in. The signed Software app itself needs T2397. The new reader passed its separate release cases on both architectures in T2707.
+- 2026-12-30T04:29Z blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.

@@ -23,7 +23,8 @@
       "source": "Headphones",
       "note": "A Bluetooth device without a name, by its kind: headphones or a headset",
       "where": [
-        "src/bluetoothNames.ts:17"
+        "src/bluetoothNames.ts:17",
+        "src/soundNames.ts:13"
       ],
       "state": "draft",
       "translation": "Kopfhörer"
@@ -127,11 +128,101 @@
       "state": "draft",
       "translation": "Volume, {$size}"
     },
+    "SwADpXYy": {
+      "source": "Line Out",
+      "note": "A sound output: the computer's socket for an amplifier or powered speakers",
+      "where": [
+        "src/soundNames.ts:15"
+      ],
+      "state": "draft",
+      "translation": "Line-Ausgang"
+    },
+    "xLFTwfYn": {
+      "source": "Speakers",
+      "note": "A sound output: the computer's own speakers",
+      "where": [
+        "src/soundNames.ts:17"
+      ],
+      "state": "draft",
+      "translation": "Lautsprecher"
+    },
+    "i_lNLxUN": {
+      "source": "Digital Output",
+      "note": "A sound output: the computer's optical or coaxial socket",
+      "where": [
+        "src/soundNames.ts:19"
+      ],
+      "state": "draft",
+      "translation": "Digitalausgang"
+    },
+    "a6Gre_Au": {
+      "source": "Digital Input",
+      "note": "A sound input: the computer's optical or coaxial socket",
+      "where": [
+        "src/soundNames.ts:21"
+      ],
+      "state": "draft",
+      "translation": "Digitaleingang"
+    },
+    "1iY5xvea": {
+      "source": "Microphone",
+      "note": "A sound input: the computer's own microphone or its socket for one",
+      "where": [
+        "src/soundNames.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Mikrofon"
+    },
+    "G9vlCJzN": {
+      "source": "Headset Microphone",
+      "note": "A sound input: the microphone of a headset in the computer's socket",
+      "where": [
+        "src/soundNames.ts:25"
+      ],
+      "state": "draft",
+      "translation": "Headset-Mikrofon"
+    },
+    "WnIqtHBa": {
+      "source": "Line In",
+      "note": "A sound input: the computer's socket for a player or another device",
+      "where": [
+        "src/soundNames.ts:27"
+      ],
+      "state": "draft",
+      "translation": "Line-Eingang"
+    },
+    "PnVUnzva": {
+      "source": "Screen",
+      "note": "A sound output: the speakers of a display that tells no name of its own",
+      "where": [
+        "src/soundNames.ts:29"
+      ],
+      "state": "draft",
+      "translation": "Bildschirm"
+    },
+    "mMYRmppV": {
+      "source": "Built-in Audio",
+      "note": "A sound output or input of the computer whose sockets are of several kinds",
+      "where": [
+        "src/soundNames.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Internes Audio"
+    },
+    "vwiv5_4O": {
+      "source": "{$word} {$number}",
+      "note": "Two sound outputs or inputs are of the same kind: this is the second, third and so on (Headphones 2)",
+      "where": [
+        "src/soundNames.ts:42"
+      ],
+      "state": "draft",
+      "translation": "{$word} {$number}"
+    },
     "YhU7dwef": {
       "source": "{$name} ({$number})",
       "note": "Two things, such as disks or devices, have the same name: this is the second, third and so on",
       "where": [
-        "src/strangerName.ts:22"
+        "src/strangerName.ts:26"
       ],
       "state": "draft",
       "translation": "{$name} ({$number})"

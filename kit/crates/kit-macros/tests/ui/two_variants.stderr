@@ -1,0 +1,11 @@
+error: `ease-[cubic-bezier(0.8,-0.001,0.2,1)]`: "duration-[400ms]" and "ease-[cubic-bezier(0.8,-0.001,0.2,1)]" are in two variants that can both be on, and each gives a part of one value (a transition's time and curve), of which only one is drawn: write both in one variant
+ --> tests/ui/two_variants.rs:6:67
+  |
+6 |     Timed = view "transition" { long: "duration-[400ms]", strong: "ease-[cubic-bezier(0.8,-0.001,0.2,1)]" }
+  |                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `top-2`: "left-2" and "top-2" are in two variants that can both be on, and each gives a part of one value (a position's edges), of which only one is drawn: write both in one variant
+ --> tests/ui/two_variants.rs:7:54
+  |
+7 |     Placed = view "absolute" { inset: "left-2", low: "top-2" }
+  |                                                      ^^^^^^^

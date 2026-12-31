@@ -4,7 +4,7 @@
     "6V3Ea3Zk": {
       "source": "Copied",
       "where": [
-        "src/codeView.tsx:216"
+        "src/codeView.tsx:215"
       ],
       "state": "draft",
       "translation": "Copié"
@@ -12,7 +12,7 @@
     "he3ygxgv": {
       "source": "Copy",
       "where": [
-        "src/codeView.tsx:216"
+        "src/codeView.tsx:215"
       ],
       "state": "draft",
       "translation": "Copier"
@@ -20,7 +20,7 @@
     "zga9sToA": {
       "source": "OK",
       "where": [
-        "src/dialog.tsx:228"
+        "src/dialog.tsx:276"
       ],
       "state": "draft",
       "translation": "OK"
@@ -28,24 +28,68 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/dialog.tsx:228"
+        "src/dialog.tsx:276"
       ],
       "state": "draft",
       "translation": "Annuler"
     },
+    "0aDkK3Bo": {
+      "source": "Press Control-Tab to leave the text.",
+      "where": [
+        "src/documentEditor.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Appuyez sur Contrôle-Tab pour quitter le texte."
+    },
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/list.tsx:603",
-        "src/table.tsx:825"
+        "src/iconGrid.tsx:400",
+        "src/list.tsx:745",
+        "src/table.tsx:962"
       ],
       "state": "draft",
       "translation": "Aucun élément"
     },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/iconGrid.tsx:592",
+        "src/quickLookContent.tsx:150",
+        "src/table.tsx:1367"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir"
+    },
+    "G-MtI5Zn": {
+      "source": "{$at} of {$of}",
+      "where": [
+        "src/menu-row.ts:104"
+      ],
+      "state": "draft",
+      "translation": "{$at} sur {$of}"
+    },
+    "ryZum8eM": {
+      "source": "{$percent}%",
+      "where": [
+        "src/menuList.tsx:707",
+        "src/slider.tsx:300"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/navigationButtons.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Navigation"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
-        "src/quickLook.tsx:104"
+        "src/quickLook.tsx:147"
       ],
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
@@ -54,7 +98,7 @@
     "GDVE5ZWp": {
       "source": "Close Quick Look",
       "where": [
-        "src/quickLookContent.tsx:140"
+        "src/quickLookContent.tsx:143"
       ],
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
@@ -63,7 +107,7 @@
     "AD7DrIOh": {
       "source": "{$width} × {$height}",
       "where": [
-        "src/quickLookContent.tsx:142"
+        "src/quickLookContent.tsx:145"
       ],
       "state": "draft",
       "translation": "{$width} × {$height}"
@@ -71,7 +115,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/quickLookContent.tsx:143"
+        "src/quickLookContent.tsx:146"
       ],
       "state": "draft",
       "translation": "Chargement…"
@@ -79,7 +123,7 @@
     "DHhJ7smD": {
       "source": "Previous",
       "where": [
-        "src/quickLookContent.tsx:145"
+        "src/quickLookContent.tsx:148"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
@@ -88,20 +132,11 @@
     "hXzOVomn": {
       "source": "Next",
       "where": [
-        "src/quickLookContent.tsx:146"
+        "src/quickLookContent.tsx:149"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
       "translation": "Suivant"
-    },
-    "1TNIigcr": {
-      "source": "Open",
-      "where": [
-        "src/quickLookContent.tsx:147",
-        "src/table.tsx:1151"
-      ],
-      "state": "draft",
-      "translation": "Ouvrir"
     },
     "2zUkLuvG": {
       "source": {
@@ -114,7 +149,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:153"
+        "src/quickLookContent.tsx:156"
       ],
       "state": "draft",
       "translation": {
@@ -138,15 +173,63 @@
     "wP70B1Vi": {
       "source": "{$detail}, {$value}",
       "where": [
-        "src/sectionRow.tsx:205"
+        "src/sectionRow.tsx:224"
       ],
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "fNu1FxZT": {
+      "source": {
+        "0": "Nothing chosen",
+        "match": [
+          "chosen"
+        ],
+        "one": "{$chosen} chosen",
+        "other": "{$chosen} chosen"
+      },
+      "where": [
+        "src/selectable.ts:109"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "Aucune sélection",
+        "match": [
+          "chosen"
+        ],
+        "one": "{$chosen} élément sélectionné",
+        "many": "{$chosen} éléments sélectionnés",
+        "other": "{$chosen} éléments sélectionnés"
+      }
+    },
+    "xhlGME_L": {
+      "source": "{$name} added, {$count}",
+      "where": [
+        "src/selectable.ts:138"
+      ],
+      "state": "draft",
+      "translation": "Ajout de {$name}, {$count}"
+    },
+    "16-luW6m": {
+      "source": "{$name} removed, {$count}",
+      "where": [
+        "src/selectable.ts:138"
+      ],
+      "state": "draft",
+      "translation": "Retrait de {$name}, {$count}"
+    },
+    "q4VEJjOs": {
+      "source": "{$name}, {$at} of {$of}",
+      "where": [
+        "src/sidebar.tsx:721"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$at} sur {$of}"
+    },
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:471"
+        "src/sidebar.tsx:778",
+        "src/table.tsx:1232"
       ],
       "state": "draft",
       "translation": "Réduire {$name}"
@@ -154,7 +237,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:471"
+        "src/sidebar.tsx:778",
+        "src/table.tsx:1232"
       ],
       "state": "draft",
       "translation": "Développer {$name}"
@@ -162,7 +246,7 @@
     "yQE2r9rW": {
       "source": "Loading",
       "where": [
-        "src/spinner.tsx:82"
+        "src/spinner.tsx:101"
       ],
       "state": "draft",
       "translation": "Chargement"
@@ -170,7 +254,8 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1266"
+        "src/splitView.tsx:361",
+        "src/table.tsx:1504"
       ],
       "state": "draft",
       "translation": "Largeur de {$title}"
@@ -178,15 +263,23 @@
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:230"
+        "src/textInput.tsx:246"
       ],
       "state": "draft",
       "translation": "Effacer"
     },
+    "vSJd18Xk": {
+      "source": "Video",
+      "where": [
+        "src/video.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Vidéo"
+    },
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/windowFrame.tsx:258"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "Fermer"
@@ -194,7 +287,7 @@
     "3TSz9SDS": {
       "source": "Minimize",
       "where": [
-        "src/windowFrame.tsx:258"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "Réduire"
@@ -202,7 +295,7 @@
     "ACjxWW89": {
       "source": "Zoom",
       "where": [
-        "src/windowFrame.tsx:259"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "Agrandir"
@@ -210,7 +303,7 @@
     "KDlKdHhz": {
       "source": "Window Controls",
       "where": [
-        "src/windowFrame.tsx:259"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "Commandes de la fenêtre"

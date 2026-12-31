@@ -4,7 +4,7 @@
 # (os/docs/app-delivery.md; task T245, decisions D402 and D406).
 #
 #   app-publish sign BUILT STATE --key FPR --key FPR [--release ID=VERSION]...
-#                    [--homedir DIR] [--new]
+#                    [--homedir DIR] [--new] [--allow-ready-made]
 #   app-publish upload STATE SERVED
 #   app-publish clean STATE SERVED
 #
@@ -17,6 +17,13 @@
 # --release an app's version, which its entry in the source's catalogue says
 #          (os/tools/app-catalogue, beside this script). Needed for an app STATE
 #          does not have; otherwise the version published last stands
+# --allow-ready-made
+#          takes a ref whose metadata says ready-made=true, which is refused
+#          otherwise: files that are not our build, such as a Chromium taken
+#          as it comes (T1662). For tests, never for what people install
+#          An app that names an extension of ours (com.rougeos.Platform.*)
+#          which neither BUILT nor STATE holds is refused too: it would be
+#          installed without it, and nobody would say so
 # --key    the fingerprint of a signing key, in the GnuPG home DIR (or the
 #          default one). Two, so that one can be withdrawn; --one-key allows one
 #
@@ -46,7 +53,7 @@ usage() { sed -n '5,8s/^# *//p' "$0" >&2; exit 2; }
 cmd=${1:-}; [ $# -ge 3 ] || usage
 from=$2; to=$3; shift 3
 declare -A releases=()
-keys=(); homedir=${GNUPGHOME:-$HOME/.gnupg}; new=0; one=0
+keys=(); homedir=${GNUPGHOME:-$HOME/.gnupg}; new=0; one=0; ready=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --key) keys+=("${2:?--key FPR}"); shift 2 ;;
@@ -55,6 +62,7 @@ while [ $# -gt 0 ]; do
     --homedir) homedir=${2:?--homedir DIR}; shift 2 ;;
     --new) new=1; shift ;;
     --one-key) one=1; shift ;;
+    --allow-ready-made) ready=1; shift ;;
     *) usage ;;
   esac
 done
@@ -108,6 +116,40 @@ read_as() {
   local r; for r in $(refs "$state" '^(app|runtime|appstream2?)/'); do
     ostree --repo="$c/repo" pull --commit-metadata-only published "$r" >/dev/null || { echo "$r is not signed with this key" >&2; return 1; }
   done
+}
+
+# allowed REF...: every ref of BUILT may be published (--allow-ready-made
+# above, and the extensions of ours that an app names).
+allowed() {
+  local r
+  for r in "$@"; do
+    printf '%s\t%s\n' "$r" "$(ostree --repo="$from" show --print-metadata-key=xa.metadata "$r")"
+  done > "$tmp/metadata"
+  { printf '%s\n' "$@"; [ "$new" = 1 ] || refs "$state" '^runtime/'; } > "$tmp/held"
+  python3 -I - "$tmp/metadata" "$tmp/held" "$ready" <<'PY'
+import ast, sys
+metadata, held, ready = sys.argv[1], set(open(sys.argv[2]).read().split()), sys.argv[3] == "1"
+for line in open(metadata):
+    ref, quoted = line.rstrip("\n").split("\t", 1)
+    groups, group = {}, None
+    for l in ast.literal_eval(quoted).splitlines():
+        if l.startswith("["):
+            group = l.strip()[1:-1]
+        elif "=" in l:
+            k, v = l.split("=", 1)
+            groups.setdefault(group, {})[k.strip()] = v.strip()
+    if not ready and any(g.get("ready-made") == "true" for g in groups.values()):
+        sys.exit(f"app-publish: {ref} holds ready-made files, not our build: it is not published (--allow-ready-made, for tests only)")
+    if not ref.startswith("app/"):
+        continue
+    arch = ref.split("/")[2]
+    for name, keys in groups.items():
+        if not (name or "").startswith("Extension com.rougeos.Platform."):
+            continue
+        part = f"runtime/{name.split(' ', 1)[1]}/{arch}/{keys.get('version', ref.split('/')[3])}"
+        if part not in held:
+            sys.exit(f"app-publish: {ref} names {part}, which neither what is built nor the published repository holds")
+PY
 }
 
 # describe REF: REF of BUILT in the repository $tmp/described, with its
@@ -167,6 +209,7 @@ sign)
     read_as "$tmp/known.gpg" || die "$state is not as a publication of ours left it"
   fi
 
+  allowed $built || exit 1
   # Every app is described before anything is added: one refusal leaves STATE
   # as it was.
   catalogue=$(dirname "$(realpath "$0")")/app-catalogue

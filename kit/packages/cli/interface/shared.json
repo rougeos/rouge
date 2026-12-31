@@ -3,7 +3,9 @@
   "declaration": [
     "actions",
     "areaSurface",
+    "bannerSurface",
     "description",
+    "dockSurface",
     "drawsLock",
     "endsWhenHung",
     "hasSurfaces",
@@ -16,20 +18,33 @@
     "launcherSurface",
     "links",
     "locksScreen",
+    "memorySurface",
+    "menuSurface",
     "minSize",
     "name",
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "ordersSessionEnd",
     "permissions",
+    "playsSound",
+    "questionSurface",
+    "readsAppStates",
     "readsShellFeed",
+    "reservingSurfaces",
     "restoresApps",
     "runsWithoutWindow",
+    "showsAppMenus",
     "showsAwakeApps",
     "size",
     "summary",
+    "switcherSurface",
     "takesSystemKeys",
-    "titleBar"
+    "titleBar",
+    "usesAppsService",
+    "usesEnvironmentSessions",
+    "usesNetwork",
+    "wordsSurface"
   ],
   "environment": [
     "KIT_ADDON",
@@ -55,10 +70,11 @@
       "giveUp": "giveUp(): AppsAnswer[]",
       "press": "press?(press: NativePress): void",
       "withoutPress": "withoutPress?(): void",
+      "inNewWindow": "inNewWindow?(): void",
       "runsAlready": "runsAlready?(): void"
     },
     "AppsAnswer": {
-      "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\"",
+      "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\" | \"closedBeforeDelivery\"",
       "fileKind": "readonly fileKind?: string",
       "app": "readonly app?: {readonly id: string; readonly name: string}",
       "apps": "readonly apps?: readonly {readonly id: string; readonly name: string}[]",
@@ -116,7 +132,8 @@
     "PasswordCallAnswer": {
       "connection": "readonly connection?: number",
       "reason": "readonly reason?: \"noPassword\" | \"notSame\" | \"tooLong\" | \"noConnection\"",
-      "errno": "readonly errno?: number"
+      "errno": "readonly errno?: number",
+      "answer": "readonly answer?: string"
     }
   },
   "functions": {
@@ -127,6 +144,7 @@
     "request": "request(json: string): string",
     "quit": "quit(): void",
     "isCommandLogo": "isCommandLogo?(): boolean",
+    "accent": "accent?(): string",
     "closingDone": "closingDone?(): void",
     "writing": "writing?(begins: boolean): void",
     "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
@@ -137,6 +155,7 @@
     "putBytes": "putBytes?(id: number, data: Uint8Array): void",
     "dropBytes": "dropBytes?(id: number): void",
     "putPixels": "putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | \"corrupt\" | \"tooLarge\"",
+    "drawOwnSvg": "drawOwnSvg?(svg: string, side: number): HeldPixels",
     "renderPicture": "renderPicture?(spec: string, batch: string): Promise<{width: number; height: number; pixels: Uint8Array}>",
     "painterServe": "painterServe?(set: string, onEvent: (json: string) => void, display?: number): void",
     "painterSet": "painterSet?(set: string): void",
@@ -163,7 +182,7 @@
     "takeShowRequest": "takeShowRequest?(number: number, id: number): {readonly folder: Uint8Array; readonly name: Uint8Array; readonly folderIdentity: Uint8Array; readonly itemIdentity: Uint8Array;} | null",
     "comeForwardToShow": "comeForwardToShow?(id: number, window: string | undefined): boolean",
     "answerShowRequest": "answerShowRequest?(id: number, kind: string, reason: string): void",
-    "pinChoice": "pinChoice?(id: string, picked: {readonly folder: Uint8Array; readonly folderShown: NativeShown; readonly names: readonly Uint8Array[]; readonly shown: readonly NativeShown[]; readonly areFolders: boolean; readonly mayBeNew: boolean;}, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{readonly kind: \"pinned\" | \"changed\" | \"noAnswer\" | \"folderUnavailable\" | \"notAllowed\" | \"superseded\"; readonly items?: readonly number[]; readonly attempt?: number;}>",
+    "pinChoice": "pinChoice?(id: string, picked: {readonly folder: Uint8Array; readonly folderShown: NativeShown; readonly names: readonly Uint8Array[]; readonly shown: readonly NativeShown[]; readonly areFolders: boolean; readonly mayBeNew: boolean;}, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{readonly kind: \"pinned\" | \"changed\" | \"noAnswer\" | \"folderUnavailable\" | \"notAllowed\" | \"superseded\" | \"nameRefused\" | \"noRoom\" | \"roomUnknown\"; readonly items?: readonly number[]; readonly attempt?: number;}>",
     "renameWithoutReplacing": "renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<| {kind: \"renamed\" | \"exists\" | \"missing\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; errno: number; leftAs?: string}>",
     "moveWithoutReplacing": "moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number): Promise<| {kind: \"moved\" | \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; errno: number}>",
     "openRegularFile": "openRegularFile?(directory: number, name: Uint8Array): Promise<| NativeOpenedFile | {kind: \"notRegular\" | \"missing\" | \"invalidName\"} | {kind: \"failed\"; errno: number}>",
@@ -180,7 +199,11 @@
     "copyOpenFileWithoutReplacing": "copyOpenFileWithoutReplacing?(file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
     "NativeCopyControl": "NativeCopyControl?: new () => NativeCopyControl",
     "readTrashRecord": "readTrashRecord?(trash: number, name: Uint8Array): Promise<| {kind: \"read\"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array} | {kind: \"missing\" | \"unreadable\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
-    "callWithPasswords": "callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>",
+    "callWithPasswords": "callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>",
+    "cancelPasswordCall": "cancelPasswordCall?(wait: number): void",
+    "recoveryKeyDrawn": "recoveryKeyDrawn?(key: number): boolean",
+    "passwordCallWait": "passwordCallWait?(): number",
+    "forgetRecoveryKey": "forgetRecoveryKey?(key?: number): void",
     "devAutocorrectStandIn": "devAutocorrectStandIn?(on: boolean): void"
   },
   "given": [

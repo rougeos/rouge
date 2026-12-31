@@ -9,6 +9,9 @@ Description=Rouge example (per-user half)
 # socket there or fails, and says so.
 
 [Service]
+# Beside the desktop, not among the apps: those are paused when memory runs
+# out, and offered to the person to end (spec 32).
+Slice=session.slice
 Type=oneshot
 ExecStart=/usr/libexec/rouge-example/rouge-example-user
 # ~/config/xdg/state/rouge-example: inside the user's encrypted folder.

@@ -1,5 +1,5 @@
 {
- "lucide": "1.92.0",
+ "lucide": "1.96.0",
  "grid": 24,
  "icons": {
   "a-arrow-down": {
@@ -828,6 +828,12 @@
    "filled": null
   },
   "badge-minus": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "badge-off": {
    "outline": {
     "from": "lucide"
    },
@@ -1922,7 +1928,25 @@
    },
    "filled": null
   },
+  "calendar-day-first": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "calendar-day-last": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "calendar-days": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "calendar-dot": {
    "outline": {
     "from": "lucide"
    },
@@ -2117,7 +2141,19 @@
    },
    "filled": null
   },
+  "car-plug": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "car-taxi-front": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "car-zap": {
    "outline": {
     "from": "lucide"
    },
@@ -4394,6 +4430,12 @@
    },
    "filled": null
   },
+  "egg-crack": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "egg-fried": {
    "outline": {
     "from": "lucide"
@@ -6631,6 +6673,18 @@
    },
    "filled": null
   },
+  "laptop-minimal-off": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "laptop-minimal-x": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "laser": {
    "outline": {
     "from": "lucide"
@@ -6776,6 +6830,18 @@
    "filled": null
   },
   "leafy-green": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "leather": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "leather-off": {
    "outline": {
     "from": "lucide"
    },
@@ -8738,6 +8804,12 @@
    },
    "filled": null
   },
+  "parallelogram": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "parasol": {
    "outline": {
     "from": "lucide"
@@ -10063,6 +10135,12 @@
    "filled": null
   },
   "search-exclamation-point": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
+  "search-plus": {
    "outline": {
     "from": "lucide"
    },
@@ -11989,6 +12067,12 @@
    },
    "filled": null
   },
+  "tag-cog": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "tag-plus": {
    "outline": {
     "from": "lucide"
@@ -12700,6 +12784,12 @@
    },
    "filled": null
   },
+  "user-clock": {
+   "outline": {
+    "from": "lucide"
+   },
+   "filled": null
+  },
   "user-cog": {
    "outline": {
     "from": "lucide"
@@ -13049,7 +13139,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/volume-zero.svg"
+   }
   },
   "volume-1": {
    "outline": {

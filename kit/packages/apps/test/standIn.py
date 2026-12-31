@@ -171,7 +171,8 @@ def taking(name, file, is_busy=False):
         # Under both of its names, or each when they differ (T1296).
         new, old = (dict(data).get(name) for name in ("activation-token", "desktop-startup-id"))
         with open(file, "a") as f:
-            f.write(json.dumps({"files": files[0] if files else None, "token": new if new == old else [new, old]}) + "\n")
+            is_new = {"isInNewWindow": True} if dict(data).get("x-rouge-new-window") is True else {}
+            f.write(json.dumps({"files": files[0] if files else None, "token": new if new == old else [new, old], **is_new}) + "\n")
         if is_busy:
             refuse(invocation, b"com.rougeos.Launch.Busy", b"it judges another")
         else:

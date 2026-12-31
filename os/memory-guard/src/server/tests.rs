@@ -167,3 +167,44 @@ fn a_person_who_signs_out_has_no_connection_left() {
     s.serve(Duration::ZERO, person);
     assert!(s.connections.is_empty());
 }
+
+#[test]
+fn a_watcher_is_one_whose_desktop_can_be_asked() {
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    let _order = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, person);
+    assert!(s.watchers().is_empty());
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    s.serve(Duration::ZERO, person);
+    assert_eq!(s.watchers(), [1000]);
+    drop(watch);
+    s.serve(Duration::ZERO, person);
+    assert!(s.watchers().is_empty());
+}
+
+#[test]
+fn a_watcher_that_does_not_read_is_left_one_word_and_then_told_the_newest() {
+    let (mut s, path) = server();
+    let mut c = UnixStream::connect(&path).unwrap();
+    c.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    s.serve(Duration::ZERO, person);
+    let units: Vec<Unit> = (1..=512).map(|i| Unit { uid: 1000, id: i, path: format!("app.slice/{i}.scope"), bytes: MIB }).collect();
+    for n in 1..=200 {
+        s.publish(true, &units[..n], true);
+    }
+    assert_eq!(s.connections.len(), 1, "not closed for what it has not read");
+    assert!(s.connections[0].output.len() < 64 * 1024);
+    c.set_nonblocking(true).unwrap();
+    let (mut got, mut buf) = (Vec::new(), [0; 1 << 16]);
+    for _ in 0..1000 {
+        while let Ok(n @ 1..) = c.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        s.serve(Duration::ZERO, person);
+        s.publish(true, &units[..200], true);
+    }
+    let last = got.split(|b| *b == 0).rfind(|m| !m.is_empty()).unwrap();
+    let last: Value = serde_json::from_slice(last).unwrap();
+    assert_eq!(last["parameters"]["units"].as_array().unwrap().len(), 200);
+}

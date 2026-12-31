@@ -130,18 +130,23 @@ After a crash nobody says it. It replaces the permission file of the lock page, 
 
 The cover needs a way to another person too. Its look is not designed.
 
-- **On a session's cover** a small sign beside the padlock, drawn by the compositor. A press on it, or Tab and then
+- **On a session's cover** a small sign under the field, drawn by the compositor. A press on it, or Tab and then
   Return, asks for the greeter.
-- **On the greeter's cover** one person at a time, first the one who was picked: color, picture and name, which the
-  service hands over as ready pixels, since the compositor draws no text. The arrows or the sign go to the next. For
+- **On the greeter's cover** one person at a time, first the one who was picked: the sign-in name, in small letters of
+  ours (T2326). Nothing that a service hands over is drawn there. The arrows or the sign go to the next. For
   somebody who is signed in Return brings their own locked screen; for others the field is there. That is the least that
   lets anybody in.
 
 ### "Locked", said to the login service
 
-The login service keeps a hint for each session, `LockedHint` (D). Our compositor does not set it today (R). It is for
+The login service keeps a hint for each session, `LockedHint` (D). Our compositor sets it (R, T2313). It is for
 whoever wants to know. A change rests on the compositor's own word: the request above, or, where nobody asks, "locked"
 as the answer to "lock". And a compositor that leaves the front locks itself in any case (R).
+
+**It can be late, and never decides anything.** The compositor hands each word to a thread of its own and waits for
+nothing. So in both directions the hint is behind by the length of a call on the bus: a frame of the desktop may be on
+the screen before the login service has heard that the lock opened. A login service that does not answer is asked again
+on a new connection after 10 s and told the newest word, as is one that starts again.
 
 | | The hint |
 | --- | --- |
@@ -149,6 +154,11 @@ as the answer to "lock". And a compositor that leaves the front locks itself in 
 | **Taken back** | At "right" or "open", before the first frame with anything of the desktop. By nothing else |
 | **A screen is plugged in** | While locked the hint stays: the new screen's first frame is the cover, in the commit that lights it. While locking it waits for that frame too |
 | **The compositor dies** | The hint goes with its login session. The new session counts as not locked until its own first locked frame was shown |
+| **The greeter** | Nothing is said: the login service takes no such hint from a session of the greeter's class |
+
+**A restarted compositor has nothing of the old hint to set right.** The session's unit opens PAM anew, so a restart
+after a crash is in a **new** login session with a new id ([spec 34](../../../../specs/34-session.md), section 3), and
+the hint is a session's.
 
 ### A copy of the locked screen
 
@@ -186,7 +196,7 @@ hardware, with piece 7.
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them at the lock |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change until the return |
 | Camera, microphone | In front | The person's own sound server lets go of every device. A sandboxed app gets them only from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
-| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
+| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does (T2489). It starts none again. One that cannot pause goes on into silence |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D) [OS] | As the speakers |
 | Brightness, Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
 | A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing. The other can neither open nor eject it without an administrator's password (M, T1940) | It keeps its files open |
@@ -234,11 +244,11 @@ warned: Tom is told nothing of a call.
 | --- | --- | --- |
 | Pictures for the screen | None (R, `render_udev` returns at once) | The same |
 | An agent's hidden desktop | Not built (T1927) | Drawn, and only that |
-| Apps that wait for the word to draw the next picture | None is sent (R) | Once a second, all in one wake-up, as for a covered window |
-| Apps are told that they are not shown | No (R) | Yes, `suspended` of the public window protocol (D) |
-| The desktop's own program: the bar's clock, the dock | Not told | Told. It draws nothing and goes on collecting notifications |
+| Apps that wait for the word to draw the next picture | Once a second, all in one wake-up (R, `src/unseen.rs`, T2314) | The same |
+| Apps are told that they are not shown | Yes, `suspended` of the public window protocol (D; R, T2314) | The same |
+| The desktop's own program: the bar's clock, the dock | Told that the screen is locked, as it is behind (R, T1781), and the same word once a second (R, T2314) | The same. It goes on collecting notifications |
 | The request for a fast processor clock | Given back 0.3 s after the last picture (R, `src/speed.rs`) | The same. Not asked for by a hidden desktop's pictures |
-| "Nobody is there" | Said after the usual wait | Said as it leaves the front |
+| "Nobody is there" | Said as it leaves the front, and taken back as it returns (R, T2314) | The same |
 
 **Why once a second and not never:** some programs do everything in one thread, their downloads too, and stand still
 while they wait for the word. An app that listens to `suspended` does not ask, and costs nothing.
@@ -268,6 +278,10 @@ T1308, T1622).
    is one line, "Another person on this computer", with a size (R, spec 32), and cannot be ended from there.
 3. **Nothing is ended without an answer** (D173), behind either.
 
+**Today the guard pauses everybody's apps at once,** the largest first, whoever is in front (R, `os/memory-guard`). It
+pushes out the memory of those behind first. Step 1, and that apps go on by themselves at a return (below), are not
+built. [OS] The question, its one line for the others, and nothing of it at a locked screen are (T2487, T2317).
+
 **Pausing alone frees nothing:** 206 MB were in use before, and 15 s after (M, T1940). It only stops an app from growing.
 For room, the system also has to push the memory of a paused app into the compressed part (T1622). [OS]
 
@@ -296,9 +310,9 @@ For room, the system also has to push the memory of a paused app into the compre
 | The service's connections for password checks | 32, one for each session (R, `THREADS`) |
 | Memory | The real limit: about 0.5 GB for a desktop (E), its apps, and what is kept free (below) |
 
-- **It is said at the sign-in of one more person, before the password:** "There is not enough memory to open another
-  desktop. Someone who is signed in can close apps or sign out." It names nobody and no app. It comes from a reading of
-  memory at that moment, never from counting people. [OS]
+- **It is said at the sign-in of one more person, before the password:** "There is not enough memory until someone signs
+  out or closes apps." It names nobody and no app, and is one line on a small screen in every language. It comes from a
+  reading of memory at that moment, never from counting people. [OS]
 - **From the second sign-in on room is kept free,** and not looked for when it is needed: for the greeter, one password
   check, one change, and an administrator who signs somebody out. That is about 0.8 GB (E): a check asks for 576 MB (R,
   spec 32), and the rest is the greeter. [OS]
@@ -347,7 +361,7 @@ that takes is not known. The check has to be seen failing first.
 | # | Whose | What | The check | Where |
 | --- | --- | --- | --- | --- |
 | 1 | Ours | `LockedHint`, by section 3's table | Two sessions on a virtual card: the hint comes only after a shown frame; a screen added while locking delays it; a killed compositor leaves none | Hosted |
-| 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, at most one wake-up a second, none once all have stopped asking; a program with one thread goes on | Hosted |
+| 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, one timer of ours a second (the apps' answers wake it too), none once all have stopped asking; a program with one thread goes on | Hosted |
 | 3 | [OS] | A terminal for each session. The greeter comes when the one in front ends for good. The right to change sessions is closed to everybody else, and the terminal's file is not the person's (T1980) | Two people signed in; a change of session by another program is refused; with Mei's desktop open the greeter is refused; Mei signs out and it comes; Tom's killed for good behind her changes nothing on the screen | Image |
 | 4 | [OS] | One place that changes who is in front, and the greeter over somebody else's locked session: the numbers, the three words, the way back, the order at a sleep, "not enough memory" | Two picks at once: the second is told "One moment…"; the service killed, and a sleep, at each step: a screen that takes a password is in front after; Tom's compositor stopped: Mei is back within 4 s; one that sets up its screens for 8 s is not sent back | Image |
 | 5 | Ours | The compositor's half of 4: asks after a press, learns the three words, takes no key on a screen that nobody picked. The covers' way to another person. The lock key, as section 3 has it | Against a stand-in for the service: no press, no request; a late "right" opens nothing; "open" counts once, behind, and not after "lock" or a sleep; with no lock program somebody else signs in; a full-screen window is gone after the lock key, with each layout, with a service and without | Hosted |
@@ -365,7 +379,7 @@ that takes is not known. The check has to be seen failing first.
 
 ### Sentences of the lock page that change
 
-The last three when "open" is on `main` on both sides, the others once this page is agreed.
+The last three when "open" is on `main` on both sides. The others are changed (T2315).
 
 | Section | Today | Then |
 | --- | --- | --- |

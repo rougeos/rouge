@@ -36,11 +36,12 @@ ALLOWED = open(os.path.join(REPO, "os/files/services/example/allowed-paths"), en
 VREG = "".join(l + "\n" for l in REGISTRY.splitlines() if l.split()[:1] == ["reserved"] or l.split()[:1] == ["rouge-example"])
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
 # What every unit of ours refuses (task T1228).
-NO_AIO = "[Service]\nSystemCallFilter=~@aio\n"
+NO_AIO = "[Service]\nSystemCallFilter=~@aio\nSlice=session.slice\n"
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\nSystemCallFilter=~@aio\n"
-SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
-USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
-USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\nSystemCallFilter=~@aio\n"
+SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\nFlushPending=yes\nTriggerLimitIntervalSec=0\n\n[Install]\nWantedBy=sockets.target\n"
+USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\nFlushPending=yes\nTriggerLimitIntervalSec=0\n\n[Install]\nWantedBy=default.target\n"
+USER_PATH = "[Path]\nPathChanged=%h/config/example.json\n\n[Install]\nWantedBy=graphical-session.target\n"
+USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\nSystemCallFilter=~@aio\nSlice=session.slice\n"
 
 
 AREA_CONF = "usr/lib/rouge/area.d/rouge-example.conf"
@@ -207,6 +208,13 @@ def user_socket(fx, text):
     return unit(fx, f"{USER_UNIT}/rouge-example-user.socket", text)
 
 
+def user_path(fx, text=USER_PATH, where=USER_UNIT):
+    """A .path unit, with its link in the session's target."""
+    link(fx, f"{where}/graphical-session.target.wants/rouge-example-user.path", "../rouge-example-user.path")
+    allow(fx, f"{where}/rouge-example-user.path")
+    return unit(fx, f"{where}/rouge-example-user.path", text)
+
+
 def as_person(fx, *keep):
     """The skeleton as a service that runs as the person: its line in the
     register, and no system unit and no sysusers.d file but those in KEEP."""
@@ -238,7 +246,7 @@ def portal(fx, where=None, old="", new="", gone=None):
     """The desktop's portal service as its element installs it, with OLD made
     NEW in the file WHERE, or the file GONE left out."""
     shutil.rmtree(fx.out)
-    files = {"usr/libexec/rouge-portal/rouge-portal": "x\n", f"{USER_UNIT}/rouge-portal.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n", **PTEXT}
+    files = {"usr/libexec/rouge-portal/rouge-portal": "x\n", f"{USER_UNIT}/rouge-portal.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\n", **PTEXT}
     if where:
         assert old in files[where], (where, old)
         files[where] = files[where].replace(old, new, 1)
@@ -260,7 +268,7 @@ def notices(fx, old="", new="", extra=()):
     portal(fx)
     assert old in NTEXT
     files = {NBUS: NTEXT.replace(old, new, 1),
-             f"{USER_UNIT}/rouge-portal-notices.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n", **dict(extra)}
+             f"{USER_UNIT}/rouge-portal-notices.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\n", **dict(extra)}
     for rel, text in files.items():
         fx.write(fx.out, rel, text)
         fx.append(fx.repo, "os/files/services/portal/allowed-paths", rel + "\n")
@@ -275,7 +283,7 @@ def secrets(fx, where=None, old="", new="", extra=None):
     """The Secret portal's backend as its element installs it."""
     shutil.rmtree(fx.out)
     files = {"usr/libexec/rouge-secrets/rouge-secrets": "x\n",
-             f"{USER_UNIT}/rouge-secrets.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n",
+             f"{USER_UNIT}/rouge-secrets.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\n",
              SBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-secrets\nExec=/bin/false\nSystemdService=rouge-secrets.service\n",
              SPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge-secrets\nInterfaces=org.freedesktop.impl.portal.Secret;\nUseIn=rouge\n"}
     if where:
@@ -289,6 +297,35 @@ def secrets(fx, where=None, old="", new="", extra=None):
     fx.write(fx.repo, "os/files/services/users", VREG + "rouge-secrets person services/secrets/secrets.bst\n")
     fx.write(fx.repo, "os/elements/services/secrets/secrets.bst", "kind: manual\n")
     return fx.paths("rouge-secrets", element="services/secrets/secrets.bst")
+
+
+FBUS = "usr/share/dbus-1/services/org.freedesktop.Flatpak.service"
+FTEXT = "[D-BUS Service]\nName=org.freedesktop.Flatpak\nExec=/bin/false\nSystemdService=rouge-environments.service\n"
+
+
+def environments(fx, old="", new=""):
+    """The service that takes Flatpak's name, as its element installs it."""
+    shutil.rmtree(fx.out)
+    assert old in FTEXT
+    files = {"usr/libexec/rouge-environments/rouge-environments": "x\n",
+             f"{USER_UNIT}/rouge-environments.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\n",
+             FBUS: FTEXT.replace(old, new, 1)}
+    for rel, text in files.items():
+        fx.write(fx.out, rel, text)
+    fx.write(fx.repo, "os/files/services/environments/allowed-paths", "".join(f + "\n" for f in files))
+    fx.write(fx.repo, "os/files/services/users", VREG + "rouge-environments person services/environments/environments.bst\n")
+    fx.write(fx.repo, "os/elements/services/environments/environments.bst", "kind: manual\n")
+    return fx.paths("rouge-environments", element="services/environments/environments.bst")
+
+
+def image_flatpak(fx, extra=(), gone=None):
+    """An image with Flatpak and the service that takes its name."""
+    files = {"usr/bin/flatpak": "x\n", f"{USER_UNIT}/rouge-environments.service": NO_AIO + "BusName=org.freedesktop.Flatpak\n",
+             FBUS: FTEXT, **dict(extra)}
+    for rel, text in files.items():
+        if rel != gone:
+            fx.write(fx.root, rel, text)
+    return fx.users()
 
 
 def image_portal(fx, name):
@@ -358,6 +395,45 @@ def sources(fx, where=None, text=None, local=True):
              "kind: manual\nsources:\n" + ("- kind: local\n  path: services/example\n" if local else
                                              "- kind: git_repo\n  url: github:o/r.git\n"))
     return ["sources"]
+
+
+def lines(fx, *commands, gone=None, listed=()):
+    """The skeleton's element with its own install commands and COMMANDS;
+    GONE is taken out of its allowed-paths, LISTED added."""
+    real = open(os.path.join(REPO, "os/elements/services/example/example.bst"), encoding="utf-8").read()
+    sources(fx)
+    fx.write(fx.repo, "os/elements/services/example/example.bst",
+             real.replace("  install-commands:\n", "  install-commands:\n" + "".join(f"  - {c}\n" for c in commands)))
+    fx.write(fx.repo, "os/files/services/example/allowed-paths",
+             "".join(l + "\n" for l in ALLOWED.splitlines() if l != gone) + "".join(l + "\n" for l in listed))
+    return ["sources"]
+
+
+def person(fx, *lines, text=USER_SERVICE):
+    """The skeleton's user unit with these lines more, in the checkout."""
+    return unit(fx, f"{USER_UNIT}/rouge-example-user.service", text + "".join(f"{l}\n" for l in lines))
+
+
+NET = "PrivateNetwork=yes"
+PORTAL_UNIT = ("[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\nPrivateNetwork=yes\n"
+               "ExecStartPre=-/usr/bin/rm -f %t/x\n")
+PORTAL_DROP_IN = f"{USER_UNIT}/rouge-portal.service.d/10-x.conf"
+def image_person(fx, text, drop=None, folder=USER_UNIT, name="rouge-example-user.service"):
+    fx.write(fx.root, f"{folder}/{name}", text)
+    if drop is not None:
+        fx.write(fx.root, f"{folder}/{name}.d/10-x.conf", drop)
+    return fx.users()
+
+
+def element_unit(fx, text, command):
+    """A unit of os/files that an element's COMMAND installs."""
+    fx.write(fx.repo, "os/files/new/rouge-machine.service", text)
+    fx.write(fx.repo, "os/elements/x/y.bst", command)
+    return sources(fx)
+
+
+def sliced(slice_line):
+    return USER_SERVICE.replace("Slice=session.slice\n", slice_line)
 
 
 # (name, needs, set-up returning the arguments, exit status, the rule's own
@@ -521,6 +597,17 @@ CASES = [
     ("secrets: a unit that is not its own", "", lambda fx: secrets(fx, SBUS, "rouge-secrets.service", "rouge-portal.service"), 1, "is not one of the service's own user units"),
     ("secrets: one more interface", "", lambda fx: secrets(fx, SPORTAL, "Secret;", "Secret;org.freedesktop.impl.portal.FileChooser;"), 1, "and nothing else"),
     # An image holds no portal backend but ours.
+    ("ok: flatpak's name: the one service that may take it", "", environments, 0, ""),
+    ("flatpak's name: the same name in another service is refused", "", lambda fx: (fx.write(fx.out, FBUS, FTEXT), allow(fx, FBUS), fx.paths())[-1], 1, f"{FBUS}: outside the paths a service may use"),
+    ("flatpak's name: a program in Exec=", "", lambda fx: environments(fx, "/bin/false", "/bin/sh"), 1, "it must be /bin/false"),
+    ("flatpak's name: another's unit", "", lambda fx: environments(fx, "rouge-environments.service", "pipewire.service"), 1, "is not one of the service's own user units"),
+    ("ok: flatpak's name: an image with it", "", image_flatpak, 0, ""),
+    ("flatpak's name: an image without our unit", "", lambda fx: image_flatpak(fx, gone=f"{USER_UNIT}/rouge-environments.service"), 1, "is not in an image with Flatpak"),
+    ("flatpak's name: an image without the bus file", "", lambda fx: image_flatpak(fx, gone=FBUS), 1, f"{FBUS}: is not there"),
+    ("flatpak's name: an image where the bus file starts another unit", "", lambda fx: image_flatpak(fx, [(FBUS, FTEXT.replace("rouge-environments", "pipewire"))]), 1, "must start rouge-environments.service"),
+    ("flatpak's name: a second bus file claims it", "", lambda fx: image_flatpak(fx, [("usr/share/dbus-1/services/other.service", FTEXT)]), 1, "other.service: claims org.freedesktop.Flatpak"),
+    ("flatpak's name: a second unit claims it", "", lambda fx: image_flatpak(fx, [(f"{USER_UNIT}/other.service", NO_AIO + "BusName=org.freedesktop.Flatpak\n")]), 1, "other.service: BusName=org.freedesktop.Flatpak"),
+    ("flatpak's name: Flatpak's own helper is there", "", lambda fx: image_flatpak(fx, [("usr/libexec/flatpak-session-helper", "x\n")]), 1, "usr/libexec/flatpak-session-helper: Flatpak's own helper"),
     ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 0, ""),
     ("ok: portals: an image with our settings", "", lambda fx: image_portal(fx, PCONF), 0, ""),
     ("portals: an image with another's", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/gtk.portal"), 1, "portals/gtk.portal: not ours"),
@@ -641,6 +728,16 @@ CASES = [
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/rouge-example/socket", "/run/rouge-accounts/socket")), 1, "a socket listens only under"),
     ("units: a socket for another service", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("[Install]", "Service=sshd.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
+    # A .path unit (T482): a person's, and only for a file that has changed.
+    ("ok: a person's .path unit", "", user_path, 0, ""),
+    ("ok: a person's .path unit names its service", "",
+     lambda fx: user_path(fx, USER_PATH.replace("[Install]", "Unit=rouge-example-user.service\n\n[Install]")), 0, ""),
+    ("path unit: a system one", "", lambda fx: user_path(fx, where=UNIT), 1, f"{UNIT}/rouge-example-user.path: outside the paths a service may use"),
+    ("path unit: PathExists=", "", lambda fx: user_path(fx, USER_PATH.replace("Changed", "Exists")), 1, "PathExists= is not allowed in [Path]"),
+    ("path unit: PathExistsGlob=", "", lambda fx: user_path(fx, USER_PATH.replace("Changed", "ExistsGlob")), 1, "PathExistsGlob= is not allowed in [Path]"),
+    ("path unit: DirectoryNotEmpty=", "", lambda fx: user_path(fx, USER_PATH.replace("PathChanged", "DirectoryNotEmpty")), 1, "DirectoryNotEmpty= is not allowed in [Path]"),
+    ("path unit: for another service", "",
+     lambda fx: user_path(fx, USER_PATH.replace("[Install]", "Unit=pipewire.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
     # A user unit's socket: the person's own folder, and theirs alone.
     ("ok: a person's socket", "", lambda fx: user_socket(fx, USER_SOCKET), 0, ""),
     ("user socket: under /run", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/", "/run/")), 1, "listens only under %t/rouge-example/"),
@@ -764,7 +861,84 @@ CASES = [
     ("units: a unit that cannot be read", "user",
      lambda fx: (os.chmod(os.path.join(fx.out, UNIT, "rouge-example.service"), 0), fx.paths())[1], 1, "Permission denied"),
     ("registry: paths with a name without rouge-", "", lambda fx: fx.paths(name="example"), 1, "not a service name"),
+    # A start that fails.
+    ("starts: a socket without FlushPending=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\n", "")), 1, "FlushPending=yes is missing"),
+    ("starts: a socket that systemd stops for good", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("TriggerLimitIntervalSec=0\n", "")), 1, "TriggerLimitIntervalSec=0 is missing"),
+    ("starts: a socket of the image without them", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.socket", "[Socket]\nListenStream=/run/x\n"), fx.users())[1], 1,
+     "FlushPending=yes is missing"),
+    ("starts: a service tried again every second for ever", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSec=1\n"), 1,
+     "RestartSteps= and RestartMaxDelaySec= of at most 10"),
+    ("starts: a longest wait that callers would meet", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSteps=5\nRestartMaxDelaySec=60\n"), 1,
+     "RestartSteps= and RestartMaxDelaySec= of at most 10"),
+    ("starts: an assert that nothing paces", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Unit]\nAssertPathExists=/x\n" + SERVICE), 1,
+     "Wants= and After=rouge-start-gate@rouge-example.service are needed"),
+    ("starts: a required unit that nothing paces", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Unit]\nRequires=rouge-machine-area.service\n" + SERVICE), 1,
+     "Wants= and After=rouge-start-gate@rouge-example.service are needed"),
+    ("starts: a gate that is not waited for", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service",
+                        "[Unit]\nAssertPathExists=/x\nWants=rouge-start-gate@rouge-example.service\n" + SERVICE), 1,
+     "Wants= and After=rouge-start-gate@rouge-example.service are needed"),
+    ("starts: a required unit of ours that is not paced itself", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", "[Service]\nSystemCallFilter=~@aio\n"),
+                 fx.write(fx.root, f"{UNIT}/rouge-marker.socket", "[Socket]\nListenStream=/run/x\nFlushPending=yes\nTriggerLimitIntervalSec=0\n"),
+                 fx.write(fx.root, f"{UNIT}/rouge-marker.service",
+                          "[Unit]\nRequires=rouge-machine-area.service\nWants=rouge-start-gate@rouge-marker.service\n"
+                          "After=rouge-start-gate@rouge-marker.service\n[Service]\nSystemCallFilter=~@aio\n"), fx.users())[3], 1,
+     "rouge-machine-area.service: Wants= and After=rouge-start-gate@rouge-machine-area.service are needed"),
+    ("ok: an assert and a required unit, paced", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service",
+                        "[Unit]\nRequires=rouge-machine-area.service\nAssertPathExists=/x\n"
+                        "Wants=rouge-start-gate@rouge-example.service\nAfter=rouge-start-gate@rouge-example.service\n" + SERVICE), 0, ""),
+    ("starts: a condition that the socket does not have", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Unit]\nConditionPathExists=/x\n" + SERVICE), 1,
+     "ConditionPathExists=/x is not in the socket"),
+    ("ok: a condition that the socket has too", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-marker.socket",
+                          "[Unit]\nConditionPathExists=/x\n[Socket]\nListenStream=/run/x\nFlushPending=yes\nTriggerLimitIntervalSec=0\n"),
+                 fx.write(fx.root, f"{UNIT}/rouge-marker.service", "[Unit]\nConditionPathExists=/x\n[Service]\nSystemCallFilter=~@aio\n"),
+                 fx.users())[2], 0, ""),
+    ("ok: a condition with the gate", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service",
+                        "[Unit]\nConditionPathExists=/x\nWants=rouge-start-gate@rouge-example.service\n"
+                        "After=rouge-start-gate@rouge-example.service\n" + SERVICE), 0, ""),
+    ("starts: a person's service that the gate cannot pace", "",
+     lambda fx: (fx.write(fx.root, f"{USER_UNIT}/rouge-marker.socket",
+                          "[Socket]\nListenStream=%t/x\nFlushPending=yes\nTriggerLimitIntervalSec=0\n"),
+                 fx.write(fx.root, f"{USER_UNIT}/rouge-marker.service",
+                          "[Unit]\nAssertPathExists=/x\nWants=rouge-start-gate@rouge-marker.service\n"
+                          "After=rouge-start-gate@rouge-marker.service\n[Service]\nSlice=session.slice\nSystemCallFilter=~@aio\n"),
+                 fx.users())[2], 1, "a person's manager has no rouge-start-gate@"),
+    ("ok: a template that requires its own socket", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-marker@.socket", "[Socket]\nListenStream=/run/x-%i\nFlushPending=yes\nTriggerLimitIntervalSec=0\n"),
+                 fx.write(fx.root, f"{UNIT}/rouge-marker@.service",
+                          "[Unit]\nRequires=rouge-marker@%i.socket\n[Service]\nSystemCallFilter=~@aio\n"), fx.users())[2], 0, ""),
+    ("ok: a service whose tries grow apart", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSteps=3\nRestartMaxDelaySec=5\n"), 0, ""),
+    ("ok: a socket with a process for each call needs no FlushPending=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\n", "Accept=yes\n")), 0, ""),
+    ("ok: a socket that starts once by design", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\nTriggerLimitIntervalSec=0\n", "TriggerLimitIntervalSec=infinity\nTriggerLimitBurst=1\n")), 0, ""),
     # Before the build, from the repository's own files.
+    ("sources: the skeleton's real install lines pass", "", lambda fx: lines(fx), 0, ""),
+    ("sources: a .wants link that allowed-paths leaves out", "",
+     lambda fx: lines(fx, 'ln -s ../rouge-example.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-example.service"'),
+     1, "rouge-machine-area.service.wants/rouge-example.service: not in os/files/services/example/allowed-paths"),
+    ("sources: an install -t outside BOUND, even listed", "",
+     lambda fx: lines(fx, 'install -m 644 -t "%{install-root}%{indep-libdir}/tmpfiles.d" x/rouge-example.conf',
+                      listed=["usr/lib/tmpfiles.d/rouge-example.conf"]), 1, "tmpfiles.d/rouge-example.conf: outside the paths"),
+    ("sources: a folder that no allowed path is in", "",
+     lambda fx: lines(fx, 'install -d "%{install-root}%{datadir}/%{name}"'), 1, "a folder that no path in"),
+    ("sources: a loop's line is noted, not judged", "",
+     lambda fx: lines(fx, 'install -Dm644 "$f" "%{install-root}%{datadir}/x/$f"'), 0, "install lines not read"),
+    ("sources: an allowed path that no element installs is noted", "",
+     lambda fx: lines(fx, listed=["usr/share/rouge-example/gone"]), 0, "rouge-example/gone: no element installs it"),
     ("ok: sources of the skeleton pass", "", lambda fx: sources(fx), 0, ""),
     ("sources: a system unit without its User=", "",
      lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\nExecStart=/x\n"),
@@ -781,10 +955,28 @@ CASES = [
     ("sources: a sysusers.conf with another number", "",
      lambda fx: sources(fx, f"{SRC}/sysusers.conf", "u rouge-example 851 - /\n"), 1, f"{SRC}/sysusers.conf (installed as"),
     ("sources: a service built from a pinned commit is not judged", "",
-     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\n", local=False), 0, ""),
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\nSystemCallFilter=~@aio\n", local=False), 0, ""),
     ("sources: a unit of os/files that no line of the registry covers", "",
      lambda fx: (fx.write(fx.repo, "os/files/new/rouge-newthing.service", "x\n"), sources(fx))[1], 1,
-     "os/files/new/rouge-newthing.service (installed as"),
+     "os/files/new/rouge-newthing.service: a unit of the base that the reserved list does not cover"),
+    ("sources: a unit of the base without the line, in any folder", "",
+     lambda fx: (fx.write(fx.repo, "os/other/units/rouge-machine.service", "[Service]\n"), sources(fx))[1], 1,
+     "os/other/units/rouge-machine.service: SystemCallFilter= must refuse @aio"),
+    ("sources: a variant's unit without the line", "",
+     lambda fx: (fx.write(fx.repo, "os/files/variants/apple/systemd/rouge-apple-x.service", "[Service]\n"), sources(fx))[1], 1,
+     "rouge-apple-x.service: SystemCallFilter= must refuse @aio"),
+    ("sources: a socket whose name no line covers", "",
+     lambda fx: (fx.write(fx.repo, "os/other/units/rouge-newthing.socket", "[Socket]\n"), sources(fx))[1], 1,
+     "os/other/units/rouge-newthing.socket: a unit of the base that the reserved list does not cover"),
+    ("sources: a drop-in folder whose name no line covers", "",
+     lambda fx: (fx.write(fx.repo, "os/other/rouge-newthing.service.d/10-x.conf", "[Service]\n"), sources(fx))[1], 1,
+     "rouge-newthing.service.d: a unit of the base that the reserved list does not cover"),
+    ("sources: a name that only an element's command gives a unit", "",
+     lambda fx: (fx.write(fx.repo, "os/elements/x/y.bst", "- install -Dm644 a.conf \"%{install-root}%{unitdir}/rouge-newthing.service\"\n"),
+                 sources(fx))[1], 1, "os/elements/x/y.bst:1: rouge-newthing.service: a unit of the base"),
+    ("sources: a name in an element's comment, and another's unit without the line, pass", "",
+     lambda fx: (fx.write(fx.repo, "os/elements/x/y.bst", "# systemd/system/rouge-newthing.service\n"),
+                 fx.write(fx.repo, "os/other/units/other.service", "[Service]\n"), sources(fx))[2], 0, ""),
     ("sources: a sysusers.d file of os/files in the services' range", "",
      lambda fx: (fx.write(fx.repo, "os/files/new/sysusers/other.conf", "u other 860 -\n"), sources(fx))[1], 1,
      "os/files/new/sysusers/other.conf (installed as"),
@@ -799,6 +991,76 @@ CASES = [
     ("sources: a fault of the registry", "",
      lambda fx: (fx.append(fx.repo, "os/files/services/users", "reserved machine\n"), sources(fx))[1], 1,
      "not 'reserved rouge-<name>'"),
+    # A service in a person's manager (T2592).
+    ("ok: a person's unit with a network of its own and one command", "",
+     lambda fx: person(fx, NET, "PrivateIPC=yes"), 0, ""),
+    ('ok: more commands without a private namespace', "",
+     lambda fx: person(fx, "ExecStartPre=/bin/true"), 0, ""),
+    ('ok: an empty Exec line takes the command back', "",
+     lambda fx: person(fx, NET, "ExecStartPre=/bin/true", "ExecStartPre="), 0, ""),
+    ('person: PrivateNetwork= with ExecCondition=', "",
+     lambda fx: person(fx, NET, "ExecCondition=/bin/true"), 1, "PrivateNetwork= with ExecCondition="),
+    ('person: PrivateNetwork= with ExecStartPre=', "",
+     lambda fx: person(fx, NET, "ExecStartPre=/bin/true"), 1, "PrivateNetwork= with ExecStartPre="),
+    ('person: PrivateNetwork= with ExecStartPost=', "",
+     lambda fx: person(fx, NET, "ExecStartPost=/bin/true"), 1, "PrivateNetwork= with ExecStartPost="),
+    ('person: PrivateNetwork= with ExecReload=', "",
+     lambda fx: person(fx, NET, "ExecReload=/bin/true"), 1, "PrivateNetwork= with ExecReload="),
+    ('person: PrivateNetwork= with ExecStop=', "",
+     lambda fx: person(fx, NET, "ExecStop=/bin/true"), 1, "PrivateNetwork= with ExecStop="),
+    ('person: PrivateNetwork= with ExecStopPost=', "",
+     lambda fx: person(fx, NET, "ExecStopPost=/bin/true"), 1, "PrivateNetwork= with ExecStopPost="),
+    ('person: PrivateIPC= with ExecStartPre=', "",
+     lambda fx: person(fx, "PrivateIPC=true", "ExecStartPre=/bin/true"), 1, "PrivateIPC= with ExecStartPre="),
+    ('person: PrivateNetwork= with a second ExecStart=', "",
+     lambda fx: person(fx, NET, "ExecStart=/bin/true"), 1, "a second ExecStart="),
+    ('person: PrivateNetwork= with two commands on one line', "",
+     lambda fx: person(fx, NET, text=sliced("Slice=session.slice\n").replace("ExecStart=", "ExecStart=/bin/true ; ")), 1, "a second ExecStart="),
+    ("sources: the portal's unit with a command before it", "",
+     lambda fx: (fx.write(fx.repo, "desktop/portal/units/rouge-portal.service", PORTAL_UNIT),
+                 fx.write(fx.repo, "os/files/services/portal/allowed-paths", "usr/lib/systemd/user/rouge-portal.service\n"),
+                 sources(fx))[-1], 1, "desktop/portal/units/rouge-portal.service: PrivateNetwork= with ExecStartPre="),
+    ("paths: the portal installs no drop-in", "",
+     lambda fx: (portal(fx), fx.write(fx.out, PORTAL_DROP_IN, "[Service]\nExecStartPre=\n"),
+                 fx.append(fx.repo, "os/files/services/portal/allowed-paths", PORTAL_DROP_IN + "\n"),
+                 fx.paths("rouge-portal", element="services/portal/portal.bst"))[-1], 1,
+     "10-x.conf: outside the paths a service may use"),
+    ("image: a person's unit with a command before it", "",
+     lambda fx: image_person(fx, USER_SERVICE + "PrivateNetwork=yes\nExecStartPre=/bin/true\n"), 1, "PrivateNetwork= with ExecStartPre="),
+    ('image: a drop-in adds the command', "",
+     lambda fx: image_person(fx, USER_SERVICE + "PrivateNetwork=yes\n", "[Service]\nExecStartPre=/bin/true\n"), 1, "PrivateNetwork= with ExecStartPre="),
+    ('ok: image, a drop-in takes the command out', "",
+     lambda fx: image_person(fx, USER_SERVICE + "PrivateNetwork=yes\nExecStartPre=/bin/true\n", "[Service]\nExecStartPre=\n"), 0, ""),
+    ('ok: image, a system unit with a command before it and no slice', "",
+     lambda fx: image_person(fx, NO_AIO.replace("Slice=session.slice\n", "") + "PrivateNetwork=yes\nExecStartPre=/bin/true\n", folder=UNIT), 0, ""),
+    ('slice: no Slice=', "",
+     lambda fx: person(fx, text=sliced("")), 1, "is not an app; say Slice=session.slice"),
+    ('slice: app.slice', "",
+     lambda fx: person(fx, text=sliced("Slice=app.slice\n")), 1, "is not an app; say Slice=session.slice"),
+    ('slice: background.slice', "",
+     lambda fx: person(fx, text=sliced("Slice=background.slice\n")), 1, "is not an app; say Slice=session.slice"),
+    ('slice: user.slice', "",
+     lambda fx: person(fx, text=sliced("Slice=user.slice\n")), 1, "is not an app; say Slice=session.slice"),
+    ('slice: a slice below app.slice', "",
+     lambda fx: person(fx, text=sliced("Slice=app-x.slice\n")), 1, "is not an app; say Slice=session.slice"),
+    ('slice: Slice= taken back', "",
+     lambda fx: person(fx, text=sliced("Slice=session.slice\nSlice=\n")), 1, "is not an app; say Slice=session.slice"),
+    ('ok: a slice of ours', "",
+     lambda fx: person(fx, text=sliced("Slice=rougenet.slice\n")), 0, ""),
+    ('ok: the slice where apps are installed', "",
+     lambda fx: person(fx, text=sliced("Slice=rougeinstall.slice\n")), 0, ""),
+    ('slice: a slice of ours misspelt', "",
+     lambda fx: person(fx, text=sliced("Slice=rougeinstal.slice\n")), 1, "is not an app; say Slice=session.slice"),
+    ('ok: image, the X server of one app lives in app.slice', "",
+     lambda fx: image_person(fx, NO_AIO.replace("Slice=session.slice\n", ""), name="rouge-x11@.service"), 0, ""),
+    ("slice: image, a person's unit without it", "",
+     lambda fx: image_person(fx, NO_AIO.replace("Slice=session.slice\n", "")), 1, "rouge-example-user.service: Slice= (not set"),
+    ("slice: sources, a unit that an element puts in the person's folder", "",
+     lambda fx: element_unit(fx, "[Service]\nSystemCallFilter=~@aio\n", '- install -Dm644 rouge-machine.service "%{install-root}%{userunitdir}/rouge-machine.service"\n'), 1, "os/files/new/rouge-machine.service: Slice= (not set"),
+    ('slice: sources, a folder held in a variable', "",
+     lambda fx: element_unit(fx, "[Service]\nSystemCallFilter=~@aio\n", '- |\n  u="%{install-root}/lib/systemd/user"\n  install -Dm644 x/rouge-machine.service "$u/rouge-machine.service"\n'), 1, "os/files/new/rouge-machine.service: Slice= (not set"),
+    ("ok: sources, a unit that an element puts in the system's folder", "",
+     lambda fx: element_unit(fx, "[Service]\nSystemCallFilter=~@aio\n", '- install -Dm644 -t "%{install-root}%{unitdir}" rouge-machine.service\n'), 0, ""),
 ]
 
 
@@ -825,7 +1087,7 @@ def run_case(checker, case):
         # A refusal is the tool's own: nothing on stderr (no traceback), its
         # summary line, and the rule's words on one of its problem lines.
         if want_rc == 0:
-            good = r.returncode == 0 and r.stderr == "" and "service-check: pass" in lines
+            good = r.returncode == 0 and r.stderr == "" and "service-check: pass" in lines and want_text in r.stdout
         elif want_rc == 1:
             good = (r.returncode == 1 and r.stderr == "" and any(l.startswith("service-check: ") and l.endswith(" problem(s):") for l in lines)
                     and any(l.startswith("  ") and want_text in l for l in lines))

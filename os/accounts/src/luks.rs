@@ -8,12 +8,15 @@
 use crate::slow::timed;
 use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH, NOT_LUKS};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::os::fd::AsRawFd;
 use std::sync::OnceLock;
 
 /// The step of a request that tries a secret on a key slot: its derivation.
 const OPENING: &str = "opening a key slot";
+const HEADER: &str = "reading the folder's header";
 
 type Cd = *mut c_void;
+type LogCallback = unsafe extern "C" fn(c_int, *const c_char, *mut c_void);
 
 #[repr(C)]
 struct PbkdfType {
@@ -43,11 +46,12 @@ const CRYPT_ANY_SLOT: c_int = -1;
 /// fits nothing to the machine's memory or processors (init_pbkdf_type in its
 /// lib/utils_pbkdf.c).
 const CRYPT_PBKDF_NO_BENCHMARK: u32 = 1 << 1;
-/// Activation flags: none. In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
+/// Activation flags: our own alone, and none stored in a header
+/// (CRYPT_ACTIVATE_IGNORE_PERSISTENT). In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
 /// (1 << 3): no discard reaches the image through the mapping, so no trim by
 /// anyone can punch an open folder (D155; spec 26 section 10, "What is
 /// assumed", A2).
-const ACTIVATE_FLAGS: u32 = 0;
+const ACTIVATE_FLAGS: u32 = 1 << 14;
 const CRYPT_SLOT_ACTIVE: c_int = 2;
 const CRYPT_SLOT_ACTIVE_LAST: c_int = 3;
 const CRYPT_TOKEN_EXTERNAL: c_int = 4;
@@ -121,6 +125,7 @@ struct Lib {
     token_json_get: unsafe extern "C" fn(Cd, c_int, *mut *const c_char) -> c_int,
     token_json_set: unsafe extern "C" fn(Cd, c_int, *const c_char) -> c_int,
     get_uuid: unsafe extern "C" fn(Cd) -> *const c_char,
+    set_log_callback: unsafe extern "C" fn(Cd, Option<LogCallback>, *mut c_void),
     activate_by_volume_key: unsafe extern "C" fn(Cd, *const c_char, *const c_char, usize, u32) -> c_int,
     dump_json: unsafe extern "C" fn(Cd, *mut *const c_char, u32) -> c_int,
     keyslot_area: unsafe extern "C" fn(Cd, c_int, *mut u64, *mut u64) -> c_int,
@@ -135,6 +140,21 @@ const DATA_OFFSET: &str = "16777216";
 /// segment says how that key is used, so a segment changed offline (a null
 /// cipher, another offset) would mount data the account never wrote.
 pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
+    check_segment_of(hdr, &[4096])
+}
+
+/// The machine area's header: its data segment as we make it, and no activation
+/// flags stored in it, which libcryptsetup would apply (discards among them).
+pub fn check_area_header(hdr: &serde_json::Value) -> Res<()> {
+    check_segment_of(hdr, &[512, 4096])?;
+    if hdr["config"]["flags"].as_array().is_some_and(|a| !a.is_empty()) {
+        return Err(format!("{IMAGE_MISMATCH} (flags stored in the header)"));
+    }
+    Ok(())
+}
+
+/// The same, with the sector sizes that the image may have.
+fn check_segment_of(hdr: &serde_json::Value, sectors: &[u64]) -> Res<()> {
     use serde_json::Value;
     let bad = |what: &str| Err(format!("{IMAGE_MISMATCH} (the data segment: {what})"));
     let Some(segs) = hdr.get("segments").and_then(Value::as_object) else { return bad("none") };
@@ -148,7 +168,7 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
             return bad(k);
         }
     }
-    if seg.get("sector_size").and_then(Value::as_u64) != Some(4096) {
+    if !seg.get("sector_size").and_then(Value::as_u64).is_some_and(|n| sectors.contains(&n)) {
         return bad("sector_size");
     }
     let allowed = ["type", "offset", "size", "iv_tweak", "encryption", "sector_size", "flags"];
@@ -165,13 +185,59 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
     Ok(())
 }
 
-fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
+/// The most passes a volume key's digest is checked with: libcryptsetup measures
+/// them at a format, and a header from a disk may say anything.
+const DIGEST_PASSES: u64 = 32 << 20;
+
+/// 32 bytes in base64, written the one way: libcryptsetup's decoder also takes
+/// spaces and new lines, and a digest of 20 bytes.
+fn is_digest(s: &str) -> bool {
+    s.len() == 44 && s.ends_with('=') && s.bytes().take(43).all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
+/// Whether `slot` is one for a random key as cryptsetup and this service make
+/// them, so that trying it is cheap and only the right key passes. A slot whose
+/// area is encrypted with a null cipher takes any key, so the ciphers are named.
+pub fn is_random_key_slot(hdr: &serde_json::Value, slot: u32) -> bool {
+    let id = slot.to_string();
+    let ks = &hdr["keyslots"][&id];
+    let slot_is = ks["type"] == "luks2"
+        && ks["key_size"] == 64
+        && ks["af"]["type"] == "luks1"
+        && ks["af"]["stripes"] == 4000
+        && ks["af"]["hash"] == "sha256"
+        && ks["area"]["type"] == "raw"
+        && ks["area"]["encryption"] == "aes-xts-plain64"
+        && ks["area"]["key_size"] == 64
+        && ks["kdf"]["type"] == "pbkdf2"
+        && ks["kdf"]["hash"] == "sha256"
+        && ks["kdf"]["iterations"].as_u64().is_some_and(|n| n <= u64::from(RANDOM.passes));
+    let lists = |d: &serde_json::Value| d["keyslots"].as_array().is_some_and(|a| a.iter().any(|s| *s == id.as_str()));
+    let digests: Vec<_> = hdr["digests"].as_object().into_iter().flatten().map(|(_, d)| d).filter(|d| lists(d)).collect();
+    slot_is
+        && matches!(digests[..], [d] if d["type"] == "pbkdf2" && d["hash"] == "sha256"
+            && d["segments"] == serde_json::json!(["0"])
+            && d["iterations"].as_u64().is_some_and(|n| n <= DIGEST_PASSES)
+            && d["digest"].as_str().is_some_and(is_digest))
+}
+
+unsafe extern "C" fn unsaid(_: c_int, _: *const c_char, _: *mut c_void) {}
+
+/// Nothing of libcryptsetup's is printed from here on (the tool alone).
+pub fn quiet() {
+    if let Ok(l) = lib() {
+        // SAFETY: NULL sets the default, and the callback does nothing.
+        unsafe { (l.set_log_callback)(std::ptr::null_mut(), Some(unsaid), std::ptr::null_mut()) };
+    }
+}
+
+pub fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
     let c = CString::new(name).expect("symbol name");
     // SAFETY: dlsym on a handle from dlopen; the pointer is turned into the
     // function type the header declares for that symbol.
     let p = unsafe { libc::dlsym(h, c.as_ptr()) };
     if p.is_null() {
-        return Err(format!("libcryptsetup: no symbol {name}"));
+        return Err(format!("a library has no symbol {name}"));
     }
     Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
 }
@@ -199,6 +265,7 @@ fn load_lib() -> Res<Lib> {
         token_json_get: sym(h, "crypt_token_json_get")?,
         token_json_set: sym(h, "crypt_token_json_set")?,
         get_uuid: sym(h, "crypt_get_uuid")?,
+        set_log_callback: sym(h, "crypt_set_log_callback")?,
         activate_by_volume_key: sym(h, "crypt_activate_by_volume_key")?,
         dump_json: sym(h, "crypt_dump_json")?,
         keyslot_area: sym(h, "crypt_keyslot_area")?,
@@ -214,9 +281,31 @@ fn load_lib() -> Res<Lib> {
     })
 }
 
+/// Every way to the library, and so to a umask of the calling thread's own:
+/// libdevmapper, under it, changes the umask and sets it back while it looks
+/// for /dev/mapper/control, and keeps it at 0177 while it makes a missing one.
+/// The process's umask is one for all threads, so another thread's new folder
+/// could not be entered, and two such calls at once could leave it at 0177
+/// (T2739).
 fn lib() -> Res<&'static Lib> {
+    own_umask()?;
     static L: OnceLock<Result<Lib, String>> = OnceLock::new();
     L.get_or_init(load_lib).as_ref().map_err(|e| e.clone())
+}
+
+/// Once a thread. A thread that it starts later shares its umask, not the
+/// process's.
+fn own_umask() -> Res<()> {
+    thread_local!(static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !OWN.get() {
+        // SAFETY: the calling thread stops sharing its umask, root and
+        // current folder, none of which the service changes elsewhere.
+        if unsafe { libc::unshare(libc::CLONE_FS) } != 0 {
+            return Err(format!("unshare: {}", std::io::Error::last_os_error()));
+        }
+        OWN.set(true);
+    }
+    Ok(())
 }
 
 fn cstr(s: &str) -> Res<CString> {
@@ -265,13 +354,14 @@ impl Drop for Device {
             // SAFETY: cd came from crypt_init and is freed once.
             unsafe { (l.free)(self.cd) };
         }
+        timed("letting a loop device go", || drop(self._loop.take()));
     }
 }
 
 /// The loop device for `image`, and the path libcryptsetup is given.
 fn backing(image: &std::fs::File, name: &str) -> Res<(Option<std::fs::File>, String)> {
     // A file opened only for reading gets a device that cannot be written.
-    let (dev, path) = crate::sys::loop_from(image, name)?;
+    let (dev, path) = timed("making a loop device", || crate::sys::loop_from(image, name))?;
     Ok((Some(dev), path))
 }
 
@@ -294,6 +384,27 @@ impl Device {
         Device::load(image, lp, &dev, name)
     }
 
+    /// The machine area's image, an open file, its header alone (no loop device
+    /// until it is opened as a volume).
+    pub fn open_area(image: std::fs::File) -> Res<Device> {
+        let path = format!("/proc/self/fd/{}", image.as_raw_fd());
+        let d = Device::load_unchecked(image, None, &path, "the machine area")?;
+        check_area_header(&d.header()?)?;
+        Ok(d)
+    }
+
+    /// A token written (`id` None: at a free number) or removed (`json` None).
+    pub fn set_token(&self, id: Option<u32>, json: Option<&str>) -> Res<()> {
+        let l = lib()?;
+        let j = json.map(cstr).transpose()?;
+        // SAFETY: valid cd; a NUL-terminated string, or NULL which removes.
+        let r = unsafe { (l.token_json_set)(self.cd, id.map_or(-1, |i| i as c_int), j.as_ref().map_or(std::ptr::null(), |j| j.as_ptr())) };
+        if r < 0 {
+            return Err(err(&format!("write a token of {}", self.path), r));
+        }
+        Ok(())
+    }
+
     /// The same on a file by name, for the unit tests (no loop device, so no
     /// privileges needed).
     #[cfg(test)]
@@ -303,12 +414,19 @@ impl Device {
     }
 
     fn load(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
-        let (cd, l) = init(dev)?;
+        let d = Device::load_unchecked(image, lp, dev, name)?;
+        check_segment(&d.header()?)?;
+        Ok(d)
+    }
+
+    fn load_unchecked(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
+        let (cd, l) = timed(HEADER, || init(dev))?;
         let d = Device { cd, path: name.to_string(), image, _loop: lp };
         let path = name;
         let t = cstr("LUKS2")?;
         // SAFETY: cd is valid; no type-specific parameters.
-        let mut r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        let load = || unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        let mut r = timed(HEADER, load);
         // EINVAL: not a LUKS2 header, or one whose copies are both damaged.
         // libcryptsetup also gives EINVAL when one copy fails with an I/O
         // error and the other does not validate, which may pass: so it
@@ -316,9 +434,10 @@ impl Device {
         // (review M2). Anything else (an I/O error, no memory) may pass, and
         // is reported as an error to retry (final review, L1).
         if r == -libc::EINVAL {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            // SAFETY: as above.
-            r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+            r = timed("reading the folder's header again", || {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                load()
+            });
         }
         if r == -libc::EINVAL {
             return Err(format!("{NOT_LUKS}: {}", err(&format!("crypt_load {path}"), r)));
@@ -326,12 +445,11 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("crypt_load {path}"), r));
         }
-        check_segment(&d.header()?)?;
         Ok(d)
     }
 
     /// The header's JSON as libcryptsetup read it.
-    fn header(&self) -> Res<serde_json::Value> {
+    pub fn header(&self) -> Res<serde_json::Value> {
         let l = lib()?;
         let mut j: *const c_char = std::ptr::null();
         // SAFETY: valid cd; j receives a string owned by cd.
@@ -427,7 +545,9 @@ impl Device {
         let n = cstr(name)?;
         let k = vk.bytes();
         // SAFETY: valid cd, name and key buffer.
-        let r = unsafe { (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS) };
+        let r = timed("opening the volume", || unsafe {
+            (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS)
+        });
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
@@ -576,7 +696,7 @@ impl Keys for Device {
         // does, through whichever loop device; a direct write drops the
         // cached pages it replaces.
         let mut area = vec![0u8; len as usize];
-        self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
+        timed("reading a key slot", || self.image.read_exact_at(&mut area, off)).map_err(|e| format!("read key slot {slot}: {e}"))?;
         let mut h = Sha256::new();
         h.update(b"rouge-account slot v1\n");
         h.update(reduced.to_string().as_bytes());
@@ -678,6 +798,71 @@ mod tests {
         let r = lib();
         assert!(r.is_ok() || std::env::var_os("ROUGE_NEED_CRYPTSETUP").is_none(), "{:?}", r.err());
         r.is_ok()
+    }
+
+    /// The umask that the library changes is the calling thread's alone.
+    #[test]
+    fn a_thread_that_uses_the_library_has_its_own_umask() {
+        let mask = || {
+            let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+            status.lines().find_map(|l| l.strip_prefix("Umask:")).unwrap().trim().to_string()
+        };
+        let before = mask();
+        std::thread::scope(|s| {
+            let (used, is_used) = std::sync::mpsc::channel();
+            let (seen, is_seen) = std::sync::mpsc::channel::<()>();
+            s.spawn(move || {
+                if have_lib() {
+                    // SAFETY: a plain call, set back below.
+                    let old = unsafe { libc::umask(0o137) };
+                    used.send(true).unwrap();
+                    is_seen.recv().unwrap();
+                    // SAFETY: as above.
+                    unsafe { libc::umask(old) };
+                } else {
+                    used.send(false).unwrap();
+                }
+            });
+            if is_used.recv().unwrap() {
+                let now = mask();
+                seen.send(()).unwrap();
+                assert_eq!(now, before);
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "needs root: device-mapper (accounts-root.yml)"]
+    fn what_a_header_stores_does_not_change_how_a_folder_opens() {
+        let dir = crate::store::temp_dir("luks-stored");
+        let (image, key) = (dir.join("x.home"), dir.join("key"));
+        std::fs::File::create(&image).unwrap().set_len(64 << 20).unwrap();
+        std::fs::write(&key, [7u8; 32]).unwrap();
+        let name = format!("rouge-test-stored-{}", std::process::id());
+        let run = |program: &str, args: &[&str]| {
+            let out = std::process::Command::new(program).args(args).output().unwrap();
+            assert!(out.status.success(), "{program} {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let (img, k) = (image.to_str().unwrap(), key.to_str().unwrap());
+        run("cryptsetup", &["luksFormat", "--type", "luks2", "-q", "--key-file", k, "--pbkdf", "pbkdf2",
+                            "--pbkdf-force-iterations", "1000", "--sector-size", "4096", img]);
+        run("cryptsetup", &["open", "--key-file", k, "--allow-discards", "--persistent", img, &name]);
+        run("cryptsetup", &["close", &name]);
+        assert!(run("cryptsetup", &["luksDump", img]).contains("allow-discards"), "nothing is stored");
+        // It opens, and as a folder is opened, by either way.
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(&image).unwrap();
+        let dev = Device::open(file, "x").unwrap();
+        for by_volume_key in [false, true] {
+            if by_volume_key {
+                dev.activate_with_key(&name, &dev.volume_key(0, &[7; 32]).unwrap()).unwrap();
+            } else {
+                dev.activate(&name, &[7; 32]).unwrap();
+            }
+            let table = run("dmsetup", &["table", &name]);
+            deactivate(&name).unwrap();
+            assert!(table.contains(" crypt ") && !table.contains("allow_discards"), "{table}");
+        }
     }
 
     #[test]
@@ -921,9 +1106,9 @@ mod tests {
         let dev = Device::open_path(&path).unwrap();
         let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
         area.write_record(&Record {
-            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, app_data_changes: false, language: None, more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: dev.uuid(),
-            vk_check: vk_check(&dev.uuid(), &VolumeKey::new(vk.clone())), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
-            generation: 1, provisional: false,
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, luks_uuid: dev.uuid(),
+            vk_check: vk_check(&dev.uuid(), &vk), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
+            generation: 1, ..Record::default()
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());

@@ -7,6 +7,7 @@ use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
+use kit_core::zoom_view::{Shown, Zoom};
 use serde_json::{Value, json};
 
 /// A type that reads itself, or that serde reads whole before choosing.
@@ -26,6 +27,7 @@ const DRAG: &str = include_str!("../../src/drag.rs");
 const IMAGE: &str = include_str!("../../src/image.rs");
 const PROPS: &str = include_str!("../../src/props.rs");
 const ROLE: &str = include_str!("../../src/role.rs");
+const ZOOM: &str = include_str!("../../src/zoom_view.rs");
 
 pub fn opaque() -> Vec<Opaque> {
     let o = |name, examples: Value, within, source: &[(&'static str, &'static str)]| {
@@ -86,7 +88,7 @@ pub fn opaque() -> Vec<Opaque> {
         ),
         o(
             "style::values::ColorValue",
-            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}]),
+            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}, {"a": "accent-ink", "l": "#ffffff", "d": "#000000"}]),
             |v| json!({"tw": {"fill": v}}),
             &[(VALUES, "pub enum ColorValue {")],
         ),
@@ -128,6 +130,12 @@ pub fn opaque() -> Vec<Opaque> {
             |v| json!({"tw": {"truncate": v}}),
             &[(VALUES, "impl<'de> Deserialize<'de> for Truncate {")],
         ),
+        o(
+            "zoom_view::Zoom",
+            json!(["fit", 1.5]),
+            |v| json!({"zoomable": {"size": [300.0, 200.0], "zoom": v, "min": 0.1, "max": 3.0}}),
+            &[(ZOOM, "pub enum Fit {")],
+        ),
     ]
 }
 
@@ -137,11 +145,17 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("drag::Drives.name", &[]),
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
+    ("overlay::Overlay.opener", &[]),
+    ("overlay::Overlay.within", &[]),
+    ("props::AssistiveRefusal.with_keyboard", &[]),
+    ("props::AssistiveRefusal.without", &[]),
     ("props::Bind.src", &[]),
     ("props::Drag.value", &[]),
     ("props::Glyph.f", &[]),
     ("props::Glyph.faint", &[]),
     ("props::Glyph.o", &[]),
+    ("props::Offer.files", &[]),
+    ("props::Offer.text", &[]),
     ("props::Props.actions", &[]),
     ("props::Props.active_descendant", &[]),
     ("props::Props.description", &[]),
@@ -149,6 +163,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::Props.id", &[]),
     // Names of keys, as the `key` event gives them, and `*`.
     ("props::Props.keys", &["Mod+", "Ctrl+", "*"]),
+    ("props::Props.kept_key", &[]),
     ("props::Props.label", &[]),
     ("props::Props.matched", &[]),
     ("props::Props.placeholder", &[]),
@@ -161,6 +176,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::Props.text", &[]),
     ("props::Props.value", &[]),
     ("props::ScrollPlace.row", &[]),
+    ("props::RangeValue.text", &[]),
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
     ("props::WindowProps.id", &[]),
@@ -202,8 +218,9 @@ pub fn batches() -> Vec<Value> {
             ["c", 9, "surface", {}],
             ["c", 10, "scene", {}],
             ["c", 11, "shell_surface", {}],
-            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "content_size": {"width": 640.0, "height": 480.0}}}],
+            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "size": [440.0, 175.0], "size_content": 440.0, "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
+            ["c", 14, "terminal", {}],
         ]}),
         json!({"ops": [
             ["u", 1, {"label": "A", "role": null}],
@@ -212,10 +229,13 @@ pub fn batches() -> Vec<Value> {
             ["a", 0, 1, 0],
             ["a", 1, 3, 2],
             ["d", 1, 3],
+            ["an", true],
             ["f", 5],
             ["b"],
             ["s", 6, 1.5, 20.0],
             ["sh", 6, "end"],
+            ["zt", 6, "fit"],
+            ["zt", 6, 1.5, [1.5, 2.5]],
             ["it", 5, "pasted"],
             ["ed", 5, "undo"],
             ["ed", 5, "redo"],
@@ -223,12 +243,15 @@ pub fn batches() -> Vec<Value> {
             ["ed", 5, "copy"],
             ["ed", 5, "paste"],
             ["ed", 5, "selectAll"],
+            ["ed", 5, "taskList"],
             ["cp", 5],
             ["rv", 4],
+            ["sa", 4, "said"],
             ["ff", 1, 7],
             ["fp", 1, 8],
             ["pi", 1, 9],
             ["hd", 10],
+            ["rs"],
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
@@ -243,6 +266,7 @@ pub fn requests() -> Vec<Value> {
         json!({"op": "rect", "id": 5}),
         json!({"op": "scroll", "id": 5}),
         json!({"op": "caret", "id": 5}),
+        json!({"op": "zoom", "id": 5}),
         json!({"op": "value", "name": "feed"}),
         json!({"op": "appearance", "dark": true}),
         json!({"op": "language", "tag": "fr", "words": {"cut": "Couper"}}),
@@ -262,7 +286,10 @@ pub fn requests() -> Vec<Value> {
         }),
         json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
+        json!({"op": "activationToken", "req": 3, "canOpenNothing": true}),
+        json!({"op": "copy", "req": 2, "text": "84"}),
         json!({"op": "heldWindows", "req": 4}),
+        json!({"op": "quitCopies", "req": 6, "copies": [["0123456789abcdef0123456789abcdef"]], "within": 3000}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),
         json!({"op": "launched", "ask": 3, "root": 7}),
@@ -284,7 +311,7 @@ pub fn templates() -> Vec<Value> {
         json!({
             "kind": "view",
             "props": {"role": "listitem"},
-            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"),
+            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"), "offer": f("v"),
                 "actionsDisabled": [f("x"), null]},
             "styles": [{"by": {"eq": [f("s"), {"lit": true}]}, "cases": {"true": {"gap": 8.0}}}],
             "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
@@ -301,9 +328,10 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
+    let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
@@ -321,17 +349,22 @@ pub fn events() -> Vec<Event> {
         Event::Password { id: 7, empty: false, same: true, expired: false },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: Some("shown") },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: None },
-        Event::Focus { id: 7, on: true },
+        Event::Focus { id: 7, on: true, keyboard: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
-        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },
+        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll, FieldEdit::TaskList], root: Some(1) },
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
         zoom("begin"),
         zoom("change"),
         zoom("end"),
-        Event::Range { id: 7, first: 1, last: 20 },
+        zoomed(Zoom::FIT),
+        zoomed(Zoom::Scale(1.5)),
+        Event::Range { id: 7, first: 1, last: 20, columns: None },
+        Event::Range { id: 7, first: 1, last: 20, columns: Some(4) },
+        Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
+        Event::Reorder { id: 7, key: "r1".into(), before: None, input: 4 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods, at: None },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: None },
@@ -348,8 +381,10 @@ pub fn events() -> Vec<Event> {
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None },
         Event::Navigate { to: "back", root: Some(7) },
         Event::Navigate { to: "forward", root: None },
-        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat") },
-        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None },
+        Event::MenuItem { number: 12, root: Some(7) },
+        Event::MenuItem { number: 12, root: None },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat"), began: Some(9) },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None, began: None },
         Event::Closed,
         Event::WindowClosed { root: None, hold: None },
         Event::WindowClosed { root: Some(7), hold: None },
@@ -358,9 +393,17 @@ pub fn events() -> Vec<Event> {
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(None) },
         Event::HeldWindows { req: 4, windows: Some(vec!["a".into()]) },
         Event::HeldWindows { req: 4, windows: None },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::Asked, copy: Some(0), answers: None },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::NoWindow, copy: Some(1), answers: None },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::Refused, copy: None, answers: None },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::Kept, copy: Some(0), answers: None },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::Kept, copy: Some(0), answers: Some(false) },
+        Event::QuitCopies { req: 6, said: kit_core::protocol::QuitWord::Done, copy: None, answers: None },
         Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::CutText { req: 5, text: None, rect: None },
+        Event::Copied { req: 2, taken: true },
         Event::CommandKey,
+        Event::Accent,
         Event::DisplayScale { scale: 1.5, root: None },
         Event::DisplayScale { scale: 1.5, root: Some(7) },
         Event::MotionReduced { on: true },
@@ -372,6 +415,8 @@ pub fn events() -> Vec<Event> {
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
         Event::Context { id: 7, x: 1.5, y: 2.5 },
+        Event::Drop { id: 7, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
+        Event::Drop { id: 7, files: Vec::new(), text: Some("a".into()) },
         adjust(Some(10), None, None),
         adjust(None, Some("min"), None),
         adjust(None, Some("max"), None),
@@ -383,6 +428,7 @@ pub fn events() -> Vec<Event> {
         drag("move"),
         drag("up"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
+        Event::AltKey { id: 7, held: true },
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },
         Event::SystemMenuClosed { id: 3, value: None, early: None },
     ];
@@ -396,15 +442,15 @@ pub fn events() -> Vec<Event> {
         [
             Launch::Activate,
             Launch::Restore { windows: vec!["a".into()] },
-            Launch::Open { paths: vec!["/a".into()] },
-            Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
+            Launch::Open { paths: vec!["/a".into()], is_in_new_window: false },
+            Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())], is_in_new_window: false },
             Launch::Link { uri: "one:a".into() },
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
         .map(|launch| Event::Launch { launch, ask: None, is_by_press: false }),
     );
-    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false });
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }, ask: Some(3), is_by_press: false });
     all.push(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: true });
     all
 }
@@ -414,7 +460,7 @@ pub fn events() -> Vec<Event> {
 #[allow(dead_code)]
 fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
     match e {
-        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll => {}
+        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll | FieldEdit::TaskList => {}
     }
     match h {
         Hold::Asked | Hold::Over => {}

@@ -1,0 +1,200 @@
+Subject: The supervisor keeps track of its processes
+
+Ours (task T2732); under zypak's licence (NOTICE). Applies after 0001.
+
+The stand-in's socket stays open while its process runs, so that it is told of
+the end. A finished entry is taken out of the table and then read. A signal goes
+to the portal with the number that Spawn gave back, with all the arguments that
+SpawnSignal takes, and outside the table's lock. A request is taken only when it
+was read whole.
+
+diff -ru a/src/dbus/flatpak_portal_proxy.cc b/src/dbus/flatpak_portal_proxy.cc
+--- a/src/dbus/flatpak_portal_proxy.cc
++++ b/src/dbus/flatpak_portal_proxy.cc
+@@ -62,6 +62,7 @@
+ 
+   writer.Write<TypeCode::kUInt32>(pid);
+   writer.Write<TypeCode::kUInt32>(signal);
++  writer.Write<TypeCode::kBool>(0);  // to_process_group
+ 
+   Reply reply = bus_->CallBlocking(std::move(call));
+   return reply.ReadError();
+diff -ru a/src/preload/host/spawn_strategy/supervisor.cc b/src/preload/host/spawn_strategy/supervisor.cc
+--- a/src/preload/host/spawn_strategy/supervisor.cc
++++ b/src/preload/host/spawn_strategy/supervisor.cc
+@@ -68,6 +68,7 @@
+ 
+ Supervisor::Result Supervisor::GetExitStatus(pid_t stub_pid, int* status) {
+   StubPidData* data = nullptr;
++  std::unordered_map<StubPid, StubPidData>::node_type node;
+ 
+   {
+     auto stub_pids_data = stub_pids_data_.Acquire(GuardReleaseNotify::kAll);
+@@ -82,7 +83,7 @@
+       return Result::kTryLater;
+     }
+ 
+-    stub_pids_data->erase(stub_pid);
++    node = stub_pids_data->extract(stub_pid);
+   }
+ 
+   ReapProcess(stub_pid, data, status);
+@@ -91,6 +92,7 @@
+ 
+ Supervisor::Result Supervisor::WaitForExitStatus(pid_t stub_pid, int* status) {
+   StubPidData* data = nullptr;
++  std::unordered_map<StubPid, StubPidData>::node_type node;
+ 
+   {
+     auto stub_pids_data =
+@@ -104,7 +106,7 @@
+       return Result::kNotFound;
+     }
+ 
+-    stub_pids_data->erase(stub_pid);
++    node = stub_pids_data->extract(stub_pid);
+   }
+ 
+   ReapProcess(stub_pid, data, status);
+@@ -112,13 +114,23 @@
+ }
+ 
+ Supervisor::Result Supervisor::SendSignal(pid_t stub_pid, int signal) {
+-  auto stub_pids_data = stub_pids_data_.Acquire(GuardReleaseNotify::kNone);
+-  auto it = stub_pids_data->find(stub_pid);
+-  if (it == stub_pids_data->end()) {
+-    return Result::kNotFound;
++  pid_t external = -1;
++  {
++    // Not held over the call: its reply comes by the bus thread, which takes this too.
++    auto stub_pids_data = stub_pids_data_.Acquire(GuardReleaseNotify::kNone);
++    auto it = stub_pids_data->find(stub_pid);
++    if (it == stub_pids_data->end()) {
++      return Result::kNotFound;
++    }
++    external = it->second.external.pid;
+   }
+ 
+-  if (std::optional<dbus::InvocationError> error = portal_.SpawnSignalBlocking(stub_pid, signal)) {
++  // The portal knows the process by the number that its Spawn gave back.
++  if (external == -1) {
++    return Result::kFailed;
++  }
++
++  if (std::optional<dbus::InvocationError> error = portal_.SpawnSignalBlocking(external, signal)) {
+     Log() << "Failed to call SpawnSignal(" << stub_pid << ',' << signal << "): " << *error;
+     return Result::kFailed;
+   }
+@@ -152,8 +164,8 @@
+   }
+ 
+   StubPidData* data = FindStubPidData(it->second, stub_pids_data);
+-  ZYPAK_ASSERT(data != nullptr ? data->external.pid == external.pid : true);
+-  return data;
++  // A number may be that of an earlier process.
++  return data != nullptr && data->external.pid == external.pid ? data : nullptr;
+ }
+ 
+ Supervisor::StubPidData*
+@@ -172,7 +184,9 @@
+   Debug() << "Reaping " << stub.pid;
+ 
+   ZYPAK_ASSERT(data->exit_status.has_value());
+-  *status = data->exit_status.value();
++  if (status != nullptr) {
++    *status = data->exit_status.value();
++  }
+ 
+   if (!Socket::Write(data->notify_exit.get(), sandbox::kZypakSupervisorExitReply)) {
+     Errno() << "Failed to let stub process " << stub.pid << " know of exit";
+@@ -206,13 +220,12 @@
+     return;
+   }
+ 
++  Debug() << "Marking as dead: " << message.external_pid;
++  data->exit_status = message.exit_status;
++
+   if (!Socket::Write(data->notify_exit.get(), sandbox::kZypakSupervisorExitReply)) {
+     Errno() << "Failed to let stub process know of exit";
+-    return;
+   }
+-
+-  Debug() << "Marking as dead: " << message.external_pid;
+-  data->exit_status = message.exit_status;
+ }
+ 
+ void Supervisor::HandleSpawnRequest(EvLoop::SourceRef source) {
+@@ -226,14 +239,16 @@
+   Socket::ReadOptions options;
+   options.fds = &fds;
+   options.pid = &stub_pid;
+-  if (ssize_t bytes_read = Socket::Read(request_fd_.get(), &buffer, options); bytes_read == -1) {
++  ssize_t bytes_read = Socket::Read(request_fd_.get(), &buffer, options);
++  if (bytes_read == -1) {
+     Errno() << "Failed to read spawn request";
+     return;
+   }
+ 
+   Debug() << "Read spawn request";
+ 
+-  if (sandbox::kZypakSupervisorSpawnRequest != reinterpret_cast<const char*>(buffer.data())) {
++  if (static_cast<size_t>(bytes_read) != buffer.size() || buffer.back() != std::byte{0} ||
++      sandbox::kZypakSupervisorSpawnRequest != reinterpret_cast<const char*>(buffer.data())) {
+     Log() << "Invalid supervisor spawn request data";
+     return;
+   }
+@@ -244,7 +259,7 @@
+   }
+ 
+   unique_fd communication_fd = std::move(fds[0]);
+-  if (!FulfillSpawnRequest(std::move(communication_fd), stub_pid)) {
++  if (!FulfillSpawnRequest(communication_fd.get(), stub_pid)) {
+     Log() << "Failed to fulfill spawn request";
+     return;
+   }
+@@ -255,19 +270,20 @@
+   it->second.notify_exit = std::move(communication_fd);
+ }
+ 
+-bool Supervisor::FulfillSpawnRequest(unique_fd fd, pid_t stub_pid) {
+-  std::array<std::byte, sandbox::kZypakSupervisorMaxMessageLength> target;
++bool Supervisor::FulfillSpawnRequest(int fd, pid_t stub_pid) {
++  std::array<std::byte, sandbox::kZypakSupervisorMaxMessageLength> target{};
+   std::vector<unique_fd> fds;
+ 
+   Socket::ReadOptions options;
+   options.fds = &fds;
+-  ssize_t len = Socket::Read(fd.get(), &target, options);
++  ssize_t len = Socket::Read(fd, &target, options);
+   if (len <= 0) {
+     if (len == 0) {
+       Log() << "No data could be read from supervisor client";
+     } else {
+       Errno() << "Failed to read message from supervisor client";
+     }
++    return false;
+   }
+ 
+   nickle::buffers::ReadOnlyContainerBuffer buffer(target);
+@@ -329,7 +345,8 @@
+   Debug() << "Initially spawned " << external_pid << " as " << stub_pid;
+ 
+   it->second.external = external_pid;
+-  external_to_stub_pids_.emplace(external_pid, stub_pid);
++  // The number may have been that of an earlier process, which is still listed.
++  external_to_stub_pids_.insert_or_assign(external_pid, stub_pid);
+ }
+ 
+ }  // namespace zypak::preload
+diff -ru a/src/preload/host/spawn_strategy/supervisor.h b/src/preload/host/spawn_strategy/supervisor.h
+--- a/src/preload/host/spawn_strategy/supervisor.h
++++ b/src/preload/host/spawn_strategy/supervisor.h
+@@ -67,7 +67,7 @@
+   void HandleSpawnExited(dbus::FlatpakPortalProxy::SpawnExitedMessage message);
+ 
+   void HandleSpawnRequest(EvLoop::SourceRef source);
+-  bool FulfillSpawnRequest(unique_fd fd, pid_t stub_pid);
++  bool FulfillSpawnRequest(int fd, pid_t stub_pid);
+   void HandleSpawnReply(pid_t stub_pid, dbus::FlatpakPortalProxy::SpawnReply reply);
+ 
+   unique_fd request_fd_;

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The Yarn this repository carries (.yarnrc.yml's yarnPath; D567), with no global install and no
+# corepack: `tools/yarn install`, `tools/yarn test`, from any folder of the repository.
+root=$(cd "$(dirname "$0")/.." && pwd)
+exec node "$root/$(sed -n 's/^yarnPath: //p' "$root/.yarnrc.yml")" "$@"

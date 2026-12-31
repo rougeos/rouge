@@ -20,6 +20,7 @@ import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
+export { inputBegan, type InputBegan } from "./mayConfirm.ts";
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
 /** The app runs in a worker thread (the default model, docs/threads.md). */
 export const inWorker = !isMainThread;
@@ -30,7 +31,7 @@ export const runtimeName = isBun ? "bun" : "node";
 export interface AppsAnswer {
   readonly kind:
     | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
-    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed" | "closedBeforeDelivery";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];
@@ -73,6 +74,8 @@ export interface NativeOpenRequest {
   press?(press: NativePress): void;
   /** No press goes with it, not even the one the app answers now. Before what opens. */
   withoutPress?(): void;
+  /** Of an open: in a new window. Before what opens. */
+  inNewWindow?(): void;
   /** Of a start: the app runs already. Before what starts. */
   runsAlready?(): void;
 }
@@ -140,6 +143,9 @@ export interface PasswordCallAnswer {
   readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
   /** Of `noConnection`: the system's own number, positive. */
   readonly errno?: number;
+  /** Of a call that makes a recovery key: its one answer, read by the native part, with the key's number in
+   *  the key's place. Empty: it is not known what was done. */
+  readonly answer?: string;
 }
 
 export interface NativeHost {
@@ -151,6 +157,8 @@ export interface NativeHost {
   quit(): void;
   /** The logo key is Command here (absent from older modules). */
   isCommandLogo?(): boolean;
+  /** The accent in light, `#rrggbb`, the person's or ours (accent.ts; absent from older modules). */
+  accent?(): string;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
   /** A write of a database begins or is over: a process that is ending waits for it (absent from
@@ -174,6 +182,9 @@ export interface NativeHost {
   /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
    *  refused (decodedImage.ts; absent from older modules). */
   putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
+  /** Draws one of the interface's own drawings, `side` pixels a side, and holds its pixels; it throws
+   *  for anything else (ownSvg.ts; absent from older modules). */
+  drawOwnSvg?(svg: string, side: number): HeldPixels;
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
@@ -246,7 +257,7 @@ export interface NativeHost {
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
   }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
-    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded" | "nameRefused" | "noRoom" | "roomUnknown";
     readonly items?: readonly number[];
     readonly attempt?: number;
   }>;
@@ -364,7 +375,16 @@ export interface NativeHost {
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
    *  modules). */
-  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>;
+  /** Ends the wait of the call that was given `wait`, and its connection (absent from older modules). */
+  cancelPasswordCall?(wait: number): void;
+  /** Whether a frame has been drawn with recovery key `key` (absent from older modules). */
+  recoveryKeyDrawn?(key: number): boolean;
+  /** A number for a call that is about to be made with `callWithPasswords` (absent from older modules,
+   *  which cannot make one that keeps a recovery key from the app). */
+  passwordCallWait?(): number;
+  /** Wipes recovery key `key`, or with none all of them (absent from older modules). */
+  forgetRecoveryKey?(key?: number): void;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
@@ -566,15 +586,104 @@ function loadOwn(raw: any, entry: string) {
 export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
   const { existsSync } = process.getBuiltinModule("node:fs");
   if (!existsSync(path)) return undefined;
-  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  return readAndLeave(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, userVersion, options);
+}
+
+/** What `read` takes from the database at `path` in the caller's pass, for what a first picture needs
+ *  before the app opens the file: as `readUserVersion` leaves it, and undefined where there is no file.
+ *  Throws where it cannot be read, at once with `openWaitMs: 0` where another process has it. Never
+ *  while this process has the file open: as this closes it, the system takes away the lock that keeps
+ *  other processes out. */
+export function peekSqlite<T>(path: string, read: (all: SyncDb["all"]) => T, options?: OpenOptions): T | undefined {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod = createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite");
+  return readAndLeave(mod, path, raw => read((sql, params = []) => raw.prepare(sql).all(...params)), options);
+}
+
+/** What `read` takes from the database at `path`, with the file, its log and their folder left as they are. */
+function readAndLeave<T>(mod: any, path: string, read: (raw: any) => T, options?: OpenOptions): T {
+  const { existsSync } = process.getBuiltinModule("node:fs");
   const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
   try {
     // A log that is there is left: the close would write it into the file.
     if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
     raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
-    return userVersion(raw);
+    return read(raw);
   } finally {
     raw.close();
+  }
+}
+
+/** Where the database of `path` is kept as it was before the last change of its shape. */
+export function keptPath(path: string): string {
+  return `${path}.before-change`;
+}
+
+/** Keeps the database at `path` at `keptPath`, if its `user_version` is below `shapeVersion` and it has
+ *  a table: the copy of the change before is replaced by one that is whole and on the disk, or not at
+ *  all. A damaged database is not kept. False where there is no room. Called before this process opens
+ *  the database: as the copy is closed, the system takes this process's lock on the file away. */
+export async function keepBeforeChange(path: string, shapeVersion: number, options?: OpenOptions): Promise<boolean> {
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const fs = process.getBuiltinModule("node:fs");
+  const { basename, dirname, join } = process.getBuiltinModule("node:path");
+  const kept = keptPath(path);
+  // What a kill left of an earlier try, and the room it takes.
+  for (const name of fs.readdirSync(dirname(path))) {
+    if (name.startsWith(`${basename(kept)}.part-`)) fs.rmSync(join(dirname(path), name), { force: true });
+  }
+  // A name of its own: another start of the app may be at the same.
+  const part = `${kept}.part-${process.getBuiltinModule("node:crypto").randomUUID()}`;
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // The close would otherwise delete the log, which by then may be another process's.
+    if (!isBun) loadOwn(raw, "sqlite3_kit_leave_log");
+    const wait = options?.openWaitMs ?? LAST_START_MS;
+    raw.exec(`PRAGMA busy_timeout = ${wait}`);
+    // The copy is of the one file, so all of the log is written into it first, and the writer's lock
+    // holds it that way. A commit that comes between the two sends it round again.
+    const until = performance.now() + wait;
+    for (;;) {
+      raw.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      raw.exec("BEGIN IMMEDIATE");
+      if ((fs.statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) === 0) break;
+      raw.exec("ROLLBACK");
+      if (performance.now() >= until) {
+        throw Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+      }
+    }
+    // Asked under the lock: another start of the app may have changed the database by now.
+    if (userVersion(raw) >= shapeVersion || !raw.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) return true;
+    if (!isSound(raw)) {
+      console.error(`[database] ${path} is damaged and is not kept; an earlier copy stays`);
+      return true;
+    }
+    // Shares the blocks where the file system can, and copies them where it cannot.
+    fs.copyFileSync(path, part, fs.constants.COPYFILE_FICLONE);
+    flush(part);
+    fs.renameSync(part, kept);
+    flush(dirname(path));
+    return true;
+  } catch (error: any) {
+    // SQLITE_FULL, and the system's own words for it.
+    if (!["ENOSPC", "EDQUOT", "EFBIG"].includes(error.code) && error.errcode % 256 !== 13) throw error;
+    console.error(`[database] no room to keep ${path} before its shape changes:`, error);
+    return false;
+  } finally {
+    fs.rmSync(part, { force: true });
+    raw.close();
+  }
+}
+
+/** Waits until the file or folder at `path` is on the disk. */
+function flush(path: string) {
+  const fs = process.getBuiltinModule("node:fs");
+  const file = fs.openSync(path, "r");
+  try {
+    fs.fsyncSync(file);
+  } finally {
+    fs.closeSync(file);
   }
 }
 

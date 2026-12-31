@@ -15,8 +15,8 @@ use smithay::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
             element::Id,
-            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer},
-            pixman::PixmanRenderer,
+            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer, GlesTexture},
+            pixman::{PixmanRenderer, PixmanTexture},
         },
     },
     desktop::{LayerSurface, Window, layer_map_for_output, utils::OutputPresentationFeedback},
@@ -25,8 +25,9 @@ use smithay::{
         calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
+        wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Monotonic, Physical, Rectangle, Size, Time, Transform},
+    utils::{Logical, Monotonic, Physical, Rectangle, Size, Time, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -37,6 +38,7 @@ use crate::{
     screens::{SCREENS_MAX, ScreenId, ScreenState},
     state::Comp,
     test_hooks::{self, Hook},
+    top_edge::{self, Later, Rows},
     udev::{ScreenRenderer, Udev},
 };
 
@@ -60,6 +62,13 @@ impl Backend {
     /// Whether Shift was held as the input devices were opened.
     pub fn is_shift_down(&self) -> bool {
         matches!(self, Backend::Udev(u) if u.is_shift_down.get())
+    }
+
+    /// Where the rightmost of two fingers on that touchpad is (devices.rs): never, with none.
+    pub fn finger_from_right(&self, device: &str) -> Option<f64> {
+        let Backend::Udev(u) = self else { return None };
+        let fd = u.open_devices.borrow().iter().find(|(name, _)| name == device)?.1;
+        crate::devices::finger_from_right(fd)
     }
 
     /// Whether they are open, with the screen ours: always, with none.
@@ -171,6 +180,36 @@ impl Backend {
         }
     }
 
+    /// The small picture of a window: `part` of the one its fade has (pictures.rs).
+    pub fn small_picture(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
+        use crate::{leaving::Picture, pictures::{shrink_gles, shrink_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+                _ => Err("another renderer made it".into()),
+            },
+            _ => Err("another renderer made it".into()),
+        }
+    }
+
+    /// `from` half as large, and half as large again, down to a picture in the dock. None of another renderer's.
+    pub fn smaller_pictures(&mut self, from: &crate::leaving::Picture) -> Vec<crate::leaving::Picture> {
+        use crate::{leaving::Picture, pictures::{half_gles, half_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether the processor draws.
     pub fn is_pixman(&self) -> bool {
         match self {
@@ -278,9 +317,10 @@ impl Backend {
     }
 
     /// The check's (headless): the next `n` passes fail, as with a card that takes no frame.
-    pub fn set_fail_renders(&mut self, n: u32) {
+    /// Those of `screen` alone, where it is one.
+    pub fn set_fail_renders(&mut self, screen: Option<ScreenId>, n: u32) {
         if let Backend::Headless(h) = self {
-            h.fail_renders = n;
+            (h.fail_renders, h.fail_screen) = (n, screen);
         }
     }
 
@@ -337,6 +377,25 @@ impl Backend {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),
             Backend::Udev(Udev { renderer: ScreenRenderer::Gles(r), .. }) => Some(r),
             _ => None,
+        }
+    }
+
+    /// Asks for the first rows of a window's picture (top_edge.rs).
+    pub fn top_rows(&mut self, surface: &WlSurface, geo: Rectangle<i32, Logical>) -> Result<Rows, String> {
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }) | Backend::Udev(Udev { renderer: ScreenRenderer::Gles(r), .. }) => top_edge::from_card(r, surface, geo),
+            Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }) | Backend::Udev(Udev { renderer: ScreenRenderer::Pixman(r), .. }) => top_edge::from_processor(r, surface, geo),
+        }
+    }
+
+    /// They, if the card has them by now.
+    pub fn top_answered(&mut self, later: &Later) -> Option<Result<Vec<u8>, String>> {
+        self.gles().map_or_else(|| Some(Err("another renderer has them".into())), |r| top_edge::answered(r, later))
+    }
+
+    pub fn top_let_go(&mut self, later: Later) {
+        if let Some(r) = self.gles() {
+            top_edge::let_go(r, later);
         }
     }
 
@@ -435,13 +494,60 @@ impl Backend {
         }
     }
 
-    /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
+    /// What is held of the desktop to draw a move of the lock from (render.rs): how many pictures.
+    pub fn move_pictures(&self) -> usize {
+        match self {
+            Backend::Headless(h) => h.heads.iter().map(|(_, head)| head.shrink.move_pictures()).sum(),
+            Backend::Udev(u) => u.heads.iter().map(|head| head.shrink.move_pictures()).sum(),
+        }
+    }
+
+    /// That goes, now and not with the next frame, of which there may be none; but on `kept`, that are
+    /// drawn from the desktop's picture without a move too.
+    pub fn move_lets_go(&mut self, kept: &[ScreenId]) {
+        let renderer = match self {
+            Backend::Headless(h) => {
+                h.heads.iter_mut().for_each(|(id, head)| head.shrink.lets_go(kept.contains(id)));
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => renderer,
+                    HeadlessGfx::Pixman { .. } => return,
+                }
+            }
+            Backend::Udev(u) => {
+                u.heads.iter_mut().for_each(|head| head.shrink.lets_go(kept.contains(&head.id)));
+                match &mut u.renderer {
+                    ScreenRenderer::Gles(renderer) => renderer,
+                    ScreenRenderer::Pixman(_) => return,
+                }
+            }
+        };
+        // (A picture on the card is only marked as gone until then.)
+        if let Err(e) = renderer.cleanup_texture_cache() {
+            tracing::warn!("the pictures of the lock's move are freed with the next frame: {e:?}");
+        }
+    }
+
+    /// The first screen's gradient (wallpaper.rs): what the control socket reports.
     pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
         let pixman = match self {
             Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
             Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
         };
         if pixman { self.shrink().wall_pixman.stats } else { self.shrink().wall_gles.stats }
+    }
+
+    /// The next part of a chosen picture, to the renderer (wallpaper.rs, `Wallpaper::part`).
+    pub fn wallpaper_part(&mut self, wallpaper: &mut crate::wallpaper::Wallpaper) -> Result<Option<crate::chosen::Loaded>, String> {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => wallpaper.part::<GlesTexture>(renderer),
+                HeadlessGfx::Pixman { renderer } => wallpaper.part::<PixmanTexture>(renderer),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => wallpaper.part::<GlesTexture>(r),
+                ScreenRenderer::Pixman(r) => wallpaper.part::<PixmanTexture>(r),
+            },
+        }
     }
 
     /// The screen's buffers and planes (cost.rs); none without a screen.
@@ -527,6 +633,8 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
+    /// The only screen whose renders those are (`test_fail_renders`); None: any.
+    fail_screen: Option<ScreenId>,
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be. For buffers
     /// that the check itself fills in this node's memory, not for a client that draws with
@@ -561,6 +669,7 @@ impl Headless {
             desc,
             heads: vec![(ScreenId::FIRST, head)],
             fail_renders: test_hooks::parsed(Hook::FailRenders).unwrap_or(0),
+            fail_screen: None,
             test_node: test_hooks::var_os(Hook::DmabufNode)
                 .filter(|_| test_hooks::is_one(Hook::Input))
                 .and_then(|path| DrmNode::from_path(path).ok()),
@@ -709,7 +818,7 @@ impl Comp {
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
         self.lock.screen_comes(id);
-        self.unused_wake();
+        self.unused_screen_came();
         self.layers_changed();
         self.pointer_moved = true;
         self.schedule_redraw();
@@ -728,6 +837,7 @@ impl Comp {
             self.edge_back(crate::edge::Why::Screen);
         }
         self.leaving.screen_goes(screen);
+        self.ways.end(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
             return Ok(());
@@ -791,6 +901,7 @@ impl Comp {
                 tracing::warn!("layer surface: {e}");
             }
         }
+        crate::kept_room::settle(&mut layer_map_for_output(&main_output), &self.shell);
         // Those to its right close the gap, and then its windows come to the main one.
         let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
         self.line_up_screens(&kept);
@@ -834,7 +945,9 @@ impl Comp {
             self.handle.remove(token.0);
         }
         self.lock.screen_goes(screen);
+        self.keep_awake_look();
         self.let_go_head(screen, true);
+        self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
         self.screens[screen].dark_timer = self
             .handle
@@ -872,7 +985,7 @@ impl Comp {
         }
         self.screens[screen].is_dark = false;
         self.lock.screen_comes(screen);
-        self.unused_wake();
+        self.unused_screen_came();
         self.screens[screen].output.set_preferred(mode);
         self.change_screen(screen, scale, None, Some(mode))?;
         self.backend.redraw_all();
@@ -947,6 +1060,7 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        self.early_look();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
@@ -955,9 +1069,9 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
-        let injected = h.fail_renders > 0;
+        let injected = h.fail_renders > 0 && h.fail_screen.is_none_or(|only| only == screen);
         let is_told = h.test_fences;
-        h.fail_renders = h.fail_renders.saturating_sub(1);
+        h.fail_renders -= u32::from(injected);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
             (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
@@ -1029,7 +1143,10 @@ impl Comp {
         std::thread::sleep(head.draw_time + std::mem::take(&mut head.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
-        head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        // (A pass that drew nothing has put nothing on the screen, and uses up no refresh.)
+        if !matches!(result, Ok((None, _))) {
+            head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        }
         // With flips, the first refresh of the screen's own after it is done.
         let flip = head.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {
@@ -1064,12 +1181,14 @@ impl Comp {
                     self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
+                    self.ready_queued(screen);
                     match flip {
                         Some(at) => self.headless_queue(screen, at, fb, seq),
                         None => {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen(screen);
+                            self.ready_on_screen(screen);
                             self.unused_shown();
                         }
                     }
@@ -1113,6 +1232,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen(screen);
+        self.ready_on_screen(screen);
         self.unused_shown();
         self.refreshed(screen, at, true);
     }
@@ -1220,12 +1340,35 @@ impl Comp {
 
     /// The output as RGBA8 rows from the top: what was composed last
     /// (headless), or the scene drawn again in full with the screen's
-    /// renderer (on a screen, whose buffers belong to KMS).
-    pub fn picture(&mut self, screen: ScreenId) -> Result<(u32, u32, Vec<u8>), String> {
+    /// renderer (on a screen, whose buffers belong to KMS). `is_captured`: drawn
+    /// again, as something that takes pictures of the screen may have it.
+    pub fn picture(&mut self, screen: ScreenId, is_captured: bool) -> Result<(u32, u32, Vec<u8>), String> {
         let scale = self.screens[screen].output.current_scale().fractional_scale();
         let pointer = self.scene_pointer(screen);
-        let input = scene_input!(self, screen, pointer);
+        let mut input = scene_input!(self, screen, pointer);
+        if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
+            (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
+        }
+        if is_captured {
+            input.question = None;
+        }
         match &mut self.backend {
+            Backend::Headless(h) if is_captured => {
+                let head = head_of(&mut h.heads, screen);
+                let size = head.size;
+                let data = match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => {
+                        let c = compose_gles(renderer, &input, &mut head.shrink, false);
+                        snapshot::<_, GlesRenderbuffer>(renderer, size, scale, &c.elems)
+                    }
+                    HeadlessGfx::Pixman { renderer } => {
+                        // SAFETY: as below, on a screen.
+                        let c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, false) };
+                        snapshot::<_, pixman::Image<'static, 'static>>(renderer, size, scale, &c.elems)
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data?))
+            }
             Backend::Headless(h) => {
                 let head = head_of(&mut h.heads, screen);
                 let size = head.size;

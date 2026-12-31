@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner on the coordinator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D484, D485]
 refines: [D85, D173]
 specs:
   - kit/docs/proposals/app-lifetime.md
@@ -59,7 +59,7 @@ The six leans, as put:
 3. When memory runs short, a system app with no window is ended without asking, before any dialog: it holds no unsaved work and comes back at the next launch.
 4. A window that opens without the person having asked for it (no activation token) opens without the keyboard and asks for attention; it never takes the keyboard from where the person is typing. This changes what other toolkits' apps do too.
 5. Every app of ours is one process with several windows, and a second launch reaches the first.
-6. Files has no Quit; closing its windows is enough.
+6. Files has no Quit; closing its windows is enough. (Changed by [D485](D485-an-app-with-no-window-is-not-shown-as-running.md): its Quit closes its windows.)
 
 And from the design, accepted with them: the whole process stays (the first option above); a launch reaches the running app through the freedesktop application interface on the session bus; an app says it stays with one field of its declaration, known before the process starts.
 

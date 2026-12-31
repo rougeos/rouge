@@ -1,0 +1,48 @@
+#!/usr/bin/bash
+# The daily cleaning of the apps' temporary folders (task T2546, decision D474;
+# os/docs/apps.md): in every ~/apps/<id>/tmp whose app is not running, what
+# nothing has touched for 10 days is deleted. Run by the person's own
+# systemd-tmpfiles-clean.service, after its usual cleaning
+# (50-rouge-app-tmp-clean.conf). ROUGE_APP_TMP_AGE is another age, for a test.
+#
+# A running app's folder is left alone as a whole: systemd-tmpfiles cannot see
+# that a sandboxed app still listens on an old socket there, and removes it. An
+# app that starts between the look and the cleaning is not covered. Without the
+# list of units, nothing is cleaned.
+set -euo pipefail
+shopt -s nullglob
+export LC_ALL=C
+
+units=$(systemctl --user list-units --plain --full --no-legend --no-pager \
+  --state=active,reloading,activating,deactivating 'app-*')
+
+# The apps with a unit, from the units' names (systemd's "Desktop
+# Environments"): app-[launcher-]<id>-<n>.scope, app-[launcher-]<id>[@<n>].service
+# and a slice of that name. A "-" inside an id is written \x2d.
+declare -A running=()
+dash='\x2d'
+while read -r unit _; do
+  [[ $unit == app-* ]] || continue
+  name=${unit#app-}
+  case $name in
+    *.scope) name=${name%.scope}; [[ $name != *-* ]] || name=${name%-*} ;;
+    *.service) name=${name%.service}; name=${name%%@*} ;;
+    *.slice) name=${name%.slice} ;;
+    *) continue ;;
+  esac
+  name=${name##*-}
+  [ -z "$name" ] || running[${name//"$dash"/-}]=1
+done <<< "$units"
+
+rules=""
+for dir in "$HOME"/apps/*/; do
+  id=${dir%/}
+  id=${id##*/}
+  # Only a name an app's id may have goes into a rule.
+  [[ $id =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ && -z ${running[$id]-} ]] || continue
+  # Not .X11-unix: Flatpak mounts over it.
+  rules+="x %h/apps/$id/tmp/.X11-unix"$'\n'
+  rules+="e %h/apps/$id/tmp - - - ${ROUGE_APP_TMP_AGE:-10d}"$'\n'
+done
+[ -n "$rules" ] || exit 0
+exec systemd-tmpfiles --user --clean - <<< "$rules"

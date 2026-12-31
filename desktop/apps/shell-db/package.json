@@ -1,0 +1,23 @@
+{
+  "name": "@rouge-kit/shell-db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The desktop's one database (D258, T1864): in memory, read by the parts of the desktop's one program with live queries, and written to the files behind it",
+  "exports": {
+    ".": "./src/index.ts",
+    "./store": "./src/store.ts",
+    "./soundOutput": "./src/useSoundOutput.ts",
+    "./battery": "./src/useBattery.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/system": "workspace:*",
+    "react": "19.3.1"
+  }
+}

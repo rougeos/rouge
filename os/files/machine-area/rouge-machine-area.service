@@ -4,6 +4,10 @@ Description=Machine area (shared config and account cards)
 RequiresMountsFor=/var/lib/rouge/machine
 After=systemd-tmpfiles-setup.service
 Before=rouge-accounts.service
+# A service that requires this one and is called starts it again: a second
+# between two tries when it fails (os/docs/service.md).
+Wants=rouge-start-gate@rouge-machine-area.service
+After=rouge-start-gate@rouge-machine-area.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,175 @@
+# rouge-environments
+
+A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command on the computer: a host command of an app that the person linked to a dev environment runs in that environment ([below](#links)), and every other one is refused. The image has no helper.
+
+The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Which apps are linked to them is said [below](#links).
+
+## What it answers
+
+| Call | Answer |
+| --- | --- |
+| `org.freedesktop.Flatpak.SessionHelper.RequestSession` | `path`, the monitor folder, and `pkcs11-socket`, the certificate socket, when a server answers on it |
+| `org.freedesktop.Flatpak.Development.HostCommand` | A linked app: the command runs in its environment ([below](#links)). Every other caller: `AccessDenied`, "this app is not linked to a dev environment" |
+| `...Development.HostCommandSignal` | To a command of the same caller |
+| `version`, on both | 1 |
+
+`flatpak run` asks for a session at every start of an app (`common/flatpak-run.c`, `add_monitor_path_args`), and every caller of `RequestSession` gets the same answer. A sandboxed app reaches the name only on an account with dev mode, where its package asks for it (our Flatpak's patch 0021); a host command checks its caller. The name is not one that another program may take over.
+
+## Links
+
+A person links an app to an environment, through `com.rougeos.Environments` on the [sessions' socket](#sessions) (`Link`, `Unlink`, `Links`, `Requests`, `Answer`, `Dismiss`; no app is given the socket). The link is `rouge-link` in the app's record, `~/apps/<id>/`, which no app is shown: the environments by id, their folders, which install of the app it is for, or a "Don't Link". A rename of an environment changes nothing; other folders and a removed environment are written into it; an app that was removed, or installed anew, has no link.
+
+**What a link gives**, with dev mode on:
+
+- the app's host commands run in the environment linked first, in the folder they were started from where that is one of the environment's, else in its first;
+- from its next start, the app has the environment's folders (patch 0021).
+
+**A host command.** The service that owns the bus name hears every app, stays shut in and runs nothing: with dev mode off it refuses, else it passes the call, its standard descriptors and the bus's descriptor of the caller's process to `rouge-env serve`, over a private socket (`commands.sock`, `src/command.rs`). It answers 4 calls of one caller and 16 of all at once, gives each command a number of its own, and tells its end once: a command whose end nobody can say is reported killed.
+
+`serve` (`src/env/commands.rs`) takes it only where all of this holds: the caller is an app's bus proxy (`rouge_peer::process`), its sandbox names which install it is and is not a smaller one inside the app's, that install is the one installed now and the link's, the account has dev mode and is an administrator's. Where the app has no link, and no "Don't Link", one request is kept for it, and `$XDG_RUNTIME_DIR/rouge-environments/requests` is replaced so that the desktop reads `Requests`; the same file is replaced whenever `Links` would answer differently.
+
+Then `rouge-env ready` starts the environment, with no descriptor of the app's; only an end (`TERM`, `INT`, `HUP`, `KILL`) is taken meanwhile. All of the above is looked at again under the links' lock, and the lock is held until the engine has the command. The command is a `podman exec` with the app's own standard descriptors, of the holder's `--run` (`src/session/main.rs`), which starts the program and stays until it ends. The app's variables go to it as a file in memory, so they are in no argument and none is set for Podman by its name.
+
+**Ending.** Every command carries `ROUGE_HOST_COMMAND=<app>:<environment>:<number>`, and `--run` shows it for as long as the program runs, also where the program keeps no variable (`env -i`) or is another user's (`sudo`). `HostCommandSignal`, a caller that leaves the bus where it asked for that, `Unlink` and a lost line find a command's processes by it in the engine's control group, with what those started. A signal reaches the program, or with `to_process_group` the program and all it started; `Unlink`, a caller that leaves and a lost line kill them all, `--run` with them, until a pass finds none. The number in the mark is random. `Unlink` stops them all before it kills them, again until it finds no new one, so that none starts another meanwhile; a link made for a new install of the app ends what the earlier one's commands started. A command has 30 s to begin, its environment 15 minutes to start, and none begins where the environment's container was made before it held the holder: it is stopped once first.
+
+**What `Unlink` promises.** It ends the commands that the app started, as far as they did not hide on purpose, and from its answer on none of the app's commands is taken or begins. A process that cleared its variables, or runs as another user of the container, and has lost its way to `--run` (its command had ended, it moved itself away, or it ended or stopped `--run` on purpose, as `kill(0, SIGKILL)` does), is not found: it stays in the environment, as anything that ran there may leave something behind. The environment's folders were mounted at the app's start: an app that is open at `Unlink` keeps them until it ends, and its next start has none of them. Settings says so before the link is taken away.
+
+**Limits.** Commands run in the environment linked first: there is no choice per start yet. At most 32 commands of one app run at once, 64 of all (about 25 MB of memory each; when the unit's 2 GB run out, a command's client is ended, not the service). A command of more than 1 MiB is refused, its words read no further than that; the unit that hears the apps has 384 MB, for a message of the bus is read whole first. A variable of several lines, or one of 64 KiB or more, is not passed on (the log names it). The folder a command starts in is a path of at most 4096 bytes. One app has at most 4 calls being answered, however many names it has at the bus. No descriptor but the three standard ones is passed on; a call that brings more is refused. A folder's name with a control character, or that is not UTF-8, is refused when an environment takes it.
+
+**Not yet:** the engine's socket in the app (`DOCKER_HOST`), the app's icon opening it in an environment and the choice among several, the offer at install (`OfferLink`), saying to Settings that an open app has to be started anew.
+
+## The monitor folder
+
+`$XDG_RUNTIME_DIR/rouge-environments-run/monitor` holds copies of `resolv.conf`, `host.conf`, `hosts`, `gai.conf` and `localtime`, where the computer has them, and `timezone`, the zone's name. `flatpak run` shows it to the app as `/run/host/monitor`. The folders of each file, and of everything its links lead through, are watched, and a copy is replaced by a rename. The folder stays over a restart of the service, since running apps hold it.
+
+## The computer's certificates
+
+An app's trust module is replaced by a client of the certificate socket, so that it trusts what the computer trusts, certificates added to it included. Programs that use PKCS#11 see them (GnuTLS, NSS); OpenSSL reads the runtime's own bundle and does not, with this service or with Flatpak's helper.
+
+The socket is a unit of the person's manager (`rouge-environments-certs.socket`). `rouge-environments-certs.service` answers on it: `p11-kit server`, which starts one `p11-kit remote` over the computer's trust store, read only, for each connection. There is no code of ours in it. It is started with the service, and the socket starts it again when asked. Both are started by the first app of a session, not at sign-in: in a virtual machine that start took 17 to 34 ms longer than with Flatpak's helper, once, and a later start of an app about 3 ms longer.
+
+A restart or a crash of either unit leaves running apps their certificates: the processes of open connections stay (`KillMode=process`), and a new connection is answered by the next server. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
+
+**An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket, asking again where the connection is closed without one (a server that is starting anew closes those that waited). If there is none, the app is started without it and trusts its runtime's own certificates.
+
+### How many connections
+
+`p11-kit`'s client opens one connection for each process that loads the trust module (`p11-kit/rpc-client.c`, `rpc_unix_connect` from `C_Initialize`, 0.26.6). The unit allows 128 at once (`TasksMax=129`, one of them the server). Each is a process of about 1.7 MB while it is open. A running Chromium and a running LibreOffice each hold one (counted in a virtual machine, both without a window). Past that, an app that starts gets the runtime's own certificates, after the 5 s that the check waits. `systemctl --user restart rouge-environments-certs` starts the server afresh.
+
+## If the service is down
+
+- It does not start: `flatpak run` binds the computer's files itself. The app starts, with the runtime's certificates and without later changes to those files.
+- It hangs as it starts: the app's start waits until `TimeoutStartSec=` ends it.
+- It dies while apps run: their copies stay as they are until it is back. Their certificates keep working.
+
+## Dev environments: rouge-env
+
+The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): named environments, by command. `/usr/libexec/rouge-environments/rouge-env`, run as the person.
+
+| Command | What it does |
+| --- | --- |
+| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id. Which image an environment starts from is not decided: there is no default |
+| `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
+| `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
+| `stop ID` | Ends the engine and every container of it; what runs in them is [asked first](#asked-before-it-is-ended) |
+| `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
+| `remove ID` | Stops it and deletes the store and the record. The folders stay |
+| `rename ID NAME` | Another name |
+| `folders ID --folder DIR...` | Other folders, from the engine's next start; says so where one runs |
+
+`create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+
+Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
+
+**No display and no desktop bus.** The engine's view has fresh `/tmp` and `/run` and none of the person's runtime folder, so an environment has no Wayland or X11 socket. `run` and a session pass on no variable of the computer's; a [linked app's command](#links) gets the variables that the app sends, which may name a display, with no socket behind the name. A clipboard tool there fails at once and never waits (task T1031, [D435](../../../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). No environment can ask for windows yet (D409 is later); EE41 holds this.
+
+**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
+
+**The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
+
+- `/usr` and `/etc` of the computer, read only;
+- a `/proc` of its own processes, a `/sys` with the unit's own cgroups, a few nodes in `/dev`, fresh `/tmp` and `/run`;
+- the environment's store, its runtime folder, and its folders at the same paths.
+
+Nothing else of the person's is there, so nothing else can be mounted into a container, by any path or link. Every folder is opened without following a link before it is mounted, as containers can write them. The socket is the service manager's and is not in the view.
+
+The engine has a user namespace of its own, below the one that owns the person's network, with the same ID map, and uses the person's network. The sysfs that shows that network and the unit's cgroups are mounted before the engine goes down, as only the namespace above may. Containers with a network of their own (what compose makes) work: they reach each other by name, what they publish is on the `localhost` of the person's apps, and they reach an app at `169.254.1.3`.
+
+**A start that fails.** The socket closes the connections that wait ([os/docs/service.md](../../docs/service.md), "A start that fails"), so each call costs one try and the socket stays. `rouge-env` asks the launcher alone first, and so says when there is no network; an engine that fails after that leaves why, its own line or Podman's last, in `$XDG_RUNTIME_DIR/rouge-environments/why-<id>`, which is not in its view. A person cannot read the journal.
+
+The main container runs a command of this element's, whatever `ENTRYPOINT` its image has. The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
+
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
+
+### When an engine ends
+
+The process that the unit starts stays outside the view (`src/env/life.rs`). It ends the engine and keeps the socket.
+
+**No container for five minutes.** A container runs as long as its monitor (`conmon`) does; the monitor of a command run in one is not counted, as Podman keeps it five minutes longer. One deadline is armed, and only while no container runs: an end of a process of the engine arms it anew. With a container running, nothing wakes.
+
+**No call is lost.** The service does not exit, so the socket is never emptied ([os/docs/service.md](../../docs/service.md)). At the deadline Podman is stopped (`SIGSTOP`), so that it takes no connection, and then the kernel's table of sockets is read. With a connection that Podman has taken and that is still open, or a container, it goes on. Without one it is killed: a call that came in the meantime has not been taken, waits in the socket's queue, and starts the next engine. A client that stays connected with no container keeps the engine; it is looked at again after twice as long each time, an hour at most.
+
+While there is no engine the unit is still active, `list` says `stopped`, and the file `idle-<id>` beside `why-<id>` says which of the two it is.
+
+**Dev mode off** ends every engine at once, with all its containers, and none starts again until it is on. The account's file is watched (inotify), no timer. Records and stores stay. "Not known" ends nothing and begins nothing.
+
+**Another network of the person's.** The holder writes which network it has to `$XDG_RUNTIME_DIR/rouge-person-net/network`. An engine in another one ends; `why` says so, and the next call starts one in the new network. A holder that comes back with the same network changes nothing.
+
+In these two cases the unit ends, so the calls that wait are closed.
+
+### Asked before it is ended
+
+A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to the engine's process (`KillMode=mixed`). It asks what runs in the containers to end, and kills what is left after 10 s. Dev mode going off and another network wait for nothing. An engine that ends because nobody uses it has no container that runs, so nobody to ask.
+
+1. What was run in the main container (`run`, `exec`, the sessions) gets SIGTERM. A container's stop signal does not reach these. At a terminal a program gets SIGHUP too; one that catches only one of the two is sent that one alone, so that the other does not end it before it has saved; a shell (at a terminal, taking no SIGTERM) is hung up on only when nothing else runs in its terminal session, after 4 s at most, as its end hangs up on those. What is stopped (`Ctrl+Z`) gets SIGCONT with its signal, so that it hears it.
+2. Once that has ended, or after 5 s, every other container is stopped with its own stop signal.
+3. The main container holds only `sleep`, so it goes with the engine.
+
+**At a sign-out** the account service sends SIGTERM to every process of the person at once and kills after 5 s ([procs.rs](../../accounts/src/procs.rs)). That is all the time there is, and a container gets SIGTERM, not its own stop signal. The main container's `sleep` ignores SIGTERM: were it to end, everything run there would be killed with it. The sign-out goes on as soon as the programs have ended.
+
+A main container that was made before this does not ignore it, and what was run in it is killed at once.
+
+**Not yet:** the graphics card (its description is not in the view); the Varlink interface, but for [sessions](#sessions).
+
+## Sessions
+
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)). Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
+
+| Part | What it does |
+| --- | --- |
+| `rouge-environments-sessions.socket`, `rouge-environments-commands.socket` and `-sessions.service` (`rouge-env serve`) | Lists, starts and ends sessions, passes a window's frames on, and runs linked apps' host commands. It may be restarted at any time (a command running then loses its end of the line). It reads no terminal output |
+| `rouge-session`, one for each session | Runs inside the main container, mounted read only at `/run/rouge-session`; static, so any image can run it. Holds the terminal and the shell (`bash` where there is one, else `sh`, as a login shell) and reads what the program writes whether a window is there or not |
+| `run-<id>/sessions/` | The holders' sockets, `/run/rouge-sessions` in the container. Emptied at each start of the engine |
+
+**Spec 43 chose zmx as the holder; this is one of ours in its place for now**, as zmx needs a Zig toolchain in the build (D468). The frames between a window and the holder are what the Terminal sees, so another holder can take its place.
+
+**What comes back** is the program's own output, not a picture of the screen, read as a terminal reads it and kept only where it is known (`src/session/screen.rs`): text, cursor movement and editing, colours and styles, modes, the title, the palette's colours, links, the working folder and the shell's marks of prompts. **A window that attaches gets nothing else from before:** no pictures, bell, notification, progress or clipboard, no change of its window's size, place or state, no query, and nothing that is not on that list; live output afterwards is passed whole. One that attaches in the middle of a sequence sees its rest as text. A title, a palette or a mode comes back only as far as the output that set it is kept: what was set on a full screen that was left, but for its private modes, is not; nor, where the oldest output is cut off, is a title, a palette's colour, insert mode or anything else not named below. Kept: 4 MiB of the normal screen and 1 MiB of the full (alternate) one, which therefore takes nothing from the history. Both are counted in bytes, not lines: output with a colour of its own for every letter comes back with fewer lines. Of a full screen that was left, only the entry, the leave and the modes set on it are kept. Where the oldest output is cut off, the modes, scrolling region and colour it had set are set again. A window of another width than the one the output was written for wraps it differently. The folder a session is listed with is the environment's first one now: after `folders` changed it, a session made before the engine's next start may run in another.
+
+**Limits.** 32 sessions an environment, 8 windows a session. A program writes no faster than the slowest window reads; once more than 1 MiB waits for a window, the program waits until less than half a MiB does, and a window that has not come down to that in 10 s is dropped, however little by little it takes, and attaches again (a whole replay, some 5 MiB, is made up in that time at half a MiB a second). With no window, nothing holds it back, and nothing does once the holder has been sent SIGTERM. These limits are where taking stops: one piece more (64 KiB) can lie beyond them. A large paste reaches the holder in pieces, and each counts as typing where the size is settled. When the program has ended, a window has 10 s to take the last output and its end. The holder and the programs are in the engine's unit (`app.slice`), so they are paused and ended as an app is.
+
+**What a terminal has to do.** Treat all output as untrusted. From the size in force to the end of the replay, only draw: answer nothing and act on nothing (the interface, `Attach`). Answer a program's queries afterwards (they come live to every window: with two windows the program hears two answers).
+
+**What ends a session:** its program; `EndSession`; the environment stopping; dev mode going off; the person's network being replaced; a sign-out. An ordinary end of the program ends the session at once, as in any terminal. `EndSession` hangs up on every process of its terminal session, and 2 s later kills what is left. Where the program was ended by a signal, or ended after the holder was sent SIGTERM (a stop, a sign-out), the terminal stays until the rest of its session has gone, 10 s at most. What a window sent last is still passed to the holder after the window has gone, for 10 s at most.
+
+**At a stop or a sign-out** a program in a session is asked as any program in the main container is ([above](#asked-before-it-is-ended)); at a sign-out every process is also sent SIGTERM by the account service, so one that saves only at SIGHUP is ended there, as outside an environment. The holder takes no SIGTERM or SIGHUP, so that a program that is asked to end can still write to its terminal. Where a stream stops with no end of the program and the engine left why, the last line says it.
+
+A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
+
+### The Terminal in its sandbox
+
+The Terminal is an app of this image and runs in a sandbox as every app does (T2722). It opens `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`, the same path as outside: its sandbox has a runtime folder of its own with this one file in it.
+
+- **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/terminal`, `com.rougeos.Terminal`. It has to be one of the ids [kept for the image's own apps](../../docs/apps.md), so that no app from a source can have it, and no developer's build can use it. It also has to run the image's build: what is mounted at and under `/app` and `/usr` in its sandbox is out of the image's own installation, but for the two things that Flatpak itself puts there (the computer's time zones and the empty folder for the graphics drivers). When either file or the mount lists cannot be read, no sandboxed app is answered (`rouge_peer::is_image_app`, as for Software).
+- **The app asks for the socket** in its metadata, `filesystems=xdg-run/rouge-environments/sessions.sock:ro;`. The image grants it to that id, and gives it in an override of the app's own, which gives nothing of the person's folder ([flatpak-ceiling.md](../../docs/flatpak-ceiling.md)).
+- **The socket's file is one.** When the sessions' socket unit is stopped and started by hand, a Terminal that is open has the old file and must be opened again.
+- **What this trusts.** The Terminal can type into every session of every environment of the person's and start new ones. What a program in an environment prints reaches it as it is: it treats all of it as untrusted ([above](#sessions)).
+
+**Not yet:** `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
+
+## Tests
+
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment.
+
+- `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
+- `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
+- F32, in the image (`os/tests/flatpak-guest.py`, `environments`).

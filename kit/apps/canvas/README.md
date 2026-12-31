@@ -21,7 +21,7 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
 2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
-3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
+3. builds what is stale there (`yarn install` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
 
@@ -223,6 +223,7 @@ On Linux (the build machine), with sway installed and the native module built:
 ```sh
 node packages/canvas/node/cli.mjs snapshot apps/canvas --out tests/results/canvas
 node packages/canvas/node/cli.mjs snapshot ~/code/my-app/src --out /tmp/shots --only "Components/Button*,dialog"
+node packages/canvas/node/cli.mjs snapshot ../desktop/apps/lock --out /tmp/shots --locale de,ko   # in other languages
 node packages/canvas/node/cli.mjs list apps/canvas     # the entry files found
 ```
 
@@ -232,7 +233,8 @@ A package with `"isListedInCanvas": false` in its `kit` block stays out of a sea
 
 - It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.
 - It writes `<group>--<title>.light.png` and `.dark.png` for each entry, at the entry's preferred size (800×600 for free entries), plus `index.json` (entries, errors, times) and `index.html` (a contact sheet).
-- It exits 1 when an entry throws or a file fails to load.
+- An entry that draws pictures of its own (`renderPicture`) is pictured once it has them (T2523).
+- It exits 1 when an entry throws, when a picture it draws itself fails or is not there after 10 s, or when a file fails to load.
 
 `--only` takes a comma-separated list of case-insensitive patterns, with `*` as a wildcard. They are matched against `group/title` or the entry's id (`file#Export`).
 
@@ -240,12 +242,15 @@ Options:
 
 - `--scale 2`: draws at twice the pixel density.
 - `--keep`: keeps the bundle and the log.
+- `--locale de,en-GB,zh-CN`: draws every entry once in each language, as a session in that language would show it: our own texts in it, and dates, numbers and the clock in its formats (`KIT_LANG` and `LC_ALL`; a time zone is still `TZ`). Each picture is named with its language (`<group>--<title>.de.light.png`), and `index.json` has the language of each result and, under `locales`, the packages shown that have no translations in it and so are drawn in English. A language with no catalog at all ends the run with an error that names it. `pseudo-long` works too. Text an entry writes itself stays as it is. Without the option the environment decides, as before.
+
+- `--now 2027-01-02T10:12Z`: the time of the whole run (also in `index.json`). `useNow()` gives it in place of each entry's `now` setting. An entry that fixes a time of its own takes it only where it asks, with `runNow(own)`: the lock screen's and the menu bar's clocks do. Other fixed times in an entry's data stay. The time is shown in the machine's time zone (`TZ`).
 
 Timing (measured 2026-12-15, when the canvas had 18 entries of its own): 8 s in all. An entry takes 25 to 160 ms for both images. An entry that never stops moving costs 6 s, because it waits for idle and then gives up.
 
 Tests:
 
-- `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
+- `tools/yarn run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
@@ -272,7 +277,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
   - `--painter gpu|cpu|auto`: Metal by default.
   - `--scale auto`: the display's own scale. The renderer has no scale override for a live window on macOS, so other values are refused; snapshots take `--scale N`.
   - `--background`: opens without taking focus.
-- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, npm's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
+- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, Yarn's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
 - **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
 - **Log:** `build/kit-mac/canvas.log`.
 - **Inspect socket:** `build/kit-mac/run/inspect.sock`.

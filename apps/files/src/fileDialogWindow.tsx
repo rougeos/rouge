@@ -11,6 +11,7 @@ import { FileDialogContext } from "./useFileDialog.ts";
 //
 
 const FULL = { width: 980, height: 600 };
+const FULL_MINIMUM = { width: 680, height: 360 };
 const SIMPLE = { width: 440, height: 175 };
 
 //
@@ -30,8 +31,8 @@ export const FileDialogWindow: FC<FileDialogWindowProps> = props => {
   const { chooser, cache } = props;
   const { app, dialog, kind, parent, isModal, presented, windowKey } = chooser;
   const state = useSyncExternalStore(dialog.subscribe, dialog.get);
-  const initial = kind === "save" ? SIMPLE : FULL;
-  const [minimum, setMinimum] = useState(initial);
+  const [simpleSize, setSimpleSize] = useState(kind === "save" ? SIMPLE : undefined);
+  const [browseSize, setBrowseSize] = useState(FULL);
   if (!state) {
     return undefined;
   }
@@ -48,13 +49,14 @@ export const FileDialogWindow: FC<FileDialogWindowProps> = props => {
       parent={parent}
       isModal={isModal}
       isLoading={!state.snapshot}
-      initialSize={initial}
-      minSize={minimum}
+      size={simpleSize ?? browseSize}
+      minSize={simpleSize ?? FULL_MINIMUM}
+      onResizeEnd={kind === "save" && !simpleSize ? setBrowseSize : undefined}
       onShown={presented}
       onClose={dialog.cancel}
     >
       <FileDialogContext.Provider value={{ chooser, state, cache }}>
-        <FileDialog title={title} isAppWindow testID="file-dialog" onMinimumChange={setMinimum} />
+        <FileDialog title={title} isAppWindow testID="file-dialog" onSimpleSizeChange={setSimpleSize} />
       </FileDialogContext.Provider>
     </Window>
   );

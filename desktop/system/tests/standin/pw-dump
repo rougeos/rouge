@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""A stand-in for the sound server's monitor (`pw-dump --monitor --no-colors`), for sound.py only.
+
+It writes the recorded output (sound-recording.json, beside this file's folder): the segment
+`start`, then each segment named on its control pipe ($FAKE_SOUND/control), one name a line.
+`exit` ends it as the real monitor ends when the server goes (status 0). `garbage` writes an array
+with a malformed object, an oversized one and a good one. `flood` writes 400 clients of 100 KB
+each and 300 more output nodes (`flood-N`), as any local program could make a server hold;
+`default-flood` makes the default one of the last of those. `volume V` and `mute 0|1` (the menu
+bar's checks, and wpctl's with $FAKE_SOUND/follow) write the default output, node 29, as the
+recorded volume change does, with that volume (its channels the cube, as the server keeps them) or
+that mute, the other kept. The devices (written here, not recorded: the recording has two outputs and
+no input): `mics` adds two inputs, one the default; `gone ID` takes a node away and `plug ID` brings it
+(back); `default ID` makes a node the default of its kind (wpctl's `set-default`). `kinds` brings the
+names the base system gives (os/docs/sound.md): a device of each of its ten kinds (70 to 79), a second
+pair of headphones, and what has a name of its own, one of them "Speakers" (T2492). `screen-new A` brings the card (50) and its screen's output (90), and `screen A` changes the card
+alone, as a plug does; A is its route's `available` (no, yes). `screen-new A` brings the card (50) and its screen's output (90), and `screen A` changes the card
+alone, as a plug does; A is its route's `available` (no, yes). With $FAKE_SOUND/no-server present it fails to connect as the real one
+does (status 255, nothing on its output)."""
+import copy
+import json, os, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+state = os.environ["FAKE_SOUND"]
+if sys.argv[1:] != ["--monitor", "--no-colors"]:
+    sys.exit(f"pw-dump stand-in: unexpected arguments {sys.argv[1:]}")
+with open(os.path.join(state, "starts"), "a") as f:
+    f.write("start\n")
+if os.path.exists(os.path.join(state, "no-server")):
+    sys.stderr.write("can't connect: Host is down\n")
+    sys.exit(255)
+segments = json.load(open(os.path.join(os.path.dirname(here), "sound-recording.json")))["segments"]
+out = sys.stdout
+
+
+def write(arrays):
+    for a in arrays:
+        out.write(json.dumps(a, indent=2) + "\n")
+    out.flush()
+
+
+write(segments["start"])
+# The default output's volume and mute, as `start` has them, for `volume V` and `mute 0|1`.
+volume, mute = 1.0, False
+
+
+def node(volume, mute):
+    """The recorded volume change, with this volume and mute."""
+    arrays = copy.deepcopy(segments["volume-0.4"])
+    for o in (o for a in arrays for o in a if o.get("id") == 29):
+        props = o["info"]["params"]["Props"][0]
+        props["channelVolumes"] = [round(volume ** 3, 6)] * len(props["channelVolumes"])
+        props["mute"] = mute
+    return arrays
+
+
+# The nodes a test can take away, bring and choose: name, description, class.
+DEVICES = {
+    29: ("t570-speakers", "Speakers", "Audio/Sink"),
+    30: ("t570-headphones", "Headphones", "Audio/Sink"),
+    60: ("t2222-microphone", "Internal Microphone", "Audio/Source"),
+    61: ("t2222-headset", "Headset Microphone", "Audio/Source"),
+    62: ("t2222-display", "Studio\nDisplay\u202e " + "x" * 300, "Audio/Sink"),
+}
+# With the base system's word for a kind and its number, where it gives them. (pw-dump writes the
+# number, a text on the server, as a number; the last has it as the text.)
+NAMED = {
+    70: ("Headphones", "headphones", None), 71: ("Line Out", "line-out", None), 72: ("Speakers", "speakers", None),
+    73: ("Digital Output", "digital-output", None), 74: ("Digital Input", "digital-input", None),
+    75: ("Microphone", "microphone", None), 76: ("Headset Microphone", "headset-microphone", None),
+    77: ("Line In", "line-in", None), 78: ("Screen", "screen", None), 79: ("Built-in Audio", "built-in", None),
+    80: ("Headphones 2", "headphones", 2), 81: ("Speakers", None, None),
+    82: ("DELL U2720Q", None, None), 83: ("DELL U2720Q 2", None, 2),
+    84: ("Rear Panel", "a-kind-of-later", None), 85: ("Microphone 3", "microphone", "3"),
+}
+# A card's socket, with its place on the card.
+SCREEN = {"id": 90, "type": "PipeWire:Interface:Node", "info": {
+    "props": {"node.name": "t2614-screen", "node.description": "Screen", "media.class": "Audio/Sink",
+              "device.id": 50, "card.profile.device": 8},
+    "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}}
+
+
+def card(available):
+    return {"id": 50, "type": "PipeWire:Interface:Device", "info": {
+        "props": {"device.api": "alsa"},
+        "params": {"EnumRoute": [{"index": 0, "direction": "Output", "available": available, "devices": [8]}]}}}
+INPUTS = (74, 75, 76, 77, 85)
+DEVICES |= {n: (f"t2492-{n}", name, "Audio/Source" if n in INPUTS else "Audio/Sink") for n, (name, _, _) in NAMED.items()}
+
+
+def device(number):
+    name, description, kind = DEVICES[number]
+    _, socket, count = NAMED.get(number, (None, None, None))
+    base = {key: value for key, value in (("rouge.sound.kind", socket), ("rouge.sound.number", count)) if value is not None}
+    return {"id": number, "type": "PipeWire:Interface:Node", "info": {
+        "props": {"node.name": name, "node.description": description, "media.class": kind, **base},
+        "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}}
+
+
+def default(number):
+    name, _, kind = DEVICES[number] if number in DEVICES else ("t2614-screen", "Screen", "Audio/Sink")
+    key = "default.audio.sink" if kind == "Audio/Sink" else "default.audio.source"
+    return {"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+            "metadata": [{"subject": 0, "key": key, "type": "Spa:String:JSON", "value": {"name": name}}]}
+
+
+while True:
+    # A pipe: each writer's lines, then its end; it is opened again for the next writer.
+    with open(os.path.join(state, "control")) as control:
+        for line in control:
+            name = line.strip()
+            if name == "exit":
+                sys.exit(0)
+            if name == "garbage":
+                out.write('[\n  {"id": 900, "type": "PipeWire:Interface:Node", "info": {"props": ]},\n')
+                out.write('  {"id": 901, "s": "' + "x" * (2 << 20) + '"},\n')
+                out.write('  {"id": 902, "type": "PipeWire:Interface:Client", "info": {}}\n]\n')
+                out.flush()
+            elif name == "flood":
+                big = "x" * 100_000
+                out.write("[\n" + ",\n".join(json.dumps({"id": 1000 + i, "type": "PipeWire:Interface:Client", "info": {"props": {"pad": big}}})
+                                                for i in range(400)) + "\n]\n")
+                out.write("[\n" + ",\n".join(json.dumps({"id": 2000 + i, "type": "PipeWire:Interface:Node",
+                                                          "info": {"props": {"node.name": f"flood-{i}", "media.class": "Audio/Sink", "pad": "y" * 2000},
+                                                                   "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}})
+                                                for i in range(300)) + "\n]\n")
+                out.flush()
+            elif name == "default-flood":
+                write([[{"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+                         "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
+            elif name == "mics":
+                write([[device(60), device(61), default(60)]])
+            elif name.startswith("screen-new "):
+                write([[card(name.split()[1]), SCREEN]])
+            elif name.startswith("screen "):
+                write([[card(name.split()[1])]])
+            elif name == "kinds":
+                write([[device(number) for number in NAMED]])
+            elif name.startswith("plug "):
+                write([[device(int(name.split()[1]))]])
+            elif name.startswith("gone "):
+                write([[{"id": int(name.split()[1]), "info": None}]])
+            elif name.startswith("default "):
+                write([[default(int(name.split()[1]))]])
+            elif name.startswith("volume "):
+                volume = float(name.split()[1])
+                write(node(volume, mute))
+            elif name.startswith("mute "):
+                mute = name.split()[1] == "1"
+                write(node(volume, mute))
+            elif name in segments:
+                write(segments[name])
+            with open(os.path.join(state, "done"), "a") as f:
+                f.write(name + "\n")

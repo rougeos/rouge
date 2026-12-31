@@ -5,8 +5,8 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:24Z
-blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
+updated: 2026-12-30T15:59Z
+blocked: Waits for the environments' second piece on main (image 29) and for sessions (T2354), then tried in a real environment
 ---
 
 ## Goal
@@ -61,8 +61,8 @@ Lean: 1
 ## Done when
 
 - [x] What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
-- [ ] Tried in a real dev environment: Neovim, tmux and a script copy and paste, and none of them hangs when it cannot
-- [ ] A dev environment with no wish for windows has no Wayland socket, or the reason it has one is written down
+- [x] Tried in a real dev environment: Neovim, tmux and a script copy and paste, and none of them hangs when it cannot
+- [x] A dev environment with no wish for windows has no Wayland socket, or the reason it has one is written down
 
 ## Log
 
@@ -114,3 +114,21 @@ Lean: 1
 - 2026-12-27T02:20Z A row of D435 is corrected: an editor in the terminal gets back what it keeps itself, not what it sent to the clipboard. Tried with Neovim 0.13.
   - Open, for Terminal's design and then for the owner: whether Terminal gives a session back the last text that a program in that same session copied.
 - 2026-12-27T02:24Z The page is on main: a program in an environment may copy, and never reads what was copied by asking for it. The one open point, an editor that puts back its own copy, is put to the owner with Terminal's design.
+- 2026-12-28T19:17Z The design of dev environments (T826) is done and on main (specs/43). What is left here is built with its first piece.
+- 2026-12-29T18:21Z blocked: Waits for the environments' second piece on main (image 29) and for sessions (T2354), then tried in a real environment
+- 2026-12-30T14:40Z started
+- 2026-12-30T14:43Z Began the trial in a real environment on image 31, on a hosted x86_64 machine: distribution tools, a session as Terminal would attach to it, and a look for any display socket from inside.
+- 2026-12-30T15:24Z Tried in real environments on image 31 (x86_64), Fedora and Debian, with a stand-in for Terminal on the sessions' socket.
+  - wl-copy, wl-paste, xclip and xsel fail in milliseconds with a message, also with display variables set by hand. A script's OSC 52 copy reaches the terminal.
+  - Neovim 0.11 copies; its paste from the desktop says at once that there is nothing, given an empty answer, and stands about 10 s if the terminal is silent.
+  - Neovim 0.10 outside tmux says at once that it has no clipboard. tmux copies, and its default drops a program's own OSC 52.
+  - The person's paste worked. Not tried: a Terminal of ours, a linked graphical app, arm64 image.
+- 2026-12-30T15:24Z An environment has no display or bus socket and no variable naming one: no environment can ask for windows yet. Seen from inside on the image; row EE40 holds it (green, and seen red with a socket planted, on arm64), on base/env-clipboard at 563fd50d9b.
+- 2026-12-30T15:24Z checked: Tried in a real dev environment: Neovim, tmux and a script copy and paste, and none of them hangs when it cannot
+- 2026-12-30T15:24Z checked: A dev environment with no wish for windows has no Wayland socket, or the reason it has one is written down
+- 2026-12-30T15:24Z Read by the coordinator and accepted for image 33.
+  - In real environments (Fedora, Debian) on image 31: a program may copy, no program reads what was copied, and nothing hangs when the terminal answers. The clipboard tools that want a display fail within 3 ms with a message.
+  - An environment has no socket of the desktop's; a new test holds that.
+  - The Terminal app's part (answer a read at once with nothing) is with the apps coordinator.
+- 2026-12-30T15:35Z The row is EE41 beside the other new environment rows. The whole environments series passed on arm64 with the three joined; the installed Terminal's row is skipped there, as it needs the image.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

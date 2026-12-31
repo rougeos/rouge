@@ -9,7 +9,7 @@ source and this page differ, the source is right and this page is fixed.
 The owner asked for it on 2026-12-21 (T161): "Let's also make sure to write good guidelines for
 everything in docs so that agents can in the future review new additions against these."
 
-Marked **(check)**: a check in `npm test` answers the line for every file, so a green run is the
+Marked **(check)**: a check in `yarn test` answers the line for every file, so a green run is the
 answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Where things go
@@ -118,6 +118,10 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 69. A window's loading state (`isLoading`) draws the window's frame and what is known (a title, a sidebar, a placeholder), never an empty window. [app-structure](app-structure.md#when-the-window-is-first-shown)
 
+## Files a person keeps
+
+70. A file is saved as a new file beside it, synced, then renamed over the old one, so that a save that fails leaves the old one as it was. Never by GLib's `g_file_replace` or `g_file_replace_contents`: on a full disk they can leave the file empty (T2479). `g_file_set_contents` keeps the old one.
+
 ## What the checks cover
 
 - `packages/components/test/component-structure.test.mjs` (`component-structure.mjs` states each
@@ -137,7 +141,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 ## What ships and is not ours
 
 - What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
-  `settings-notices.toml` in the same change; a crate or npm package is read from its lock file, which the
+  `settings-notices.toml` in the same change; a crate or JavaScript package is read from its lock file, which the
   list names. **(check)** for license files, lock files and packages' licenses [notices](notices.md)
 
 ## Not written anywhere yet

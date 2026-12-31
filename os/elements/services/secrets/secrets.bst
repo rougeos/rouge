@@ -18,7 +18,7 @@ sources:
   directory: services/secrets
 - kind: cargo-vendor
   manifest: services/secrets/Cargo.toml
-  ref: 3bd22ef6697d00dd0919140c5918e3fc538529370aa2d5544a62f9780bfabc23
+  ref: 96f494fa067ade01a468b454aa6010d0a9e00fb8781b363a1f57cbf30cb6ac17
 - kind: local
   path: files/license-texts/collect
   directory: license-texts

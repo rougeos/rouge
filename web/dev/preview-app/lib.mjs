@@ -2,17 +2,29 @@
 // front-matter & thread parsing, local URL checking, and atomic status.json updates.
 // Runs under plain Node and Electron main with zero external dependencies.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {createHash} from "node:crypto";
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import {dirname, isAbsolute, join, resolve} from "node:path";
 
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const ROUTE_RE = /^\/[A-Za-z0-9._~/-]*$/;
-const WEB_PREVIEW_RE = /^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (\/[A-Za-z0-9._~/-]*)$/;
+const WEB_PREVIEW_RE =
+  /^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (\/[A-Za-z0-9._~/-]*)$/;
 const TASK_ID_INPUT_RE = /^[Tt]?(\d+)$/;
 const TASK_FILE_RE = /^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$/;
 const KEY_RE = /^([a-z][a-z-]*):(?: (.*))?$/;
 const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})Z$/;
-const THREAD_ENTRY_RE = /^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$/;
+const THREAD_ENTRY_RE =
+  /^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$/;
 const THREAD_FURTHER_RE = /^ {2,}- (\S.*)$/;
 const HEADING_RE = /^## (.+?)\s*$/;
 const FENCE_RE = /^\s*(```|~~~)/;
@@ -52,6 +64,77 @@ export function isValidRoute(route) {
   return true;
 }
 
+// Use the same private store as tools/task preview. The task can name a page,
+// but only the local store can select a project to run. Never accept a command.
+export function readPageTarget(tasksDir, taskId) {
+  const store =
+    process.env.TASK_PREVIEW_STORE ||
+    join(dirname(resolve(tasksDir)), "build", "preview", "targets.json");
+  let entry;
+  try {
+    entry = JSON.parse(readFileSync(store, "utf8"))[taskId];
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw new Error("Cannot read the private preview targets file.");
+    }
+  }
+
+  let target;
+  if (entry?.devServer !== undefined) {
+    const {cwd, route = "/"} = entry.devServer ?? {};
+    if (typeof cwd !== "string" || !isAbsolute(cwd) || !isValidRoute(route)) {
+      throw new Error(
+        "The page needs an absolute project directory and a local route."
+      );
+    }
+    try {
+      const vite = join(cwd, "node_modules", ".bin", "vite");
+      if (!statSync(vite).isFile()) {
+        throw new Error();
+      }
+      accessSync(vite, constants.X_OK);
+    } catch {
+      throw new Error("The page project needs an installed Vite executable.");
+    }
+    target = {devServer: {cwd, route}};
+  } else {
+    if (!entry?.url) {
+      throw new Error(
+        "No local preview target for this page. Set a URL or devServer in build/preview/targets.json."
+      );
+    }
+    try {
+      if (
+        typeof entry.url !== "string" ||
+        !/^https:\/\/[^/]/i.test(entry.url) ||
+        /[\s\\]/.test(entry.url)
+      ) {
+        throw new Error();
+      }
+      const url = new URL(entry.url);
+      if (
+        url.protocol !== "https:" ||
+        !url.hostname ||
+        url.username ||
+        url.password
+      ) {
+        throw new Error();
+      }
+      target = {url: url.href};
+    } catch {
+      throw new Error(
+        "The page needs an HTTPS address without credentials or spaces."
+      );
+    }
+  }
+
+  // Reuse a window only for the same target. Keep paths and URLs out of status.json.
+  const pageKey = createHash("sha256")
+    .update(JSON.stringify(target))
+    .digest("hex");
+  return {...target, pageKey};
+}
+
 export function parseWebPreviewValue(value) {
   const m = WEB_PREVIEW_RE.exec(String(value ?? "").trim());
   if (!m) {
@@ -62,7 +145,7 @@ export function parseWebPreviewValue(value) {
   if (!isValidBranch(branch) || !isValidRoute(route)) {
     return undefined;
   }
-  return { kind: "web", branch, route };
+  return {kind: "web", branch, route};
 }
 
 export function buildLocalPreviewUrl(port, route) {
@@ -83,7 +166,7 @@ export function buildLocalPreviewUrl(port, route) {
 export function splitFrontMatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines.length === 0 || lines[0] !== "---") {
-    return { fields: {}, body: text };
+    return {fields: {}, body: text};
   }
   let end = -1;
   for (let i = 1; i < lines.length; i++) {
@@ -93,7 +176,7 @@ export function splitFrontMatter(text) {
     }
   }
   if (end < 0) {
-    return { fields: {}, body: text };
+    return {fields: {}, body: text};
   }
   const fields = {};
   for (let i = 1; i < end; i++) {
@@ -102,7 +185,7 @@ export function splitFrontMatter(text) {
       fields[m[1]] = (m[2] ?? "").trim();
     }
   }
-  return { fields, body: lines.slice(end + 1).join("\n") };
+  return {fields, body: lines.slice(end + 1).join("\n")};
 }
 
 export function findTaskFile(tasksDir, taskId) {
@@ -130,10 +213,12 @@ export function findTaskFile(tasksDir, taskId) {
 
 export function parseTaskWebPreviewFile(filePath) {
   const text = readFileSync(filePath, "utf8");
-  const { fields } = splitFrontMatter(text);
+  const {fields} = splitFrontMatter(text);
   const preview = parseWebPreviewValue(fields.preview);
   if (!preview) {
-    throw new Error(`Task file does not contain a valid 'preview: web <branch>: <route>' field`);
+    throw new Error(
+      `Task file does not contain a valid 'preview: web <branch>: <route>' field`
+    );
   }
   return {
     id: fields.id || "",
@@ -155,7 +240,7 @@ export function stampSeconds(raw) {
     Number(m[3]),
     Number(m[4]),
     Number(m[5]),
-    0,
+    0
   );
   if (!Number.isFinite(ms)) {
     return undefined;
@@ -172,7 +257,12 @@ function readThreadEntries(lines) {
     const m = THREAD_ENTRY_RE.exec(line);
     const at = m ? stampSeconds(m[1]) : undefined;
     if (m && at !== undefined) {
-      const kind = m[3] == null ? "message" : m[3] === "state" ? "state" : "iteration";
+      const kind =
+        m[3] === undefined
+          ? "message"
+          : m[3] === "state"
+            ? "state"
+            : "iteration";
       if (m[2] === "owner" && kind !== "message") {
         return undefined;
       }
@@ -181,7 +271,7 @@ function readThreadEntries(lines) {
         stamp: m[1],
         who: m[2],
         kind,
-        iteration: m[4] != null ? Number(m[4]) : undefined,
+        iteration: m[4] !== undefined ? Number(m[4]) : undefined,
         lines: [m[5].trim()],
       });
       continue;
@@ -197,7 +287,7 @@ function readThreadEntries(lines) {
 }
 
 export function parseTaskThread(text) {
-  const { fields, body } = splitFrontMatter(text);
+  const {fields, body} = splitFrontMatter(text);
   const lines = body.split(/\r?\n/);
   let fence = false;
   let start = -1;
@@ -221,7 +311,7 @@ export function parseTaskThread(text) {
     }
   }
   if (start < 0) {
-    return { title: fields.title || "", entries: [] };
+    return {title: fields.title || "", entries: []};
   }
   const entries = readThreadEntries(lines.slice(start + 1, end));
   return {
@@ -233,7 +323,7 @@ export function parseTaskThread(text) {
 
 export function writeStatusAtomic(statusPath, record) {
   const dir = dirname(statusPath);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, {recursive: true});
   const tmp = `${statusPath}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(record)}\n`, "utf8");
   renameSync(tmp, statusPath);

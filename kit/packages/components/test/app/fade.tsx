@@ -10,7 +10,7 @@
 //   fd-plain    no fade: hard edges.
 //   fd-x        horizontal, 300 pt wide, 1500 pt of content.
 //   fd-sidebar  a sidebar outside a window, 420 pt tall.
-//   fd-list     a plain List, 200 pt tall: no fade, its bar level with its first and last rows.
+//   fd-list     a plain List, 200 pt tall: no fade, its bar reaching its ends.
 //   fd-win-list a unified window as fd-win below, its sidebar a List that is one (isInSidebar).
 //   fd-win      a unified window, 260 by 300, with a sidebar beside the content panel
 //               (fd-win-panel fills the panel); fd-win-level the same window, its sidebar with

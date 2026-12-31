@@ -1,0 +1,17 @@
+Subject: The shared library is linked without LLD
+
+Our Zig is built without the LLVM libraries and so has no LLD. The element
+ships the static library alone; the shared one is only built on the way
+(a build installs both), and its version script has no effect here.
+
+---
+--- a/src/build/GhosttyLibVt.zig	2026-12-29 23:24:30
++++ b/src/build/GhosttyLibVt.zig	2026-12-29 23:24:30
+@@ -265,7 +265,6 @@
+         // default, silently ignores the version script. LLD applies it,
+         // and Zig can only link with LLD when it compiles with LLVM.
+         lib.use_llvm = true;
+-        lib.use_lld = true;
+     }
+     lib.installHeadersDirectory(
+         b.path("include/ghostty"),

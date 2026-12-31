@@ -15,6 +15,7 @@ import glob
 import importlib.util
 import os
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -334,6 +335,133 @@ def asks_off_the_loop(target, renderer):
             client.close()
 
 
+class Kernel:
+    """The kernel's own record while it is on, on the clock of `time.monotonic` (T121): each
+    page flip's end with its CRTC's index (a trace point of the DRM core; its count of refreshes
+    jumps on this card, so missed ones are told by the time between two), and each CRTC switched on or off, which every mode set does (a probe on the virtual card)."""
+
+    TRACING = "/sys/kernel/tracing"
+    OURS = f"{TRACING}/instances/rouge-hotplug"
+    # The virtual card's own function where it has one, else the DRM core's that it names instead.
+    PROBES = {"on": ["vkms_crtc_atomic_enable", "drm_crtc_vblank_atomic_enable"],
+              "off": ["vkms_crtc_atomic_disable", "drm_crtc_vblank_atomic_disable"]}
+
+    def __enter__(self):
+        known = {line.split()[2] for line in open("/proc/kallsyms")}
+        for name, functions in self.PROBES.items():
+            function = next(f for f in functions if f in known)
+            root("sh", "-c", f"echo 'p:kprobes/hotplug_{name} {function} crtc=$arg1:x64' >>{self.TRACING}/kprobe_events")
+        root("mkdir", self.OURS)
+        root("sh", "-c", f"echo mono >{self.OURS}/trace_clock")
+        for event in ("drm/drm_vblank_event_delivered", "kprobes/hotplug_on", "kprobes/hotplug_off"):
+            root("sh", "-c", f"echo 1 >{self.OURS}/events/{event}/enable")
+        return self
+
+    def read(self):
+        """`flips`: (when, CRTC's index); `sets`: (when, "on" or "off", CRTC)."""
+        said = root("cat", f"{self.OURS}/trace")
+        self.flips = [(float(t), int(c)) for t, c in re.findall(r"(\d+\.\d+): drm_vblank_event_delivered: .*crtc=(\d+)", said)]
+        self.sets = [(float(t), what, crtc) for t, what, crtc in re.findall(r"(\d+\.\d+): hotplug_(on|off): .*crtc=(0x[0-9a-f]+)", said)]
+
+    def __exit__(self, *_):
+        for event in ("drm/drm_vblank_event_delivered", "kprobes/hotplug_on", "kprobes/hotplug_off"):
+            root("sh", "-c", f"echo 0 >{self.OURS}/events/{event}/enable")
+        root("rmdir", self.OURS)
+        for name in self.PROBES:
+            root("sh", "-c", f"echo '-:kprobes/hotplug_{name}' >>{self.TRACING}/kprobe_events")
+
+
+# The most refreshes the first screen may miss as a second one comes or goes (T121).
+MISSED_MOST = 1
+
+
+def first_is_left_alone(target, renderer, switch):
+    """A second monitor comes and goes, three times, while the first shows a picture that changes at
+    every refresh (T121, D171): by the kernel's record the first screen's CRTC is never switched off
+    or on (so no mode is set there) and it misses at most `MISSED_MOST` refreshes each time. With the
+    switch off, as in the image today, nothing is set anywhere."""
+    name = f"{renderer}, the first screen beside a second that comes and goes, switch {'on' if switch else 'off'}"
+    card = Card(2)
+    card.plug(1, False)
+    listener = socket.socket(socket.AF_UNIX)
+    path = os.path.join(tempfile.mkdtemp(), "shell")
+    listener.bind(path)
+    listener.listen(1)
+    shell = ("--shell", f"{target}/examples/probe-client --connect {path}")
+    with Compositor(target, renderer, card, switch, shell) as comp:
+        comp.started()
+        client = hc.ShellProbe(listener)
+        stop, pictures = threading.Event(), []
+
+        def draw():
+            while not stop.is_set():
+                pictures.append(client(f"layer-draw bar 200 40 {('ff0000', '00ff00')[len(pictures) % 2]}"))
+                time.sleep(0.004)
+        drawing = threading.Thread(target=draw)
+        # What happened, and from when to when.
+        windows = []
+
+        def window(what, is_in=None):
+            since = time.monotonic()
+            if is_in is not None:
+                card.plug(1, is_in)
+                screens = 2 if switch and is_in else 1
+                check(hc.wait_for(lambda: len(comp.names()) == screens, 5), f"{name}: {what}: {screens} screens ({comp.names()})")
+            time.sleep(1)  # the time looked at, past the change
+            windows.append((what, is_in, since, time.monotonic()))
+
+        try:
+            client("layer bar top 200 40 ff0000")
+            with Kernel() as kernel:
+                drawing.start()
+                time.sleep(1)
+                # The instrument first: with no cable touched.
+                window("untouched")
+                for k in range(3):
+                    window(f"it comes ({k + 1})", True)
+                    if switch:
+                        # Its scale changed: the second screen is reconfigured, not the first.
+                        other = comp.names()[1]
+                        window(f"its scale changes ({k + 1})")
+                        comp.set_scale(other, 2 - k % 2)
+                        time.sleep(0.5)
+                        windows[-1] = (*windows[-1][:3], time.monotonic())
+                    window(f"it goes ({k + 1})", False)
+                time.sleep(0.5)
+                kernel.read()
+        finally:
+            stop.set()
+            if drawing.ident:
+                drawing.join()
+            client.close()
+        check(set(pictures) == {"ok"}, f"{name}: the picture was changed all along ({len(pictures)} times: {set(pictures)})")
+        alone = {c for t, c in kernel.flips if t < windows[0][3]}
+        if not check(len(alone) == 1, f"{name}: untouched, one CRTC shows frames ({alone})"):
+            return
+        first = alone.pop()
+        flips = [t for t, c in kernel.flips if c == first]
+        # One refresh: the usual time between two frames, untouched.
+        since, to = windows[0][2:]
+        untouched = [t for t in flips if since <= t <= to]
+        period = sorted(b - a for a, b in zip(untouched, untouched[1:]))[len(untouched) // 2 - 1]
+        seen, others = [], set()
+        for what, is_in, since, to in windows:
+            # From the last frame before it to the first after it.
+            at = [t for t in flips if since <= t <= to]
+            before, after = [t for t in flips if t < since][-1:], [t for t in flips if t > to][:1]
+            row = before + at + after
+            missed = sum(max(0, round((b - a) / period) - 1) for a, b in zip(row, row[1:]))
+            seen.append(missed)
+            sets = [(event, crtc) for t, event, crtc in kernel.sets if since <= t <= to]
+            wanted = [] if not switch or is_in is None else ["on" if is_in else "off"]
+            others |= {crtc for _, crtc in sets}
+            check([event for event, _ in sets] == wanted and len(others) <= 1,
+                  f"{name}: {what}: the card switched {wanted or 'nothing'}, never the first screen's CRTC ({sets})")
+            check(len(at) > 40 and bool(after) and missed <= MISSED_MOST,
+                  f"{name}: {what}: {len(at)} frames in {to - since:.1f} s, {missed} refreshes missed (at most {MISSED_MOST})")
+        print(f"MEASURED {name}: refreshes missed, in order: {seen}; one refresh {period * 1e3:.2f} ms", flush=True)
+
+
 def covered_on_every_screen(target, renderer):
     """Locked, screens come and go: every frame handed to any screen is the lock's cover, and
     "locked" is not said before a new screen's first. The check's build says of each frame how much
@@ -453,6 +581,45 @@ def never_ends(target, renderer):
             shows_new_scale(comp, name, 0, "a new scale on the first")
 
 
+def dark_for_a_sleep(target, renderer):
+    """T2683: the screens are put out on the card before the line on a sleep is let go, a monitor
+    plugged then waits, and a person's wake lights them. The check plays the login service
+    (headless-check.py, `LoginBus`). That a wake by the computer's clock leaves them off is in
+    test/steps/dark_wake.py: how long a sleep was can be said only to a headless compositor."""
+    name = f"{renderer}, a sleep and a wake"
+    rt = tempfile.mkdtemp()
+    bus, note, env = hc.as_session(rt)
+    card = Card(2)
+    card.plug(1, False)
+    with note, Compositor(target, renderer, card, True, **env) as comp:
+        comp.started()
+
+        def sleeps():
+            """The line let go: how many CRTCs showed a picture by then."""
+            bus.sleeps(True)
+            gone = select.select([bus.sleep_lines[-1]], [], [], 3)[0]
+            return card.lit() if gone else None
+
+        def wakes():
+            n = len(bus.sleep_lines)
+            bus.sleeps(False)
+            assert hc.wait_for(lambda: len(bus.sleep_lines) > n, 3), "no new line"
+
+        check(hc.wait_for(lambda: bus.sleep_lines, 5) and card.lit() == 1, f"{name}: one screen, lit, and a line on the sleep ({card.lit()})")
+        lit = sleeps()
+        check(lit == 0, f"{name}: the screen is off on the card by the time the line is let go ({lit} lit)")
+        card.plug(1, True)
+        time.sleep(2)
+        check(card.lit() == 0 and len(comp.names()) == 1, f"{name}: a monitor plugged then is not lit, and waits ({card.lit()} lit, {comp.names()})")
+        wakes()
+        check(hc.wait_for(lambda: card.lit() == 2 and len(comp.names()) == 2, 8), f"{name}: the wake lights the screen, and sets up the one that waited ({card.lit()} lit, {comp.names()})")
+        lit = sleeps()
+        check(lit == 0, f"{name}: and both go out at the next sleep ({lit} lit)")
+        wakes()
+        check(hc.wait_for(lambda: card.lit() == 2, 5), f"{name}: and are lit again ({card.lit()} lit)")
+        check("are not dark" not in comp.log() and "is not lit" not in comp.log() and comp.process.poll() is None, f"{name}: the card refused nothing")
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
@@ -464,7 +631,10 @@ def main():
         for connectors, switch in ((2, False), (1, True), (2, True), (3, True)):
             run(target, renderer, connectors, switch)
         comes_and_goes(target, renderer)
+        for switch in (False, True):
+            first_is_left_alone(target, renderer, switch)
         asks_off_the_loop(target, renderer)
+        dark_for_a_sleep(target, renderer)
         busy_while_lighting(target, renderer)
         covered_on_every_screen(target, renderer)
         short_of_bandwidth(target, renderer)
@@ -474,4 +644,5 @@ def main():
     return 0 if ok else 1
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

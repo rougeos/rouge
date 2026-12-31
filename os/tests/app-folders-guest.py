@@ -585,7 +585,7 @@ process.exit(0);
 # A program the person chose for folders, whose default on the system is Files:
 # what it was started with, and what a sandboxed app that it starts is told.
 HANDLER = """#!/bin/bash
-flatpak run --command=bash com.rougeos.test.Wayland -c 'echo "$HOST_XDG_DATA_HOME $HOST_XDG_CACHE_HOME"' > "$0.sandboxed" 2>&1
+flatpak run --command=bash org.rouge.Test.Wayland -c 'echo "$HOST_XDG_DATA_HOME $HOST_XDG_CACHE_HOME"' > "$0.sandboxed" 2>&1
 printf 'given=%s\\0' "$1" > "$0.part"; /usr/bin/env -0 >> "$0.part"; mv "$0.part" "$0.said"
 """
 
@@ -688,10 +688,14 @@ def s_snapshot(s):
 
 
 def s_sign_in(s):
-    """What the person's service manager runs as it starts, before any app."""
-    at = f"{s.home}/apps/{FILES}"
-    seen["sign-in"] = s.run("systemd-tmpfiles --user --remove --boot")
-    checks["tmp is emptied at sign-in, and the cache is not"] = (
+    """What the person's service manager runs as it starts, before any app:
+    in the same boot, and then with the mark of another one."""
+    at, unit = f"{s.home}/apps/{FILES}", "rouge-app-tmp-empty.service"
+    again = s.run(f"systemctl --user restart {unit}")
+    checks["tmp is kept at another sign-in of the same boot"] = again[0] == 0 and get(f"{at}/tmp/gone") == "gone\n"
+    seen["sign-in"] = s.run('cd "$1/config/xdg/state/rouge-app-tmp" && mv * 00000000000000000000000000000000 && '
+                            f"systemctl --user restart {unit}", s.home)
+    checks["tmp is emptied at the first sign-in after a restart, and the cache is not"] = (
         os.listdir(f"{at}/tmp") == [] and folder(f"{at}/tmp")[0] == SUBVOLUME and get(f"{at}/cache/kept") == "kept\n")
     s.run("rm -f $1/cache/kept $1/data/kept $1/reserved/kept", at)
 

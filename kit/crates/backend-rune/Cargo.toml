@@ -11,10 +11,12 @@ kit-core.workspace = true
 # The correcting rule (D216, T343): ours, with no renderer in it; this crate asks the
 # renderer's checker for it (src/autocorrect.rs).
 kit-autocorrect.workspace = true
+kit-terminal-engine = { workspace = true, optional = true, features = ["linked"] }
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true
 rune-edit.workspace = true
+rune-el.workspace = true
 rune-gpu.workspace = true
 rune-image.workspace = true
 rune-media-av.workspace = true
@@ -50,6 +52,9 @@ default = ["hunspell", "overlay-surfaces"]
 # The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default, and named by the
 # image's element too: the owner allowed it unchanged (D211).
 hunspell = ["rune/hunspell"]
+# The terminal control's engine (crates/terminal-engine). It needs libghostty-vt built
+# (docs/terminal.md); without it the control runs on its scripted stand-in.
+terminal-engine = ["dep:kit-terminal-engine"]
 # Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]

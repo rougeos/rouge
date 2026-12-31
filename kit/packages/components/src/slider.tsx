@@ -17,6 +17,10 @@
 //     toward the minimum; mirrored right to left by the renderer), Page Up and Page Down ten,
 //     Home and End to the ends. A step is `step`, or the distance between ticks with
 //     `shouldSnapToTicks`, or a hundredth of the range.
+//   - A value that the app changes (a volume key, another program) or that a key on the knob
+//     changes glides there, knob and fill together, on the motion of a changed state
+//     (`motion-state`); a run of changes goes on from where they are drawn. Held by the pointer
+//     they follow the hand at once, and neither the release nor a press on the track glides.
 //   - Nothing changes on hover (D63). Disabled: the whole control at the disabled opacity, no
 //     focus, no input.
 // Every value above is ours and a proposal for the owner to judge in the canvas.
@@ -31,14 +35,14 @@
 // keyboard focus (Tab) and paints its own ring. A click does not focus the knob, as on macOS
 // without full keyboard access. The interface thread draws the knob at the pointer in the frame of
 // each input, and the fill with it, through the value the knob drives (docs/drags.md).
-import { useId, useRef, useState, type FC } from "react";
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
 import { Draggable } from "./draggable.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -61,6 +65,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export interface SliderProps {
   /** The accessible name (a visible label beside the slider names it as well). */
   readonly label: Text;
+  /** What a screen reader says for the value ("1:23 of 4:00"); without it, a percentage. */
+  readonly valueText?: Text;
   readonly value?: number;
   readonly defaultValue?: number;
   readonly min?: number;
@@ -74,6 +80,9 @@ export interface SliderProps {
   /** The control scale (scale.ts): the control's height and the knob's size. */
   readonly size?: ControlSize;
   readonly isDisabled?: boolean;
+  /** The slider of a row that is itself the slider, with its name, its value and its keys (a
+   *  menu's): the pointer works it, and the knob is no control of its own. */
+  readonly isDrawnInRow?: boolean;
   /** Previews only: paint the knob pressed or keyboard-focused. */
   readonly forceState?: ForcedState[];
   readonly testID?: string;
@@ -125,6 +134,10 @@ const FillClip = tiwi.view`
 
 const FillRest = tiwi.view`
   absolute
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 const FillRow = tiwi.view`
@@ -163,6 +176,10 @@ const Knob = tiwi(Draggable)`
 
   focus-visible:ring-2
   ring-focus-ring
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 //
@@ -171,13 +188,21 @@ const Knob = tiwi(Draggable)`
 
 export const Slider: FC<SliderProps> = props => {
   const {
-    label, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
-    isDisabled, forceState, testID, onChange, onChangeEnd,
+    label, valueText, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
+    isDisabled, isDrawnInRow, forceState, testID, onChange, onChangeEnd,
   } = props;
   const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
-  const [isHeld, setIsHeld] = useState(false);
+  // "released" is the commit of a release: nothing of it glides.
+  const [grip, setGrip] = useState<"free" | "held" | "released">("free");
+  const isHeld = grip === "held";
+  const isGliding = grip === "free";
+  useEffect(() => {
+    if (grip === "released") {
+      setGrip("free");
+    }
+  }, [grip]);
   const catcher = useRef<HostNode>(null);
   // The value at the press, which a drag taken away gives back.
   const from = useRef(v);
@@ -187,7 +212,8 @@ export const Slider: FC<SliderProps> = props => {
   const tickCount = ticks && ticks >= 2 ? Math.round(ticks) : 0;
   const grid = shouldSnapToTicks && tickCount ? span / (tickCount - 1) : step;
   const snap = (x: number) => clamp(grid ? min + Math.round((x - min) / grid) * grid : x, min, max);
-  const t = (clamp(v, min, max) - min) / span;
+  const share = (clamp(v, min, max) - min) / span;
+  const percent = Math.round(share * 100);
 
   const knob = m.box + 4;
   const h = m.height;
@@ -203,15 +229,15 @@ export const Slider: FC<SliderProps> = props => {
   const onDrag = (e: DragEvent) => {
     // The knob's place, as a share of its travel. Where it has not moved, the value as it was.
     const [x] = e.placed, travel = Math.max(1, e.room[0]);
-    const n = Math.abs(x - t * travel) < 0.01 ? v : snap(min + (x / travel) * span);
+    const n = Math.abs(x - share * travel) < 0.01 ? v : snap(min + (x / travel) * span);
     if (e.phase === "down") {
       from.current = v;
-      setIsHeld(true);
+      setGrip("held");
       change(n);
     } else if (e.phase === "move") {
       change(n);
     } else {
-      setIsHeld(false);
+      setGrip("released");
       if (e.isCanceled) {
         change(from.current);
         return;
@@ -241,7 +267,7 @@ export const Slider: FC<SliderProps> = props => {
           <>
             <Cap style={{ abs: [0, 0], w: knob, h: TRACK }} role="none" />
             <FillClip style={{ abs: [knob / 2, 0, knob / 2, null], h: TRACK }} role="none">
-              <FillRest style={{ abs: [0, 0], w: `${t * 100}%`, h: TRACK }} role="none">
+              <FillRest $glides={isGliding} style={{ abs: [0, 0], w: `${share * 100}%`, h: TRACK }} role="none">
                 <FillRow style={{ abs: [0, 0, -REACH, null], h: TRACK }} role="none">
                   <Fill role="none" testID={testID && `${testID}-fill`} />
                   <FillSpacer style={{ w: REACH }} role="none"
@@ -259,24 +285,25 @@ export const Slider: FC<SliderProps> = props => {
           ))}
         </Travel>
       ) : undefined}
-      {/* As wide as the control, so that the knob's travel is the room in it: the knob is t of the
-          width from the start, less t of its own. */}
+      {/* As wide as the control, so that the knob's travel is the room in it: the knob is that share
+          of the width from the start, less that share of its own. */}
       <Travel style={{ abs: [0, knobTop, 0, null], h: knob }} role="none">
         <Knob
-          label={label}
-          role="slider"
-          place={[`${t * 100}%`, 0]}
+          $glides={isGliding}
+          label={isDrawnInRow ? undefined : label}
+          role={isDrawnInRow ? "none" : "slider"}
+          place={[`${share * 100}%`, 0]}
           handle={catcher}
           grab="center"
           constraints={[axis("x"), ...(grid ? [stepOf(`${(grid / span) * 100}%`)] : []), within("parent")]}
           drives={{ name: ahead, at: 0 }}
-          range={{ v, min, max, ...(grid ? { step: grid } : {}) }}
+          range={isDrawnInRow ? undefined : { v, min, max, ...(grid ? { step: grid } : {}), text: String(valueText ?? t.string`${percent}%`) }}
           isDisabled={isDisabled}
           forceState={knobForce}
-          style={{ ml: -t * knob, w: knob, h: knob }}
+          style={{ ml: -share * knob, w: knob, h: knob }}
           testID={testID && `${testID}-knob`}
           onDrag={onDrag}
-          onAdjust={onAdjust}
+          onAdjust={isDrawnInRow ? undefined : onAdjust}
         />
       </Travel>
       {isDisabled ? undefined : <Catcher ref={catcher} role="none" />}

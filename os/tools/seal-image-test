@@ -2,7 +2,8 @@
 # The self-test of seal-image's refusals before it signs anything: an image
 # whose kernel needs a relink kit the tools lack (task T397), and a help
 # address still unknown signed with a key that is no test key (T1540), and a
-# notice that cannot be read (T1937). A stand-in podman hands seal-image a made-up root and stops it at its first command in the
+# notice that cannot be read (T1937), and release keys with a kernel that is not
+# marked as compiled (T2679). A stand-in podman hands seal-image a made-up root and stops it at its first command in the
 # tools, so nothing is signed and no root or image is needed. Linux only.
 #
 #   os/tools/seal-image-test
@@ -13,6 +14,16 @@ kver=9.9.9-test
 mkdir -p "$t/bin" "$t/keys" "$t/tools/usr/src/rouge-kernel-relink/1.0.0-other" \
   "$t/root/usr/lib/systemd/boot/efi" "$t/root/usr/lib/modules/${kver}"
 touch "$t/root/usr/lib/os-release"
+# Our own build of the loader, by the name in its list (T2351); the first line
+# is no text.
+loaders() { # NAME
+  local f
+  for f in aa64 x64; do
+    printf 'MZ\377\n%s\n%s\n' "systemd-boot,1,The systemd Developers,systemd,1,https://example.org/" \
+      "systemd-boot.$1,1,$1,systemd,1,https://example.org/" > "$t/root/usr/lib/systemd/boot/efi/systemd-boot${f}.efi"
+  done
+}
+loaders rouge
 cat > "$t/bin/podman" <<STUB
 #!/bin/sh
 case "\$1" in
@@ -35,6 +46,9 @@ expect() {
   esac
   echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
 }
+cert() { openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=$1/" \
+  -keyout "$t/keys/db.key" -out "$t/keys/db.crt" 2>/dev/null; }
+cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
 printf 'CONFIG_SYSTEM_EXTRA_CERTIFICATE=y\n' > "${config}"
 expect refused "our kernel, no kit for its version"
 expect goes-on "our kernel, said to be another's" SEAL_KERNEL_NOT_OURS=1
@@ -49,8 +63,6 @@ expect refused "a kernel with no configuration to read"
 printf '# CONFIG_SYSTEM_EXTRA_CERTIFICATE is not set\n' > "${config}"
 mkdir -p "$t/root/usr/lib/rouge/stop"
 printf 'go to example.invalid\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
-cert() { openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=$1/" \
-  -keyout "$t/keys/db.key" -out "$t/keys/db.crt" 2>/dev/null; }
 address() { # address refused|goes-on WHAT
   local out
   out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
@@ -64,12 +76,40 @@ cert "A release key"
 address refused "the placeholder address, a release key"
 cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
 address goes-on "the placeholder address, a test key"
-# The lab's own certificate: only a run on main signs with its key.
-cp "${here}/../../lab/keys/db.crt" "$t/keys/db.crt"
-address goes-on "the placeholder address, the lab's key"
+# The development version's own certificate: only a run on main signs with its key.
+cp "${here}/../files/image-policy/keys/db.crt" "$t/keys/db.crt"
+address goes-on "the placeholder address, the development key"
 cert "A release key"
 printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
-address goes-on "a real address, a release key"
+# Release keys sign only a kernel marked as compiled (T2679).
+mark="$t/tools/usr/src/rouge-kernel-origin"
+kernel() { # kernel refused|goes-on WHAT [VAR=VALUE]
+  local out
+  out=$(env ${3:+"$3"} PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "$1" in
+    refused) grep -q 'these are not test keys' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
+}
+kernel refused "a release key, a kernel with no mark"
+for said in taken branch unknown ""; do
+  echo "${said}" > "${mark}"; kernel refused "a release key, a kernel marked '${said}'"
+done
+echo compiled > "${mark}"
+address goes-on "a real address, a release key, a compiled kernel"
+kernel refused "a release key, another's kernel" SEAL_KERNEL_NOT_OURS=1
+# A test boot key with a module key that is not one.
+cert "Rouge THROWAWAY TEST db - DO NOT TRUST"; echo taken > "${mark}"
+openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=A release module key/" \
+  -keyout "$t/keys/module.key" -out "$t/keys/module.crt" 2>/dev/null
+kernel refused "a release module key, a taken kernel"
+cp "${here}/../files/image-policy/keys/module.crt" "$t/keys/module.crt"
+cp "${here}/../files/image-policy/keys/db.crt" "$t/keys/db.crt"
+kernel goes-on "the development keys, a taken kernel"
+rm "${mark}"
+kernel goes-on "the development keys, a kernel with no mark"
+rm "$t/keys/module.crt"
 # The second system of a stick (T1759): both digests, and for a stick alone.
 second() { # second refused|goes-on WHAT VAR=VALUE...
   local out how=$1 what=$2; shift 2
@@ -136,5 +176,15 @@ notice "${dbx}/20270101-a.auth" old KEK sha256 "" 30; sealing refused "a notice 
 notice "${dbx}/20270101-a.auth" old KEK; mv "$t/keys/offline-1.crt" "$t/offline"
 sealing refused "no offline certificate to hold the notice against"
 mv "$t/offline" "$t/keys/offline-1.crt"; : > "${dbx}/README.txt"; sealing refused "another file in the folder"
+rm "${dbx}/README.txt"
+loaders freedesktop-sdk
+out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'the boot loader in this image is not our build' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then
+  echo "BAD the platform's loader: expected refused, got:"; echo "${out}"; failed=$((failed + 1))
+fi
+out=$(SEAL_LOADER_NOT_OURS=1 PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'sealing went on' <<<"${out}"; then
+  echo "BAD the platform's loader, said to be another's: expected goes-on, got:"; echo "${out}"; failed=$((failed + 1))
+fi
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

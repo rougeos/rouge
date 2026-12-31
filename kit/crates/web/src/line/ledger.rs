@@ -16,6 +16,8 @@ use super::{End, NUMBER};
 
 /// The most pages at once that either side opens. As both may be opening some, twice as many end the line.
 pub const PAGES: usize = 512;
+/// The most profiles that the app has pages of at once. Twice as many end the line.
+pub const PROFILES: usize = 32;
 /// The most offers of one page at once that nobody has answered.
 pub const OFFERS: usize = 16;
 /// The most questions of one page at once that nobody has answered.
@@ -86,10 +88,14 @@ impl Ledger {
         if let ToApp::Here { mark } = message {
             return if self.mark.take() == Some(*mark) { Ok(Verdict::Take) } else { Err(End::Broken("an answer to no question")) };
         }
+        // A download outlives its page. The run matches this against its outstanding saves.
+        if matches!(message, ToApp::Downloaded { .. }) {
+            return Ok(Verdict::Take);
+        }
         let Some(page) = message.page() else { return Ok(Verdict::Leave) };
         let Some(known) = self.pages.get_mut(&page) else { return Err(End::Broken("a page that is not open")) };
-        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. } | ToApp::Closed { .. }) {
-            return Err(End::Broken("more than its state of a page that nobody has taken"));
+        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. } | ToApp::Closed { .. } | ToApp::Download { .. } | ToApp::Offered { .. }) {
+            return Err(End::Broken("an event of a page that nobody has taken"));
         }
         let leaving = known.stage == Stage::Closing;
         match message {

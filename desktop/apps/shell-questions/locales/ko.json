@@ -1,0 +1,846 @@
+{
+  "language": "ko",
+  "messages": {
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
+      "where": [
+        "src/askedList.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "내 폴더의 파일 보기 및 변경"
+    },
+    "xsjaRO2G": {
+      "source": "Record video with the camera",
+      "where": [
+        "src/askedList.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "카메라로 동영상 녹화"
+    },
+    "7cO_hXZD": {
+      "source": "Record sound with the microphone",
+      "where": [
+        "src/askedList.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "마이크로 소리 녹음"
+    },
+    "wbDriw4Z": {
+      "source": "Ask you to confirm it’s you",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "본인 확인 요청"
+    },
+    "pK1uRYVh": {
+      "source": "Know where you are",
+      "where": [
+        "src/askedList.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "현재 위치 확인"
+    },
+    "zEQ5gBK7": {
+      "source": "Send you notifications",
+      "where": [
+        "src/askedList.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "알림 보내기"
+    },
+    "z95ZuAAd": {
+      "source": "Keep running when closed",
+      "where": [
+        "src/askedList.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "닫은 뒤에도 계속 실행"
+    },
+    "2_C4d1wE": {
+      "source": "App permissions:",
+      "where": [
+        "src/askedList.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "앱 권한:"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/askedList.tsx:58",
+        "src/questionNotice.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "“{$reason}”"
+    },
+    "pjZpoiZn": {
+      "source": "{$app} was given a file on “{$disk}” and is still running. If you eject now, it may not be able to save that file.",
+      "where": [
+        "src/diskGivenDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$app}이(가) “{$disk}”의 파일을 받았고 아직 실행 중입니다. 지금 추출하면 그 파일을 저장하지 못할 수 있습니다."
+    },
+    "We8MCNZ4": {
+      "source": "Apps that are still running were given files on “{$disk}”. If you eject now, they may not be able to save those files.",
+      "where": [
+        "src/diskGivenDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "실행 중인 앱들이 “{$disk}”의 파일을 받았습니다. 지금 추출하면 그 파일들을 저장하지 못할 수 있습니다."
+    },
+    "G8bPMzeL": {
+      "source": "Eject Disk?",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "디스크를 추출하겠습니까?"
+    },
+    "9k1tT0uJ": {
+      "source": "Eject Anyway",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "그래도 추출"
+    },
+    "nep_L9nZ": {
+      "source": "A development environment",
+      "where": [
+        "src/diskHolderRow.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "개발 환경"
+    },
+    "9ry9oYcG": {
+      "source": "Show {$name}",
+      "where": [
+        "src/diskHolderRow.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "{$name} 보기"
+    },
+    "8vETh9N9": {
+      "source": "Show",
+      "where": [
+        "src/diskHolderRow.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "보기"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 프로그램"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "스스로를 “{$name}”(이)라고 하는 프로그램"
+    },
+    "4M97H7Gj": {
+      "source": "Go to it with Tab, then press Space.",
+      "where": [
+        "src/diskQuestion.tsx:60",
+        "src/linkQuestion.tsx:39",
+        "src/memoryQuestion.tsx:34",
+        "src/questions.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "Tab 키로 이동한 다음 스페이스바를 누르십시오."
+    },
+    "U_uFds2M": {
+      "source": "Nothing is using “{$disk}” any more.",
+      "where": [
+        "src/diskQuestionDialog.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "이제 “{$disk}”을(를) 사용하는 항목이 없습니다."
+    },
+    "kLwOkAxU": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is still open.",
+      "where": [
+        "src/diskQuestionDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. {$app}이(가) 아직 열려 있습니다."
+    },
+    "r6-yXyYV": {
+      "source": "“{$disk}” can’t be ejected yet. It is still in use.",
+      "where": [
+        "src/diskQuestionDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. 아직 사용 중입니다."
+    },
+    "DkD3DWsF": {
+      "source": "“{$disk}” can’t be ejected yet. It is in use by:",
+      "where": [
+        "src/diskQuestionDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. 다음에서 사용 중입니다:"
+    },
+    "6ubckmfC": {
+      "source": "“{$disk}” can’t be ejected yet. {$person} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. {$person} 님이 사용 중입니다."
+    },
+    "l9V-1Z4_": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. {$app}에서 사용 중입니다."
+    },
+    "rX78VIg2": {
+      "source": "“{$disk}” can’t be ejected yet. A program that calls itself “{$program}” is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. 스스로를 “{$program}”(이)라고 하는 프로그램이 사용 중입니다."
+    },
+    "YY2nETNB": {
+      "source": "“{$disk}” can’t be ejected yet. A development environment is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. 개발 환경에서 사용 중입니다."
+    },
+    "nuTiFt1M": {
+      "source": "“{$disk}” can’t be ejected yet. Something is using it, and it can’t be told what. Close what may be using it, then try again.",
+      "where": [
+        "src/diskQuestionDialog.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "아직 “{$disk}”을(를) 추출할 수 없습니다. 무언가가 사용 중이지만 무엇인지 알 수 없습니다. 사용 중일 만한 것을 닫은 다음 다시 시도하십시오."
+    },
+    "GqT6g1oN": {
+      "source": "Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "추출"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/diskQuestionDialog.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "다시 시도"
+    },
+    "LCs9xQxc": {
+      "source": "Quit and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "종료하고 추출"
+    },
+    "u7YIwb2o": {
+      "source": "Quit All and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "모두 종료하고 추출"
+    },
+    "ocYQctFH": {
+      "source": "Quit Apps and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "앱을 종료하고 추출"
+    },
+    "edCqJmq7": {
+      "source": "Disk Not Ejected",
+      "where": [
+        "src/diskQuestionDialog.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "디스크가 추출되지 않음"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/diskQuestionDialog.tsx:96",
+        "src/linkCard.tsx:184",
+        "src/questionCard.tsx:234"
+      ],
+      "state": "draft",
+      "translation": "나중에"
+    },
+    "pHgyxHhK": {
+      "source": "Show {$app}",
+      "where": [
+        "src/diskQuestionDialog.tsx:97"
+      ],
+      "state": "draft",
+      "translation": "{$app} 보기"
+    },
+    "DHGNsPKp": {
+      "source": "There may be more than what is shown here.",
+      "where": [
+        "src/diskQuestionDialog.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "여기에 표시된 것 외에 더 있을 수 있습니다."
+    },
+    "JLijn-tY": {
+      "source": "Waiting for {$app} to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$app}이(가) 종료되기를 기다리는 중"
+    },
+    "QNXzKkZG": {
+      "source": "Waiting for apps to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "앱이 종료되기를 기다리는 중"
+    },
+    "8yYdg9UK": {
+      "source": "“{$disk}” will then be ejected.",
+      "where": [
+        "src/diskWaitingNotice.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "그런 다음 “{$disk}”을(를) 추출합니다."
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/diskWaitingNotice.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "취소"
+    },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "연결됨"
+    },
+    "PYhis0EL": {
+      "source": "Link to an Environment?",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "환경에 연결하시겠습니까?"
+    },
+    "hj_Zkwq-": {
+      "source": "Run the command again.",
+      "where": [
+        "src/linkCard.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "명령을 다시 실행하십시오."
+    },
+    "qv4sbkI1": {
+      "source": "{$appName} gets the folders of {$environment} when it starts again.",
+      "where": [
+        "src/linkCard.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "{$appName}은(는) 다시 시작하면 {$environment}의 폴더를 사용할 수 있습니다."
+    },
+    "7ZSkRwKa": {
+      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+      "where": [
+        "src/linkCard.tsx:149"
+      ],
+      "state": "draft",
+      "translation": "{$appName}은(는) 터미널에 입력하는 내용을 포함하여 {$environment}의 모든 것을 읽고 변경할 수 있습니다."
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:151",
+        "src/questionCard.tsx:183",
+        "src/questionNotice.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "저장되지 않았습니다. 다시 시도하십시오."
+    },
+    "mb6RaIUD": {
+      "source": "It could not be linked.",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "연결할 수 없습니다."
+    },
+    "5QsMHzBT": {
+      "source": "It may not have been saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "저장되지 않았을 수 있습니다. 다시 시도하십시오."
+    },
+    "9iz3Bqod": {
+      "source": "That environment is no longer there.",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "해당 환경이 더 이상 없습니다."
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/linkCard.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "닫기"
+    },
+    "AVlZoM4N": {
+      "source": "Environment",
+      "where": [
+        "src/linkCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "환경"
+    },
+    "VLs54zvv": {
+      "source": "Start Again",
+      "where": [
+        "src/linkCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "다시 시작"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/linkCard.tsx:187",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "완료"
+    },
+    "yZnsqij0": {
+      "source": "Don’t Link",
+      "where": [
+        "src/linkCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "연결 안 함"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "연결"
+    },
+    "Pd7ae_5z": {
+      "source": "Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:39",
+        "src/questions.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "Control-Command-N을 누르면 그곳으로 이동합니다."
+    },
+    "S_KTj4jO": {
+      "source": "A question is waiting. Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:43",
+        "src/questions.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "답을 기다리는 질문이 있습니다. Control-Command-N을 누르면 그곳으로 이동합니다."
+    },
+    "rgmciOxW": {
+      "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "모든 앱이 일시 정지되었으며 손실된 내용은 없습니다. 메모리를 차지하는 앱은 로그인한 다른 사람만 종료할 수 있습니다."
+    },
+    "pkj3YOIX": {
+      "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "아직 메모리가 부족합니다. 앱을 하나 더 강제 종료하여 메모리를 확보하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
+    },
+    "tNVCsSor": {
+      "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "메모리가 확보되었습니다. 계속하거나 앱을 하나 더 강제 종료하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
+    },
+    "tclnygJU": {
+      "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "모든 앱이 일시 정지되었으며 손실된 내용은 없습니다. 앱을 강제 종료하여 메모리를 확보하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
+    },
+    "2tZi7uqd": {
+      "source": "Your Computer Is Out of Memory",
+      "where": [
+        "src/memoryQuestionDialog.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터의 메모리가 부족합니다"
+    },
+    "v39wLoyT": {
+      "source": "Resume",
+      "where": [
+        "src/memoryQuestionDialog.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "계속"
+    },
+    "ewJdeArt": {
+      "source": "Quitting {$name}…",
+      "where": [
+        "src/memoryQuestionDialog.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "{$name} 종료 중…"
+    },
+    "wRGlSCzP": {
+      "source": "Other People’s Apps",
+      "where": [
+        "src/memoryQuestionDialog.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "다른 사람의 앱"
+    },
+    "FNg0Ra4j": {
+      "source": "Only they can quit them.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "해당 사용자만 종료할 수 있습니다."
+    },
+    "OJhdWWEF": {
+      "source": "That did not work. Try again.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "완료하지 못했습니다. 다시 시도하십시오."
+    },
+    "0TPEBZqF": {
+      "source": {
+        "match": [
+          "windowCount"
+        ],
+        "one": "{$windowCount} window",
+        "other": "{$windowCount} windows"
+      },
+      "where": [
+        "src/pausedAppRow.tsx:37"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "windowCount"
+        ],
+        "other": "윈도우 {$windowCount}개"
+      }
+    },
+    "Jsx3fZup": {
+      "source": "In the background",
+      "where": [
+        "src/pausedAppRow.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "백그라운드에서 실행 중"
+    },
+    "6rfFGff3": {
+      "source": "Quitting…",
+      "where": [
+        "src/pausedAppRow.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "종료 중…"
+    },
+    "5gOw-DZl": {
+      "source": "Force Quit {$name}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$name} 강제 종료"
+    },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$detail}, {$value}"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "강제 종료"
+    },
+    "TF9o5oN0": {
+      "source": "Development Environment",
+      "where": [
+        "src/pausedApps.ts:90"
+      ],
+      "state": "draft",
+      "translation": "개발 환경"
+    },
+    "H_JjlGvy": {
+      "source": "Background Task",
+      "where": [
+        "src/pausedApps.ts:90"
+      ],
+      "state": "draft",
+      "translation": "백그라운드 작업"
+    },
+    "rXGUnqLF": {
+      "source": "Packaged by {$source}.",
+      "where": [
+        "src/questionCard.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "{$source}에서 패키징함."
+    },
+    "OrOk7wt_": {
+      "source": "From {$source}.",
+      "where": [
+        "src/questionCard.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "출처: {$source}."
+    },
+    "CR_YbTWR": {
+      "source": "Published by {$publisher}, confirmed.",
+      "where": [
+        "src/questionCard.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "게시자: {$publisher}(확인됨)."
+    },
+    "wVp7Rkbx": {
+      "source": "Asks for no permissions.",
+      "where": [
+        "src/questionCard.tsx:195"
+      ],
+      "state": "draft",
+      "translation": "요청하는 권한이 없음."
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "앱 ID: {$appId}."
+    },
+    "6jcTK3Fa": {
+      "source": "The app calls itself {$name}.",
+      "where": [
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "앱이 밝힌 이름: {$name}."
+    },
+    "vPGvwLVU": {
+      "source": "This App Asks for More",
+      "where": [
+        "src/questionCard.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "이 앱이 더 많은 권한을 요청합니다"
+    },
+    "hNuXh_ME": {
+      "source": "Open New App",
+      "where": [
+        "src/questionCard.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "새 앱 열기"
+    },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 다음에 열 때 파일을 사용할 수 있습니다."
+    },
+    "HjrY_s-5": {
+      "source": "Packaged by {$source}",
+      "where": [
+        "src/questionCard.tsx:219"
+      ],
+      "state": "draft",
+      "translation": "{$source}에서 패키징함"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:219"
+      ],
+      "state": "draft",
+      "translation": "출처: {$source}"
+    },
+    "n5SCNUEL": {
+      "source": "Published by {$publisher}, confirmed",
+      "where": [
+        "src/questionCard.tsx:220"
+      ],
+      "state": "draft",
+      "translation": "게시자: {$publisher}(확인됨)"
+    },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:228"
+      ],
+      "state": "draft",
+      "translation": "다음에 열면 {$name}에서 내 파일을 사용할 수 있습니다."
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:230"
+      ],
+      "state": "draft",
+      "translation": "요청하는 권한이 없음"
+    },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/questionCard.tsx:234"
+      ],
+      "state": "draft",
+      "translation": "열지 않기"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "열기"
+    },
+    "8Cmm9mQB": {
+      "source": "{$name} wants to record sound with the microphone",
+      "where": [
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서 마이크로 소리를 녹음하려고 합니다"
+    },
+    "IkoRH5if": {
+      "source": "An app wants to record sound with the microphone.",
+      "where": [
+        "src/questionNotice.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "앱이 마이크로 소리를 녹음하려고 합니다."
+    },
+    "lF04j7GP": {
+      "source": "The app’s own words, its name and its reason: {$name}. {$why}",
+      "where": [
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "앱이 직접 밝힌 이름과 이유: {$name}. {$why}"
+    },
+    "gvAbNgDS": {
+      "source": "Allow the Microphone?",
+      "where": [
+        "src/questionNotice.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "마이크를 허용하겠습니까?"
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionNotice.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "허용 안 함"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionNotice.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "허용"
+    },
+    "WD58TDgr": {
+      "source": "The publisher of this app isn’t confirmed.",
+      "where": [
+        "src/riskLines.ts:14"
+      ],
+      "state": "draft",
+      "translation": "이 앱의 게시자는 확인되지 않았습니다."
+    },
+    "2yk6-W5K": {
+      "source": "Where this app comes from isn’t known.",
+      "where": [
+        "src/riskLines.ts:15"
+      ],
+      "state": "draft",
+      "translation": "이 앱의 출처를 알 수 없습니다."
+    },
+    "BpXBll0o": {
+      "source": "Allow this only if you trust the app.",
+      "where": [
+        "src/riskLines.ts:16"
+      ],
+      "state": "draft",
+      "translation": "앱을 신뢰하는 경우에만 허용하십시오."
+    },
+    "rdY_lIQX": {
+      "source": "Open this app only if you trust it.",
+      "where": [
+        "src/riskLines.ts:16"
+      ],
+      "state": "draft",
+      "translation": "신뢰하는 경우에만 이 앱을 여십시오."
+    }
+  }
+}

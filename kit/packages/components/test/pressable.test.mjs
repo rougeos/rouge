@@ -79,12 +79,28 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
+  const none = { "aria-description": undefined, "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, readerFocus: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
   assert.deepEqual(hostOf({ label: "More", isOpen: true, popup: "menu", isCancel: true }, undefined), { ...none, role: "button", "aria-label": "More", "aria-expanded": true, "aria-haspopup": "menu", focusable: true, cancelAction: true, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Bold", isPressed: true, role: "checkbox", forceState: ["press"] }, undefined), { ...none, role: "checkbox", "aria-label": "Bold", "aria-pressed": true, focusable: true, onPress: undefined });
+});
+
+test("a preview forces a state by the control's key, the menu's where a menu gave one", () => {
+  const forced = { "wifi": ["press"], "clock": ["open"] };
+  const hosted = (input, given) => {
+    let host;
+    const Probe = () => { host = m.usePressable(input); return null; };
+    render(h(m.Preview, { forced }, h(m.Preview, undefined, h(m.PressableContext.Provider, { value: given }, h(Probe)))));
+    return host;
+  };
+  assert.deepEqual(hosted({ label: "A", testID: "wifi" }).forceState, ["press"]);
+  assert.deepEqual(hosted({ label: "A", testID: "wifi-item" }, { testID: "wifi" }).forceState, ["press"]);
+  assert.equal(hosted({ label: "A", testID: "clock" })["aria-expanded"], true);
+  assert.equal(hosted({ label: "A", testID: "other" }).forceState, undefined);
+  // Outside a preview nothing is forced.
+  assert.equal(hostOf({ label: "A", testID: "wifi" }, undefined).forceState, undefined);
 });
 
 test("a control that has the focus gives it back as it goes or is disabled, and only then", () => {
@@ -123,6 +139,12 @@ test("the control's own press runs, then the parent's; the same for a held point
   // Either alone is passed as it is.
   const parentOnly = () => {};
   assert.equal(hostOf({ label: "Edit" }, { onPress: parentOnly }).onPress, parentOnly);
+});
+
+test("where the surface never has the keyboard the parent says which control the keys are on: it has the ring", () => {
+  const host = (hasKeys) => hostOf({ label: "Restart" }, { hasKeys });
+  assert.deepEqual([host(true).forceState, host(true).readerFocus], [["focus"], true]);
+  assert.deepEqual([host(false).forceState, host(false).readerFocus], [undefined, false]);
 });
 
 test("a disabled control fires neither, whichever of the two disabled it", () => {
@@ -257,6 +279,43 @@ test("a menu bar's titles are ordinary pressable controls, each opening its own 
   act(() => r.unmount());
 });
 
+test("a menu bar whose menus are asked for as they open: the one before stays until the next is here, and takes no choice", () => {
+  const [told, chosen] = [[], []];
+  const row = (value) => [{ label: value, value }];
+  const bar = (file, edit, more = {}) => h(m.MenuBar, {
+    menus: [{ id: "1", title: "File", entries: file }, ...(edit === null ? [] : [{ id: "2", title: "File", entries: edit }])],
+    testID: "bar", title: (menu) => h(m.Button, null, menu.title), onAction: (value) => chosen.push(value), onOpenChange: (id) => told.push(id), ...more,
+  });
+  const r = render(bar(undefined, undefined));
+  const list = () => r.root.findAll((n) => typeof n.type !== "string" && n.props.onPick !== undefined);
+  const drawn = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}-menu`).length === 1);
+  const lit = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}`)[0]?.props["aria-expanded"]);
+  const press = (id) => act(() => byTestID(r, `bar-${id}`)[0].props.onPress());
+  assert.deepEqual(told, []);
+  press("1");
+  assert.deepEqual([told, lit(), drawn()], [["1"], ["1"], []]);
+  act(() => r.update(bar(row("new"), undefined)));
+  assert.deepEqual(drawn(), ["1"]);
+  // The second, of the same title: the app has closed the first by now, and has nothing of the second.
+  press("2");
+  act(() => r.update(bar(undefined, undefined)));
+  assert.deepEqual([told, lit(), drawn()], [["1", "2"], ["2"], ["1"]]);
+  act(() => list()[0].props.onPick("new"));
+  assert.deepEqual([chosen, lit()], [[], ["2"]]);
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual(drawn(), ["2"]);
+  act(() => list()[0].props.onPick("cut"));
+  assert.deepEqual([chosen, told, drawn()], [["cut"], ["1", "2", undefined], []]);
+  // One that goes from the bar while it is open is closed, and stays so when it is back.
+  press("2");
+  act(() => r.update(bar(undefined, null)));
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual([told.slice(3), lit(), drawn()], [["2", undefined], [], []]);
+  press("1");
+  act(() => r.unmount());
+  assert.deepEqual(told.slice(5), ["1", undefined]);
+});
+
 test("a group of options is not one control: none of its options takes what a parent gives", () => {
   const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => { throw new Error("the parent's press ran"); } };
   const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
@@ -325,5 +384,13 @@ test("a Pressable that is a toggle reports pressed when on and not when off", ()
   }
   const r = render(h(m.Pressable, { label: "Open", testID: "plain", onPress: () => {} }));
   assert.equal(byTestID(r, "plain")[0].props["aria-pressed"], undefined);
+  act(() => r.unmount());
+});
+
+test("a menu's least width is its first list's, not a submenu's", () => {
+  const entries = [{ value: "more", label: "More", submenu: [{ value: "one", label: "One" }] }];
+  const r = render(h(m.Preview, undefined, h(m.Menu, { label: "Wi-Fi", entries, minWidth: 260, defaultSubmenu: "more", testID: "wifi", trigger: h(m.Button, undefined, "Wi-Fi"), onAction: () => {} })));
+  assert.deepEqual(byTestID(r, "wifi-menu")[0].props.style, { min_w: 260 });
+  assert.equal(byTestID(r, "wifi-menu-more-menu")[0].props.style, undefined);
   act(() => r.unmount());
 });

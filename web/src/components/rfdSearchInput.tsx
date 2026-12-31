@@ -1,16 +1,16 @@
-import type { ChangeEvent, FC } from 'react'
-import { Button as BaseButton } from '@base-ui/react/button'
-import { Input as BaseInput } from '@base-ui/react/input'
-import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
+import {Button as BaseButton} from "@base-ui/react/button";
+import {Input as BaseInput} from "@base-ui/react/input";
+import type {ChangeEvent, FC} from "react";
+import tiwi from "tiwi";
+import {useRfdsTranslations} from "../i18n/messages/rfds";
 
 //
 // Props.
 //
 
 interface RfdSearchInputProps {
-  readonly value: string
-  readonly onChange: (nextValue: string) => void
+  readonly value: string;
+  readonly onChange: (nextValue: string) => void;
 }
 
 //
@@ -22,40 +22,44 @@ const FieldWrapper = tiwi.div`
   flex
   w-full
   items-center
-`
+`;
 
 const SearchIcon = tiwi.svg`
+  text-secondary-solid
   pointer-events-none
   absolute
   start-3
   h-4
   w-4
-  text-secondary-solid
-`
+`;
 
 const StyledInput = tiwi(BaseInput)`
+  border-line-1
+  bg-surface-1
+  text-primary
+  placeholder:text-secondary
+  hover:border-line-2
+  focus-visible:ring-focus-ring
   min-h-11
   w-full
   rounded-lg
   border
-  border-line-1
-  bg-surface-1
+  py-2
   ps-9
   pe-9
-  py-2
   text-sm
-  text-primary
-  placeholder:text-secondary
   transition-colors
-  hover:border-line-2
-  sm:min-h-10
 
-  focus-visible:outline-none
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+  sm:min-h-10
+`;
 
 const ClearButton = tiwi(BaseButton)`
+  text-secondary
+  hover:bg-fill-1
+  hover:text-primary
+  focus-visible:ring-focus-ring
   absolute
   end-1.5
   inline-flex
@@ -64,32 +68,28 @@ const ClearButton = tiwi(BaseButton)`
   items-center
   justify-center
   rounded-md
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
 
-  focus-visible:outline-none
+  transition-colors
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+`;
 
 const ClearIcon = tiwi.svg`
   h-3.5
   w-3.5
-`
+`;
 
 //
 // Component.
 //
 
 export const RfdSearchInput: FC<RfdSearchInputProps> = props => {
-  const { value, onChange } = props
-  const t = useTranslations()
+  const {value, onChange} = props;
+  const t = useRfdsTranslations();
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    onChange(event.target.value)
-  }
+    onChange(event.target.value);
+  };
 
   return (
     <FieldWrapper>
@@ -110,15 +110,15 @@ export const RfdSearchInput: FC<RfdSearchInputProps> = props => {
         type="search"
         value={value}
         onChange={handleChange}
-        placeholder={t('rfds.filter.searchPlaceholder')}
-        aria-label={t('rfds.filter.searchLabel')}
+        placeholder={t("rfds.filter.searchPlaceholder")}
+        aria-label={t("rfds.filter.searchLabel")}
       />
 
       {value.length > 0 ? (
         <ClearButton
           type="button"
-          aria-label={t('rfds.filter.clearSearch')}
-          onClick={() => onChange('')}
+          aria-label={t("rfds.filter.clearSearch")}
+          onClick={() => onChange("")}
         >
           <ClearIcon
             viewBox="0 0 24 24"
@@ -134,5 +134,5 @@ export const RfdSearchInput: FC<RfdSearchInputProps> = props => {
         </ClearButton>
       ) : undefined}
     </FieldWrapper>
-  )
-}
+  );
+};

@@ -2,14 +2,13 @@
 //! files (D239) and whether Flatpak runs it, and by Flatpak, whether it has the person's folder
 //! anyway. It is asked on a thread of its own, since the answers may be on any disk.
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec};
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::OFlags;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags};
 
@@ -37,6 +36,9 @@ pub enum Entry {
 /// The image's folder of data.
 const IMAGE: &str = "/usr/share";
 
+/// The folder of data of the installation that the image carries (`IMAGE_APPS` in app_folders.rs).
+const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core/exports/share";
+
 /// The folders that entries are installed in. An id may have an entry in several: the image's counts
 /// first, then an installed app's, then one of the person's own folder, as in what lists and starts
 /// apps (`kit/crates/core/src/app_folders.rs`, T2164).
@@ -49,7 +51,7 @@ fn folders_of(image: &Path, variable: impl Fn(&str) -> Option<OsString>) -> Vec<
     let own = said("XDG_DATA_HOME").map_or_else(|| account().join(".local/share"), PathBuf::from);
     let system = said("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let flatpaks = [own.join("flatpak/exports/share"), "/var/lib/flatpak/exports/share".into()];
-    let mut folders = vec![image.to_path_buf()];
+    let mut folders = vec![image.to_path_buf(), IMAGE_APPS.into()];
     for folder in std::env::split_paths(&system).chain(flatpaks) {
         // The person's own may be in the session's list too, and is the last wherever it stands.
         if folder != own && !folders.contains(&folder) {
@@ -132,15 +134,7 @@ fn answer(mut question: Command, until: Instant) -> Option<Vec<u8>> {
 }
 
 fn text(path: &Path) -> io::Result<String> {
-    // Links are followed: Flatpak's folder holds nothing else. A pipe is not waited for.
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
-    let file = File::from(rustix::fs::open(path, flags, Mode::empty())?);
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let mut text = String::new();
-    file.take(MAX.saturating_add(1)).read_to_string(&mut text)?;
-    if text.len() as u64 > MAX { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(text) }
+    rouge_portal::files::text(path, MAX)
 }
 
 /// Whether the entry has the key with such a value.
@@ -253,6 +247,13 @@ mod tests {
     #[test]
     fn the_images_entry_counts_over_an_installed_one_wherever_the_list_names_it() {
         assert_eq!(which_counts("image-over-installed", "image", "installed"), Entry::Shows);
+    }
+
+    #[test]
+    fn the_images_installation_counts_after_its_folder_of_data_and_before_any_other() {
+        let folders = folders_of(Path::new("/image"), |name| (name == "XDG_DATA_HOME").then(|| "/own".into()));
+        assert_eq!(folders[..2], [PathBuf::from("/image"), PathBuf::from(IMAGE_APPS)]);
+        assert_eq!(folders.last(), Some(&PathBuf::from("/own")));
     }
 
     #[test]

@@ -1,0 +1,169 @@
+# The terminal control
+
+A terminal inside an app: `TerminalView` and `useTerminal` of `@rouge-kit/components`. The app owns the
+session and the connection; the control draws it. The engine underneath is Ghostty's,
+`libghostty-vt` (D483). A build with the Cargo feature `terminal-engine` has it; one without runs on a
+scripted stand-in, which is no terminal emulator ("Building", below).
+
+## Using it
+
+```tsx
+const terminal = useTerminal()
+// For each attachment: reset(), then each event of the session in order:
+//   size -> terminal.setSize, output -> await terminal.write, replayed -> terminal.goLive()
+<TerminalView
+  terminal={terminal}
+  label="Terminal"
+  onInput={bytes => stream.write(bytes)}
+  // The control names them. The apps' own stream (`environment sessions`) takes rows first:
+  onResize={({ columns, rows }) => session.resize(rows, columns)}
+  onInputRefused={...} onTitleChange={...} onBell={...} onOpenLink={...}
+/>
+```
+
+## The contract
+
+- **`write` resolves when more can be taken.** Await it before reading the stream again. The control
+  parses on a thread of its own and holds about 1 MiB; it draws once a frame whatever arrived.
+- **A pending `write` always settles.** It never rejects and never hangs, so an app's detach can finish.
+  At `reset()`, and when the view goes away, every pending `write` resolves at once, and its bytes that
+  were not yet parsed are dropped. A `write` after the view is gone resolves at once and does nothing.
+- **A call that is out is forgotten the same way.** If `onInput` or `onResize` has not answered at
+  `reset()`, or when the view goes, its answer is ignored.
+- **Nothing from before a reset is heard after it.** A call or a copy that was still on its way to the
+  app at `reset()`, or when the view went, is dropped: no old keys, size or clipboard text reach a new
+  session.
+- **Replay is by order, not by time.** A new control, and one after `reset()`, is replaying until
+  `goLive()`. A `write` made before `goLive()` is replay even when it is parsed after `goLive()` was
+  called: the last output and the end of the history often arrive together. While replaying, the control
+  draws only: it calls neither `onInput` nor `onResize`, answers no question, copies nothing and rings no
+  bell. What is typed then is not kept. The title is kept, the last one wins.
+- **One call at a time.** `onInput` and `onResize` answer `"written"` (the next goes), `"full"` (the same
+  again shortly) or `"over"` (what waits is dropped; nothing more is sent until `reset()`). A piece is
+  64 KiB at most. At most 4 MiB wait; more is refused whole (`onInputRefused`).
+- **Size.** Always by name, `{ columns, rows }`: `onResize` gives it and `setSize` takes it, as
+  `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
+  `setSize` from the session holds until the view's size changes again.
+- **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
+  reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## Copy from a program
+
+A program copies with OSC 52: `ESC ] 52 ; c ; base64` ended by BEL or ST. The selection is `c`, or left
+empty as tmux leaves it.
+
+- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it.
+  Otherwise it is dropped; nothing is kept for later.
+- **Dropped whole**, so that nothing is half copied: another selection letter or more than one, base64 that
+  is not clean (missing padding passes), bytes that are not UTF-8, an empty copy (a program cannot empty the
+  clipboard), more than the limit, and a sequence that was cancelled or cut off by another. Copies of other
+  protocols (OSC 1337, OSC 5522) are dropped too.
+- **The limit is 1 MiB of text:** about twenty thousand lines of source, and the desktop holds a clipboard in
+  memory for as long as it is one. While a sequence is still open the library holds 8 MiB at most, and drops
+  a longer one.
+- **A read** (`?`) is answered at once with the empty form, `ESC ] 52 ; x ;` and the same ending, whatever is
+  on the clipboard: an editor that hears nothing stands and waits. At most 64 KiB of answers are kept of one
+  piece of output, and as much waiting for the program.
+- **What says it can:** DA1 lists 52 (`ESC [ ? 62 ; 22 ; 52 c`), and XTGETTCAP answers `Ms`.
+- In the history that is said again, nothing is copied and nothing answered.
+
+## The engine's side
+
+`Engine` differs from the sketch's list (`take_damage` and `row`) so that libghostty-vt's render state fits it,
+and Alacritty's damage still does (D483):
+
+- What is drawn is the engine's **view**, and the engine holds the scroll position (`scroll`, `scrolled`). A
+  render state walks the rows of a viewport that the terminal scrolls; reading any row of the history by its
+  number, cell by cell, is its slow way.
+- `read_changes` visits the view's changed rows and fills one `Row` that the control owns: a cell a column and
+  all letters in one string, so a binding allocates nothing for a cell.
+- `damage_all` for a drawing that is new; `line(index)` for one line's text, for copying and reading.
+- An engine is `Send`: the control calls it under its own lock only.
+
+A row that only moved (output scrolling the screen) is not built again.
+
+## Where it is
+
+| Part | Where |
+| --- | --- |
+| What an engine is (`Engine`) | `crates/core/src/terminal/engine.rs` |
+| The stand-in and its script | `crates/core/src/terminal/stand_in.rs` |
+| The engine: libghostty-vt behind the trait | `crates/terminal-engine` (nothing else names it) |
+| What a key does | `crates/core/src/terminal/keys.rs` |
+| Queues, replay, calls | `crates/core/src/terminal/control.rs` |
+| Which rows are built again | `crates/core/src/terminal/screen.rs` |
+| Colors, light and dark | `crates/core/src/terminal/palette.rs` |
+| Drawing | `crates/backend-rune/src/terminal.rs` |
+| Node calls | `crates/node-host/src/terminal.rs` |
+| The handle | `packages/components/src/terminal-session.ts` |
+
+Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
+canvas entry is "Terminal".
+
+## Keys
+
+What the person's shortcuts are with (Command or Control, D257, D277) makes the difference. The program
+hears every key that this table does not take, encoded as its modes ask.
+
+| Key | Command chosen | Control chosen |
+| --- | --- | --- |
+| Control-C with a selection | copies, and lets the selection go | the same |
+| Control-C without | the program's | the program's |
+| Control-V, Shift-Insert | pastes | pastes |
+| Control-Shift-C, Control-Shift-V | copy, paste | copy, paste |
+| Command-C with a selection, Command-V | copy, paste | the window's |
+| Control-Shift-W, Q, T, N | the program's | the window's (our apps' own commands) |
+| Other chords with Command | the window's | the window's |
+| Shift-PageUp, PageDown, Home, End | scroll the view | scroll the view |
+
+The first two rows are the owner's (T1796). That Control-C lets the selection go, that Command-C and V do
+nothing with Control chosen, what the window keeps and that a program gets no real Control-V are the leans
+of the control's proposal, not yet the owner's word. Each is a line of `keys::action`.
+
+Typing goes back to the newest line and lets the selection go.
+
+## Pointer
+
+A drag selects cells; two presses a word, three a line; Shift and a press moves the selection's end. A drag
+past an edge scrolls a row for each movement, not by itself while the pointer rests. A program that asked
+for the mouse gets it, and Shift keeps it for selecting. The wheel is the program's if it asked for the
+mouse, types arrows on the alternate screen, and otherwise scrolls. A press with `cmd` on a link that the
+program marked (OSC 8) calls `onOpenLink`; an address in plain text is not found, and no hover shows it.
+
+## A program's output is hostile
+
+The library is built with its safety checks (ReleaseSafe): a fault in it ends the app and does not run on.
+Nothing of the library calls Rust; `csrc/vt.c` copies what it says into bounded buffers: answers 64 KiB a
+feed, a copy 1 MiB, a title 1 KiB, a cell 16 code points, history 10,000 lines and 128 MiB. A program sets
+the clipboard and never reads it (D435). `crates/terminal-engine/tests/hostile.rs` feeds it broken and
+oversized sequences.
+
+## Building
+
+On Linux, the workflow fetches the library as the image builds it: from source, by OS, pushed under
+a tag that says what it was built from (`tests/ci/terminal-engine-pull.py`;
+`os/tools/libghostty-vt-tag`). A missing tag is said, and nothing is built in its place. The build
+job runs the engine's and the view's checks with it.
+
+The library is not in the repository. `tests/ci/terminal-engine.sh` builds it (the official Zig
+release and the release archives, each pinned by its sum) and prints `KIT_VT_PREFIX`:
+
+```sh
+eval "$(bash tests/ci/terminal-engine.sh)"
+cargo test -p kit-terminal-engine --features linked
+cargo test -p kit-backend-rune --features terminal-engine terminal::
+KIT_ADDON_FEATURES=terminal-engine crates/node-host/build-addon.sh
+```
+
+On a developer's Mac nothing is needed: the control builds without the feature, with the stand-in. The image's element
+does not name the feature yet.
+
+The canvas entry "Terminal" is written in the stand-in's script, so it shows that script as text where the
+engine is in.
+
+## Not built yet
+
+- `scrollbackLines`, `isReadOnly`, `onSelectionChange` of the proposal; an app's own "Select All" key.
+- The colors a program asks about (OSC 10, 11) are not answered.
+- The screen reader's lines come from the renderer's grid (a line a row, a wrapped line read as one, the
+  cursor as the caret); no check of ours reads them yet.

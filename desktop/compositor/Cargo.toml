@@ -2,13 +2,14 @@
 name = "rouge-compositor"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 description = "Rouge's Wayland compositor (first stage: one output, one window of ours)"
 
 # Its own workspace and lock file: not a member of kit's workspace, so that it
 # neither pulls in nor is pulled into the renderer's build.
 [workspace]
+exclude = ["crates/wayland-backend"]
 
 [[bin]]
 name = "rouge-compositor"
@@ -19,6 +20,8 @@ libc = "0.2"
 png = "0.18"
 # The glide's plain math, no dependency of its own (glide.rs).
 rouge-touchpad-glide = { path = "../touchpad/glide" }
+# Which unit a process stands in (os/peer), for the screen reader's keys. It needs only `libc`.
+rouge-peer = { path = "../../os/peer" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
@@ -74,3 +77,8 @@ debug = "line-tables-only"
 [profile.checked]
 inherits = "release"
 overflow-checks = true
+
+# The library that reads the apps' requests, with one change of ours: each app has its turn.
+# (crates/wayland-backend/NOTICE; T109.)
+[patch.crates-io]
+wayland-backend = { path = "crates/wayland-backend" }

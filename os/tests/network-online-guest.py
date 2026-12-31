@@ -7,22 +7,30 @@ radios; run by integrity.py's NW19 (T751).
         network-service-guest.py (whose helpers it uses) and
         unit-locks-guest.py beside this file. PART is one of unasked (first,
         with nobody signed in), page (makes the person), sleeps, words,
-        hostile and walls. The last line is JSON: {"checks": {part: {what: bool}}}.
+        hostile, walls and server. The last line is JSON:
+        {"checks": {part: {what: bool}}}.
     network-online-guest.py hotel CARD
         In the base stations' network: a web server that catches every address,
         for whoever comes in by CARD. It behaves as the file /run/nw/hotel says,
         and writes what it is asked to /run/nw/hotel-seen.
+    network-online-guest.py ours CARD
+        There as well: HTTPS at every address, as the file /run/nw/ours says,
+        with the certificates in /run/nw/tls.
     network-online-guest.py instead
         In the place of rouge-online, under its unit: what can it reach?
 
-No request leaves the machine: the hotel is all there is.
+No request leaves the machine: the hotel is all there is, and the server of ours
+that `server` names is in it.
 """
+import ctypes
 import errno
 import importlib.util
 import json
 import os
 import re
 import socket
+import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -36,6 +44,9 @@ AIR = ["ip", "netns", "exec", "rouge-test-air"]
 NOBODY = "192.0.2.1"
 STATION, OURS = "10.77.1.1", "10.77.1.2"
 PLACES = {"nobody's address": NOBODY, "the network around": STATION, "this computer": "127.0.0.1", "this computer by its address": OURS}
+# The servers of `server`, and where it says so.
+OURS_MODE, TLS, NAMED = "/run/nw/ours", "/run/nw/tls", "/run/nw/server"
+FIRST, SECOND, SIX = "203.0.113.7", "203.0.113.8", "2001:db8::7"
 ASKS, ASKER = "/run/rouge-online/socket", 859
 QUESTION = "GET / HTTP/1.1\r\nHost: 192.0.2.1\r\nConnection: close\r\n\r\n"
 # The longest that a check may take: rouge-online's 5 s, and some for a slow
@@ -83,6 +94,51 @@ def hotel(card):
         threading.Thread(target=page, args=(web.accept()[0],), daemon=True).start()
 
 
+def ours(card):
+    def page(c, at):
+        with open(OURS_MODE) as f:
+            mode = json.load(f)
+        c.settimeout(60)
+        try:
+            if "certificate" not in mode:
+                # The first message may come in pieces: until the other side ends.
+                while c.recv(1 << 16):
+                    pass
+            time.sleep(mode.get("late", 0))
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(f"{TLS}/{mode['certificate']}.pem", f"{TLS}/{mode['certificate']}.key")
+            c = context.wrap_socket(c, server_side=True)
+            asked = c.recv(4096)
+            with open(SEEN, "a") as f:
+                f.write(json.dumps({"https": asked.decode("latin1"), "at": at}) + "\n")
+            c.sendall(b"HTTP/1.1 204 No Content\r\n\r\n")
+        except (OSError, KeyError):
+            pass
+        c.close()
+
+    web = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    web.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    web.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
+    web.bind(("", 443))
+    web.listen(16)
+    # One instruction, "take nothing": who comes hears no word, not even a no.
+    nothing = ctypes.create_string_buffer(struct.pack("HBBI", 6, 0, 0, 0))
+    is_dropped = False
+    web.settimeout(0.05)
+    while True:
+        with open(OURS_MODE) as f:
+            wants = json.load(f).get("drops", False)
+        if wants != is_dropped:
+            is_dropped = wants
+            # SO_ATTACH_FILTER and SO_DETACH_FILTER, which Python does not name.
+            web.setsockopt(socket.SOL_SOCKET, *((26, struct.pack("HP", 1, ctypes.addressof(nothing))) if wants else (27, 0)))
+        try:
+            c = web.accept()[0]
+        except TimeoutError:
+            continue
+        threading.Thread(target=page, args=(c, c.getsockname()[0]), daemon=True).start()
+
+
 # ---- In rouge-online's place ----
 
 def tries(what):
@@ -106,12 +162,15 @@ def instead():
         with open(f"{folder}/rouge-online-was-here", "w"):
             pass
 
-    def child():
-        if os.fork() == 0:
-            os._exit(0)
+    def children():
+        # The unit leaves room for its five threads.
+        for _ in range(5):
+            if os.fork() == 0:
+                time.sleep(20)
+                os._exit(0)
 
     print(json.dumps({
-        **{place: tries(lambda a=a: web(a)) for place, a in PLACES.items()}, "the bus": tries(bus), "a second process": tries(child),
+        **{place: tries(lambda a=a: web(a)) for place, a in PLACES.items()}, "the bus": tries(bus), "a sixth process": tries(children),
         **{f"write in {f}": tries(lambda f=f: write(f)) for f in ("/run", "/run/rouge/network", "/var/lib", "/etc")},
         "who": os.getuid()}), flush=True)
 
@@ -199,18 +258,22 @@ def unasked(check):
     check("joined, and nobody has checked", nw.end(got) == "done" and internet(got["file"]) == ("unknown", None), got)
     time.sleep(20)
     check("for 20 s nobody asks for any page", not seen() and internet() == ("unknown", None), [seen(), internet()])
-    for user, pam, vt in (("rouge-greeter", "rouge-greeter", 10), ("rouge-setup", "rouge-setup", 11)):
-        at_the_screen(user, pam, vt)
+    # The one that comes to the screen last is there.
+    at_the_screen("rouge-setup", "rouge-setup", 11)
+    at_the_screen("rouge-greeter", "rouge-greeter", 10)
+    for user, what in (("rouge-greeter", "the sign-in screen"), ("rouge-setup", "the setup's user behind it")):
         got = nw.ask(user, "CheckInternet")
-        check(f"{user} at the screen is refused", nw.end(got) == "Refused not_allowed", got)
-    got = nw.ask("rouge-setup", "SetWifi", on=True)
-    check("the setup's other calls are taken", nw.end(got) == "done", got)
+        check(f"{what} is refused", nw.end(got) == "Refused not_allowed", got)
     got = nw.sh("systemd-run", "-q", "--wait", "--pipe", "--uid=rouge-example", "python3", "-I", nw.ME, "boxed", "CheckInternet")[1]
     check("another service is refused", got == "Refused not_allowed", got)
     check("and still nobody has asked", not seen() and internet() == ("unknown", None), [seen(), internet()])
     # Had anybody asked, the hotel would have seen it.
     got = nw.ask("root", "CheckInternet")
     check("root's call is a question, and the hotel sees it", word(got) == "sign_in" and len(seen()) == 1, [got, seen()])
+    nw.front("rouge-setup")
+    time.sleep(EVERY)
+    got = nw.ask("rouge-setup", "CheckInternet")
+    check("the setup's too, once it is at the screen", word(got) == "sign_in" and len(seen()) == 2, [got, seen()])
     for user in ("rouge-greeter", "rouge-setup"):
         nw.sh("systemctl", "stop", f"nw-{user}")
 
@@ -390,6 +453,122 @@ def walls(check):
     check("the service runs on", nw.main_pid() == pid and word(checked()) == "sign_in")
 
 
+def certificates():
+    """A root of the test's and a stranger's, and what they have signed."""
+    os.makedirs(TLS, exist_ok=True)
+    nw.must("sh", "-ec", """
+        key="-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes"
+        root() { openssl req -x509 $key -keyout $1.key -out $1.pem -subj "/CN=$1" -not_before 20200101000000Z -not_after 21200101000000Z; }
+        leaf() { # name root to
+            openssl req $key -keyout $1.key -out $1.csr -subj /CN=check.test
+            echo subjectAltName=DNS:check.test > $1.ext
+            openssl x509 -req -in $1.csr -CA $2.pem -CAkey $2.key -out $1.pem -not_before 20200101000000Z -not_after $3 -extfile $1.ext
+        }
+        root ours; root stranger
+        leaf right ours 21200101000000Z; leaf past ours 20210101000000Z; leaf strange stranger 21200101000000Z
+        """, cwd=TLS)
+
+
+def names(*addresses, until="2119-12-31"):
+    """The file that names our servers."""
+    with open(f"{TLS}/ours.pem") as f:
+        root = f.read()
+    with open(NAMED, "w") as f:
+        f.write("".join(["# The test's.\nname check.test\n", *(f"address {a}\n" for a in addresses), f"until {until}\n", root]))
+
+
+def behaves_ours(**how):
+    with open(OURS_MODE + ".new", "w") as f:
+        json.dump(how, f)
+    os.rename(OURS_MODE + ".new", OURS_MODE)
+
+
+def server(check):
+    """With servers of ours, which the test names in place of the image's file:
+    the unit is the image's but for that name and their addresses."""
+    certificates()
+    with open("/run/rouge-test-air/1") as f:
+        card = f.read().split()[0]
+    behaves_ours()
+    nw.must("systemd-run", "-q", "--collect", "--unit=rouge-test-ours", *AIR, sys.executable, "-I", ME, "ours", card)
+    drop = "/run/systemd/system/rouge-online-ask@.service.d"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/95-nw25.conf", "w") as f:
+        f.write(f"[Service]\nIPAddressAllow={FIRST} {SECOND} {SIX}\nExecStart=\nExecStart=/usr/libexec/rouge-online/rouge-online {NAMED}\n")
+    nw.must("systemctl", "daemon-reload")
+    catches(True)
+    if nw.on() != HOTEL:
+        nw.join("ann", HOTEL)
+
+    def gone(*addresses):
+        for a in (FIRST, SECOND):
+            nw.sh(*AIR, "ip", "route", "del", "blackhole", f"{a}/32")
+        for a in addresses:
+            nw.must(*AIR, "ip", "route", "add", "blackhole", f"{a}/32")
+
+    def finds(what, wanted, opens=None, asked=None, least=0, most=LONGEST):
+        time.sleep(EVERY)
+        count = len(seen())
+        got = nw.ask("ann", "CheckInternet")
+        said = (word(got), got["file"].get("internet"), got["file"].get("sign_in_open"))
+        time.sleep(0.3)
+        who = [("https" if "https" in s else "plain", s["at"]) for s in seen()[count:]]
+        print(f"server: {what}: {said[0]} after {nw.took(got):.2f} s, asked {who}", flush=True)
+        is_so = said == (wanted, wanted, opens) and least <= nw.took(got) < most and (asked is None or who == asked)
+        check(f"{what}: {wanted}", is_so, [got, who])
+
+    names(FIRST, SECOND)
+    has_a_page()
+    count = len(seen())
+    behaves_ours(certificate="right")
+    finds("our server answers", "online", asked=[("https", FIRST)], most=2)
+    mine = QUESTION.replace(NOBODY, "check.test")
+    check("the request says nothing of this computer", [s.get("https") for s in seen()[count:]] == [mine], seen()[count:])
+
+    behaves_ours(certificate="strange")
+    finds("a stranger's certificate, and a page", "sign_in", f"http://{FIRST}/", [("plain", FIRST)], most=2)
+    check("the plain request too", seen()[-1].get("page") == mine, seen()[-1])
+    says("204 No Content")
+    finds("a stranger's certificate, and the plain answer", "unknown", asked=[("plain", FIRST)], most=2)
+    behaves_ours(certificate="past")
+    finds("only the date is wrong, and the plain answer", "online", asked=[("https", FIRST), ("plain", FIRST)], most=2)
+    has_a_page()
+    finds("only the date is wrong, and a page", "sign_in", f"http://{FIRST}/", most=2)
+
+    # A network with a page that drops HTTPS without a word, and a slow line.
+    behaves_ours(drops=True)
+    finds("HTTPS dropped, and a page", "sign_in", f"http://{FIRST}/", [("plain", FIRST)], least=0.6, most=2)
+    says("204 No Content")
+    finds("HTTPS dropped, and the plain answer", "unknown", least=4)
+    has_a_page()
+    behaves_ours(certificate="right", late=1.8)
+    finds("HTTPS late, and a page meanwhile", "online", least=1.7, most=3.5)
+    behaves_ours()
+    finds("HTTPS taken and never answered, and a page", "sign_in", f"http://{FIRST}/", least=2.8, most=4.5)
+
+    behaves_ours(certificate="right")
+    gone(FIRST)
+    finds("the first is silent, the second answers", "online", asked=[("https", SECOND)], least=1.8, most=4)
+    behaves_ours()
+    finds("the first is silent, a page at the second, and HTTPS taken there", "sign_in", f"http://{SECOND}/", [("plain", SECOND)], least=4)
+    gone(FIRST, SECOND)
+    finds("both silent", "no_internet", least=4)
+    names(FIRST)
+    finds("the only one silent", "unknown", least=4)
+    names(FIRST, SIX)
+    finds("one silent, and no way to the other", "unknown", least=4)
+
+    gone()
+    names(FIRST, SECOND, until="2026-01-31")
+    finds("after the file's last day, nobody's address alone", "sign_in", asked=[("plain", NOBODY)], most=2)
+    os.unlink(NAMED)
+    finds("without the file too", "sign_in", asked=[("plain", NOBODY)], most=2)
+    log = nw.sh("journalctl", "-b", "-o", "cat", "--no-pager", "-u", "rouge-online*")[1]
+    check("no question was refused by its walls", not re.search(r"not whole|panicked|not permitted|oom", log, re.I), log[-600:])
+    os.unlink(f"{drop}/95-nw25.conf")
+    nw.must("systemctl", "daemon-reload")
+
+
 def load(name):
     spec = importlib.util.spec_from_file_location("nw", os.path.join(HERE, name))
     module = importlib.util.module_from_spec(spec)
@@ -400,9 +579,11 @@ def load(name):
 if __name__ == "__main__":
     if sys.argv[1] == "hotel":
         hotel(sys.argv[2])
+    elif sys.argv[1] == "ours":
+        ours(sys.argv[2])
     elif sys.argv[1] == "instead":
         instead()
     else:
         nw = load("network-service-guest.py")
-        nw.PARTS = {"unasked": unasked, "page": page, "sleeps": sleeps, "words": words, "hostile": hostile, "walls": walls}
+        nw.PARTS = {"unasked": unasked, "page": page, "sleeps": sleeps, "words": words, "hostile": hostile, "walls": walls, "server": server}
         nw.main(sys.argv[1:])

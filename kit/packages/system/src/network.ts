@@ -1,19 +1,27 @@
 // The computer's networks, as the desktop and Settings ask for them (T1897): the base's network
 // service (T898, com.rougeos.Network in os/services/network), which alone knows what manages the
 // networks underneath. `network.state` is how things are (useSystemValue), `useNearbyNetworks` the
-// networks near by while somebody shows them, and `join`, `leave` and `setWifi` what can be asked.
+// networks near by while somebody shows them, and `join`, `joinWithPassword`, `leave` and `setWifi` what
+// can be asked.
 //
 // A screen shows the state, never what a call said: the service writes the file before it answers,
 // and a call here reads that file again before it resolves. It waits two seconds for that and no
 // longer (stateFile.ts), so a call can resolve while the state still shows what was before it.
 //
-// No password passes through here: a join that needs one ends as `needsPassword`, and nothing is
-// sent. The field that sends one is native (T1825).
+// No password passes through here: `join` ends as `needsPassword` where one is needed, and sends nothing.
+// `joinWithPassword` takes the handle of a native field (`usePassword`, D248), whose text the framework's
+// native part alone has and sends.
 //
 // The names of networks say where the computer is: they are in no log line and no error.
-import { followNetworkState, readBars, readName, readSecurity, type NetworkBars, type NetworkName, type NetworkSecurity, type NetworkState, type FollowedState } from "./networkState.ts";
+import type { Password } from "@rouge-kit/react";
+import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
+import {
+  connectionOf, followNetworkState, readBars, readName, readNetworkStateOnce, readSecurity,
+  type FollowedState, type NetworkBars, type NetworkConnection, type NetworkName, type NetworkSecurity, type NetworkState,
+} from "./networkState.ts";
 import { reread } from "./stateFile.ts";
-import { callService, followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { followAlways } from "./followAlways.ts";
+import { callService, isClosed, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf, wordOf } from "./serviceEnd.ts";
 import { fieldsOf, listOf, textOf, truthOf } from "./serviceRead.ts";
 import type { OwnSource } from "./sources.ts";
@@ -67,7 +75,11 @@ export interface JoinTarget {
   readonly hasWrongPassword: boolean;
 }
 
-export type RefusedReason = "notAllowed" | "changed" | "value" | "unsupported" | "full" | "other";
+export type RefusedReason =
+  | "notAllowed"
+  /** Another person saved the network, and this one is no administrator (D465). */
+  | "notAdministrator"
+  | "changed" | "value" | "unsupported" | "full" | "other";
 export type UnavailableReason =
   | "noDevice" | "off" | "heldOff" | "notRunning" | "busy" | "failed" | "noService"
   /** The call did not go out. */
@@ -101,11 +113,31 @@ export type JoinResult =
   | { readonly kind: "notJoined"; readonly reason: NotJoinedReason }
   | NetworkFailure;
 
+/** A network that the computer has saved, near by or not. */
+export interface SavedNetwork {
+  readonly savedId: string;
+  readonly security: NetworkSecurity;
+  /** The computer joins it with nobody asking, where it is on no other. */
+  readonly isJoinedByItself: boolean;
+}
+
 export interface Network {
   readonly state: OwnSource<NetworkState>;
+  /** What of the state names no network, for a screen that anybody can read. */
+  readonly connection: OwnSource<NetworkConnection>;
+  /** The state read now, for an answer that hangs on it. Undefined: not known. */
+  readonly stateNow: () => Promise<NetworkState | undefined>;
+  /** Undefined: the service does not say. */
+  readonly saved: () => Promise<readonly SavedNetwork[] | undefined>;
   readonly nearby: NearbySource;
   /** May take 75 seconds; a new one ends the one before. */
   readonly join: (target: JoinTarget) => Promise<JoinResult>;
+  /** The same of a saved one, by its `savedId` alone, with the password that is kept. */
+  readonly joinSaved: (savedId: string) => Promise<JoinResult>;
+  /** Joins with what was typed in the password's field: a network that is not saved, or a saved one with a
+   *  new password. With an empty field, or none, it ends as `needsPassword` and nothing is sent: never the
+   *  saved password in its place. For an open network nothing is sent either. */
+  readonly joinWithPassword: (target: JoinTarget, password: Password) => Promise<JoinResult>;
   /** Leaves the Wi-Fi network, or gives up the join under way. */
   readonly leave: () => Promise<NetworkResult>;
   /** Wi-Fi on or off, for the whole computer. */
@@ -124,10 +156,12 @@ const JOIN_MS = 90_000;
 const CALL_MS = 20_000;
 /** The first answer to `Look` comes at once; the next ones when something changes, which may be never. */
 const FIRST_LOOK_MS = 10_000;
-const MAX_LOOK_BYTES = 256 * 1024;
+/** Of `Look` and of `ListSaved`. */
+const MAX_LIST_BYTES = 256 * 1024;
 
 const REFUSED: Readonly<Record<string, RefusedReason>> = {
-  not_allowed: "notAllowed", changed: "changed", value: "value", unsupported: "unsupported", full: "full",
+  not_allowed: "notAllowed", not_administrator: "notAdministrator", changed: "changed", value: "value",
+  unsupported: "unsupported", full: "full",
 };
 const UNAVAILABLE: Readonly<Record<string, UnavailableReason>> = {
   no_device: "noDevice", off: "off", held_off: "heldOff", not_running: "notRunning", busy: "busy", failed: "failed",
@@ -153,6 +187,11 @@ function readSeen(v: unknown): SeenNetwork {
   };
 }
 
+function readSaved(v: unknown): SavedNetwork {
+  const o = fieldsOf(v);
+  return { savedId: textOf(o.network), security: readSecurity(o.security), isJoinedByItself: truthOf(o.join_by_itself) };
+}
+
 function readLook(v: unknown): NearbyNetworks {
   const o = fieldsOf(v);
   return { kind: "list", networks: listOf(o.networks, readSeen), isLooking: truthOf(o.is_looking), isComplete: truthOf(o.is_complete) };
@@ -163,7 +202,7 @@ function endReasonOf(result: ServiceResult<unknown>): NearbyEndReason {
   const failure = failureOf(result);
   if (failure.kind === "notKnown" || failure.kind === "notJoined") return "other";
   return failure.reason === "notSent" ? "lost"
-    : failure.reason === "changed" || failure.reason === "value" || failure.reason === "unsupported" || failure.reason === "full" ? "other"
+    : failure.reason === "notAdministrator" || failure.reason === "changed" || failure.reason === "value" || failure.reason === "unsupported" || failure.reason === "full" ? "other"
     : failure.reason;
 }
 
@@ -172,38 +211,48 @@ const ASKING: NearbyNetworks = { kind: "asking" };
 function nearbyOver(look: ServiceMethod<Record<string, never>, NearbyNetworks>): NearbySource {
   const listeners = new Set<() => void>();
   let value = ASKING;
-  let over: AbortController | undefined;
+  /** Ends the look under way, and the tries after one that was closed. */
+  let end: (() => void) | undefined;
 
   const tell = (told: NearbyNetworks) => {
     value = told;
     for (const onChange of [...listeners]) onChange();
   };
 
-  const ask = async () => {
-    if (over !== undefined) return;
-    const mine = new AbortController();
-    over = mine;
-    if (value !== ASKING) tell(ASKING);
-    const result = await followService(look, {}, { signal: mine.signal, onProgress: tell });
-    if (mine.signal.aborted) return;
-    over = undefined;
-    tell({ kind: "ended", reason: endReasonOf(result) });
+  const stop = () => {
+    end?.();
+    end = undefined;
   };
 
+  /** One look. A look that was closed with no answer is made again after a pause (followAlways.ts);
+   *  its end stays told until a list comes. */
+  const ask = () => {
+    if (end !== undefined && value.kind !== "ended") return;
+    stop();
+    const ended = (result: ServiceResult<NearbyNetworks>) => tell({ kind: "ended", reason: endReasonOf(result) });
+    end = followAlways(look, {
+      name: "network.nearby",
+      onValue: tell,
+      onLost: () => {},
+      onNoService: ended,
+      onUnknown: ended,
+      isFinal: (result) => !isClosed(result),
+    });
+    if (value !== ASKING) tell(ASKING);
+  };
   return {
     current: () => value,
     askAgain: () => {
-      if (listeners.size > 0) void ask();
+      if (listeners.size > 0) ask();
     },
     subscribe: (onChange) => {
       // Its own function each time, so that two who pass one and the same are two.
       const listener = () => onChange();
       listeners.add(listener);
-      void ask();
+      ask();
       return () => {
         if (!listeners.delete(listener) || listeners.size > 0) return;
-        over?.abort();
-        over = undefined;
+        stop();
         value = ASKING;
       };
     },
@@ -211,38 +260,51 @@ function nearbyOver(look: ServiceMethod<Record<string, never>, NearbyNetworks>):
 }
 
 /** The service at `places`: for a test, those of a stand-in (`startFakeNetwork`). An app takes
- *  `network`. */
-export function networkAt({ file, socket }: NetworkPlaces): Network {
+ *  `network`. `passwords` sends the calls that take one, and only the service's own address is on its
+ *  list; a stand-in has none, and is sent the handle, which says no more than whether something was typed. */
+export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordCalls): Network {
   const service = { interface: NAME, socket: { path: socket } };
   const join: ServiceMethod<{ readonly name: string; readonly security: "open" }, boolean> = {
     service, method: "Join", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v).network !== undefined,
   };
-  const joinSaved: ServiceMethod<{ readonly network: string }, boolean> = {
+  const joinKept: ServiceMethod<{ readonly network: string }, boolean> = {
     service, method: "JoinSaved", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v) !== undefined,
+  };
+  // `password_saved`, since a network that is saved already can be joined and its new password not be kept.
+  const isKept = (v: unknown) => truthOf(fieldsOf(v).password_saved);
+  const joinNew: ServiceMethod<{ readonly name: string; readonly security: "password"; readonly password: Password }, boolean> = {
+    service, method: "Join", read: isKept, passwords,
+  };
+  const joinAnew: ServiceMethod<{ readonly network: string; readonly password: Password }, boolean> = {
+    service, method: "JoinSaved", read: isKept, passwords,
   };
   const leave: ServiceMethod<Record<string, never>, unknown> = { service, method: "Leave", timeoutMs: CALL_MS, read: fieldsOf };
   const setWifi: ServiceMethod<{ readonly on: boolean }, unknown> = { service, method: "SetWifi", timeoutMs: CALL_MS, read: fieldsOf };
   const look: ServiceMethod<Record<string, never>, NearbyNetworks> = {
-    service, method: "Look", read: readLook, isSubscription: true, timeoutMs: FIRST_LOOK_MS, maxBytes: MAX_LOOK_BYTES,
+    service, method: "Look", read: readLook, isSubscription: true, timeoutMs: FIRST_LOOK_MS, maxBytes: MAX_LIST_BYTES,
+  };
+
+  const listSaved: ServiceMethod<Record<string, never>, readonly SavedNetwork[]> = {
+    service, method: "ListSaved", timeoutMs: CALL_MS, maxBytes: MAX_LIST_BYTES, read: (v) => listOf(fieldsOf(v).networks, readSaved),
   };
 
   const following = new Set<FollowedState>();
-  const state: OwnSource<NetworkState> = {
-    family: `network ${file}`,
-    name: "network.state",
+  const sourceOf = <T>(name: string, of: (state: NetworkState) => T): OwnSource<T> => ({
+    family: `${name} ${file}`,
+    name,
     observe: (onValue, onNoService, onUnknown) => {
-      const followed = followNetworkState(file, onValue, onNoService, onUnknown);
+      const followed = followNetworkState(file, of, onValue, onNoService, onUnknown);
       following.add(followed);
       return () => {
         following.delete(followed);
         followed.end();
       };
     },
-  };
+  });
 
   /** One call, once: its end is told when the state shows what it did. */
-  const call = async <P extends object, R>(method: ServiceMethod<P, R>, parameters: P) => {
-    const result = await callService(method, parameters);
+  const call = async <P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options?: CallOptions) => {
+    const result = await callService(method, parameters, options);
     // Nothing reached the service, so there is nothing new to read.
     if (result.kind !== "notSent") {
       // So a call can say done while the screen still shows the state before it, until that reading comes.
@@ -259,16 +321,46 @@ export function networkAt({ file, socket }: NetworkPlaces): Network {
     return failure.kind === "notJoined" ? { kind: "notKnown" } : failure;
   };
 
+  const joinSaved = async (savedId: string): Promise<JoinResult> => {
+    const result = await call(joinKept, { network: savedId });
+    return result.kind === "done" ? { kind: "done", isSaved: result.value } : failureOf(result);
+  };
+
   return {
-    state,
+    state: sourceOf("network.state", (state) => state),
+    connection: sourceOf("network.connection", connectionOf),
+    stateNow: async () => {
+      const read = await readNetworkStateOnce(file);
+      return read.kind === "value" ? read.value : undefined;
+    },
+    saved: async () => {
+      const result = await callService(listSaved, {});
+      return result.kind === "done" ? result.value : undefined;
+    },
     nearby: nearbyOver(look),
+    joinSaved,
     join: async ({ name, security, savedId, hasWrongPassword }) => {
       if (hasWrongPassword || (savedId === undefined && security === "password")) return { kind: "needsPassword" };
       if (savedId === undefined && security !== "open") return { kind: "refused", reason: "unsupported" };
-      const result = savedId === undefined
-        ? await call(join, { name: name.bytes, security: "open" })
-        : await call(joinSaved, { network: savedId });
+      if (savedId !== undefined) return joinSaved(savedId);
+      const result = await call(join, { name: name.bytes, security: "open" });
       return result.kind === "done" ? { kind: "done", isSaved: result.value } : failureOf(result);
+    },
+    joinWithPassword: async ({ name, security, savedId }, password) => {
+      if (security !== "password") return { kind: "refused", reason: security === "open" ? "value" : "unsupported" };
+      // A call with a password has no time limit of its own.
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(), JOIN_MS);
+      try {
+        const result = savedId === undefined
+          ? await call(joinNew, { name: name.bytes, security: "password", password }, { signal: late.signal })
+          : await call(joinAnew, { network: savedId, password }, { signal: late.signal });
+        if (result.kind === "done") return { kind: "done", isSaved: result.value };
+        if (result.kind === "notSent" && result.reason === "noPassword") return { kind: "needsPassword" };
+        return failureOf(result);
+      } finally {
+        clearTimeout(timer);
+      }
     },
     leave: () => plain(leave, {}),
     setWifi: (isOn) => plain(setWifi, { on: isOn }),
@@ -276,4 +368,4 @@ export function networkAt({ file, socket }: NetworkPlaces): Network {
 }
 
 /** Where the service is. */
-export const network: Network = networkAt({ file: "/run/rouge/network/state.json", socket: "/run/rouge-network/socket" });
+export const network: Network = networkAt({ file: "/run/rouge/network/state.json", socket: "/run/rouge-network/socket" }, passwordCalls);

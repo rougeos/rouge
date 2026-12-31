@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Deterministic verification suite for the Stage 1 Signal-Path Speaker Protection
 //! Engine (`P1`–`P5`, `F1`–`F9`, `S1`–`S3`), compiled-in `KnownModelBounds`, and real J313 profile.
 
@@ -747,7 +747,43 @@ fn test_s3_compiled_model_bounds_refuses_all_deviations() {
     "hw_buffer_frames": 2048,
     "ceiling_db": "-30.00",
     "dc_blocker_hz": 20,
-    "idle_release_ms": 500
+    "idle_release_ms": 500,
+    "dsp": {
+      "excursion_hp_hz": 150,
+      "eq": [
+        {
+          "kind": "low_shelf",
+          "freq_hz": 220.0,
+          "q": 0.7071,
+          "gain_db": 2.0
+        },
+        {
+          "kind": "peaking",
+          "freq_hz": 450.0,
+          "q": 1.4,
+          "gain_db": -2.5
+        },
+        {
+          "kind": "peaking",
+          "freq_hz": 2800.0,
+          "q": 1.6,
+          "gain_db": -1.5
+        },
+        {
+          "kind": "high_shelf",
+          "freq_hz": 7500.0,
+          "q": 0.7071,
+          "gain_db": 2.0
+        }
+      ],
+      "envelope": {
+        "peak_threshold_db": "-30.50",
+        "attack_ms": 2,
+        "release_ms": 80,
+        "rms_target_db": "-33.00",
+        "rms_window_ms": 2000
+      }
+    }
   }
 }
 "#;
@@ -760,13 +796,23 @@ fn test_s3_compiled_model_bounds_refuses_all_deviations() {
         TEST_J313_JSON.to_string()
     };
 
-    // Real j313.json loads cleanly at -30.00 dB.
+    // Real j313.json loads cleanly at -30.00 dB with Phase 2 acoustic DSP enabled.
     let loaded = SignalPathProfile::from_json_str(&raw).expect("j313.json must validate");
     assert_eq!(loaded.id, J313_MODEL_BOUNDS.id);
     assert_eq!(loaded.limiter.ceiling_cdb, -3000);
+    assert!(loaded.limiter.dsp.is_some());
 
-    // Lower ceiling (e.g. -36.00 dB) is allowed; louder (-23.00 dB, -29.99 dB, 0.00 dB) is REFUSED!
-    assert!(SignalPathProfile::from_json_str(&raw.replace("\"-30.00\"", "\"-36.00\"")).is_ok());
+    // Lower ceiling (-36.00 dB) without lowering envelope thresholds is refused fail-closed,
+    // while lowering ceiling + envelope thresholds together is allowed; louder ceilings are REFUSED!
+    assert!(
+        SignalPathProfile::from_json_str(&raw.replace("\"-30.00\"", "\"-36.00\"")).is_err(),
+        "must refuse ceiling below envelope peak_threshold_db"
+    );
+    let lower_all = raw
+        .replace("\"-30.00\"", "\"-36.00\"")
+        .replace("\"-30.50\"", "\"-36.50\"")
+        .replace("\"-33.00\"", "\"-39.00\"");
+    assert!(SignalPathProfile::from_json_str(&lower_all).is_ok());
     for louder in ["\"-29.99\"", "\"-23.00\"", "\"-20.00\"", "\"0.00\""] {
         assert!(
             SignalPathProfile::from_json_str(&raw.replace("\"-30.00\"", louder)).is_err(),

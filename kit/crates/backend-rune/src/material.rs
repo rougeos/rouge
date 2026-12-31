@@ -31,6 +31,12 @@
 //!   is gone would end the connection.
 //! - A frame may be built before its surface is there. It has the opaque form, and once it is drawn
 //!   the view runs again.
+//! - A marked element that has an entrance or an exit is seen on its way, which no rectangle tells: it
+//!   fades, grows, has a blurred edge, and one that leaves is no longer in our tree. So the whole
+//!   surface is told once, with the opacity of the tint (`set_tint`, version 3; T2491), and the
+//!   compositor shows the blur as far as each pixel of ours is painted with it ([`Made::follows`]). The
+//!   elements then paint their own background, which has no color of the wallpaper's. A compositor
+//!   without it is told rectangles, as for any other.
 //!
 //! Its background is the compositor's to paint, where it offers to (`rouge_material_v1`, version
 //! 2; T815): the marked element's resolved background is told with its rectangle and left
@@ -38,8 +44,10 @@
 //! by the wallpaper's color. Nothing of that color comes back to us, and a picture an app makes of
 //! its own window does not have the background in it. The element paints its own, as it does
 //! everywhere else, when the compositor could not paint the same: a background that is not one
-//! plain color, that changes or arrives on a curve, or that lies between whole points; two marked
-//! elements with two backgrounds; and any frame in which it moves on a curve ([`fill_of`]).
+//! plain color, or that changes or arrives on a curve; two marked elements with two backgrounds;
+//! any frame in which it moves on a curve; and, in a window, a rectangle between whole points, which
+//! our background beside it would not meet ([`fill_of`]). In a shell surface nothing of ours is
+//! beside it: there such a rectangle, as of a plate centered in an odd room, is told rounded.
 //!
 //! From the first frame. The frame being built that first has a marked element opens our objects
 //! ([`before_build`]), so the compositor's answer is known before that frame is painted: the
@@ -100,23 +108,25 @@ use crate::windows::PerWindow;
 const RECTS_MAX: usize = 16;
 /// The largest radius of a rectangle's corners the protocol takes, in points.
 const CORNER_MAX: f32 = 32.0;
+/// The whole of a surface, whatever its size: the compositor cuts what it is told to the surface.
+const WHOLE: [i32; 5] = [0, 0, 65536, 65536, 0];
 
 /// A marked element. Rectangles are in window points; one with no area: not yet.
-struct Part {
+pub(crate) struct Part {
     /// As drawn, written by the renderer as it paints.
-    drawn: Live<[f32; 4]>,
+    pub(crate) drawn: Live<[f32; 4]>,
     /// As laid out for the frame last built.
     laid: [f32; 4],
     /// Its corners' radius as it is told ([`Mark::corner`]).
-    corner: Option<i32>,
+    pub(crate) corner: Option<i32>,
     /// It lands at once where it is laid out: nothing moves it there on a curve.
-    lands: bool,
+    pub(crate) lands: bool,
     /// The last drawn frame had it where it was laid out.
     at_rest: bool,
 }
 
 impl Part {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Part { drawn: Live::new([0.0; 4]), laid: [0.0; 4], corner: Some(0), lands: false, at_rest: false }
     }
 
@@ -124,6 +134,24 @@ impl Part {
     fn is_drawn_at(&self, to: &[f32; 4]) -> bool {
         let drawn = self.drawn.get();
         !has_area(&drawn) || is_near(&drawn, to) || (self.lands && self.at_rest)
+    }
+
+    /// It is laid out as `mark` for the frame being built; whether that is where the frame draws it.
+    pub(crate) fn lay(&mut self, mark: &Mark) -> bool {
+        (self.laid, self.lands, self.corner) = (mark.to, mark.lands, mark.corner);
+        self.is_drawn_at(&mark.to)
+    }
+
+    /// Once the frame is drawn.
+    pub(crate) fn is_now_drawn(&mut self) {
+        self.at_rest = is_near(&self.drawn.get(), &self.laid);
+    }
+
+    /// Where the last frame drew it: as laid out for one that is there (what is drawn may be moved to whole
+    /// pixels).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn seen(&self) -> [f32; 4] {
+        if self.at_rest { self.laid } else { self.drawn.get() }
     }
 }
 
@@ -136,6 +164,9 @@ struct Made {
     size: Cell<(f32, f32)>,
     /// A window's own background was not painted wherever the material is not ([`Ground`]).
     is_ground_missing: Cell<bool>,
+    /// The blur follows what the shell surface paints: the opacity of its tint, once told and for as
+    /// long as the surface lives, as an element that leaves is painted after it left the tree.
+    follows: Cell<Option<u8>>,
     /// Our objects for its surface, and what the compositor was told of it.
     #[cfg(target_os = "linux")]
     marked: crate::shape::Held<wl::Marked>,
@@ -205,6 +236,7 @@ pub(crate) fn popup_laid(slot: Slot, id: NodeId, margin: f32, size: [f32; 2], co
 /// Popup `id` of the window `slot` goes: our object for it first.
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn popup_gone(slot: Slot, id: NodeId) {
+    crate::capture::popups_gone(|at| at == (slot, id));
     #[cfg(target_os = "linux")]
     wl::popups_gone(|at| at == (slot, id));
     #[cfg(not(target_os = "linux"))]
@@ -214,6 +246,7 @@ pub(crate) fn popup_gone(slot: Slot, id: NodeId) {
 /// Every popup of the window `slot` goes: our objects for them first.
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn popups_gone(slot: Slot) {
+    crate::capture::popups_gone(|(at, _)| at == slot);
     #[cfg(target_os = "linux")]
     wl::popups_gone(|(at, _)| at == slot);
     #[cfg(not(target_os = "linux"))]
@@ -264,10 +297,10 @@ fn marked<'a>(h: &'a Host, tree: &'a Tree) -> impl Iterator<Item = (&'a NodeId, 
 }
 
 /// A marked element of the frame being built.
-struct Mark {
+pub(crate) struct Mark {
     id: NodeId,
     /// Where it is laid out, in window points.
-    to: [f32; 4],
+    pub(crate) to: [f32; 4],
     /// It lands there at once: no curve of its own, nor one it follows.
     lands: bool,
     /// Its background as `0xRRGGBBAA`, when it is one plain color, whole from its first frame and
@@ -276,24 +309,31 @@ struct Mark {
     /// Its corners' radius as it is told: none in a window, whose outline cuts it. In a shell surface
     /// its own, or None where the compositor does not draw such corners ([`corner_of`]).
     corner: Option<i32>,
+    /// The opacity of its background, if that is one plain color that shows what is behind it.
+    tint: Option<u8>,
+    /// It has an entrance or an exit.
+    comes_and_goes: bool,
 }
 
 impl Mark {
     /// None: not laid out, or of no area.
-    fn of(h: &Host, cx: &Cx<Host>, env: &Env, id: NodeId, n: &Node) -> Option<Mark> {
+    pub(crate) fn of(h: &Host, cx: &Cx<Host>, env: &Env, id: NodeId, n: &Node) -> Option<Mark> {
         let to = cx.window_layout(&n.key).filter(has_area)?;
         let p = &n.props;
         let (env, flow) = crate::view::way_down(h, id, *env);
         let (st, _) = h.overrides().effective_style(&h.tree(), id, &env);
         let plan = kit_core::motion::plan(p, &st, flow);
         let is_whole = plan.change.is_none() && plan.enter.is_none() && plan.exit.is_none() && p.matched.is_none() && p.bind.is_none();
-        let fill = st.fill.as_ref().filter(|_| is_whole && is_plain(&st)).map(|f| f.resolve(env.dark)).filter(|c| c.a > 0);
+        let color = st.fill.as_ref().filter(|_| is_plain(&st)).map(|f| f.resolve(env.dark)).filter(|c| c.a > 0);
+        let fill = color.filter(|_| is_whole);
         Some(Mark {
             id,
             to,
             lands: plan.layout.is_none() && p.matched.is_none(),
             fill: fill.map(|c| u32::from_be_bytes([c.r, c.g, c.b, c.a])),
             corner: if crate::shell::active() { corner_of(&st) } else { Some(0) },
+            tint: color.map(|c| c.a).filter(|a| *a < 255),
+            comes_and_goes: plan.enter.is_some() || plan.exit.is_some(),
         })
     }
 }
@@ -307,11 +347,20 @@ fn corner_of(st: &Style) -> Option<i32> {
 }
 
 /// The background the compositor is told to paint for the marked elements: theirs, when they have
-/// one and the same, and it is put exactly where they would paint it.
+/// one and the same. In a window it is put exactly where they would paint it, or not at all. In a
+/// shell surface it is where the blur is, on the rounded rectangle, at most half a point off.
 fn fill_of(marks: &[Mark]) -> Option<u32> {
     let first = marks.first()?.fill?;
     // Past the bound the compositor is not told where all of them are.
-    (marks.len() <= RECTS_MAX && marks.iter().all(|m| m.fill == Some(first) && is_on_points(&m.to))).then_some(first)
+    (marks.len() <= RECTS_MAX && marks.iter().all(|m| m.fill == Some(first) && (crate::shell::active() || is_on_points(&m.to)))).then_some(first)
+}
+
+/// The opacity of the tint that the blur is to follow: some marked element comes and goes, and each
+/// paints one. The least of them, so that the blur is whole at rest under every one.
+fn follow_of(marks: &[Mark]) -> Option<u8> {
+    let is_needed = marks.iter().any(|m| m.comes_and_goes);
+    let tints: Option<Vec<u8>> = marks.iter().map(|m| m.tint).collect();
+    tints.filter(|_| is_needed)?.into_iter().min()
 }
 
 /// Whether nothing of a style paints its background but one color, the same in every state the
@@ -350,12 +399,20 @@ pub(crate) fn before_build(h: &Host, cx: &Cx<Host>, env: &mut Env) -> Ground {
     let (slot, made) = (h.slot, of(h.slot));
     made.is_ground_missing.set(false);
     let has_some = marked(h, &h.tree()).next().is_some();
-    let (is_blurred, can_fill) = offered(slot, &made, has_some);
+    let Offer { is_blurred, can_fill, can_follow } = offered(slot, &made, has_some);
     env.translucent = is_blurred;
     if !is_blurred && !can_fill {
         return Ground::Whole;
     }
     let marks: Vec<Mark> = marked(h, &h.tree()).filter_map(|(id, n)| Mark::of(h, cx, env, *id, n)).collect();
+    if can_follow && is_blurred {
+        // (In the opaque form nothing is told anew: the compositor draws no blur, and keeps what it was told.)
+        made.follows.set(follow_of(&marks).or(made.follows.get()));
+    }
+    if can_follow && let Some(tint) = made.follows.get() {
+        follow(slot, &made, tint);
+        return Ground::Whole;
+    }
     if marks.is_empty() {
         // Not laid out yet, or none any more.
         tell(slot, &made, (!has_some).then(Vec::new), None);
@@ -405,22 +462,29 @@ fn lay(made: &Made, marks: &[Mark]) -> bool {
     let mut parts = made.parts.borrow_mut();
     marks.iter().fold(true, |is_known, mark| {
         let Some(part) = parts.get_mut(&mark.id) else { return is_known };
-        part.laid = mark.to;
-        part.lands = mark.lands;
-        part.corner = mark.corner;
-        is_known && part.is_drawn_at(&mark.to)
+        part.lay(mark) && is_known
     })
 }
 
-/// Whether the compositor draws the blur in the frame being built, and whether it paints a
-/// material's background when told it. `opens`: our objects are made when there are none.
-fn offered(slot: Slot, made: &Made, opens: bool) -> (bool, bool) {
+/// What the compositor does in the frame being built.
+#[derive(Default)]
+struct Offer {
+    /// It draws the blur.
+    is_blurred: bool,
+    /// It paints a material's background when told it.
+    can_fill: bool,
+    /// Its blur follows what the surface paints when told its tint (a shell surface's alone).
+    can_follow: bool,
+}
+
+/// `opens`: our objects are made when there are none.
+fn offered(slot: Slot, made: &Made, opens: bool) -> Offer {
     #[cfg(target_os = "linux")]
     return wl::offered(slot, made, opens);
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (slot, made, opens);
-        (false, false)
+        Offer::default()
     }
 }
 
@@ -437,7 +501,17 @@ fn tell(slot: Slot, made: &Made, rects: Option<Vec<[i32; 5]>>, fill: Option<u32>
     let _ = (slot, made, rects, fill);
 }
 
-fn has_area(r: &[f32; 4]) -> bool {
+/// For the frame being built: the blur follows what the surface paints, whose tint has that opacity.
+fn follow(slot: Slot, made: &Made, tint: u8) {
+    #[cfg(target_os = "linux")]
+    if wl::follow_for_frame(slot, made, tint) {
+        crate::drawers::draw_anyway(slot);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (slot, made, tint);
+}
+
+pub(crate) fn has_area(r: &[f32; 4]) -> bool {
     r[2] > 0.0 && r[3] > 0.0
 }
 
@@ -540,11 +614,13 @@ fn subtract(a: [i32; 4], b: [i32; 4]) -> Vec<[i32; 4]> {
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-/// The marked rectangles as last drawn, as they are told: as laid out for one that is there, as
-/// `before_build` tells it (what is drawn may be moved to whole pixels). None of them where one has
-/// corners the compositor does not draw.
+/// The marked rectangles as last drawn ([`Part::seen`]), as they are told. None of them where one has
+/// corners the compositor does not draw. The whole surface where the blur follows what is painted.
 fn current(made: &Made) -> Vec<[i32; 5]> {
-    let as_drawn = |p: &Part| Some((if p.at_rest { p.laid } else { p.drawn.get() }, p.corner?));
+    if made.follows.get().is_some() {
+        return vec![WHOLE];
+    }
+    let as_drawn = |p: &Part| Some((p.seen(), p.corner?));
     let all: Option<Vec<_>> = made.parts.borrow().values().map(as_drawn).collect();
     rounded(all.unwrap_or_default().into_iter())
 }
@@ -583,7 +659,7 @@ pub(crate) fn frame_drawn(slot: Slot) {
         return;
     }
     let made = of(slot);
-    made.parts.borrow_mut().values_mut().for_each(|p| p.at_rest = is_near(&p.drawn.get(), &p.laid));
+    made.parts.borrow_mut().values_mut().for_each(Part::is_now_drawn);
     #[cfg(target_os = "linux")]
     {
         let (told, changed) = wl::declare(slot, &made);
@@ -629,7 +705,8 @@ fn answered() {
 
 /// The inspect interface's `window` request: what was last told, the compositor's answer, and how
 /// often material that shows what is behind it was told only after the frame that drew it
-/// (`late`); and the background the compositor paints (`fill`, null: the elements paint theirs).
+/// (`late`); the background the compositor paints (`fill`, null: the elements paint theirs); and the
+/// opacity of the tint its blur follows (`tint`, null: it is whole in the rectangles).
 /// In an app of shell surfaces, that of each surface that has some, by its name.
 pub(crate) fn report(slot: Slot) -> serde_json::Value {
     #[cfg(not(target_os = "linux"))]
@@ -663,7 +740,7 @@ mod wl {
 
     use rune_window::platform::wayland::WindowExtWayland;
 
-    use super::Made;
+    use super::{Made, Offer};
     #[cfg(feature = "overlay-surfaces")]
     use kit_core::NodeId;
     use crate::host::{Host, Slot};
@@ -739,7 +816,7 @@ mod wl {
             let conn = Connection::from_backend(backend);
             let (globals, mut queue) = registry_queue_init::<Answer>(&conn).ok()?;
             let qh = queue.handle();
-            let manager: RougeMaterialManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
+            let manager: RougeMaterialManagerV1 = globals.bind(&qh, 1..=3, ()).ok()?;
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
             // The compositor's answer comes with the bind: read it now, so that the first
             // frames already know which form to paint.
@@ -786,6 +863,8 @@ mod wl {
         rects: Option<Vec<[i32; 5]>>,
         /// The background told, which the compositor paints; None: the elements paint theirs.
         fill: Option<u32>,
+        /// The tint's opacity told, which the blur follows.
+        tint: Option<u8>,
         /// How many times the rectangles changed after a frame that is not opaque there.
         late: u64,
         /// The answer last handed to the view (the form it paints).
@@ -843,7 +922,7 @@ mod wl {
             let material = link.manager.get_material(&surface, &link.qh, ());
             // At once: nothing was declared opaque on this surface yet.
             let drawn = link.draws();
-            Some(Marked { at: at(surface), link, material, rects: None, fill: None, late: 0, drawn })
+            Some(Marked { at: at(surface), link, material, rects: None, fill: None, tint: None, late: 0, drawn })
         }
 
         /// Whether the surface it is for is still the one `slot` is shown in. Of one that is gone
@@ -882,6 +961,17 @@ mod wl {
             }
             self.fill = fill;
             true
+        }
+
+        /// The tint that the blur follows, set for the surface's next commit; whether it changed. Only
+        /// told where it is taken (`offered`).
+        fn tell_tint(&mut self, tint: u8) -> bool {
+            let is_new = self.tint != Some(tint);
+            if is_new {
+                self.material.set_tint(tint.into());
+                self.tint = Some(tint);
+            }
+            is_new
         }
 
         /// Whether what is behind the surface shows where the material is.
@@ -1096,17 +1186,32 @@ mod wl {
         marked.is_some()
     }
 
-    pub(super) fn offered(slot: Slot, made: &Made, opens: bool) -> (bool, bool) {
+    pub(super) fn offered(slot: Slot, made: &Made, opens: bool) -> Offer {
         let mut marked = made.marked.borrow_mut();
         if opens {
             open(slot, &mut marked);
         }
-        let Some(m) = marked.as_mut().filter(|m| m.is_there(slot)) else { return (false, false) };
-        if let At::Shell(..) = m.at {
+        let Some(m) = marked.as_mut().filter(|m| m.is_there(slot)) else { return Offer::default() };
+        let is_shell = matches!(m.at, At::Shell(..));
+        if is_shell {
             // Nothing was declared opaque of it: the answer is handed at once.
             m.drawn = m.link.draws();
         }
-        (m.drawn, m.link.manager.version() >= 2)
+        let version = m.link.manager.version();
+        Offer { is_blurred: m.drawn, can_fill: version >= 2, can_follow: is_shell && version >= 3 }
+    }
+
+    /// The blur follows what the surface paints, told before the frame being built is painted; whether
+    /// that is new.
+    pub(super) fn follow_for_frame(slot: Slot, made: &Made, tint: u8) -> bool {
+        let mut marked = made.marked.borrow_mut();
+        let Some(m) = marked.as_mut().filter(|m| m.is_there(slot)) else { return false };
+        // (Both told, always.)
+        let is_new = m.tell(vec![super::WHOLE]) | m.tell_tint(tint);
+        if is_new {
+            m.flush();
+        }
+        is_new
     }
 
     /// The rectangles of the frame being built, when they are known, and the background the
@@ -1166,7 +1271,7 @@ mod wl {
         let marked = made.marked.borrow();
         let m = marked.as_ref().filter(|m| m.is_there(slot))?;
         let fill = m.fill.map(|f| format!("#{f:08x}"));
-        let mut told = serde_json::json!({ "rects": m.rects.as_deref().unwrap_or_default(), "drawn": m.drawn, "late": m.late, "fill": fill });
+        let mut told = serde_json::json!({ "rects": m.rects.as_deref().unwrap_or_default(), "drawn": m.drawn, "late": m.late, "fill": fill, "tint": m.tint });
         match &m.at {
             At::Window(w) => told["opaque"] = serde_json::json!(w.opaque.as_deref().unwrap_or_default()),
             At::Shell(_, number) => told["surface"] = serde_json::json!(number),
@@ -1220,7 +1325,7 @@ mod tests {
 
     #[test]
     fn the_compositor_paints_only_what_it_can_paint_the_same() {
-        let mark = |to: [f32; 4], fill: Option<u32>| Mark { id: 1, to, lands: true, fill, corner: Some(0) };
+        let mark = |to: [f32; 4], fill: Option<u32>| Mark { id: 1, to, lands: true, fill, corner: Some(0), tint: None, comes_and_goes: false };
         let (whole, side) = ([0.0, 0.0, 640.0, 400.0], [0.0, 38.0, 200.0, 362.0]);
         let (chrome, other) = (Some(0xe5e5e5ff), Some(0x181818ff));
         assert_eq!(fill_of(&[]), None);
@@ -1233,6 +1338,16 @@ mod tests {
         let many: Vec<Mark> = (0..17).map(|i| mark([i as f32 * 10.0, 0.0, 10.0, 10.0], chrome)).collect();
         assert_eq!(fill_of(&many[..16]), chrome);
         assert_eq!(fill_of(&many), None, "past the protocol's bound");
+    }
+
+    #[test]
+    fn the_blur_follows_what_comes_and_goes() {
+        let mark = |tint, comes_and_goes| Mark { id: 1, to: [0.0, 0.0, 360.0, 90.0], lands: true, fill: None, corner: None, tint, comes_and_goes };
+        assert_eq!(follow_of(&[]), None);
+        assert_eq!(follow_of(&[mark(Some(214), false)]), None, "a plate that is there or not");
+        assert_eq!(follow_of(&[mark(Some(214), true), mark(Some(214), true)]), Some(214));
+        assert_eq!(follow_of(&[mark(Some(217), true), mark(Some(180), false)]), Some(180), "whole at rest under both");
+        assert_eq!(follow_of(&[mark(Some(214), true), mark(None, false)]), None, "one is no plain tint");
     }
 
     #[test]

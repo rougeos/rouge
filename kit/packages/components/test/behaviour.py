@@ -273,7 +273,7 @@ def slider_checks(a):
     # "slider": 0 to 100 in steps of 1, 218 pt wide with an 18 pt knob, so 200 pt of travel and
     # 2 pt a step; it starts at 50. "ticks": 0 to 4, five ticks, the knob stops only at them.
     kn = node(a, "slider-knob")
-    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50",
+    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50%",
           [kn.get("role"), kn.get("label"), kn.get("value")])
     o = window_rect(a.p.pid)
     kb = kn["bounds"]
@@ -317,7 +317,7 @@ def slider_checks(a):
         key(k)
         seen.append((k, out(a, "slider"), want))
     check("slider.keys", all(s == w for _, s, w in seen), seen)
-    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0", node(a, "slider-knob").get("value"))
+    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0%", node(a, "slider-knob").get("value"))
     # Ticks only: a key moves one tick; the pointer snaps to the nearest tick.
     a.action("ticks-knob", "focus")
     time.sleep(0.2)
@@ -419,6 +419,103 @@ def follow_slider_checks(a):
     early = [at for at, _, _ in fr if pressed < at < pressed + 40]
     check("follow-slider.press-on-track", bool(early) and not off and out(a, "fs") == "30",
           {"frames": len(fr), "before the answer": len(early), "off": off[:6], "value": out(a, "fs")})
+    # The knob's center at value 0 (the root, which the tree does not hold, plus 9): at the start it
+    # stood at 50, 100 pt on.
+    glide_slider_checks(a, frames, raw, o, kb[0] + kb[2] / 2 - 100)
+
+
+def glide_slider_checks(a, frames, raw, o, zero):
+    """A value changed by the app (here by the knob's keys, which the app answers as it does a
+    volume key) glides there on the motion of a changed state (T2763): in every frame the fill ends
+    at the knob's center, a run of changes never turns back and ends on the last one, reduced motion
+    lands at once, a drag given back jumps, and a press while it glides takes the knob at once."""
+    a.action("fs-knob", "focus")
+    time.sleep(0.4)
+
+    def recorded(act, wait=0.6):
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(wait)
+        fr = frames()
+        centers = [round(k[0] + k[2] / 2, 2) for _, k, _ in fr]
+        apart = [[round(f[0] + f[2], 2), round(k[0] + k[2] / 2, 2)] for _, k, f in fr
+                 if not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51]
+        return centers, apart
+
+    def between(xs, end):
+        """The places drawn on the way, neither where it was nor where it ends."""
+        return sorted({x for x in xs if abs(x - xs[0]) > 0.5 and abs(x - end) > 0.5})
+
+    def at_value(v):
+        kb = bounds(a, "fs-knob")
+        return abs(kb[0] + kb[2] / 2 - (zero + 2 * v)) < 0.51
+
+    # 30 to 40, 20 pt of travel.
+    xs, apart = recorded(lambda: key("Page_Up"))
+    end = bounds(a, "fs-knob")[0] + 9
+    said = [out(a, "fs"), node(a, "fs-knob").get("value")]
+    # A jump draws the two ends and nothing between, however many frames there are.
+    check("follow-slider.glide", len(between(xs, end)) >= 2 and xs == sorted(xs) and abs(xs[-1] - end) < 0.51 and at_value(40) and said == ["40", "40%"],
+          {"said": said, "centers": xs})
+    check("follow-slider.glide-fill", not apart, apart[:6])
+
+    # A held key: 15 steps of 1, one every 30 ms.
+    def held():
+        for _ in range(15):
+            key("Right")
+            time.sleep(0.03)
+    xs, apart = recorded(held)
+    end = bounds(a, "fs-knob")[0] + 9
+    check("follow-slider.glide-many", len(xs) > 4 and xs == sorted(xs) and abs(xs[-1] - end) < 0.51 and at_value(55) and out(a, "fs") == "55" and not apart,
+          {"value": out(a, "fs"), "centers": xs, "apart": apart[:6]})
+
+    a.inspect.call("reduced_motion", on=True)
+    time.sleep(0.2)
+    xs, apart = recorded(lambda: key("Page_Down"))
+    end = bounds(a, "fs-knob")[0] + 9
+    check("follow-slider.glide-reduced", not between(xs, end) and at_value(45) and not apart, {"centers": xs, "apart": apart[:6]})
+    a.inspect.call("reduced_motion", on=None)
+    time.sleep(0.2)
+
+    # Held at 45, dragged 60 pt on, then Escape: it is given back with no glide.
+    kb = bounds(a, "fs-knob")
+    x, y = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
+    pointer("move", x, y)
+    raw("down")
+    raw("move", x + 60, y)
+    time.sleep(0.4)
+
+    def cancel():
+        key("Escape")
+        raw("up")
+    xs, apart = recorded(cancel)
+    end = bounds(a, "fs-knob")[0] + 9
+    check("follow-slider.cancel-jumps", not between(xs, end) and at_value(45) and not apart, {"centers": xs, "apart": apart[:6]})
+
+    # A press on the track 60 pt before the knob's place, while it glides from 45 to 55: from the
+    # press on, the knob is at the pointer.
+    # The drag took the keys from the knob.
+    a.action("fs-knob", "focus")
+    pointer("move", x - 60, y)
+    time.sleep(0.4)
+    a.inspect.call("lists", record=True)
+    key("Page_Up")
+    time.sleep(0.06)
+    raw("down")
+    time.sleep(0.4)
+    fr = frames()
+    press = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "down"][-1]
+    pressed = press["input"] + press["ui"]
+    # It was on its way when the press came.
+    gliding = [round(k[0] + k[2] / 2, 2) for at, k, _ in fr
+               if at <= pressed and zero + 90.5 < k[0] + k[2] / 2 < zero + 109.5]
+    want = x - 60 - o["x"] - 9
+    off = [[round(at - pressed, 1), round(k[0] - want, 2)] for at, k, f in fr
+           if at - 5 > pressed and (abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51)]
+    check("follow-slider.press-mid-glide", bool(gliding) and not off and out(a, "fs") == "15",
+          {"on the way": gliding[:4], "off": off[:6], "value": out(a, "fs")})
+    raw("up")
+    time.sleep(0.3)
 
 
 def submenu_checks(a):
@@ -1072,7 +1169,7 @@ def press_shows_inside(a):
 
 
 SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
-ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
+ROW_END_PAD = 8  # a menu row's end padding: a regular control's (menuList.tsx, Row)
 
 
 def row_texts(a, id):
@@ -1614,9 +1711,9 @@ def menus_checks(a):
     check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + SUBMENU_GAP)) < 0.6, [cb, sb])
     key("Escape")
 
-    # The select opens over its trigger: the chosen row's label exactly where the trigger's is
-    # (within half a point: the session is at scale 1, where the list's hairline edge is a whole
-    # point), its rows the trigger's height, at the regular and the small size.
+    # The select opens over its trigger: the chosen row is the trigger's shape and its label exactly
+    # where the trigger's is (within half a point, and a point of width: the session is at scale 1,
+    # where the list's hairline edge is a whole point), at the regular and the small size.
     for id, pad in (("sel", 8), ("sm", 6)):
         trig = node(a, id)
         tb, tt = trig.get("bounds"), text_in(trig, "Medium")
@@ -1626,12 +1723,12 @@ def menus_checks(a):
         rb, rt = row.get("bounds"), text_in(row, "Medium")
         record()
         # The text nodes where the tree has them; otherwise the label's place from the row's and
-        # the trigger's padding (the row's label is 10 pt in, the trigger's `pad`).
+        # the trigger's padding, which are both `pad`.
         if tt and rt:
             how, d = "text", (rt[0] - tt[0], (rt[1] + rt[3] / 2) - (tt[1] + tt[3] / 2))
         else:
-            how, d = "padding", ((rb[0] + 10) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
-        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1,
+            how, d = "padding", ((rb[0] + pad) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
+        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1 and abs(rb[2] - tb[2]) <= 1,
               {"how": how, "dx_dy": d, "trigger": tb, "row": rb, "trigger_text": tt, "row_text": rt})
         key("Down")
         key("Return")

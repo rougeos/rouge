@@ -1,0 +1,11 @@
+#!/bin/sh
+# Every test of the crate, those that need more than plain rights too: run as a person who has a
+# service manager (with bwrap, systemd-run, busctl, python3, /dev/fuse and the document portal).
+set -eu
+cd "$(dirname "$0")"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo test --locked --test real -- --ignored --test-threads=1 an_app a_sandboxed
+unshare -rm --propagation private cargo test --locked --test real -- --ignored --test-threads=1 a_disk a_mount

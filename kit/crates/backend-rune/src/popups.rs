@@ -45,6 +45,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -109,6 +110,8 @@ struct Wanted {
     corner: Option<i32>,
     /// Laying its content out asks for the window's state (`needs_state`).
     needs_state: bool,
+    /// A password field is in it: in a popup, the popup stays out of captures (capture.rs).
+    has_secret: bool,
 }
 
 /// The wake that ends a finished popup's stay (`State::finishing`).
@@ -130,7 +133,6 @@ struct Shown {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     lingers: f32,
     /// The compositor was told that it has done its work (`popup_exit::finish`).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     is_finished: bool,
 }
 
@@ -460,7 +462,8 @@ pub(crate) fn bind_shell(slot: Slot, overlay: &OverlayHandle<Host>) {
 /// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
 /// that lets the pointer in, while the switch is on and the window has a popup host.
 pub(crate) fn wants(o: &Overlay) -> bool {
-    enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && now().state.borrow().host.is_some()
+    // One that stays inside a part of the window is the window's own to draw.
+    enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && o.within.is_none() && now().state.borrow().host.is_some()
 }
 
 /// Before the view builds the tree. What it asks for is not gathered from scratch: a subtree the
@@ -535,6 +538,14 @@ pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
                 popups.is_blur_asked.set(true);
                 popups.wake();
                 poll_soon(h.slot);
+            }
+            None
+        }
+        // What is open in popups of their own, and the window as ever.
+        Effect::Rest => {
+            let shown: Vec<NodeId> = of(h.slot).state.try_borrow().map(|s| s.shown.keys().copied().collect()).unwrap_or_default();
+            for overlay in shown {
+                ask(h.slot, overlay, Effect::Rest);
             }
             None
         }
@@ -643,20 +654,21 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false, has_secret: false });
     }
     let (at, key) = (popups.at, anchor);
+    let opener = o.opener.clone();
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
-        let anchor = key.clone();
+        let opener = opener.clone().unwrap_or_else(|| key.clone());
         // Asked here: what `read_layout` runs is told of no focus, whatever has it.
         let is_nowhere = tx.focused().is_none();
         tx.read_layout(key.clone(), move |h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
             // A press on what opens a menu leaves the focus where it is (view.rs). With the focus
             // nowhere, that element takes it, to have it once the menu has closed.
-            if is_nowhere && h.opens_menu(&anchor) {
-                tx.focus(anchor.clone(), false);
+            if is_nowhere && h.opens_menu(&opener) {
+                tx.focus(opener.clone(), false);
             }
             // Followed at the window's next poll, not here: a popup opened from inside the
             // window's layout was asked for only after the next input arrived, seconds later, and
@@ -912,6 +924,11 @@ pub(crate) fn is_focus_told(h: &Host, id: NodeId, is_within: bool, on: bool) -> 
     })
 }
 
+/// Whether a password field is in node `id`'s content.
+fn has_secret(tree: &Tree, id: NodeId) -> bool {
+    tree.nodes.get(&id).is_some_and(|n| crate::capture::is_secret(n) || n.children.iter().any(|&child| has_secret(tree, child)))
+}
+
 /// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
 /// window's state: a text field's (its text, and the focus it takes), or those of what hears of the
 /// focus (view.rs), which the popup gives of itself, asked for or not. Such a popup opens only while
@@ -1005,6 +1022,8 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                     if let Some(wayland) = host.wayland_surface(handle.id()) {
                         crate::material::popup_opened(popups.at, id, wayland, margin, size, w.corner);
                     }
+                    #[cfg(target_os = "linux")]
+                    crate::capture::popup(popups.at, id, host.wayland_surface(handle.id()), w.has_secret);
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
                     let asked = placement(&w.overlay, side, anchor, size, room);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0, is_finished: false });
@@ -1023,6 +1042,8 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                 sh.asked = asked;
             }
             if !opening_only {
+                #[cfg(target_os = "linux")]
+                crate::capture::popup(popups.at, id, host.wayland_surface(sh.popup), w.has_secret);
                 host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner));
                 woken = true;
             }
@@ -1132,7 +1153,7 @@ fn keys_layer() -> El {
                 && kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed)
             {
                 let early = crate::signals::early(h, tx, 0);
-                emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
+                emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early, began: None });
             }
             tx.live_only();
             true
@@ -1167,6 +1188,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
             w.needs_state = needs_state(&h.tree(), *id);
+            w.has_secret = has_secret(&h.tree(), *id);
             if let Some(sh) = s.shown.get_mut(id) {
                 sh.lingers = h.env.get().and_then(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit_delay).unwrap_or(0.0);
                 // It will stay once it goes: its work is done. Told now, ahead of what the
@@ -1276,6 +1298,54 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
     above.into_iter().fold(root_el, |root, e| root.portal(ABOVE, e)).child(layer)
 }
 
+/// In the behaviour checks' build only: with KIT_TEST_LATE_LEAVE, that the keyboard left a popup is heard
+/// once another overlay is in the tree (`asked`), or once that one's popup is open (`open`), as it is now
+/// and then without it.
+#[cfg(feature = "test-hooks")]
+fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> Vec<PopupNotification> {
+    thread_local!(static LATE: RefCell<Vec<(Slot, PopupNotification)>> = const { RefCell::new(Vec::new()) });
+    let Some(until) = std::env::var_os("KIT_TEST_LATE_LEAVE") else { return notes };
+    let left = |n: &PopupNotification| match n {
+        PopupNotification::KeyboardFocusChanged { id, focused: false } => Some(*id),
+        _ => None,
+    };
+    let is_due = |popup: PopupId| {
+        let others = crate::overlay::closed_outside(h);
+        others.iter().any(|(id, _)| s.shown.get(id).map_or(until == "asked", |sh| sh.popup != popup))
+    };
+    let (leaves, mut now): (Vec<_>, Vec<_>) = notes.into_iter().partition(|n| left(n).is_some());
+    LATE.with_borrow_mut(|late| {
+        late.extend(leaves.into_iter().map(|n| (at, n)));
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(is_due));
+        *late = rest;
+        now.extend(due.into_iter().map(|(_, n)| n));
+    });
+    now
+}
+
+/// What the fields in popups hold: the text, the caret and what an input method is composing.
+/// A field is drawn from its editor as it was when the window's view last ran, and a key or a press
+/// in a popup changes the editor alone: where this differs once the popups were stepped, the view
+/// runs again (T2465). A hash, so that no copy of a password is made.
+fn held_in_fields(h: &Host, s: &State) -> u64 {
+    let tree = h.tree();
+    let is_in_popup = |mut id: NodeId| {
+        while id != kit_core::ROOT {
+            if s.shown.contains_key(&id) {
+                return true;
+            }
+            let Some(node) = tree.nodes.get(&id) else { break };
+            id = node.parent;
+        }
+        false
+    };
+    h.editors.iter().filter(|(id, _)| is_in_popup(**id)).fold(0u64, |all, (id, edit)| {
+        let mut one = DefaultHasher::new();
+        (id, &edit.text, edit.anchor, edit.focus, edit.preedit()).hash(&mut one);
+        all.wrapping_add(one.finish())
+    })
+}
+
 /// Each poll of the window: its popups stepped, with the window's state lent to their
 /// handlers. A popup closed by the display server (a press outside, the window losing focus)
 /// asks its overlay to close, as a modal overlay's outside press does: the overlay never closes
@@ -1293,15 +1363,24 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         }
     }
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return false };
+    let typed = held_in_fields(h, &popups.state.borrow());
     let notes = rune::popup::lend_parent_state(h, || {
         let notes = host.poll_events();
         let _ = host.drain_actions();
         notes
     });
     let _ = host.schedule_retry_wake(tx);
-    let mut changed = false;
+    let mut changed = held_in_fields(h, &popups.state.borrow()) != typed;
     let mut reheld = Vec::new();
-    let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
+    #[cfg(feature = "test-hooks")]
+    let notes = late_leave(h, popups.at, &popups.state.borrow(), notes);
+    // Not by a popup that has done its work, or is gone: it gave the keyboard back itself, and what was
+    // chosen in it may have opened another overlay by now, which `window_left` would close (T2389).
+    let keyboard_left = {
+        let s = popups.state.borrow();
+        let is_in_use = |popup: PopupId| s.shown.values().any(|sh| sh.popup == popup && !sh.is_finished);
+        notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { id, focused: false } if is_in_use(*id)))
+    };
     let left = {
         let s = &mut *popups.state.borrow_mut();
         s.host = Some(host);

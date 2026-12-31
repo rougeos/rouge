@@ -66,6 +66,8 @@ learns every window's title, which it needs and which a shell process may know.
   around it, clips the content's corners with the mask, and handles the bar itself: a press drags,
   a double press does what the classic Mac does (zoom), the buttons close, minimize and zoom. The
   app's title (`xdg_toplevel.set_title`) goes to the painter.
+  (KDE's older protocol leaves a gap here: an app that makes its object and asks for nothing is told
+  that server side is the default, and gets no frame. No app was seen to do that, T1680.)
 - **An app that draws its own frame** (never binds, or a GTK header bar app that keeps it; our own
   apps through section 4): we draw nothing around it, apart from the shadow and the corners of a
   window that declared them (section 5). It moves when it asks, and always by section 3's ways.
@@ -96,8 +98,8 @@ learns every window's title, which it needs and which a shell process may know.
 window (the Control-Command drag stays only as the developers' interim way out of fullscreen, in the
 README's developer notes), and a window whose app is not answering is darkened with a spinner and
 moves from anywhere in it ("A window whose app is not answering", below) rather than getting a
-strip. Minimize is drawn disabled and takes no press until the dock exists; the window shade below
-was not built.
+strip. The window shade below was not built: minimize goes to the dock since T2390, and is drawn disabled and
+takes no press while none is there.
 
 **Minimize until there is a dock:** *window shade*, as Mac OS 8 and 9 did: the window collapses to
 its bar (ours, or for a client-drawn window, the strip of its bar's height) and stays where it was;
@@ -128,14 +130,18 @@ instead of doing nothing.
 ## 5. Shadows and corners of client-drawn windows
 
 - **Who draws them:** the compositor, from the painter's shadow nine-slice and corner mask, for a
-  server-framed window and for a window that declared a corner radius (our own apps). The app draws
-  neither (kit's `WindowFrame` with `isAppWindow` already draws no edge and no shadow).
+  server-framed window, for a window that declared a corner radius (our own apps), and for a window
+  that draws its own frame (T2535). Our apps draw neither (kit's `WindowFrame` with `isAppWindow`
+  already draws no edge and no shadow).
 - **How it learns the bounds:** `xdg_surface.set_window_geometry`, which says where the visible
   window is inside the surface; the shadow is laid around that rectangle, and the corners of the
   content inside it are clipped with the mask.
-- **The radius:** `set_corner_radius` (section 4). A window that does not declare one gets no
-  shadow and no clip from us: a GTK app draws its own shadow outside its geometry, and a second one
-  would double it.
+- **The radius:** `set_corner_radius` (section 4). A window that declares none and draws its own
+  frame has the radius of a window we frame (T2535): its client says so through either decoration
+  protocol, or it draws outside its geometry. What it draws outside its geometry is not drawn, so
+  its own shadow does not double ours; a press there still reaches it, where such apps keep their
+  resize edges. Not maximized or fullscreen. A window that neither says it nor draws outside its
+  geometry (a game, a picture viewer) stays as it draws: nothing says it has a frame to round.
 - **Renderers:** GLES draws the mask with a custom texture shader (Smithay has
   `compile_custom_texture_shader` at our pin). Smithay's pixman renderer uses a mask only for
   opacity: a clip by a picture there needs an element of our own, or a change in Smithay
@@ -226,10 +232,9 @@ machine with stage (ii).
   for that one, the others come in, and a late picture is used when it comes.
 - **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
   in 120ths. `appearance` is light or dark. `kind` is one of:
-  - `bar` (the start, middle and end of the title bar, with active or inactive);
   - `button` (close, minimize or zoom, in the normal, hover, pressed or inactive state);
   - `shadow` (active or inactive: one picture with its nine-slice insets);
-  - `corner_mask` (the radius);
+  - `rim` (the radius: one picture, a nine-slice as the shadow's);
   - `title` (the text, the widest it may be, active or inactive);
   - `cursor` (a name, and a frame number for an animated one).
 - **The painter answers** with `piece(serial, wl_buffer, insets, hotspot)` or `failed(serial,
@@ -239,9 +244,9 @@ machine with stage (ii).
 - **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
   512 a side: the design's reach of 59 points at scale 2 around the corners of any radius a window may declare; T329, T155, T622), and the right size for its request. Only so many requests are outstanding at once.
   Late answers are not waited for: the compositor never waits on the painter.
-- **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
-  plain bar in one color, three plain discs for the buttons, no title, square corners and a plain
-  shadow (T329: also when a shadow piece is refused). Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
+- **Before the first piece, and with no painter:** the compositor draws a fallback made in code:
+  three plain discs for the buttons, no title, a plain
+  shadow (T329: also when a shadow piece is refused) and the light line on the edge (T828). Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
   When the painter dies, every piece already copied stays: only new or changed titles wait for its
   restart.
 
@@ -345,16 +350,60 @@ The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
 In `src/decorations.rs`, with the painter's pieces (the README, "Server frames", says how it behaves;
 the check's `server_frames` step proves it on both renderers).
 
-- **Geometry.** The client's surface is the content and the space places the content; the bar is 28
+- **Geometry.** The client's surface is the content and the space places the content; the bar is 32
   points above it, outside the client's geometry, so every number the protocol and the client see
   is the content's. A new window is placed with its whole frame on the output; maximized, the
   content fills the usable area less the bar; the place and size saved before zooming are the
   content's.
-- **Pieces.** Bar start and end 12 points wide, the middle asked at 32 and stretched, buttons 14
-  points at 8, 28 and 48 points from the left, and the title centered in the window while it fits
-  between 72 points from each end, else moved toward the end, and cut only 12 points before it (its
-  piece is that room, from 72 to 12 before the end, asked at that width, so a resize asks for a new
-  one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
+- **The bar's ground** (T828) is our own windows' material: what the bar is behind its buttons and
+  its title is drawn by the compositor, by the code that draws the material of a window of ours
+  (`src/blur.rs`, `src/fill.rs`), so there is one of it and not a copy. The painter has no piece for it.
+  - Its color is the design's `--color-material` over the blur, tinted by the wallpaper as every
+    material is, in the window's appearance: what its app says, or what its picture does (below). Four numbers in `src/fill.rs`
+    (`bar_tones`), which a plain test holds equal to `kit/design/theme.css`.
+  - While the blur is off it is the opaque `--color-chrome`. In a frame that draws no blur there for
+    another reason (it failed, or was given to others) it keeps its color, over the wallpaper's even
+    color (T1608). The desktop never shows through a bar sharp.
+  - Bars take part last, after every app's own material (`src/schedule.rs`): past the 32 a frame
+    blurs, it is a bar that goes without.
+  - It is in front of the app's surfaces, so no app paints over it, and its blur leaves out all that
+    is the window's: the surfaces and the shadow.
+  - It is cut by the whole frame's rounded outline. It is the same with the keyboard and without.
+  - At rest it is one kept picture: nothing is blurred until something behind the bar changes.
+  - A window that opens or closes takes its bar and its line along (T1116): both are parts of its
+    moving picture, the bar with the color it was last drawn with (`fill.rs`, `Cache::as_drawn`).
+- **Light or dark, of an app that does not say it** (T1534, `src/top_edge.rs`). Apps of other makers do
+  not know the shape protocol. The person's setting alone would be wrong: apps of older toolkits stay
+  light in dark, and some take the setting only as they start. KDE's protocol for it is spoken by KDE's
+  own theme plugin, which Qt loads on KDE's desktop only. So the app's own picture says it.
+  - **What is read:** the first 4 points of the content, drawn small by our renderer: 64 pixels a row,
+    whatever the window's size. In every app looked at (KCalc, SpeedCrunch, KeePassXC, Mousepad) these
+    rows were of one tone, 239 to 245 of 255 in light and 35 to 53 in dark, from the very first picture
+    on. Further down is text, and content with a tone of its own.
+  - **What it says:** a pixel is dark when none of its three colors reaches 112 of 255. The bar turns dark
+    from three quarters of dark pixels on and light from one quarter down. Between the two it stays;
+    the first time, the greater part decides.
+  - **When:** as the window is first drawn, then only once nothing was drawn into those rows for 150 ms,
+    and a second at least between two changes. A page that scrolls there or a video never rests, so the
+    bar keeps its tone. A change of theme is one picture and then rest. An app that draws there without
+    a pause keeps the bar it has until it pauses.
+  - **The card is not waited for.** It copies the pixels, and a fence says when it has; we look at the fence
+    every 8 ms, 12 times at most, then let the read go and ask again a second later. Until the answer the
+    bar has the person's setting (`colorScheme` in `appearance.json`). A window opens by a fade, so those
+    frames are hardly seen.
+  - **Never read:** an app that says what it is, and one that draws its own header.
+  - Only the tone comes out of it. The `windows` report has `top`: `tone` (light, dark, unknown), how often
+    it was read, and two times: how long our loop was at it, and how long until the answer was there. No pixel
+    is logged or told.
+- **Measures** (T828). One table at the top of `src/decorations.rs`, the one of our own window
+  frame's short title bar (`kit/packages/components/src/window-context.ts`); a plain test holds the
+  two equal. The bar is 32 points high. Its lights are 12 wide and 20 apart, the first one's center
+  16 from the bar's start and its top. The pieces and what is made in code without a painter are
+  placed by the same table, and so are the lights of a window that draws its own bar.
+- **Pieces.** A button's is 14 points, its light in the middle. The title is centered in the window
+  while it fits between 74 points from each end, else moved toward the end, and cut only 10 points
+  before it (its piece is that room, from 74 to 10 before the end, asked at that width, so a resize
+  asks for a new one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
 - **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
@@ -370,16 +419,21 @@ the check's `server_frames` step proves it on both renderers).
   and `"show":true` tints the grips over every window while they are tuned.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
-- **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
-  is the owner's open question. Window shade (in the plan above) is not built either.
+- **Minimize** sends the window to the dock (T2390, `src/minimize.rs`). While none is there its button is drawn
+  disabled and does nothing. Window shade (in the plan above) is not built.
 - **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
   points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
-  The shadow goes around bar and content together; the bar's start and end pieces have their top
-  corner cut through the corner mask when they are copied for the window, and the content's bottom
-  corners are cut as in (ii). Maximized: square, no shadow.
-- **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
-  that the window with the keyboard shows with no painter. On a window that says it is dark it is
-  dark (T812): bar 38, inactive 26; discs 90, inactive 48.
+  The shadow goes around bar and content together; the bar's ground is cut at the top corners, and
+  the content at the bottom ones as in (ii). Maximized: square, no shadow.
+- **The light line just inside the edge** (T828) is one ring around bar and content together, in front
+  of both: the painter's `rim`, a nine-slice placed by the shadow's code. Until then each piece of the bar
+  had its part of a square line, which the round cut took away at both corners, and there was none
+  beside the content. It is one color with the keyboard and without. None on a maximized window, nor on one
+  that draws its own header, which draws its own line. An edge of a nine-slice is only as deep as it
+  has something in it, so a ring costs four strips one line deep and four corners.
+- **The fallback**'s discs are paler on an inactive window (c0 against 80), so that the window with
+  the keyboard shows with no painter. On a window that says it is dark they are 90, inactive 48
+  (T812).
 - **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 
@@ -673,8 +727,11 @@ geometry, or what was granted before the person took the window out).
   outstanding, the latest token answered at its next acknowledgement (and one configure each, not
   two). The take-out keeps the point pressed on the window, bar included. A move keeps some of
   every window reachable: at least 40 points of it across on the output (`MOVE_REACH`), and its top
-  (its bar's, on a server frame) between the usable area's top and 40 points above the output's
-  bottom. The copy out of a client's pool puts its barrier on the destination, as its comment said
+  (its bar's, on a server frame) between the usable area's top and 40 points above its bottom, so
+  behind neither the menu bar nor the dock. The edges that a resize moves stop at the same places, and
+  a resize leaves at least 40 points each way (T122). A window that this no longer holds for comes
+  back by as little as that takes: its client took another size, or the menu bar or the dock came
+  over it (`Comp::reach_again`). The copy out of a client's pool puts its barrier on the destination, as its comment said
   and its code did not (it passed `()`; read in the IR of a small sample, that too gave the
   barrier with its memory clobber and the guard read after it, so it was the comment that was
   wrong, not the fence), and the corner copies make their memory before the pool is read.
@@ -746,7 +803,9 @@ measured with 200 stuck windows of one client on pixman: 0.4 to 0.6 ms a frame (
 frame-time bound. One phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower
 rate, the turn's speed the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
 the turning is in the sheet. With reduced motion (the desktop's program
-says it, T1731; the README) it holds the first phase. When the painter has no sheet (absent,
+says it, T1731; the README) it holds the first phase, and has one fade of 180 ms as it comes and one as it
+goes, in its place (T1936; `Ring`): the frames of a fade are asked for by the same timer, and none between
+the two. The layer still comes and goes at once. When the painter has no sheet (absent,
 late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
 takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
 waits on the painter. A window that shows by itself that its app does not answer gets neither (above,
@@ -778,7 +837,8 @@ button but the press that pinged it, and the three keys typed meanwhile; when it
 layer and the spinner are gone within a second. A server-framed window: its content darkened, its
 bar not, and the bar still moves it. A rounded window: its corners darkened as the rest. Maximized:
 a drag in it takes it out; fullscreen: nothing moves. With no painter, a still ring; with reduced
-motion, one phase held. Then the outside reading's points: a client holding a popup grab that
+motion, one phase held, no frame while it is there, and at half its strength in the middle of each fade
+(T1936). Then the outside reading's points: a client holding a popup grab that
 stops answering has its popup dismissed and its window moved by a drag, and is refused a grab
 while stuck (S1); a move request with a serial of nothing sends no ping (S2); a window on a second
 `xdg_wm_base` of the connection is stuck with the first (S3); two hundred stuck windows of one
@@ -789,10 +849,14 @@ button held, a press on a stuck window moves neither kind (S8).
 
 ### Open points
 
-- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+- **An event giving the controls' block's size.** In version 1 the block (52 by 12 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
 - **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.
+- **A banner past the 32 blurs of a frame shows the desktop sharp through its color** (T1608, T2491). Any
+  other material without a blur has the wallpaper's even color behind it. A surface whose blur follows its
+  own pixels (`set_tint`) has not: the color would be seen where it paints nothing. It would have to be cut
+  by those pixels, as the blur is. Left as it is, because so many blurs at once are rare.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,

@@ -2,14 +2,47 @@
   "name": "@rouge-apps/settings",
   "private": true,
   "version": "0.0.0",
-  "license": "MIT",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Manage connections, keyboards, power, sound and your password",
+  "kit": {
+    "id": "com.rougeos.Settings",
+    "name": "Settings",
+    "summary": "Manage connections, keyboards, power, sound and your password",
+    "description": "Check Wi-Fi, Bluetooth, keyboard layouts and battery status. Choose when the computer sleeps, adjust sound output and change your password.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "links": [
+      "rouge-settings"
+    ],
+    "size": [
+      980,
+      680
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      720,
+      480
+    ]
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/apps": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*"
   }
 }

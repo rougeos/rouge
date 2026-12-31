@@ -22,8 +22,8 @@ the backend, whatever the app.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
-| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. |
-| `KIT_SYSTEM_TOOLS` | `system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
+| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`desktop/system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `desktop/system/target/release/kit-system`. The reader of the apps' menus, `rouge-menus`, is looked for beside each of them (`packages/system/src/menusReader.ts`). |
+| `KIT_SYSTEM_TOOLS` | `desktop/system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
 | `KIT_SYSTEM_MENUS` | `crates/backend-rune/src/system_menus.rs` | `0`: on macOS an app draws its menus, context menus and selects itself, as on Linux, instead of showing the system's own (docs/proposals/system-menus.md). The canvas sets it. Elsewhere it does nothing. |
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |
 | `KIT_OVERLAY_TRACE` | `crates/backend-rune/src/popups.rs` | `1`: print when each overlay's first frame is out, and where each one in a surface of its own was placed. |
@@ -56,7 +56,7 @@ the backend, whatever the app.
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | Where the web engine keeps its files. Default: `web` in the app's own cache, or a new folder for the run (`docs/web-view.md`, "Where the engine keeps its files"). |
 | `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | The web engine's program, until it has a package (T1662). Without it a page has stopped. |
-| `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
+| `KIT_WEB_FLAGS` | `crates/web-cef` | Extra switches for the web engine, for a trial (`docs/web-view.md`). |
 
 ### The memory pools
 
@@ -125,7 +125,6 @@ behavior for comparison.
 | `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |
 | `KIT_PROBE_RECORD` | `crates/backend-rune/src/probe_log.rs` | Record what the framework gets from the pointer and the touchpad (moves, buttons, scrolls and their glides, pinches) to a file, in the probe log (`desktop/touchpad/docs/probe-log.md`). No key, no text, nothing of the machine. |
 | `KIT_SURFACE_COPY` | `crates/backend-rune/src/surface.rs` | `1`: copy each surface frame (a web page's) into a buffer of our own, for measurement. |
-| `KIT_WEB_DEBUG` | `crates/web-cef` | Logs the first 40 engine diagnostics of a run. |
 
 ## The canvas
 
@@ -157,6 +156,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/` (default `~/rouge/kit`); the workspace's root files and `apps/` go in the folder above it. |
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
+| `ZOOM_SEQUENCES`, `ZOOM_SEED`, `ZOOM_ONLY` | `packages/components/test/zoom_jump.py` | How many random sequences the zoom view's check runs (40), from which seed, or the numbers of those to run alone ([zoom.md](zoom.md)). |
 | `KIT_TEST_SHOW_BEFORE_CONTENT` | `crates/node-host` (the window's settings), `backend-rune` (`first_content.rs`) | `1`: no window's first present is held until its content (T590), so that the checks of a window shown before it (T569's early close, `lifetime`'s `.unheld` cases) still run, as on a platform that cannot hold one. For our checks only, never an app's choice: the launcher takes it from the app's environment once the native module has read it, so neither the app's code nor a program it starts has it. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
 | `KIT_TEST_*`, `KIT_QUIET_FOR_MS`, `KIT_HOLD_BEFORE_RELEASE_MS` | `crates/core`, `crates/backend-rune` | The behaviour checks' hooks, in a module built with the `test-hooks` feature only, never in the image's: a fault or a delay put in on purpose. Each is described where it is read; `packages/cli/test/test-hooks.test.mjs` lists them and keeps them out of the image. |
@@ -166,7 +166,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_SLOW_RATIO`, `KIT_SPEED_REFERENCE` | `tests/conformance/speed.py` | When a runner counts as slow, and the file it is compared with (`docs/ci.md`). |
 | `KIT_FS_VOLUMES`, `KIT_FS_SMALL`, `KIT_FS_DISK`, `KIT_FS_STICKS`, `KIT_FS_FULL` | `crates/core/src/fs` (tests), set by `tests/ci/fs-volumes.sh` | The file systems the file operations' tests run on; a test without its volume says it was skipped. |
 | `KIT_AUTOCORRECT_DICTIONARIES` | `crates/autocorrect/tests/floors.rs` | The folder `fetch-dictionaries.sh` filled. |
-| `KIT_SYSTEM_AGAIN`, `KIT_FAKE_UNITS`, `KIT_FAKE_GROUPS`, `KIT_FAKE_DECODER` | `system/` (the helper and its stand-ins) | The system helper's checks (`system/README.md`): how soon it asks again, and what stands for the units, the control groups and the picture decoder. |
+| `KIT_SYSTEM_AGAIN`, `KIT_FAKE_UNITS`, `KIT_FAKE_GROUPS`, `KIT_FAKE_DECODER` | `system/` (the helper and its stand-ins) | The system helper's checks (`desktop/system/README.md`): how soon it asks again, and what stands for the units, the control groups and the picture decoder. |
 | `KIT_JOB_FILES` | `tests/tools/remote` | In a hosted job: the folder whose files come back (`docs/remote.md`). |
 | `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick tried, in points a move. Default 36. |
 | `KIT_SCROLL_TRACE` | `tests/conformance/scroll_checks.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
@@ -201,6 +201,6 @@ today: in the canvas package, the test library, the conformance suite and the de
 | --- | --- | --- |
 | `RUNE_CPU_FIRST` | `packages/canvas/node/snapshot.mjs`, `control/session.mjs`, `tests/lib/kitapp.py`, the canvas's tests and dev scripts, `packages/components/test/perf.sh` | `only`: paint on the CPU (headless runs and checks); `off`: the GPU; unset: the renderer's choice. |
 | `RUNE_GPU_BACKEND` | `apps/canvas/dev/guest-canvas.sh` | `gl`: OpenGL in the VM. |
-| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
+| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `tools/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
 | `RUNE_KEYBOARD_DISPATCH`, `RUNE_POINTER_DISPATCH` | `packages/components/test/input_at_once.py` | `batched`: keys, or presses and releases, go to the app with the window's next frame, for comparison (docs/threads.md, "Input at once"). Unset: when they arrive, on Linux. |
 | `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/canvas_checks.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |

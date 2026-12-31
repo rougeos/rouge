@@ -102,7 +102,8 @@ app: our own, or another program outside a sandbox.
 
 - **Kit:** the press's token from an ordinary window, then the rule that needs it.
 - **Apps (T645):** a Settings app that declares the link, the page names, the rows, and the line for an
-  unavailable setting. Until the page names are agreed, `apps.defaults` is the only one.
+  unavailable setting. Until the page names are agreed, `apps.defaults`, `battery` and `sound` (the
+  menu bar's "Sound Settings…" and "Battery Settings…", T2222, T2223) are the only ones.
   - Default Apps neither shows nor changes the scheme `rouge-settings`: its links are Settings' own.
 - **Base system:** the defaults line for the scheme; `OpenURI` in what a sandboxed app may call.
 

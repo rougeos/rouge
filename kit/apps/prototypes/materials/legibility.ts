@@ -4,7 +4,7 @@
 // at 90% and 58%, translucent, as the theme's) on the result. A uniform backdrop is its own blur,
 // so the numbers are exact for a backdrop that is one color under the whole blur, and the worst
 // case of a busy one lies between them.
-import { contrast, over } from "../../../packages/components/src/accent-ink.ts";
+import { contrast, over } from "../../../packages/components/src/contrast.ts";
 
 export interface Recipe { base: { l: string; d: string }; opacity: { l: number; d: number }; radius: number; saturation: number }
 

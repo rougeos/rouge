@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IB
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """CLI entrypoint for Rouge Apple Silicon per-machine vendor firmware extractor."""
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ from fwextract import (
     EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     TerminationRequested,
+    VALID_SOURCES,
     run_extraction,
     stage_als_calibration,
 )
@@ -164,6 +165,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"Device node root directory (default: {DEFAULT_DEV_ROOT}).",
     )
     parser.add_argument(
+        "--source",
+        choices=VALID_SOURCES,
+        default=None,
+        help=(
+            "Firmware source policy for Wi-Fi, Bluetooth, and camera tuning: "
+            "auto (macOS if present, else Recovery), macos, or recovery (default: auto)."
+        ),
+    )
+    parser.add_argument(
         "--isc-image",
         type=Path,
         default=None,
@@ -174,6 +184,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="Explicit read-only path to macOS APFS container image or block device.",
+    )
+    parser.add_argument(
+        "--recovery-image",
+        type=Path,
+        default=None,
+        help="Explicit read-only path to Apple Recovery APFS container image or block device.",
     )
     parser.add_argument(
         "--no-verify-preboot",
@@ -192,16 +208,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             conflicts.append("--only")
         if args.exclude is not None:
             conflicts.append("--exclude")
+        if args.source is not None:
+            conflicts.append("--source")
         if args.isc_image is not None:
             conflicts.append("--isc-image")
         if args.macos_image is not None:
             conflicts.append("--macos-image")
+        if args.recovery_image is not None:
+            conflicts.append("--recovery-image")
         if args.check:
             conflicts.append("--check")
         if conflicts:
             parser.error(
                 f"--stage-als-cal cannot be combined with {', '.join(conflicts)}"
             )
+    if args.source is None:
+        args.source = "auto"
+    if args.source == "macos" and args.recovery_image is not None:
+        parser.error("--source macos cannot be combined with --recovery-image")
+    if args.source == "recovery" and args.macos_image is not None:
+        parser.error("--source recovery cannot be combined with --macos-image")
     if args.manifest is None:
         args.manifest = (
             str(DEFAULT_ALS_MANIFEST_PATH)
@@ -232,8 +258,9 @@ def _format_human(data: dict) -> str:
         f"[{data['elapsed_ms']:.1f} ms]"
     )
     m = data["machine"]
+    src = data.get("selected_source") or data.get("source_policy", "auto")
     lines.append(
-        f"  machine: apple={m['is_apple']} wifi={m['wifi_board_type']} "
+        f"  machine: apple={m['is_apple']} source={src} wifi={m['wifi_board_type']} "
         f"sku={m['wifi_antenna_sku']} bt={m['bt_board_type']} "
         f"touchid={m['touchid_cal_fw']}"
     )
@@ -297,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
                 sealed_firmware_dir=args.sealed_firmware_dir,
                 isc_path=args.isc_image,
                 macos_path=args.macos_image,
+                recovery_path=args.recovery_image,
+                source=args.source,
                 verify_preboot=not args.no_verify_preboot,
                 selected_subsystems=args.selected_subsystems,
                 merge_output=args.merge_output,

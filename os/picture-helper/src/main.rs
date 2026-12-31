@@ -78,9 +78,6 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize),
     let cannot = |why: String| (Status::CannotConfine, why);
     if request.in_flatpak {
         check_flatpak().map_err(cannot)?;
-        if kind == Kind::Pdf {
-            return Err((Status::Unsupported, "a PDF in a Flatpak".into()));
-        }
     }
     if request.background {
         unsafe {

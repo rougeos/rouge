@@ -71,7 +71,6 @@ const Fitted = tiwi(Column)`
 const Viewport = tiwi.scroll`
   w-full
   h-full
-  scroll-bar-inset-[4.5px]
 `;
 
 const Sheet = tiwi(Column)`

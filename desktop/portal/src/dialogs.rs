@@ -5,6 +5,7 @@
 //! Everything about the requests is in one place, changed by one task, in the order the bus has it.
 //! That task waits for nothing but the next event: what a disk is asked is on threads of its own.
 mod entry;
+mod failed;
 mod look;
 mod request;
 
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use rouge_portal::bus::{BUS, is_from_bus, send};
+use rouge_bus::{BUS, is_from_bus, send};
 use tokio::sync::mpsc;
 use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;
@@ -22,8 +23,10 @@ use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
 use self::entry::Entry;
+use self::failed::{Case, Told};
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
+use crate::disks;
 use crate::{PATH, say};
 
 pub const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
@@ -68,7 +71,10 @@ const MAX_LOOKS: usize = 4;
 /// How often it is asked how far it is.
 const BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 
-const MAX_REQUESTS: usize = 16;
+/// In all. The app's half in Files takes twice as many (`kit_core::file_requests`).
+const MAX_REQUESTS: usize = 64;
+/// Of these, an app that has one open already gets one more only while so few are open.
+const MAX_REQUESTS_SHARED: usize = 16;
 const MAX_REQUESTS_OF_ONE: usize = 8;
 /// An app may ask this often: some at a stroke, and then one in this time.
 const AT_A_STROKE: u32 = 4;
@@ -94,6 +100,9 @@ pub enum Event {
     Looked(u64, Result<Found, &'static str>),
     /// The entry of a request's app has been read.
     Entry(u64, Entry),
+    /// What was chosen is held: these are the addresses to answer with, and the ticket of the hold. None:
+    /// its drive was closed meanwhile and could not be had again.
+    Held(u64, Option<(Vec<String>, Option<u64>)>),
 }
 
 /// What decides, where a message is read, whether it comes to the dialogs. It knows who may ask and
@@ -214,6 +223,8 @@ enum Stage {
     Asked(Asked),
     /// Files has answered. The choice is here until it is its turn.
     Looking { choice: Option<Choice>, end: Instant },
+    /// What was chosen is looked at, and its drive is being held (disks.rs).
+    Holding { is_writable: bool },
 }
 
 /// What is known of the asking app.
@@ -275,6 +286,8 @@ struct Asked {
     until: Instant,
     /// Files has been asked for the last time.
     is_last: bool,
+    /// Files has said that the person confirmed.
+    has_chosen: bool,
 }
 
 #[derive(Debug)]
@@ -317,13 +330,21 @@ pub struct Dialogs {
     home: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
+    /// Told what an app is given, so that a drive is held for it at once (disks.rs).
+    disks: mpsc::Sender<disks::Event>,
+    /// What the desktop is told of a dialog that failed.
+    told: Told,
 }
 
 type Failure = Box<dyn std::error::Error>;
 
 impl Dialogs {
     /// Ready to be asked: it knows who the front end is, and who Files.
-    pub async fn new(connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Result<Self, Failure> {
+    pub async fn new(
+        connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, disks: mpsc::Sender<disks::Event>,
+        told: Option<PathBuf>,
+    ) -> Result<Self, Failure> {
+        let run = RandomState::new().hash_one(0);
         let mut dialogs = Self {
             connection,
             events,
@@ -332,7 +353,7 @@ impl Dialogs {
             files: Files::default(),
             requests: HashMap::new(),
             last: 0,
-            run: RandomState::new().hash_one(0),
+            run,
             gate,
             out: Vec::new(),
             apps: Apps::default(),
@@ -341,6 +362,8 @@ impl Dialogs {
             entries_read: Arc::new(()),
             home: entry::account().join("user"),
             said: HashMap::new(),
+            disks,
+            told: Told::new(told, run),
         };
         for name in [FRONT_END, FILES] {
             // First followed and then asked for: a change between the two is told.
@@ -390,6 +413,7 @@ impl Dialogs {
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, entry) => self.learned(id, entry, now),
+            Event::Held(id, uris) => self.held(id, uris, now)?,
         }
         self.go_on(now)
     }
@@ -433,7 +457,7 @@ impl Dialogs {
         let of_one = self.requests.values().filter(|open| open.request.app == request.app).count();
         // A path stands for one request. The front end sees to it, and nothing here rests on that.
         let is_known = self.requests.values().any(|open| open.request.handle == request.handle);
-        self.requests.len() >= MAX_REQUESTS || of_one >= MAX_REQUESTS_OF_ONE || is_known
+        is_known || !has_room(self.requests.len(), of_one)
     }
 
     fn begin(&mut self, request: Request, answer: Builder<'static>, now: Instant) {
@@ -546,6 +570,7 @@ impl Dialogs {
                     if at == At::HandingOver && asked.at != at {
                         (asked.until, asked.is_last) = (after(now, UNTIL_HANDED_OVER), false);
                     }
+                    asked.has_chosen |= at == At::HandingOver;
                     (asked.listed, asked.at) = (now, at);
                 }
                 None if after(asked.listed, SILENCE) <= now => lost.push(*id),
@@ -590,8 +615,13 @@ impl Dialogs {
                 }
                 return Ok(());
             }
+            // Nothing for the desktop to say: Files is well, and either does not serve what the app
+            // asks or was quit by the person.
+            if error == ENDING || error.ends_with(".NotSupported") {
+                self.log(id, "Files does not show this kind of dialog, or was quit", now);
+                return self.finish(id, ENDED, HashMap::new());
+            }
             let reason = match error.rsplit('.').next() {
-                Some("NotSupported") => "Files does not show this kind of dialog",
                 Some("NoReply") => "Files ended",
                 _ => "Files could not show the dialog, or hand over the choice",
             };
@@ -601,7 +631,11 @@ impl Dialogs {
             return self.drop_with(id, "Files' answer is not as agreed", now);
         };
         match outcome.as_str() {
-            "chosen" => {}
+            "chosen" => {
+                if let Stage::Asked(asked) = &mut open.stage {
+                    asked.has_chosen = true;
+                }
+            }
             "canceled" => return self.finish(id, CANCELED, HashMap::new()),
             _ => return self.drop_with(id, "Files' answer is not as agreed", now),
         }
@@ -623,14 +657,50 @@ impl Dialogs {
     fn looked(&mut self, id: u64, found: Result<Found, &'static str>, now: Instant) -> zbus::Result<()> {
         self.looks.remove(&id);
         // A request that ended meanwhile has nobody to tell.
-        let Some(open) = self.requests.get(&id) else { return Ok(()) };
+        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
         match found {
             Ok(found) => {
-                let results = open.request.results(found.uris, found.is_writable && open.may_save, open.filter);
-                self.finish(id, DONE, results)
+                open.stage = Stage::Holding { is_writable: found.is_writable };
+                let (disks, tell, app) = (self.disks.clone(), self.tell.clone(), open.request.app.clone());
+                // A file to be saved need not be there yet.
+                let may_be_new = open.request.kind == Kind::Save;
+                // Not waited for here: a closed volume takes a moment to open.
+                tokio::spawn(async move {
+                    let uris = disks::hold_chosen(disks, disks::SOCKET.into(), app, found.uris, may_be_new).await;
+                    let _ = tell.send(Event::Held(id, uris)).await;
+                });
+                Ok(())
             }
             Err(reason) => self.drop_with(id, reason, now),
         }
+    }
+
+    fn held(&mut self, id: u64, chosen: Option<(Vec<String>, Option<u64>)>, now: Instant) -> zbus::Result<()> {
+        let is_waited_for = self.requests.get(&id).and_then(|open| match open.stage {
+            Stage::Holding { is_writable } => Some((is_writable, open)),
+            _ => None,
+        });
+        // The request has ended meanwhile: the app is given nothing, and nothing stays held.
+        let Some((is_writable, open)) = is_waited_for else {
+            if let Some((_, Some(ticket))) = chosen {
+                self.tell_disks(disks::Event::Left(ticket));
+            }
+            return Ok(());
+        };
+        let Some((uris, ticket)) = chosen else { return self.drop_with(id, "the drive with the chosen files was closed", now) };
+        let results = open.request.results(uris, is_writable && open.may_save, open.filter);
+        self.finish(id, DONE, results)?;
+        // The app has them: held until it is seen, or as long as it runs.
+        if let Some(ticket) = ticket {
+            self.tell_disks(disks::Event::Handed(ticket, Vec::new()));
+        }
+        Ok(())
+    }
+
+    /// Without a wait here: the keeper may be at something.
+    fn tell_disks(&self, event: disks::Event) {
+        let disks = self.disks.clone();
+        tokio::spawn(async move { drop(disks.send(event).await) });
     }
 
     // ---- Who holds which name.
@@ -726,7 +796,7 @@ impl Dialogs {
                 let (kind, details) = open.request.for_files();
                 let message = to_files(&owner, "Choose", false, &(name(self.run, id), kind, details))?;
                 let until = after(open.started, UNTIL_SHOWN);
-                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false });
+                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false, has_chosen: false });
                 self.gate.expect(message.primary_header().serial_num().get(), Call::Choose(id), &owner);
                 self.out.push(message);
             }
@@ -768,6 +838,7 @@ impl Dialogs {
                     }
                 }
                 Stage::Looking { end, .. } => next.push(after(now, BETWEEN_LOOKS).min(*end)),
+                Stage::Holding { .. } => {}
             }
         }
         Ok(next.into_iter().min())
@@ -825,13 +896,32 @@ impl Dialogs {
     /// It failed, and Files does not know: it is told.
     fn fail(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.end(id, ENDED)
     }
 
     /// It failed, and Files has ended it already.
     fn drop_with(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.finish(id, ENDED, HashMap::new())
+    }
+
+    /// Has the desktop say on the screen that a request got nothing through a fault of Files or of the
+    /// handing over. Not for a cancel, and not for what the app brought about: those do not come here.
+    fn tell_desktop(&mut self, id: u64, now: Instant) {
+        let Some(open) = self.requests.get(&id) else { return };
+        let has_chosen = match &open.stage {
+            Stage::Waiting => false,
+            Stage::Asked(asked) => asked.has_chosen,
+            Stage::Looking { .. } | Stage::Holding { .. } => true,
+        };
+        let app = open.request.app.clone();
+        if let Err(error) = self.told.say(&app, Case::of(open.request.kind == Kind::Save, has_chosen))
+            && self.said.insert(("the desktop cannot be told", String::new()), now).is_none()
+        {
+            say(format_args!("the desktop cannot be told of a dialog that failed: {error}"));
+        }
     }
 
     /// Ends what waits for Files, and what this one has. An earlier one still has its moment for what
@@ -840,7 +930,7 @@ impl Dialogs {
         let is_its = |open: &Open| match &open.stage {
             Stage::Waiting => true,
             Stage::Asked(asked) => Some(&asked.owner) == self.files.owner.as_ref(),
-            Stage::Looking { .. } => false,
+            Stage::Looking { .. } | Stage::Holding { .. } => false,
         };
         let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| is_its(open)).map(|(id, _)| *id).collect();
         ids.into_iter().try_for_each(|id| self.fail(id, reason, now))
@@ -943,6 +1033,13 @@ fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell
     Ok(())
 }
 
+/// Whether an app that has `of_one` requests open gets one more, with `all` open: one that has none does
+/// while there is any room, whatever the others have.
+fn has_room(all: usize, of_one: usize) -> bool {
+    let most = if of_one == 0 { MAX_REQUESTS } else { MAX_REQUESTS_SHARED };
+    all < most && of_one < MAX_REQUESTS_OF_ONE
+}
+
 /// Later than any time that is waited for here, it is that time itself.
 fn after(start: Instant, time: Duration) -> Instant {
     start.checked_add(time).unwrap_or(start)
@@ -971,6 +1068,13 @@ impl Apps {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_with_no_dialog_open_gets_one_whatever_the_others_have() {
+        assert!(has_room(0, 0) && has_room(7, 7) && !has_room(8, 8), "one app by itself");
+        assert!(has_room(15, 1) && !has_room(16, 1), "one more, beside others");
+        assert!(has_room(16, 0) && has_room(63, 0) && !has_room(64, 0), "its first");
+    }
 
     #[test]
     fn made_up_apps_do_not_keep_out_the_others() {

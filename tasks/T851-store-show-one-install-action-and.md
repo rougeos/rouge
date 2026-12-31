@@ -2,11 +2,11 @@
 id: T851
 title: Store — Show one Install action and distinguish staged updates
 status: in-progress
-owner: Apps coordinator
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:19Z
-blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
+updated: 2026-12-31T00:20Z
+blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
 parent: T508
 ---
 
@@ -19,7 +19,7 @@ Show when an update is installed while the earlier version is still running. Kee
 ## Done when
 
 - [x] Review the app page, pending and refused installs, removal with data retained and an update ready on the next start. No Install button in a search result.
-- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with T807 and Kit.
+- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
 
 ## Log
 
@@ -105,3 +105,200 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T07:19Z Desktop 52 brought T1925 to main. Drew the iteration 7 Software sample offscreen with the native module from 52245876529. The first light and dark drawings of Updates and Automatic update matched all four earlier images byte for byte.
   - The first frame shows 42% before the 300 ms delay. At 74% the ring is filled to match. At installation the same accessibility node becomes a status without a percentage. Tally appears once in Recently Updated after completion.
   - Also tried a copy starting at 98%. The download reached 100% and became Installing by 830 ms. These are generated updates, separate from the installed check.
+- 2026-12-28T08:14Z Kit T2330 proposes a shared AppIcon. Confirmed the 36, 44, 52, 56 and 84 pt boxes, decoded catalog images and decorative use where the row already names the app. Requested a comparison for opaque art with details near the edge.
+  - Keep a bounded cache across page changes. A picture already cached should appear on the first frame. Never reuse the wrong picture after a catalog change. The T508 review still uses its own drawing.
+- 2026-12-28T08:37Z Read the T2330 control on the Kit branch at 49a48b8ad. Use decodeAppIcon on catalog pixels before caching them. A generic DecodedImage lacks the information that AppIcon uses to round opaque square artwork. Omit the accessibility label beside the name.
+  - Keep the collection card border. The shared control owns the icon shape and fallback. Leave iteration 7 unchanged during review.
+- 2026-12-28T09:06Z Checked the FlatPort handoff against Software’s catalog reader and the 37 source manifests. There are 32 dual-architecture apps and five for x86_64 only. Only 11 specify a tested version. Requested validation codes and test scope in the signed catalog for offline use, separate from publisher status and permissions.
+  - Software already keeps sources distinct and matches an exact bundle. T1600 asks whether the system includes this source by default and which offer to show first for a new install. Existing installs retain their origin. No change to the preview or configured sources.
+- 2026-12-28T09:07Z The proposed FlatPort fields cover tier, display system, sandbox, disclosure codes and the tested version, architecture and date. All ten disclosure codes in the 37 manifests are accounted for. Asked for the published metadata to match the curated records. Read it only for the system’s FlatPort source with matching source and catalog marks.
+  - A version and architecture do not identify an exact build. Rebuilds may retain the version. Keep the actual test scope and do not infer that a second architecture was tested. T1600 and the Software design review are still open.
+- 2026-12-28T09:12Z The owner chose option 1 on T1600, 28 December 2026 UTC.
+  - “New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.”
+  - The app page identifies the source and offers the other available copies. Keep each installed origin. The managed subset is open. Asked OS how the service reports preference order. The earlier note about an open consumer choice is superseded.
+- 2026-12-28T09:14Z Checked the current Apps service and Software index. The service lists our own sources first and the others alphabetically, which would put Flathub ahead of FlatPort. A name match can also rank ahead of a description match in search. Recorded the ordering issue in T1600.
+  - Use all eligible offers for the ID when choosing a default, independently of search order and page boundaries. Verify an explicit Flathub choice across a refresh and update. Wait for the OS contract and published catalog before checking the installed flow. Iteration 7 stays unchanged.
+- 2026-12-28T09:15Z Recorded the consumer source order, the alternative source choice, existing installations and the FlatPort metadata trial in the Software spec on main (834fdd46c). Verified the links and whitespace. Documentation only. No installed source, UI or runtime behavior changed.
+- 2026-12-28T09:18Z OS recorded the owner’s order in D459. The image will set it once and List.sources will report it. Skip sources marked off. Wait for the revised service before relying on this order. Carry an explicit source through Look and Install. Managed choices remain open in T2338.
+  - Compared the seven agreed fields in all 37 local FlatPort AppStream entries at f27f8ce with their curated records. All IDs and fields matched. There are 36 x86_64 hardware test records. Resolve Studio has only a build check and correctly omits hardware test fields. No arm64 hardware evidence. The signed, published catalogs and installed Software are still to be checked.
+- 2026-12-28T09:31Z Read OS’s T1600 proposal against the Software controller and Kit decoder. No new fields required. Kit preserves List order and accepts a confirmed maker without a publisher address. Never use the catalog author as that address.
+  - A change to sources_mark already prompts another List. The index leaves out a source with an unknown mark. A visible Flathub result alone therefore cannot tell us whether a higher priority offer is absent. Asked OS about first sign-in with missing keys and catalog reuse when all keys change. No service change on main yet.
+- 2026-12-28T09:32Z OS clarified T1600. Skip a disabled source. If an earlier enabled source has no usable catalog or source mark, leave the default undecided. A person can still choose an available source explicitly.
+  - During key replacement List may retain the source mark while reporting no catalog. Reviewed both catalog readers on main. Checking that transition against saved listings, the app page and an open second window.
+- 2026-12-28T09:34Z Six focused checks passed against the Software sources on main. Four temporary cases kept the source mark unchanged and removed the catalog. The saved listing, details and icon disappeared. Using an old Install action sent no request.
+  - The old listing stayed hidden across a late import, reopening the database, a failed refresh and conflicting replies in two windows. The alternative remained available. A new catalog mark required a matching import. Sent OS and Kit the results.
+  - These checks used simulated service replies. The source picker, published catalogs and installed image still need review. Updated the Software spec with the default choice and cache rules.
+- 2026-12-28T10:54Z The Flatpak coordinator reported checking both published catalogs against the project’s two signing keys after run 52264479163. All 37 x86_64 entries and 32 arm64 entries carry source details. There are 36 hardware test records on x86_64. Resolve Studio has no test fields.
+  - All 32 arm64 listings report tests on x86_64. The installed page must preserve that distinction. Apps still needs to check the published entries as consumed by the OS and the actual display.
+- 2026-12-28T11:23Z T826 and T2357 put the install offer in Software. D432 covers development apps and apps that request host commands, in an account with developer mode on.
+  - The proposed OfferLink takes the app ID, successful install job and installation that job created. Check one offer per job, replacement before answering and refusal. A declined or failed offer leaves the installation successful. Kit presents the dialog. Wait for the OS and Kit interfaces.
+- 2026-12-28T12:08Z unblocked: T508 iteration 7 is approved. Connect the current job and inventory controllers to the approved screens, then verify the installed app separately.
+- 2026-12-28T12:08Z started: Review live update, install and removal handling against iteration 7 for the shared T508 branch.
+- 2026-12-28T12:11Z The service reports per-app download progress weighted by planned sizes. The group percentage counts finished jobs, so it cannot fill an app’s ring.
+  - Watch keeps ended jobs for ten minutes or until their group finishes. It reports creation order and no completion time or installation identifier. Recently Updated can identify named changes during that window without dates.
+- 2026-12-28T12:12Z The owner approved Software iteration 7 in T508. Work now shares kit/t508-integration. Use the live inventory, Watch and action controllers for the product page, Library and Updates.
+  - Watch retains recent jobs but has no completion timestamp. Show only confirmed updates. Never infer an update date from when the app was installed.
+- 2026-12-28T12:13Z The status reader uses the per-app job and the exact installed source. It withholds updates when installation guards are incomplete and restart advice unless List and Watch agree about open builds.
+  - The scoped Software type check passed. Generated cases will exercise group handoff, changing progress, interrupted jobs and replacement of an installed copy.
+- 2026-12-28T12:16Z All 188 checks in the status, jobs and access suites passed on Node 26, including nine new status cases through Kit’s decoders. The Software type check passed.
+  - A retained removal or reinstall blocks an older update result, even for the same source and build. Watch alone cannot detect a same-source replacement made outside the service. The installed window remains unverified.
+- 2026-12-28T12:17Z The live controller now follows one shared job stream. It reads the action guards on the selected page and matches active jobs and recent updates to a source as well as an app ID.
+- 2026-12-28T12:21Z The live search test selected the second of two suppliers offering the same app. The service selected its beta branch. Two presses produced one Install request for that supplier and commit. This used Kit decoders and a generated reply, with no installation.
+- 2026-12-28T12:30Z Library stayed usable with no catalog text. Opening an installed app requested only its current access. When it was reinstalled, the old Remove action did nothing. Two presses on the new action sent one request for that installation only.
+  - Checked with generated replies. The signed Linux launcher and the service still need testing together.
+- 2026-12-28T12:32Z All 227 Software tests passed locally, including the active update when the old update offer disappears and the replacement during Remove. The 470 KiB app bundle built with no warnings.
+  - The first OS delivery covers List, Watch, Text and Art. Current access, offers and changes still need the later service permissions.
+- 2026-12-28T12:40Z The installed Library, app page, job progress, pending changes and update history are connected locally in ea971145b. Watch supplies retained jobs without completion times. Software shows recent confirmed updates without inventing dates.
+  - The read-only service test showed no Install action after Look was denied. A signed installation, lost-reply check and both Linux targets remain open.
+- 2026-12-28T12:40Z blocked: Waiting for the signed Software package and T516 access to Look, Access and changes after the read-only stage. Confirm one request, recovery and staged updates from a clean installation.
+- 2026-12-28T12:55Z Compared the published FlatPort fields with the local Software integration at ea971145b. The native reader and CatalogEntry carry icon declarations but omit the seven FlatPort fields. The hardware test information cannot yet reach the app page.
+  - Include these fields in the catalog import and check them through T2069 against the matching system source and bundle. The arm64 catalog currently reports x86_64 tests. Resolve Studio has no hardware result to show.
+- 2026-12-28T13:33Z unblocked: The OS team has the FlatPort source in progress. Connect its published validation fields to the reader and index while the signed install checks wait for T516.
+- 2026-12-28T13:36Z The reader and index now agree on an optional FlatPort record attached to a single Flatpak bundle.
+  - A component with several Flatpak bundles keeps every listing but cannot identify one tested build. The reader will withhold the record in that case.
+- 2026-12-28T13:37Z Checked the T1600 and T516 source contracts. List uses image sources. Refresh checks FlatPort’s address and keys. Text checks the supplier and catalog marks before and after reading.
+  - Keep the exact source and bundle on import. If List ever admits sources added by the user, Kit will need to distinguish them explicitly.
+- 2026-12-28T13:39Z Three new reader checks failed against the previous binary. It returned the ordinary listings with no FlatPort record, even for a complete example.
+- 2026-12-28T13:40Z All 12 native checks passed on macOS. The reader keeps x86_64 evidence on an arm64 listing and omits incomplete, repeated, oversized or ambiguous records.
+  - The compiler could not strip symbols on the first build. Repeating the check with the compiler library path supplied directly.
+- 2026-12-28T13:41Z The Software importer now binds FlatPort details to the marked Text reply and its bundle. Each rating stays with the tested version, architectures and date.
+  - The scoped type check passed. FlatPort gets a new cache version so an older completed import cannot hide the new fields.
+- 2026-12-28T13:43Z The stripped Mac reader built without warnings and passed all 12 checks under the shared lock. Two generated Kit Text transfers then passed through the reader and Software’s resolver.
+  - The arm64 listing retained the x86_64 test only under FlatPort. An untested app had no rating. Conflicting or invalid fields and a changed catalog lost the details while ordinary names and icons survived.
+  - The signed package, published catalogs and installed Linux checks stay with T2069.
+- 2026-12-28T13:44Z The catalog reader README now describes the optional fields and their limits. Rust formatting and the reader whitespace check passed. The temporary Node cache was removed.
+- 2026-12-28T13:45Z All 18 Software catalog reader tests and 21 index tests passed with generated inputs.
+  - SQLite kept the x86_64 result on the Arm listing and selected the exact branch returned by Look after restart.
+  - A new source mark, a stale catalog or a duplicate source withdrew the row. Disputed tests left the preferred offer in place without a rating.
+- 2026-12-28T13:46Z Final Software type check and all 248 tests passed under the shared Mac lock. The source and bundle checks also rejected an unstamped test and an unsupported platform.
+  - This uses generated catalogs and the T2377 Kit overlay. Published records and the installed display on both architectures still need verification.
+- 2026-12-28T13:56Z Reviewed and signed the native and SQLite import together in 2a9bfecca. The Kit T2377 overlay is separate. The app page still needs to display the result for the selected offer.
+- 2026-12-28T13:57Z Next, check the catalog choice against the ordered sources in T1600. Keep the default unset if a higher source is unavailable. On the product page, show any past FlatPort test separately from the install prompt and permissions.
+- 2026-12-28T13:58Z The product page can present the last FlatPort rating with its version, architecture and date. The reader already withholds the result if the evidence is incomplete.
+  - A separate section keeps FlatPort’s disclosures distinct from package permissions and publisher information.
+- 2026-12-28T13:59Z For a new install the service order must be checked before choosing a search result. A completed empty catalog permits trying the next source. A missing catalog or disputed copy does not.
+  - The app page will keep the selected supplier mark through a refresh and check the indexed branch again before allowing Install.
+- 2026-12-28T14:01Z Software now saves one source choice per app ID with each complete catalog. A disputed preferred branch gets its own record so it cannot look like an absent app.
+  - Search can now count and page one row per app with the first supplier in List order, including matches from another source. The page reads the exact branch returned by Look.
+- 2026-12-28T14:01Z Three focused rendering cases passed for the FlatPort report. A January 1 test stayed on January 1 in Pacific time, selecting another offer removed the old result, and all disclosure labels changed in Kit’s pseudo-language.
+  - The component passed the structure and localization checks. A later app typecheck sees the source chooser wiring still underway.
+- 2026-12-28T14:02Z After the source chooser was connected, the Software typecheck passed. All three FlatPort rendering checks passed again, including suppression for an empty architecture list. Kit extracted 15 messages without diagnostics.
+  - These checks used generated reports. Installed display on both architectures and comparison with published results remain for integration.
+- 2026-12-28T14:03Z TypeScript and all 25 index tests passed. The same app on two sources appeared once, including a search by the second name.
+  - An unavailable earlier source left the choice unset. A selected Flathub copy survived refresh. After its branch disappeared, an earlier Install action sent no request even before rendering the change.
+  - An installed copy opened its own Access only. These are generated service replies.
+- 2026-12-28T14:06Z 14 market tests passed. When another window installs the app from a different source, the open page now shows the actual installed copy and drops the old offer and its Install action. A refused request no longer prevents trying a different source.
+- 2026-12-28T14:07Z All 259 Software tests and the scoped type check passed. A disagreement between windows withheld the default and retired the prior Install action. The other source remained available by explicit choice.
+  - The SQLite trial returned 3,500 distinct IDs for 10,500 generated listings. The query plan reads full payloads only for the requested page. Older catalogs need one new import to account for disputed copies.
+  - The real service order and installed behavior on both targets still need checking.
+- 2026-12-28T14:10Z Reviewed the signed change 5076026b2 on kit/t508-integration. All 259 Software tests, types, structure and localization passed with a fresh offline dependency install. The app built to 499 KiB without warnings.
+  - Read the offscreen app page with two sample sources. With one chosen it shows a single Install and the report above permissions. With the first missing, it names the unavailable source and shows no Install until a choice.
+  - The real List order, live package actions and installed display are still open. T2377 remains outside the Apps commits.
+- 2026-12-28T14:11Z OS confirmed the apps service reads the reserved names. Software receives no file. Show a single reason for a Reserved reply before or during installation. A failed job can also name a system component required by the app.
+- 2026-12-28T14:13Z Signed 613e8f9d1 locally. A system app has a plain explanation instead of Install or a source chooser. If a job reports a reserved component, the message includes that possibility. There is no private copy of the system list.
+  - The initial test held three copies of a shared Watch at once. Splitting the cases gave each a clean start. All 262 tests passed, plus TypeScript, structure, localization and a 500 KiB build.
+- 2026-12-28T14:13Z blocked: Waiting for T516 and T2377 to check the real catalog on both architectures with T2069, and for T807 to exercise installation and removal on the installed system. The design round stays separate on T508.
+- 2026-12-28T14:34Z unblocked
+- 2026-12-28T14:34Z blocked: The Kit client is on main. T2069 still needs the installed package and the service grant on both Linux architectures. T516 stage C permits only List, Watch, Text and Art. T807 follows later for installation and removal.
+- 2026-12-30T04:29Z reworded item 2 of 'Done when'; it was: Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with T807 and Kit.
+- 2026-12-30T04:29Z blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.
+- 2026-12-30T05:39Z OS gave the image 32 install contract in T516. Use the selected source and the exact build returned by Look for Install. Follow the job via Watch, and read again if the offered build changed.
+  - Software can cancel its own jobs. It cannot read or change the automatic update setting. Keep withheld permission answers separate from a refusal.
+- 2026-12-30T06:04Z The current Install controller already passes a reviewed build to Install and follows jobs. Keep the packaged app in browse mode until T516 and T2397 are verified. T508 records the automatic Refresh that must be addressed before enabling management on metered networks.
+- 2026-12-30T08:04Z Checked the management controller against Kit T2729. It requires Look to say yes, passes the offered build and source, and checks Watch. A changed offer needs a fresh Look and a new press. The current notice still gives the same message for a full disk and an unavailable service. Include the space warning in the T508 design preview before the grant is enabled.
+- 2026-12-30T08:08Z T508 iteration 8 includes the compact Disk full example. A failed update now explains that it needs more space without saying Installed underneath. The design branch distinguishes Busy, Changed and a cancellation that Software cannot make. Actual job checks await the service grant.
+- 2026-12-30T14:55Z started: OS accepted the service grant for image 32. Check the production Software entry and prepare the app side of the management change for the next eligible package. Keep T508 iteration 8 untouched.
+- 2026-12-30T14:55Z unblocked: The T516 service accepted all 21 checks with the test caller. Image 32 pins browse-only Software at 801ca31cba. Prepare a private change against desktop 80 or later, keeping the metered refresh guard.
+- 2026-12-30T14:58Z Checked f209f9c0d5 against the app on main and desktop 81. F31 verifies the offered commit, Changed, NotAllowed and guarded Update and Remove with a stand-in.
+  - It records disk space but does not test NoRoom or retained files. The app cannot see a person’s permission answers. Keep the default-access and disk-full wording with T508.
+  - The service owns catalog downloads. A missing catalog with no fetch state calls for another List. The existing management mode can send Refresh in that case.
+- 2026-12-30T14:58Z OS confirmed image 32 tests the service through a stand-in. Image 33 can take a separate Software revision from main if compatible with desktop 81. Otherwise the next opportunity is image 34.
+  - The installed checks now separate the preloaded catalog, first download and actual package changes. Cover a changed offer, an app known only by name and less than 2 GiB free beyond the download on both processors.
+- 2026-12-30T14:59Z Both new controller checks failed on main. Opening the normal session selected browse mode. A generated source with no catalog or fetch state received Refresh instead of a local List.
+- 2026-12-30T15:00Z With management enabled in the private worktree, both regressions pass. The normal app session called List, Watch, Access and one Update, with no Refresh for a metered catalog.
+  - The missing catalog triggered one extra List and stopped. All 245 checks in the five controller suites passed on Node 26 with generated data.
+- 2026-12-30T15:01Z I reviewed the private controller change. A missing catalog now gets one more List. The service instructions still call for Refresh when a stored catalog belongs to a previous address. I asked OS whether that case can arrive without a network state on a metered connection.
+- 2026-12-30T15:02Z OS confirmed that a source can change in the five minutes after a successful download. During that interval a metered connection can have no fetch state. An automatic Refresh delivered after the interval could authorize a paid download.
+  - Reserve Refresh for a press. Hide catalogs with missing or mismatched source identity. Check List again on Watch and focus and once after about five minutes if still unresolved. OS will correct the instructions for image 33.
+- 2026-12-30T15:03Z I compared main with desktop 81 candidate 9ee16c6053. Software and the apps service client match. The window focus signal is available on both. Software currently renders its frame without the Window that supplies that signal.
+  - Use one Window in the production entry to detect returning to Software. Keep the declared size, title and normal close. Check a single initial launch, return after switching apps, and closing and reopening on the installed system.
+- 2026-12-30T15:04Z OS clarified that even a mismatched catalog can lack a fetch state on a metered connection. A source may change shortly after a successful fetch. Only a person’s press can ask for Refresh.
+  - Check unresolved sources through List on a Watch change, when the window returns to the front and once after about five minutes. Software needs Kit’s Window around the app to receive focus.
+  - The older service refused Look and Access but still left management actions on the page. The local change retires those actions. NoRoom now reaches the update controller in a generated job.
+  - A trial enabling List recovery everywhere overlapped one reconnect in T1652. Limit recovery to the shared catalog session.
+- 2026-12-30T15:08Z OS clarified that even a changed supplier with no fetch state may be on a metered line. The private draft now reserves Refresh for a press. It rechecks unresolved catalogs with List on Watch, on return to a window and once after five minutes. Production uses Kit’s single Window to receive focus signals.
+- 2026-12-30T15:09Z I checked both Refresh paths. In the draft the shared catalog starts one only after a press for the current source. The timer, window focus and Watch paths use List instead. The approved page has no control for a metered download. Until T508 is settled, a metered source must wait for an unmetered connection.
+  - The agent reports 267 focused checks passed. Full verification of the final revision and the installed package is pending.
+- 2026-12-30T15:10Z Final private checks passed on Node 26. All 267 tests in appAccess, market, readCatalog, storeIndex, storeJobs and updateStatus passed. TypeScript and git diff --check also passed.
+  - Two matching metered replies in reverse order originally blocked a new press. The corrected controller accepts one press and rejects stale ones. Opening focus adds no List. Refocus checks just that window. Both windows share one five-minute check with no polling.
+  - Desktop 81 supplies Window and its focus signals. Verify one restored window, normal close and reopen, and real management from the signed launcher on both processors. Include retained files, a changed offer and low disk space. T508 iteration 8 and a metered download control remain outside this change.
+- 2026-12-30T15:10Z assigned: apps-coordinator
+- 2026-12-30T15:10Z Reviewing the seven changed files on kit/t851-management and running all Software tests locally. The image 33 opportunity depends on the checks and landing. The T508 preview stays separate.
+- 2026-12-30T15:11Z I ran all eight Software suites on Node 26. All 277 tests and the type check passed. My first run used a temporary folder too deep for the Mac’s socket names. The shorter folder under build fixed that without changing the app.
+  - A remaining issue blocks enabling management. The service returns defaults with the person’s answers withheld. The approved page would describe those defaults as Current Access. Use its existing unavailable state for those answers until the T508 wording is reviewed.
+- 2026-12-30T15:11Z started: Keep withheld permission answers out of Current Access without changing the approved design, the installation decision or the T508 preview.
+- 2026-12-30T15:13Z Kit reports a withheld or omitted first-start answer as not-known. The permission summary currently treats the defaults as current grants. I will keep the copy and offer checks and test a withheld files request alongside known answers.
+- 2026-12-30T15:14Z Both regressions failed before the fix. The default session retained a refused home folder request, and the page showed Request Refused beside the image’s shared appearance files despite the withheld answer.
+- 2026-12-30T15:14Z The controller now keeps the verified copy and treats withheld access as unavailable. Both views retain the offer and show no default grant or personal refusal. The guarded update ran once with the verified installation.
+  - All 278 Software tests, TypeScript and git diff --check passed on Node 26. The tests used generated service replies. The installed package and the T508 preview were untouched.
+- 2026-12-30T15:15Z assigned: apps-coordinator
+- 2026-12-30T15:16Z I verified that withheld answers now lead to the existing unavailable state after the installed copy is checked. The offer remains visible. All 278 Software tests passed on my repeat, along with the type check and whitespace check.
+  - The image 32 package script compares the app and node host commits. Asked OS to plan for a common revision with desktop 81. No change to the package check.
+- 2026-12-30T15:16Z Software c6e70bc505 is on kit/t851-management. The Kit workflow started as run 52778729044 against desktop 80. OS and Kit confirmed a common revision for image 33. Prepare Software and Cosmos together against desktop 81 candidate 9ee16c6053, then run the combined Apps checks after 81 lands.
+- 2026-12-30T15:17Z Combined branch kit/t851-apps-81 at 7f552a6cd3 matches both reviewed trees. Started focused checks of Software and Cosmos against desktop 81 on arm64 (52778933121) and x86_64 (52778960953). The two jobs need no native compilation. Review by 15:31 UTC.
+  - The branch run on 80 is separate. The final Apps check on 81 must cover both architectures before handing OS a common commit on main.
+- 2026-12-30T15:17Z blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.
+- 2026-12-30T15:20Z I read the arm64 and x86_64 results on 7f552a6cd3. Both apps passed TypeScript checks and built without bundle warnings. Software passed all 278 tests on each processor, with none skipped. The commands took 7 and 9 seconds after 53 and 54 seconds of setup. The Apps workflow and installed launcher checks are still open.
+- 2026-12-30T15:20Z blocked: Waiting for the Software branch verdict and desktop 81 on main. Start the joint Apps run once main has uploaded its native module and compositor for both architectures. Pushing sooner duplicates the full Kit build.
+- 2026-12-30T15:24Z Run 52778729044 took the short path. The screen checks passed on arm64 in 4 min 11 s and x86_64 in 6 min 20 s. At 8 min 21 s both unit jobs were still running. Allow more than the earlier 6 min 25 s estimate for the image handoff.
+- 2026-12-30T15:26Z blocked: Software passed the desktop 80 workflow. Waiting for desktop 81 on main and its native builds on both processors, then run Software and Cosmos together.
+- 2026-12-30T15:26Z I read all four jobs of 52778729044 on c6e70bc505. Both screen jobs passed. The unit jobs passed in 8 min 9 s on arm64 and 8 min 24 s on x86_64. This covers Software on desktop 80. Allow about nine minutes for the combined Apps run once native builds are ready.
+- 2026-12-30T15:33Z unblocked: Desktop 81 landed on main at c0b80c9d85. Confirmed the tested tree matches except for board files and the Apps plan. Prepare the combined branch and check run 52781693482 for both native builds.
+- 2026-12-30T15:33Z Signed the joint Apps change 5e2d34eae8 directly on c0b80c9d85. Its two app trees match the tested 7f552a6cd3 exactly. All 12 changed files are under Software and Cosmos. No Kit, desktop or lock changes.
+- 2026-12-30T15:33Z blocked: Waiting for run 52781693482 to upload both architectures’ modules and compositors. Check by 15:49 UTC, then run the joint Apps workflow.
+- 2026-12-30T15:40Z At 15:39 UTC, six minutes after desktop 81 landed, both compositor builds and the arm64 native module were available. The x86_64 module was still missing. The short Apps run needs all four.
+- 2026-12-30T15:43Z unblocked: I verified all four native artifacts in main run 52781693482. Starting the joint Software and Cosmos workflow with the reviewed 12-file change.
+- 2026-12-30T15:44Z All four artifacts were present 10 minutes after desktop 81 landed. I verified that the only intervening main commit changed tasks and pushed 5e2d34eae8 on kit/t851-ship-81 at 15:43 UTC. Check by 16:02 UTC.
+- 2026-12-30T15:44Z blocked: Waiting for both Apps jobs on each architecture on kit/t851-ship-81. Only then give OS the main commit for the common image pin.
+- 2026-12-30T15:45Z Confirmed run 52783687375 took the short path on 5e2d34eae8. The plan completed in 13 s and all four Apps jobs started.
+- 2026-12-30T15:53Z unblocked: I read run 52783687375 on 5e2d34eae8. Both unit suites and both screen suites passed on desktop 81. Only tasks changed on main in the meantime. Landing the joint change now.
+- 2026-12-30T15:53Z Signed and pushed f148979be1 to main for image 33. I verified the tree against the tested branch including the shared framework. Only task files differ. OS, Kit and lead have the common revision. The short run took under nine minutes, with arm64 unit last at 8 min 8 s.
+- 2026-12-30T15:54Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.
+- 2026-12-30T16:00Z OS confirmed the full image 33 run 52786450312 at 231cdf883a uses f148979be1. Check the signed application on both architectures separately from the service tests.
+- 2026-12-30T16:07Z The preceding Kit run 52781693482 passed. The desktop rerun passed all eight parts on each processor. The full run 52785374414 for the Apps revision has started its builds, and both catalog reader jobs passed.
+- 2026-12-30T16:17Z Lead confirmed desktop 81 on both architectures, including the arm64 compositor rerun. Image 33 still needs both the full Apps revision workflow and the image workflow green before publication.
+- 2026-12-30T16:27Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check the run again by 16:37 UTC. Verify Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors.
+- 2026-12-30T16:27Z The first 33-minute wait ended while the workflow was still running. It queued behind desktop 81 for about 12 minutes. At 16:26 UTC, 22 jobs had passed and 19 were running. The remaining checks were 18 behavior jobs and x86_64 Rust tests. The same run is progressing.
+- 2026-12-30T16:35Z Full Kit run 52785374414 passed on f148979be1 at 16:32 UTC. I checked all 43 active jobs. The first job started 12 min 47 s after the push. Active work took 26 min 24 s. The longest job was x86_64 behavior shard 1 at 19 min 45 s.
+  - Both catalog reader jobs passed. Six unrelated checks per processor had no verdict in five runs. T2668 and T2800 track them. OS and lead have the result.
+- 2026-12-30T16:35Z blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
+- 2026-12-30T17:44Z Image 33 run 52786450312 stopped before the Software trials. The x86_64 service test expected fetching on the first List and got failed. The local server can return HTTP 500 before List reads the state. I sent OS and the lead the failed step and a way to control the order for T516. The arm64 image job passed but its installed trials remain open.
+- 2026-12-30T17:46Z Using a disposable copy of 231cdf883a in the OS team’s arm64 container. In the test process only, delay the catalog reading by half a second after starting the fetch. Compare the original test with one where the server waits to send HTTP 500. Then remove the delay and repeat three times. No OS checkout changes.
+- 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.
+- 2026-12-30T18:46Z OS will cover images 32 and 33 in a single full run of image 33. I checked the local OS branch at 68c1b9c049. It includes the five-line test change that holds the HTTP reply until the first List returns. It changes no service behavior. The signed Software trial still needs the next image.
+- 2026-12-30T20:29Z OS started the combined image 33 run 52833758607. I verified that fc3f451f9a includes the catalog test repair at 68c1b9c049 and pins both Software and its framework to f148979be1. The installed tests remain open.
+- 2026-12-30T23:51Z unblocked: The merged image 33 TEST build is available. OS has the test PC and will check the packaged app after the main build reaches it.
+- 2026-12-30T23:51Z started: Check the installed Software package on the image 33 TEST build and separate a successful install from a pass for catalog browsing.
+- 2026-12-30T23:51Z Image 33 landed in c7b8a5e273 with fc3f451f9a as its second parent. OS offered the TEST build from run 52833758607 for VM checks. OS expects the x86_64 test PC in four to five hours and has the short check for that machine.
+- 2026-12-30T23:53Z Image 33 run 52833758607 passed G7 on x86_64. I saw one focused 1024 × 635 Software window and Aardvark Reader in search with no Install button.
+  - G7 fetched the catalog before launch. Its icon covered 1,664 magenta pixels. The only filesystem access was the apps socket, read-only. G7 closed Software before opening the product page.
+  - The signed test app needs the runtime provided by the G10 fixture. I will check its offer and attempt one Install through the packaged Software window in a disposable guest.
+- 2026-12-30T23:53Z I checked the G7 picture and log from the installed x86_64 TEST image. One Software window shows Aardvark Reader with its magenta icon and no Install action in search. The source was prefetched. Checking Install from the details page needs a separate trial.
+- 2026-12-30T23:56Z Started x86_64 trial 52866098829 with image 33 from 52833758607. The network in the guest is restricted to local services. I will compare the offered commit, the UI press, the service job and the deployed copy.
+  - The 5 GiB test account allows room for the install. G7 uses a 1 GiB account and Software needs 2 GiB free beyond the download. Review by 00:16 UTC.
+- 2026-12-30T23:59Z The hosted install trial was running at 23:59 UTC, three minutes after dispatch. For comparison the play job spent 80 s loading, 118 s sealing and 59 s installing the TEST image before its guest checks. The trial is within the expected time.
+- 2026-12-31T00:06Z Trial 52866098829 opened packaged Software on x86_64. Look offered Aardvark Reader from g7-software with can=yes, 723 bytes to download and 5,224,189,952 bytes free.
+  - With Flatport offline, the details page asks for a source. My first trial stopped looking for Install before choosing a source. No Install press was sent. Next, choose A test source in the menu.
+- 2026-12-31T00:06Z Started trial 52867566082 using the same image and local fixtures. Capture the source menu and the selected source before the single Install press. Allow the previous 8 min 5 s command time, setup, and ten extra minutes. Review by 00:26 UTC.
+- 2026-12-31T00:10Z Trial 52867566082 is running. On f148979be1 the source menu lists its current prompt first, then available offers. A higher-ranked source with no catalog leaves the choice to the person even with one visible offer.
+- 2026-12-31T00:17Z Trial 52867566082 passed on image 33 TEST, x86_64. In the packaged Software window I chose A test source, then pressed Install once on the Aardvark Reader product page.
+  - Watch showed job 18f62e635573bade-1 downloading and then done. The only install line in the journal named Software. Look, List and flatpak info agreed on build aeb98deed632 from g7-software.
+  - The screen went from Install to Preparing and Cancel, then Installed and Remove. Current Access said permission information was unavailable.
+  - After closing there was no window or Software instance in flatpak ps. Relaunch opened one new instance at the same 1024 × 668 geometry. Discover said Installed. The copy and the one job were unchanged.
+  - The trial prefetched the catalog and closed Software after success. It did not lose a reply, launch the installed fixture, update or remove it, or run on arm64.
+- 2026-12-31T00:19Z I compared the offered version with the service record before and after reopening and the actual Flatpak install. They match. The installer recorded a single job and a single press. The screenshot after installation shows a generic icon and says permission information is unavailable. Checking the cause.
+- 2026-12-31T00:19Z The installed access message in 52867566082 matches the deliberate fallback in f148979be1. Look reported two read-only appearance files and no first-launch questions.
+  - Software gets defaults with personal answers withheld. The app hides those defaults under Current Access. The trial did not record the raw Access reply.
+  - T508 iteration 11 shows defaults separately in a sample. It still needs review and integration with the live controller.
+  - The icon is a separate gap. The installed listing omits artwork and the summary in useMarket.ts. Discover uses the catalog, which explains the magenta icon after reopening.
+- 2026-12-31T00:20Z blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.

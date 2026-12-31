@@ -2,7 +2,7 @@
 name = "rouge-audio-dsp"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Hardware-agnostic speaker protection lease and ceiling service for Rouge"
 publish = false
 

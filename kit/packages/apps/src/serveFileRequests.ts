@@ -136,6 +136,9 @@ async function pin(
     }
     case "changed":
     case "notAllowed":
+    case "nameRefused":
+    case "noRoom":
+    case "roomUnknown":
       return { kind, items: which };
     default:
       return { kind };

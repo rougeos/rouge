@@ -1,37 +1,27 @@
 //! The service's one loop.
 
-use crate::cgroups::{Host, Tree};
+use crate::cgroups::{Host, Kernel, Tree};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
-use crate::manager::Teller;
 use crate::read::Sources;
 use crate::reclaim::Reclaim;
-use crate::rule::{Judge, Reading, Watch};
+use crate::read::mib;
+use crate::rule::{may_pause, Judge, Reading, Watch, PAUSE_MEMORY};
 use crate::server::{self, Server};
 use crate::session;
 use crate::sys;
 use crate::turn::{Core, Walk};
 use std::os::fd::OwnedFd;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 /// The list of what is paused (the unit's RuntimeDirectory=, kept across
 /// restarts).
 const LIST: &str = "/run/rouge-memory/frozen";
-/// How long a sign-out waits for that person's manager to have heard of the
-/// thaw (the account service waits a second for the answer).
-const RELEASE_WAIT: Duration = Duration::from_millis(600);
-/// How long a stop waits for the managers: a little over a batch's limit.
-const STOP_WAIT: Duration = Duration::from_secs(21);
-
 struct Pausing {
-    core: Core<Teller>,
+    core: Core,
     server: Server,
     reclaim: Reclaim,
-    /// Answers to sign-outs that wait until the person's manager has heard:
-    /// the connection, who, until when at the latest, and the answer.
-    held: Vec<(u64, u32, Duration, serde_json::Value)>,
     wake: Arc<OwnedFd>,
 }
 
@@ -39,14 +29,13 @@ fn pausing() -> std::io::Result<Pausing> {
     let mut sockets = rouge_peer::listen_activated_named(&["desktop", "accounts"])?.into_iter();
     let (Some(desktop), Some(accounts)) = (sockets.next(), sockets.next()) else { unreachable!("one for each name") };
     session::load();
-    let teller = Teller::start()?;
-    let wake = teller.wake.clone();
-    let mut guard = Guard::new(host(), teller);
+    let wake = Arc::new(sys::event()?);
+    let mut guard = Guard::new(host());
     // What a run that crashed left frozen goes on first. A list that cannot
     // be read ends the start: nothing is paused over it.
     guard.recover(sys::now())?;
     let reclaim = Reclaim::start(guard.round.clone(), wake.clone())?;
-    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim, held: Vec::new(), wake })
+    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim, wake })
 }
 
 fn host() -> Host {
@@ -54,22 +43,25 @@ fn host() -> Host {
 }
 
 /// Thaw what the list holds: what the unit runs after the service stops,
-/// however it stopped. By file first, with or without anybody to tell.
+/// however it stopped.
 pub fn thaw() -> std::io::Result<()> {
-    if Path::new(LIST).exists() {
-        let teller = Teller::start().map_err(|e| rouge_peer::log!("the managers cannot be told: {e}")).ok();
-        let mut guard = Guard::new(host(), teller);
-        guard.recover(sys::now())?;
-        // The managers' answers are waited for, and what failed is tried
-        // again, in this time and once at its end.
-        let until = sys::now() + STOP_WAIT;
-        while !guard.idle() && sys::now() < until {
-            std::thread::sleep(Duration::from_millis(200));
-            guard.tick(sys::now());
-        }
+    thaw_all(&mut Guard::new(host()), Duration::from_secs(1))
+}
+
+/// An error where something may still be frozen: the unit then has failed,
+/// and the list stays for the next start.
+pub(crate) fn thaw_all<K: Kernel>(guard: &mut Guard<K>, again: Duration) -> std::io::Result<()> {
+    guard.recover(sys::now())?;
+    // What failed is tried once more.
+    if !guard.idle() {
+        std::thread::sleep(again);
         guard.settle(sys::now());
     }
-    Ok(())
+    if guard.idle() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("not all that was paused could be thawed; its list is kept"))
+    }
 }
 
 /// A reading, or None with the reason said once until a look works again.
@@ -96,6 +88,18 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         sys::lock_memory();
     }
     let sources = Sources::default();
+    // Asked once: a computer's memory does not change while it runs.
+    if let Some(p) = &mut p {
+        let total = sources.total_memory();
+        if !may_pause(total) {
+            rouge_peer::log!(
+                "only watching, no app is paused: this computer has {} MiB of memory, and the limits for pausing are for {} MiB or more",
+                mib(total.unwrap_or_default()),
+                mib(PAUSE_MEMORY)
+            );
+            p.core.only_watches = Some(Watch::default());
+        }
+    }
     let tree = Tree::default();
     let trigger = sys::pressure_trigger().map_err(|e| rouge_peer::log!("no pressure trigger: {e}")).ok();
     let (mut judge, mut watch, mut journal) = (Judge::default(), Watch::default(), Journal::default());
@@ -115,9 +119,6 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             let at = sys::now();
             fds.push(sys::pollfd(&*p.wake, libc::POLLIN));
             p.server.poll_fds(at, &mut fds);
-            for h in &p.held {
-                wait = wait.min(h.2.saturating_sub(at));
-            }
             wait = p.server.shut_for(at).map_or(wait, |d| wait.min(d));
         }
         sys::poll(&mut fds, wait);
@@ -149,6 +150,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .map(|(i, call)| (p.server.connections[i].id, (p.server.connections[i].who.clone(), call)))
             .unzip();
         p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
+        p.core.watching = p.server.watchers();
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();
@@ -156,25 +158,14 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         if let Some(units) = turn.reclaim {
             p.reclaim.push(units);
         }
-        let mut released = turn.released.into_iter().peekable();
-        for (index, (id, reply)) in from.into_iter().zip(turn.replies).enumerate() {
-            let Some(reply) = reply else { continue };
-            match released.next_if(|r| r.0 == index) {
-                Some((_, uid)) => {
-                    p.server.close(uid);
-                    p.held.push((id, uid, at + RELEASE_WAIT, reply));
-                }
-                None => p.server.answer(id, &reply),
+        for uid in turn.signed_out {
+            p.server.close(uid);
+        }
+        for (id, reply) in from.into_iter().zip(turn.replies) {
+            if let Some(reply) = reply {
+                p.server.answer(id, &reply);
             }
         }
-        let (server, teller) = (&mut p.server, &p.core.guard.manager);
-        p.held.retain(|(id, uid, until, reply)| {
-            let now = *until <= sys::now() || teller.idle(*uid);
-            if now {
-                server.answer(*id, reply);
-            }
-            !now
-        });
         p.server.publish(p.core.guard.paused(), &p.core.guard.units(), turn.enough);
         // Counted from the turn's look, not from after the wait above.
         wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));

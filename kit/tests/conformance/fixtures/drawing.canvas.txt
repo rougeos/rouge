@@ -1,0 +1,51 @@
+// A fixture for the conformance check: copied to a temporary folder as drawing.canvas.tsx. Its entries draw
+// pictures of their own (`renderPicture`), which come after the window has been at rest (T2523). The picture
+// that `kit-canvas snapshot` takes is to have them, and an entry whose pictures never come is an error.
+import { useEffect, useState } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { renderPicture } from "@rouge-kit/react";
+
+const picture = (width: number) => renderPicture(<view className="w-full h-full bg-black" />, { width, height: 20, scale: 1 });
+
+/** Three pictures, one after the other, with work of its own between them. */
+function DrawsItself() {
+  const [isDrawn, setIsDrawn] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      for (const width of [20, 40, 60]) {
+        await picture(width);
+        const end = Date.now() + 300;
+        while (Date.now() < end) {}
+      }
+      setIsDrawn(true);
+    })();
+  }, []);
+  return <view className="w-60 h-20">{isDrawn ? <text testID="all-drawn" className="text-sm text-primary">Drawn</text> : null}</view>;
+}
+
+/** Asks for the next picture as soon as it has one. */
+function NeverDone() {
+  useEffect(() => {
+    let isShown = true;
+    void (async () => {
+      while (isShown) await picture(20);
+    })();
+    return () => {
+      isShown = false;
+    };
+  }, []);
+  return <view className="w-60 h-20" />;
+}
+
+/** One that is wider than a picture may be. */
+function TooLarge() {
+  const [why, setWhy] = useState("");
+  useEffect(() => {
+    picture(9000).catch((e) => setWhy(String(e)));
+  }, []);
+  return <view className="w-60 h-20"><text className="text-sm text-primary">{why}</text></view>;
+}
+
+export const Drawn = entry("Draws itself", () => <DrawsItself />, { group: "Drawing", size: "popup" });
+export const Never = entry("Never done", () => <NeverDone />, { group: "Drawing", size: "popup" });
+export const Large = entry("Too large", () => <TooLarge />, { group: "Drawing", size: "popup" });

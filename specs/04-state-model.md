@@ -12,6 +12,7 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
 - **One addition (decided, D111):** a cache of each user's public "account card" (name, picture, language, layout, accessibility needs), so the sign-in screen can show it.
 - **Protection (decided, D110):** these few values sit in one small encrypted area of the machine's own, opened at boot by the machine's security chip (TPM), or by any user signing in if the chip refuses. Someone who takes the disk can neither read it nor plant anything in it.
 - **Decided (2026-12-27, [D261](../decisions/D261-a-persons-settings-are-one-readable-file.md)):** a person's own settings are one readable file in their folder, with only what they changed. What is needed before sign-in, what gives a right, and passwords are not in it. Its name and format are open (Q133).
+- **Decided (2026-12-29, [D281](../decisions/D281-the-computers-services-keep-small-files.md)):** each of the computer's own services keeps small files, and no database. It is the only one to change them.
 - Everything else is derived at boot, kept in memory only, or inside some user's folder.
 
 ## Terms used
@@ -124,7 +125,7 @@ The owner chose this over the macOS FileVault shape. In that shape, one data vol
 
 ### 3.1 What it holds
 
-Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30).
+Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30). Whoever saved a network or paired a device may forget it, an administrator any, and everybody else with an administrator's password (D465). Only the person at the screen changes networks (D462). Whether Wi-Fi is on is not shared: it is remembered for each account (D462).
 
 ### 3.2 What sharing everything costs (Q6, later)
 
@@ -143,8 +144,8 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
   - This replaces the unit that was to read `shared/hostname`: since systemd takes the place of its files from its environment, hostnamed's own file can be the store.
   - A person's own language and keyboard win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own (D421).
   - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112). Who may change the other three later is not decided (D421); today systemd's services ask for an administrator.
-- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
-- **Wired 802.1X stays per user** (D35). At sign-in the session service adds it to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
+- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder. Which VPN app a person has picked, whether they stay offline without it, and whether its devices may reach their programs are that person's settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)). The interface through which the app gets its tunnel is designed (T1114).
+- **A cable with a login (802.1X) is not offered yet.** D35 has it for each person. From the first stage of our own manager, cables are systemd-networkd's; whether such a login is the computer's or the person's is open ([spec 42](42-networks.md), section 9).
 
 ### 3.4 Layout and writers
 
@@ -152,6 +153,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
 ├── computer/                     locale.conf, vconsole.conf, localtime, hostname: written by localed, timedated and hostnamed (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
+├── networkmanager-state/         whether Wi-Fi is on, NetworkManager's own file (T2344)
 └── bluetooth/                    → BlueZ's state directory
 ```
 
@@ -187,7 +189,7 @@ The design below is the target. What exists, file by file: [os/docs/sealing.md](
 
 **Storage.** `machine.area` on the `@machine` subvolume is a LUKS2 image file of a small fixed size, with btrfs inside so that damage is reported by checksums. systemd-cryptsetup opens it from `/etc/crypttab`, which accepts a file as well as a device ([crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html)), with `headless=yes` so it never prompts. A file rather than a partition: user folders are already stored this way, and it needs no extra partition. **Size:** btrfs needs at least about 109 MiB (proof, step 4), so the area is 128 MiB (part of D110). A smaller filesystem would allow less, at the cost of btrfs's checksums.
 
-**Room for each** (built, T916). Of the 128 MiB about 32 MiB can hold files. So each folder in the area is held by a limit of the file system's own, counted over everything under it: `shared/` 4 MiB, `services/` 6 MiB, `crash/` 6 MiB, and inside them each service the number it declares, at most 4 MiB. At least 16 MiB stay free for the accounts, which have no limit. A folder at its limit refuses more ("Disk quota exceeded") and keeps what it has. How a service declares its number: [os/docs/service.md](../os/docs/service.md).
+**Room for each** (built, T916). Of the 128 MiB about 32 MiB can hold files. So each folder in the area is held by a limit of the file system's own, counted over everything under it: `shared/` 4 MiB, `crash/` 6 MiB, `services/` the sum of what is declared inside it and 1 MiB (T2653), and inside them each service the number it declares, at most 4 MiB. At least 8 MiB stay free for the accounts, which have no limit; the source checks fail when the limits would leave less. A folder at its limit refuses more ("Disk quota exceeded") and keeps what it has. How a service declares its number: [os/docs/service.md](../os/docs/service.md).
 
 **Battery history (built, T1537).** UPower's history (seven days; five files a battery, mice and keyboards with batteries included) is in `services/upower/`, 4 MiB, and the choice of a charge limit in `services/upower-state/`, 256 KiB, both root's alone. Both are kept across restarts and erased by a factory reset. They are in the encrypted area because the file names hold the model and serial number of each device and the lines say when the computer was used. With no machine area UPower keeps them in memory, as before. Any account reads the history through UPower.
 
@@ -286,7 +288,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Wi-Fi networks and passwords**, enterprise ones included | Persistent NetworkManager profiles, available to every user (D35) | S |
 | Wired network without credentials | NetworkManager's automatic default profile, generated at run time | M |
 | Wired 802.1X | Per user, added in memory at sign-in | U |
-| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
+| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. It carries its own person's traffic and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Routes are kept apart by person (tried in small, T1114). Name lookups are kept apart too; how is being designed with the network of each person's apps ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md)). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | The computer's, in shared config (the image's before setup; D421), with on-screen switches; then the selected user's (H2) | S, C |
@@ -307,7 +309,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Time sync** | Servers from the image; works before sign-in (H7) | OS, M |
 | **Firmware, Secure Boot, TPM** | Firmware NVRAM and TPM | OS |
 | **OS update state and channel** | bootc deployments; channel is the deployment's image reference | OS |
-| **Swap, hibernation** | **Changed by D165 (owner, 2026-12-17): swap on disk and hibernation are both needed, in addition to zram; how and when are open (Q115, Q162, task T086). Their room on the disk is decided (D426, 2026-12-26): a partition made at installation, last on the disk, as large as the memory, between 8 and 32 GB, none on disks under 128 GB; it stays unused for now.** What this row said before: zram only. **zram built (task T085, branch base/memory, 2026-12-18; not yet on main):** `/dev/zram0` as swap, the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, swappiness 100, page-cluster 0, set up at start by `rouge-zram-setup.service` and `dev-zram0.swap` (element `rouge/memory.bst`), with systemd-oomd able to end one app's scope at a time and never the session, as the protection until the memory guard of D173 exists and the backstop behind it later ([32](32-guarantees-base-system.md) section 2.2); measured in a VM, not yet on hardware ([32](32-guarantees-base-system.md) section 2.2); checked in every build by integrity test M1. Before it, on 2026-12-17, the image had no swap of any kind (checked on the lab desktop). Swap on disk is not built (T086); open points Q162 (d). No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
+| **Swap, hibernation** | **Changed by D165 (owner, 2026-12-17): swap on disk and hibernation are both needed, in addition to zram; how and when are open (Q115, Q162, task T086). The way is decided (D571, 2026-12-30): our own, in encrypted files on the main partition, now in trial. Until they are built: their room on the disk is decided (D426, 2026-12-26): a partition made at installation, last on the disk, as large as the memory, between 8 and 32 GB, none on disks under 128 GB; it stays unused for now.** What this row said before: zram only. **zram built (task T085, branch base/memory, 2026-12-18; not yet on main):** `/dev/zram0` as swap, the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, swappiness 100, page-cluster 0, set up at start by `rouge-zram-setup.service` and `dev-zram0.swap` (element `rouge/memory.bst`), with systemd-oomd able to end one app's scope at a time and never the session, as the protection until the memory guard of D173 exists and the backstop behind it later ([32](32-guarantees-base-system.md) section 2.2); measured in a VM, not yet on hardware ([32](32-guarantees-base-system.md) section 2.2); checked in every build by integrity test M1. Before it, on 2026-12-17, the image had no swap of any kind (checked on the lab desktop). Swap on disk is not built (T086); open points Q162 (d). No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
@@ -329,6 +331,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 - Wi-Fi belongs to the machine (D35): a connection survives any user signing out, and every user sees every saved network.
 - VPN and DNS: see the VPN row in section 5.
+- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). A drive asks each person once and then opens by itself ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md); not built yet). Until that is built, whoever opened it has it alone.
 
 ### 6.3 Shared hardware
 
@@ -559,7 +562,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | One user's saved network or paired device is used by another (D35) | Accepted for now; restrictions are Q6 |
 | Each user's apps, runtimes and images fill their folder (D34) | Shown in the storage panel; `flatpak uninstall --unused`; sharing is Q58 |
 | An app damages `~/user` (D26) | Snapshots, change record, mass-change freeze, curation (section 9.1) |
-| A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
+| A VPN carries the other user's traffic | Not allowed from the first version (D455): routes and name lookups by person |
 | Offline tampering with shared config | The machine area: nothing can be planted, and an area built by someone else does not open |
 | Someone puts back an older copy of the machine area | Accepted in v1 (with D110); worst case a removed device or network trusted again. A generation-number check was proposed and not adopted. |
 | Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |

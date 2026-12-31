@@ -1,4 +1,4 @@
-The patches in this folder are not under the repository's MIT licence.
+The patches in this folder are not under the licence of Rouge's own code.
 
 They change xwayland-satellite (https://github.com/Supreeeme/xwayland-satellite, version 0.8.3),
 which is under the Mozilla Public License, version 2.0. The changes are under the same licence.

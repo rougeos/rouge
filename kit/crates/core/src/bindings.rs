@@ -35,3 +35,9 @@ pub fn visible_range(offset: f32, viewport: f32, estimate: f32, count: usize) ->
     let last = last.min(count);
     (first.min(last.saturating_sub(held)), last)
 }
+
+/// How many items of `item_width` stand side by side in a line of `width` points: at least one.
+/// The renderer lays the lines out by the same rule; a test in the backend holds the two together.
+pub fn columns(width: f32, item_width: f32) -> usize {
+    ((width / item_width).floor() as usize).max(1)
+}

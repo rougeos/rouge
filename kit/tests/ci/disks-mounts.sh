@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Whether an opened folder is the root of a mount, and what keeps a volume busy, on real mounts
-# (packages/system/test/disksMounts.mjs; T2035). On GitHub's runner, after the unit suite: mounting
+# (packages/system/test/disksMounts.mjs, T2035; disks-hold.sh, T2325). On GitHub's runner, after the unit suite: mounting
 # takes root and the loop devices, which the suites' container has not, so one of its own image is
 # started with them.
 #
 #   kit/tests/ci/disks-mounts.sh     # needs docker and the box started (box.sh), and the native module
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
-image=$(docker inspect -f '{{.Image}}' kit-box)
+image=$("$repo/kit/tests/ci/box-image.sh")
 exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
   -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node "$image" bash -lc '
     set -euo pipefail
-    command -v mkfs.vfat >/dev/null || dnf install -y -q dosfstools >/dev/null
+    command -v mkfs.vfat >/dev/null || bash tests/ci/install-tools.sh 80 dosfstools
     d=/tmp/disks; m=$d/media
     mkdir -p $m/vol $m/plain $m/held/vol $m/hidden/vol $d/root $d/person
     for n in vol held hidden; do truncate -s 16M $d/$n.img; mkfs.vfat $d/$n.img >/dev/null; done
@@ -23,4 +23,5 @@ exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
     node packages/system/test/disksMounts.mjs $d || code=1
     setpriv --reuid=4000 --regid=4000 --clear-groups node packages/system/test/disksMounts.mjs $d --person || code=1
     umount $m/vol/bound $m/vol $m/hidden/vol || true
+    bash tests/ci/disks-hold.sh $d || code=1
     exit $code'

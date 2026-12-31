@@ -14,11 +14,13 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F28, os/tests/flatpak-guest.py;
-F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, F34, os/tests/flatpak-guest.py;
+F35 and F36, os/tests/x11-flatpak-guest.py; F37, os/tests/media-grant-guest.py; F39,
+os/tests/mixed-open-guest.py;
+F14 and F31, os/tests/apps-service-guest.py), T32 (the translator for 32-bit programs in an app's sandbox: TS1, os/tests/translate-32-sandbox-guest.py), SV (the
+service skeleton rouge-example: SV1 to SV18, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
-answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
+answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -444,6 +446,8 @@ def part_o():
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
     r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    opening = {k: r.pop(k) for k in ("held_opening", "left_while_held", "all_out_opening", "stop_waits_for_it", "opening_answer",
+                                     "left_after", "stop_opening")}
     ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
           and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
           and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
@@ -462,6 +466,17 @@ def part_o():
            "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
            "account is mounted and no mapping of it is left",
            ok, json.dumps(r, indent=1))
+
+    # Done, or refused because its resize was told to end: both are answers.
+    signed_in, answer = opening["opening_answer"]
+    how = "done" if signed_in else "refused by the stop" if refused_by_the_stop(answer) else "neither done nor refused by the stop"
+    ok = (opening["held_opening"] and all(opening["left_while_held"]) and opening["all_out_opening"] and opening["stop_waits_for_it"]
+          and not how.startswith("neither") and opening["stop_opening"].get("rc") == 0 and opening["left_after"] == [[], []])
+    record("O37", "The service's stop waits for a sign-in that is opening its folder, and closes it (T2455)",
+           "a sign-in held with its volume open and mounted, let go 5 s after the stop has begun to sign everyone out, which "
+           "is longer than the 2 s that O34 judges: the stop is still waiting then, the sign-in is answered (done, or refused "
+           "Busy by the stop), the stop ends with 0, and no mapping of the folder and no mount of it is left",
+           ok, f"the sign-in was {how}\n" + json.dumps(opening, indent=1))
 
     b.poweroff()
     b.boot()
@@ -790,8 +805,10 @@ Box.ag_raw = ag_raw
 
 # --- the stress test --------------------------------------------------------------
 
-def new_box(name):
+def new_box(name, disk=None):
     b = Box(name)
+    if disk:
+        sh("qemu-img", "resize", "-q", b.disk, disk)
     b.state["seed"] = A.seed
     b.boot()
     res = b.ag("setup", "u1:admin", "u2", "u3")
@@ -881,7 +898,10 @@ def died_ok(s):
 def part_cde(only=("C", "D", "E")):
     """Parts C, D and E, or those named in `only`, on one machine: the full
     test runs C in a job of its own."""
-    b = new_box("CDE")
+    # 2 GiB more than the test disk's 12. The users' partition stays as it was
+    # for the parts; S-C-died, the last, grows into them. What the image leaves
+    # of 12 GiB was not enough for it once the image had grown.
+    b = new_box("CDE", disk="14G")
     if "C" in only:
         run_part_c(b)
     if "D" in only:
@@ -1450,12 +1470,13 @@ def part_hc():
 LK = {
     "LK1": ("The lock screen's password check says right or wrong and changes nothing", "asked by the leader of a session "
             "of rouge-signin: the right password and the recovery key are right, another is wrong, signed out and signed "
-            "in; the image's header, the area, the mapping and loop devices are as they were, with either header copy "
-            "damaged too; the service killed during a check leaves no loop device"),
+            "in; the image's header, the area, the mapping and loop devices are as they were, but for the recovery key's "
+            "use, which is written down; also with either header copy damaged; the service killed during a check "
+            "leaves no loop device"),
     "LK2": ("Only that leader is answered", "closed with no answer: a child of the leader, a sandbox, a second "
-            "connection, the leader of another PAM service's session, root, the person's other programs; another account's "
-            "leader is told the password is wrong; the leader is answered still"),
-    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program are closed with "
+            "connection, the leader of another PAM service's session, root; the person's other programs cannot connect; "
+            "another account's leader is told the password is wrong; the leader is answered still"),
+    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program, one that may connect, are closed with "
             "no thread for them; the leader connects and checks during a flood, one from inside its session too; "
             "its silent connection stays; half a "
             "password and silence ends the connection after 10 s"),
@@ -1798,18 +1819,18 @@ AC = {
             "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
-            "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
+            "and read for an administrator; a record that cannot be read: its account's file gone, the administrator's "
             "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
     "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
             "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
     "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
             "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
-            "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
+            "done; a new file that cannot be written: not known, with no old file left, and written before the next reply once it can be; no file while the "
             "service is stopped"),
     "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
             "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
     "AC7": ("A person sets their own password", "three wrong ones are free and the right one is then too early, with the seconds; the screens' "
-            "count is not touched, and the recovery key is no password; set: the file says so at the reply, the new one signs in and the old "
+            "count is not touched, and a recovery key that is not theirs is wrong; set: the file says so at the reply, the new one signs in and the old "
             "one does not; the service killed on each side of the step that decides: no reply, one of the two holds, as the file says, and the "
             "wrong tries are forgotten with the old one"),
     "AC8": ("A person removes their own account", "the last administrator is refused; told as it begins, the sign-in screen asked for before the "
@@ -1831,18 +1852,48 @@ AC = {
              "signed out: the files of both say so at the reply, the third person's is not written, and what is so already changes nothing; off "
              "holds with an old revision, and the old press for on is then refused as changed; the service killed while it is set: the next one "
              "has set it, and the others are as they were"),
-    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: their own on, an administrator's off, another's on "
-             "or off, an account that there is not, and their own off from a sandbox; their own off is done; a second administrator sets another's, "
+    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: an administrator's off, another's on "
+             "or off, an account that there is not, and their own off from a sandbox; their own on, as it is, stays; their own off is done, and "
+             "not on again with no desktop to ask at; a second administrator sets another's, "
              "and none from the moment that the right is taken, when their own stays as it is"),
     "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
              "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
              "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s and an old press is "
              "changed within 1 s, and only an account that there is not waits for its end; one that is gone is changed"),
+    "AC14": ("A person makes a new recovery key", "an old press and the old key are refused, with no try; a key is shown and nothing on the disk is "
+             "another than before; a second one meanwhile is busy; the page closed, the account changed or the service killed before Confirm: the old "
+             "one alone opens; confirmed: the file says so at the reply, the new one alone opens and signs in; the service killed on each side of the "
+             "step that decides: no reply, and one of the two alone opens; no key is in a log"),
+    "AC15": ("An administrator adds an account", "refused with no try: anybody else, a name that somebody has or that cannot be; a full disk: space, "
+             "and nothing left; while the key waits there is no account, and the name is taken for another administrator; the page closed, the right "
+             "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
+             "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
+             "it opens; no key and no first password is in a log"),
+    "AC16": ("An administrator gives somebody a new password", "refused with no try: anybody else, their own account, somebody without a third key, an "
+             "old press, a value that cannot be, their own recovery key for the password; a wrong password is one; done: the file says so at the reply, "
+             "the new one opens the folder and the old one does not, every file is whole, the counts of wrong tries are set back, and the person is told "
+             "who did it; the service killed on each side of the step that decides: one of the two alone opens, and it is told only where it was done; a "
+             "password by the recovery key and a sign-in with it are told; no password is in a log"),
+    "AC17": ("A person switches advanced protection on and off", "not while an administrator knows their password, nor for an administrator; the page "
+             "closed: nothing has changed; confirmed: their password and the new key alone open the folder, and an administrator is refused; off by the "
+             "password alone, and then an administrator can again; the service killed on each side of the step that decides, for both; each whole, once"),
+    "AC18": ("Who can give a new password as administrators and folders come and go", "one is made an administrator and the other steps down: the new one "
+             "can; one made by root waits for another's password, and one who was added needs keys of their own; a folder taken back in and a lost pair: "
+             "nobody can, no slot is left over, and the person can allow it again"),
+    "AC19": ("An administrator switches dev mode on and off for themself", "refused with no try: on without a password, off with one, an old press, "
+             "anybody who is no administrator; a sandbox too; a wrong password is one; done: their own file says so at the reply and another "
+             "administrator's never does; on already nothing changes; a restart of the service, which signs everybody out, leaves it; off needs no "
+             "password and any revision does; the recovery key does as the password; the service killed before the change is written down and after: "
+             "off, and on"),
+    "AC20": ("Dev mode goes with the right of an administrator", "taken by another administrator, by the person and by root's request, each with dev "
+             "mode on: the record and their file say off with it, and off when the right is given again; a file written while the right is being "
+             "taken says off; the service killed then: both are gone at the next start; a folder taken back in: off, and the folder's copy does not "
+             "have it"),
 }
 
 
 def part_ac():
-    """AC1 to AC13 (tasks T1813, T1607): what a person's own programs read and ask of the
+    """AC1 to AC20 (tasks T1813, T1607, T2341, T2352): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -1948,6 +1999,70 @@ def part_tr():
     b.poweroff()
 
 
+def part_t32():
+    """The translator for 32-bit programs in an app's sandbox (task T2408;
+    os/tests/translate-32-sandbox-guest.py). With TRANSLATE_32_TRIAL, a tar of
+    programs made by os/translate-32/tests/sandbox.sh, a trial as well, whose
+    facts are recorded and not judged."""
+    title = "A 32-bit program in an app's sandbox runs only while the translator is switched on"
+    crit = ("In a signed-in person's Flatpak app, under the sandbox's filter: a 32-bit program is ended (exit 159) with the "
+            "translator off; after `systemctl start rouge-translate-32` it writes its line and ends as written; after "
+            "stop it is ended again and nothing is registered")
+    if A.arch != "x86_64":
+        record("TS1", title, crit, "recorded", "the translator is x86_64 only")
+        return
+    trial = os.environ.get("TRANSLATE_32_TRIAL")
+    b = Box("T32")
+    b.netdev = ",restrict=on"
+    if trial:
+        # Whole blocks: a disk's end is otherwise cut off.
+        disk = os.path.join(A.work, "trial.raw")
+        shutil.copyfile(trial, disk)
+        os.truncate(disk, (os.path.getsize(disk) + 1048575) // 1048576 * 1048576)
+        # A screen and a way to take its picture, for the trial's window; a socket path has a length limit.
+        qsock = os.path.join(tempfile.mkdtemp(prefix="t32-"), "qmp.sock")
+        atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
+        b.extra_args = ["-drive", f"file={disk},format=raw,if=none,id=t32,readonly=on",
+                        "-device", "virtio-blk-pci,drive=t32,serial=t32", "-vga", "none",
+                        "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    b.boot()
+    for name, dst in (("flatpak-guest.py", "fg.py"), ("flatpak-repo.sh", "flatpak-repo.sh"),
+                      ("translate-32-guest.py", "g40.py"), ("translate-32-sandbox-guest.py", "t32.py")):
+        b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{dst}")
+    b.ag("setup", "u1")
+    b.ag("prep", "u1", "in")
+    _, out = b.run("python3 -I -B /run/ag/t32.py u1 2>/run/ag/t32.err", timeout=900)
+    try:
+        r = last_json(out)
+    except ValueError:
+        r = {"harness_error": out[-2000:]}
+    want = {"filter": "2\nexit 0", "off": "exit 159", "on": "ran32\nexit 7", "off-after": "exit 159"}
+    got = {k: r.get(k, "").replace("\r", "") for k in want}
+    switched = [r.get(k, {}).get("registered") for k in ("start", "stop")]
+    record("TS1", title, crit, got == want and switched == [True, False], json.dumps(r, indent=1))
+    if trial:
+        _, out = b.run("python3 -I -B /run/ag/t32.py u1 /dev/disk/by-id/virtio-t32 2>/run/ag/t32.err", timeout=2400)
+        try:
+            r = last_json(out)
+        except ValueError:
+            r = {"harness_error": out[-4000:]}
+        record("TS2", "The trial: the translator's test programs in the sandbox", "recorded, not judged",
+               "error" if "harness_error" in r else "recorded", json.dumps(r, indent=1))
+        r = {}
+        for step, args in (("shown", "window /dev/disk/by-id/virtio-t32"), ("end", "window-end")):
+            _, out = b.run(f"python3 -I -B /run/ag/t32.py u1 {args} 2>/run/ag/t32.err", timeout=900)
+            try:
+                r[step] = last_json(out)
+            except ValueError:
+                r[step] = {"harness_error": out[-4000:]}
+            if step == "shown":
+                picture = os.path.join(os.path.abspath(A.out), "t32-window.png")
+                qmp(qsock, "screendump", {"filename": picture, "format": "png"})
+        record("TS3", "The trial: a 32-bit program with a window in the sandbox", "recorded, not judged",
+               "error" if any("harness_error" in v for v in r.values()) else "recorded", json.dumps(r, indent=1))
+    b.poweroff()
+
+
 # --- the parts --------------------------------------------------------------
 # The one table of the parts (task T1498). A part is one row: its function,
 # the job of the short test that runs it, the job of the full test (run by
@@ -1979,14 +2094,16 @@ TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
+    # A 32-bit program in an app's sandbox (T2408; a start, one account, five runs).
+    Part("T32", part_t32, "O", "O", ids=("TS1",)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F38", "F39", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
-    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
+    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
@@ -1994,7 +2111,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 13)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 20)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
@@ -2011,7 +2128,7 @@ TABLE = [
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 3) + ("F21",)),
-    Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14)),
+    Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17", "SV18")),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.
     stressed("F", part_f, "short-9"),

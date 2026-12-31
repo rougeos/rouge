@@ -1,0 +1,62 @@
+# At sign-in, before anything of the session: the account's own copy of an app
+# of the image that is not newer than the image's is removed, and its data kept
+# (T515, D403; src/sweep.rs, os/docs/apps.md).
+[Unit]
+Description=Older copies of the system's apps are removed
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps.md
+# Over before an app, what a sign-in starts by itself, the compositor's apps of
+# the last time or the App Store can run. Nothing requires it: a sign-in never
+# fails for it.
+DefaultDependencies=no
+# It is wanted by default.target, the manager's first start, and ordered ahead
+# of basic.target in it.
+Before=basic.target shutdown.target
+Conflicts=shutdown.target
+ConditionEnvironment=FLATPAK_USER_DIR
+# Nothing is started where the account has no copy under an id of ours, which
+# is the usual case. The names are those of the image's list of kept ids
+# (os/files/flatpak/reserved-ids); the element of this unit fails if they
+# differ. The third is left by a run that was cut off (src/sweep.rs).
+# The folder here is the one that the program gets as FLATPAK_USER_DIR (the
+# account service's generator).
+ConditionPathExistsGlob=|%h/config/flatpak/app/com.rougeos.*
+ConditionPathExistsGlob=|%h/config/flatpak/runtime/com.rougeos.*
+ConditionPathExists=|%h/config/flatpak/.rouge-sweep
+
+[Service]
+# Beside the desktop, not among the apps, as rouge-apps.service (spec 32).
+Slice=session.slice
+# It says it is ready when it is done, or after 5 s, and goes on.
+Type=notify
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-apps/rouge-apps --sweep
+TimeoutStartSec=30
+# None of the mounts, for the reason that rouge-apps-rules@.service gives: our
+# Flatpak writes what an app exports by the image's rules only where their files
+# are root's. The program closes the person's files to itself (Landlock).
+UMask=0077
+NoNewPrivileges=yes
+# The word to the service manager.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Landlock, by which the program closes the files.
+SystemCallFilter=@sandbox
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# No session bus: it starts only after basic.target, which waits for this
+# unit, so a call of Flatpak's to it would hang until the 5 s are over.
+Environment=DBUS_SESSION_BUS_ADDRESS=disabled:
+# No trigger through Flatpak: it would start a sandbox, which a closed process
+# cannot (src/sweep.rs runs them itself).
+Environment=FLATPAK_TRIGGERSDIR=/nonexistent
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=64

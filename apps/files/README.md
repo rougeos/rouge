@@ -5,8 +5,30 @@ Files (`com.rougeos.Files`) ships directly in the OS image with Kit
 The [development play set](../../os/elements/kit/play.bst) uses the
 [Files element](../../os/elements/apps/files.bst) on the development
 and test images. Select **Files** on the development strip to browse
-Home (`~/user`). This read-only version opens folders and filters the
-current listing by name. It cannot open documents or modify files.
+Home (`~/user`). Open folders, filter the listing by name, create a
+folder or rename a file or folder.
+
+Use **New Window** (Command+N, or Ctrl+N if Control is your shortcut key)
+to open the current folder again. The new window starts with nothing
+selected, an empty search field and no history. The original window
+keeps its selection, search and history. On a PC keyboard the logo key
+serves as Command.
+
+Choose **Open Folder** in the dock to open that folder in a new window.
+Any Files windows already open keep their place.
+
+In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
+a folder in the current location. Select a single item and press Return
+to rename it in place in Large Icons, List or Columns. Return accepts
+the name and Escape cancels.
+Neither action replaces an existing item.
+
+The field starts with the name you see. Large Icons and Columns show
+the full name and select the part before the extension. If `Lake.jpg` appears
+as `Lake`, entering `Shore` keeps the original extension. Entering
+`Shore.png` offers `Shore.png` and `Shore.png.jpg`. When `Map.jpg` and
+`Map.pdf` share a folder, both extensions stay visible even if a search
+hides one of the files. Rename selects just `Map`.
 
 ## Offline build
 
@@ -36,13 +58,13 @@ The launcher reads `app-id` to provision this app’s own folders. Keep
 catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
 draft. Files uses English by default.
 
-Files adds no external npm or Cargo packages. The bundle uses the
+Files adds no external JavaScript or Cargo packages. The bundle uses the
 workspace’s React, React Reconciler and Scheduler. Kit supplies their
 licenses, the shared fonts and the runtime. Keep
 [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
-even when the play set is absent. Files is MIT-licensed and carries no
-other data files.
+even when the play set is absent. Files is licensed under
+[`GPL-3.0-only`](../LICENSE) and carries no other data files.
 
 ## Runtime
 
@@ -82,21 +104,48 @@ The desktop entry, user unit and manual start all read those defaults.
   From a checkout, use `kit-react dev` for automatic provisioning under
   the development ID. A direct `kit-react start` needs `XDG_DATA_HOME`
   set to an existing data folder for the declared ID.
-- Kit owns `com.rougeos.Files` on the session bus for this process. The app
-  needs no extra base service, network connection or privileged helper.
+- Kit owns `com.rougeos.Files` on the session bus for this process.
   Activating an open window leaves its selection intact. Activation
   without a window opens Home.
 - Files declares `inode/directory`. For example, ask it to show a folder
   with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
-  It opens one readable folder in Home, reusing the window if visible.
+  It opens one readable folder in Home. When several windows are open,
+  the request stays with the one focused when it arrived, even if focus
+  moves while Files reads the folder. Closing that window cancels the request.
   A request for the current folder preserves the selection.
   With `opensWithin` set to `home`, Kit refuses a folder outside Home or
   a link that leads outside before raising or opening a window. The caller
   gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
   regular files before delivery. Files still checks the location and
   readability itself and declines multiple paths, links and `..` steps.
-- Closing a browser retires its key and leaves the folder cache running.
+- Closing a browser retires its key. The other windows, shared folder
+  cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
+
+## External disks
+
+The Linux app shares Kit’s disk service across windows. Home stays
+available when the service is absent. Select a volume under External
+Disks to browse it. Each opening gets its own folder reader and navigation
+history. Closing the drive returns the window to its saved Home location.
+New Window starts in the same folder on the same opening of the drive.
+It gets its own reader and starts with no selection. The saved row for
+that new window points to Home, so restoring it cannot reopen the drive.
+Volume browsing leaves Home edits, external file requests and the
+Open and Save dialogs unchanged.
+
+Eject in the sidebar or toolbar applies to the entire drive. A spinner
+stands in the button meanwhile. An ejected drive leaves the sidebar, also
+a card that stays in its reader, until a volume of it is opened again.
+The desktop handles a drive that an app is using. Files says in a dialog
+that a drive could not be ejected or opened.
+
+The Linux `files-home` checks include the three External disks canvas
+scenes and a test service with different files in Home and on the drive.
+For an installed trial use disposable media. Open one partition, enter
+a folder, then eject from its sibling. Check both rows and the return
+to Home, including a Home folder with the same name. Repeat during a
+write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
 
@@ -107,8 +156,7 @@ view and preferred sidebar width. The first defaults are List and 200
 points. Restoring a saved browser instead keeps its own choices. Opening
 a row in the background does not count as focus.
 
-The store supports all three view names. The installed browser still
-draws List and opens one browser window.
+The store supports all three view names. Each browser currently draws List.
 
 When a window closes explicitly, Files records its desktop placement ID
 and deletes its row in one transaction. The first new window may reuse
@@ -117,9 +165,12 @@ the new window where the old one was. Activation still opens Home and
 an Open request still shows the requested folder. Callbacks from the old
 window have only its retired key.
 
-Files supplies the placement ID on the first frame. Restoring an open
-window after a session restart also needs the desktop to return that ID
-and Files to match it to the saved key (T426, T1684).
+Files supplies the placement ID on the first frame. After a restart the
+desktop offers IDs from front to back. Files matches them to saved keys,
+skips unknown, repeated and already open placements, and creates the
+matching windows together. Each folder loads independently. A late offer
+can add windows without replacing a folder someone just opened
+(T426, T1684, T1709).
 
 During a visit, a refresh or a trip Back or Forward keeps a highlight
 when the exact name and kind still match. A save that replaces a regular

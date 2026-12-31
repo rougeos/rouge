@@ -29,6 +29,11 @@ ProtectSystem=strict
 # Said outright, as every service of the system does (os/tools/service-check). It writes nothing
 # there; the bus's socket can still be connected to.
 ReadOnlyPaths=/run
+# Where the desktop reads for which apps a drive is held (holds.json), and which requests to keep the
+# screen on are open (awake.json): this program goes on with those when it is started again. For whom a
+# drive was held it finds out anew, and clears that list itself as it starts. The unit has one command.
+RuntimeDirectory=rouge-portal
+RuntimeDirectoryPreserve=restart
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
 # No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
@@ -55,8 +60,9 @@ MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
 MemorySwapMax=0
 # 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry. Each of the
-# last may ask Flatpak, a program of some 4 threads and 10 MB, for 10 ms (measured).
-TasksMax=32
+# last may ask Flatpak, a program of some 4 threads and 10 MB, for 10 ms (measured). And two looks for
+# the web browser at a time, each with at most 10 threads of its own (links.rs).
+TasksMax=64
 
 [Install]
 WantedBy=graphical-session.target

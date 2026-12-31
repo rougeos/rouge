@@ -73,6 +73,9 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 
 ## Style
 
+- **Spaces come from the recipes.** A padding, a margin or a gap is what [spacing.md](spacing.md)
+  says for its place (`gap-controls`, `p-panel`), never a new number; `yarn test` refuses one off
+  the set.
 - **Every style is a Tiwi component.** An element's look is declared once, in the Style section,
   as `tiwi.view`, `tiwi.text`, `tiwi.scroll` and so on, or `tiwi(Base)` to extend a component,
   and is given a name that says what the element is (`Track`, `Thumb`, `Header`, `Layout` for the
@@ -96,11 +99,19 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   a single class string (`selected: …`) is a boolean, `$selected`. Defaults are declared with
   `$defaultVariants`. A variant's key is a style word (`selected`, `disabled`, `compact`), not a
   predicate: it names the look, and the prop that drives it carries the predicate
-  (`$selected={isSelected}`).
+  (`$selected={isSelected}`). A number is refused as a key: `two: "line-clamp-2"`, not `2: …`.
+- **A value made of parts is written in one variant.** A transition's time and curve, a position's
+  edges, a border's widths, the corners, a shadow or ring and its color, a gradient, an offset and a
+  line height may have parts in the base and in one variant, not in two that can both be on (two
+  `$` variants, or `dark:` and `sm:`): only one variant's value would be drawn, so the build refuses
+  the two and names them. The values of one group are never on together.
 - **`Row` and `Column`** are what an arranging element starts from: `flex`, a direction and
   `min-w-0`, nothing else. A component extends them with what it adds, ``tiwi(Row)`items-center
   gap-2` ``; conflicting utilities resolve by intent. A plain `tiwi.view` is for an element that
   is not a flex container or that wants its content's minimum width.
+- **`grow` or `flex-auto`.** `grow` (and `flex-1`) shares the room without looking at the content;
+  `flex-auto` starts from the content, which is what a box in a `flex-wrap` row needs to take a line
+  of its own when its content does not fit.
 - **Motion names its purpose.** Something that moves takes the standard set's class for what it is
   doing (`motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-follow`,
   `motion-dismiss`, with `-out` for the way away), and something that appears or leaves takes

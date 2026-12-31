@@ -17,6 +17,9 @@ const STATE = process.env.MATERIAL_STATE ?? "";
 interface State {
   readonly isShown: boolean;
   readonly hasShadow?: boolean;
+  /** In the surface of the display's size, half a point lower: between whole points, where a plate
+   * centered in an odd room lies. */
+  readonly isBetween?: boolean;
   /** 40 points further to the end, where it goes on a curve. */
   readonly isAside?: boolean;
   /** Corners that are quarter circles, which the compositor does not draw. */
@@ -52,6 +55,10 @@ const Whole = tiwi.view`
   w-full
   h-full
   pt-[20px]
+
+  ${{
+    between: "pt-[20.5px]",
+  }}
 `;
 
 const Room = tiwi.view`
@@ -107,7 +114,7 @@ const App: FC = () => {
     const timer = setInterval(() => setState(readState), 50);
     return () => clearInterval(timer);
   }, []);
-  const { isShown, hasShadow = false, isAside = false, isCircular = false, isWhole = false, display } = state;
+  const { isShown, hasShadow = false, isAside = false, isCircular = false, isWhole = false, isBetween = false, display } = state;
   const plate = (
     <Room>
       <Gap $wide={isAside} />
@@ -130,7 +137,7 @@ const App: FC = () => {
       )}
       {isShown && isWhole && (
         <ShellSurface name="whole" level="aboveAll" display={display}>
-          <Whole>{plate}</Whole>
+          <Whole $between={isBetween}>{plate}</Whole>
         </ShellSurface>
       )}
     </>

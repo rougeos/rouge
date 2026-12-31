@@ -61,7 +61,7 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 | `kind` | What it means | To the person |
 | --- | --- | --- |
 | `picture` | `image`, `format`, the file's own size (`original`; a PDF page's in points), `page` and `pages` | |
-| `unsupported` | Not one of `formats`; or there is no decoder here (macOS, the canvas, a Flatpak whose framework extension has no helper, and any PDF in a Flatpak) | No preview for this file |
+| `unsupported` | Not one of `formats`; or there is no decoder here (macOS, the canvas, or a Flatpak whose framework extension has no helper; an extension from before T2647 answers so for any PDF) | No preview for this file |
 | `damaged` | A format we read, broken or cut short | The file is damaged |
 | `locked` | A PDF that needs a password | |
 | `noSuchPage` | `pages` says how many there are | |
@@ -102,7 +102,7 @@ if (read.kind === "pixels" && !signal.aborted) {
 
 ## Tests
 
-`npm test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux
+`yarn test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux
 and macOS.
 
 The real helper is only on the base's image, so it is checked there, by a script the image's tests

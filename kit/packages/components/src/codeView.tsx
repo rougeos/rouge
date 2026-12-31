@@ -92,7 +92,7 @@ const Header = tiwi.view`
   gap-2
   h-9
   ps-3
-  pe-1.5
+  pe-2
   border-b
   border-line-0
   shrink-0
@@ -108,8 +108,8 @@ const Title = tiwi.text`
 const Badge = tiwi.view`
   flex
   items-center
-  h-[18px]
-  px-1.5
+  h-4
+  px-1
   rounded-md
   corner-continuous
   bg-fill-3
@@ -128,7 +128,7 @@ const Spacer = tiwi.view`
 
 const NoteBand = tiwi.view`
   px-3
-  py-1.5
+  py-2
   border-b
   border-line-0
 `;
@@ -151,7 +151,6 @@ const Gutter = tiwi.view`
   items-end
   py-3
   ps-3
-  pe-2
   shrink-0
 `;
 

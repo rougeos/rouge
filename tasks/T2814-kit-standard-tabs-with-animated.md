@@ -1,0 +1,52 @@
+---
+id: T2814
+title: Kit — Standard tabs with animated insertion for Terminal
+status: in-progress
+owner: Kit agent (tabs)
+area: kit
+created: 2026-12-30
+updated: 2026-12-30T23:34Z
+waiting: the owner
+parent: T507
+preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
+---
+
+## Goal
+
+The owner in Terminal T507, 2026-12-30
+“We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).”
+
+Terminal opens with one Shell tab. A press on New Tab should add a tab, select it and animate the change. Switching sessions restores each session’s tabs and current selection. The app owns the terminal panes inside each tab.
+
+See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at 549f2ca213. Its local tab buttons are placeholders until Kit supplies the shared control.
+
+## Thread
+
+- 2026-12-30T23:32Z agent, iteration 1: The standard tabs are ready to try. Press Open Preview: it is a small Terminal window. Press + to add a tab, close one with the x that shows under the pointer, and pick another set of tabs in the menu at the left ("Many Tabs" has more than fit). The switches above narrow the window or turn motion off.
+  - A new tab grows out of the end of the row, and the white shape slides to it. Closing runs the other way.
+  - Tabs share the width equally. When they get too narrow the row scrolls, and it fades on the side where there are more.
+  - One thing I am still having repaired: the name of a new tab is cut for a moment while the tab opens.
+  - Two questions:
+  - 1. When you click another tab, the white shape slides over to it. Keep that, or should it change at once? I would keep it.
+  - 2. The x shows only under the pointer. Is that right, or should the selected tab always show it? I would leave it as it is.
+
+## Done when
+
+- [ ] Show the owner the shared control with one and several tabs. Add a tab and show the new selection, including with reduced motion.
+- [ ] Check the narrow toolbar, keyboard focus and screen reader selection. Give Apps the interface and adoption example for T507.
+
+## Log
+
+- 2026-12-30T22:32Z assigned: Kit agent (tabs)
+- 2026-12-30T22:32Z started
+- 2026-12-30T22:32Z A design agent has it, on kit/t2814-tabs. First comes a live version for the owner to try; the checks and Apps' adoption example follow once the owner says the design is right.
+- 2026-12-30T22:35Z Read the sample toolbar, Cosmos and the segmented control. Writing the control: tabs shrink to a least width then scroll, a new tab grows from no width, the raised selection slides to it. Added Apps' two cases to the entry: one tab beside New, and overflow in a toolbar shared with other controls.
+- 2026-12-30T22:37Z First version pushed to kit/t2814-tabs (2f738c4b3d): Tabs in the library, the entry Components/Tabs / Tabs, renders in light and dark, type check and structure checks pass. A driven run on a hosted arm64 runner is going.
+- 2026-12-30T23:03Z Driven on a hosted arm64 runner: three quick adds, closing middle and selected tabs, arrows, Delete, a narrow toolbar, one tab beside New, session switching with no motion, reduced motion immediate. Fixed from what the pictures showed: a closing tab lost its name at once; a row that scrolls jumped on add and close; long names made tabs uneven. Checking the last fixes now.
+- 2026-12-30T23:13Z Ready for the coordinator's look, on kit/t2814-tabs. The entry is Components/Tabs/Tabs, with its switches in the entry itself. The last driven run shows no jump on add or close, also in a narrow toolbar that scrolls; reduced motion is immediate; switching sessions does not animate. Not seen: a Mac window with real input, or a screen reader. The full checks come after the design is settled.
+- 2026-12-30T23:14Z Looked at by the coordinator at 1068575437, not posted yet. Three repairs first: the selected tab's shadow is cut off at the bottom, a divider runs through a name while a tab is added, and nothing shows that there are more tabs than fit. Apps has the proposed interface.
+- 2026-12-30T23:17Z Coordinator's three repairs and the keyboard check: shadow has room inside the scroll area, dividers move with their tabs, rows with more tabs fade. Pushed; driving it on a hosted runner.
+- 2026-12-30T23:31Z preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
+- 2026-12-30T23:31Z Three repairs made and driven on a hosted runner (ac59606394): the selected tab's shadow is whole, dividers move with their tabs (a closing tab keeps its own), rows with more tabs fade and the selected tab stays clear of the fade by keyboard and by the app's own selection, to both ends. Preview set. For the coordinator's look; not posted to the owner.
+- 2026-12-30T23:32Z Iteration posted at ac59606394, looked at by the coordinator in the pictures (light and dark, a scrolled row, the frames of adding and closing). Not seen: a real Mac window. One repair goes on: a new tab's name is cut inside the white shape while the tab opens.
+- 2026-12-30T23:34Z Coordinator's repair: a tab's name cut while it grows or closes. Tried on the branch without saving into the preview's files; driving it on a hosted runner.

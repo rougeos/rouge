@@ -9,6 +9,17 @@ In short:
 - Both come from **our own source**, in Flatpak's native format (an ostree repository), as plain files.
 - The keys a machine trusts are **in the OS image only** (`/usr/share/ostree/trusted.gpg.d`), never in an account. So changing a key is an OS update.
 
+## The image's own installation
+
+Apps that come with the system, sandboxed (D191, task T515). In the TEST/dev image only, as long as the framework is.
+
+- **Where:** `/usr/share/rouge/flatpak/core`, which `/etc/flatpak/installations.d/rouge.conf` names "rouge" (`flatpak list` shows it in its column "installation"). Read-only with the rest of `/usr`, verified with it, and replaced by an update of the OS. A person cannot remove an app from it.
+- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
+- **How:** `os/elements/delivery/core.bst` installs them with the image's Flatpak, offline, from a repository it makes (`os/files/delivery/core/make-installation`). It is a script element, so that the installation can be made at its own path in the sandbox: our Flatpak puts an app under one of our ids there and nowhere else, and refuses everything without the list of those ids (`rouge/flatpak-config.bst`). The repository's second copy of the file contents is left out; apps start from the deployed files.
+- **Once on disk and once in the download:** the image step makes each of its files that is identical to one elsewhere in `/usr` a hard link to it (`os/files/oci/link-identical.py --only`), and gives its folders the time 0, as Flatpak does, so that the caches in the Platform hold.
+- **Rights:** an app is in it only when each line of its metadata is in its list under `os/files/delivery/core/rights`, under the same group. A new line, or a new app, stops the build; the element tries that itself with one line added. A new right is a change to that list, to be read as one. Our own sections are listed word by word too, also where one gives no right (`[X-Rouge] follows-shortcut-key`): an unknown word there stops the build.
+- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
+
 ## What a build makes
 
 Five elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
@@ -18,12 +29,15 @@ Five elements in `os/elements/delivery/`. No image depends on them, and `os/file
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
 | `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template, with the catalog reader as its helper (T2068) |
 | `files-trial.bst` | Files of the same commit under a trial's id, `org.example.FilesTrial`, as `kit-react package --id` makes it for anyone. For test DL5 only |
+| `app-store.bst` | Software, `com.rougeos.Store`, built as the TEST app is (T2397): [below](#software) |
 | `app-store-catalog-reader.bst` | Software's catalog reader, the one compiled program its app's package carries (T2068): [below](#an-apps-own-compiled-program) |
-| `repo.bst` | the framework and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
+| `repo.bst` | the framework, Software and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
 
-**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have. The helper with its decoders adds 1,850,496 bytes to the extension on x86_64 and 1,872,136 on arm64 (the build of base run 51810335045), of an extension whose files are 139.6 MB and 131.3 MB.
+**Pictures and PDF pages** (T1017, T2647). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` and `poppler/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The helper with the decoders of pictures adds 1,850,496 bytes to the extension on x86_64 and 1,872,136 on arm64 (the build of base run 51810335045), of an extension whose files are 139.6 MB and 131.3 MB.
+
+**PDF** needs Poppler, which the stock Platform does not have. `delivery/poppler.bst` puts freedesktop-sdk's own `pdfinfo`, `pdftoppm` and `libpoppler` into `files/libexec/rouge/poppler/` (`bin`, `lib`, `licenses`, `NOTICE`); with `page` they add 5,709,374 bytes installed (2,180,226 compressed) on arm64, measured the same way on the two elements' files, and 6,133,222 (2,378,742) on x86_64 (the files' sizes summed, and the compressed objects of a Flatpak repository). The other libraries they link are in the Platform (`os/files/delivery/poppler-libraries`, checked at each build). Poppler is GPL-2.0 or GPL-3.0 and the framework is not: the two are programs of their own that `page` starts with a library path of their own, nothing else may link `libpoppler` (the build fails), and publishing the extension means offering Poppler's source with it: the NOTICE names the version and the address.
 
 `framework.json`, beside the extension, holds the names an app's packaging needs: `extension`, `branch`, `platform`, `directory`, `libraries`, `start`, `app_branch`. They are written there once.
 
@@ -60,7 +74,7 @@ title=…
 The folder is empty today: the source has no address. At each sign-in, `rouge-flatpak-remotes` reads it and makes sure the account's source is:
 
 - checked, with `gpg-verify` and `gpg-verify-summary` both on;
-- at the image's address;
+- at the image's address, which a list of contents cannot move (`url-is-set`);
 - without a key file of its own in the account, and without a `gpgkeypath`. A key file there would be used **instead of** the image's folder.
 
 Anything else is put right in one replacement of the configuration file. If it still cannot be read as checked, the source is removed: better no source than one that is not checked. A source the person disabled stays disabled.
@@ -70,9 +84,56 @@ It is written with `ostree remote add --force` and not with `flatpak remote-add`
 - a `.flatpakrepo` file with no `GPGKey` is added with the checks **off**;
 - from an address, Flatpak writes the address first and the checks after. A crash between the two leaves a source that is not checked.
 
-Flathub is handled as before: its file holds its key, and a source that exists is not touched. A `.flatpakrepo` file with no key is now refused.
+Of Flathub only the key is kept: [below](#the-key-of-a-source-that-the-image-does-not-keep). A `.flatpakrepo` file with no key is now refused. Flatport is one that the image keeps: [below](#someone-elses-source-that-the-image-keeps).
 
 **What this does not do.** The configuration is the account's own file. A program that runs as the person, outside a sandbox, can turn the checks off until the next sign-in.
+
+## The order of the sources
+
+A new computer knows three sources: ours, Flatport, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
+
+- A line may say `confirmed`: every app of that source counts as confirmed (D443). It holds for the source and is never read from an app.
+- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. Flatport is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
+- A source without a line comes after the others. Ours is in the list already, though it has no address yet.
+- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, a word that is neither of the two, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
+- An installed app stays with its source, at every update. The order is for an install.
+- None of them can offer an app under our own ids ([apps.md](apps.md)).
+
+## Someone else's source that the image keeps
+
+A source of someone else's whose keys the image also has as a file, `/usr/share/rouge/flatpak/keys/<name>.gpg`, is the image's in every account, as ours is: its address and its keys (T1600). Flatport is one. The build makes that file from the `GPGKey` line of the source's own `.flatpakrepo`, so its keys are written in one place.
+
+At each sign-in `rouge-flatpak-remotes` compares the account's entry and key file with the image's. When something differs:
+
+1. the list and the catalogue that came under the old entry are put away, and are asked for anew;
+2. the account's key file is replaced by the image's, whole, never added to;
+3. the entry is written anew, whole; a source that the person switched off stays off.
+
+A sign-in that is cut in between is made good by the next one. If the keys cannot be written, the entry stays as it was, and `rouge-apps` makes no use of the source.
+
+**A name that the image gives to such a source is the image's.** If an account has a source of the person's own under it, that entry becomes the image's at the next sign-in. Think of it when you choose the name of the next one.
+
+So **a system update replaces or withdraws any of its keys, also all of them at once**, in accounts that exist already: also one that nobody was signed in to during the update, and one that has the source switched off. `rouge-apps` compares the key file too, before each use. Between the start of the new image and the sign-in's step it makes no use of the source.
+
+**Its keys are never ours, and ours never its.**
+
+- Ours are the image's folder `/usr/share/ostree/trusted.gpg.d`. Its keys are not put there, so they sign nothing of ours.
+- ostree leaves that folder out for a source that has a key file of its own in the account. That is why the keys are a file there, and not a path in the entry (`gpgkeypath`): beside a path, the folder counts as well, and our keys would be good for its list.
+
+**Changing its keys.** The maker signs the list and the newest commit of everything it publishes with the new keys, and with the old ones for as long as computers may still have the image from before. A computer with the old image refuses what only a new key has signed, and one with the new image what only an old one has. An empty `GPGKey` withdraws them all: the image then no longer has this source. `rouge-apps` does not name it in `List`, nothing of it is taken any more, and what is installed stays.
+
+## The key of a source that the image does not keep
+
+Flathub is the person's to set: its entry is written once, when the account gets the source, and never again. Its key is the image's (T2343). At each sign-in `rouge-flatpak-remotes` compares the keys of the account's `flathub.trustedkeys.gpg` with the `GPGKey` line of the image's `flathub.flatpakrepo`: each key, whether it is revoked or ended, until when, and what it may do. When they differ, the list and the catalogue of the source are put away and the key file is replaced, whole.
+
+- **So a system update replaces, extends or withdraws Flathub's key** in accounts that exist. An empty `GPGKey` line withdraws it: the source then accepts nothing, and what is installed stays.
+- **A mirror stays.** The address, a filter, a subset, the priority and the switch are not looked at. The key is put right at a mirror's address too: a true mirror serves Flathub's own signatures, so it needs that key, and a key that is withdrawn must not stay trusted there.
+- A mirror that signs with a key of its own belongs under another name. Under `flathub` its key is replaced at each sign-in.
+- A file that is missing or damaged is written again. An image file that cannot be read changes nothing.
+- An account whose key is the image's is left as it is, though the bytes differ: ostree adds notes of its own to a key that it writes.
+- Changing the address of Flathub in the image reaches new accounts only.
+
+**When to act.** A build fails 60 days before the image's key ends, and every build prints the last day for the new one (`os/tools/key-days`). Flathub's present key ends on 2027-06-14, so the new one has to be in an image before 2027-04-15 (T1172). A computer that has not taken that image by 2027-06-14 gets nothing new from Flathub until it does.
 
 ## What our apps see of the person's folder
 
@@ -183,18 +244,35 @@ The build refuses a program the stock Platform could not start (`os/files/delive
 
 The image job of a base run builds the element by name, since no image depends on it.
 
+## Software
+
+Software (`com.rougeos.Store`, `apps/app-store`) is the first real app packaged this way (T2397): `delivery/app-store.bst`, in the TEST/dev image's own installation only. The element's steps are `os/files/delivery/package-app APPFOLDER APPID ARCH`, so that the next app's element (Terminal's, T2723) is a copy of it with its folder, id and options. The new app's metadata is listed, line for line, in `os/files/delivery/core/rights/<id>`; `delivery/repo.bst` takes it; `own-elements`, `product-absent` and `app-date-check` name the element.
+
+Its rights are a window, the graphics card and the apps service's socket, read only, which the image grants to its id alone (`rouge/flatpak-config.bst`). Its helper is the catalog reader, built natively for each processor.
+
+It only reads (`List`, `Watch`, `Text`, `Art`). **Nothing on a computer asks a source for its catalogue yet**, so a person's Software shows none until something calls `Refresh`; G7 stands in a source of its own and calls it (`os/tests/software-guest.py`).
+
+## Cosmos
+
+Cosmos (`com.rougeos.Cosmos`, `apps/cosmos`), our browser, is packaged as Software is (T2731): `delivery/cosmos.bst`, in the TEST/dev image's own installation only. It is not in `delivery/repo.bst`, since an app is not published without the extensions it names, and the web engine may not be published yet ([web-engine-delivery.md](web-engine-delivery.md)). `delivery/core.bst` exports it and the engine itself and installs both.
+
+Its rights are a window, the graphics card, sound and the network, with the framework's extension and the web engine's. The sound server's socket carries recording too; the microphone stays shut until the person says yes (T2299). It is in `no-folders.list`, so its sandbox has no folder of the person's and none of the two style files that the override for all apps gives. **Its pages are not shut in**: see [the engine's page](web-engine-delivery.md#a-product-may-not-take-it). Until the protection of pages is in (T2732), Cosmos is for test images and local pages only.
+
+What it adds on x86_64, measured from the engine's repository: the extension is 388 MB on disk and 165 MB compressed, once (the installation keeps no second copy in its repository). Of that, `libcef.so` is 285 MB with no debug symbols, the 220 locale files are 52 MB, of which the person uses few, and the resources are 26 MB. arm64 is not measured.
+
 ## What a real app's element changes
 
-`test-app.bst` with these differences:
+`app-store.bst` is the example. Against `test-app.bst`:
 
 - its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
 - its id is `com.rougeos.<Name>`, exactly three parts: Flatpak lets an app own the bus names under its id, and refuses an id of fewer than three parts, so no other app's id can be the beginning of ours (T661);
-- its line in `no-folders.list`, if it needs none of the person's folders;
+- its line in `no-folders.list`, if it needs none of the person's folders (Software has an override of its own from its grant);
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
 
 ## Known
 
 - **A second start of an open app reaches the one that is open** (T661): it ends with 0, no second window opens, and DL1 checks both. Whether the open window then comes to the front has not been seen with a person's press.
+- **`flatpak enter` does not work on an app that has the network**: such an app is in the person's network (T2143), which the command joins too late. On a development image, run a shell in the app's own sandbox instead: `flatpak run --command=sh APP`.
 
 ## Not built
 

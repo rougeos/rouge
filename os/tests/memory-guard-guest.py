@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Test MG1 (task T1308), inside the booted TEST image, as root: the memory
-guard as shipped and with pausing switched on. The host judges the last
-line, a JSON object of checks, and keeps the rest as evidence.
+guard as the TEST image has it, pausing, and as an image without the desktop
+has it, only watching. The host judges the last line, a JSON object of checks,
+and keeps the rest as evidence.
+
+With `pausing off` or `pausing on` it only does that (test M1).
+
+With `tries PID UID GUARD GROUP` it is a program of a person's that is not
+their desktop, and tries to end another person's pause.
 
 With `leader DIR` it is the other side: the leader of a session of our
 sign-in, which does what the compositor will do over the guard's socket.
 """
+import ctypes
 import errno
 import json
 import os
@@ -15,19 +22,24 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 
 GUARD = "/run/rouge/memory"
 ACCOUNTS = "/run/rouge/memory-accounts"
 NAME = "com.rougeos.MemoryGuard."
-PAUSING = "/usr/share/rouge/memory-pausing"
+# What rouge/memory-pausing.bst installs under /usr/lib/systemd, and what of it
+# is a drop-in: masked under /run, the image is as one without the desktop.
+SOCKETS = ["rouge-memory.socket", "rouge-memory-accounts.socket"]
+DROP_INS = ["system/rouge-memory.service.d/60-rouge-pausing.conf", "system/user@.service.d/60-rouge-memory.conf",
+            "system/user.slice.d/60-rouge-memory.conf", "system/user-.slice.d/60-rouge-memory.conf",
+            "system/rouge-session@.service.d/60-rouge-memory.conf",
+            "user/app.slice.d/60-rouge-memory.conf", "user/session.slice.d/60-rouge-memory.conf",
+            "oomd.conf.d/60-rouge-memory.conf"]
 USER = "mg1"
+OTHER = "mg1b"
 PASSWORD = "mg1-password"
 DIR = "/run/mg1"
 LOAD = "/usr/libexec/rouge/test-memload"
-# The second person.
-OTHER = "mg2"
 
 
 def connect(path=GUARD):
@@ -105,38 +117,6 @@ def leader(where):
             time.sleep(0.5)
 
 
-def fakebus(path):
-    """A person's program in the place of their bus: it answers the sign-on,
-    then announces a message far larger than the guard may hold and sends it
-    for as long as it is read. Says `used` for each that signed on."""
-    os.unlink(path)
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(path)
-    listener.listen(16)
-
-    def serve(s):
-        try:
-            got = b""
-            while b"BEGIN\r\n" not in got:
-                part = s.recv(4096)
-                if not part:
-                    return
-                got += part
-                if b"AUTH" in got and b"BEGIN" not in got:
-                    s.sendall(b"OK 0123456789abcdef0123456789abcdef\r\nAGREE_UNIX_FD\r\n")
-            print("used", flush=True)
-            s.sendall(b"l\x02\x01\x01" + (100 << 20).to_bytes(4, "little") + (1).to_bytes(4, "little") + bytes(4))
-            block = bytes(1 << 16)
-            for _ in range((100 << 20) // len(block)):
-                s.sendall(block)
-        except OSError:
-            pass
-
-    while True:
-        s, _ = listener.accept()
-        threading.Thread(target=serve, args=(s,), daemon=True).start()
-
-
 def flood(path):
     """Connects to PATH without end and at full speed, from two processes."""
     os.fork()
@@ -147,6 +127,68 @@ def flood(path):
                 s.connect(path)
             except OSError:
                 pass
+
+
+def tries(leader_pid, uid, guard_pid, group):
+    """Each way a program of the person's has to the pause of another person
+    (UID, one of whose units is GROUP): one line of JSON, the name of each and
+    what came of it. `refused` is the only good answer."""
+    got = {}
+
+    def attempt(name, what):
+        try:
+            got[name] = what()
+        except OSError as e:
+            got[name] = f"refused: {errno.errorcode.get(e.errno, e)}"
+
+    def asked(path, method, parameters=None):
+        with connect(path) as s:
+            try:
+                send(s, method, parameters)
+                answer = s.recv(4096)
+            except (BrokenPipeError, ConnectionResetError):
+                answer = b""
+        return f"answered: {answer!r}" if answer else "refused: closed"
+
+    def borrowed():
+        """The desktop's own connections, taken out of the process that holds
+        them, and Resume said on each."""
+        process = os.pidfd_open(leader_pid)
+        libc = ctypes.CDLL(None, use_errno=True)
+        folder = f"/proc/{leader_pid}/fd"
+        sockets = [int(n) for n in os.listdir(folder) if os.readlink(f"{folder}/{n}").startswith("socket:")]
+        refused = []
+        # The newest first: the one for orders was opened after the one that watches.
+        for n in sorted(sockets, reverse=True):
+            fd = libc.syscall(438, process, n, 0)  # pidfd_getfd, the same number on every architecture
+            if fd < 0:
+                refused.append(errno.errorcode.get(ctypes.get_errno(), "?"))
+                continue
+            with socket.socket(fileno=fd) as s:
+                s.settimeout(5)
+                try:
+                    send(s, "Resume")
+                    if s.recv(4096):
+                        return "answered: Resume on the desktop's connection"
+                except OSError as e:
+                    refused.append(str(e))
+        return f"refused: {sorted(set(refused))}" if sockets else "no connection found"
+
+    def written():
+        with open(f"{group}/cgroup.freeze", "w") as f:
+            f.write("0")
+        return "written"
+
+    def killed():
+        os.kill(guard_pid, signal.SIGKILL)
+        return "killed"
+
+    attempt("resume", lambda: asked(GUARD, "Resume"))
+    attempt("sign-out", lambda: asked(ACCOUNTS, "Release", {"uid": uid}))
+    attempt("desktops-connection", borrowed)
+    attempt("freeze-file", written)
+    attempt("end-the-guard", killed)
+    print(json.dumps(got))
 
 
 def run(*cmd, timeout=60, **kw):
@@ -164,6 +206,25 @@ def meminfo(name):
 
 def journal(since):
     return run("journalctl", "-b", "-o", "cat", "-u", "rouge-memory.service", "--since", f"@{since}", "--no-pager")[1]
+
+
+def pausing(on):
+    """Pausing as the image has it, or only watching, as without the desktop."""
+    run("systemctl", "stop", "rouge-memory.service", *SOCKETS)
+    for f in DROP_INS:
+        there = f"/run/systemd/{f}"
+        if on:
+            if os.path.islink(there):
+                os.unlink(there)
+        else:
+            os.makedirs(os.path.dirname(there), exist_ok=True)
+            if not os.path.islink(there):
+                os.symlink("/dev/null", there)
+    for path in (GUARD, ACCOUNTS):
+        if os.path.exists(path):
+            os.unlink(path)
+    run("systemctl", "daemon-reload")
+    return run("systemctl", "restart", "systemd-oomd", "rouge-memory")
 
 
 class Test:
@@ -205,11 +266,9 @@ class Test:
         except OSError:
             return ""
 
-    def freezer(self, unit):
-        return self.user("show", "-P", "FreezerState", unit, timeout=10)[1]
-
-    def freezer_becomes(self, unit, state):
-        return self.wait(lambda: self.freezer(unit) == state, 20)
+    def thawed(self, unit):
+        """Whether the kernel has let the unit go."""
+        return self.wait(lambda: "frozen 0" in self.of(unit, "cgroup.events"), 20)
 
     def hold(self, on):
         """Whether the leader stays away from the socket, whose first caller
@@ -221,14 +280,13 @@ class Test:
         else:
             os.unlink(path)
 
-    def app(self, name, *cmd, user=USER):
+    def app(self, name, *cmd):
         """CMD in a scope of app.slice, started as a launcher starts an app."""
         unit = f"app-test-com.rougeos.{name}-1.scope"
         line = " ".join(cmd)
-        run("systemd-run", "-q", "-M", f"{user}@.host", "--user", f"--unit=launch-{name}", "--collect", "sh", "-c",
+        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", f"--unit=launch-{name}", "--collect", "sh", "-c",
             f"exec systemd-run --user -q --scope --unit={unit} --slice=app.slice {line} > /tmp/mg1-{name}.log 2>&1")
-        if user == USER:
-            self.wait(lambda: self.of(unit, "cgroup.events"), 10)
+        self.wait(lambda: self.of(unit, "cgroup.events"), 10)
         return unit
 
     def stop(self, *units):
@@ -306,6 +364,55 @@ class Test:
             "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "python3", "-I", f"{DIR}/guest.py", "leader", f"{DIR}/{USER}")
         self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
 
+    def another_persons_pause(self):
+        """OTHER, with a desktop of their own, has an app paused beside this
+        person's. A program of this person's that is not their desktop tries
+        every way it has to it."""
+        where = f"{DIR}/{OTHER}"
+        rc, out = run("rouge-accounts", "create", OTHER, "--size", "512M", env=dict(os.environ, NEWPASSWORD=PASSWORD), timeout=180)
+        import pwd
+        uid = pwd.getpwnam(OTHER).pw_uid if rc == 0 else 0
+        os.makedirs(where, exist_ok=True)
+        os.chown(where, uid, uid)
+        rc2, out2 = run("rouge-accounts", "signin", OTHER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
+        run("systemd-run", "-q", "--unit=mg1-leader-other", "--collect", "-p", f"User={OTHER}", "-p", "PAMName=rouge-signin",
+            "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "python3", "-I", f"{DIR}/guest.py", "leader", where)
+        self.wait(lambda: run("systemctl", "--user", "-M", f"{OTHER}@.host", "is-active", "app.slice")[0] == 0, 30)
+        app = "app-test-com.rougeos.Other-1.service"
+        run("systemd-run", "-q", "-M", f"{OTHER}@.host", "--user", f"--unit={app}", "--collect", "--slice=app.slice", "sleep", "900")
+        group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{app}"
+
+        def frozen():
+            try:
+                with open(f"{group}/cgroup.freeze") as f:
+                    return f.read().strip() == "1"
+            except OSError:
+                return False
+
+        hog = self.app("Hog7", LOAD, "fill", "100000", "--rate", "500", "--seed", "19")
+        paused = self.wait(lambda: self.paused_with(hog) and frozen(), 90)
+        self.check("other-person-paused", rc == 0 and rc2 == 0 and paused, f"{out[-200:]} {out2[-200:]} {self.state()}")
+        leader_pid = run("systemctl", "show", "-P", "MainPID", "mg1-leader")[1]
+        guard_pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1]
+        rc, out = run("setpriv", f"--reuid={self.uid}", f"--regid={self.uid}", "--clear-groups", "python3", "-I",
+                      f"{DIR}/guest.py", "tries", leader_pid, str(uid), guard_pid, group)
+        try:
+            got = json.loads(out.splitlines()[-1])
+        except (ValueError, IndexError):
+            got = {}
+        time.sleep(3)
+        still = frozen() and self.paused_with(hog)
+        ways = ["resume", "sign-out", "desktops-connection", "freeze-file", "end-the-guard"]
+        self.check("programs-cannot-end-others-pause",
+                   paused and still and sorted(got) == sorted(ways) and all(v.startswith("refused") for v in got.values()),
+                   f"{got or out[-300:]}; the other person's app frozen {frozen()}; "
+                   f"guard {guard_pid} now {run('systemctl', 'show', '-P', 'MainPID', 'rouge-memory')[1]}")
+        self.end(hog)
+        self.order("Resume")
+        self.wait(lambda: self.state().get("paused") is False, 20)
+        run("systemctl", "stop", "mg1-leader-other")
+        run("rouge-accounts", "signout", OTHER, timeout=60)
+
     def test(self):
         self.part("a person, signed in")
         os.makedirs(DIR, exist_ok=True)
@@ -320,17 +427,32 @@ class Test:
         os.chown(f"{DIR}/{USER}", self.uid, self.uid)
         self.sign_in()
 
-        self.part("as shipped")
-        since = int(time.time())
-        cmdline = run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
+        self.part("pausing, as the image has it")
+
+        def cmdline():
+            return run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
+
+        missing = [f for f in DROP_INS + [f"system/{u}" for u in SOCKETS] if not os.path.isfile(f"/usr/lib/systemd/{f}")]
+        self.check("image-pausing-files", not missing, f"missing under /usr/lib/systemd: {missing}")
         status = self.capabilities()
-        missing = [d for d in ("system", "user", "oomd.conf.d") if not os.path.isdir(f"{PAUSING}/{d}")]
-        self.check("shipped-pausing-files", not missing, f"missing under {PAUSING}: {missing}")
-        self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
+        # CAP_DAC_OVERRIDE (1).
+        self.check("image-pauses", cmdline().split()[-1:] == ["pause"] and status.split()[1::2] == ["0000000000000002"] * 2
+                   and os.path.exists(GUARD) and os.path.exists(ACCOUNTS), f"{cmdline()} {status}")
+        kept = self.user("show", "-P", "MemoryMin", "session.slice")[1]
+        later = self.user("show", "-P", "ManagedOOMMemoryPressureDurationUSec", "app.slice")[1]
+        self.check("desktop-keeps-memory", kept == str(700 << 20), kept)
+        self.check("oomd-later", later == "30s" and "Swap Used Limit: 97.00%" in run("oomctl")[1], f"app.slice {later}")
+
+        self.part("only watching, as without the desktop")
+        since = int(time.time())
+        pausing(False)
+        self.user("daemon-reload")
+        status = self.capabilities()
+        self.check("shipped-watches", cmdline().split()[-1:] == ["watch"], cmdline())
         self.check("shipped-no-capability", status.split()[1::2] == ["0000000000000000"] * 2, status)
         self.check("shipped-no-socket", not os.path.exists(GUARD) and not os.path.exists(ACCOUNTS), f"nothing at {GUARD} or {ACCOUNTS}")
         # The kernel takes the pressure trigger, from inside the unit's sandbox.
-        self.check("trigger", "no pressure trigger" not in journal(0), "the journal's lines so far")
+        self.check("trigger", "no pressure trigger" not in journal(since), "the journal's lines so far")
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
         line = self.wait(lambda: "would pause" in journal(since) and journal(since), 90)
         self.check("shipped-says", line, str(line)[-300:])
@@ -338,15 +460,11 @@ class Test:
         self.stop(hog)
         self.user("reset-failed")
 
-        self.part("switched on")
-        for d in ("system", "user", "oomd.conf.d"):
-            shutil.copytree(f"{PAUSING}/{d}", f"/run/systemd/{d}", dirs_exist_ok=True)
-        run("systemctl", "daemon-reload")
+        self.part("pausing again")
+        rc, out = pausing(True)
         self.user("daemon-reload")
-        rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
         status = self.capabilities()
-        # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
-        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["00000000000000c2"] * 2, f"{out} {status}")
+        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000002"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
@@ -389,11 +507,18 @@ class Test:
         self.part("memory runs out")
         since = int(time.time())
         self.user("reset-failed")
+        # A stand-in for an app being installed (T2605).
+        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", "--unit=mg1-install", "--collect", "--slice=rougeinstall.slice", "sleep", "900")
         began = time.monotonic()
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
         got = self.wait(lambda: self.paused_with(hog), 90)
         self.check("paused-and-listed", got and got["yours"] and got["app"] == "com.rougeos.Hog" and got["kind"] == "app",
                    f"after {time.monotonic() - began:.1f} s: {got}; {self.state()}")
+        there = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service/rougeinstall.slice/mg1-install.service"
+        listed = [u.get("name") for u in self.state().get("units", [])]
+        rc, froze = run("cat", f"{there}/cgroup.freeze")
+        self.check("install-not-paused", froze == "0" and "mg1-install.service" not in listed, f"freeze {froze}, listed {listed}")
+        self.user("stop", "mg1-install.service")
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
         # Nothing has been tried yet when the desktop first hears of a pause.
@@ -413,13 +538,10 @@ class Test:
         first = (policies.pop(pid, None) == os.SCHED_FIFO and os.sched_getparam(int(pid)).sched_priority == 1
                  and all(p == os.SCHED_OTHER for p in policies.values()))
         self.check("loop-first-in-line", first and len(policies) > 0, f"main {pid}, the others {policies}")
-        # The manager is told after the freeze, on a thread of its own.
-        told = self.freezer_becomes(hog, "frozen")
+        # The paused unit does not keep the person's manager from answering.
         t = time.monotonic()
-        out = self.freezer(hog)
-        self.check("manager-answers", told and out == "frozen" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
-        rc, out = self.user("stop", hog, timeout=10)
-        self.check("manager-refuses-a-stop", rc > 0, out[-200:])
+        rc, out = self.user("show", "-P", "ActiveState", hog, timeout=10)
+        self.check("manager-answers", rc == 0 and out == "active" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
         # A paused app's memory is pushed to the compressed swap: pausing
         # alone frees nothing. Where that ends: either there is 1 GiB to have,
         # or it comes to give nothing more while short, and the desktop is
@@ -461,7 +583,7 @@ class Test:
                    f"{said}; {got['bytes'] // 2**20} MiB ended, free {before} to {meminfo('MemAvailable') + meminfo('SwapFree')} MiB")
         said = self.order("Resume")
         thawed = self.wait(lambda: not self.frozen() and self.state().get("paused") is False, 20)
-        self.check("go-on-thaws", thawed and self.of(fine[0], "cgroup.freeze") == "0" and self.freezer_becomes(fine[0], "running"),
+        self.check("go-on-thaws", thawed and self.of(fine[0], "cgroup.freeze") == "0" and self.thawed(fine[0]),
                    f"{said} {self.frozen()} {self.state()}")
 
         # While the guard is away nothing may still be filling the machine:
@@ -474,64 +596,77 @@ class Test:
         away = "/run/systemd/system/rouge-memory.service.d"
         os.makedirs(away, exist_ok=True)
         with open(f"{away}/90-mg1.conf", "w") as f:
-            f.write("[Service]\nRestartSec=300\n")
+            # RestartMaxDelaySec=infinity: systemd makes a RestartSec= over the
+            # unit's longest wait as short as that (5 s for 300, measured).
+            f.write("[Service]\nRestartSec=300\nRestartMaxDelaySec=infinity\n")
         run("systemctl", "daemon-reload")
         self.hold(True)
-        held = self.frozen() and self.freezer_becomes(fine[0], "frozen")
+        held = self.frozen() and "frozen 1" in self.of(fine[0], "cgroup.events")
         since = int(time.time())
         run("systemctl", "kill", "--signal=SIGKILL", "--kill-whom=main", "rouge-memory")
         thawed = self.wait(lambda: not self.frozen(), 30)
-        self.check("killed-then-thawed", held and thawed and self.freezer_becomes(fine[0], "running") and "thawing" in journal(since),
-                   f"{self.frozen()} {self.freezer(fine[0])} {journal(since)[-300:]}")
+        self.check("killed-then-thawed", held and thawed and self.thawed(fine[0]) and "thawing" in journal(since),
+                   f"{self.frozen()} {journal(since)[-300:]}")
         os.unlink(f"{away}/90-mg1.conf")
         run("systemctl", "daemon-reload")
         run("systemctl", "restart", "rouge-memory")
         self.hold(False)
 
+        # The rule of who is asked: the desktop goes and does not come back.
+        self.part("the desktop goes while paused")
+        hog = self.app("Hog6", LOAD, "fill", "100000", "--rate", "500", "--seed", "17")
+        self.wait(lambda: self.paused_with(hog), 90)
+        self.end(hog)
+        since = int(time.time())
+        self.hold(True)
+        time.sleep(3)
+        held = "frozen 1" in self.of(fine[0], "cgroup.events")
+        went = self.wait(lambda: not self.frozen(), 20)
+        self.check("desktop-gone-lets-go", held and went and self.thawed(fine[0])
+                   and "nobody is there to be asked" in journal(since), f"{held} {self.frozen()} {journal(since)[-300:]}")
+        self.hold(False)
+
         self.part("the service is stopped while paused")
+        self.wait(lambda: self.state().get("paused") is False, 20)
         hog = self.app("Hog3", LOAD, "fill", "100000", "--rate", "500", "--seed", "11")
         self.wait(lambda: self.paused_with(hog), 90)
         self.end(hog)
         self.hold(True)
-        held = self.frozen() and self.freezer_becomes(fine[0], "frozen")
+        held = self.frozen() and "frozen 1" in self.of(fine[0], "cgroup.events")
         run("systemctl", "stop", "rouge-memory", "rouge-memory.socket", "rouge-memory-accounts.socket")
-        self.check("stopped-leaves-nothing-frozen", held and not self.frozen() and self.freezer_becomes(fine[0], "running"),
-                   f"{self.frozen()} {self.freezer(fine[0])}")
+        self.check("stopped-leaves-nothing-frozen", held and not self.frozen() and self.thawed(fine[0]),
+                   f"{self.frozen()}")
         run("systemctl", "start", "rouge-memory")
         self.hold(False)
 
-        self.part("one person's programs and the pause for the others")
-        rc, out = run("rouge-accounts", "create", OTHER, "--size", "512M", env=dict(os.environ, NEWPASSWORD=PASSWORD), timeout=180)
-        rc2, out2 = run("rouge-accounts", "signin", OTHER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
-        import pwd
-        other = pwd.getpwnam(OTHER).pw_uid if rc == 0 else 0
-        run("systemd-run", "-q", "--unit=mg2-leader", "--collect", "-p", f"User={OTHER}", "-p", "PAMName=rouge-signin",
-            "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "sleep", "infinity")
-        self.wait(lambda: run("systemctl", "--user", "-M", f"{OTHER}@.host", "is-active", "app.slice")[0] == 0, 30)
-        self.app("Other", "sleep", "600", user=OTHER)
-        theirs = f"/sys/fs/cgroup/user.slice/user-{other}.slice/user@{other}.service/app.slice/app-test-com.rougeos.Other-1.scope"
-        started = self.wait(lambda: os.path.isdir(theirs), 10)
-        used = f"{DIR}/used"
-        with open(used, "w") as log:
-            fake = subprocess.Popen(["setpriv", f"--reuid={other}", f"--regid={other}", "--clear-groups", "python3", "-I",
-                                     f"{DIR}/guest.py", "fakebus", f"/run/user/{other}/bus"], stdout=log, stderr=log)
-        time.sleep(2)
-        pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1]
-        hog = self.app("Hog5", LOAD, "fill", "100000", "--rate", "500", "--seed", "17")
-        got = self.wait(lambda: self.paused_with(hog), 90)
-        # Longer than a batch of words to a manager has.
-        time.sleep(25)
-        with open(used) as f:
-            said = f.read()
-        self.check("others-stay-paused", rc2 == 0 and started and "used" in said and got and self.paused_with(hog)
-                   and self.of(hog, "cgroup.freeze") == "1" and run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1] == pid,
-                   f"{out[-100:]} {out2[-100:]} fake: {said[-200:]} guard {pid} then "
-                   f"{run('systemctl', 'show', '-P', 'MainPID', 'rouge-memory')[1]}; {self.state()}")
-        self.end(hog)
-        self.order("Resume")
-        fake.kill()
-        run("systemctl", "stop", "mg2-leader")
-        run("rouge-accounts", "signout", OTHER, timeout=60)
+        self.part("a stop of the manager and the guard at once, as at a shut-down")
+        with open(f"{DIR}/term.sh", "w") as f:
+            f.write("trap 'echo TERM >>/tmp/mg1-term.log; exit 0' TERM\nwhile :; do sleep 1 & wait $!; done\n")
+        os.chmod(f"{DIR}/term.sh", 0o644)
+        term = self.app("Term", "/bin/sh", f"{DIR}/term.sh")
+        hog = self.app("Hog5", LOAD, "fill", "100000", "--rate", "500", "--seed", "15")
+        paused = self.wait(lambda: self.paused_with(term), 90)
+        # At a shut-down the two are stopped at once: the order is what makes
+        # the guard's thaw come first, and not a matter of which is quicker.
+        later = run("systemctl", "show", "-P", "After", "rouge-memory.service")[1].split()
+        session = run("systemctl", "show", "-P", "Before", f"rouge-session@{USER}.service")[1].split()
+        self.check("guard-stops-first", f"user@{self.uid}.service" in later and "rouge-memory.service" in session,
+                   f"the guard after {later}; the session before {session}")
+        began = time.monotonic()
+        rc, out = run("systemctl", "stop", f"user@{self.uid}.service", "rouge-memory.service", timeout=90)
+        took = time.monotonic() - began
+        try:
+            with open("/tmp/mg1-term.log") as f:
+                said = f.read().split()
+        except OSError:
+            said = []
+        self.check("shut-down-app-sees-term", paused and rc == 0 and took < 20 and said == ["TERM"],
+                   f"paused {bool(paused)}, rc {rc} in {took:.1f} s, the app said {said} {out[-200:]}")
+        run("systemctl", "start", f"user@{self.uid}.service", "rouge-memory.service")
+        self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
+
+        self.part("another person's apps are paused, and this person's programs try to end that")
+        self.another_persons_pause()
 
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
@@ -555,10 +690,14 @@ class Test:
 
 
 def main():
+    if sys.argv[1:2] == ["pausing"]:
+        rc, out = pausing(sys.argv[2] == "on")
+        sys.exit(f"{rc}: {out}" if rc else 0)
     if sys.argv[1:2] == ["leader"]:
         leader(sys.argv[2])
-    if sys.argv[1:2] == ["fakebus"]:
-        fakebus(sys.argv[2])
+    if sys.argv[1:2] == ["tries"]:
+        tries(int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+        return
     if sys.argv[1:2] == ["flood"]:
         flood(sys.argv[2])
     t = Test()

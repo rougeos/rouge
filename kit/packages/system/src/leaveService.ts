@@ -7,6 +7,7 @@
 //
 // The names and texts in an answer are other people's words: plain text, and in no log.
 import { followService, type CallOptions, type NotSentReason, type ServiceMethod, type ServiceResult, type UnknownReason } from "./serviceCall.ts";
+import { holdService } from "./serviceHold.ts";
 import { countOf, fieldsOf, listOf, oneOf, textOf } from "./serviceRead.ts";
 
 const service = { interface: "com.rougeos.Leave", socket: { path: "/run/rouge-leave/socket" } } as const;
@@ -25,6 +26,14 @@ function method(name: "SignOut" | "Restart" | "ShutDown"): ServiceMethod<Record<
 }
 
 export const leaveService = { signOut: method("SignOut"), restart: method("Restart"), shutDown: method("ShutDown") } as const;
+
+/** May `what` happen now? It orders nothing. */
+export const prepareMethod: ServiceMethod<{ readonly what: "signOut" | "restart" | "shutDown" }, LeaveState> = {
+  service,
+  method: "Prepare",
+  timeoutMs: TIMEOUT_MS,
+  read: (parameters) => ({ state: textOf(fieldsOf(parameters).state) }),
+};
 
 /** How long after "begun" the desktop takes its cover away by itself, when the call has said no more
  *  (the service's page). */
@@ -121,4 +130,52 @@ function errorOf(error: string, parameters: Readonly<Record<string, unknown>>): 
     return { kind: "noAnswer", reason: "unreadable" };
   }
   return { kind: "otherError" };
+}
+
+/** An end that was asked about and may happen. `leave` sends it on the same connection, where
+ *  everything is looked at anew, so it can still be refused. */
+export interface PreparedLeave {
+  readonly kind: "ready";
+  readonly leave: (options: LeaveOptions) => Promise<LeaveEnd>;
+  /** Resolves when the service has ended the connection (after ten minutes, when the person is no
+   *  longer the one in front, when another call is prepared). Before `leave`, nothing was begun. */
+  readonly ended: Promise<void>;
+  /** Nothing was begun, and nothing is kept. */
+  readonly close: () => void;
+}
+
+/** Asks whether `what` may happen, so that nobody closes everything to hear "not now". `at` is the
+ *  two methods, for a stand-in. */
+export async function prepareLeave(
+  what: "signOut" | "restart" | "shutDown",
+  options: CallOptions = {},
+  at = { prepare: prepareMethod, leave: leaveService },
+): Promise<PreparedLeave | LeaveEnd> {
+  const connected = await holdService(at.prepare.service, options.signal);
+  if (connected.kind === "notSent") return connected;
+  const { held } = connected;
+  const answer = await held.follow(at.prepare, { what });
+  if (answer.kind !== "done" || answer.value.state !== "ready") {
+    held.close();
+    if (answer.kind === "failed") return errorOf(answer.error, answer.parameters);
+    if (answer.kind === "notSent") return { kind: "notSent", reason: answer.reason };
+    return { kind: "noAnswer", reason: answer.kind === "unknown" ? answer.reason : "unreadable" };
+  }
+  return {
+    kind: "ready",
+    ended: held.ended,
+    close: held.close,
+    leave: async (leaving) => {
+      let isBegun = false;
+      const state = ({ state }: LeaveState) => {
+        if (state !== "begun" || isBegun) return;
+        isBegun = true;
+        leaving.onBegun();
+      };
+      const result = await held.follow(at.leave[what], {}, state);
+      const end = endOf(result, isBegun, state);
+      held.close();
+      return end;
+    },
+  };
 }

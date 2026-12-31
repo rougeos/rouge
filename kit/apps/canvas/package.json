@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The canvas: components and prototypes shown with fake data and hot reload, for review (specs/13-app-framework.md, section 8.1)",
   "scripts": {
     "dev": "kit-canvas dev ../..",
@@ -11,12 +11,12 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/components": "*",
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   }
 }

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_material_v1">
-  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
-  <interface name="rouge_material_manager_v1" version="2">
+  <interface name="rouge_material_manager_v1" version="3">
     <description summary="the material: a blur of what is behind a surface">
       Offered to every client. A surface marks the parts of itself that are the
       material (D226): the compositor draws, behind those parts, a blur of
@@ -13,6 +13,9 @@
 
       Since version 2 a client may also leave the tint to the compositor
       (rouge_material_v1.set_fill), which draws it in the desktop's own tone.
+
+      Since version 3 a surface of the desktop's own shell may have the blur
+      follow what it paints (rouge_material_v1.set_tint).
 
       It describes only the client's own surfaces and grants nothing else.
       Nothing of what is behind a surface is ever sent to any client, and
@@ -41,8 +44,9 @@
         blurred in every frame. 1: the blur is offered, and a client draws the
         material's translucent form; a part may still be drawn for a time
         without its blur (past the compositor's bounds on work and memory, or
-        while its picture is made again), and is then the tint over what is
-        behind. 0: it is not offered (no blur on this machine, the desktop
+        when one fails), and has then one even color behind it, near that of
+        the blur, which the client is not told (none under one whose blur
+        follows it, set_tint). 0: it is not offered (no blur on this machine, the desktop
         turned it off, or the compositor could not make it), and a client
         draws the material's opaque form instead; what it marked is kept, and
         drawn again when the state comes back to 1.
@@ -61,7 +65,7 @@
     </request>
   </interface>
 
-  <interface name="rouge_material_v1" version="2">
+  <interface name="rouge_material_v1" version="3">
     <description summary="where a surface is the material; pending until the surface commits">
       The state is double-buffered: it applies with the surface's next commit
       (with its parent's, for a synchronized subsurface), so it never
@@ -73,6 +77,8 @@
       <entry name="too_many" value="0" summary="an array that is not whole rectangles, or more than 16 of them"/>
       <entry name="bad_radius" value="1" summary="a radius outside 0 to 32 points"/>
       <entry name="gone" value="2" summary="a request after the surface was destroyed"/>
+      <entry name="bad_tint" value="3" summary="a tint's opacity past 255" since="3"/>
+      <entry name="not_shell" value="4" summary="set_tint from a client that is not the desktop's shell" since="3"/>
     </enum>
     <request name="destroy" type="destructor">
       <description summary="no material and no fill at the surface's next commit"/>
@@ -107,7 +113,8 @@
         The fill is drawn wherever this version draws the material (a
         toplevel's own surface, a popup and a layer surface), and in every
         frame, whether the blur is or not (state 0, or past the compositor's
-        bounds). A client changes the color when its own look changes, as from
+        bounds); where it is not, a color that is not opaque has the even color
+        of the state event behind it. A client changes the color when its own look changes, as from
         the material's translucent form to its opaque one. Elsewhere (a
         subsurface, a layer surface's popup) it is kept but not drawn: a client
         paints its own there.
@@ -117,6 +124,39 @@
         square. It never leaves the fill out.
       </description>
       <arg name="rgba" type="uint"/>
+    </request>
+    <request name="set_tint" since="3">
+      <description summary="the blur follows what the surface paints">
+        For parts that come and go on a curve: they fade, scale, move or have
+        a blurred edge, and the blur is seen exactly as far as they are
+        painted, in the same frame, with nothing told again.
+
+        The client paints its material's tint itself, in rectangles that hold
+        the parts on their whole way (they may be the whole surface). The
+        opacity is that tint's at rest, from 1 to 255, 255 being whole. At each
+        pixel of the rectangles the compositor reads the opacity a of the
+        surface's own buffer there, and with t the tint's, the share of the
+        blur over what is behind as it is becomes
+
+          1                          where a is t or more
+          a (1 - t) / (t (1 - a))    where it is less
+
+        so a part painted at half its strength is half the part at rest over
+        half of what is behind, not blurred; where nothing is painted, nothing
+        is blurred. Pixels of the client's subsurfaces are not read. The
+        surface is a plain picture (not a single-pixel buffer) with no rounded
+        shape of its own (rouge_window_shape_v1): that would not cut the blur.
+
+        An opacity of 0 is none, the default: the blur is whole in the
+        rectangles. A fill (set_fill) is not drawn while there is a tint: the
+        client paints its own.
+
+        Only the desktop's own shell (the processes the compositor starts as
+        its pieces) may ask for it: of any other client it is a protocol error
+        (not_shell), so an app's window never has it. An opacity past 255 is
+        one too (bad_tint).
+      </description>
+      <arg name="opacity" type="uint"/>
     </request>
   </interface>
 </protocol>

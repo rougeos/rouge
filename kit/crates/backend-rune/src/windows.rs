@@ -25,6 +25,7 @@ use kit_core::{NOWHERE, NodeId, ROOT};
 use rune::{AppHandle, Tx, WindowHandle};
 
 use crate::drawers::{self, Drawer};
+use crate::app_size::Given;
 use crate::host::{Host, Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 
 /// The app's windows. Changed on the drawing thread, but for [`start`]; read on any. Never held while
@@ -567,6 +568,7 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left, moves: Moves) {
     for (slot, mut share) in shares {
         share.is_animated = batch.is_animated;
         share.landing.push(batch.landing.clone());
+        share.lost.push(batch.lost.clone());
         if is_shown_by_one && share.is_changed && open.contains(&slot) {
             share.presenting.extend(batch.presenting.clone());
         }
@@ -592,6 +594,10 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         (tree.has_content(h.root), tree.window_props(h.root).cloned().unwrap_or_default())
     };
     let has_node = ![ROOT, NOWHERE].contains(&h.root);
+    // Its mark goes with its next frame (capture.rs), for which one is drawn.
+    if crate::capture::said(slot, said.hidden_from_captures) {
+        tx.after_presented(|_h: &mut Host, _o, _tx: &mut Tx| {});
+    }
     let said = match h.program.said.borrow().clone().filter(|_| slot == OWN_WINDOW) {
         Some(beside) => WindowProps { id: said.id, title: said.title, ..beside },
         None => said,
@@ -612,11 +618,17 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         crate::shape::controls_said(may, tx);
     }
     let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
-    let is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), tx);
+    let app_size = said.size.filter(size).map(|(width, height)| Given::Size(width, height)).or(said.size_content.filter(|width| *width > 0.0).map(Given::Content));
+    crate::app_size::told(slot, said.tells_late_size);
+    let defers_minimum = (cfg!(target_os = "macos") || said.should_animate_resize) && crate::app_size::is_about_to_give(slot, app_size);
+    let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), defers_minimum, tx);
+    // After the minimum, which may have changed with it.
+    is_drawn_again |= crate::app_size::give(slot, app_size, said.should_animate_resize, tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,
         first_size: said.first_size.filter(size),
+        app_size,
         content_size: said.content_size.filter(|c| size(&(c.width, c.height))),
         tells_late: said.tells_late_size,
     };
@@ -703,7 +715,22 @@ pub(crate) fn ask_close(root: Option<NodeId>) {
         Some(root) => slot_with(root),
         None => used_last().map(|(slot, _)| slot),
     };
-    let Some((slot, handle)) = slot.and_then(|slot| Some((slot, of_slot(slot)?))) else { return };
+    if let Some(slot) = slot {
+        press_close(slot);
+    }
+}
+
+/// The person's Quit in an app that runs without a window (`Request::Quit`): each of its windows
+/// closes as if they had asked for that one, and the process stays. One that may not close stays, one
+/// with work under way asks the app as at any close, and a dialog of another program's window is not
+/// answered for them.
+pub(crate) fn ask_close_all() {
+    let own: Vec<Slot> = table().windows.iter().filter(|w| w.is_open && !w.is_others_dialog).map(|w| w.slot).collect();
+    own.into_iter().for_each(press_close);
+}
+
+fn press_close(slot: Slot) {
+    let Some(handle) = of_slot(slot) else { return };
     handle.update_if(move |h: &mut Host, tx: &mut Tx| {
         if is_open(slot) && matches!(crate::closing::close_requested(h, tx), rune::CloseResponse::Close) {
             close(slot);
@@ -777,6 +804,9 @@ fn gone(h: &mut Host) {
     crate::popups::forget(slot);
     crate::shape::forget(slot);
     crate::material::forget(slot);
+    crate::capture::forget(slot);
+    #[cfg(target_os = "linux")]
+    crate::menu_address::forget(slot);
     crate::window::forget(slot);
     crate::window_names::forget(slot);
     crate::content_size::forget(slot);
@@ -784,6 +814,7 @@ fn gone(h: &mut Host) {
     crate::first_content::forget(slot);
     crate::launches::forget_first_content(slot);
     crate::min_size::forget(slot);
+    crate::app_size::forget(slot);
 }
 
 /// A further window could not be made: the app is told that it closed, and the others stay. With none
@@ -871,6 +902,9 @@ pub(crate) fn released(slot: Slot) {
     crate::window_names::released(slot);
     crate::shape::window_released(slot);
     crate::material::released(slot);
+    crate::capture::released(slot);
+    #[cfg(target_os = "linux")]
+    crate::menu_address::forget(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

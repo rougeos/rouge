@@ -780,6 +780,7 @@ test("what the helper writes to its errors is in no answer, and in no log in pro
     for (const helper of ${JSON.stringify([STAND_IN, inFlatpak()])}) for (const path of ${JSON.stringify(files)}) {
       const file = await open(path, "r");
       const { pixels, ...answer } = await readPixelsWith(helper, { file, size: { width: 6, height: 5 }, fit: "contain", formats: ["jpeg"], isBackground: false, signal: new AbortController().signal });
+      await file.close();
       console.log(JSON.stringify(answer));
     }`;
   const run = (NODE_ENV) => {

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { format } from "node:util";
-import { leave, leaveService } from "../src/leaveService.ts";
+import { leave, leaveService, prepareLeave, prepareMethod } from "../src/leaveService.ts";
 import { startFakeService } from "../src/testing.ts";
 
 /** Asks `name` of a stand-in that answers with `onCall`. */
@@ -80,4 +80,48 @@ test("begun as a last answer counts as begun; another last answer says nothing",
 test("no service: nothing was sent", async () => {
   const at = { ...leaveService.restart, service: { ...leaveService.restart.service, socket: { path: "/nonexistent/socket" } } };
   assert.deepEqual(await leave(at, { onBegun: () => assert.fail("begun") }), { kind: "notSent", reason: "noService" });
+});
+
+/** Prepares `what` against a stand-in that answers each call of the connection with `onCall`. */
+async function prepared(t, onCall, what = "restart") {
+  const fake = await startFakeService(leaveService.restart.service, onCall);
+  t.after(() => fake.stop());
+  const at = { prepare: fake.at(prepareMethod), leave: { signOut: fake.at(leaveService.signOut), restart: fake.at(leaveService.restart), shutDown: fake.at(leaveService.shutDown) } };
+  return { got: await prepareLeave(what, {}, at), calls: fake.calls, fake };
+}
+
+test("ready keeps the connection, and the call that was prepared goes out on it", async (t) => {
+  const seen = [];
+  const { got, calls } = await prepared(t, (call) => {
+    seen.push([call.method, call.parameters]);
+    if (call.method === "Prepare") call.answer({ state: "ready" });
+    else { begin(call); call.fail("Failed", { reason: "takenBack" }); }
+  }, "shutDown");
+  assert.equal(got.kind, "ready");
+  let begun = 0;
+  const end = await got.leave({ onBegun: () => begun++ });
+  assert.deepEqual([seen, calls, end, begun], [[["Prepare", { what: "shutDown" }], ["ShutDown", {}]], ["Prepare", "ShutDown"], { kind: "failed", reason: "takenBack" }, 1]);
+});
+
+test("a refusal at Prepare is its end, and nothing follows", async (t) => {
+  const { got, calls } = await prepared(t, (call) => call.fail("AdministratorNeeded", { people: ["marie"], more: 0 }));
+  assert.deepEqual([got, calls], [{ kind: "administratorNeeded", people: ["marie"], more: 0 }, ["Prepare"]]);
+});
+
+test("a connection the service ends before the call: nothing is sent", async (t) => {
+  let first;
+  const { got, calls } = await prepared(t, (call) => { first = call; call.answer({ state: "ready" }); });
+  first.close();
+  await got.ended;
+  assert.deepEqual([await got.leave({ onBegun: () => assert.fail("begun") }), calls], [{ kind: "notSent", reason: "noConnection" }, ["Prepare"]]);
+});
+
+test("a connection that ends with no reply to the call: not known, and not sent again", async (t) => {
+  const { got, calls } = await prepared(t, (call) => (call.method === "Prepare" ? call.answer({ state: "ready" }) : call.close()));
+  assert.deepEqual([await got.leave({ onBegun: () => assert.fail("begun") }), calls], [{ kind: "noAnswer", reason: "closed" }, ["Prepare", "Restart"]]);
+});
+
+test("no reply to Prepare is not known", async (t) => {
+  const { got, calls } = await prepared(t, (call) => call.close());
+  assert.deepEqual([got, calls], [{ kind: "noAnswer", reason: "closed" }, ["Prepare"]]);
 });

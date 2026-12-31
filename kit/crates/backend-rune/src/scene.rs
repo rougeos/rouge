@@ -73,6 +73,9 @@ struct Params {
     still: Option<f32>,
     /// It stands where it is, and goes on from there once this is taken away (`hold`).
     is_held: bool,
+    /// Its time is the computer's, not the window's (`sharedClock`): two programs that draw the same scene
+    /// have it at the same moment (`Shared`).
+    is_shared: bool,
     seed: f32,
     /// Gold only: the light's strength, the flakes' shine, and the occluder the light passes
     /// through (0 broad shafts, 1 leaves, 2 one wide beam).
@@ -108,6 +111,9 @@ struct Params {
     /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
     /// (`timeBlur`; T310: the time blurs with the rest of the interface).
     time_blur: f32,
+    /// Gold only: how long the shape takes to come in, in seconds, once it is there (`timeIn`; 0: at
+    /// once).
+    shape_in: f32,
     /// Gold only: the screen's corner radius in points (`cornerRadius`; T310: the scene is clipped to
     /// its element's rectangle by the renderer, so a rounded screen rounds it here; 0 square).
     corner_radius: f32,
@@ -158,6 +164,7 @@ impl Params {
             brightness: get("brightness", 1.0).clamp(0.0, 4.0),
             still: p.and_then(|m| m.get("time")).copied().filter(|v| v.is_finite() && *v >= 0.0),
             is_held: get("hold", 0.0) >= 0.5,
+            is_shared: get("sharedClock", 0.0) >= 0.5,
             seed: get("seed", 0.0).abs().min(1.0e6),
             rays: get("rays", 1.0).clamp(0.0, 3.0),
             shine: get("shine", 1.0).clamp(0.0, 3.0),
@@ -171,6 +178,7 @@ impl Params {
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             enter_reverse: get("enterReverse", 0.0) >= 0.5,
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
+            shape_in: get("timeIn", 0.0).clamp(0.0, 4.0),
             corner_radius: get("cornerRadius", 0.0).clamp(0.0, 64.0),
             veil: get("veil", 0.0).clamp(0.0, 1.0),
             streak: get("streak", 1.0).clamp(0.0, 2.0),
@@ -371,14 +379,54 @@ struct Slot {
     grains_uniform: wgpu::Buffer,
     compose_uniform: wgpu::Buffer,
     own: Own,
-    /// What the target holds, for a still: the numbers, the time it was drawn with, and the
-    /// generation of its shape.
-    drawn: Option<(Params, f32, u32, f32)>,
+    /// What the target holds, for a still: the numbers, the time it was drawn with, the generation of
+    /// its shape, how far its move has gone and how much of its shape is there.
+    drawn: Option<(Params, f32, u32, f32, f32)>,
     /// The uniforms of the last frame, for the compose pass (the dust reads the first half).
     uniform: [f32; 64],
     /// The color shown and where it is going, on the window's clock (T310).
     color: Option<ColorMove>,
     held: Held,
+    shared: Shared,
+}
+
+/// The computer's clock is taken anew from 0 after this many seconds, so that a scene's time stays small
+/// enough for single precision.
+const SHARED_ROUND: f64 = 43_200.0;
+
+/// A scene's time by the computer's clock (`sharedClock`). Held, it stands at the last moment that it moved
+/// at; one that never moved is at the scene's own first moment, which every program has alike.
+#[derive(Default)]
+struct Shared {
+    at: f64,
+}
+
+impl Shared {
+    /// The seconds to count from, `machine` being the computer's clock.
+    fn clock(&mut self, machine: f64, is_held: bool) -> f64 {
+        if !is_held {
+            self.at = machine % SHARED_ROUND;
+        }
+        self.at
+    }
+}
+
+/// Seconds since the computer started: the same in every program on it.
+fn machine_clock() -> f64 {
+    #[cfg(unix)]
+    {
+        #[cfg(target_os = "linux")]
+        const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
+        #[cfg(not(target_os = "linux"))]
+        const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+        // SAFETY: a zeroed timespec for the kernel to fill.
+        let mut t: libc::timespec = unsafe { std::mem::zeroed() };
+        // SAFETY: it writes `t` alone.
+        if unsafe { libc::clock_gettime(CLOCK, &mut t) } == 0 {
+            return t.tv_sec as f64 + t.tv_nsec as f64 * 1e-9;
+        }
+    }
+    0.0
 }
 
 /// How long a scene has stood where it was (`hold`), on the window's clock.
@@ -566,7 +614,7 @@ impl Pipes {
             },
             Kind::Gold => Own::Gold(Box::new(self.gold.slot(d, size, &view, &grains_uniform, &compose_uniform, None))),
         };
-        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None, held: Held::default() }
+        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None, held: Held::default(), shared: Shared::default() }
     }
 }
 
@@ -653,8 +701,13 @@ impl EffectCompositor for Scenes {
             // like the scene in motion. Moving: the clock since the first moving scene appeared.
             let mut still = p.still.or(if pipes.software || p.speed == 0.0 { Some(40.0) } else { None });
             let time = still.unwrap_or_else(|| {
-                let start = *self.start.get_or_insert(clock);
-                ((slot.held.clock(clock, p.is_held) - start) * p.speed as f64) as f32 + 40.0
+                let since = if p.is_shared {
+                    slot.shared.clock(machine_clock(), p.is_held)
+                } else {
+                    let start = *self.start.get_or_insert(clock);
+                    slot.held.clock(clock, p.is_held) - start
+                };
+                (since * p.speed as f64) as f32 + 40.0
             });
             if still.is_none() && p.is_held {
                 still = Some(time);
@@ -672,14 +725,13 @@ impl EffectCompositor for Scenes {
                 }
                 Own::Dust { .. } => 0,
             };
-            let progress = match &mut slot.own {
-                Own::Gold(g) => g.enter(&p, clock),
-                Own::Dust { .. } => None,
+            let (progress, (shape_at, shape_comes)) = match &mut slot.own {
+                Own::Gold(g) => (g.enter(&p, clock), g.shape_at(&p, clock)),
+                Own::Dust { .. } => (None, (1.0, false)),
             };
-            if progress.is_some_and(|e| e < 1.0) {
-                moving = true;
-            }
-            let drawn = (p, time, generation, progress.unwrap_or(0.0));
+            moving |= shape_comes || progress.is_some_and(|(_, flies)| flies);
+            let progress = progress.map(|(at, _)| at);
+            let drawn = (p, time, generation, progress.unwrap_or(0.0), shape_at);
             if still.is_some() && slot.drawn == Some(drawn) {
                 continue;
             }
@@ -694,7 +746,7 @@ impl EffectCompositor for Scenes {
                     pass.draw(0..6, 0..p.count);
                 }
                 Own::Gold(g) => {
-                    g.fill_uniform(&mut slot.uniform, &p, progress);
+                    g.fill_uniform(&mut slot.uniform, &p, progress, shape_at);
                     f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
                     g.draw(f.encoder, &mut self.times, &pipes.gold, &slot.view, p.count);
                 }
@@ -822,6 +874,20 @@ mod tests {
         let mut h = Held::default();
         assert_eq!([h.clock(2.0, true), h.clock(50.0, true), h.clock(60.0, false)], [2.0, 2.0, 2.0]);
         assert!(!Params::read(Kind::Gold, None).is_held && Params::read(Kind::Gold, Some(&map(&[("hold", 1.0)]))).is_held);
+    }
+
+    #[test]
+    fn a_shared_time_is_the_computers_and_stands_as_it_was() {
+        let (mut a, mut b) = (Shared::default(), Shared::default());
+        // Two that never moved are at the same moment, whenever they are made.
+        assert_eq!([a.clock(5.0, true), b.clock(900.0, true)], [0.0, 0.0]);
+        // Moving, both have the computer's.
+        assert_eq!([a.clock(1000.0, false), b.clock(1000.0, false)], [1000.0, 1000.0]);
+        // Held it stands, and moving again it is the computer's once more.
+        assert_eq!([a.clock(1001.0, true), a.clock(1200.0, true), a.clock(1201.0, false)], [1000.0, 1000.0, 1201.0]);
+        assert_eq!(a.clock(SHARED_ROUND + 2.0, false), 2.0);
+        assert!(machine_clock() > 0.0);
+        assert!(!Params::read(Kind::Gold, None).is_shared && Params::read(Kind::Gold, Some(&map(&[("sharedClock", 1.0)]))).is_shared);
     }
 
     #[test]

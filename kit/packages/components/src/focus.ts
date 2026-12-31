@@ -9,8 +9,8 @@
 
 /** Controls (buttons, toggles, segments): the ring shows for keyboard focus only. A segment adds
  *  `ring-inset`, so its ring is drawn inside it and does not cover the track's edge; so does a
- *  joined button (Button.tsx, `Member`) and a section's row that opens (sectionRow.tsx), so its
- *  ring does not cover its neighbour. */
+ *  joined button (Button.tsx, `Member`), a section's row that opens (sectionRow.tsx) and a split
+ *  view's divider (splitView.tsx), so its ring does not cover its neighbour. */
 export const FOCUS_RING = "focus-visible:ring-2 ring-focus-ring";
 
 /** Text fields: the same ring, shown however focus arrived (a click too), as on classic macOS. */
@@ -28,7 +28,8 @@ export const ROW_MENU_RING = "ring-2 ring-focus-ring ring-inset";
 /** An element that shows the keyboard focus by itself: no ring of its own, not even the
  *  renderer's default one, which every element that takes the focus without a look gets. A list,
  *  a table or a sidebar in the accent look, while a row is selected (selection-look.ts,
- *  selectionShowsFocus), and a menu's rows, whose highlight shows it. Only those four write it
+ *  selectionShowsFocus), a menu's rows, whose highlight shows it, and a document's page,
+ *  whose caret shows it where there is no edge to draw a ring round (T791). Only those write it
  *  (style-rules.test.mjs). */
 export const NO_FOCUS_RING = "outline-none";
 

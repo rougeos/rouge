@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Generic VM test for rouge-audio-dsp (T316, T324 stage C1a).
 
 Run as root by os/tests/accounts.py, part AD, on the TEST image, which

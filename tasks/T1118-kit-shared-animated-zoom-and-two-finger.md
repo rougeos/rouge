@@ -2,11 +2,10 @@
 id: T1118
 title: Kit — Shared animated zoom and two-finger pan for Preview
 status: in-progress
-owner: t1118-zoom
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:05Z
-blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
+updated: 2026-12-30T22:19Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -27,9 +26,12 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 
 ## Done when
 
-- [ ] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
-- [ ] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
+- [x] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- [x] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
 - [ ] After design approval check the shared behavior on both Linux targets. Record actual touchpad coverage separately from synthetic events, publish the change for apps and land it.
+  - Open: with the pointer over a scroll bar that shows, Control with the wheel scrolls and does not zoom.
+  - Open: a second command while one is under way starts again from no speed.
+  - Open: a fling right after a pinch may stop early at an edge.
 
 ## Log
 
@@ -183,3 +185,189 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - macOS: 40 lines right, none wrong: commands, posted strokes, glides into both edges, the canvas opening; the three entries drawn in light and dark.
   - No pinch was tried on macOS, and nothing with real fingers. x86_64, the documents and the permanent check wait for the owner's word.
 - 2026-12-27T07:05Z blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
+- 2026-12-28T12:14Z The owner on T643 (2026-12-28): the picture still jumps partly out of view, and the stop at 100% goes.
+  - Plan sent to the coordinator: take the stop out, write a check of every drawn frame first, then repair.
+  - The stop as built is in commit bd9b827f9, to find it again.
+- 2026-12-28T12:27Z Round 3: check written (test/zoom_jump.py, every drawn frame, named and seeded random); a repair drafted (ways stepped a frame at a time, held in bounds each frame); hosted runs of the check without and with it are going.
+- 2026-12-28T12:50Z Stopping for a restart: kit/t1118-zoom-view 094d5960a (not finished). Stop out; new every-frame check and repair unproven (gh-52296030399, gh-52296068202 running); J trace not compiled. Left: read runs, prove check red and repair green, macOS module, round.
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Round 3 resumed on kit/t1118-zoom-view 094d5960a. First: read the two hosted runs of the every-frame check (both ended red).
+- 2026-12-28T13:02Z Both hosted runs are read. The check does its work on the old view, and it also showed a second fault that none of its rules named.
+  - On the unrepaired view (gh-52296030399) 100 drawn frames show more of an edge than the frame before, by up to 165 points out of the view; with the repair (gh-52296068202) 3 are left, by at most 8 points, from one more cause found in the core.
+  - The second fault is in both: two fingers that go on scrolling right after a pinch make the picture jump up to 650 points in one frame, to the near corner. It stays within the edges there, so the check called it right.
+  - Its cause: the view moves the scroller to where the pinch left the picture, while the fingers are down; the renderer's two-way pan (our own patch) keeps the place where the pan began and goes back to it at the next movement.
+  - Next: a rule for it in the check (no frame moves further than the fingers did), then the repair.
+- 2026-12-28T13:08Z Two repairs written, being checked: fingers that go on after a pinch no longer send the picture to a corner (needs 16 lines in the renderer's two-way pan, as a proposed patch), and a pan stops at the edge of a box that got smaller in the same frame.
+  - Hosted jobs gh-52301468707 (with the patch) and gh-52301502514 (without it, expected red on "jumped") have started on 7686d4233.
+- 2026-12-28T13:08Z The repair in the renderer is agreed: one commit on our fork, by the piece's agent, once its runs are green with it and red without it.
+- 2026-12-28T13:26Z The check now ends and tells the two apart: with the renderer's patch no frame of 15,235 is out of the view; without it, eight named cases fail on "jumped", all of them fingers that go on scrolling after a pinch or during a command.
+  - Found on the way, and repaired: the picture jumped and came back when the view was resized during a pinch.
+  - The check's corners tested nothing: 3 points from the window's edge is the band for resizing. They are 10 points in now, and a case counts only when the content moved.
+  - Running: three seeds, the renderer's own test at the old pin (is to be red), six faults, and the same cases on macOS (kit/t1118-jump-mac-trial).
+- 2026-12-28T13:32Z unblocked
+- 2026-12-28T13:56Z Three seeds, 68,000 drawn frames, with the renderer's patch: none out of the view. The renderer's own test is red at the old pin (50, 55 instead of 510, 395) and green with the patch.
+  - Seen red with their faults: a way not held in bounds, frames that are not stepped, a rest beside the center, a pinch not held, a way off center. Not seen: the box that gets smaller under a fling, because no named case flung to the far edge; one does now.
+  - Found on the way: a pan during a pinch at an edge jumped back by as much as it had moved. Repaired, with a test.
+  - On macOS the branch and the J trace compile, and the earlier trial's checks (commands, pans, glides, Fit and 50% during a fling) all pass; ways are drawn in 45 to 67 frames.
+  - Running again with the judge as it is to stay: three seeds, the old pin, the six faults, and the same cases on macOS.
+- 2026-12-28T15:36Z The check found one more way out of the view, and it is closed.
+  - A rule that seemed not needed any more (a box made smaller under a fling) was taken out to see: twice in 200 sequences one frame had the picture out of the view, once by 207 points (gh-52314550873). Two fingers that scroll on in the very frame of a pinch's end did it. The rule is back, with a case of its own.
+  - kit/joint-62-main is merged in, as kit-coordinator said (T2336 with it): abb5aa37a. There every frame was in the view, and the macOS trial is green with its 80 random sequences (run 52318993543).
+  - Two wrong alarms of the check itself were left in 950 sequences; they are mended in c262823b1. Its seven runs are on their way. When they are right: the fork's tag, the pin, the macOS module.
+- 2026-12-28T15:40Z The check is red where it is to be and green where it is to be, so the renderer's piece is on the fork: f110fd92, tag pin-2026-12-28d. The pin moves to it on kit/t1118-zoom-view (ddc09b941).
+  - With the patch (c262823b1): seeds 2718 and 2 all right, 51 checks each; seed 4 had one wrong alarm of the check (a pinch that takes a way under way), mended in 2f2bffd81.
+  - At the old pin: 12 checks red, the picture up to 634 points out of the view, and the renderer's own test red.
+  - All six faults put back were seen red, each by the check named for it before.
+  - Under way: the same on the pinned head, three seeds, one of them new. Then the macOS module, one run.
+- 2026-12-28T16:04Z The pinned head ddc09b941 is right: three seeds, 51 checks each, 700 random sequences, 67,522 drawn frames, none with the picture out of the view (gh-52328240007, gh-52328268364, gh-52328299413).
+  - The macOS module's one run is under way: 52332447241.
+- 2026-12-28T16:14Z The macOS module of ddc09b941 is made: run 52332447241, kept for three days, for a checkout of kit/t1118-zoom-view.
+  - Ready for the owner to try in Preview. The round is not posted by Kit; Apps does it for T643.
+- 2026-12-28T16:15Z Accepted by kit-coordinator; the zoom view goes to main with the 65th build, before the owner's try on T643. That round keeps this branch and its module as they are.
+  - Next: a landing branch from kit/joint-64 (without the J trace), with docs, a change note and a check of 40 sequences; then the renderer's pin for the 65th, and the macOS module.
+- 2026-12-28T16:20Z reworded item 3 of 'Done when'; it was: After design approval check the shared behavior on both Linux targets. Record actual touchpad coverage separately from synthetic events, publish the change for apps and land it.
+- 2026-12-28T16:20Z The view goes to main with the 65th build; the round's branch stays as it is for the try on T643.
+  - The landing branch is kit/t1118-land (ee0cf8674), on joint 64 as it stood at 16:15Z: the view without its trace key, its page, the change note, the interface's lines, and the check with 40 random sequences instead of 200. How to run 200 is in kit/docs/zoom.md.
+  - Three hosted jobs run on it: the core's tests, the types and the packages' tests (gh-52335265796), the check on arm64 (gh-52335289270) and on x86_64 (gh-52335311307).
+  - The check waits for the content to rest and no longer for the bars to fade, which was most of its time.
+  - The renderer's pin for the 65th: the unused launch token of an overlay is taken out in a commit on the fork, not tagged yet. The two proposed patches of T2395 and the one of T2427 apply together on it and touch no file in common.
+  - The faults that stay are open lines under the third item.
+- 2026-12-28T16:24Z T2395's two renderer patches are final (d281e370b) and are committed on the fork's local branch, each signed: 749c9af0 the kept item, d0c59187 the places of the cells.
+  - Not tagged and not compiled there yet: the tag waits for T2427's patch, until 19:30Z at the latest.
+  - kit-coordinator settled the order in the 65th: this pin, then T2427 with its stored trees, then T2395. The VoiceOver trial's module is made from T2395's branch.
+- 2026-12-28T16:54Z The landing branch's check: x86_64 is right, 51 of 51, its first run there (gh-52335311307, 40 random sequences, 1,309 frames that moved). The same job's tests of the core and the renderer passed.
+  - arm64 has one red line of 51, sequence 38 (gh-52335289270). It is a wrong alarm of the check and not a jump: the frames lie on the straight line to the command's goal, plus what the fingers moved.
+  - Fit and then 100% were asked for 1 ms apart from a scrolled 200%, so that line is no zoom about a point of the view, which was all the check knew. It knows the straight line now, and is held to every earlier record, the six faults' among them, before it runs again.
+  - T2427's renderer patch is final (ccc856585) and committed on the fork's local branch (7dcd3452). Its commits are taken one by one, as its branch stands on the zoom view.
+- 2026-12-28T16:58Z The check's repair is on kit/t1118-land (bde168db6). Over the 58 earlier records it withdraws a few alarms of a jump and leaves five of the six faults exactly as they were.
+  - Running on it: the default check on arm64 (gh-52341979957), 250 sequences from another seed (gh-52342008371), and two faults put back (gh-52342048909).
+  - The job with the core's and the packages' tests had not ended after 38 minutes. It is stopped and split in two: gh-52342201280 and gh-52342221468.
+  - kit-coordinator lets T1790's patch into the pin, after T2427's, if its run shows its new check red without it and green with it. It is committed on the clone (6fa58996) as one commit that can be left out.
+  - The order in the pin: T2395's two, T2427, T1790, T2429, T2430. The tag comes at 19:30Z at the latest, with what is proven by then.
+- 2026-12-28T16:59Z Two findings from the stopped job (gh-52335265796).
+  - A real fault of the zoom view's own: the core's test an_element_stays_small was red. The new prop made each element of every app 320 bytes, and 280 is the most it may be. It is kept with the rare props now (a2c7c4617), and nothing else changes. The round's branch has it as it was.
+  - The packages' tests waited for the native module, which that job had not built. The new job builds it first.
+  - The interface's list holds the view's operation, request, event and prop; its number stays 1.0.
+  - Running on a2c7c4617: the core's tests (gh-52342492548), types and five packages' tests (gh-52342515573).
+- 2026-12-28T17:16Z All of the landing branch's hosted jobs are read and right (arm64).
+  - The default check: 51 of 51 (gh-52341979957). Another seed, 250 sequences: 51 of 51, 7,640 frames that moved (gh-52342008371). Two faults put back were both seen red (gh-52342048909). All three at bde168db6.
+  - At a2c7c4617, with the prop among the rare ones: all of the core's tests (gh-52342492548), types and the tests of five packages (gh-52342515573).
+  - Not run again since the check's repair: x86_64, whose first run was right before it, and the other four faults, whose records the repaired check judges as before.
+  - Next: joint 64's last state at 17:30Z, on which the pin's branch and then this one are cut.
+- 2026-12-28T17:22Z The 64th is on main, and main is the base now (642944739): the joint branch holds work that is not on main. The zoom view's own change applies on main as it is.
+  - The pin's branch is cut from main and written, but for the commit and the tag.
+  - Before the tag, all of the pin's patches as they stand, T2429's and T2430's among them, are built and tried together: kit/t1118-pin-trial, gh-52346584055. They apply together, and no two touch the same file.
+- 2026-12-28T18:28Z The pin for the 65th has all six patches as signed commits on the clone, on f110fd92 without the overlay's token: T2395's two, T2427, T1790, T2430 (11461fd3), T2429 (6dc0e9b9).
+  - Built together they were right in gh-52346584055: 131 tests of the backend, 408 behavior lines. The lines of launch-token and popup-blur were not judged there, for want of our compositor.
+  - T2429's patch changed after that; all of them in their last state are built again in gh-52358235718.
+  - The tag comes at 19:00Z, or before if T2429 needs nothing more. The pin's branch stands on main at 2c62e1055.
+- 2026-12-28T18:43Z The renderer's pin for the 65th is tagged: pin-2026-12-28e, 6dc0e9b9, on f110fd92. It takes the overlay's token out and holds T2395's two patches, T2427, T1790, T2430 and T2429. The patched branch is not moved.
+  - Its branch is kit/t1118-pin (59e0c1a5d), on kit/joint-65, with the checks of T2427 and T2430. kit-coordinator has joined it. Its whole run, on both architectures and macOS, is 52360570981.
+  - All of them were built together before the tag: 131 backend tests and 68 behavior lines right (gh-52358235718).
+  - The zoom view for the 65th is kit/t1118-zoom-65 (49d71352e), on the pin's branch. kit/t1118-land is not to be joined, as it stands on the old joint branch.
+  - Running on it: the core's tests (gh-52360717700), types and packages (gh-52360741307), the zoom check on arm64 (gh-52360761637) and x86_64 (gh-52360784086).
+- 2026-12-28T19:01Z The zoom view for the 65th is final: kit/t1118-zoom-65 at 176d73827, two commits on the pin's branch. kit-coordinator has it on the joint tree.
+  - The zoom check: 51 of 51 on arm64 (gh-52361364237) and on x86_64 (gh-52361381227), 40 random sequences each. Types and the tests of five packages are right (gh-52361397428), and all of the core's tests one commit before (gh-52360717700).
+  - From the review: the thread that waits for the view's rest lets its lock go before it asks the window's thread, and the canvas file is zoomView.canvas.tsx.
+  - Not run on this head: 200 sequences and the faults, which were right on the same view before it was joined.
+  - Next: the pin's whole run (52360570981), then the macOS module and T2395's VoiceOver trial.
+- 2026-12-28T19:08Z The joint tree's whole run (52361731901) has two reds of the zoom view: clippy (a cast to the same type) and the first frame of its canvas entries.
+  - By the kept pictures the first frame lacks the decoded picture, not the view's scale or place: the view had told Fit, 51% by then. An SVG given as bytes is decoded off the frame's path.
+  - Being repaired on kit/joint-65: the cast, the entries' pictures and first words, and a line of its own in the zoom check for the first frame.
+- 2026-12-28T19:13Z The renderer pin's whole run (52360570981, arm64 and macOS) is read.
+  - Four red lines on arm64. One was red before the pin (the icon grid's name being edited), two are known and green in the joint tree's run. folders.whole-from-its-first-picture is not explained yet.
+  - launch-token and popup-blur ran under our compositor and are right. x86_64 was skipped by the reds.
+  - The first frame's repair is on kit/t1118-first-frame (61306b267); its hosted jobs run.
+- 2026-12-28T19:29Z The first frame: 61306b267 on kit/t1118-first-frame is green on both processors (zoom's part 52 of 52, gh-52365872527 and gh-52365888450).
+  - The view had the right scale and place in its first frame already; the canvas entries lacked their decoded picture, and draw it as pixels now. The check's new line is red with a first layout drawn a frame late.
+  - A second commit (a9fe9aba1) turns round the order of two cases in the check, which had left the next line one sample short. Its jobs run.
+- 2026-12-28T19:42Z Both first-frame commits (61306b267, a9fe9aba1) are in the 65th's joint tree. On the second, zoom's part ended on arm64 (gh-52368943847) and x86_64 (gh-52368969440); the results are in the lines after this one if either was red.
+- 2026-12-28T19:42Z Both of those jobs are green: 52 of 52 on arm64 and on x86_64, and all five ways are drawn as they go.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The shared zoom view is in the library. Left: the apps take it up, and a real touchpad.
+- 2026-12-28T20:18Z The third part of the landing's brief is done: main's macOS module is made (run 52373670617), and T2395's grid was heard with it; the words are in T2395's log.
+- 2026-12-28T20:23Z The next renderer pin is being put together on pin-2026-12-28e: a layer surface on no screen (T2450), then a popup's clipboard (T2429). T2431 goes on top if it is final by 01:00Z.
+  - A hosted job builds the 66th's tree with the first two and runs the backend's tests, the menus and the accessibility checks.
+- 2026-12-28T20:34Z The 66th's renderer pin: three patches are joined on the fork, not tagged yet (T2450's surface off the screen, T2429's clipboard of a popup, T2431's words of a surface as it comes).
+  - The first two built and were green on kit/joint-66: the backend's 140 tests, menus and assistive 68 lines (gh-52378346991, arm64).
+  - All three are tried in gh-52380096989 and gh-52380106881.
+  - T2431's rule for a surface that is off the screen as its second ends is known by reading alone; its line comes with the 67th.
+- 2026-12-28T20:57Z The three patches of the 66th's pin together, on arm64: green in questions (44), description (12), several-surfaces (25), shell-menus (30), menus (50), assistive (18) and the backend's 139 tests (gh-52380096989), folders (20) and the dock's line for a screen reader (gh-52380106881), paste-surfaces (28) and wifi-question (13) (gh-52380181461).
+  - notices and launcher judged nothing: my job built no system helper. They run again in gh-52384130263.
+  - The dock's line on its scale is red, as it is without the patch; it is T2450's own to settle.
+- 2026-12-28T21:14Z The 66th's renderer pin is pushed: tag pin-2026-12-28f (f69051a1), and its kit half on kit/t1118-pin-66 (f7d2312988).
+  - notices (46) and launcher (56) are green with the three patches too (gh-52384130263).
+  - The whole run on arm64, x86_64 and macOS is started.
+- 2026-12-28T21:17Z The 66th's pin, pin-2026-12-28f, is on the joint tree.
+- 2026-12-28T21:18Z The 66th's pin is in the joint tree (593ecf1bf9) with its three pieces. My own whole run is cancelled, as the joint's (52387375717) holds the same and more.
+  - The pin's parts run on x86_64 in gh-52387543499.
+- 2026-12-28T21:30Z The 67th's renderer pin is cut: tag pin-2026-12-28g (91a69c6a), T1797's commit on the 66th's pin, with the kit's three files on kit/t1118-pin-67 (4df09eb877).
+  - It is not compiled yet: T1797's own checks run on it next.
+- 2026-12-28T21:53Z The 66th's renderer pin on x86_64 (gh-52387543499, the joint tree at 593ecf1bf9): notices 46, questions 44, dock 55, paste-surfaces 28, several-surfaces 25, launcher 56, assistive 18 and menus 50 are green.
+  - wifi-question is red in two new lines about a copy out of a password's field, on both processors: the check counts the pastes wrong, and its author repairs it.
+  - The joint tree's run on arm64 and macOS (52387375717) shows nothing red that is the renderer's.
+- 2026-12-28T21:59Z The 67th's renderer pin (pin-2026-12-28g) builds and T1797's checks are green on it on both processors: gh-52389852369 (x86_64) and gh-52389870728 (arm64, with 12 neighboring parts). A whole run of it is still to come.
+- 2026-12-28T22:09Z The renderer's pins from here: the 66th's is in the joint tree, whose deciding run the coordinator reads. The 67th's has T1797, and T1603 if it is proved by 07:00Z. The 68th's has T2195.
+- 2026-12-28T23:01Z The 66th is on main with the renderer at pin-2026-12-28f. The fork's branch `patched` moved to it, 6dc0e9b9 to f69051a1, a plain fast-forward of three commits, at the coordinator's word.
+- 2026-12-28T23:06Z The 68th's pin, with T1603 alone: tag pin-2026-12-28h = 59caf08a (the accepted commit itself, on 91a69c6a), pushed. Kit's three files: kit/t1118-pin-68 e6ffa8dd77 on joint-67 3307f01894; T1603's half on it, its README line filled in: kit/t1603-68 08e358b011. Proof on both processors: gh-52405085011 (arm64, with the backend's tests) and gh-52405108547 (x86_64).
+- 2026-12-28T23:31Z The last pin of the 68th has two candidates, T2195 and T2346, each its own commit on top of pin-2026-12-28h. The coordinator names its contents at 07:00Z, and the tag is made then.
+- 2026-12-28T23:44Z The proof of pin-2026-12-28h ran the wrong parts: gh-52405085011 and gh-52405108547 are green, but on the list of the 67th, as a line of the old script overrode the new one. They show that the pin builds and that those nine parts hold, nothing about T1603, and the backend's tests did not run.
+  - The right parts and those tests run now: gh-52410761618 (arm64), gh-52410785553 (x86_64). The coordinator is told.
+- 2026-12-28T23:59Z The 68th's last pin: pin-2026-12-28i (04443baa), on h: T2195's four commits and T2346's one. kit/pin-68 13d70901fc, on kit/joint-68 942c0086d9, with both framework halves. Runs: gh-52412940524 (arm64), gh-52412957952 (x86_64).
+- 2026-12-29T00:06Z pin-2026-12-28h (T1603) with the right parts, green on both processors: gh-52410761618 (arm64), gh-52410785553 (x86_64). truncate-middle and seven other parts, and the backend's 142 tests.
+- 2026-12-29T00:30Z The 68th's last pin (pin-2026-12-28i, kit/pin-68 13d70901fc) is green on both processors: gh-52412940524 (arm64), gh-52412957952 (x86_64). Nine parts and the backend's 144 tests.
+- 2026-12-29T02:10Z blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
+- 2026-12-29T02:10Z Waiting for the owner's try of the zoom view (T643, iteration 9). Nothing runs here; the two open lines stand. Meanwhile I work on T1602.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T03:31Z unblocked
+- 2026-12-30T03:31Z The owner on T643, 2026-12-30: "Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer)."
+  - There is a recording of that try with real fingers, kept on the computer it was made on. In it the content's rectangle does hold the reported point to 0.01 point, and is centered whenever it is smaller than the view. So the checks were right about the rectangle, and the owner sees something else.
+  - Two things were never checked: whether the reported point is where the pointer really is, and whether the picture is painted where its rectangle says. A new agent answers these two before any repair.
+- 2026-12-30T03:46Z Reproduced what the owner sees, on the build they tried, by pixels (round 4).
+  - On the macOS test machine, with a coded grid as the picture and the presented window read back: the content rectangle we report is right in every case, and the picture is painted elsewhere.
+  - The cause: after a pinch the box in the scroller holds a small correction ('fix') that is seldom a whole number of pixels. The renderer then takes the left and right edges of the scaled content from its unscaled box (runtime-paint, scroll_pose.rs, the branch for a rounded offset), while top and bottom are right. The picture is fitted into a box of the wrong width, so it lands to the right by half of what the scale took off: 64 points at 91 %, 200 points at 72 %.
+  - 24 gestures in a row were predicted from the correction's fraction alone; 24 agreed.
+  - Our checks could not see it: they read the reported rectangle, never pixels, and their content is a plain box.
+- 2026-12-30T03:58Z Question C, measured on the Mac's own Preview with the same picture and pinches.
+  - There the point under the pointer stays under it in every frame of a pinch, also when the picture is smaller than the view. Only at the lift does it glide to the center or the edge, in about a quarter of a second. A pinch that begins beside the picture zooms about its middle.
+  - Ours centers it and holds it at the edges during the pinch: a second reason for 'it doesn't zoom to the pointer', beside the paint fault.
+- 2026-12-30T04:16Z Both causes are repaired on kit/t1118-round4, each in commits of its own, and tried on the macOS test machine by pixels.
+  - The paint: 24 gestures of 24 are painted within a pixel of where the view says; before, up to 200 points beside it. The offset with a part of a pixel is now on the scaled content itself, which the renderer paints right.
+  - The rule, as measured on the Mac's Preview: while fingers pinch, their point stays under them in every frame, also under Fit; at the lift the picture goes to its place; a pinch that begins beside it is about its middle; at a limit it stops.
+  - A third finding: on macOS the lift carries the last step of the pinch (-0.6 after -0.23 in the owner's recording), and we dropped it, so a quick pinch stopped short. It is taken now.
+  - The renderer's own fault has a proposed patch and a test. Still running: the Linux checks at scales 1, 1.5 and 2, and the module with the shorter glide.
+- 2026-12-30T04:17Z Handed over at a seam: everything is committed and pushed on kit/t1118-round4 (f578cc776e). The Linux checks have given no result yet, and the last commit (the shorter glide) has not been run anywhere.
+- 2026-12-30T05:00Z Round 4, proof on the macOS test machine with the module of f578cc776e, by pixels:
+  - the owner's sequence and in-and-out runs keep the pinched point within 1 px in every frame; 24 of 24 single gestures are painted where told (within 1 px).
+  - A scroll, Fit, Actual Size and Zoom In given during the glide after a lift take over without a jump (first time tried). An arrow key did nothing there, on content that fits.
+- 2026-12-30T05:03Z Round 4, the three hosted jobs that had ended, read line by line:
+  - A: red before the repairs and with the paint repair, but only on the pinch rule. No 'painted off by' line is red on Linux, with or without the paint repair: that fault has so far shown only on macOS.
+  - B: 28 core tests green; zoom-pixels red in one line (at scale 1.5 a fitted picture sits one pixel left); zoom-jump 2 of 200 random sequences red.
+  - C: the renderer patch's own test is red with the patch.
+  - Merged the 79th joint branch (d16e3253e9), brought docs/zoom.md in line (eaa1478900), repaired the pixel to the left (1921cc8894). Two jobs run on that head.
+- 2026-12-30T06:07Z Round 4: jobs on the merged branch.
+  - zoom-pixels green at scales 1, 1.5 and 2; core tests green, the new one red without its repair.
+  - zoom-jump: the joint branch alone is green with 200 and 250 sequences; ours was red in 2 and 1.
+  - One was real: a pinch beside the content, panned on the way, zoomed about where the middle had been. Repaired.
+  - One was the check, which did not know the way back after a pinch. Changed.
+  - Two more (one random, one named case) failed once and not again alone: put down to timing, not proven.
+  - The paint fault shows on macOS only: no Linux check or renderer test is red without the repair.
+- 2026-12-30T06:39Z Round 4, head 6beab48ef5 on kit/t1118-round4: green on arm64 (hosted gh-52692006354).
+  - zoom-pixels at scales 1, 1.5 and 2; zoom-jump with 40, 200 and 250 (seed 7) sequences; 30 core tests, the new one red without its repair.
+  - Not tried on macOS since the merge and the last two repairs.
+- 2026-12-30T06:40Z The coordinator looked at the frames from the macOS test machine: the point holds under the fingers and the picture settles in the middle. One repair before the owner tries it: no scroll bar where the whole picture fits. Then the final head once on macOS, and it goes to Apps for T643.
+- 2026-12-30T06:45Z Zoom view: no scroll bar along a side whose content is all in view, with a line in zoom-pixels for it (766072a32). The hosted check and the branch's module are running.
+- 2026-12-30T07:16Z Round 4, the head for the owner is 9051bece7 on kit/t1118-round4 (code as 766072a32).
+  - No scroll bar where the content fits: red without the repair and green with it (gh-52696955198, zoom-pixels, zoom-jump 200 and 250 sequences).
+  - On the macOS test machine: posted pinches, scroll and Fit in the glide are as expected, and no bar in any frame where the content fits.
+  - Found there too, also with main's module: after some posted pointer moves a zoom view's picture is not painted until the next pinch. Not seen with moves within one posting process; not tried with a real pointer.
+- 2026-12-30T07:18Z Round 4 accepted at 9051bece7e: read by the coordinator, its frames looked at. A side whose content fits has no scroll bar any more. It goes to Apps for the owner's look at Preview (T643) once it is known whether a real pointer can bring the blank picture (T2749), which main shows too.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T18:52Z assigned: kit-coordinator
+- 2026-12-30T18:52Z On main with the 81st build. Apps measured it in the macOS machine (T643): the point stays under the fingers within 0.6 points. Waits for the owner's fingers on a real trackpad.
+- 2026-12-30T21:51Z The zoom's check was red once in the 82nd build's run, and once before in a branch's run: "jumped" on the way back after a pinch. The zoom is right, the check was not.
+  - What a frame shows of a way was worked out right after the frame before it was drawn. The check compared it with the wrong frame's time, so a long frame followed by a short one looked like a jump.
+  - On generated frames with the red run's figures the old check was red in 185 of 400 clean ways, the repaired one in none. Both still catch each of 400 jumps of 60 points.
+- 2026-12-30T22:19Z The owner tried the zoom in Preview on a real trackpad and approved it, in T643's thread, 2026-12-30T22:17Z: "Yes, that works. Ship it!"
+  - It is on main with the 81st build. The three small open points under the last item stay.
+- 2026-12-30T22:19Z checked: Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- 2026-12-30T22:19Z checked: Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.

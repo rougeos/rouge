@@ -73,7 +73,8 @@ pub fn state(paused: bool, units: &[Unit], uid: u32, enough: bool) -> Value {
     if units.iter().any(|u| u.uid != uid) {
         list.push(json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": whole_mib(others), "yours": false}));
     }
-    json!({"paused": paused, "units": list, "enough": enough})
+    // Also while an order's outcome is waited for.
+    json!({"paused": paused || !units.is_empty(), "units": list, "enough": enough})
 }
 
 pub fn error(name: &str) -> Value {
@@ -270,10 +271,23 @@ impl Server {
         }
     }
 
-    /// Tell each watcher what changed for them.
+    /// The people whose desktop watches.
+    pub fn watchers(&self) -> Vec<u32> {
+        let of = |c: &Connection| match c.who {
+            Who::Person { uid, .. } if c.watching && !c.dead => Some(uid),
+            _ => None,
+        };
+        self.connections.iter().filter_map(of).collect()
+    }
+
+    /// Tell each watcher what changed for them. One that has not read the
+    /// last word yet is told the newest once it has.
     pub fn publish(&mut self, paused: bool, units: &[Unit], enough: bool) {
         for c in self.connections.iter_mut().filter(|c| c.watching) {
             let Who::Person { uid, .. } = c.who else { continue };
+            if !c.output.is_empty() {
+                continue;
+            }
             let now = state(paused, units, uid, enough);
             if c.sent.as_ref() != Some(&now) {
                 c.send(&json!({"parameters": now, "continues": true}));

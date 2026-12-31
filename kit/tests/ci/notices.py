@@ -7,14 +7,18 @@ and its lock files (kit/docs/notices.md).
     python3 kit/tests/ci/notices.py --files          the check without the packages: git alone
 
 Fails when a license or notice file of the repository is on no line, when a lock file is not named,
-when a file that a line names is gone, and when a license is outside the set (kit/system/tests/spdx.py)
-with no decision of its own. Needs git and, but for --files, cargo, which fetches what a lock names.
+when a file that a line names is gone, and when a license is outside the set (desktop/system/tests/spdx.py)
+with no decision of its own, and when the border between the repository's two licenses is crossed
+(border.py). Needs git and, but for --files, cargo, which fetches what a lock names.
 """
 import glob, json, os, re, subprocess, sys, tomllib
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-sys.path.insert(0, os.path.join(root, "kit", "system", "tests"))
+sys.path.insert(0, os.path.join(root, "desktop", "system", "tests"))
 from spdx import has_allowed_choice  # noqa: E402
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import border  # noqa: E402
 
 listing = "--list" in sys.argv
 files_only = "--files" in sys.argv
@@ -54,6 +58,12 @@ for line in notices:
             failed.append(f"{name}: {line['license']} is not in the allowed set and the line names no decision")
     if line.get("image"):
         told.append(f"NOT IN IMAGE notices: {name}: {line['image']}")
+
+# The repository's own licenses (D477), but where one folder's packages are asked for.
+if not under:
+    crossed, state = border.check(root, tracked)
+    failed += crossed
+    told += state
 
 # License and notice files that no line names. Documents, decisions, tasks, reports and specs only talk
 # of them.
@@ -104,16 +114,78 @@ for row in index + own:
         failed.append(f"license texts: names {row[1]}, which is not in the repository")
 
 # The lock files.
-in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json")}
+in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json", "yarn.lock")}
 for lock in sorted(in_repository - {p["lock"] for p in locks}):
     failed.append(f"{lock} is a lock file that settings-notices.toml does not name")
 for lock in sorted({p["lock"] for p in locks} - in_repository):
     failed.append(f"settings-notices.toml names {lock}, which is not in the repository")
 
 
+def yarn_packages(lock):
+    """The same from a yarn.lock: what the workspaces' `dependencies` reach (never their
+    devDependencies), each with the license its installed package.json names (yarn.lock holds none,
+    so this needs `tools/yarn install` to have run)."""
+    with open(os.path.join(root, lock)) as f:
+        blocks = f.read().split("\n\n")
+    entries, asked = {}, {}
+    for block in blocks:
+        rows = block.strip("\n").split("\n")
+        resolution = next((r.split('"')[1] for r in rows if r.startswith('  resolution: "')), None)
+        if not resolution:
+            continue
+        deps, inside = [], False
+        for row in rows[1:]:
+            if not row.startswith("    "):
+                inside = row in ("  dependencies:", "  optionalDependencies:")
+            elif inside:
+                name, _, wanted = row.strip().partition(": ")
+                deps.append(f"{name.strip(chr(34))}@{wanted.strip(chr(34))}")
+        entries[resolution] = deps
+        for key in rows[0].removesuffix(":").strip('"').split(", "):
+            asked[key] = resolution
+    todo = []
+    for resolution in entries:
+        name, _, place = resolution.partition("@workspace:")
+        if place:
+            with open(os.path.join(root, os.path.dirname(lock), place, "package.json")) as f:
+                todo += [f"{n}@{v}" for n, v in json.load(f).get("dependencies", {}).items()]
+    seen, found = set(), {}
+    while todo:
+        wanted = todo.pop()
+        name = wanted[:wanted.index("@", 1)]
+        value = wanted[len(name) + 1:]
+        resolution = asked.get(wanted) or asked.get(f"{name}@npm:{value}")
+        if not resolution:
+            failed.append(f"{lock}: nothing answers {wanted}")
+            continue
+        if resolution in seen:
+            continue
+        seen.add(resolution)
+        # Ours: its `dependencies` are in the list to begin with, and the lock's line for it has its
+        # devDependencies too.
+        if "@workspace:" in resolution:
+            continue
+        todo += entries[resolution]
+        version = resolution.rsplit("npm:", 1)[1]
+        # The copy installed at this version, hoisted or nested.
+        places = glob.glob(os.path.join(root, os.path.dirname(lock), "node_modules", name, "package.json")) \
+            + glob.glob(os.path.join(root, os.path.dirname(lock), "node_modules", "**", "node_modules", name, "package.json"), recursive=True)
+        for path in places:
+            with open(path) as f:
+                data = json.load(f)
+            if data.get("version") == version:
+                found[(name, version)] = data.get("license") or ""
+                break
+        else:
+            failed.append(f"{lock}: {name} {version} is not installed, so its license cannot be read: run tools/yarn install")
+    return found
+
+
 def packages(lock):
     """{(name, version): license} of what the lock puts into what ships, for Linux."""
     folder = os.path.dirname(lock["lock"])
+    if lock["lock"].endswith("yarn.lock"):
+        return yarn_packages(lock["lock"])
     if lock["lock"].endswith("package-lock.json"):
         with open(os.path.join(root, lock["lock"])) as f:
             entries = json.load(f)["packages"]

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:38Z
+updated: 2026-12-29T07:25Z
 blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
@@ -65,3 +65,4 @@ Review the visible controls through T372 before checking the installed window.
   - The installed check and T372 review remain open. Two unseen edits of the same duration still have no conflict check.
 - 2026-12-26T22:38Z OS T090 landed in 10bfb5ad3 with the same Sleep interface as the private trial. The defaults are ten minutes on battery and thirty on mains power. The two-minute return to sleep after an unattended wake is separate.
   - Test and development images inhibit automatic sleep. The controls and real hardware still need checking after T372.
+- 2026-12-29T07:25Z On installed image 23, OS saw “Only an administrator can change sleep times.” in Power for a non-administrator. The administrator controls and hardware behavior still need verification.

@@ -14,6 +14,10 @@
 # every vendored file against the lock file's checksums (a git crate's
 # against its pinned commit), so a changed copy would not build.
 #
+# And with web views (`web`, T1662). On Linux the engine is a program of its
+# own, in an extension that only an app with a web view names
+# (delivery/web-engine.bst): nothing of Chromium is in the module or an image.
+#
 # The dictionaries are not this element's: the checker reads the ones the
 # image already carries from freedesktop-sdk (components/dictionaries.bst),
 # with their own licences. What the renderer at the pinned commit does
@@ -53,10 +57,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
+  ref: f148979be186796743d12d06106a40dde42e2fac
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 2ca69ba723bddc3d24d9205d1ee324aa9822eaacba3217c2f9543f79187b6aec
+  ref: c4327dd817b5b597971613dd73226f730edf32018115bc5bb8c7a067feb6b0c9
 - kind: local
   path: files/kit
   directory: os-files
@@ -127,13 +131,13 @@ config:
     {
       echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
-      echo "features=--no-default-features --features hunspell,overlay-surfaces (rune-hunspell, T042; menus in a surface of their own, T535)"
+      echo "features=--no-default-features --features hunspell,overlay-surfaces,web (rune-hunspell, T042; menus in a surface of their own, T535; web views, T1662)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
     }
     # What the compile took (T257) is printed in the log and never installed:
     # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
-      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces --jobs "%{kit-jobs}"
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web --jobs "%{kit-jobs}"
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
@@ -151,7 +155,8 @@ config:
   - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
-  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # The framework's own licence (D477: MIT OR Apache-2.0), not the root's.
+  - install -Dm644 -t "%{install-root}%{licensedir}" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
   # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
   - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
@@ -161,7 +166,7 @@ config:
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
-  # repository's MIT licence: their notice (D221) goes with this element's
+  # licence of our own code: their notice (D221) goes with this element's
   # licences, as data/<set>/NOTICE. The test sample (tests/data) is not
   # installed: it is used only by the crate's own checks.
   - |
@@ -203,7 +208,7 @@ config:
     [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces -e normal,build \
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"
@@ -223,7 +228,7 @@ config:
       esac
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # Our own workspace crates (path packages): the repository's LICENSE.
+        # Our own workspace crates (path packages): kit/'s LICENSE files.
         case "$p" in *"(/"*) ours=$((ours + 1)); mkdir -p "$out/$c"; continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi

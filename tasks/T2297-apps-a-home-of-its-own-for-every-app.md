@@ -1,11 +1,11 @@
 ---
 id: T2297
 title: Apps: a Home of its own for every app
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:58Z
+updated: 2026-12-29T02:55Z
 parent: T1910
 ---
 
@@ -32,11 +32,11 @@ Apps does the other half: the question before an app is removed with its data sa
 
 ## Done when
 
-- [ ] An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
-- [ ] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
-- [ ] Folders that an app declares to keep are found again after the update, in an account made before it
-- [ ] An image test covers it and was seen red on an image without it
-- [ ] GIMP and one browser were looked at on the test PC
+- [x] An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
+- [x] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
+- [x] Folders that an app declares to keep are found again after the update, in an account made before it
+- [x] An image test covers it and was seen red on an image without it
+- [x] GIMP and one browser were looked at on the test PC
 
 ## Log
 
@@ -68,3 +68,20 @@ Apps does the other half: the question before an app is removed with its data sa
   - Still to come: the run, and the new checks seen red on an image of the earlier patch.
 - 2026-12-28T07:58Z Correction: the merge took base/joint-17 at 91626d29a, not a7491d434, which is in it.
   - Part FP also runs by hand with the new checks on the image of run 52243716687, which has the patch as it was. That is the red run for the three new checks.
+- 2026-12-28T08:18Z Red run 52252308999: part FP with the new checks, on the image that has the patch without the repair (run 52243716687). F29 fails there in its three new checks and passes its other twelve.
+  - Seven other tests are red in it as well: F1, F2, F9, F13, F14, F17, F18. They look like the joint branch's newer tests on an older image; run 52252209322, on an image of its own, has to show that they pass.
+- 2026-12-28T09:08Z checked: An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
+- 2026-12-28T09:08Z checked: The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
+- 2026-12-28T09:08Z checked: Folders that an app declares to keep are found again after the update, in an account made before it
+- 2026-12-28T09:08Z checked: An image test covers it and was seen red on an image without it
+- 2026-12-28T09:08Z Run 52252209322 on 53732420e is green: the image, all account tests, the groups memory and play.
+  - F29 passes in all fifteen checks. F3, RP4, RP5, DL4 and G7 pass, and so do the seven tests that were red on the older image in run 52252308999.
+  - Items 1 to 4 are done. Item 5 is open: GIMP and a browser on the test PC, which is not for this agent to touch.
+  - This run names its jobs, so it is no verdict for landing: that is the full run of the eighteenth joint branch.
+- 2026-12-28T11:19Z blocked: Finished and read. Waits for the eighteenth joint branch; then a look at an image app and a browser on the test PC.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z blocked: On main with the eighteenth joint branch (c679471ad, run 52346729081): every app has a Home of its own that is kept. Left: GIMP and one browser, looked at on the test PC.
+- 2026-12-28T20:58Z On the test PC: Firefox, started from the launcher, has a Home of its own, and its files stay in the app's own folder. GIMP is not installed there; left for the next look.
+- 2026-12-29T02:55Z On the test PC, with the twenty-second image: GIMP from Flathub, started from the launcher. Its question named gimp.org as its publisher, confirmed, with the switch for the person's folders on. After Open it started, and what it writes is in the app's own folder, its Home there too. It is removed again. The browser was Firefox, looked at before.
+- 2026-12-29T02:55Z checked: GIMP and one browser were looked at on the test PC
+- 2026-12-29T02:55Z done

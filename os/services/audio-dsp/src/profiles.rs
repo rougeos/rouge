@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strict Stage 1 signal-path speaker protection profile schema, compiled-in
 //! per-model safety bounds, validation, and discovery (`T600`).
 //!
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn refuses_every_invalid_dsp_json_fail_closed() {
-        let nine_bands = vec![
+        let nine_bands = [
             r#"{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 0}"#;
             MAX_EQ_BANDS + 1
         ]
