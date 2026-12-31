@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T14:21Z
-blocked: Waiting for the desktop 87 time zone and city picker changes (T2961, T2962), shell confirmation (T2956) and live language switching (T2957). The installed account check needs image 38 with T2945.
+updated: 2026-12-31T14:31Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -521,3 +520,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T14:21Z Rechecked desktop 87 at 856353551b with OS 5defd3c1c0. The account examples match byte for byte. All 51 local checks passed, including setup form confirmation and the same city change with both service replies.
   - A city refused because location is on now returns locationOn. An invalid privacy value still returns value. Both point to the Privacy page. The earlier failure is fixed. These checks used stand-ins.
 - 2026-12-31T14:21Z blocked: Waiting for the desktop 87 time zone and city picker changes (T2961, T2962), shell confirmation (T2956) and live language switching (T2957). The installed account check needs image 38 with T2945.
+- 2026-12-31T14:31Z unblocked: Kit accepted the compositor work for Personal setup. Check what the program can read for each display and the volume and brightness keys before wiring the first signed-in screen.
+- 2026-12-31T14:31Z At 0661fbcbe6 the lock receives the display list and level events on its own connection. A Personal setup program cannot use that connection. A volume reading cannot show that Volume Up was pressed at full volume. Brightness may change automatically.
+  - Filed T2964 with Kit for both readings. Use the menu bar’s OverlayPill on the panel display and leave the actual key handling to the desktop.
