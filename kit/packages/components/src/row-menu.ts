@@ -100,7 +100,8 @@ export function useRowMenu(o: RowMenuOptions) {
     had.current = o.isFocused;
   }
   // The menu goes before the list hears that the keyboard is back: the look it had under the menu
-  // stays until then (T2863), or until a drawn frame shows that the keyboard is somewhere else.
+  // stays until then (T2863), or until the frame without the menu is on screen with the keyboard
+  // somewhere else.
   const kept = useRef(false);
   if (open) {
     kept.current = had.current || open.list === list;
@@ -112,8 +113,8 @@ export function useRowMenu(o: RowMenuOptions) {
   const isOpen = open !== undefined;
   useLayoutEffect(() => {
     if (!isOpen && kept.current && o.holder.current) {
-      // Answered once a frame is drawn, after whatever that frame had to tell of the focus.
-      void native.focusPlace(o.holder.current).then(() => {
+      // Answered once that frame is on screen, after what it had to tell of the focus.
+      void native.shownWith(o.holder.current).then(() => {
         kept.current = false;
         redraw();
       });

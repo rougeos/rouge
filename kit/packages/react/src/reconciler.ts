@@ -371,6 +371,7 @@ let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: 
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
 const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
+const shownWithAnswers = new Map<number, () => void>();
 /** A commit begins: its changes follow those that the batch has already. */
 function commitBegins() {
   const animate = committed && instantDepth === 0;
@@ -1376,7 +1377,11 @@ function handle(m: any, traced = false) {
     handedAnswers.delete(m.ask);
     return;
   }
-  if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
+  if (m.t === "presentedin") {
+    shownWithAnswers.get(m.ask)?.();
+    shownWithAnswers.delete(m.ask);
+    return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
+  }
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
     focusPlaceAnswers.delete(m.ask);
@@ -2321,10 +2326,15 @@ export const native = {
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of
-   *  it, and the part in view. `undefined` when nothing in the element has the focus, and where
-   *  nothing is drawn at all: a component's test with no renderer. */
+   *  it, and the part in view. `undefined` when nothing in the element has the focus. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
-    !host ? Promise.resolve(undefined) : new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+    new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+  /** Answered once a frame with what this turn changed is on screen in the window of `n`, after
+   *  what that frame had to tell the app, such as where the focus went. `focusPlace` does not wait
+   *  for that: it reads the frame on screen. At once where nothing is drawn at all (a component's
+   *  test with no renderer). A window that shows nothing answers when it is seen again. */
+  shownWith: (n: HostNode): Promise<void> =>
+    !host ? Promise.resolve() : new Promise((answer) => { shownWithAnswers.set(++lastAsk, answer); ops.push(["pi", n.id, lastAsk]); scheduleFlush(); }),
   /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
    *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
    *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,
