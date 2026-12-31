@@ -261,10 +261,10 @@ class Helper:
 class Run:
     """One request, as the socket's unit starts one."""
 
-    def __init__(self, request, program=ARTWORK):
+    def __init__(self, request, program=ARTWORK, also=()):
         self.ours, theirs = socket.socketpair()
         self.since = time.monotonic()
-        self.proc = subprocess.Popen([program], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        self.proc = subprocess.Popen([program], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, pass_fds=also)
         theirs.close()
         if request is not None:
             self.ours.sendall(request)
@@ -670,7 +670,10 @@ def web_cases(player, make_known):
     # What the web client holds while it waits, and that it ends with the run.
     def held():
         player.names(f"{covers}/slow")
-        run = Run(player.request())
+        # The run is given one descriptor more than the service manager would give it, and not
+        # marked to be closed: the client must not have it.
+        with open(__file__, "rb") as extra:
+            run = Run(player.request(), also=(extra.fileno(),))
         clients, end = [], time.monotonic() + 3
         while time.monotonic() < end:
             clients = children(run.proc.pid)
