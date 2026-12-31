@@ -18,6 +18,10 @@ use crate::host::Host;
 /// they lifted have none.
 const LAST: f64 = 0.06;
 
+/// An area this close to an end, in points, is at it. A glide can stop a fraction of a point short,
+/// which nobody sees, and the area would take the next stroke to move by that.
+const AT_THE_END: f32 = 2.0;
+
 /// What a stroke is, from its first movement to its end.
 #[derive(Default)]
 enum Stroke {
@@ -47,7 +51,7 @@ thread_local! {
 /// renderer asks the innermost element first, so it speaks before the element that swipes.
 pub(crate) fn has_room(e: El, id: NodeId) -> El {
     e.chain_scroll_offset(move |pos| {
-        let room = [pos.offset[0] > 0.5, pos.offset[0] < pos.max[0] - 0.5];
+        let room = [pos.offset[0] > AT_THE_END, pos.offset[0] < pos.max[0] - AT_THE_END];
         ROOM.with_borrow_mut(|r| r.insert(id, room));
     })
     .on_wheel_any(move |w: WheelEvent, _: &mut Tx| {
