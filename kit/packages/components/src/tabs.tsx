@@ -15,7 +15,9 @@
 //
 // A tab that is not selected shows under the pointer as a whole, its words in the primary ink (the
 // owner, 2026-12-31: "Non focused tabs should have a full background hover state in addition to
-// the close button."). The close button is 16pt, as far from the tab's drawn top, bottom and start.
+// the close button."). The close button is as a sidebar row's action, 22pt with a 14pt cross in a 28pt tab (the owner,
+// 2026-12-31: "the same size icon that we have in the sidebar"), 3pt from the tab's drawn top,
+// bottom and start in every size.
 // The fill, the ink and the button fade together, coming and going (the owner, 2026-12-31: "let's
 // have the same animation curve for the opacity of the button and the tab itself on hover"):
 // docs/motion.md, State. Selecting is still at once.
@@ -111,9 +113,11 @@ const SHADOW_SIDE = 2;
 // And above and below them, for Bleed's py and Scroller's -my.
 const SHADOW_TOP = 4;
 
-// The close button's side, for tabs of every size: the small one (the owner, 2026-12-31: "Let's try
-// the small button again (for X)."). Its space to the tab's edges follows from the tab's height.
-const CLOSE_SIDE = 16;
+// The close button's space to the tab's drawn top, bottom and start. Its side follows from the tab's
+// height, and in a 28pt tab is a sidebar row's action's (sidebar.tsx), as is its cross.
+const CLOSE_GAP = 3;
+const CROSS = 14;
+const SMALL_CROSS = 12;
 
 // How long the elements the pointer changes keep their motion: longer than State takes to come to
 // rest. Not for ever, or a window made narrower would see them glide to their new places.
@@ -121,6 +125,10 @@ const FADED_AFTER_MS = 500;
 
 /** Previews only, while the owner chooses (T2814): a light track behind the row. */
 export const TabsTrackContext = createContext(false);
+
+/** Previews only, while the owner chooses (T2814): each tab's icon at its start, where the close
+ *  button comes. */
+export const TabsIconAtStartContext = createContext(false);
 
 //
 // Props.
@@ -350,10 +358,11 @@ export const Tabs: FC<TabsProps> = props => {
   const controlSize = useControlSize(size);
   const metrics = useMetrics(controlSize);
   const hasTrack = useContext(TabsTrackContext);
-  // As much above and below the button as beside it, from the tab's shape, which is 1pt in.
-  const closeGap = (metrics.height - CLOSE_SIDE) / 2;
-  // Where the words start and end, so that they are clear of the button.
-  const closeRoom = closeGap + CLOSE_SIDE + 2;
+  const isIconAtStart = useContext(TabsIconAtStartContext);
+  // The button is as far from the top and the bottom of the tab's shape as from its start.
+  const closeSide = metrics.height - 2 * CLOSE_GAP;
+  // Where the words start and end, so that they are clear of the button, from the shape, 1pt in.
+  const closeRoom = CLOSE_GAP + closeSide + 2;
   const [hovered, setHovered] = useState<string>();
   /** The tab whose close button is under the pointer. */
   const [closeHovered, setCloseHovered] = useState<string>();
@@ -645,7 +654,8 @@ export const Tabs: FC<TabsProps> = props => {
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
                 const ink = id === selected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
-                const padding = isNarrow ? NARROW_PAD : closeRoom;
+                // An icon at the start has the button's room, and the words as much at their end.
+                const padding = isNarrow && !(isIconAtStart && icon) ? NARROW_PAD : closeRoom;
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     onHoverChange={isOver => {
@@ -686,17 +696,18 @@ export const Tabs: FC<TabsProps> = props => {
                       }}>
                       {isClosing ? undefined : (
                         <TabLabel title={title} icon={icon} ink={ink} isButtonShown={!!onClose && isPointed} isEntering={!!item.isNew}
-                          isFading={isFading} closeRoom={closeRoom} padding={padding} testID={testID && `${testID}-${id}`} />
+                          isFading={isFading} closeRoom={closeRoom} padding={padding}
+                          iconCenter={isIconAtStart ? CLOSE_GAP + closeSide / 2 : undefined} testID={testID && `${testID}-${id}`} />
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
-                      <CloseSpot role="none" style={{ mt: closeGap, ml: closeGap }}
+                      <CloseSpot role="none" style={{ mt: CLOSE_GAP, ml: CLOSE_GAP }}
                         onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
                           $pointed={id === closeHovered}
-                          style={{ w: CLOSE_SIDE, h: CLOSE_SIDE, radius: metrics.radius - closeGap }}
+                          style={{ w: closeSide, h: closeSide, radius: metrics.radius - CLOSE_GAP }}
                           onPress={() => close(id)}>
-                          <Cross icon={x} size={SCALE.sizes.small.icon} $unseen={!isPointed} $fading={isFading}
+                          <Cross icon={x} size={metrics.height < SCALE.sizes.large.height ? SMALL_CROSS : CROSS} $unseen={!isPointed} $fading={isFading}
                             testID={testID && `${testID}-${id}-cross`} />
                         </CloseButton>
                       </CloseSpot>

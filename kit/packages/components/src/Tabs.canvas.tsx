@@ -15,7 +15,7 @@ import { JoinedButtons } from "./joinedButtons.tsx";
 import { Menu } from "./menu.tsx";
 import { Row } from "./row.tsx";
 import { Switch } from "./switch.tsx";
-import { Tabs, TabsTrackContext, type TabItem } from "./tabs.tsx";
+import { Tabs, TabsIconAtStartContext, TabsTrackContext, type TabItem } from "./tabs.tsx";
 import { Text as Words } from "./text.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
@@ -191,6 +191,11 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
         <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
           name="tracked" sessions={sessions} />
       </TabsTrackContext.Provider>
+      <Words>{t`C: Icon at the Left`}</Words>
+      <TabsIconAtStartContext.Provider value={true}>
+        <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
+          name="leading" sessions={sessions} />
+      </TabsIconAtStartContext.Provider>
     </Both>
   );
   return (

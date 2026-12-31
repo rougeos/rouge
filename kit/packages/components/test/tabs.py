@@ -136,11 +136,11 @@ class Tabs:
         return frames
 
     def padding(self, name, shape, close):
-        """The close button is 16pt, as far from the top, the bottom and the start of the tab's shape."""
+        """The close button is 3pt from the top, the bottom and the start of the tab's shape."""
         a, b = self.box(shape), self.box(close)
-        want = (a[3] - 16) / 2
+        want, side = 3, a[3] - 6
         gaps = {"top": b[1] - a[1], "bottom": a[1] + a[3] - b[1] - b[3], "start": b[0] - a[0]}
-        ok = abs(b[2] - 16) <= 0.6 and abs(b[3] - 16) <= 0.6 and all(abs(v - want) <= 0.6 for v in gaps.values())
+        ok = abs(b[2] - side) <= 0.6 and abs(b[3] - side) <= 0.6 and all(abs(v - want) <= 0.6 for v in gaps.values())
         self.check(name, ok, {"side": [b[2], b[3]], "want": round(want, 1), **{k: round(v, 1) for k, v in gaps.items()}})
 
     def in_view(self, name):
@@ -240,7 +240,7 @@ def input_checks(t):
     t.settle(0.4)
     place, close = t.box("tabs-t2-place"), t.box("tabs-t2-close")
     gaps = [round(close[1] - place[1], 1), round(place[1] + place[3] - close[1] - close[3], 1), round(close[0] - place[0] - 1, 1)]
-    want = (place[3] - 16) / 2
+    want = 3
     t.check("close.padding.other", all(abs(v - want) <= 0.6 for v in gaps), [want, gaps])
     t.shot("pointer-on-close")
     t.away()
@@ -515,6 +515,24 @@ def icon_checks(t):
     # Wide tabs: a long name is cut clear of the button.
     t.press("short", 0.2)
     checked("wide-long-stays", "wordy", True, False)
+    # The icon at the tab's start: the button takes exactly its place, and nothing moves.
+    t.reset("mixed")
+    t.press("at-start", 0.2)
+    for short in (False, True):
+        if short:
+            t.press("short", 0.2)
+        for id in ("short", "wordy"):
+            name = f"icon.at-start.{'narrow' if short else 'wide'}.{id}"
+            got = hovered(id)
+            icon, close = t.box(f"tabs-{id}-icon"), t.box(f"tabs-{id}-close")
+            off = [round(icon[i] + icon[i + 2] / 2 - close[i] - close[i + 2] / 2, 1) for i in (0, 1)]
+            title = t.box(f"tabs-{id}-title")
+            gap = round(title[0] - icon[0] - icon[2], 1)
+            t.check(name, got["rest"] > 0.9 and got["over"] < 0.1 and abs(got["moved"]) <= 0.5
+                    and all(abs(v) <= 0.6 for v in off) and gap >= 1.4, {**got, "off": off, "gap": gap})
+        t.shot(f"icon-at-start-{'narrow' if short else 'wide'}")
+    t.press("short", 0.2)
+    t.press("at-start", 0.2)
 
 
 def reduced_checks(t):
