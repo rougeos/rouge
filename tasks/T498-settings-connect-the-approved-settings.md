@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:54Z
+updated: 2026-12-31T00:26Z
 blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
-waiting: the owner
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
@@ -467,3 +466,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T23:22Z blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
 - 2026-12-30T23:54Z OS confirmed that incoming connections cover TCP on ports 1024 and above. The switch neither admits UDP traffic nor advertises an app by name. The approved one-sentence preview at 17131abcdd already omits the game example.
   - Apps with internet access can still find and contact nearby devices. OS has put the separate permission to the owner in T2820.
+- 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): owner already approved shorter warning (#20118); remaining work waits on Kit T372 and hardware Sound checks.

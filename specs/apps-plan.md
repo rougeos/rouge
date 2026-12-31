@@ -18,7 +18,7 @@ With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal ch
 
 Image 31 landed on main at `302c7af90c` with desktop 77 (`904a450a45`). Check first launch and Quit in Task Manager (T506, T2648, T2544) on both architectures. Software’s update trial passed all 97 F14 checks on each architecture (T2661).
 
-The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope. Check visible names and accessible labels against the [translation choices for feature names](39-website.md#feature-names-and-icons) (D600).
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -68,7 +68,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
 4. **Open and save a document across apps.** Keep the approved compact and full Save layouts (T659). In Open, keep Allow changes checked by default where offered. Show the Read Only column when the folder contains a read-only file. OS found the same behavior with and without its proposed portal patch. Check the installed portal (T2782) with the desktop change (T935). Both files in a mixed selection must arrive. With the box checked, the app may save only the writable file. With the box unchecked, it may save neither.
 
-   Offer Cancel and Retry on failure. Retry opens the chooser again and requires confirmation before writing. Review access (T1718) with Kit before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Quick Look (T650), then in Preview (T643, T103). Verify the installed read grant (T844), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
+   Offer Cancel and Retry on failure. Retry opens the chooser again and requires confirmation before writing. Review access (T1718) with Kit before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Peek (T650), then in Preview (T643, T103). Keep the approved close button size in Peek and try a translucent button over the window material. Verify the installed read grant (T844), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
 
    **Choosing a folder on an external drive (T2669, Kit T2668).** When an app asks for a folder, explain in the dialog that the person must choose a folder inside the drive (D456). Keep individual files at the top available for Open and Save. Check the dialog and the portal together.
 

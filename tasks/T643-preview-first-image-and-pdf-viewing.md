@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:21Z
+updated: 2026-12-31T00:28Z
+blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -338,3 +339,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-31T00:20Z Pushed signed 625d1102d7 to kit/t643-reader83 for the two targeted Linux trials. The previous report skipped the selected-document check and the one with non-text file and folder names.
 - 2026-12-31T00:21Z The hosted trials on 625d1102d7 are gh-52869572773 (arm64) and gh-52869572621 (x86_64), due by 00:33 UTC. Neither start found a matching prebuilt module. Checking whether the real native module must be built on each runner.
 - 2026-12-31T00:21Z I verified the signature on 625d1102d7. All source and tests in Preview match the reviewed branch at 4933c45f23 byte for byte. The package file stays on Kit’s version. The change carries no Files changes.
+- 2026-12-31T00:22Z Neither hosted environment had a matching module. Both stopped before the tests, with TypeScript 7.1.2 installed. The next trials build the module on the same commit.
+  - Both report no executable picture helper, so the scanned PDF timing needs a different Linux environment.
+- 2026-12-31T00:23Z Started gh-52869849419 on arm64 and gh-52869849050 on x86_64 at the same commit, 625d1102d7. Both build the native module with the usual test features, then run only Preview’s tests and type check. Deadline 00:38 UTC.
+- 2026-12-31T00:26Z The two hosted builds have been pending for over three minutes. The shared waiter has no result yet. I’ll compare each of the 40 cases by name with the earlier report when the jobs finish.
+- 2026-12-31T00:26Z Preview on 625d1102d7 passed type checking with TypeScript 7.1.2 and 39 of 40 tests on arm64 (gh-52869849419) and x86_64 (gh-52869849050). The same 40 names appear in the earlier report.
+  - Both native tests passed on each processor. Kit opened the selected file, refused a replacement and a directory, and distinguished non-text names from similar text in both the file and its parent.
+  - Only the unsupported-without-decoder test skipped, as it does on Linux. Neither runner had the picture helper. Real scan timing, window behavior and installed access to files remain to be checked.
+- 2026-12-31T00:28Z I checked both native run logs. Each ran 625d1102d7 with TypeScript 7.1.2. The tests that could not run locally both passed. Linux alone skips the case for platforms with no decoder. The packaged PDF check is in T2646.
+- 2026-12-31T00:28Z blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.

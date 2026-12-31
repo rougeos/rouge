@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:00Z
+updated: 2026-12-31T00:24Z
 blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
 parent: T118
 priority: high
@@ -340,3 +340,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T23:51Z OS will check article one, article two, Back in the same window and correcting an unavailable local address on the x86_64 test PC with image 33. No real accounts. This leaves the Air check open.
 - 2026-12-31T00:00Z OS has started image 34 in run 52866406580 at e38ed988ab. Cosmos and its framework both point to c7b8a5e273 with desktop 82. Check the installed engine, helper, launcher and page isolation together on the Air. Keep the image 33 navigation check separate and use no personal accounts.
 - 2026-12-31T00:00Z blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
+- 2026-12-31T00:24Z OS reports that the Cosmos checks passed on desktop 82 in a 16 KiB arm64 virtual machine with the final engine, run 52845632728 (T2783). This was a separate test pair. Still verify the matching image 34 build and the real Air. The Software catalog picture in that run predates the image 33 test repair.

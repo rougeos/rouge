@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T14:41Z
-blocked: Use the image 31 extension for cancellation followed by a second PDF on both processors. The installed launch from Files with a read-only grant still needs T844.
+updated: 2026-12-31T00:28Z
 ---
 
 ## Goal
@@ -42,3 +41,12 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
 - 2026-12-30T14:41Z OS confirmed 52733309392 as the image 31 build to use. Verified on main that the framework package copies the page decoder and Poppler separately and includes 3d1b5c90ba for cancellation.
   - The application still needs to exercise readPicture with the matching native module. A delivery test alone does not check cancellation through the viewer.
 - 2026-12-30T14:41Z blocked: Use the image 31 extension for cancellation followed by a second PDF on both processors. The installed launch from Files with a read-only grant still needs T844.
+- 2026-12-31T00:23Z unblocked: OS supplied the packaged PDF helper in run 52733309392. Check whether it and the matching module are accessible together for the real reader trial.
+- 2026-12-31T00:23Z started: Locate the packaged reader, helper and native module for cancellation and a page-one timing. The installed launch from Files still requires T844.
+- 2026-12-31T00:25Z OS recommends the image 33 artifacts from 52833758607. They include the same decoder repair and the installed framework from f148979be1. The hosted workflow provides the TEST image on both processors. Its command cannot download a different artifact on its own. Use the packaged app and the matching reader in a disposable environment. Keep the installed launch from Files separate.
+- 2026-12-31T00:25Z Image 33 at fc3f451f9a packages the TEST app, Platform 26.08, Kit f148979be186, its native module and the PDF helper together. The pictures source matches the Preview trial at 625d1102d7.
+  - The hosted command cannot fetch the separate app repositories directly. The OS job can fetch a TEST image by run number on both processors before starting the command.
+  - A trial on the runner would need a working Flatpak portal and Landlock version 6 or later. The existing stock Platform test calls askHelper. The full readPicture trial remains open.
+- 2026-12-31T00:26Z The package sources for readPicture, decodedImage and native file opening match the image 33 pin. Preparing a hosted x86_64 trial that watches for Poppler drawing before cancellation and checks that the next document yields a native image.
+- 2026-12-31T00:28Z Started x86_64 trial 52870625691 on 625d1102d7 with TEST image 33. Expect 3 to 5 minutes, with a deadline of 00:43 UTC.
+  - The bundle uses the exact picture, native file and React package sources from f148979be1. It opens generated PDFs through Preview’s documentSource and uses the shared readDocumentPages for a second scan read.
