@@ -184,7 +184,19 @@ def judge_links(ln):
     asked = [r.get("app") for r in g("requests").get("parameters", {}).get("requests", [])]
     linked = [l.get("app") for l in g("links").get("parameters", {}).get("links", [])]
     talk = "org.rouge.Test.Ask.FlatpakTalk"
+    # The app's SHELL (T2970): as Flatpak sets it, with no program, or ours.
+    plain = lambda key: rc(key) == 0 and lines(key)[-2:] == ["shell=/bin/sh", "program=none"]
+    heard = lambda key: str(ln.get(key, "")).strip().splitlines()
     return {
+        "shell_not_given": plain("shell_unlinked") and plain("shell_other") and plain("shell_refused")
+        and plain("shell_off"),
+        "shell_given": lines("shell")[-2:] == ["shell=/run/flatpak/environment-shell", "program=there"],
+        "shell_at_a_terminal": len(heard("shell_terminal")) >= 4 and heard("shell_terminal")[-4] == "in-the-environment"
+        and heard("shell_terminal")[-3].endswith("/user/f33-extra")
+        and heard("shell_terminal")[-2:] == ["<a  b><><$(id)>", "status=7"]
+        and "in-the-environment" in str(ln.get("shell_typed", "")) and heard("shell_typed")[-1:] == ["status=5"],
+        "shell_without_a_terminal": rc("shell_piped") == 0 and lines("shell_piped")[-1] == "in-the-app",
+        "shell_without_bash": heard("shell_plain")[-4:] == ["no-bash", "uses=/bin/sh", "in-the-environment", "status=0"],
         "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
         "asked": asked == [talk] and ln.get("asked_file") is True
         and g("requests_after").get("parameters", {}).get("requests") == [],
@@ -1319,7 +1331,9 @@ def part_fp():
     f33 = judge_links(ln)
     record("F38", "An app that the person linked to a dev environment has its folders and runs its host commands there",
            "with dev mode on for an administrator: an app whose package asks for host commands is refused while not linked, "
-           "has none of the folder, and one request for it is told to the desktop; linked, its command runs in the "
+           "has none of the folder, and one request for it is told to the desktop; an app has a shell of the image's as SHELL only while linked, which at a terminal is the "
+           "environment's, in the folder it was in, also where it has no bash, and without one the app's own; "
+           "linked, its command runs in the "
            "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
            "reaches it, and the app has the folder; it can neither see nor write its own link; a folder swapped "
            "for a link between Flatpak's look and its mount is still the folder that was looked at; another app that asks is refused and has no folder; after a rename "

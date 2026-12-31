@@ -1,0 +1,14 @@
+#!/bin/sh
+# SHELL of an app that the person linked to a dev environment (our Flatpak puts
+# it in the app's sandbox: os/patches/flatpak/0024). At a terminal it is the
+# environment's shell, in the same folder. Without one it is the app's own, as
+# editors also run $SHELL to read their variables.
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+  [ -x /bin/bash ] && exec /bin/bash "$@"
+  exec /bin/sh "$@"
+fi
+# The environment's shell is chosen as for a Terminal session: bash where there
+# is one, else sh. The words are passed on as they are, none read as script.
+exec flatpak-spawn --host --watch-bus --env=TERM="${TERM:-xterm-256color}" \
+  ${COLORTERM:+"--env=COLORTERM=$COLORTERM"} \
+  /bin/sh -c 's=/bin/sh; [ -x /bin/bash ] && s=/bin/bash; SHELL=$s exec "$s" "$@"' sh "$@"

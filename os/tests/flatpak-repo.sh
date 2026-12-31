@@ -61,6 +61,8 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/b
     done
   done
 done
+# As every runtime has one (F38: the program that is a linked app's SHELL).
+ln -s bash "$rt/usr/bin/sh"
 # For F32 (the computer's certificates in an app): p11-kit's two modules and
 # what they link, the line that loads the runtime's own store, and one
 # throwaway authority in it, which an app sees when it is given no socket.
