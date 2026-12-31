@@ -93,10 +93,19 @@ class World:
         time.sleep(0.3)
 
     def click(self, title):
+        """A press on a part of the window that no other covers, which gives it the keyboard."""
         w = self.titled(title)
-        at = {"x": w["x"] + w["width"] * 0.5, "y": w["y"] + w["height"] * 0.7}
-        ask(self.ctl, {"cmd": "test_button", "state": "press", **at})
-        ask(self.ctl, {"cmd": "test_button", "state": "release", **at})
+        others = [o for o in self.windows() if o["id"] != w["id"]]
+
+        def is_covered(x, y):
+            return any(o["x"] - 4 <= x < o["x"] + o["width"] + 4 and o["y"] - 4 <= y < o["y"] + o["height"] + 4 for o in others)
+
+        # Below the title bar and in from the corners and edges; first what another window covers least.
+        points = [(w["x"] + dx, w["y"] + dy) for dy in range(60, int(w["height"]) - 12, 20) for dx in range(10, int(w["width"]) - 8, 10)]
+        x, y = next((point for point in points if not is_covered(*point)), points[-1])
+        ask(self.ctl, {"cmd": "test_button", "state": "press", "x": x, "y": y})
+        ask(self.ctl, {"cmd": "test_button", "state": "release", "x": x, "y": y})
+        wait_for(lambda: self.titled(title)["focused"], 3, 0.02)
         time.sleep(0.3)
 
     def over(self, handle):
@@ -146,6 +155,8 @@ def checks(world):
     seen = []
     for key in ("a", "b", "a"):
         world.click(f"Window {key}")
+        focused = [w["title"] for w in world.windows() if w["focused"]]
+        check(f"choice.keyboard.press-{key}", focused == [f"Window {key}"], (focused, [(w["title"], w["x"], w["y"]) for w in world.windows()]))
         call = world.asked()
         named = call and call["parent"].startswith("wayland:")
         seen.append((key, named and world.over(call["parent"]), world.finish()))
