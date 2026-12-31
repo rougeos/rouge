@@ -4,16 +4,18 @@
 // before the tabs and two split buttons after them.
 import { useRef, useState, type Dispatch, type FC, type RefObject, type SetStateAction } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { columns2, rows2, server, terminal } from "@rouge-kit/icons";
+import { bellDot, columns2, globe, rows2, server, terminal, volume2 } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { fake, Fakes, realOf, useIsMotionReduced } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
+import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { JoinedButtons } from "./joinedButtons.tsx";
 import { Menu } from "./menu.tsx";
 import { Row } from "./row.tsx";
+import { Spinner } from "./spinner.tsx";
 import { Switch } from "./switch.tsx";
 import { Tabs, type TabItem } from "./tabs.tsx";
 import { Text as Words } from "./text.tsx";
@@ -46,7 +48,16 @@ interface Sessions {
 const tab = (id: string, title: Text): TabItem => ({ id, title, icon: terminal });
 
 const SESSIONS: readonly Session[] = [
-  { id: "several", name: t`Several Tabs`, selected: "s1", tabs: [tab("s1", t`Shell`), tab("s2", t`Server logs for the staging environment`)] },
+  {
+    id: "several", name: t`Several Tabs`, selected: "s1",
+    tabs: [
+      tab("s1", t`Shell`),
+      { id: "s2", title: t`Build`, leading: <Spinner size={12} isImmediate />, description: t`Running` },
+      { id: "s3", title: t`Server logs for the staging environment`, icon: terminal, trailing: <Icon icon={bellDot} />, description: t`New Output` },
+      { id: "s4", title: t`Radio`, leading: <Icon icon={globe} className="text-accent" />, trailing: <Icon icon={volume2} />, description: t`Playing Sound` },
+      { id: "s5", title: t`Notes` },
+    ],
+  },
   { id: "one", name: t`One Tab`, selected: "o1", tabs: [tab("o1", t`Shell`)] },
   {
     id: "long", name: t`Long Names`, selected: "l2",

@@ -18,8 +18,9 @@
 // in the primary ink: no fill behind it, and no look of the button's own (the owner, 2026-12-31:
 // "D + Track behind the tabs", "on hover for D, let's brighten the text"). The button is as a
 // sidebar row's action, 22pt with a 14pt cross in a 28pt tab, 3pt from the tab's drawn top, bottom
-// and end in every size; the icon has the same box at the start. The words keep both clear, under
-// the pointer or not, so that nothing moves. The ink and the button fade together, coming and
+// and end in every size. A tab has a box of that size at each end for what the app shows there: its
+// icon or a picture at the start, a mark such as a bell at the end, which gives its place to the
+// button under the pointer. The words keep both boxes clear, filled or not, so that nothing moves. The ink and the button fade together, coming and
 // going: docs/motion.md, State. Selecting is still at once.
 //
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
@@ -31,12 +32,12 @@
 //
 // The app may keep a tab it was asked to close, or close it later (it asks the person first): the
 // focus moves only when the tab has gone, to the selected tab, or to the New button.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { native, notifyOnNextCommit, useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "./icon.tsx";
+import { Icon, IconContext } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { useOnMaterial } from "./material-context.ts";
 import { Pressable } from "./pressable.tsx";
@@ -51,6 +52,16 @@ export interface TabItem {
   /** What the tab is called: cut with an ellipsis where it is too long. */
   readonly title: Text;
   readonly icon?: IconData;
+  /** Drawn at the start instead of `icon`: a page's own picture, a spinner. At most as large as the
+   *  close button, 22pt in a 28pt tab. An icon in it takes the tab's size, and its ink unless it
+   *  has a color of its own. */
+  readonly leading?: ReactNode;
+  /** Drawn at the end, as large at most: a bell, a dot, a speaker. It gives its place to the close
+   *  button while the pointer is on a tab that can be closed. */
+  readonly trailing?: ReactNode;
+  /** What `leading` and `trailing` show, in words for a screen reader, which sees neither: pass it
+   *  whenever one of them says something that the title does not ("Playing Sound", "Running"). */
+  readonly description?: Text;
 }
 
 // A tab as drawn. A closed one is drawn until it has shrunk to nothing: first as it stood, for the
@@ -111,8 +122,8 @@ const SHADOW_TOP = 4;
 const CLOSE_GAP = 3;
 const CROSS = 14;
 const SMALL_CROSS = 12;
-// A tab's own icon, in every size.
-const ICON_SIDE = 14;
+// An icon in a tab's boxes at its start and end, in every size.
+const ICONS = { size: 14, stroke: 1.75 };
 
 // How long the elements the pointer changes keep their motion: longer than State takes to come to
 // rest. Not for ever, or a window made narrower would see them glide to their new places.
@@ -285,7 +296,7 @@ const TabFrame = tiwi(Pressable)`
   }}
 `;
 
-// What a tab shows: its name, centered between the room at its ends, and its icon at its start. A
+// What a tab shows: its name, centered between the room at its ends, and a box at each end. A
 // new tab's waits for its room: the tab is 9 tenths grown after 200 ms.
 const Face = tiwi.view`
   absolute
@@ -303,16 +314,32 @@ const Face = tiwi.view`
   }}
 `;
 
-// The box at a tab's start, as large as the close button's at its end.
+// The box at a tab's start and end, as large as the close button. It says the tab's ink for what
+// the app draws in it.
 const Spot = tiwi.view`
   absolute
   top-0
-  bottom-0
-  start-0
   flex
   flex-row
   items-center
   justify-center
+
+  ${{
+    side: {
+      start: `start-0`,
+      end: `end-0`,
+    },
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
+    unseen: `opacity-0`,
+    fading: `motion-state`,
+  }}
 `;
 
 // The words and the icon say their own color: one that is only inherited lands at once, with no fade.
@@ -681,12 +708,13 @@ export const Tabs: FC<TabsProps> = props => {
             <Content role="tablist" aria-label={label} focusGroup focusFollows>
               {room}
               {isAlone ? undefined : items.map(item => {
-                const { id, title, icon } = item.tab;
+                const { id, title, icon, leading, trailing, description } = item.tab;
                 const isSelected = id === selected && !item.isGone;
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
                 const ink = isSelected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
+                const start = leading ?? (icon ? <Mark icon={icon} $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-icon`} /> : undefined);
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} style={{ min_w: isNone ? 0 : LEAST_WIDTH }}
                     aria-hidden={item.isGone}
@@ -714,7 +742,7 @@ export const Tabs: FC<TabsProps> = props => {
                           nodes.current.delete(id);
                         }
                       }}
-                      label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
+                      label={title} description={description} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $press={id !== selected}
                       style={{ radius: metrics.radius }}
@@ -726,12 +754,21 @@ export const Tabs: FC<TabsProps> = props => {
                       }}>
                       {isClosing ? undefined : (
                         <Face role="none" $entering={!!item.isNew} style={{ pl: closeRoom, pr: closeRoom }}>
-                          {icon ? (
-                            <Spot role="none" style={{ w: closeSide, ml: CLOSE_GAP }}>
-                              <Mark icon={icon} size={ICON_SIDE} $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-icon`} />
-                            </Spot>
-                          ) : undefined}
-                          <Title $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                          <IconContext.Provider value={ICONS}>
+                            {start ? (
+                              <Spot role="none" aria-hidden $side="start" $ink={ink} $fading={isFading}
+                                style={{ w: closeSide, h: closeSide, mt: CLOSE_GAP, ml: CLOSE_GAP }} testID={testID && `${testID}-${id}-leading`}>
+                                {start}
+                              </Spot>
+                            ) : undefined}
+                            <Title $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                            {trailing ? (
+                              <Spot role="none" aria-hidden $side="end" $ink={ink} $unseen={!!onClose && isPointed} $fading={isFading}
+                                style={{ w: closeSide, h: closeSide, mt: CLOSE_GAP, mr: CLOSE_GAP }} testID={testID && `${testID}-${id}-trailing`}>
+                                {trailing}
+                              </Spot>
+                            ) : undefined}
+                          </IconContext.Provider>
                         </Face>
                       )}
                     </TabFrame>

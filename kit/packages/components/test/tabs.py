@@ -31,8 +31,8 @@ from reading import out, walk, focused  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 IDS = [f"t{i}" for i in range(1, 6)] + [f"m{i}" for i in range(1, 15)] + [f"n{i}" for i in range(1, 8)] \
-    + ["long", "empty", "emoji", "hebrew", "mixed", "short", "wordy", "bare", "bareWordy"]
-WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title", "icon")] + ["tabs-raised"])
+    + ["long", "empty", "emoji", "hebrew", "mixed", "plain", "marked", "picture", "bare", "longBare"]
+WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title", "leading", "trailing", "cross")] + ["tabs-raised"])
 SIZE = (760, 320)
 
 
@@ -136,10 +136,10 @@ class Tabs:
         return frames
 
     def padding(self, name, shape, close):
-        """The close button is 3pt from the top, the bottom and the start of the tab's shape."""
+        """The close button is 3pt from the top, the bottom and the end of the tab's shape."""
         a, b = self.box(shape), self.box(close)
         want, side = 3, a[3] - 6
-        gaps = {"top": b[1] - a[1], "bottom": a[1] + a[3] - b[1] - b[3], "start": b[0] - a[0]}
+        gaps = {"top": b[1] - a[1], "bottom": a[1] + a[3] - b[1] - b[3], "end": a[0] + a[2] - b[0] - b[2]}
         ok = abs(b[2] - side) <= 0.6 and abs(b[3] - side) <= 0.6 and all(abs(v - want) <= 0.6 for v in gaps.values())
         self.check(name, ok, {"side": [b[2], b[3]], "want": round(want, 1), **{k: round(v, 1) for k, v in gaps.items()}})
 
@@ -173,7 +173,7 @@ class Tabs:
         at = self.places()
         widths = [w for _, w in at.values()]
         total = sum(widths)
-        ok = max(widths) - min(widths) <= 1.5 and abs(total - max(view[2] - 4, 80 * len(widths))) <= 2
+        ok = max(widths) - min(widths) <= 1.5 and abs(total - max(view[2] - 4, 100 * len(widths))) <= 2
         self.check(name, ok, {"row": view[2] - 4, "widths": widths})
 
     def stop(self):
@@ -239,7 +239,7 @@ def input_checks(t):
     t.move("tabs-t2-close")
     t.settle(0.4)
     place, close = t.box("tabs-t2-place"), t.box("tabs-t2-close")
-    gaps = [round(close[1] - place[1], 1), round(place[1] + place[3] - close[1] - close[3], 1), round(close[0] - place[0] - 1, 1)]
+    gaps = [round(close[1] - place[1], 1), round(place[1] + place[3] - close[1] - close[3], 1), round(place[0] + place[2] - 1 - close[0] - close[2], 1)]
     want = 3
     t.check("close.padding.other", all(abs(v - want) <= 0.6 for v in gaps), [want, gaps])
     t.shot("pointer-on-close")
@@ -469,84 +469,107 @@ def resize_checks(t):
     t.settle()
 
 
-def icon_checks(t):
-    """The icon gives way to the close button only where it would be under it; words with no icon
-    move past the button only there."""
-    def seen(id):
-        got = (t.a.inspect.call("drawn", ids=[f"tabs-{id}-icon"]) or {}).get(f"tabs-{id}-icon")
+def part_checks(t):
+    """What a tab shows at its ends and under the pointer: the mark at the end gives way to the close
+    button and stays where the tab cannot be closed, the words and icons brighten, nothing moves and
+    nothing else is drawn."""
+    from PIL import Image
+
+    def opacity(name):
+        got = (t.a.inspect.call("drawn", ids=[f"tabs-{name}"]) or {}).get(f"tabs-{name}")
         return got.get("opacity", 1) if got else 0
 
-    def hovered(id):
-        """[icon's opacity at rest and under the pointer, how far the words moved, the icon's or
-        words' start from the button's end]."""
+    def picture():
+        path = os.path.join(OUT, "_part.png")
+        t.a.inspect.call("snapshot", path=path)
+        image = Image.open(path).convert("L")
+        os.remove(path)
+        return image, image.width / find(t.a.tree(), "kit-root")["bounds"][2]
+
+    def cropped(image, scale, b):
+        return image.crop((int(b[0] * scale), int(b[1] * scale), int((b[0] + b[2]) * scale), int((b[1] + b[3]) * scale)))
+
+    def seen(id, parts):
+        """The darkest and the lightest of each part of `id`, its box, and a pixel of the tab's fill."""
+        image, scale = picture()
+        out = {}
+        for part in parts:
+            b = t.box(f"tabs-{id}-{part}")
+            out[part] = {"box": [round(v, 1) for v in b], "dark": cropped(image, scale, b).getextrema()[0],
+                         "seen": opacity(f"{id}-{part}")}
+        place = t.box(f"tabs-{id}-place")
+        out["fill"] = image.getpixel((int((place[0] + place[2] / 2) * scale), int((place[1] + 2) * scale)))
+        return out
+
+    def hovered(id, parts):
         t.away()
         t.settle(0.6)
-        rest, at = seen(id), t.box(f"tabs-{id}-title")
+        rest = seen(id, parts)
         t.move(f"tabs-{id}")
         t.settle(0.6)
-        over, now = seen(id), t.box(f"tabs-{id}-title")
-        close = t.box(f"tabs-{id}-close")
-        first = t.box(f"tabs-{id}-icon") if over > 0.5 else now
-        return {"rest": rest, "over": over, "moved": round(now[0] - at[0], 1), "clear": round(first[0] - close[0] - close[2], 1)}
+        over = seen(id, parts)
+        over["cross"] = opacity(f"{id}-cross")
+        return rest, over
 
-    def checked(name, id, icon, moves):
-        got = hovered(id)
-        ok = (abs(got["moved"]) > 1 if moves else abs(got["moved"]) <= 0.5)
-        if icon is not None:
-            ok = ok and got["rest"] > 0.9 and (got["over"] > 0.9 if icon else got["over"] < 0.1)
-        if icon is not False:
-            ok = ok and got["clear"] >= 1.4
-        t.check(f"icon.{name}", ok, got)
+    def same(rest, over, part):
+        return all(abs(a - b) <= 0.5 for a, b in zip(rest[part]["box"], over[part]["box"]))
 
-    t.reset("mixed")
+    t.reset("parts")
+    t.press("tabs-plain")
+    rest, over = hovered("marked", ("leading", "title", "trailing"))
+    t.check("parts.trailing-gives-way", rest["trailing"]["seen"] > 0.9 and over["trailing"]["seen"] < 0.1
+            and over["cross"] > 0.9, [rest["trailing"], over["trailing"], over["cross"]])
+    t.check("parts.brightens", all(over[p]["dark"] < rest[p]["dark"] - 40 for p in ("leading", "title")),
+            {p: [rest[p]["dark"], over[p]["dark"]] for p in ("leading", "title")})
+    t.check("parts.nothing-moves", same(rest, over, "title") and same(rest, over, "leading"), [rest, over])
+    t.check("parts.no-fill", abs(rest["fill"] - over["fill"]) <= 1, [rest["fill"], over["fill"]])
+    t.shot("parts-hover-marked")
+    close = t.box("tabs-marked-close")
+    b = [close[0] + 1, close[1] + close[3] / 2 - 1, 2, 2]
+    image, scale = picture()
+    before = cropped(image, scale, b).getextrema()
+    t.move("tabs-marked-close")
+    t.settle(0.6)
+    image, scale = picture()
+    after = cropped(image, scale, b).getextrema()
+    t.check("parts.button-has-no-hover", before == after, [before, after])
+    t.shot("parts-hover-button")
+    rest, over = hovered("plain", ("title",))
+    t.check("parts.selected-unchanged", abs(over["title"]["dark"] - rest["title"]["dark"]) <= 1,
+            [rest["title"], over["title"]])
+    rest, over = hovered("bare", ("title",))
+    t.check("parts.without-trailing", over["cross"] > 0.9 and same(rest, over, "title")
+            and over["title"]["dark"] < rest["title"]["dark"] - 40, [rest, over])
+    t.shot("parts-hover-bare")
+    t.away()
+    t.settle()
+    # The words have the same room with and without what is at the ends.
+    widths = {i: round(t.box(f"tabs-{i}-title")[2], 1) for i in ("long", "longBare")}
+    t.check("parts.same-room", abs(widths["long"] - widths["longBare"]) <= 0.5, widths)
+    said = {i: n.get("description") for i, n in t.tabs()}
+    t.check("parts.said", said.get("marked") == "New Output" and said.get("picture") == "Playing Sound"
+            and not said.get("plain"), said)
+    t.shot("parts-rest")
+    # The box at the end takes no press from the tab, nor from the button that comes over it.
+    t.press("tabs-picture-trailing")
+    t.settle()
+    t.check("parts.press-at-end-closes", "picture" not in t.ids() and t.selected() == ["plain"], [t.ids(), t.selected()])
+    t.reset("parts")
+    t.press("fixed", 0.2)
+    rest, over = hovered("marked", ("trailing",))
+    t.check("parts.fixed-keeps-trailing", over["trailing"]["seen"] > 0.9 and over["cross"] < 0.1,
+            [rest["trailing"], over["trailing"], over["cross"]])
+    t.press("tabs-marked-trailing")
+    t.check("parts.press-on-trailing-selects", t.selected() == ["marked"], t.selected())
+    t.press("fixed", 0.2)
+    # The least width, the row scrolled: nothing touches.
+    t.reset("many")
     t.press("short", 0.2)
     t.away()
     t.settle()
     widths = [w for _, w in t.places().values()]
-    t.check("icon.narrow", max(widths) < 128, widths)
-    checked("short-stays", "short", True, False)
-    t.shot("icon-short")
-    checked("long-gives-way", "wordy", False, False)
-    t.shot("icon-long")
-    checked("bare-short-stays", "bare", None, False)
-    checked("bare-long-moves", "bareWordy", None, True)
-    t.press("retitle", 0.2)
-    checked("new-title-gives-way", "short", False, False)
-    # Wide tabs: a long name is cut clear of the button.
+    t.check("parts.least-width", min(widths) >= 99.5 and max(widths) <= 100.5, widths)
     t.press("short", 0.2)
-    checked("wide-long-stays", "wordy", True, False)
-    # The icon at the tab's start: the button takes exactly its place, and nothing moves.
-    t.reset("mixed")
-    t.press("arrangement-iconAtStart", 0.2)
-    for short in (False, True):
-        if short:
-            t.press("short", 0.2)
-        for id in ("short", "wordy"):
-            name = f"icon.at-start.{'narrow' if short else 'wide'}.{id}"
-            got = hovered(id)
-            icon, close = t.box(f"tabs-{id}-icon"), t.box(f"tabs-{id}-close")
-            off = [round(icon[i] + icon[i + 2] / 2 - close[i] - close[i + 2] / 2, 1) for i in (0, 1)]
-            title = t.box(f"tabs-{id}-title")
-            gap = round(title[0] - icon[0] - icon[2], 1)
-            t.check(name, got["rest"] > 0.9 and got["over"] < 0.1 and abs(got["moved"]) <= 0.5
-                    and all(abs(v) <= 0.6 for v in off) and gap >= 1.4, {**got, "off": off, "gap": gap})
-        t.shot(f"icon-at-start-{'narrow' if short else 'wide'}")
-    t.press("short", 0.2)
-    # The button at the end: the icon stays, nothing moves, and icon, words and button keep apart,
-    # in a tab of the least width too.
-    for case, ids in (("wide", ("t1",)), ("least", ("m1", "m2"))):
-        t.reset("five" if case == "wide" else "many")
-        t.press("arrangement-closeAtEnd", 0.2)
-        for id in ids:
-            got = hovered(id)
-            place, icon, title, close = (t.box(f"tabs-{id}-{part}") for part in ("place", "icon", "title", "close"))
-            gaps = [round(title[0] - icon[0] - icon[2], 1), round(close[0] - title[0] - title[2], 1),
-                    round(place[0] + place[2] - 1 - close[0] - close[2], 1)]
-            t.check(f"icon.close-at-end.{case}.{id}", got["rest"] > 0.9 and got["over"] > 0.9 and abs(got["moved"]) <= 0.5
-                    and gaps[0] >= 1.4 and gaps[1] >= 1.4 and abs(gaps[2] - 3) <= 0.6,
-                    {**got, "gaps": gaps, "tab": place[2], "words": title[2]})
-        t.shot(f"close-at-end-{case}")
-    t.press("arrangement-centered", 0.2)
 
 
 def reduced_checks(t):
@@ -627,7 +650,7 @@ def main():
         finally:
             t.stop()
 
-    run(Tabs("tabs"), (input_checks, closing_checks, many_checks, resize_checks, icon_checks, reduced_checks, name_checks, a11y_checks))
+    run(Tabs("tabs"), (input_checks, closing_checks, many_checks, resize_checks, part_checks, reduced_checks, name_checks, a11y_checks))
     subprocess.run([session, "assistive", "on"], check=True)
     try:
         run(Tabs("tabs"), (a11y_checks, atspi_checks))
