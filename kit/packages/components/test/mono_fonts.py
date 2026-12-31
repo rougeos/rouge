@@ -1,10 +1,11 @@
-"""The fonts behind the code font, with the image's fonts (D492; T2934): named in order, and opened
-only for a character that needs them. Run by image_fonts.py, which gives the image's fontconfig.
+"""The fonts behind the code font, with the image's fonts (D492; T2934): named in order.
+Run by image_fonts.py, which gives the image's fontconfig.
 
-- `image-fonts.mono.lazy`: an app drawing monospace text that Commit Mono has whole holds neither
-  Noto Sans Mono nor DejaVu Sans Mono.
-- `image-fonts.mono.order`: with a line of Russian it holds Noto Sans Mono and not DejaVu Sans Mono;
-  with a `❯` after that, DejaVu Sans Mono too.
+- `image-fonts.mono.named`: an app drawing monospace text holds Commit Mono, Noto Sans Mono and
+  DejaVu Sans Mono, and no other monospace family of the system. The renderer loads every family a
+  list names, so the two behind are read whether or not a character needs them.
+- `image-fonts.mono.behind`: a line of Russian and then a `❯` open no further font: the named ones
+  serve them, not one that the system's search finds.
 - `image-fonts.mono.heights`: a line with a character from behind is as tall as one without.
 
 The files are those the app opens, seen by inotify: the renderer reads a font into memory, so it
@@ -86,8 +87,10 @@ def run(env, out):
 
     for step, (files, pss) in steps.items():
         print(f"REPORT image-fonts.mono.{step}: {pss} kB PSS, opened {' '.join(files) or 'none'}", flush=True)
-    check("image-fonts.mono.lazy", has("plain", "CommitMono") and not has("plain", "NotoSansMono") and not has("plain", "DejaVuSansMono"), steps["plain"][0])
-    check("image-fonts.mono.order", has("russian", "NotoSansMono") and not has("russian", "DejaVuSansMono") and has("prompt", "DejaVuSansMono"),
+    named = ("CommitMono", "NotoSansMono", "DejaVuSansMono")
+    others = [f for f in steps["plain"][0] if "Mono" in f and not f.startswith(named)]
+    check("image-fonts.mono.named", all(has("plain", n) for n in named) and not others, steps["plain"][0])
+    check("image-fonts.mono.behind", not steps["russian"][0] and not steps["prompt"][0],
           {step: files for step, (files, _) in steps.items()})
     ids = ["mf-plain"] + [f"mf-{kind}-{look}" for kind in ("russian", "prompt") for look in ("regular", "semibold", "italic")]
     nodes = {i: find(tree, i) for i in ids}

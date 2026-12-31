@@ -18,8 +18,8 @@ export const FONT_DIR = resolve(here, "../../../fonts/files");
  *  (tests/ci/mac_fonts.py). */
 const MAC_BEHIND_CODE = ["NotoSansMono-Regular.ttf", "NotoSansMono-Bold.ttf", "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf"].map((f) => `mac/${f}`);
 /** The files of each role, as the launcher sets them. KIT_FONT_SCRIPTS has the interface font's
- *  files for one script each, after the script's tag (D232), and after `Mono` those for what the
- *  code font lacks (D492); they are opened only for a text that asks for them. */
+ *  files for one script each, after the script's tag (D232); they are opened only for a text that
+ *  asks for them. */
 export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
   KIT_FONT_CODE: ["CommitMono-VF.ttf", ...(process.platform === "darwin" ? MAC_BEHIND_CODE : [])],
