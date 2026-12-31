@@ -323,8 +323,10 @@ impl Comp {
     pub fn way_back_report(&self) -> serde_json::Value {
         let w = &self.way_back;
         let away: Vec<u64> = self.space.of(Some(SHOWN)).map(win_id).collect();
+        // Every window that is drawn off its place, and by how far across.
+        let slid: Vec<(u64, i32)> = self.windows().map(|o| (win_id(o), self.space.slide(o).x)).filter(|s| s.1 != 0).collect();
         serde_json::json!({
-            "shown": w.is_shown, "at": w.at, "sliding": w.is_sliding(), "away": away,
+            "shown": w.is_shown, "at": w.at, "sliding": w.is_sliding(), "away": away, "slid": slid,
             "keyboard": w.keyboard.as_ref().map(|s| s.id().protocol_id()),
         })
     }

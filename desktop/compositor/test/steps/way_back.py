@@ -29,7 +29,7 @@ def step(hc, renderer, target, work):
         return module
 
     holds = load("pointer_hold")
-    parts = (basics, swipes, held, stopped, typing_method, windows_and_screens, what_ends_it, session_end)
+    parts = (basics, swipes, held, stopped, typing_method, windows_and_screens, comes_and_goes, what_ends_it, session_end, the_end_order)
     for part in parts:
         part(Way(hc, holds, say, renderer, target, work))
     locked_and_asked(Way(hc, holds, say, renderer, target, work), load("question_stands"))
@@ -463,6 +463,111 @@ def windows_and_screens(w):
         say(rests(hc, d.ask, False) and all(x["in_sight"] for x in got) and len(got) == 3, f"and they all come back: {[(x['id'], x['x'], x['y'], x['in_sight']) for x in got]}")
     finally:
         d.close()
+
+
+def comes_and_goes(w):
+    """Windows that leave or come while they slide."""
+    say, hc = w.say, w.hc
+    d = w.desk("slides")
+    try:
+        a = d.client()
+        d.drag(a, 40, 60)
+        b = d.client()
+        d.drag(b, 440, 320)
+        back(d)
+        rests(hc, d.ask, True)
+
+        # One is minimized while they come back, and the key pressed again before they rest.
+        back(d)
+        b("minimize")
+        was = report(d.ask)
+        back(d)
+        rests(hc, d.ask, True)
+        back(d)
+        rests(hc, d.ask, False)
+        r = report(d.ask)
+        say(was["sliding"] and r["slid"] == [], f"a window that goes while they slide keeps no slide: {was}, then {r}")
+
+        def app(name):
+            """A window that nobody asked for, in a color of its own, once told."""
+            p = hc.Probe(w.target, {k: v for k, v in d.cenv.items() if k != "PROBE_CONTROL"})
+            d.clients.append(p)
+            p("globals")
+            return p
+
+        def newest(before):
+            return next((x for x in d.windows() if x["id"] not in before and x["mapped"]), None)
+
+        # One comes while they slide out.
+        late = app("late")
+        before = {x["id"] for x in d.windows()}
+        back(d)
+        late("toplevel 200 150 aa5533")
+        new = newest(before)
+        r = report(d.ask)
+        slid = dict((i, dx) for i, dx in r["slid"])
+        say(new and r["sliding"] and slid.get(new["id"]), f"a window that comes while they slide goes with them: {new and new['id']}, {r}")
+        rests(hc, d.ask, True)
+        back(d)
+        rests(hc, d.ask, False)
+        say(report(d.ask)["slid"] == [], f"and stands at its place once all are back: {report(d.ask)}")
+
+        # One comes while fingers hold them: what a frame shows.
+        held = app("held")
+        before = {x["id"] for x in d.windows()}
+        swipe(d, up=30, lift=False)
+        held("toplevel 200 150 aa5533")
+        new = newest(before)
+        r = report(d.ask)
+        dx = dict((i, dx) for i, dx in r["slid"]).get(new["id"], 0) if new else 0
+        if new:
+            y = new["y"] + new["height"] // 2
+            # A point that is in it where it is drawn, and one that is in its place only.
+            at_drawn = {"x": max(2, min(hc.SIZE[0] - 3, new["x"] + dx + new["width"] // 2)), "y": y}
+            at_place = {"x": new["x"] + 4 if dx > 0 else new["x"] + new["width"] - 4, "y": y}
+            drawn = hc.wait_for(lambda: color_at(d, at_drawn) == (0xaa, 0x55, 0x33), 3)
+            left = color_at(d, at_place)
+        say(new and dx and drawn and left != (0xaa, 0x55, 0x33), f"a window that comes while fingers hold them is drawn with them: {r}, {new and (new['x'], new['width'])}, {new and (drawn, left)}")
+        d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
+        rests(hc, d.ask, False)
+    finally:
+        d.close()
+
+
+def the_end_order(w):
+    """The desktop's program ends the session while the desktop is shown: an app that has something to save
+    is asked, and its question is seen."""
+    say, hc = w.say, w.hc
+    rt, comp, ctl, cenv, log, desk = shell_desk(w, "order", "feed = yes\nends = yes\n")
+    app = None
+    try:
+        ask = lambda cmd, **q: hc.told_to(ctl, {"cmd": cmd, **q})
+        windows = lambda: ask("windows")["windows"]
+        desk("layer bar top 800 30 224466 anchor=tlr")
+        app = hc.Probe(w.target, cenv)
+        app("toplevel 300 200 33aa55")
+        hc.wait_for(lambda: windows() and windows()[0]["focused"], 5)
+        for code in (META, ESC):
+            ask("test_key", code=code, state="press")
+        for code in (ESC, META):
+            ask("test_key", code=code, state="release")
+        rests(hc, ask, True)
+        closes = lambda: int(app("pings").split()[3])
+        ask("test_click", x=20, y=15)
+        time.sleep(0.2)
+        desk("feed-write " + (json.dumps({"end": "begins"}) + "\n").encode().hex())
+        hc.wait_for(lambda: closes() == 1, 5)
+        app("d open ask 200 100 aa5533 over=main modal")
+        hc.wait_for(lambda: len(windows()) == 2 and all(x["mapped"] for x in windows()), 5)
+        rests(hc, ask, False)
+        got = [(x["in_sight"], x["focused"]) for x in windows()]
+        say(closes() == 1 and len(got) == 2 and all(x[0] for x in got) and any(x[1] for x in got),
+            f"the desktop's program ends the session: the app is asked, and its window and its question are in sight: {closes()}, {got}, {report(ask)}")
+    finally:
+        if app:
+            app.close()
+        desk.close()
+        hc.stop(comp, log)
 
 
 def what_ends_it(w):
