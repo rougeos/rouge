@@ -8,14 +8,10 @@
 #   /usr/lib/rouge/apps/onboarding/  package.json, dist/app.mjs, its translations
 #                                    (dist/app.locales/) and wallpapers/, five
 #                                    pictures, each with its .webp.json
-#   /usr/libexec/rouge-setup/program starts it
 #
-# UNTIL THE PIN MOVES (these lines go with that change): apps/onboarding is not
-# in the pinned commit, so this element cannot be built and no stack names it.
-# With the pin: name it in oci/test/stack.bst, delete the line of
-# test/setup-standin.bst that puts the stand-in at the program's path (two
-# elements cannot both have it), and in os/tools/own-elements move it from the
-# elements in no image to the cache list.
+# NOT YET the script that starts it, /usr/libexec/rouge-setup/program
+# (files/setup-program): the tests' stand-in has that path (test/setup-standin.bst).
+# The image test G52 has the setup's unit start the program by a drop-in.
 #
 # LATER, not here yet: the part after the first sign-in, a second program of the
 # same package: dist/personal.mjs with dist/personal.locales/, and
@@ -109,4 +105,5 @@ config:
   - install -Dm644 apps/onboarding/dist/app.mjs "%{install-root}%{appsdir}/onboarding/dist/app.mjs"
   - install -Dm644 -t "%{install-root}%{appsdir}/onboarding/dist/app.locales" apps/onboarding/dist/app.locales/*.json
   - install -Dm644 -t "%{install-root}%{appsdir}/onboarding/wallpapers" apps/onboarding/wallpapers/*
-  - install -Dm755 os-setup/program "%{install-root}%{libexecdir}/rouge-setup/program"
+  # The script at the setup's program path comes when the program signs a person in on an image: add
+  # `install -Dm755 os-setup/program` there, and take the stand-in's line for that path out, in one change.

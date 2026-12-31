@@ -164,6 +164,9 @@ depends:
 - rouge/cities.bst
 # Task Manager (T853), as Settings.
 - apps/task-manager.bst
+# The first start's setup program (T2944), as Settings; nothing starts it yet
+# but the image test G52.
+- apps/onboarding.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst
