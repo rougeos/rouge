@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:15Z
-blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.
-waiting: the owner
+updated: 2026-12-31T00:50Z
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -62,6 +60,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T00:15Z agent, iteration 7: Restored session now uses 12 pt text, a 1 pt yellow ring and slightly dimmer text and cursors in the other panes. The backgrounds and dropdown are unchanged.
   - In Text size, the same output is shown at 12 pt on the left and 11 pt on the right. The difference is visible at 2×. At 1× both sizes fit the same grid. These are still sample sessions.
   - Which size feels right? How does the focus ring look with the dimmer panes?
+- 2026-12-31T00:49Z owner: 11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.
+  - Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.
+- 2026-12-31T00:49Z agent, state: I’ll use 11 pt in the Terminal preview and have the outline checked at both scales before adjusting it for light mode. A separate agent will compare the two fonts at the same size and check what changing the monospace scale would do to spacing.
 
 ## Done when
 
@@ -291,3 +292,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - All four samples rendered in both appearances at 1× and 2×. At 2× the comparison shows 15 × 33 px cells on the left and 14 × 31 px on the right. At 1× the fitted cells match. No live shell or input check.
 - 2026-12-31T00:15Z preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 - 2026-12-31T00:15Z blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.
+- 2026-12-31T00:49Z unblocked: The owner chose 11 pt for the preview and asked for a clearer outline and a separate font comparison.
+- 2026-12-31T00:49Z started: Check the focused pane in both appearances and at both scales with 11 pt text.
+- 2026-12-31T00:49Z The owner, 2026-12-30, on iteration 7
+  - “11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.”
+  - “Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.”
+- 2026-12-31T00:50Z T2833 has a separate agent comparing the actual fonts and letter heights. In this round the 11 pt sample is the reference. Check the outline’s color and width on the rendered pane before adjusting it.

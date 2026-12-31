@@ -30,7 +30,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Keep the approved 28 pt dropdown beside Kit’s animated tabs (T2814). Try smaller terminal text, a thinner focus ring and slightly dimmer content in inactive panes (T2822). Keep the standard panel color in both appearances (T2815).
+   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Keep the approved 28 pt dropdown beside Kit’s animated tabs (T2814). Use the preferred 11 pt sample and slightly dimmer content in inactive panes (T2822). Make the yellow focus ring easier to see in light mode. Keep the standard panel color in both appearances (T2815).
+
+   Compare monospace and interface text at the same sizes (T2833). Measure the letter heights and spacing at both scales and check how a shared adjustment would affect the terminal grid. Review the results with Kit before changing the scale.
 
    When switching tabs, keep each hidden pane’s screen, scroll position and incoming output (T2819). Check that it loses focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
 
