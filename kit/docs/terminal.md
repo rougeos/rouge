@@ -94,6 +94,37 @@ The panel keeps its corners and its edge.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
 
+## Text size
+
+For the design round of T507, not settled.
+
+`textSize` of `TerminalView` is in points: 13 without it, held within 9 to 24 (what is not a number
+is 13). Everything that counts in cells follows it: the grid (`onResize` is told the new size once),
+selection, cursor, underlines, box and block letters, links, the pointer, scrolling and what the
+screen reader is told. A change while the terminal is open is a change of the view's size to the
+engine, with the same effect on the text, the scroll place and the selection.
+
+A cell is a whole number of device pixels, and the font's size is fitted to it, so two sizes can give
+one cell and then look the same: at 1× one device pixel of width is about 1.7 points of size.
+
+## Dimming a terminal that is not focused
+
+For the design round of T507, not settled.
+
+There is no prop for it: the app wraps the view in an element with `opacity-80`, over an element
+with the terminal's own ground (`bg-window-content`, or a `WindowContent` panel):
+
+```tsx
+<Pane /* tiwi.view: w-full h-full bg-window-content */>
+  <Contents /* tiwi.view: w-full h-full, opacity-80 when not focused */>
+    <TerminalView ... />
+  </Contents>
+</Pane>
+```
+
+Faded over its own color the ground does not change, and letters, cursor, selection and a program's
+backgrounds come nearer to it. Over another color the ground would change too.
+
 ## Without a view
 
 A tab that is not in front, or a split that is being rearranged. The terminal runs, and the hook's
