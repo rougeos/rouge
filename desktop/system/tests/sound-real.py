@@ -6,6 +6,8 @@ import json, math, os, select, struct, subprocess, sys, tempfile, time, wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "standin"))
+from curve import figure  # noqa: E402
 
 HELPER = sys.argv[1]
 failed = 0
@@ -127,14 +129,15 @@ try:
     line = out.until(lambda l: True)
     report(value(line) and line["value"]["name"] == "Speakers" and line["value"]["isPresent"], "value", json.dumps(line))
 
-    wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "0.3")
+    # (A null output is no sound card: the positions are macOS's curve, the tool's figures are not them.)
+    wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", figure(0.3))
     line = out.until(is_value(lambda v: v["volume"] == 0.3))
     report(line is not None, "changed-elsewhere", json.dumps(line))
 
     send({"write": "sound.output", "id": 1, "value": {"volume": 0.55}})
     answer, line = out.both(lambda l: "write" in l, is_value(lambda v: v["volume"] == 0.55))
     shown = wpctl("get-volume", "@DEFAULT_AUDIO_SINK@").stdout.strip()
-    report(answer and answer["result"] == "done" and line is not None and shown.startswith("Volume: 0.55"), "set-volume",
+    report(answer and answer["result"] == "done" and line is not None and shown.startswith(f"Volume: {float(figure(0.55)):.2f}"), "set-volume",
            f"{answer}, wpctl says {shown!r}")
     send({"write": "sound.output", "id": 2, "value": {"isMuted": True}})
     answer, line = out.both(lambda l: "write" in l, is_value(lambda v: v["isMuted"] is True))

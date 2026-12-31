@@ -41,7 +41,7 @@ use crate::restore::{self, Found, Theirs};
 use crate::windows;
 
 /// What has not gone to the app yet.
-static PENDING: Mutex<Waiting> = Mutex::new(Waiting { held: Vec::new(), gate: Gate::NotAsked, session: None, has_pressed_start: false });
+static PENDING: Mutex<Waiting> = Mutex::new(Waiting { held: Vec::new(), gate: Gate::NotAsked, session: None, refused: Vec::new(), has_pressed_start: false });
 /// The longest the launches after a `restore` wait for the app to have brought its windows back.
 const BACK_WITHIN: Duration = Duration::from_secs(3);
 
@@ -52,6 +52,8 @@ struct Waiting {
     gate: Gate,
     /// The session the desktop is asked about, at each launch that comes to the running app.
     session: Option<String>,
+    /// The windows that the app refused at an earlier start, until it is given them again.
+    refused: Vec<String>,
     /// This process was started with a token of the person's press.
     has_pressed_start: bool,
 }
@@ -82,7 +84,8 @@ enum Gate {
     /// Its answer, which came before the app's thread connected.
     Answered(Option<Found>),
     /// The app has `restore`, the question `number`, to answer and to draw.
-    Restoring { number: u64, is_answered: bool, brought: Sender<Theirs> },
+    /// `answer`: whether it has answered, and then whether it refused. `ids`: what it was told.
+    Restoring { number: u64, answer: Option<bool>, ids: Vec<String>, brought: Option<Sender<Theirs>> },
     Open,
 }
 /// The latest launch's activation token, for the next window shown.
@@ -269,6 +272,7 @@ pub(crate) fn ask_the_desktop(session: Option<String>) {
     let mut pending = waiting();
     pending.session = session;
     if pending.session.is_some() {
+        pending.refused = crate::window_names::refused().map_or_else(Vec::new, |refused| refused.ids);
         ask_again(&mut pending);
     } else {
         pending.gate = Gate::Open;
@@ -293,7 +297,14 @@ fn ask_again(pending: &mut Waiting) {
 /// Answers with one `heldwindows` (kit-core's protocol.rs): the windows that the desktop may still
 /// ask the app for, by the session it had as it started. An app without one knows of none that it had.
 pub(crate) fn tell_held(req: u64) {
-    let tell = move |windows| crate::emit(Event::HeldWindows { req, windows });
+    // What the app refused may be asked for again, so it is not forgotten.
+    let tell = move |windows: Option<Vec<String>>| {
+        let windows = windows.map(|mut held| {
+            held.extend(crate::window_names::refused().into_iter().flat_map(|refused| refused.ids));
+            held
+        });
+        crate::emit(Event::HeldWindows { req, windows })
+    };
     let session = waiting().session.clone();
     if !session.is_some_and(|session| restore::ask_held(session, tell)) {
         tell(None);
@@ -306,10 +317,27 @@ fn advance(pending: &mut Waiting) {
         return;
     }
     match std::mem::replace(&mut pending.gate, Gate::Open) {
-        Gate::Open | Gate::Answered(None) => release(pending),
-        Gate::Answered(Some(found)) => restore_windows(pending, found),
+        Gate::Open => release(pending),
+        Gate::Answered(found) => match with_refused(found, std::mem::take(&mut pending.refused)) {
+            Some(found) => restore_windows(pending, found),
+            None => release(pending),
+        },
         still => pending.gate = still,
     }
+}
+
+/// What the desktop tells of, and behind it the windows that the app refused before (window_names.rs).
+fn with_refused(found: Option<Found>, refused: Vec<String>) -> Option<Found> {
+    if refused.is_empty() {
+        return found;
+    }
+    let mut all = found.unwrap_or(Found { windows: Vec::new(), brought: None });
+    for id in refused {
+        if !all.windows.contains(&id) {
+            all.windows.push(id);
+        }
+    }
+    Some(all)
 }
 
 /// The app is given `restore`, ahead of the launches that wait.
@@ -325,7 +353,7 @@ fn restore_windows(pending: &mut Waiting, found: Found) {
         }
     }
     let number = next_number();
-    pending.gate = Gate::Restoring { number, is_answered: false, brought: found.brought };
+    pending.gate = Gate::Restoring { number, answer: None, ids: found.windows.clone(), brought: found.brought };
     crate::trace_window("restore", &format!(r#""ask":{number},"windows":{}"#, found.windows.len()));
     crate::emit(Event::Launch { launch: Launch::Restore { windows: found.windows }, ask: Some(number), is_by_press: false });
     let _ = std::thread::Builder::new().name("kit-restore-late".into()).spawn(move || {
@@ -345,8 +373,13 @@ fn restore_windows(pending: &mut Waiting, found: Found) {
 /// The app has answered `restore`, or taken too long: the desktop is told, and what waited goes on.
 /// On the drawing thread.
 fn back(pending: &mut Waiting) {
-    let Gate::Restoring { brought, .. } = std::mem::replace(&mut pending.gate, Gate::Open) else { return };
-    let _ = brought.send(crate::window_names::connection());
+    let Gate::Restoring { answer, brought, .. } = std::mem::replace(&mut pending.gate, Gate::Open) else { return };
+    if answer == Some(false) {
+        crate::window_names::forget_refused();
+    }
+    if let Some(brought) = brought {
+        let _ = brought.send(crate::window_names::connection());
+    }
     release(pending);
 }
 
@@ -354,16 +387,22 @@ fn back(pending: &mut Waiting) {
 /// `restore` is what it waited for.
 pub(crate) fn named() {
     let mut pending = waiting();
-    if matches!(pending.gate, Gate::Restoring { is_answered: true, .. }) && crate::window_names::all_named() {
+    if matches!(pending.gate, Gate::Restoring { answer: Some(_), .. }) && crate::window_names::all_named() {
         back(&mut pending);
     }
 }
 
 /// Whether `number` answers `restore`. It is heeded then: no window comes forward for it.
-fn answered_restore(answer: u64) -> bool {
+/// `is_refused`: the app cannot bring them, and they are kept for a later start.
+fn answered_restore(number_of: u64, is_refused: bool) -> bool {
     let mut pending = waiting();
     match &mut pending.gate {
-        Gate::Restoring { number, is_answered, .. } if *number == answer => *is_answered = true,
+        Gate::Restoring { number, answer, ids, .. } if *number == number_of => {
+            *answer = Some(is_refused);
+            if is_refused {
+                crate::window_names::refuse(ids);
+            }
+        }
         _ => return false,
     }
     if crate::window_names::all_named() {
@@ -408,7 +447,7 @@ fn take_asked(is_it: impl Fn(&Asked) -> bool) -> Option<Asked> {
 
 /// The app's answer to a launch (`Request::Launched`), after the batches sent before it.
 pub(crate) fn answered(number: u64, answer: LaunchAnswer) {
-    if answered_restore(number) {
+    if answered_restore(number, matches!(answer, LaunchAnswer::Refused)) {
         return;
     }
     let slot = match &answer {

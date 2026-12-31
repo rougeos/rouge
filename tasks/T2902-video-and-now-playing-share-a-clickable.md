@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T17:03Z
 parent: T504
 ---
 
@@ -49,3 +49,19 @@ ProgressBar only displays a value. Slider has a knob. Now Playing already handle
 - 2026-12-31T10:48Z Read by the coordinator and accepted for the 86th build. Video can move to it.
 - 2026-12-31T11:50Z assigned: kit-coordinator
 - 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T12:37Z In build 86's first whole run the check of playing on after a pause went red once (arm64): the fill stepped back by half a point.
+  - The cause is in the bar. While it plays the fill stands on whole pixels; paused, it was drawn at the exact place between two. Playing on, it could go back by up to half a pixel.
+  - Repaired: a paused fill stands on the pixel where it stopped. A new unit test pauses at ten places within one pixel; it is red without the repair and green with it.
+  - Joined into build 86. Not yet run on Linux with the repair: the build's next whole run does that, pictures of the menu bar included.
+- 2026-12-31T14:06Z A fault seen in three runs of branches on build 86, never on main: the example 'Playback bar' in the first-frame check, always the same 2390 pixels.
+  - In a narrow bar (210 points and less with hours) the first frame shows both times squeezed around the line, and the next one leaves them out: the width is known only after the first layout. The check catches that frame only sometimes, but it is there each time.
+  - Being repaired for build 86: the layout itself decides, in the same frame.
+- 2026-12-31T14:06Z First-frame repair of PlaybackBar (kit/t2902-first-frame): started. Plan: let the layout decide which times show, in the first frame; see the fault red every time first.
+- 2026-12-31T14:12Z First-frame repair pushed on kit/t2902-first-frame (cdac75f828): the layout leaves out a time that does not fit, with no measured width. Unit tests red before and green after; off-screen pictures of the canvas entry are byte for byte as before, light and dark. Linux red/green now on a hosted job (run 52979484415).
+- 2026-12-31T15:06Z Red and green on Linux (hosted run 52986259607): the frame-by-frame check of narrow bars fails 5 of 5 times with the old component (two squeezed frames) and passes 5 of 5 with the new one. The first-frame entry check, run on this entry alone, passed 12 of 12 even with the old one, so it cannot show the fault by itself. Head 275d's successor pushed; a whole kit run with x86_64 started.
+- 2026-12-31T15:09Z First-frame repair read whole by the coordinator, accepted and joined into build 86 (on the Mac; it is pushed when the build's present run has ended). The layout now decides which times a narrow bar shows. The menu bar's pictures are looked at in the build's last run.
+- 2026-12-31T16:22Z Whole run 52987322341 (arm64 and x86_64) at 10a8c659a0 read job by job: all green but behaviour-1 (x86_64), one FAIL, long.surface.rest-top-and-leave (a long menu under a resting pointer; no playback bar in it, and seen red in earlier hosted runs). The first-frame check passed on both processors, the playback bar, Now Playing and menu bar checks too. Repeating the long-menus part on x86_64 (hosted run 52998240779).
+- 2026-12-31T16:25Z The one red of its whole run, long.surface.rest-top-and-leave, is of a kind not seen before: the menu's picture still changed 0.8 to 1.3 s after the pointer had left the strip. The earlier reds of this check were the other half (it had not begun to scroll). Being read before build 86 lands; it is not about the playback bar.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: how it looks and presses for the owner in Now Playing.
+- 2026-12-31T17:03Z long.surface.rest-top-and-leave, repeated six times on x86_64 (hosted run 52998240779): 0 red of 6. The red of run 52987322341 kept no pictures, so what differed is not known; the check now saves both and the box of the difference (6592ea45d6, not yet run). No repair made.

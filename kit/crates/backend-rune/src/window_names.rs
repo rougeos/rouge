@@ -20,6 +20,11 @@
 //! - **Whose the windows are** is the session's id, which the desktop gives the app once. It is kept in the
 //!   app's `data` folder ([`FILE`]). An app without that folder has no session, and one whose file cannot be
 //!   read a new one: its windows are placed as new.
+//! - **Windows that the app refuses** are kept beside it ([`REFUSED`]): an app that answers `restore` with
+//!   `false` cannot use what it keeps of them (a version from before the one that saved it), and the
+//!   desktop gives them up as it hears the answer. A later start that knows this file asks the app for
+//!   them again, for [`REFUSED_FOR`] from the first refusal. A version that does not know the file leaves
+//!   it, and the desktop's own record stays as every version reads it.
 //! - **On our desktop alone so far** (`shape::active`): on another the names have not been tried.
 
 use std::cell::{Cell, RefCell};
@@ -31,6 +36,13 @@ use crate::host::Slot;
 /// The session's id, in the app's `data` folder. Hidden: it is no file of the app's or the person's.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const FILE: &str = ".window-session";
+/// The file of the windows that the app has refused, beside that one.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const REFUSED: &str = ".window-refused";
+/// How long they are asked for again, in seconds.
+const REFUSED_FOR: u64 = 30 * 24 * 3600;
+/// As many as the desktop keeps of an app (desktop/compositor/src/places.rs).
+const REFUSED_MAX: usize = 64;
 /// The longest name the desktop keeps a place for, in bytes (desktop/compositor/src/places.rs).
 const NAME_MAX: usize = 128;
 
@@ -69,6 +81,70 @@ pub(crate) fn kept_session() -> Option<String> {
     return KEPT_IN.get().and_then(Option::as_deref).and_then(read);
     #[cfg(not(unix))]
     None
+}
+
+/// The windows that the app has refused: since when (seconds since 1970), and their `id`s.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refused {
+    pub since: u64,
+    pub ids: Vec<String>,
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// `ids` added to those refused before, which count from their first refusal.
+fn joined(was: Option<Refused>, ids: &[String], now: u64) -> Refused {
+    let mut all = was.unwrap_or(Refused { since: now, ids: Vec::new() });
+    for id in ids {
+        if all.ids.len() < REFUSED_MAX && !all.ids.contains(id) {
+            all.ids.push(id.clone());
+        }
+    }
+    all
+}
+
+/// What the file says, if it is not too old at `now`. (One from a later date was written by a wrong clock.)
+fn parsed(text: &str, now: u64) -> Option<Refused> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let since = value.get("since")?.as_u64()?.min(now);
+    let ids = value.get("ids")?.as_array()?.iter().filter_map(|id| id.as_str().map(str::to_owned)).take(REFUSED_MAX).collect();
+    (now - since < REFUSED_FOR).then_some(Refused { since, ids })
+}
+
+fn refused_file() -> Option<PathBuf> {
+    KEPT_IN.get().and_then(Option::as_deref).map(|file| file.with_file_name(REFUSED))
+}
+
+/// Those that are still to be asked for.
+pub(crate) fn refused() -> Option<Refused> {
+    #[cfg(unix)]
+    return refused_file().and_then(|file| read_text(&file, 64 * 1024)).and_then(|text| parsed(&text, now()));
+    #[cfg(not(unix))]
+    None
+}
+
+/// The app has refused these.
+pub(crate) fn refuse(ids: &[String]) {
+    #[cfg(unix)]
+    if let Some(file) = refused_file().filter(|_| !ids.is_empty()) {
+        let all = joined(refused(), ids, now());
+        let text = serde_json::json!({ "since": all.since, "ids": all.ids }).to_string();
+        // At once, and not on a thread of its own: an app that says so may be quit the next moment.
+        if let Err(e) = keep(&file, &text) {
+            eprintln!("kit: the windows that the app could not bring back are forgotten: {e}");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = ids;
+}
+
+/// The app has answered for its windows: none is asked for again.
+pub(crate) fn forget_refused() {
+    if let Some(file) = refused_file() {
+        let _ = std::fs::remove_file(file);
+    }
 }
 
 /// Whether the desktop has been told the name of each open window that is to have one.
@@ -407,14 +483,21 @@ fn is_id(id: &str) -> bool {
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn read(file: &std::path::Path) -> Option<String> {
+    let id = read_text(file, ID_MAX as u64 + 2)?;
+    let id = id.strip_suffix('\n').unwrap_or(&id);
+    is_id(id).then(|| id.to_owned())
+}
+
+/// The first `most` bytes of a file of the app's `data`.
+#[cfg(unix)]
+fn read_text(file: &std::path::Path, most: u64) -> Option<String> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
     // Never a link, and no wait where it is no file at all.
     let opened = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file).ok()?;
-    let mut id = String::new();
-    opened.take(ID_MAX as u64 + 2).read_to_string(&mut id).ok()?;
-    let id = id.strip_suffix('\n').unwrap_or(&id);
-    is_id(id).then(|| id.to_owned())
+    let mut text = String::new();
+    opened.take(most).read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 /// Writes it, aside and then in its place, for this person alone.
@@ -448,6 +531,19 @@ fn keep_soon(file: PathBuf, id: String) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_windows_are_kept_for_a_month_from_the_first_refusal_and_no_more_than_the_desktop_keeps() {
+        let ids = |n: std::ops::Range<usize>| n.map(|i| i.to_string()).collect::<Vec<_>>();
+        let first = joined(None, &ids(0..2), 100);
+        let more = joined(Some(first), &ids(1..100), 5000);
+        assert_eq!((more.since, more.ids), (100, ids(0..REFUSED_MAX)));
+        let text = r#"{"since":100,"ids":["a"]}"#;
+        assert_eq!(parsed(text, 100 + REFUSED_FOR - 1), Some(Refused { since: 100, ids: vec!["a".into()] }));
+        assert_eq!(parsed(text, 100 + REFUSED_FOR), None);
+        assert_eq!(parsed(text, 7).map(|r| r.since), Some(7));
+        assert_eq!(parsed("half a fi", 7), None);
+    }
 
     #[test]
     fn no_id_has_the_name_of_the_windows_without_one() {

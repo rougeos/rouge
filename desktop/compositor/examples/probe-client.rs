@@ -42,7 +42,9 @@
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
 //!   toplevel ... either                          make the decoration object then, and name no mode
-//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID] [token=T] N more windows on this connection, mapped (token=:
+//!                                                the first shows that activation token before its buffer)
+//!                                                (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -275,6 +277,7 @@
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
+//!   press-goes-to TOKEN ID                       rouge_press_v1: goes_to
 //!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
 //!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
@@ -415,6 +418,8 @@
 //!                                                last first; TIMES over: "ok MS", how long it took
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
+//!   activate-extra TEXT                          the same on the newest of the extra windows'
+
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   capture ON set WHOLE [X Y W H ...] | many N | commit | destroy | second
 //!                                                rouge_capture_v1 for ON: `win`, `sub` (its
@@ -668,6 +673,8 @@ use wayland_protocols::{
 
 #[derive(Default)]
 struct State {
+    /// The token that the next window shows as it appears (`extra ... token=`).
+    show_token: Option<String>,
     /// What `press-ask` was answered.
     press_answer: Option<String>,
     /// What `parent-ask` was answered.
@@ -1914,6 +1921,7 @@ fn main() {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
+                    cx.state.show_token = more.iter().find_map(|o| o.strip_prefix("token=")).map(str::to_string);
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -4073,6 +4081,13 @@ fn main() {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
                 "ok".into()
             }
+            ["activate-extra", text] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(text.to_string(), &extras.last().unwrap().surface);
+                cx.roundtrip();
+                act.destroy();
+                "ok".into()
+            }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 act.activate(text.to_string(), &win.as_ref().unwrap().surface);
@@ -4146,6 +4161,15 @@ fn main() {
                     for _ in 0..n.first().map_or(1, |n| n.parse().unwrap()) {
                         asks.push(m.ask(app.to_string(), &cx.qh, ()));
                     }
+                    m.destroy();
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
+            ["press-goes-to", token, app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 2..=2, ()) {
+                Ok(m) => {
+                    m.goes_to(token.to_string(), app.to_string());
                     m.destroy();
                     cx.roundtrip();
                     "ok".into()
@@ -5233,6 +5257,12 @@ impl Ctx {
     /// The window about to appear is one the person asked for, if the check
     /// says so (PROBE_CONTROL): it has the token of a press.
     fn asked_for(&mut self, surface: &WlSurface) {
+        if let Some(token) = self.state.show_token.take() {
+            let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+            act.activate(token, surface);
+            act.destroy();
+            return;
+        }
         let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
         let token = || {
             let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;

@@ -1,0 +1,34 @@
+---
+id: T2970
+title: Dev environments: a linked editor's own terminal opens in the environment
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-31
+updated: 2026-12-31T16:38Z
+parent: T826
+---
+
+## Goal
+
+Tried on the test PC with image 35 (T2358). After a person links VS Code or Zed to an environment, the editor's own terminal still opens inside the app's sandbox, without the person's tools. Only a setting of the app's own changes that. Zed, as packaged on Flathub, does not start at all once linked.
+
+What worked in the trial, with no setting in either app:
+
+- `SHELL` in the linked app names a small program. At a terminal it opens the environment's shell in the same folder. Without a terminal it is the app's own shell, because editors also ask it for their variables.
+- Zed gets `ZED_FLATPAK_NO_ESCAPE=1`, its own switch. Without it Zed tries to start itself outside its sandbox and ends.
+
+VS Code's terminal and build task, and Zed's terminal, then ran in the environment.
+
+## Done when
+
+- [ ] A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
+- [ ] At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
+- [ ] Without a terminal it runs the app's own shell
+- [ ] Zed starts once linked, and its terminal opens in the environment
+- [ ] A test on an image covers a linked app, an unlinked one and dev mode off
+- [ ] VS Code and Zed from Flathub are tried on the test PC with no setting changed
+
+## Log
+
+- 2026-12-31T16:38Z started

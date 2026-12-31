@@ -130,7 +130,13 @@
 //!                       `made_ms`); of a chosen picture (chosen.rs) the sizes
 //!                       held (`pictures`), how many came (`loads`, the last in
 //!                       `load_ms`) or did not (`failures`), and the `parts`
-//!                       the renderer was given, the longest in `part_ms`
+//!                       the renderer was given, the longest in `part_ms`; of a
+//!                       fade, the new picture's share (`fading`, null with
+//!                       none), how many there were (`fades`), and the pictures
+//!                       it comes from (`old`) and those that wait (`next`)
+//!   {"cmd":"hold_wallpaper","ms":53}  every fade held as it is that long
+//!                       after its start; null: let run from its start. Only
+//!                       with test input on
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -259,6 +265,7 @@ enum Request {
     Entering,
     /// `HoldLeaving` for those.
     HoldEntering { ms: Option<u64> },
+    HoldWallpaper { ms: Option<u64> },
     /// The windows on their way to the dock or back (to_dock.rs).
     Ways,
     /// `HoldLeaving` for those.
@@ -1128,6 +1135,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "pictures": w.pictures.iter().map(|p| [p.size.0, p.size.1]).collect::<Vec<_>>(),
                 "loads": w.chosen.loads, "load_ms": w.chosen.load_ms, "failures": w.chosen.failures,
                 "parts": w.parts, "part_ms": w.part_ms,
+                "fading": w.fade.as_ref().map(|f| f.share), "fades": w.fades, "old": w.old.len(), "next": w.next.len(),
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
@@ -1183,6 +1191,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldEntering { ms } => {
             state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
+        Request::HoldWallpaper { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldWallpaper { ms } => {
+            state.hold_wallpaper(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
         Request::Ways => json!({"ok": true, "ways": state.ways.report()}),
@@ -1958,7 +1971,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
                     .map(crate::sandbox::App::told),
-                "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
+                "toolkit": crate::toolkit::learned(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 // Its number (desktops.rs); null: it is not shown on any.

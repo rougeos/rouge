@@ -41,7 +41,7 @@ pub async fn ask(bus: &Connection, turns: &Semaphore, app: &str) -> Option<Paren
 }
 
 async fn try_ask(bus: &Connection, app: &str) -> io::Result<Option<Parent>> {
-    let (mut wire, manager) = Wire::connect(bus, MANAGER).await?;
+    let (mut wire, manager) = Wire::connect(bus, MANAGER, 1).await?;
     let object = wire.ids.take();
     wire.watched = Some(object);
     wire.write(manager, ASK, &[Word::Number(object), Word::Text(app)]);

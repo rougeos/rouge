@@ -1,11 +1,11 @@
 ---
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T16:47Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -56,8 +56,8 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 
 ## Done when
 
-- [ ] Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
-- [ ] Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
+- [x] Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
+- [x] Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
 
 ## Log
 
@@ -307,3 +307,15 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-31T10:10Z Finished and accepted for the 86th build: a note opens again where it was left, with the first picture already there. 22 checks of it are green on both processors, and 19 of them are red without the change.
 - 2026-12-31T11:50Z assigned: kit-coordinator
 - 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: Apps' use of it in Notes.
+- 2026-12-31T16:46Z I ran Notes from main at 3b0e815221 on arm64 and x86_64 (53001954484 and 53001962146). The editor filled 498 points vertically in a window 550 points high. New Note took typing without a click.
+  - The first note returned to 700 points after switching and the second opened at the start. After a quit the narrower window restored 430 points. I compared the pictures, selected text replacements and saved edits. All 39 tests passed per processor, including separate positions for the same note ID in two libraries. The installed package is tracked in T496.
+- 2026-12-31T16:46Z checked: Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
+- 2026-12-31T16:46Z checked: Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
+- 2026-12-31T16:47Z done
+
+## Result
+
+A document field fills its pane and scrolls inside it, and an app can keep and give back the selection and the place in the text.
+On main in build 86 (77bfc5ef59). Checked by Apps in the running Notes on both processors, also after a restart; the check on an installed computer is part of T496.

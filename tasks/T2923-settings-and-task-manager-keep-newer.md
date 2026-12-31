@@ -1,12 +1,11 @@
 ---
 id: T2923
 title: Settings and Task Manager — Keep newer window details when saving older ones
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:47Z
-blocked: Waiting for the full desktop 86 run and landing. Confirm the landed Settings and Task Manager changes against 678a5b3639.
+updated: 2026-12-31T16:40Z
 parent: T2919
 ---
 
@@ -19,7 +18,7 @@ Update the existing row in place. Keep first use, the saved size, the Settings p
 ## Done when
 
 - [x] Change both window stores to update only their known fields. Check the first open and later saves, preserving an extra field that has a non-default value.
-- [ ] Check both processors, hand the changes to Kit together and verify the version that lands.
+- [x] Check both processors, hand the changes to Kit together and verify the version that lands.
 
 ## Log
 
@@ -34,3 +33,16 @@ Update the existing row in place. Keep first use, the saved size, the Settings p
 - 2026-12-31T10:11Z checked: Change both window stores to update only their known fields. Check the first open and later saves, preserving an extra field that has a non-default value.
 - 2026-12-31T10:11Z blocked: Waiting for the full desktop 86 run and landing. Confirm the landed Settings and Task Manager changes against 678a5b3639.
 - 2026-12-31T10:47Z The Settings and Task Manager trees in desktop 86 candidate 27eec6539c match the tested revision 678a5b3639. Check the final run and the revision that lands on main.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T11:50Z assigned: apps-coordinator
+- 2026-12-31T11:51Z Correction by Kit's coordinator: this task stays with the apps coordinator; it was handed to me by mistake, and my line above speaks for Kit's part only. That part is joined into the next desktop build (86) and waits for its full runs.
+- 2026-12-31T16:40Z unblocked: Desktop 86 is on main at 77bfc5ef59. Both full runs passed and the Settings and Task Manager files match 678a5b3639.
+- 2026-12-31T16:40Z I read the final framework run 52989867073 and desktop run 52989870705 on 9716be8b25. Both passed on arm64 and x86_64. The Apps, Kit and desktop files on main at 77bfc5ef59 match the tested tree. The app changes landed in 86cfd516d3.
+- 2026-12-31T16:40Z checked: Check both processors, hand the changes to Kit together and verify the version that lands.
+- 2026-12-31T16:40Z done
+
+## Result
+
+Settings and Task Manager keep fields added by a newer version when saving a window. In each app the extra width stayed at 260 after the save.
+All 125 Settings and 34 Task Manager checks passed on both processors. The files on main match the tested versions.

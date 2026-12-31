@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:17Z
+updated: 2026-12-31T13:04Z
 parent: T503
 ---
 
@@ -48,3 +48,4 @@ Today every page of an app shares one.
 - 2026-12-30T10:16Z The press check's red is the check's fault: it pressed before the page had painted. Fixed on kit/engine-line: the two press checks wait for the page to say it has painted, and the 500 ms waits are gone. Hosted arm64, three loads: old check with no wait red 23 of 149 times, new one 0 of 149, link check 0 of 149, whole profiles file 7 of 7 in each job. Not run on x86_64 or macOS since the change.
 - 2026-12-30T10:17Z Read by the coordinator: right, and in Build 81 (7e28caa32e). A press before a page's first paint is dropped inside Chromium. The view is still blank then, so nobody has anything to press; only the check was wrong. It now waits for the page's own word that it has painted.
   - Before and after, side by side on arm64: 23 of 149 red, 0 of 149. Its x86_64 run comes with Build 81's.
+- 2026-12-31T13:04Z On main at image 36 the check of web profiles failed once, on x86_64 only: the private profile read as "0". No profile was wrong. The stand-in's page has that title for a moment while it loads, and the check took the first title it saw. It now waits for the page's own title, for ten seconds, and still fails if that never comes. In build 86; its next whole run shows it.

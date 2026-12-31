@@ -1,11 +1,11 @@
 ---
 id: T2926
 title: Sidebar — Tell Software when the selected Library row is pressed again
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:09Z
+updated: 2026-12-31T16:47Z
 parent: T851
 ---
 
@@ -19,7 +19,7 @@ Give Software a way to act on an explicit press of the selected row. Preserve or
 
 ## Done when
 
-- [ ] A deliberate press on Library while it is selected can return from an app page to its list. Keep the selected appearance on the page.
+- [x] A deliberate press on Library while it is selected can return from an app page to its list. Keep the selected appearance on the page.
 - [x] Check a different row and the selected row, keyboard navigation and activation, and an existing sidebar with no need for repeated presses. A focus change alone must not navigate.
 
 ## Log
@@ -36,3 +36,14 @@ Give Software a way to act on an explicit press of the selected row. Preserve or
 - 2026-12-31T11:03Z checked: Check a different row and the selected row, keyboard navigation and activation, and an existing sidebar with no need for repeated presses. A focus change alone must not navigate.
 - 2026-12-31T11:09Z Read by the coordinator and accepted. In the 86th build together with Software's half (T851).
 - 2026-12-31T11:09Z assigned: kit-coordinator
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: Apps' look at it in Software.
+- 2026-12-31T16:46Z I ran Software from main at 3b0e815221 on arm64 and x86_64 (53001954484 and 53001962146). Library was visibly selected in the list and on the app page. All four accessibility trees on each processor agreed.
+  - A click on the selected Library returned to the list. Clicking it there added no history. One Back restored the page. Both picture pairs matched. All 284 Software tests passed per processor, including Return and Space. The service used sample data. The installed package is tracked in T851.
+- 2026-12-31T16:46Z checked: A deliberate press on Library while it is selected can return from an app page to its list. Keep the selected appearance on the page.
+- 2026-12-31T16:47Z done
+
+## Result
+
+A press on the selected row of a sidebar tells the app, so that Library in Software returns from an app's page to its list.
+On main in build 86 (77bfc5ef59). Checked by Apps in the running Software on both processors; the check on an installed computer is part of T851.

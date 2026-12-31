@@ -126,7 +126,7 @@ export async function newSession(environment: string, size: TerminalSize, signal
   return result;
 }
 
-const attach: ServiceMethod<Session & TerminalSize, undefined> = {
+const attach: ServiceMethod<Session & TerminalSize & { readonly sizes: true }, undefined> = {
   service,
   method: "Attach",
   read: () => undefined,
@@ -143,7 +143,7 @@ export interface Attachment {
 
 export interface SessionWindow {
   readonly signal: AbortSignal;
-  readonly size: () => TerminalSize;
+  readonly size: (attempt: number) => TerminalSize | Promise<TerminalSize | undefined>;
   /** Reset the control for each new replay. Writes stay disabled until replayed. */
   readonly onAttach: (attachment: Attachment) => void;
   /** Return the control’s write promise to hold back even the next frame in this read. */
@@ -239,8 +239,12 @@ export async function attachSession(
   const { environment, session } = pair;
   const { signal } = window;
   for (let attempt = 0; !signal.aborted; attempt++) {
-    const { rows, columns } = window.size();
-    const result = await openServiceStream(attach, { environment, session, rows, columns }, { signal });
+    const size = await window.size(attempt);
+    if (!size || signal.aborted) {
+      break;
+    }
+    const { rows, columns } = size;
+    const result = await openServiceStream(attach, { environment, session, rows, columns, sizes: true }, { signal });
     if (signal.aborted) {
       if (result.kind === "open") result.stream.close();
       break;
@@ -275,13 +279,15 @@ export function connectTerminal(
   pair: Session, terminal: TerminalHandle, initialSize: TerminalSize, signal: AbortSignal, onRefresh: SessionWindow["onRefresh"],
 ): TerminalConnection {
   const stop = new AbortController();
-  let size = initialSize;
+  const lifetime = AbortSignal.any([signal, stop.signal]);
   let current: Attachment | undefined;
   let live: Attachment | undefined;
 
   const finished = attachSession(pair, {
-    signal: AbortSignal.any([signal, stop.signal]),
-    size: () => size,
+    signal: lifetime,
+    // The pane may have changed while replaying or disconnected. The last
+    // size from the session could even be that of another window.
+    size: attempt => attempt === 0 ? initialSize : terminal.measured(lifetime),
     onRefresh,
     onAttach(attachment) {
       current = attachment;
@@ -307,15 +313,7 @@ export function connectTerminal(
   return {
     finished,
     onInput: async bytes => live ? live.input(bytes) : "over",
-    onResize: async next => {
-      if (!live) {
-        return "over";
-      }
-      // The window's last size goes to the next Attach. A size from the
-      // session can belong to another window looking at the same shell.
-      size = next;
-      return live.resize(next.rows, next.columns);
-    },
+    onResize: async next => live ? live.resize(next.rows, next.columns) : "over",
     async detach() {
       live = undefined;
       if (current) {

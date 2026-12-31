@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T12:49Z
+updated: 2026-12-31T14:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T863
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-31T12:49Z Built and read by the coordinator (base/privacy-answers, f47e78e1fa, on the coordinator's Mac). 594 tests pass, and each new check was seen red with its part taken out. The checks in a running image have not run yet; they come with the build of image 38.
   - Going back to an older image was read too: nobody is kept from signing in, and the answers are asked anew.
   - It lands together with desktop 87, since the desktop has to know the new fields first. The owner's answer on a second person's privacy page is still open and changes nothing here.
+- 2026-12-31T14:16Z One refusal has a name of its own now, as Kit asked: a city chosen while location is on. The desktop can say what is wrong instead of guessing it. All 594 unit tests pass. It goes into image 38, together with the desktop's half (T2959).

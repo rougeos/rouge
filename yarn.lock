@@ -1175,6 +1175,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rouge-kit/shell-app-states@workspace:desktop/apps/shell-app-states"
   dependencies:
+    "@rouge-kit/apps": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/shell-feed": "workspace:*"
     "@rouge-kit/shell-launcher": "workspace:*"

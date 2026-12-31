@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2026-12-31T13:55Z
+updated: 2026-12-31T13:58Z
 parent: T600
 ---
 
@@ -94,3 +94,7 @@ Scope:
   - Verified by os-coordinator: 10 coil cases + 56 gap cases pass at both levels, and all 102 macOS-runnable tests pass in release (including the repaired udev test).
   - Branch mac/t2921-stage2b-iv-sense is now FROZEN at 4f0594fe69 (zero further pushes) for os-coordinator to merge into Image 37 after Image 36 lands (merges cleanly; j313.json keeps no thermal_sense and -30.00 dBFS ceiling).
   - Recorded pre-enablement / future cap-raise gates before any profile turns Stage 2b on or raises the cap above -15 dBFS: (1) observe-only run on M1 Air at approved -30 dBFS (100 Hz-20 kHz sweep, speech, music, gaps; lower min_sense_current_a gate; scalars only, zero samples logged; 0 would-be faults; impedance-vs-frequency strictly to private wire-specs); (2) tighten voltage tolerance (0.65..1.5); (3) heat 2b model from written samples during un-sensed playback; (4) re-check the 0.54 W sustained-heating threshold margin.
+- 2026-12-31T13:58Z os-coordinator merged T2921 locally into base/joint-37 (#21094) and repaired two os/tools/check-sources items in the merge:
+  - Restored ReadOnlyPaths=/run alongside RuntimeDirectory=rouge-audio-dsp in units/rouge-audio-dsp.service (verified with systemd: own runtime folder stays writable for the latch while the rest of /run stays read-only).
+  - Registered os/files/variants/apple/audio-dsp/NOTICE in settings-notices.toml (keeper mac).
+  - Note for future Mac branches: always run python3 -I os/tools/check-sources before handing off to os-coordinator.

@@ -40,7 +40,7 @@ export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { PasswordInput, type PasswordInputProps } from "./passwordInput.tsx";
 export { RecoveryKeyText, type RecoveryKeyTextProps } from "./recoveryKeyText.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
-export { DocumentEditor, type DocumentEditorProps } from "./documentEditor.tsx";
+export { DocumentEditor, type DocumentEditorProps, type DocumentPlace } from "./documentEditor.tsx";
 export { plainDocument, readDocument, type DocumentContent, type DocumentLine } from "./readDocument.ts";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
@@ -78,6 +78,7 @@ export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.
 export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { ProgressBar, type ProgressBarProps } from "./progressBar.tsx";
+export { PlaybackBar, type PlaybackBarProps } from "./playbackBar.tsx";
 export { SplitView, type SplitViewPane, type SplitViewProps } from "./splitView.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";

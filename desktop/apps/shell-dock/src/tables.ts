@@ -48,10 +48,12 @@ export interface SettingRow extends Readonly<Record<string, unknown>> {
 // Constants.
 //
 
+export const DOCK_SETTINGS: Table = { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" };
+
 export const DOCK_TABLES: readonly Table[] = [
   { name: "dockApps", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL", file: "desktop" },
   { name: "dockFolders", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL, view TEXT NOT NULL", file: "desktop" },
-  { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" },
+  DOCK_SETTINGS,
 ];
 
 /** The apps kept in the dock until the person changes them, in their order. They are in no file until

@@ -33,6 +33,7 @@ import { useFocusedApp } from "./useFocusedApp.ts";
 import { useGameMode } from "./useGameMode.ts";
 import { useNowPlaying } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
+import { useOpenPlayer } from "./useOpenPlayer.ts";
 import { useRecording } from "./useRecording.ts";
 import { useTyping } from "./useTyping.ts";
 
@@ -104,12 +105,13 @@ const fakesOf = (appCount: number, isPlaying: boolean): readonly Fake[] => {
     fake(useBarCenter, () => ({ change: undefined, isOverlayShown: false, isPanelBlocked: false, replacement: undefined })),
     fake(useNowPlaying, () => ({
       nowPlaying: isPlaying ? {
-        title: "Harbor Lights", artist: "Ensemble Nord", source: "Music", isPlaying: true, canPlay: true, canPause: true, canGoNext: true,
+        player: 0, picture: undefined, title: "Harbor Lights", artist: "Ensemble Nord", source: "Music", appId: "org.example.Music", isPlaying: true, canPlay: true, canPause: true, canGoNext: true,
         canGoPrevious: true, canSeek: true, track: 0, length: 200, position: { seconds: 72, at: 0, rate: 0 },
       } : undefined,
       onPlayPause: () => undefined, onNext: () => undefined, onPrevious: () => undefined, onSeek: () => undefined,
     })),
     fake(useNowPlayingLevels, () => [0.35, 0.8, 0.55, 0.25]),
+    fake(useOpenPlayer, () => ({ appName: "Music", onOpen: () => undefined })),
   ];
 };
 

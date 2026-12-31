@@ -2,11 +2,10 @@
 id: T1974
 title: Sidebar — Keep the folder name and action visible beside a long badge
 status: in-progress
-owner: t1974-sidebar-badge
+owner: t1974-row-tooltip
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T06:51Z
-waiting: the owner
+updated: 2026-12-31T17:05Z
 parent: T1690
 preview: canvas kit/t1974-today: Sidebar: a long badge
 ---
@@ -33,6 +32,12 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - C: the name and the word both get shorter
   - B is how the system works today, so choosing it changes nothing. Open Preview shows all three; they differ in the two narrow sidebars, 160 and 200 points
   - Your turn: A, B or C?
+- 2026-12-31T13:22Z owner: I think I would try to avoid this altogether. Changing the icon and adding the button should be enough, and a tooltip can explain. At least for Files.
+  - Now if later we DO need this for other programs. Say the count in mail. I would keep the number always visible and fade the main text.
+- 2026-12-31T13:22Z agent, state: seen
+- 2026-12-31T13:22Z agent: Clear, thank you. No word in the row: the changed icon, the button, and a tooltip that explains.
+  - Counts already work the way you describe: the number always shows and the name fades.
+  - The sidebar cannot show a tooltip on a row yet. That is being added now, then Files uses it.
 
 ## Done when
 
@@ -68,3 +73,17 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-28T16:13Z gh-52332533840 (857765c15) green; with aria-hidden taken off the word, sidebar-badge.not-read alone goes red on all six word rows.
 - 2026-12-31T01:58Z The round is brought onto today's main on kit/t1974-today: entry 'Sidebar: a long badge' with A, B and C as posted; B is what main draws. Types and the structure test pass; looked at in the focused canvas off screen, light and dark. Not posted: the preview is still the old branch.
 - 2026-12-31T02:00Z preview: canvas kit/t1974-today: Sidebar: a long badge
+- 2026-12-31T13:22Z Owner in the thread, 2026-12-31 13:22Z, which settles the round:
+  - "I think I would try to avoid this altogether. Changing the icon and adding the button should be enough, and a tooltip can explain. At least for Files."
+  - "Now if later we DO need this for other programs. Say the count in mail. I would keep the number always visible and fade the main text."
+  - So neither A, B nor C for a folder that is away: no word in the row, but the changed icon, the button and a tooltip.
+  - A count is so already: it always shows whole, and the name fades.
+  - Missing in the library: a sidebar row cannot carry a tooltip. That is made now, for build 87. Files then takes the word out.
+- 2026-12-31T13:22Z assigned: t1974-row-tooltip
+- 2026-12-31T13:24Z Name for Apps: SidebarItem.tooltip?: Text. No list, table or grid of the library has such a field yet; 'description' is taken for words a screen reader hears and nothing draws (Button, menu entries), and this is drawn too. It is also the row's description to a screen reader. Being built on kit/t1974-row-tooltip; not on main yet.
+- 2026-12-31T13:31Z Built on kit/t1974-row-tooltip (26e069faa3): a row's tooltip, shown by one listener on the whole sidebar and none for a sidebar without tooltips. It needed one small change under the library: a row template can now bind aria-description. Hosted trial gh-52973585542 running (the sidebar checks, green and then with the change taken out).
+- 2026-12-31T13:56Z Head 81c25517e4. Hosted trial gh-52975437326: the tooltip check is green (11 lines), red with the change taken out, and red on the button lines with the exception for buttons removed. Looked at the pictures, light and dark. Whole kit run 52977126417 started (with x86_64 and macOS).
+- 2026-12-31T15:17Z Ready for the Kit coordinator, head 81c25517e4 on kit/t1974-row-tooltip. Whole kit run 52977126417 green on every job run, x86_64, arm64 and macOS; no FAIL lines. The tooltip check's 11 lines pass on both processors. Canvas entry 'Sidebar: a long badge' has a folder that is away the new way (looked at off screen, light and dark). Not proven: right-to-left, a real screen reader.
+- 2026-12-31T15:25Z The row's tooltip is read, its pictures looked at, and joined into build 87 (95c3c375a9): SidebarItem.tooltip. Its whole run 52977126417 passed on both processors.
+  - Left: Files uses it (Apps), then seen on an image. Known gap: on a row that expands, the tooltip also shows over its arrow.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.

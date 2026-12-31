@@ -332,29 +332,31 @@ impl Comp {
     }
 
     /// The person's `press` leads to a window. Whether it can have the keyboard now: its desktop is in
-    /// sight, or comes. Not if they were there as they pressed, and have gone since, or have minimized it.
-    pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
+    /// sight, or comes, and then the screen and the desktop that this shows (else none). Not if they were there as they pressed, and have gone since, or have minimized it.
+    /// `moved`: a screen and a desktop that we showed for this press (activation.rs, `take_link`): while
+    /// that screen shows it, they are elsewhere there because we took them.
+    pub fn go_to_window(&mut self, w: &Window, press: u64, moved: Option<(ScreenId, DesktopId)>) -> Result<Option<(ScreenId, DesktopId)>, ()> {
         if self.is_minimized_since(w, press) {
-            return false;
+            return Err(());
         }
         self.unhide_app_of(w);
         self.unminimize(w, false);
-        let Some(desktop) = self.space.away(w) else { return true };
+        let Some(desktop) = self.space.away(w) else { return Ok(None) };
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
-        if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
-            return false;
-        }
+        let Some(screen) = screen.filter(|&s| moved == Some((s, self.screens[s].row.in_sight())) || self.desktop_at(s, press) != desktop) else {
+            return Err(());
+        };
         match self.show_desktop(desktop, Some(w), Going::Seen) {
-            Ok(()) => true,
+            Ok(()) => Ok(Some((screen, desktop))),
             Err(why) => {
                 tracing::debug!("window {}: its desktop does not come: {why}", crate::state::win_id(w));
-                false
+                Err(())
             }
         }
     }
 
     /// The desktop that a screen showed as the person made that press.
-    fn desktop_at(&self, screen: ScreenId, press: u64) -> DesktopId {
+    pub(crate) fn desktop_at(&self, screen: ScreenId, press: u64) -> DesktopId {
         let row = &self.screens[screen].row;
         self.desktop_changes.at(press, row).unwrap_or(row.in_sight())
     }

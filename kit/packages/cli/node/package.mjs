@@ -223,12 +223,15 @@ autodelete=false
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
 // Every app built with the framework follows the person's key for shortcuts itself (D257): the
 // compositor tells such an app what is held, and translates nothing for it.
+// An app that only shows files (`kit.opensReadOnly`, D239) has a tag that says so: Flatpak drops the
+// line of ours from the entry that it installs, and writes these tags into it (`X-Flatpak-Tags`,
+// read by kit_core::entries::opens_read_only).
 const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
 command=start
-
+${app.opensReadOnly ? "tags=opens-read-only;\n" : ""}
 [Context]${app.usesNetwork ? "\nshared=network;" : ""}
 sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
