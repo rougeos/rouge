@@ -996,8 +996,9 @@ The service answers the person's programs outside a sandbox, and Terminal. Termi
 - `developmentEnvironments.list` (`useSystemValue`): `{ kind: "read", environments }` or
   `{ kind: "refused", reason }`; `noService` and `unknown` are the source's own.
   `developmentEnvironmentsService.read()` reads it once, and can also say `noService` or `notRead`.
-- Each environment has its `id`, `name`, `folders`, `state` (`stopped`, `running`), `sessions`, `ended`
-  and `setup`.
+- Each environment has its `id`, `name`, `color`, `image`, `folders`, `state` (`stopped`, `running`),
+  `sessions`, `ended` and `setup`. `color` and `image` can be left out: see
+  [images, colors and apps](#images-colors-and-the-apps-that-can-be-linked).
 - `setup` is its image, which is downloaded at its first use and not before, about 400 MB: `waiting`,
   `fetching` with `received` and `total` in bytes (either can be left out, and `total` can grow),
   `ready`, or `failed` with `noNetwork`, `diskFull`, `notFound`, `broken` or `failed`. A service that
@@ -1036,12 +1037,46 @@ if (start.kind === "preparing") {
 
 ### Changes, for Settings
 
-`create(name, folders)` (`done` has the new `environment`), `rename`, `setFolders` (`done` has
+`create(name, folders, { image })` (`done` has the new `environment`), `rename`, `setColor`, `setFolders` (`done` has
 `isRestartNeeded`: it runs with the old folders until stopped and started), `stop`, `remove` (the folders
 stay) and `fetch`. Each ends as `done`, `refused` (certainly not done) or `notKnown` (read the list; never
-send it again by itself). The refusals are `name`, `folder`, `noEnvironment`, `notInDevMode`,
-`notAllowed`, `failed`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
+send it again by itself). The refusals are `name`, `image`, `color`, `folder`, `noEnvironment`,
+`notInDevMode`, `notAllowed`, `failed`, `unsupported`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
 environment's in `folder`, and none when no folder was given. The words for the person are the app's.
+
+### Images, colors and the apps that can be linked
+
+These came with image 37 (T2937, T2951). The person's own programs may call them; to Terminal they are
+refused, and it sees the color and the image in the list.
+
+```ts
+const images = await developmentEnvironmentsService.images({ signal });   // Settings, as a page opens
+const made = await developmentEnvironmentsService.create(name, folders, { image: chosen });
+await developmentEnvironmentsService.setColor(id, "teal");
+const apps = await environmentLinksService.linkableApps({ signal });
+```
+
+- `images` reads `{ kind: "read", images }`, in the order to show, exactly one with `isDefault`. Each has
+  `id` (for `create`), `name` (to show, with its version) and `image` (the full name). Without
+  `{ image }`, `create` takes the default. An id that the service does not have is refused `image`, and
+  nothing is made.
+- **An environment's image never changes.** Its `image` in the list is the full name. Show the `name` of
+  the image of `images` with the same `image`, and else the full name.
+- `color` is one of `ENVIRONMENT_COLORS` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`,
+  `pink`), words alone: the shades are the app's. It is **left out** by an older service and for a word
+  that is none of these: draw no color then, and guess none. Every environment that the lists and the
+  requests name has it, also those of a linked app. `setColor` touches no session, link or folder;
+  another word is refused `color`.
+- `linkableApps` reads `{ kind: "read", apps }`, the ids, sorted, of the installed apps whose package
+  asks to run commands. An app that was given the right by hand is not among them, though `link` takes it.
+  The service asks about each installed app, which takes a moment: call it when a page opens, never in a
+  loop or at each change of the list.
+- `images` and `linkableApps` can also say `refused` (with its `reason`), `noService`, `notRead`, and
+  `unsupported`: the service is from before the call. **`unsupported` is not an empty list.** `setColor`
+  says `refused` with `unsupported` then.
+- An older service passes over `create`'s `{ image }` and takes its own. Offer the choice only where
+  `images` was read.
+- After `notKnown` from `create` or `setColor`, read the list before you say what happened.
 
 ### In a test
 
@@ -1057,6 +1092,10 @@ fake.setSetup("0123456789ab", { kind: "fetching", received: 120_000_000, total: 
 fake.setSetup("0123456789ab", { kind: "failed", reason: "noNetwork" }); // newSession starts it again
 fake.setSetup("0123456789ab", { kind: "ready" });                       // newSession starts a session
 ```
+
+The stand-in gives each environment a `color` that no other has and the default `image`, where left out.
+`images` and `linkableApps` set what those calls say, `isOlder: true` is a service from before image 37,
+and a canvas entry has `fakeEnvironmentImages` and `fakeEnvironmentLinks.linkableApps`.
 
 `refusedFolders` names paths that are refused; `onCall` gives any call another end (`call.close()` is a
 lost reply). A canvas entry fakes the controller with `fakeDevelopmentEnvironments`.

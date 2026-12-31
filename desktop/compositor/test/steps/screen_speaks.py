@@ -270,6 +270,9 @@ def person(hc, renderer, target, work, say):
             s.until(lambda t: t.get("field") is True)
             since = s.mark()
             s.types(PASSWORD[:5])
+            # (The first mark is waited for: a sentence that has not left is replaced by the next order, and the
+            # keys that turn the reader off would take it with them.)
+            s.marked(since, ["tick"])
             s.reader(False)
             s.types(PASSWORD[5:])
             s.reader(True)
