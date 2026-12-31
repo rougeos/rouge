@@ -95,6 +95,7 @@ mod field_edits;
 mod scroll_record;
 pub mod surface;
 mod surface_glide;
+mod swipe;
 mod system_menus;
 mod resized;
 #[cfg(test)]

@@ -869,7 +869,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152], ["onDragOver", 4194304],
+  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152], ["onDragOver", 4194304], ["onSwipe", 8388608],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -1277,7 +1277,7 @@ function runWaiting() {
 }
 
 function mergeKey(m: any): string | null {
-  if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
+  if (m.t === "track" || m.t === "drag" || m.t === "swipe") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
   return null;
 }
@@ -1542,6 +1542,7 @@ function handle(m: any, traced = false) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "altkey": p.onAltKey?.(!!m.held); break;
+      case "swipe": p.onSwipe?.({ phase: m.phase, dx: m.dx, w: m.w }); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);

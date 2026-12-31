@@ -601,6 +601,7 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::swipe::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);

@@ -221,6 +221,11 @@
       {"early":"shown","id":7,"seq":3,"t":"submit","v":"a"},
       {"id":7,"seq":3,"t":"submit","v":"a"}
     ],
+    "swipe": [
+      {"dx":-5.5,"id":7,"phase":"down","t":"swipe","w":30.5},
+      {"dx":-5.5,"id":7,"phase":"move","t":"swipe","w":30.5},
+      {"dx":-5.5,"id":7,"phase":"up","t":"swipe","w":30.5}
+    ],
     "system-menu-closed": [
       {"early":"shown","id":3,"t":"system-menu-closed","value":"copy"},
       {"id":3,"t":"system-menu-closed","value":null}
@@ -724,6 +729,7 @@
     "scroll": 32,
     "selection": 262144,
     "submit": 4,
+    "swipe": 8388608,
     "track": 8192,
     "zoom": 256
   },

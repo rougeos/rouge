@@ -11,6 +11,7 @@ test/app/soundMenu.tsx, over the system helper and its stand-in sound server
   and the check moves.
 - `sound-menu.gone`: a device that goes while the menu is open keeps its row, which takes no press.
 - `sound-menu.keys`: the arrows reach the volume; Left and Right step it, and the menu stays.
+- `sound-menu.swipe`: two fingers swiped sideways over the volume's row move it (T2900).
 - `sound-menu.slider`: a press in the middle of the slider sets half, the menu stays, and the keys
   still reach it after.
 - `sound-menu.tile`: the tile says the output in use; a press mutes, and both say so.
@@ -29,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
-from kitapp import App, find  # noqa: E402
+from kitapp import App, centre, find, pointer, send_input  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from reading import node  # noqa: E402
@@ -137,6 +138,19 @@ def menu_checks():
         back = wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 1.000"])
         check("sound-menu.keys", stepped and bool(said) and bool(back) and r.has(MENU),
               {"writes": writes(r.sound), "row": node(r.a, ROW + "volume"), "menu": r.has(MENU)})
+
+        # Two fingers over the row: the fingers go left (the content's way: positive amounts), 60
+        # points along a knob's travel of the row's width less its padding and the knob (T2900).
+        time.sleep(0.4)
+        was = float(node(r.a, ROW + "volume").get("value", "-1").rstrip("%"))
+        place = node(r.a, ROW + "volume")["bounds"]
+        pointer("move", *(int(v) for v in centre(r.a, ROW + "volume")))
+        time.sleep(0.2)
+        send_input("swipe2 12 0 5 30 350\n")
+        now = wait_for(lambda: float(node(r.a, ROW + "volume").get("value", "-1").rstrip("%")) < was - 5) and float(node(r.a, ROW + "volume")["value"].rstrip("%"))
+        check("sound-menu.swipe", bool(now) and 100 * 40 / place[2] < was - now < 100 * 80 / (place[2] - 60) and r.has(MENU)
+              and bool(wait_for(lambda: writes(r.sound)[-1:] == [f"set-volume 29 {now / 100:.3f}"])),
+              {"from": was, "to": now, "row": place[2], "writes": writes(r.sound)[-3:], "menu": r.has(MENU)})
 
         # The slider fills the row but its padding, the same at both ends.
         click(r.a, ROW + "volume")

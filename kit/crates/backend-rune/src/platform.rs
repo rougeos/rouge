@@ -168,6 +168,8 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
+    #[cfg(target_os = "macos")]
+    note_direction(ev);
     if !os_momentum {
         crate::zoom_view::fingers(ev);
     }
@@ -188,7 +190,10 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     if let WindowEvent::Wheel { delta, phase, .. } = ev {
         match delta {
             rune::WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
-            _ if *phase == rune::GesturePhase::Began => crate::surface::fingers_began(),
+            _ if *phase == rune::GesturePhase::Began => {
+                crate::surface::fingers_began();
+                crate::swipe::fingers_began();
+            }
             _ => {}
         }
     }
@@ -217,6 +222,27 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
         tx.live_only();
     }
     os_momentum
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static IS_NATURAL: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// macOS: whether natural scrolling was on for the last scroll event, which its handlers hear later.
+#[cfg(target_os = "macos")]
+fn note_direction(ev: &WindowEvent) {
+    if matches!(ev, WindowEvent::Wheel { .. })
+        && let Some(e) = macos::current_scroll()
+    {
+        IS_NATURAL.set(e.is_natural);
+    }
+}
+
+/// Whether what scrolls goes the fingers' way (swipe.rs turns it back when not).
+#[cfg(target_os = "macos")]
+pub(crate) fn is_scroll_natural() -> bool {
+    IS_NATURAL.get()
 }
 
 /// What kind of discrete input an event is, for the hold trace (busy.rs): the ones strict order
@@ -302,6 +328,8 @@ pub(crate) mod macos {
         pub momentum: u64,
         /// Its scrolling delta, in points.
         pub dy: f64,
+        /// `isDirectionInvertedFromDevice`: natural scrolling.
+        pub is_natural: bool,
     }
 
     /// The event being dispatched, if it is a scroll (`NSEventTypeScrollWheel`).
@@ -331,6 +359,7 @@ pub(crate) mod macos {
                 phase: msg_send![ev, phase],
                 momentum: msg_send![ev, momentumPhase],
                 dy: msg_send![ev, scrollingDeltaY],
+                is_natural: msg_send![ev, isDirectionInvertedFromDevice],
             })
         }
     }

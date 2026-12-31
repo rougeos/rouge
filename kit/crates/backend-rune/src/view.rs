@@ -935,6 +935,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::carried::taken(e, id, p);
     }
     e = crate::range::range_control(e, id, p);
+    e = crate::swipe::swiped(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
