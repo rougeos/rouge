@@ -4,6 +4,11 @@
 // given is marked and kept in sight. Each is as wide as the first and as high as its own shape, and
 // only those near the view are mounted.
 //
+// When another document takes this one's place, the strip begins with the marked page in sight:
+// nothing of the place in the one before is kept. It knows another by its number of pages, which goes
+// through 0 while it is read. A caller that swaps documents without that gives the strip the
+// document's `key`.
+//
 // With `isFocusable` the strip is one stop for Tab, and Up, Down, Home and End choose a page.
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Image, native, useViewSize, type HostNode, type ImageSource } from "@rouge-kit/react";
@@ -128,11 +133,16 @@ export const PageThumbnails: FC<PageThumbnailsProps> = props => {
   const first = shapes.get(1) ?? { width: 1, height: 1 };
   const width = Math.max(1, Math.round(first.width * Math.min(LARGEST_THUMBNAIL.width / first.width, LARGEST_THUMBNAIL.height / first.height)));
   const { tops, heights } = pageLayout({ count, shapes, width, gap: PAGE_GAP, maxHeight: LARGEST_THUMBNAIL.height, below: 2 * EDGE + NUMBER_HEIGHT });
-  const at = useRef({ y: 0, tops, current: 0, height });
+  // The page to keep in sight: the one given may still be of a longer document.
+  const marked = Math.max(1, Math.min(count, current));
+  const at = useRef({ y: 0, tops, count, current: 0, height });
   const told = useRef<PageRange>(undefined);
 
   const look = (y: number) => {
-    at.current = { ...at.current, y, tops };
+    if (count === 0) {
+      return;
+    }
+    at.current = { ...at.current, y, tops, count };
     const next = { first: pageAt(tops, y), last: pageAt(tops, y + height) };
     if (next.first !== told.current?.first || next.last !== told.current.last) {
       told.current = next;
@@ -143,21 +153,27 @@ export const PageThumbnails: FC<PageThumbnailsProps> = props => {
 
   // The page given is kept in sight, unless the person has scrolled its thumbnail away.
   useLayoutEffect(() => {
-    if (height === 0 || count === 0) {
+    if (count === 0) {
+      at.current = { y: 0, tops, count, current: 0, height };
+      told.current = undefined;
+      return;
+    }
+    if (height === 0) {
       return;
     }
     const was = at.current;
+    const isAnother = count !== was.count;
     const wasInSight = was.current > 0 && was.tops[was.current - 1]! >= was.y - 0.5 && was.tops[was.current]! - PAGE_GAP <= was.y + was.height + 0.5;
-    let y = keptPlace(was.tops, tops, was.y);
-    if (current !== was.current || height !== was.height || wasInSight) {
-      const start = tops[current - 1]!;
-      y = start < y ? start : Math.max(y, tops[current]! - PAGE_GAP - height);
+    let y = isAnother ? 0 : keptPlace(was.tops, tops, was.y);
+    if (isAnother || marked !== was.current || height !== was.height || wasInSight) {
+      const start = tops[marked - 1]!;
+      y = start < y ? start : Math.max(y, tops[marked]! - PAGE_GAP - height);
     }
     y = Math.max(0, Math.min(y, tops[count]! - PAGE_GAP - height));
-    if (Math.abs(y - was.y) >= 0.5 && scrollerRef.current) {
+    if ((isAnother || Math.abs(y - was.y) >= 0.5) && scrollerRef.current) {
       native.show(scrollerRef.current, { offset: y });
     }
-    at.current = { ...at.current, current, height };
+    at.current = { ...at.current, count, current: marked, height };
     look(y);
   }, [current, height, tops.join()]);
 
