@@ -1264,6 +1264,9 @@ def run_stage2b_g1_suite(
             unlock_range_on_lease=True, floor_value=0, grant_gain_value=201, amp_gain_value=10
         )
         mock_ctl.write_enum("Speaker Playback Mux", 1)
+        # Drain any trailing frames buffered in AppleJ313 D0c from the previous test before
+        # stamping t_latched.
+        time.sleep(0.080)
         feeder.set_mode("tone")
         t_latched = time.monotonic()
 
@@ -1299,6 +1302,7 @@ def run_stage2b_g1_suite(
             dummy_sense = os.path.join(tmpdir, "pcmC0D2c")
             with open(dummy_sense, "wb") as fh:
                 fh.write(b"\x00" * 16)
+            os.chown(dummy_sense, 0, 853)
             os.chmod(dummy_sense, 0o660)
             os.chmod(tmpdir, 0o755)
             r_unpriv = subprocess.run(
@@ -1306,8 +1310,9 @@ def run_stage2b_g1_suite(
                     "python3",
                     "-c",
                     (
-                        "import errno, os, sys; "
-                        "os.setgid(65534); os.setuid(65534); "
+                        "import errno, os, sys\n"
+                        "os.setgroups([])\n"
+                        "os.setgid(65534); os.setuid(65534)\n"
                         "try:\n"
                         "    os.open(sys.argv[1], os.O_RDONLY)\n"
                         "    sys.exit(2)\n"
