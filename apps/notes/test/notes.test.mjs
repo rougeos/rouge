@@ -347,9 +347,12 @@ test("damaged or refused places leave reading, saving and Retry available", asyn
   act(() => current().change("Saved"));
   assert.equal(current().failure, undefined);
   assert.equal(current().note.document, "Saved");
+  db.raw.exec("CREATE TABLE places (other TEXT); INSERT INTO places VALUES ('kept')");
+  prepareLibrary(db);
   db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
   act(() => current().change("Draft"));
   act(move);
+  assert.equal(db.get("SELECT other FROM places").other, "kept");
   assert.equal(current().failure, "save");
   assert.equal(current().note.document, "Draft");
   db.raw.exec("DROP TRIGGER deny");
@@ -971,7 +974,7 @@ test("old and unrecognized libraries keep their text, schema and previous backup
   let db = await LiveDb.open(file);
   db.raw.exec("CREATE TABLE notes (title TEXT, body TEXT)");
   db.run("INSERT INTO notes VALUES (?, ?)", [title, body], ["notes"]);
-  for (const version of [0, 1, 2, 3, 4]) {
+  for (const version of [0, 1, 2, 3]) {
     db.raw.exec(`PRAGMA user_version = ${version}`);
     db.raw.close();
     await assert.rejects(openFixture(home), /Unsupported Notes database/);
@@ -985,75 +988,63 @@ test("old and unrecognized libraries keep their text, schema and previous backup
   db.raw.close();
 });
 
-async function previousLibrary(data) {
+test("adding positions keeps version 3, both libraries and the previous backup", async t => {
+  const data = join(dir, "positions");
   await mkdir(data);
   const file = join(data, "notes.sqlite");
+  const kept = file + ".before-change";
   const db = await openNotesDb(data);
   db.raw.exec(`
     DROP TABLE places;
-    PRAGMA user_version = 3;
     INSERT INTO libraries VALUES (2, 'fixture');
     INSERT INTO notes (library_id, note_id, document, revision)
       VALUES (1, 'a', 'Title\n- [x] Item\n\n', 5), (2, 'a', 'Other title', 7);
     INSERT INTO selections VALUES (1, 'a'), (2, 'a');
   `);
   db.raw.close();
-  return file;
-}
+  await copyFile(file, kept);
+  const before = await readFile(kept);
 
-test("upgrading version 3 keeps both libraries and the last copy before the shape change", async t => {
-  const data = join(dir, "upgrade");
-  const file = await previousLibrary(data);
-  const kept = file + ".before-change";
-  if (!process.env.KIT_ADDON) {
-    // Kit needs its native module even to keep a checkpointed library.
-    // Exercise the same two opens and migration without that module locally.
-    if (process.env.CI) {
-      process.env.KIT_ADDON = addonPath();
-    } else {
-      t.diagnostic("No native module. Copying the closed version 3 fixture at the guarded open.");
-      const open = LiveDb.open;
-      t.mock.method(LiveDb, "open", async (path, options) => {
-        if (options?.shapeVersion === 4) {
-          await copyFile(path, kept);
-          return open(path);
-        }
-        return open(path, options);
-      });
-    }
-  }
-  const db = await openNotesDb(data);
-  const backup = await LiveDb.open(kept);
-  try {
-    assert.equal(backup.get("PRAGMA user_version").user_version, 3);
-    assert.equal(backup.get("SELECT name FROM sqlite_schema WHERE name = 'places'"), undefined);
-    assert.equal(db.get("PRAGMA user_version").user_version, 4);
-    assert.equal(db.get("SELECT 1 FROM places"), undefined);
-    const rows = "SELECT * FROM notes JOIN selections USING (library_id, note_id) ORDER BY library_id";
-    assert.deepEqual(db.raw.all(rows), backup.raw.all(rows));
-    assert.deepEqual(db.raw.all(rows).map(row => [row.document, row.revision]),
-      [["Title\n- [x] Item\n\n", 5], ["Other title", 7]]);
-  } finally {
-    backup.raw.close();
-    db.raw.close();
-  }
+  const withPlaces = await openNotesDb(data);
+  const rows = "SELECT * FROM notes JOIN selections USING (library_id, note_id) ORDER BY library_id";
+  assert.deepEqual(withPlaces.raw.all(rows).map(row => [row.document, row.revision]),
+    [["Title\n- [x] Item\n\n", 5], ["Other title", 7]]);
+  const place = { selection: { start: 2, end: 4 } };
+  withPlaces.run("INSERT INTO places VALUES (1, 'a', ?)", [JSON.stringify(place)], ["places"]);
+  withPlaces.raw.close();
+
+  const reopened = await LiveDb.open(file, { newestVersion: 3, shapeVersion: 0 });
+  assert.equal(reopened.get("PRAGMA user_version").user_version, 3);
+  reopened.run("UPDATE notes SET document = 'Later edit', revision = revision + 1 WHERE library_id = 1", [], ["notes"]);
+  reopened.raw.close();
+  const [left, right] = observe(t, await openNotesDb(data), [1, 2]);
+  assert.equal(left[0].note.document, "Later edit");
+  assert.equal(left[0].note.revision, 6);
+  assert.deepEqual(left[0].place, place);
+  assert.equal(right[0].note.document, "Other title");
+  assert.equal(right[0].place, undefined);
+  assert.deepEqual(await readFile(kept), before);
 });
 
-test("an interrupted migration rolls back both the table and version", async t => {
-  const file = await previousLibrary(join(dir, "interrupted"));
-  const db = await LiveDb.open(file);
-  t.after(() => db.raw.close());
-  const exec = db.raw.exec;
+test("an interrupted positions table rolls back without blocking edits or the next open", async t => {
+  const db = await LiveDb.open(join(dir, "interrupted.sqlite"));
+  const execute = db.raw.exec;
   db.raw.exec = sql => {
-    exec(sql);
-    if (sql.includes("CREATE TABLE places")) {
+    execute(sql);
+    if (sql.includes("CREATE TABLE IF NOT EXISTS places")) {
       throw new Error("interrupted");
     }
   };
-  assert.throws(() => prepareLibrary(db, 4), /interrupted/);
+  prepareLibrary(db);
+  db.raw.exec = execute;
   assert.equal(db.get("PRAGMA user_version").user_version, 3);
   assert.equal(db.get("SELECT name FROM sqlite_schema WHERE name = 'places'"), undefined);
-  assert.equal(db.get("SELECT count(*) AS count FROM notes").count, 2);
+  const [seen] = observe(t, db);
+  act(seen[0].create);
+  act(() => seen.at(-1).change("Still saved"));
+  assert.equal(db.get("SELECT document FROM notes").document, "Still saved");
+  prepareLibrary(db);
+  assert.equal(db.get("SELECT count(*) AS count FROM places").count, 0);
 });
 
 test("a newer library and its readable backup are both left byte for byte", async () => {
@@ -1068,34 +1059,29 @@ test("a newer library and its readable backup are both left byte for byte", asyn
   newer.raw.exec(`
     PRAGMA journal_mode = DELETE;
     INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', 'Newer edit');
-    PRAGMA user_version = 5;
+    PRAGMA user_version = 4;
   `);
   newer.raw.close();
   const snapshot = async () => Promise.all((await readdir(data)).sort().map(async name =>
     [name, await readFile(join(data, name))]));
   const before = await snapshot();
   assert.deepEqual(await openNotesDb(data), {
-    reason: "newer", found: 5, newest: 4, kept: { path: kept, version: 4 },
+    reason: "newer", found: 4, newest: 3, kept: { path: kept, version: 3 },
   });
   assert.deepEqual(await snapshot(), before);
 });
 
-test("a refused backup returns noRoom before changing the version 3 library", async t => {
+test("a refused backup returns noRoom without opening or initializing a library", async t => {
   const data = join(dir, "no-room");
-  const file = await previousLibrary(data);
-  const refusal = { reason: "noRoom", found: 3, newest: 4 };
-  const open = t.mock.method(LiveDb, "open");
-  open.mock.mockImplementationOnce(async () => refusal, 1);
+  await mkdir(data);
+  const refusal = { reason: "noRoom", found: 2, newest: 3 };
+  const open = t.mock.method(LiveDb, "open", async () => refusal);
   assert.equal(await openNotesDb(data), refusal);
-  assert.deepEqual(open.mock.calls.map(call => call.arguments), [
-    [file, { newestVersion: 4, shapeVersion: 0 }],
-    [file, { newestVersion: 4, shapeVersion: 4 }],
+  assert.equal(open.mock.callCount(), 1);
+  assert.deepEqual(open.mock.calls[0].arguments, [
+    join(data, "notes.sqlite"), { newestVersion: 3, shapeVersion: 0 },
   ]);
-  const db = await LiveDb.open(file);
-  t.after(() => db.raw.close());
-  assert.equal(db.get("PRAGMA user_version").user_version, 3);
-  assert.equal(db.get("SELECT name FROM sqlite_schema WHERE name = 'places'"), undefined);
-  assert.equal(db.get("SELECT count(*) AS count FROM notes").count, 2);
+  assert.deepEqual(await readdir(data), []);
 });
 
 test("only a blank library is initialized, and its format marker must match on reopen", async t => {
@@ -1107,7 +1093,7 @@ test("only a blank library is initialized, and its format marker must match on r
   db.raw.exec("PRAGMA application_id = 0");
   prepareLibrary(db);
   prepareLibrary(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
   assert.equal(db.get("PRAGMA application_id").application_id, 0x4e4f5445);
   const doc = "Title\n- [x] Task\n";
   db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', ?)", [doc], ["notes"]);
