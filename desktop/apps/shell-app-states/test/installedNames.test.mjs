@@ -12,8 +12,8 @@ const STAND_INS = {
   "@rouge-kit/react": "export const controller = hook => hook; export const log = () => {}; export const surfacesHanded = async () => ({ isHanded: false }); export const useDisplayScale = () => 1;",
   "@rouge-kit/intl": "export const t = strings => strings.join(''); t.string = t;",
   "@rouge-kit/components": "export const readAppIconsAhead = (reader, icons) => { globalThis.desktop.ahead = icons; return () => {}; };",
-  "@rouge-kit/shell-feed": "export const watchApps = listener => { globalThis.desktop.tellApps = listener; return { now: globalThis.desktop.told, stop: () => {} }; }; export const watchSwitcher = () => ({ now: globalThis.desktop.switching, stop: () => {} }); export const chooseSwitched = () => {}, saySwitcherDrawn = () => {};",
-  "@rouge-kit/system": "export const apps = { names: {} }; export const current = () => globalThis.desktop.read; export const watch = (source, onChange) => { globalThis.desktop.watchers.add(onChange); return () => globalThis.desktop.watchers.delete(onChange); }; export const useSystemValue = () => globalThis.desktop.read;",
+  "@rouge-kit/shell-feed": "export const watchApps = listener => { globalThis.desktop.tellApps = listener; return { now: globalThis.desktop.told, stop: () => {} }; }; export const watchSwitcher = () => ({ now: globalThis.desktop.switching, stop: () => {} }); export const watchGameMode = () => ({ now: globalThis.desktop.game, stop: () => {} }), sayOfGameMode = () => {}; export const chooseSwitched = () => {}, saySwitcherDrawn = () => {};",
+  "@rouge-kit/system": "export const apps = { names: {} }, statusIcons = { items: {} }; export const current = () => globalThis.desktop.read; export const watch = (source, onChange) => { globalThis.desktop.watchers.add(onChange); return () => globalThis.desktop.watchers.delete(onChange); }; export const useSystemValue = source => (source === statusIcons.items ? globalThis.desktop.statuses : globalThis.desktop.read);",
   "@rouge-kit/shell-app-states": "export const useAppStates = () => ({ states: globalThis.desktop.states, focused: undefined, ask: () => {}, end: async () => true });",
 };
 // React is a dependency of the components, not of this folder.
@@ -23,6 +23,10 @@ registerHooks({
   resolve: (name, context, next) => {
     if (name === "@rouge-kit/shell-app-states/names") {
       return { url: new URL("../src/useInstalledNames.ts", import.meta.url).href, shortCircuit: true };
+    }
+    // The status icons' pictures, which none here has.
+    if (name === "./pictureOnBlack.ts") {
+      return { url: "data:text/javascript,export const pictureOnBlack = picture => picture;", shortCircuit: true };
     }
     if (name in STAND_INS && context.parentURL?.includes("/desktop/apps/shell-")) {
       return { url: `data:text/javascript,${encodeURIComponent(STAND_INS[name])}`, shortCircuit: true };
@@ -63,6 +67,8 @@ test("what is kept of an app that is removed, and until when", async () => {
 test("the dock, the switcher and the menu bar show a removed app as it was until its last window closes", async () => {
   globalThis.desktop = {
     read: names(EDITOR), told: windows(2), states: [], watchers: new Set(),
+    game: { id: EDITOR.id, isOn: true, isStopped: false },
+    statuses: { kind: "value", value: { icons: [{ id: 1, appId: EDITOR.id, title: "", state: "active" }] } },
     switching: { number: 1, selected: 0, apps: [{ id: EDITOR.id, isStuck: false, isAsking: false }] },
   };
   const { useInstalledNames } = await import("../src/useInstalledNames.ts");
@@ -70,11 +76,13 @@ test("the dock, the switcher and the menu bar show a removed app as it was until
   const { useIconsAhead } = await import("../../shell-switcher/src/useIconsAhead.ts");
   const { useAppName } = await import("../../shell-menubar/src/useAppName.ts");
   const { useStuckApps } = await import("../../shell-menubar/src/useStuckApps.ts");
+  const { useGameMode } = await import("../../shell-menubar/src/useGameMode.ts");
+  const { useAppStatusIcons } = await import("../../shell-menubar/src/useAppStatusIcons.ts");
   let shown;
   const Desktop = () => {
     globalThis.desktop.states = [{ key: "a", appId: EDITOR.id, condition: "notAnswering" }];
     useIconsAhead();
-    shown = { installed: useInstalledNames(), switched: useSwitcher().choice?.items[0], name: useAppName(EDITOR.id).name, stuck: useStuckApps().apps[0] };
+    shown = { installed: useInstalledNames(), switched: useSwitcher().choice?.items[0], name: useAppName(EDITOR.id).name, stuck: useStuckApps().apps[0], game: useGameMode().game, status: useAppStatusIcons().icons[0] };
     return null;
   };
   let drawn;
@@ -85,12 +93,19 @@ test("the dock, the switcher and the menu bar show a removed app as it was until
     desktop.watchers.forEach(onChange => onChange());
   });
   const feed = async value => told(desktop => desktop.tellApps((desktop.told = value)));
-  const seen = () => [shown.name, shown.switched.name, shown.switched.icon, shown.stuck.name, shown.stuck.icon];
-  const AS_IT_WAS = ["Text Editor", "Text Editor", ICON, "Text Editor", ICON];
+  const seen = () => [
+    shown.name,
+    ...[shown.switched, shown.stuck, shown.game].flatMap(({ name, icon }) => [name, icon]),
+    shown.status.name, shown.status.appIcon,
+  ];
+  const AS_IT_WAS = ["Text Editor", ...Array(4).fill(["Text Editor", ICON]).flat()];
 
   assert.deepEqual(seen(), AS_IT_WAS);
   await source(names());
   assert.deepEqual(seen(), AS_IT_WAS, "removed while open");
+  // The switcher reads the icons before it shows them, a moment after each change of the apps.
+  await act(() => new Promise(done => setTimeout(done, 2100)));
+  assert.deepEqual(globalThis.desktop.ahead, [ICON]);
   // The source is read anew, the image's apps first.
   await source({ kind: "unknown" });
   await source(names());
