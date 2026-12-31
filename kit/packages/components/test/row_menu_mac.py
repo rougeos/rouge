@@ -112,6 +112,10 @@ def item_at(win, path, spec, index):
     else:
         # The popup: the window that was not there before the press (the capture's mark was).
         rect = [r for r in own_windows(win) if r not in win.before][-1][1:]
+        # The item's place in the menu, as the popup lays it out.
+        tree = win.app.tree()
+        menu, item = (find(tree, id)["bounds"] for id in (spec["menu"], f"{spec['menu']}-{('act', spec['second'])[index]}"))
+        return rect[0] + item[0] - menu[0] + item[2] / 2, rect[1] + item[1] - menu[1] + item[3] / 2
     x, y, w, h = rect
     return x + w / 2, y + 5 + (h - 10) * (index + 0.5) / 2
 
@@ -171,6 +175,7 @@ def one(win, path, spec, way, screen, target):
         "screen": screen.since(since),
         "screen_open": opened_at,
         "done": readout(win, "out-done"),
+        "focus": win.focus(),
     }
     return seen
 
@@ -233,6 +238,7 @@ def run(name, path, pointer, tool, rounds, tag, ways):
                 fills |= set(seen["selected"])
                 colors |= set(seen["screen"])
                 others |= set(seen["other"])
+                focus = seen["focus"]
                 if way in ("item", "return") and "act:" not in seen["done"]:
                     done_wrong += 1
                 bad = [i for i, f in enumerate(seen["selected"]) if f != seen["selected"][0]]
@@ -243,7 +249,7 @@ def run(name, path, pointer, tool, rounds, tag, ways):
                     # "Rename" opened a dialog.
                     win.post("key", ESCAPE)
                     time.sleep(0.4)
-            told = {"rounds": rounds, "frames": totals, "fills": sorted(map(str, fills)), "screen": sorted(colors), "other_row": sorted(map(str, others)), "odd_rounds": len(odd), "odd": odd[:3]}
+            told = {"rounds": rounds, "frames": totals, "fills": sorted(map(str, fills)), "screen": sorted(colors), "other_row": sorted(map(str, others)), "odd_rounds": len(odd), "odd": odd[:3], "focus_after": focus}
             if done_wrong:
                 told["not_chosen"] = done_wrong
             if way == "other":
