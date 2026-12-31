@@ -40,5 +40,13 @@ cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 for i in $(seq 1 "$3"); do timeout 2400 sh -c 'while :; do :; done' & done
 nproc
-python3 packages/components/test/t2975_measure.py "$1" "$2" 2100
+if [ "$1" = check ]; then
+  # The check's own step, as long_menus.py runs it, $2 times.
+  for i in $(seq 1 "$2"); do
+    python3 -c 'import sys, tempfile; sys.path.insert(0, "packages/components/test"); import long_menus as m
+for s in (False, True): m.run(tempfile.mkdtemp(), s, "400x300", (m.strips,))'
+  done
+else
+  python3 packages/components/test/t2975_measure.py "$1" "$2" 2100
+fi
 kill $(jobs -p) 2>/dev/null || true
