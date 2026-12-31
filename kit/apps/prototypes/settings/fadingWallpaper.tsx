@@ -9,13 +9,6 @@ import { tiwi } from "@rouge-kit/style";
 import { WallpaperArt } from "./wallpaperArt.tsx";
 
 //
-// Constants.
-//
-
-// Past the 200 ms of `motion-state`, with room for its spring to settle.
-const SETTLED_MS = 400;
-
-//
 // Types.
 //
 
@@ -23,6 +16,13 @@ interface Picture {
   readonly id: string;
   readonly count: number;
 }
+
+//
+// Constants.
+//
+
+// Past the 200 ms of `motion-state`, with room for its spring to settle.
+const SETTLED_MS = 400;
 
 //
 // Props.
