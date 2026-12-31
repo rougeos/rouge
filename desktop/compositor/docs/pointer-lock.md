@@ -36,13 +36,20 @@ the arrow, over that window whatever its app asks for, until that press. What en
   closes, is minimized or hidden, goes to another desktop, or its app ends.
 - A key that the desktop keeps for itself: the switch of apps and of windows, desktops left and right, the launcher,
   the lock, the keys of the other terminals, closing with Alt-F4, Command-M and Command-H, the key to what waits, the
-  screen reader's switch. The keys of the menu bar and the dock give those the keyboard, which ends it too. There is
-  no key for a screenshot.
+  screen reader's switch. The menu bar's key (Control-Escape) and the dock's key give those the keyboard, which ends
+  it too. There is no key for a screenshot.
 - The press with Control and Command that takes a window out, and three fingers that swipe.
 - A menu, a dialog, a question, the lock, a pause of the session, an app that has stopped answering.
 - Another window, or a piece of the desktop's other than a banner, over the place where a locked pointer stands.
 
 The volume, light and media keys leave it, and so do the keys that are the app's (Escape among them).
+
+**A visit to the menu** is the one hard end that gives the press back. The menu bar's key gives the bar the keyboard,
+and the pointer is free and seen while the menu is open. If the keyboard then comes straight back to the window it was
+taken from, with no button pressed meanwhile, the press counts again: a persistent lock or confinement is active again
+with no click, and the app's own cursor is back. A one-shot constraint is over, as the protocol has it: the app asks
+anew. A press anywhere, another window in front, a key that leads out, the lock, a question, the launcher, the switcher,
+a dialog of the window's, or the window's end drops it.
 
 **A notification's banner ends nothing.** It comes by itself, and the person did nothing. While the pointer is held,
 it goes through a banner that comes, changes or goes over it, locked or confined: presses, scrolling and movement
