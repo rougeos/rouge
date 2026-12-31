@@ -874,9 +874,9 @@ test("it says why a password was not taken", t => {
 test("at too many attempts it says nothing of more administrators (T2380)", t => {
   const s = asked(t, { moreAdministrators: 2 });
   assert.ok(s.host("question-more"));
-  s.now({ check: "wrong", until: 42 });
+  s.now({ moreAdministrators: 2, check: "wrong", until: 42 });
   assert.equal(s.host("question-more"), undefined);
-  s.now({ check: "wrong", until: undefined });
+  s.now({ moreAdministrators: 2, check: "wrong" });
   assert.ok(s.host("question-more"));
 });
 

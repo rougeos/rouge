@@ -2060,7 +2060,7 @@ fn prepass<R, F, S, C>(
     let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| mats[k].1.filter(|_| wanted[k]).map(charged));
     let keys: HashSet<Key> =
         idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
-    if cache.fills.settle(&mut elems[..front], |k| keys.contains(k)) {
+    if cache.fills.settle(&elems[..front], |k| keys.contains(k)) {
         fill(r, &mut elems[..front], &mut cache.fills);
     }
     cache.entries.retain(|k, _| keys.contains(k));
