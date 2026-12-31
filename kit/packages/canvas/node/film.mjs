@@ -12,7 +12,7 @@ import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
 import { readPng, writePng } from "@rouge-kit/inspect/png";
 import { localeEnv } from "./options.mjs";
 import { watchOver } from "./reaper.mjs";
-import { bundleCanvas, call, findNode, info, startSession, waitFor } from "./snapshot.mjs";
+import { bundleCanvas, call, findNode, waitFor } from "./snapshot.mjs";
 import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "./socket-folder.mjs";
 import { strip } from "./strip.mjs";
 
@@ -34,13 +34,12 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
   const t0 = performance.now();
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "kit-film-"));
-  let sockets, app, session, reaper;
+  let sockets, app, reaper;
   let appLog = "";
   // Stopped by a signal, or left by the program that started this one: end what was started.
   const stop = () => {
     try { app?.kill("SIGKILL"); } catch {}
     reaper?.done();
-    session?.stop();
     if (sockets) removeSocketFolder(sockets);
     if (!keep) rmSync(work, { recursive: true, force: true });
   };
@@ -57,21 +56,23 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
       file = join(work, "canvas.mjs");
       await bundleCanvas(folders, file);
     } else if (!existsSync(file)) throw new Error(`no such bundle: ${bundle}`);
-    session = startSession(work, sockets, scale);
-    const sessionEnv = await session.ready();
     const sock = join(sockets, "inspect.sock");
-    const mac = process.platform === "darwin";
-    const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
-    let env = { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_TITLE: "Film", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) };
+    let env = { ...process.env, KIT_INSPECT: sock, KIT_TITLE: "Film" };
+    // The renderer's off-screen host, on Linux as on a Mac: it draws with the GPU (in software
+    // where there is none), and only it steps by the clock it is given; the software painter of a
+    // Linux window goes by real time.
+    delete env.RUNE_CPU_FIRST;
+    delete env.WAYLAND_DISPLAY;
+    delete env.DISPLAY;
     if (!bundle) env = { ...env, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: "", KIT_CANVAS_NOW: now ?? "", KIT_CANVAS_HELD: "1", ...(size ? { KIT_CANVAS_SIZE: size.join("x") } : {}) };
     else env.KIT_NEW_INSTANCE = "test";
     if (locale) env = localeEnv(locale, env);
     const windowSize = (bundle ? size : WINDOW)?.join("x");
     // A built app's declaration is the package.json beside its dist folder.
     const appDir = bundle && existsSync(join(dirname(file), "..", "package.json")) ? join(dirname(file), "..") : process.cwd();
-    const args = [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", file, ...(windowSize ? ["--size", windowSize] : []), ...(mac ? ["--", "--realtime", "--scale", String(scale)] : [])];
+    const args = [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", file, ...(windowSize ? ["--size", windowSize] : []), "--", "--realtime", "--scale", String(scale)];
     app = spawn(process.execPath, args, { cwd: appDir, env, stdio: ["ignore", "ignore", "pipe"] });
-    reaper = watchOver([app.pid, session.group], [work, sockets]);
+    reaper = watchOver([app.pid], [work, sockets]);
     app.stderr.on("data", (d) => { appLog += d; });
     for (let i = 0; i < timeout * 20 && !existsSync(sock) && !inspectFault(appLog, sock) && app.exitCode === null; i++) await sleep(50);
     const fault = inspectFault(appLog, sock);
