@@ -14,14 +14,17 @@ import type { FC } from "react";
 import { terminal } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import type { EnvironmentColor } from "@rouge-kit/system/environments";
 import { Icon } from "./icon.tsx";
 
 //
 // Constants.
 //
 
-// The words of `EnvironmentColor` in @rouge-kit/system/environments (T2940).
-const COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+// ENVIRONMENT_COLORS of @rouge-kit/system/environments, written again: taking it from there would load
+// the service's client in every program that draws the icon. test/environment-colors.test.mjs holds
+// the two equal.
+const COLORS: readonly EnvironmentColor[] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
 
 const GLYPH = { small: 14, medium: 18, large: 26 } as const;
 
@@ -31,7 +34,7 @@ const GLYPH = { small: 14, medium: 18, large: 26 } as const;
 
 export interface EnvironmentIconProps {
   /** The environment's color; undefined for one with none. */
-  readonly color: (typeof COLORS)[number] | undefined;
+  readonly color: EnvironmentColor | undefined;
   /** 20, 28 or 40 points a side: a sidebar's row, a list's row, the top of a page. */
   readonly size: "small" | "medium" | "large";
   /** The environment's name, where nothing beside the icon says it; undefined where something does,
