@@ -67,6 +67,20 @@ class Screen:
         self.p.kill()
 
 
+class Placed(Window):
+    """A Window whose frame is read once, before the screen is captured: macOS then puts a window of
+    its own, the capture's mark, in the app's name over its title bar, and `macpointer win` finds that."""
+
+    origin = None
+
+    def on_screen(self, x, y):
+        x, y = self.origin[0] + x, self.origin[1] + y
+        top = self.run("top", x, y).stdout.strip()
+        if top != str(self.app.p.pid):
+            raise Stopped("another window is over the app's", {"at": [x, y], "pid there": top, "ours": self.app.p.pid})
+        return x, y
+
+
 def menus(win):
     """The windows of the app's process above the ordinary ones: the system's menus."""
     rows = [[float(v) for v in l.split()] for l in win.run("own", win.app.p.pid).stdout.splitlines()]
@@ -167,16 +181,15 @@ def run(name, path, pointer, tool, rounds, tag):
         app.wait_first_frame(30)
         app.wait_sockets()
         app.inspect.idle(5)
-        win = Window(app, pointer)
+        win = Placed(app, pointer)
         win.run("activate", app.p.pid)
         time.sleep(0.5)
         if name == "sidebar":
             app.inspect.act("do-variant")
             app.inspect.idle(5)
         frame = [float(v) for v in win.run("win", app.p.pid).stdout.split()]
-        tree = app.tree()
-        bar = frame[3] - tree["bounds"][3]
-        print(f"REPORT {part}: window {frame}, root {tree['bounds']}, window says {app.inspect.call('window')}, selected {find(tree, spec['selected'])}, away {find(tree, spec['away'])}, other {find(tree, spec['other'])['bounds']}", flush=True)
+        bar = frame[3] - app.tree()["bounds"][3]
+        win.origin = (frame[0], frame[1] + bar)
         x, y = middle(win, spec["selected"], 0.8)
         screen = Screen(tool, app.p.pid, x, y + bar)
         if screen.error:
