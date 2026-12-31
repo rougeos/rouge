@@ -92,18 +92,29 @@ export function listedKeyboard(layouts: readonly KeyboardLayout[], value: Comput
     layouts.some(one => one.layout === name && one.variant === (variants[i] ?? "")));
 }
 
+// Welcome and any error can speak the person's language while the keyboard is still loading.
+export function computerLanguage(
+  reading: ComputerReading, suggestions: InstallerSuggestions, edits: Partial<ComputerAnswers>,
+): string | undefined {
+  const { language } = reading;
+  if (!isKnown(language)) {
+    return undefined;
+  }
+  const saved = language.kept.kind === "answered" ? language.kept.value : undefined;
+  return edits.language ?? saved ?? suggestions.language ?? language.inForce ?? LANGUAGES[0].value;
+}
+
 export function languageDraft(
   reading: ComputerReading,
   layouts: readonly KeyboardLayout[],
   suggestions: InstallerSuggestions,
   edits: Partial<ComputerAnswers>,
 ): ComputerAnswers | undefined {
-  const { language, keyboard } = reading;
-  if (!isKnown(language) || !isKnown(keyboard)) {
+  const { keyboard } = reading;
+  const locale = computerLanguage(reading, suggestions, edits);
+  if (!locale || !isKnown(keyboard)) {
     return undefined;
   }
-  const saved = language.kept.kind === "answered" ? language.kept.value : undefined;
-  const locale = edits.language ?? saved ?? suggestions.language ?? language.inForce ?? LANGUAGES[0].value;
   const preferred = edits.keyboard ?? (keyboard.kept.kind === "answered" ? keyboard.kept.value : undefined);
   const suggested = suggestions.keyboard;
   const layout = LANGUAGES.find(item => item.value === locale)?.layout ?? locale.split("_")[1]?.split(".")[0].toLowerCase();

@@ -2,9 +2,11 @@
 // confirmation guard until T2956 also supports it on the setup program’s shell surface.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after } from "node:test";
 import { pathToFileURL } from "node:url";
+import { compileCatalogs, packagesOf, writeCatalogs } from "@rouge-kit/cli/catalogs";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 
 const root = join(import.meta.dirname, "../../../build");
@@ -12,28 +14,49 @@ await mkdir(root, { recursive: true });
 const dir = await mkdtemp(join(root, "setup-host-"));
 after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "setup.mjs");
-await build({
+const app = join(import.meta.dirname, "..");
+const built = await build({
   stdin: {
     contents: `export { useSetupNetwork } from "./useSetupNetwork.ts";
       export { usePersonalSetup } from "./usePersonalSetup.ts";
-      export { Window, render } from "@rouge-kit/react";`,
-    resolveDir: join(import.meta.dirname, "../src"),
+      export { ComputerSetup } from "./computerSetup.tsx";
+      export { computerDraft } from "./computerAnswers.ts";
+      export { useComputerSetup } from "./useComputerSetup.ts";
+      export { currentLanguage, setLanguage } from "@rouge-kit/intl";
+      export { computer } from "@rouge-kit/system";
+      export { fake, Fakes, Window, render } from "@rouge-kit/react";`,
+    resolveDir: join(app, "src"),
   },
   outfile: bundle, platform: "node", format: "esm", bundle: true,
+  jsx: "automatic", jsxImportSource: "@rouge-kit/react", metafile: true,
+  plugins: [styleCompilerEsbuild({ css: join(app, "src/app.css") })],
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
 
+const inputs = Object.keys(built.metafile.inputs).map(path => resolve(path));
+writeCatalogs(bundle, compileCatalogs({ app, packages: packagesOf(inputs) }));
+
 export let send;
+export const nodes = new Map();
 export const ids = new Map();
 globalThis.__kitHost = {
   connect(listener) { send = event => listener(JSON.stringify(event)); },
   apply(batch) {
     for (const [op, id, type, props] of JSON.parse(batch).ops) {
       if (op === "c") {
-        ids.set(props.id, id);
+        if (props.id) ids.set(props.id, id);
+        nodes.set(id, props);
         if (type === "input") {
           assert.equal(props.secure, true);
         }
+      } else if (op === "u") {
+        Object.assign(nodes.get(id), type);
+      } else if (op === "t") {
+        nodes.get(id).text = type;
+      } else if (op === "d") {
+        nodes.delete(type);
+      } else if (op === "fp") {
+        queueMicrotask(() => send({ t: "focusplace", ask: type }));
       } else if (op === "cp") {
         queueMicrotask(() => send({ t: "password", id, empty: true, same: false }));
       }
@@ -43,4 +66,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-export const { Window, render, useSetupNetwork, usePersonalSetup } = await import(pathToFileURL(bundle).href);
+export const {
+  ComputerSetup, computer, computerDraft, currentLanguage, fake, Fakes, render, setLanguage,
+  useComputerSetup, useSetupNetwork, usePersonalSetup, Window,
+} = await import(pathToFileURL(bundle).href);
