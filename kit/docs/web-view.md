@@ -433,8 +433,9 @@ Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is t
 nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
 10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
 starts one with the newest files of an extension, not with those the app was started with, which is why an engine
-that finds `.updated` beside itself or above it shows nothing. **We ship no helper yet** (T2732), so a packaged
-app shows no page; the changes that the helper needs are in `os/patches/zypak/`. On macOS nothing is shut in yet.
+that finds `.updated` beside itself or above it shows nothing. The helper comes with the
+web engine's extension (`os/elements/delivery/web-engine.bst`): zypak, with patches of ours (`os/patches/zypak/`).
+On macOS nothing is shut in yet.
 
 An engine that never says its first word leaves each page with an `error` that says that it did not start.
 

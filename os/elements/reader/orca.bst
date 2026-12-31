@@ -5,7 +5,8 @@
 # Our patches (os/patches/orca, with its NOTICE): no remote control over the
 # bus and no code from the person's folder; a table's size asked again before
 # it is said; a slider's own value text said once; it starts though another
-# process is called orca; modifier and action keys are not echoed by default.
+# process is called orca; modifier and action keys are not echoed by default;
+# a list's items are called available only when all of them are its children.
 #
 # Left out of what it installs: its own unit and its two desktop entries (one
 # starts it at every sign-in), so that the unit of ours is the only way in;

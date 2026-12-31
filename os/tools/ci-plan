@@ -80,7 +80,8 @@ JOBS = [
 WEB_PATHS = (
     ".github/workflows/web-engine.yml", "os/elements/delivery/", "os/files/delivery/", "os/files/web-engine/",
     "os/include/delivery.yml", "os/services/apps/", "os/elements/services/apps/", "os/tools/app-publish",
-    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/web-delivery-guest.py", "os/elements/kit/node-host.bst",
+    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/web-delivery-guest.py", "os/tests/web-walls.py",
+    "os/elements/kit/node-host.bst",
 )
 WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "web-engine", "all")
 # What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
