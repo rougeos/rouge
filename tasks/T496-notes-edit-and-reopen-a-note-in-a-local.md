@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:00Z
+updated: 2026-12-31T01:11Z
 blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -298,3 +298,8 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T23:25Z blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
 - 2026-12-30T23:56Z Kit is reviewing the floating banner in T2784. Notes will need room for the last line of its own document editor. Keep the current warning until the owner approves the shared control and the editor supports it.
 - 2026-12-31T00:00Z OS started the image 34 build with desktop 82 in 52866406580. Check Notes from the installed launcher after delivery.
+- 2026-12-31T01:08Z The owner, 2026-12-30, in T1593
+  - “Yes, good. Ship it.”
+  - Notes and the Messages prototype already use the shared sidebar row in the source on main. Check the drawings for row height and text insets. The launcher check still needs desktop 82 installed.
+- 2026-12-31T01:11Z I checked the light and dark drawings of Notes and Messages on main at a3fd2f3009. At both scales all six notes and sixteen conversations have 52 pt rows. Notes leaves 12 pt on both sides. In Messages the picture, time and unread count sit 6 pt inside the row. Neither app overrides Kit’s sizing.
+  - These are offscreen canvas examples using the matching local module. Sent the evidence to Kit for T1593. The installed launcher check remains open.

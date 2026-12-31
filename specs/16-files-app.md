@@ -713,6 +713,8 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 Apply the [folder sort](#folder-sort-options) within each group. Save only the setting a person changes. For example, if one window clears grouping and another changes the order to Z–A, the next visit shows one list in Z–A order. Each window keeps its own arrangement until it leaves the folder.
 
+**Group headings (T1960, T2555).** The owner accepted 32 pt for the height of a table heading on 30 December 2026. Kit is comparing smaller text for a heading style shared by the sidebar and the table. The text size remains open.
+
 **Open.** Which grouping choices to offer for ordinary folders, and whether to offer a control for changing the global default.
 
 ## Open
