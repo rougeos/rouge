@@ -5,11 +5,18 @@
 import type { DecodedPixels } from "@rouge-kit/react";
 
 /** Whether two pictures are the same to the eye: an album's songs send the same one each. */
-export const isSamePicture = (a: DecodedPixels, b: DecodedPixels) =>
-  a.width === b.width &&
-  a.height === b.height &&
-  a.rgba.length === b.rgba.length &&
-  a.rgba.every((v, i) => v === b.rgba[i]);
+export const isSamePicture = (a: DecodedPixels, b: DecodedPixels) => {
+  if (a.width !== b.width || a.height !== b.height || a.rgba.length !== b.rgba.length) {
+    return false;
+  }
+  // By hand: a callback for each of 65,536 bytes takes some milliseconds.
+  for (let i = 0; i < a.rgba.length; i++) {
+    if (a.rgba[i] !== b.rgba[i]) {
+      return false;
+    }
+  }
+  return true;
+};
 
 /** A square picture at `side` pixels, each the mean of what it covers (the color by its alpha); the
  *  picture itself where it has no more than that. */
