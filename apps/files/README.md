@@ -154,12 +154,19 @@ write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
 
-Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+A saved browser gets a fresh `window_key` in `windows.sqlite`. The
 row holds the folder, sort direction, exact selected keys, view, sidebar
 state and window size. A new browser copies the last focused browser’s
 view and preferred sidebar width. The first defaults are List and 200
 points. Restoring a saved browser instead keeps its own choices. Opening
 a row in the background does not count as focus.
+
+When a readable folder needs a new window and its row cannot be saved
+because storage is busy or full, choose **Retry**, **Cancel** or **Open
+Temporary Window**. Retry checks the folder again. A temporary browser
+keeps its own visits and layout in memory and goes away on close or quit.
+The next launch tries to save normally. File changes still apply and
+transfers still require a record in the session’s durable database.
 
 The store supports all three view names. Each browser currently draws List.
 

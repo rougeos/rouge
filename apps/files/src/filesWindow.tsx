@@ -17,8 +17,10 @@ export const FilesWindowTitle = createContext<((title: Text) => void) | undefine
 
 interface FilesWindowProps {
   readonly id: string;
+  readonly isRestorable: boolean;
   readonly initialSize: WindowSize | undefined;
   readonly shownSize: RefObject<WindowSize | undefined>;
+  readonly dialog?: ReactNode;
   readonly children: ReactNode;
   readonly onResizeEnd: (size: WindowSize) => void;
   readonly onClose: () => void;
@@ -38,7 +40,7 @@ const Bounds = tiwi.view`
 //
 
 export const FilesWindow: FC<FilesWindowProps> = props => {
-  const { id, initialSize, shownSize, children, onResizeEnd, onClose } = props;
+  const { id, isRestorable, initialSize, shownSize, dialog, children, onResizeEnd, onClose } = props;
   const [title, setTitle] = useState<Text>();
   // The desktop can restore or fit a window without a user resize. Use
   // that size for a new neighbor only, never as this window's preference.
@@ -49,11 +51,12 @@ export const FilesWindow: FC<FilesWindowProps> = props => {
   }, [size, shownSize]);
 
   return (
-    <Window id={id} title={title} initialSize={initialSize} onResizeEnd={onResizeEnd} onClose={onClose}>
+    <Window id={id} title={title} isRestorable={isRestorable} initialSize={initialSize} onResizeEnd={onResizeEnd} onClose={onClose}>
       {/* Nothing is drawn before there is content: a window with no element in it is not shown yet. */}
-      {children && (
+      {(children || dialog) && (
         <Bounds ref={bounds} role="none">
           <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
+          {dialog}
         </Bounds>
       )}
     </Window>
