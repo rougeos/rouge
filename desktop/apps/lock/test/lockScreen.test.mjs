@@ -111,6 +111,8 @@ function view(t, page, state) {
     /** What was said since the last time. */
     said: () => m.said.splice(0),
     host: id => all(p => p.testID === id)[0]?.props,
+    /** Whether each layer of the gold background moves. */
+    moving: () => all(p => p.scene === "gold").map(n => !n.props.params.hold),
     /** The button that is read aloud so. */
     named: label => all(p => p.role === "button" && String(p["aria-label"]) === label)[0].props,
     /** What takes the pointer, of what has a key. */
@@ -206,6 +208,28 @@ test("the bar says the battery and that there is a network", t => {
   for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected"]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
   }
+});
+
+test("on battery the background moves while somebody is there, and stands still a minute after the last thing done (T2837)", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // (The battery of `screen` is one that discharges.)
+  const s = screen(t);
+  const after = ms => act(() => t.mock.timers.tick(ms));
+  // Behind the field and in front of it.
+  assert.deepEqual(s.moving(), [true, true]);
+  after(59_999);
+  assert.deepEqual(s.moving(), [true, true]);
+  after(1);
+  assert.deepEqual(s.moving(), [false, false]);
+  // Something is done: it moves again, for a minute from then.
+  s.now({ number: 2, typed: 1 });
+  after(59_999);
+  assert.deepEqual(s.moving(), [true, true]);
+  after(1);
+  assert.deepEqual(s.moving(), [false, false]);
+  // Nobody sees it.
+  s.now({ number: 3, isResting: true });
+  assert.deepEqual(s.moving(), [false, false]);
 });
 
 test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing else; each is asked for once", t => {
