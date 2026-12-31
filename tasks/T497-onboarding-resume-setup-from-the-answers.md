@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:06Z
+updated: 2026-12-31T12:21Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -444,3 +444,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - OS T2945 proposes saving answers per account when it is created. Missing consent cannot enable any sharing. OS T2948 will provide the offline list. Only a selected city may become an answer. Keep unmatched text in the draft alone.
 - 2026-12-31T12:06Z The new workspace passed the immutable install and the lock check with 48 workspaces. The focused type check, six structure checks and four initial answer tests passed. The ordinary and larger text Privacy panels rendered in both appearances at 1× and 2×. I compared the 1× heading, switches and navigation bounds with iteration 11. All six match.
   - The draft helper still accepts any typed city. Tighten that before handoff. These are checks of a panel in isolation, with no system bar, real account or installed service.
+- 2026-12-31T12:10Z I read the full proposal for T2946 at dc200ad710. The program draws the gold, wallpaper and controls. The compositor keeps the desktop covered. Use a shared clock for the gold on both starts. The last computer frame has only the bar and gold. Use LeavingScreen over the actual desktop for the way out.
+  - T2949 covers Match Wallpaper. Keep the choice independent of the color itself. Verify the five built-in pictures on the real desktop. OS corrected rollback behavior. If an older image rewrites the account, unknown fields can be lost. A missing privacy choice cannot authorize sharing.
+- 2026-12-31T12:21Z The setup panel and Privacy page are on kit/t2868-account at 181236e0cf for desktop 87. The five answer checks include all eight switch combinations, missing answers and refusing unselected city text. The panel, title, switches and navigation match iteration 11 at 1× and 2×. I also checked larger text with a city. The new workspace installs with the existing dependency versions.
+  - This is a panel and a draft only. The isolated canvas omits the system bar. It cannot create accounts, look up cities, install the program or send reports. Shared Linux trials with T2868 are running.

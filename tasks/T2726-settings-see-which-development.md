@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T12:00Z
-blocked: Do the name fields and folder picker feel right in Settings? Open Website in Editor links to compare two folders named Assets.
+updated: 2026-12-31T12:23Z
+blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -63,6 +63,19 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Reopen the preview. In Environments, click Add… and enter a name. Under Folders, click Add… and double-click Downloads. With no row selected, press Return. Does it add Downloads as you expected?
   - Try Create and Rename…, then open Website in Editor links. Do the fields feel right and can you tell the two Assets folders apart?
   - These are sample folders. Nothing on your computer changes.
+- 2026-12-31T12:08Z owner: For rename, let's use a full length standard input in the dialog instead.
+  - For the create environment dialog: use regular size controls.
+  - For the icon next to project, use the standard folder icon we use in Files (the one for project is different, so depending on the folder).
+  - We should be consistent in naming things. If the button is Add, then the dialog title should also start with Add. Check for consistency in the rest of the settings.
+- 2026-12-31T12:09Z owner: In environments list, don't show the folders. Instead say "X folders, Y apps".
+- 2026-12-31T12:10Z owner: Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color.
+  - (Same terminal icon, with a color. This way we can show the color on the linked app icons too).
+- 2026-12-31T12:17Z agent, state: seen
+- 2026-12-31T12:17Z agent, state: I’ll use a full-width Rename field, regular controls and matching Add labels, then show the Files icons and folder and app counts. I’ll try a randomly assigned color you can edit and check how Terminal and linked apps can use it.
+- 2026-12-31T12:23Z agent, iteration 7: Do the colors, counts and Add and Rename dialogs look right?
+  - Reopen Preview and choose Editor links. Open Website, change its color and try Rename. Go back to see the updated icon and the folder and app counts.
+  - Click Add… and give the environment a name. Projects has its Files icon. Click Add to see the color picked for you. There are eight colors to try.
+  - The preview uses samples in Settings. The same colors in Terminal and on linked app icons will come separately.
 
 ## Done when
 
@@ -179,3 +192,22 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Kit confirmed T2943. Use the standard request from Settings and keep Add under Folders disabled while availability is unknown or the chooser is unavailable. Keep Projects as the default. Handle a failure after pressing Add without losing the draft. The live request needs T659 and T1701.
 - 2026-12-31T12:00Z I checked the T2943 proposal against the environment service types. Create and SetFolders accept text paths. If chooseFolder returns bytes for a name that is not valid UTF-8, explain that the folder cannot be used. Never substitute text for those bytes.
   - A second attempt while the dialog is busy must leave the original request alone. Canceled or unavailable leaves the list unchanged. Keep Add available for a retry once folderChooser reports availability. The Kit call is still in development.
+- 2026-12-31T12:17Z unblocked
+- 2026-12-31T12:17Z The owner, 2026-12-31, on iteration 6
+  - For rename, let's use a full length standard input in the dialog instead.
+  - For the create environment dialog: use regular size controls.
+  - For the icon next to project, use the standard folder icon we use in Files (the one for project is different, so depending on the folder).
+  - We should be consistent in naming things. If the button is Add, then the dialog title should also start with Add. Check for consistency in the rest of the settings.
+  - In environments list, don't show the folders. Instead say "X folders, Y apps".
+  - Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color.
+  - (Same terminal icon, with a color. This way we can show the color on the linked app icons too).
+- 2026-12-31T12:19Z The current Settings app already pairs Add Keyboard with Add Keyboard Layout and Join with Join Wi-Fi Network. Forget, Disconnect and Turn Off also match. The environment preview had Add, New Environment and Create in the same action. Change all three to Add.
+  - Filed T2951 with OS and T2952 with Kit for a shared color that survives renaming and restarting. Keep the preview on sample data. Check linked apps with more than one environment separately.
+- 2026-12-31T12:19Z The sample list now counts folders and linked apps. Development is blue, Website violet and Tools orange.
+  - Each new environment picks a color once. Its details show the selected name and the Settings swatches. Colors stay in the preview.
+- 2026-12-31T12:19Z The sample Add Environment form uses regular controls and confirms with Add. Rename uses a full-width field. Folder icons follow the picker’s exact standard paths, keeping nested folders distinct.
+  - Kit’s Dialog sets its own footer buttons to large and exposes no size override. The form controls can set their own size.
+- 2026-12-31T12:23Z I checked iteration 7 at a1207edb0b on kit/t2726-picker. Projects has its Files icon. Rename has a full-width field. The controls in Add Environment including its buttons now use the regular size. The Dialog change is isolated at f3f1f5cabc for T2953. The folder picker opens from Add a Folder.
+  - The list shows folder and app counts. The eight colors are red, orange, yellow, green, teal, blue, purple and pink. New sample environments use an unused color while one remains. The color name is localized and the selected swatch is marked. A change follows the environment through a rename.
+  - Focused types passed. I reviewed the two entries at 1× and 2× in both appearances and inspected the dialogs and details in isolation. Real keyboard input, saved colors, Terminal and linked app icons remain to check.
+- 2026-12-31T12:23Z blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.

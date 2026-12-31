@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T12:04Z
-blocked: Is the warning clear enough before you turn on Developer Mode? In Account, try the switch and read the warning above the password field.
+updated: 2026-12-31T12:21Z
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 priority: high
@@ -38,10 +37,12 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
   - In Account, turn on Developer Mode. The same dialog that asks for your password now warns that commands can change or delete your project files. Cancel leaves the switch off.
   - The password field is disabled in this preview. Nothing on your account changes.
 - 2026-12-31T12:04Z owner: Yeah that works. Ship it.
+- 2026-12-31T12:07Z agent, state: seen
+- 2026-12-31T12:07Z agent: I’ll keep the Account switch and the warning as shown and verify the real password step with the account service.
 
 ## Done when
 
-- [ ] Review the switch, password step and stop warning with the owner. Show it only for the current administrator when the service offers the change. Keep unknown state distinct from Off.
+- [x] Review the switch, password step and stop warning with the owner. Show it only for the current administrator when the service offers the change. Keep unknown state distinct from Off.
 - [ ] Use the protected password field when enabling. Check cancellation, refusal, unavailable service, an uncertain reply and permission changes. Reread the account before displaying a new state.
 - [ ] On the installed arm64 and x86_64 images, turn on Developer Mode, open the first environment in Terminal and verify the choice after sign-in. Confirm what stops and what remains when it is turned off.
 
@@ -80,3 +81,23 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T12:01Z The Turn On dialog now asks administrators to proceed only if they understand their commands. It explains that commands can change or delete project files. The preview still accepts no password.
 - 2026-12-31T12:02Z I inspected the Turn On dialog at a93e4bd9a9 in light and dark. The warning and the consequence each fit on one line. Cancel and Turn On are unchanged. The password field stays disabled in the sample. The Settings type check and all five entries at 1× and 2× passed. No setting changed.
 - 2026-12-31T12:02Z blocked: Is the warning clear enough before you turn on Developer Mode? In Account, try the switch and read the warning above the password field.
+- 2026-12-31T12:07Z unblocked
+- 2026-12-31T12:07Z The owner, 2026-12-31, on iteration 3
+  - Yeah that works. Ship it.
+- 2026-12-31T12:07Z Approved design at a93e4bd9a9 on kit/t2868-developer-mode. Account shows the switch for an eligible administrator. Keep the two-line warning and the stop warning. Remove the preview note and enable protected entry. Preparing the live path from main for desktop 87. Verify permissions and account revision before acting.
+- 2026-12-31T12:08Z The Linux Password check searches for Account. Updating it to cover the new route and keeping the protected Developer Mode checks on disposable test accounts.
+- 2026-12-31T12:08Z Settings opens from links and the existing Linux checks use it without the accounts service. Kit needs a live watch before it can read the account.
+  - I’ll start that watch at launch and offer Account only with a signed-in record. Other pages will still work if the service is missing.
+- 2026-12-31T12:09Z The account service rereads its list after each change, but may return before the reading finishes. The window will keep a pending request across page changes and check the list before allowing another change.
+- 2026-12-31T12:10Z The live switch and both dialogs now use the approved warnings. Kit takes the protected password after the press, so the field stays mounted through submission. Check Again only reads the account.
+- 2026-12-31T12:10Z Run the account read in parallel with restoring the window. Kit confirmed that the installed desktop can offer Try Again when the process ends before opening its first window. Wait up to three seconds for the account on this desktop. Elsewhere, an explicit absence of the account service allows the host to open the remaining pages.
+  - An unavailable account at startup also affects access to other Settings pages such as Wi-Fi and sound. Keep an already open window if the service restarts. Recheck permissions before submitting.
+- 2026-12-31T12:10Z Kit places no time limit on an account change. Hide dismisses the pending dialog without sending a second request or claiming cancellation. The switch stays disabled while the window waits.
+- 2026-12-31T12:11Z Added checks for startup, saved Account navigation, invalidated confirmations and delayed or lost replies. The isolated Linux check uses the existing test socket to verify the protected Turn On request and both cancellations.
+- 2026-12-31T12:11Z Account is in the sidebar and search, with Password and existing links preserved. The page shows the signed-in account type. A later read failure leaves Check Again and hides the switch.
+  - At launch on the desktop, Settings waits up to three seconds for the signed-in account alongside window restoration. An unreadable account ends startup before a window opens. Standalone hosts can still open Settings when Kit reports no service.
+  - Reviewed the route and startup handoff against the service reader and existing checks. The coordinator runs the checks.
+- 2026-12-31T12:11Z The coordinator reported 31 passing tests in the initial focused run. Added a check that Hide clears the field, leaves the existing request active and prevents a second request after leaving and reopening Account.
+- 2026-12-31T12:21Z checked: Review the switch, password step and stop warning with the owner. Show it only for the current administrator when the service offers the change. Keep unknown state distinct from Off.
+- 2026-12-31T12:21Z I reviewed the approved design against the Account page, protected field and service calls at efae23131c. All 132 local Settings tests passed, including the last pending request and Hide case. Type, structure and catalog checks passed. The bundle built without warnings.
+  - Published with the first setup panel on kit/t2868-account at 181236e0cf for desktop 87. It combines cleanly with the current desktop 86 branch. Linux trials 52963437339 and 52963444134 include the protected field and both dialogs against a disposable account.

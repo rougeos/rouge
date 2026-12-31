@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T11:59Z
-blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
+updated: 2026-12-31T12:22Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -659,3 +658,14 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-31T11:58Z I compared the Files adapter with T1718 for the Settings folder request in T2726. Files handles Open for files and Save. Its in-process transfer picker cannot answer Settings. The desktop can forward a folder request, but the Files adapter currently rejects one.
   - Use the same Files dialog for folders. Keep browsing separate from confirmation, reject Home as a whole and retain the drive rules from T2668 and T2669. Registration stays off until the paired trial.
 - 2026-12-31T11:59Z Kit confirmed the standard folder request for Settings in T2943. Check one folder under Home with Settings outside the sandbox. Confirm the real path reaches the environment service and no editor gets access by selecting a folder. Keep this check separate from Open and Save for sandboxed apps.
+- 2026-12-31T12:11Z unblocked
+- 2026-12-31T12:11Z OS requested a TEST image trial of Open and Save in T2950. The Files trees at 68952adf92, 625e50dce7 and 2ed25bb569 match. Confirming scope with the lead coordinator and the exact trial revision. Check refusal of unsupported requests separately.
+- 2026-12-31T12:12Z The lead coordinator confirmed TEST and development images only, starting with image 37 after both processor trials on the image 36 artifact. Product images stay off.
+  - I checked the earlier trial bundle, its seven catalogs and 19 source files against their hashes. This branch already offers single and multiple Home folders, unlike Files on main. T2943 is the separate call from Settings. External drives stay out of this picker.
+- 2026-12-31T12:13Z Kit checks whether the first folder under Home starts with a dot. The trial Files chooser already excludes Home itself but still offers hidden top-level folders and their contents. Adding focused checks before confirmation.
+- 2026-12-31T12:14Z Added two served folder cases covering Home, mixed choices, browsing below hidden folders, nested hidden folders under Work, local transfers and Linux byte names. The coordinator has the test filter to capture the failure on the trial code.
+- 2026-12-31T12:15Z Files now excludes hidden top-level trees from served folder choices before collecting evidence or confirming. Browsing and local transfers are unchanged. The two edited files passed git diff --check. The coordinator is running the tests.
+- 2026-12-31T12:16Z Published kit/t659-86 at bd79f34d31 on the proposed image 36 desktop revision 625e50dce7. Kit and OS have the branch for T2950. I reproduced an invalid choice of a hidden Home folder with the earlier build. The new check rejects it and preserves local transfers.
+  - On this host 830 tests passed and 102 were skipped. Type, structure and catalog checks passed. Two 750 KiB builds matched. Linux checks and image trials on both processors remain.
+- 2026-12-31T12:21Z The hosted x86_64 trial 52963056775 passed all 216 focused tests, including folder names that are not valid UTF-8. Restoring a window was unjudged because the runner lacked a compositor. Repeating files-home with the matching compositor built if needed (52963636287). Waiting for arm64 run 52963049101.
+- 2026-12-31T12:22Z All 216 focused tests also passed on arm64 in 52963049101. Window restore was unjudged for the same missing compositor. Repeating files-home on arm64 in 52963717363.

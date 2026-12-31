@@ -213,7 +213,9 @@ When Terminal reconnects, check which sessions are still running before attachin
 
 In Settings, Developer Mode belongs to the current administrator. Establish the signed-in account before showing Settings (owner, T2868, December 31). Put the switch in Account. Before enabling it, warn administrators to proceed only if they understand the commands they run (owner, T2868, December 31).
 
-Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. Keep the Add row at the top of the list. Open a New Environment dialog for the name, base image and folders. Start the list with Projects. Let the person add or remove folders during creation and later in the environment’s settings. Allow renaming there too. Show only the name and switch for each installed app that requests permission to run host commands. Use the system’s list of eligible apps (T2937).
+Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. Keep the Add row at the top of the list. Use Add Environment for the dialog title and Add to confirm. Use regular controls for the name, base image, folders and buttons. Start the list with Projects. Let the person add or remove folders during creation and later in the environment’s settings. Use a full-width field in Rename. Use the same folder icons as Files and show the path beside the name. Show only the name and switch for each installed app that requests permission to run host commands. Use the system’s list of eligible apps (T2937).
+
+In the list, show counts of folders and linked apps. Give each environment its own randomly chosen, editable color on the terminal icon (owner, T2726, December 31). Show the same color in Terminal. How it appears on an app linked to several environments is open.
 
 When folders change, explain that a running environment keeps its old folders until it restarts. An open linked app gets the new folders when it reopens.
 
