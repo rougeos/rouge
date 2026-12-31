@@ -10,7 +10,8 @@
 - `sidebar-badge.short`: a row with a shorter word (`shortBadge`) draws the whole one with room, the
   shorter one where only that fits (as wide as the same word as a badge), and nothing where neither
   does; its name stays whole;
-- `sidebar-badge.count`: a count stays on the name's line beside a long name, also written as text;
+- `sidebar-badge.count`: a count stays on the name's line beside a long name, also written as text,
+  and is whole where the name is cut;
 - `sidebar-badge.chevron`: a row that expands keeps its chevron on the name's line;
 - `sidebar-badge.action`: every row's button ends inside the row;
 - `sidebar-badge.said`: a row's name has its word, or `badgeLabel` in its place, and no count.
@@ -103,6 +104,10 @@ def run(a, folder):
     for row, name, count in (("count", LONG, "12"), ("digits", LONG, "1,204")):
         n, c = text(a, f"sb160-{row}", name), text(a, f"sb160-{row}", count)
         check(f"sidebar-badge.count.{row}", same_line(n, c) and c[2] > 8, {"name": n, "count": c})
+        # A count is whole, as wide beside a cut name as with room; the name gives way.
+        roomy, full = text(a, f"sb420-{row}", count), text(a, f"sb420-{row}", name)
+        check(f"sidebar-badge.count.whole.{row}", bool(c and roomy and n and full) and abs(c[2] - roomy[2]) < 0.6 and n[2] < full[2] - 1,
+              {"count": c, "with room": roomy, "name": n, "name with room": full})
     for width in (160, 420):
         row = bounds(a, f"sb{width}-open")
         button = next((m for m in walk(find(a.tree(), f"sb{width}-open") or {})

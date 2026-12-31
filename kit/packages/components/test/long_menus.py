@@ -326,8 +326,19 @@ def strips(r, path):
     time.sleep(0.8)
     a = r.picture()
     time.sleep(0.5)
-    still = a.tobytes() == r.picture().tobytes()
-    check(f"long.{path}.rest-top-and-leave", moving and still, f"between the ends while resting={moving}, still once left={still}")
+    b = r.picture()
+    still = a.tobytes() == b.tobytes()
+    # Two pictures that differ are kept, with where they do: rows that still move, or only a
+    # highlight, a strip's mark or a shadow on its way out.
+    differ = None if still else ImageChops.difference(a, b).getbbox()
+    if not still:
+        # In a workflow run only the log folder is uploaded.
+        kept = os.environ.get("KIT_CI_LOGS") or FILES
+        os.makedirs(kept, exist_ok=True)
+        for when, img in (("first", a), ("second", b)):
+            img.save(os.path.join(kept, f"{'surface' if r.surfaces else 'window'}-{o.PAINTER}-left-{when}.png"))
+    check(f"long.{path}.rest-top-and-leave", moving and still,
+          f"between the ends while resting={moving}, still once left={still}" + ("" if still else f", differing in {differ} of a list at {r.rect}"))
     r.shut("long-menu")
 
     if r.surfaces:

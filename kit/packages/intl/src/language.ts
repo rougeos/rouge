@@ -1,7 +1,7 @@
 // The language messages are formatted in: English, which the code is; the language of a compiled
 // catalog, chosen when the app starts (catalog.ts); or a pseudo-language made from the English to
-// show what was never wrapped (`KIT_LANG=pseudo-long`). A change while the app runs comes later,
-// without a change at any call site.
+// show what was never wrapped (`KIT_LANG=pseudo-long`). `setLanguage` changes it while the program
+// runs, and what is drawn follows at once (T2957).
 import type { LanguageRules, Message, Pattern } from "./messageFormat.ts";
 import { loadCatalog, tagsOf, wantedLanguages, type Catalog } from "./catalog.ts";
 
@@ -109,17 +109,32 @@ export const currentLanguage = (): Language => currentChoice().language;
 /** For the renderer: the text engine's tag. */
 export const textEngineTag = (): string => currentChoice().textTag;
 
-/** For checks and tools, as `KIT_LANG` would have chosen it, from `folder`; an app's language is
- *  chosen at its start. */
-export function setLanguage(language: Language, folder = catalogFolder()) {
+/**
+ * Changes the language of the running program, as when a person has just chosen it (T2957): `de`,
+ * `pt-BR`. Without a call the language is the one chosen at the start. Returns the language now in
+ * use: "en" where the bundle has no translation for the one asked, or its file is wrong.
+ *
+ * The renderer then draws everything again in one batch, after the turn that called it: text, dates,
+ * numbers, the names assistive technology hears, list and table rows, the window's title and menus,
+ * and the text engine's tag. Elements stay the ones they were, so the focus, typed text, the scroll
+ * place and every component's state stay. What is not made again: text an app has kept as a string,
+ * in a module's constant, in state, or in a `useMemo` that does not have the language among its
+ * dependencies (`useLocale().language`). The process's own environment, which a program it starts
+ * takes, and the system's settings are left as they are.
+ *
+ * `folder` is for tests: where the catalogs are.
+ */
+export function setLanguage(language: Language, folder = catalogFolder()): Language {
   const before = currentChoice();
   chosen = choose({ ...environment(), KIT_LANG: language }, folder);
-  if (chosen.language === before.language && chosen.textTag === before.textTag) return;
-  for (const listener of listeners) listener(chosen.language);
+  if (chosen.language !== before.language || chosen.textTag !== before.textTag) {
+    for (const listener of listeners) listener(chosen.language);
+  }
+  return chosen.language;
 }
 
 /** Calls `listener` with the words' language when it or the text engine's tag changes; returns what
- *  stops it. The renderer uses it to keep the text engine and the menu's words current. */
+ *  stops it. The renderer uses it to draw everything again, and to tell the text engine. */
 export function onLanguageChange(listener: (language: Language) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

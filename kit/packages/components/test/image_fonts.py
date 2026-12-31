@@ -21,6 +21,7 @@ its page is drawn in at 400, 500 and 600, pixel for pixel.
 What it guards: the renderer's fallback query asks fontconfig for sans-serif (our patch,
 kit/patches/rune, "Text: the script fallback asks for sans-serif"). Without it, on the image,
 Hebrew and Arabic are drawn in DejaVu Sans and Devanagari in FreeSans.
+The fonts behind the code font are mono_fonts.py's (`image-fonts.mono.*`).
 A REPORT line gives which regional forms Han takes with no language beside it, and the image read.
 
 UNJUDGED, not PASS, when the image's fonts are not here (the workflow's pull failed, with its
@@ -35,6 +36,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
+import mono_fonts  # noqa: E402
 
 FONTS = os.path.join(KIT, "target", "image-fonts")
 PROBE = os.path.join(KIT, "tests", "tools", "font-probe")
@@ -137,6 +139,7 @@ def main():
         report, text = probe(bundle, os.path.join(OUT, f"language-{tag}"), env, "forms", tag)
         forms = report and report["forms"]
         check(f"image-fonts.language.{tag}", bool(forms) and forms["same"] == [key] and len(forms["other"]) == 2, forms or text)
+    mono_fonts.run(env, os.path.join(OUT, "mono"))
     return len(failures)
 
 

@@ -34,7 +34,7 @@ SHOTS = os.path.join(KIT, "tests", "results", "emoji-size")
 SIZES = (12, 13, 14, 16, 20, 24, 28)
 INK = (0, 90, 240)
 # In em: how high an emoji is, its middle, and how far to the next: our code font's width, as made.
-SIDE, MIDDLE, WIDE = 0.7, 0.375, 1200 / 1950
+SIDE, MIDDLE, WIDE = 0.7, 0.375, 600 / 1000
 
 
 def emoji(size):

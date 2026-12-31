@@ -67,6 +67,9 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ drawsLock: true }, readDeclaration), /drawsLock is only for a piece/);
   assert.throws(() => withApp({ hasWindow: false, drawsLock: "yes" }, readDeclaration), /drawsLock must/);
   assert.throws(() => withApp({ hasWindow: false, drawsLock: true, readsShellFeed: true }, readDeclaration), /is told nothing else/);
+  assert.equal(withApp({ id: "com.rougeos.Setup", hasWindow: false, drawsPersonalSetup: true }, readDeclaration).drawsPersonalSetup, true);
+  assert.throws(() => withApp({ drawsPersonalSetup: true }, readDeclaration), /drawsPersonalSetup is only for a piece/);
+  assert.throws(() => withApp({ hasWindow: false, drawsPersonalSetup: true, readsShellFeed: true }, readDeclaration), /a line of its own/);
   const locks = { hasWindow: false, readsShellFeed: true, locksScreen: true };
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);

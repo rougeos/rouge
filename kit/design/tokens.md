@@ -154,7 +154,7 @@ No custom or bundled font is used by the reference. Weights used: 400, 500 (`med
 | `text-base` | 16 / 20 | Tailwind default; not used by the core components |
 | `text-lg` | 18 / 21 | |
 | `text-xl` | 20 / 24 | Dialog title |
-| `text-code-xs` | 12 / 15 | Monospace at the xs step: one pixel smaller, on Fira Code's own line |
+| `text-code-xs` | 12 / 15 | Monospace at the xs step: one pixel smaller ("Line heights") |
 | `text-code-sm` | 13 / 16 | Monospace at the sm step |
 
 Line heights are lengths, never ratios, and each is macOS's for the font and the size (D98; below). Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`), and the display sizes from `text-2xl` up keep Tailwind's ratios. Letter spacing is never set (platform default). Text is never transformed to upper case.
@@ -165,7 +165,7 @@ A line of text is as tall as macOS makes it for the same font and size (D98; the
 
 AppKit's line for a font is its ascender and its descender, each rounded to a whole point. That held to the point for every size we measured, read four ways: the layout manager's `defaultLineHeight(for:)`, the baseline pitch of a three-line text view, its first line fragment, and a text field's cell. Measured on 2026-12-18 in the macOS test VM (macOS 27.0.1, scale 1) with `tests/bench/appkit/lines.swift`, on our own font files (T212). `packages/components/test/line-heights.test.mjs` holds the theme's tokens and the control scale to this table.
 
-| Size (pt) | Inter | Fira Code (and the system's monospace) | Before D98 (D62's scale) |
+| Size (pt) | Inter | Monospace | Before D98 (D62's scale) |
 | --- | --- | --- | --- |
 | 10 | 12 | | |
 | 11 | 14 | 13 | 14 (Messages' time stamps), 16 (the code view's badge, list badges) |
@@ -180,7 +180,11 @@ AppKit's line for a font is its ascender and its descender, each rounded to a wh
 | 28 | 34 | | |
 | 36 | 44 | | 40 (`text-4xl`, a ratio, kept) |
 
-For Inter the rule is round(size × 1984 / 2048) + round(size × 494 / 2048); for Fira Code, round(size × 1800 / 1950) + round(size × 600 / 1950). The system font, for comparison: 11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+For Inter the rule is round(size × 1984 / 2048) + round(size × 494 / 2048).
+
+The monospace column is what that rule gave Fira Code, the first monospace font (round(size × 1800 / 1950) + round(size × 600 / 1950)), and it is what the system's monospace has too. It was kept when Commit Mono took Fira Code's place (D492), so that no layout moved. By Commit Mono's own metrics (round(size × 0.9) + round(size × 0.2)) the lines would be 12 at 11 pt, 13 at 12, 15 at 13 and 16 at 14. The system font, for comparison: 11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+
+**Behind the code font (D492).** What Commit Mono lacks is drawn in Noto Sans Mono, and what that lacks too in DejaVu Sans Mono: named in that order (`--font-mono`). An app reads Commit Mono at its start, and the two behind it when it first draws code text or a terminal; no other monospace family of the system. Line heights and columns do not change for such a character. Noto Sans Mono has no italic, so its letters are slanted by the program in italic text; DejaVu has regular and bold alone, so its signs take the nearer of the two at medium and semibold.
 
 Several of these lines are an odd number of points, so in a control of even height the line starts on a half point. Each control size moves its label by a small measured amount (`lower` in `scale.ts`: small 0.375 pt down, regular and large 0.125 down) that keeps the glyphs on whole device pixels at scales 1 and 2, the control on a whole or a half point; how it was measured is in `scale.ts`.
 
