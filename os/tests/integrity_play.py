@@ -106,11 +106,12 @@ def t_greeter():
             time.sleep(1)
 
     def phase(v, name):
-        _, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
+        rc, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
         got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
         for n, ok, _ in got:
             checks[n] = ok == "True"
-        checks[f"{name}: its checks ran"] = bool(got)
+        # The guest's program leaves by its end alone, with 0, or by a fault.
+        checks[f"{name}: its checks ran to their end"] = rc == 0 and bool(got)
         ev.append(f"--- {name}\n{out[-5000:]}")
 
     d = overlay("G20")
