@@ -121,6 +121,12 @@ def journal(since, needle):
     return needle in sh(f"journalctl -u rouge-accounts --since @{since} -o cat")[1]
 
 
+def told(needle):
+    """How often the service has said it in this start. A count and no time: `journal` reads from the
+    beginning of a second, and a line of the step before can stand in the same one."""
+    return sh("journalctl -b -u rouge-accounts -o cat")[1].count(needle)
+
+
 def on_top(user, fn):
     """`fn` with the btrfs top of the open folder of `user`."""
     os.makedirs(TOP, mode=0o700, exist_ok=True)
@@ -252,8 +258,9 @@ def moved(user, before, seen):
 
 def move(seen):
     """TR4: an old account at a sign-in."""
-    since = int(time.time())
+    done, not_done = "u5: the folder has its Trash now", "failed move at step 2"
     before = old_account("u5")
+    at_first = told(not_done)
     c = {}
     with open(PAUSE, "w") as f:
         f.write("fail move u5 2\n")
@@ -263,17 +270,14 @@ def move(seen):
                                                    and m["/user"][0] == "/home/user")
     c["with everything as it was"] = manifest("/home/u5/user") == before
     c["and no copy left"] = on_top("u5", copies) == []
-    c["and a line in the journal"] = journal(since, "signed in the old way, without a Trash")
+    c["and a line in the journal"] = told(not_done) == at_first + 1 and told(done) == 0
     assert signout("u5").get("ok")
     os.unlink(PAUSE)
-    since = int(time.time())
     r = seen["sign-in"] = signin("u5")
-    c["the next sign-in moves it"] = r.get("ok") is True and journal(since, "the folder has its Trash now")
+    c["the next sign-in moves it"] = r.get("ok") is True and told(done) == 1
     c.update(moved("u5", before, seen))
     assert signout("u5").get("ok")
-    since = int(time.time())
-    signin("u5")
-    c["once"] = not journal(since, "the folder has its Trash now")
+    c["once"] = signin("u5").get("ok") is True and told(done) == 1
     assert signout("u5").get("ok") and closed("u5")
     return c
 
