@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:53Z
-blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.
+updated: 2026-12-31T00:15Z
+blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -58,6 +59,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.
 - 2026-12-30T23:44Z agent, state: I’ll leave the dropdown alone, reduce the text size and make the focus ring thinner. I’ll dim only the contents of the other panes slightly and check both appearances.
 - 2026-12-30T23:53Z agent, state: The thinner focus ring measures 1 pt at both scales. The terminal currently fixes the text at 13 pt. Kit is adding a way to make it smaller and dim the inactive text and cursor while keeping the panel color. I’ll post the three changes together.
+- 2026-12-31T00:15Z agent, iteration 7: Restored session now uses 12 pt text, a 1 pt yellow ring and slightly dimmer text and cursors in the other panes. The backgrounds and dropdown are unchanged.
+  - In Text size, the same output is shown at 12 pt on the left and 11 pt on the right. The difference is visible at 2×. At 1× both sizes fit the same grid. These are still sample sessions.
+  - Which size feels right? How does the focus ring look with the dimmer panes?
 
 ## Done when
 
@@ -266,3 +270,24 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The 28 pt tabs and button, both 8 pt gaps, white and #040404 stayed in place.
   - The draft passed a focused type check with T2819 and the first textSize change at 9c19d8a86f. The 13 pt baseline cells were 8 × 18 px at 1× and 16 × 35 px at 2×. Smaller text and dimming still need the T2822 module.
 - 2026-12-30T23:53Z blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.
+- 2026-12-31T00:02Z unblocked: Kit documented how to dim the inactive text and supplied an updated tab control.
+- 2026-12-31T00:02Z started: Combine the new tab control, 1 pt ring, smaller text and dimmed content in one preview.
+- 2026-12-31T00:02Z Kit’s terminal guidance at 9fdf936f3b calls for 80% opacity over a matching panel color. The shared tab revision 9f3f9574b0 also waits for space before fading in a tab name. Verify the terminal grid and the unchanged background with the matching native module.
+- 2026-12-31T00:04Z The current pane already uses Kit’s panel color. The draft applies 80% opacity to its inner screen and asks the view for 12 pt text.
+  - The preview needs a module made for its own branch and matching source history. Iteration 6 is still available.
+- 2026-12-31T00:04Z A prebuilt native module must match the preview branch. The new branch kit/t507-focus is on Kit 9fdf936f3b. Run 52867266145 includes the terminal engine. The previous preview stays available while this runs. Check the run by 00:19 UTC.
+- 2026-12-31T00:05Z The draft on kit/t507-focus passed the focused Terminal type check. The Kit base is 9fdf936f3b and the shared tabs match 9f3f9574b0.
+  - The Mac module for this branch is in run 52867266145. Waiting for it before measuring text and color. The current preview still uses iteration 6.
+- 2026-12-31T00:12Z The Mac module has taken over seven minutes so far. T2822 measured 7 × 15 px at 1× and 15 × 33 px at 2× for 12 pt.
+  - I confirmed the earlier preview’s 8 × 18 and 16 × 35 px cells from its cursor outline. I’ll compare the same outline and identical prompts across the three panes.
+- 2026-12-31T00:13Z Module run 52867266145 passed at 9fdf936f3b in 7.7 minutes. The initial 12 pt render measured 7 × 15 px per cell at 1× and 15 × 33 px at 2×. The inactive prompts measured 80% of the active color difference. I checked the light split layout. Include an 11 pt comparison because the two sizes look different at 2×.
+- 2026-12-31T00:14Z The Mac module matched run 52867266145. The three samples rendered at both scales. All the scripted text fit.
+  - I removed the sample’s fixed 80 × 24 grid. Each grid now fits its pane, with identical pictures. Adding a side-by-side comparison of 12 and 11 pt at Kit’s suggestion.
+- 2026-12-31T00:14Z All four samples passed the focused type check and rendered in both appearances at 1× and 2× with module 52867266145. The sample text fits.
+  - Text size shows 12 pt on the left and 11 pt on the right. Both use 7 × 15 px cells at 1×. At 2× they use 15 × 33 and 14 × 31 px respectively.
+  - In Restored session the active ring is 1 pt. Inactive prompts measured 80% of the active prompt against the same white or #040404 background. Both gaps stayed 8 pt and the tabs and button stayed 28 pt high.
+  - Only scripted output was checked. Live shells, interaction and tab motion remain unverified.
+- 2026-12-31T00:15Z I reviewed 5fb40e057a on kit/t507-focus. The 1 pt ring, 12 pt text and dimmed inactive panes are shown together. Kit's tab source matches 9f3f9574b0. The dropdown and panel colors stayed the same. I checked the split, menu and side-by-side comparison.
+  - All four samples rendered in both appearances at 1× and 2×. At 2× the comparison shows 15 × 33 px cells on the left and 14 × 31 px on the right. At 1× the fitted cells match. No live shell or input check.
+- 2026-12-31T00:15Z preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T00:15Z blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.

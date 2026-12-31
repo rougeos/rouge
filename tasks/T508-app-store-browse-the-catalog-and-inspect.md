@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:35Z
-blocked: Waiting for review of the two cards in iteration 11. The installed catalog and management checks still need image 33 (T851).
+updated: 2026-12-31T00:20Z
+blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -594,3 +594,6 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:35Z Reviewed d9834a6a0d on kit/t508-catalog-states. I checked the featured and installed examples at 799, 800, 880 and 1024 pt and read the expanded cards at 640 and 1024 pt. The cards stack in the narrow view. Technical names wrap beneath their labels.
   - The Permissions card names the Home folder question separately from network and graphics access. When there are several questions the folder stays visible. App info lists developer and source above More Details. These examples use sample data. Check the installed permissions destination before shipping.
 - 2026-12-30T23:35Z blocked: Waiting for review of the two cards in iteration 11. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-31T00:20Z Image 33 installed Aardvark Reader through Software in 52867566082. Its icon fell back to a generic window on the product page and returned in Discover. The installed listing has no artwork or summary. Keep the verified source and build attached to any artwork read for the installed copy.
+  - I checked the installed permissions path. The system withholds the person’s answers, and this version of Software hides the defaults to avoid describing them as the person’s choices. Integrate the defaults reader as well as the reviewed card after approval. An absent result still needs its own state.
+- 2026-12-31T00:20Z blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.

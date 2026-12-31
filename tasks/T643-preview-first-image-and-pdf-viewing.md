@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:02Z
-blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.
+updated: 2026-12-31T00:21Z
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -330,3 +329,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - On Linux with the real helper, time Preview’s first page and the shared reader’s first page separately. Record the pixel dimensions and the early size reply too. No native timing yet.
 - 2026-12-31T00:02Z I checked the new test report against the previous one. The same 38 cases passed and the two real-file checks were skipped. The package and test files matched their commits. The scan timing needs a Linux image with the picture helper.
 - 2026-12-31T00:02Z blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.
+- 2026-12-31T00:18Z unblocked: Kit accepted 6f6f73fdf2 on both processors. Its remaining thumbnail fix concerns reusing a strip. Preview already gives each opened document a new reader and strip.
+- 2026-12-31T00:18Z started: Test Preview with the separate Kit reader on Linux, including native document opening and byte names. Keep changes from the Files transfer design out of this check.
+- 2026-12-31T00:18Z Kit reported behavior runs 52865688724 and 52865720969 and core runs 52865277773 and 52865306837. On changing documents Preview remounts PdfReader by the source identifier. This also replaces PageThumbnails. Kit will repair reuse in the shared component before desktop 83.
+- 2026-12-31T00:19Z Kit published the shorter document repair at 7fff7b9aff as the trial checkout was prepared. Take that change as well. Keep Preview’s dependency versions on desktop 82.
+- 2026-12-31T00:19Z started: Check the approved Preview reader on both Linux processors with Kit 7fff7b9aff. Compare native file access against the two local skips.
+- 2026-12-31T00:20Z The staged Preview source and tests match 4933c45f23 exactly. The 13 changes on Kit 7fff7b9aff stay in those two directories. The desktop 82 package still pins TypeScript 7.1.2.
+- 2026-12-31T00:20Z Pushed signed 625d1102d7 to kit/t643-reader83 for the two targeted Linux trials. The previous report skipped the selected-document check and the one with non-text file and folder names.
+- 2026-12-31T00:21Z The hosted trials on 625d1102d7 are gh-52869572773 (arm64) and gh-52869572621 (x86_64), due by 00:33 UTC. Neither start found a matching prebuilt module. Checking whether the real native module must be built on each runner.
+- 2026-12-31T00:21Z I verified the signature on 625d1102d7. All source and tests in Preview match the reviewed branch at 4933c45f23 byte for byte. The package file stays on Kit’s version. The change carries no Files changes.

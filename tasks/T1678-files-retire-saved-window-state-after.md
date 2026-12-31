@@ -5,7 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T00:01Z
+updated: 2026-12-31T00:14Z
+blocked: Manual launch, Close and normal desktop restore passed on image 33. Refusal, expiry and crash recovery still need a way to distinguish Close from a crash when the app could save neither the new owner nor the Close (T2105). The installed package has no recovery path to exercise yet.
 parent: T1490
 ---
 
@@ -128,3 +129,14 @@ Lean: 1
   - Saved window keys and placements are compared by first-seen numbers. The reader opens a temporary copy read-only.
 - 2026-12-31T00:01Z The source run 52833758607 passed the play group in 24.7 minutes. Its G8 test already compares a single Files row across desktop sessions and expects no row after the title-bar Close.
   - The added trial checks the manual launcher, placement reuse and a second window. Files at f148979be1 does not consult the Kit crash or forgotten-window APIs.
+- 2026-12-31T00:10Z The runner fetched image 33 in 22 seconds. The hosted trial has been running for ten minutes, including installation. The shared waiter is bounded at 17 minutes.
+- 2026-12-31T00:11Z Hosted run 52866663896 passed with installed Files f148979be1. Background startup showed no saved rows. The launcher opened Home. After visiting Plans, Ctrl-W removed its row.
+  - The next manual Home used a fresh key at the same placement. Its Reports row kept both identifiers while Files was stopped and when the desktop restored one window without input.
+  - The restored window lacked keyboard focus. Opening Files from the launcher focused it without changing the row or adding another.
+  - Ctrl-N opened a second window. After visiting Plans there, Ctrl-W left only the original Reports row. Closing Reports left none. The next manual Home again had a fresh key at the same placement.
+- 2026-12-31T00:11Z The comparison covered a normal desktop session stop and start in a disposable x86_64 TEST guest. It did not exercise sign-out, a machine restart, a crash, a refused save or expiry.
+  - Keep uncertain rows. Recovery still needs evidence after failed ownership and Close writes. No existing account or recovery draft was used.
+- 2026-12-31T00:12Z I checked the stored rows in trial 52866663896 against the actual window counts. The same placement belonged to three different window keys over successive launches. A placement alone cannot identify which folder to recover. Keep the uncertain rows until the app has reliable evidence of which window closed.
+- 2026-12-31T00:12Z blocked: Manual launch, Close and normal desktop restore passed on image 33. Refusal, expiry and crash recovery still need a way to distinguish Close from a crash when the app could save neither the new owner nor the Close (T2105). The installed package has no recovery path to exercise yet.
+- 2026-12-31T00:13Z Two observations a second apart showed the Reports window focused before stopping the desktop. It still lacked focus three seconds after the restore check. We did not record other surfaces. Sent Kit the steps and the before and after readings for a focus check.
+- 2026-12-31T00:14Z Kit confirmed a separate keyboard focus problem after desktop restore and opened T2827. The window and its saved row returned correctly. T2827 does not block checking how Files handles failed writes.

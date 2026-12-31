@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:59Z
+updated: 2026-12-31T00:20Z
+blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
 parent: T508
 ---
 
@@ -286,3 +287,18 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T23:56Z Started x86_64 trial 52866098829 with image 33 from 52833758607. The network in the guest is restricted to local services. I will compare the offered commit, the UI press, the service job and the deployed copy.
   - The 5 GiB test account allows room for the install. G7 uses a 1 GiB account and Software needs 2 GiB free beyond the download. Review by 00:16 UTC.
 - 2026-12-30T23:59Z The hosted install trial was running at 23:59 UTC, three minutes after dispatch. For comparison the play job spent 80 s loading, 118 s sealing and 59 s installing the TEST image before its guest checks. The trial is within the expected time.
+- 2026-12-31T00:06Z Trial 52866098829 opened packaged Software on x86_64. Look offered Aardvark Reader from g7-software with can=yes, 723 bytes to download and 5,224,189,952 bytes free.
+  - With Flatport offline, the details page asks for a source. My first trial stopped looking for Install before choosing a source. No Install press was sent. Next, choose A test source in the menu.
+- 2026-12-31T00:06Z Started trial 52867566082 using the same image and local fixtures. Capture the source menu and the selected source before the single Install press. Allow the previous 8 min 5 s command time, setup, and ten extra minutes. Review by 00:26 UTC.
+- 2026-12-31T00:10Z Trial 52867566082 is running. On f148979be1 the source menu lists its current prompt first, then available offers. A higher-ranked source with no catalog leaves the choice to the person even with one visible offer.
+- 2026-12-31T00:17Z Trial 52867566082 passed on image 33 TEST, x86_64. In the packaged Software window I chose A test source, then pressed Install once on the Aardvark Reader product page.
+  - Watch showed job 18f62e635573bade-1 downloading and then done. The only install line in the journal named Software. Look, List and flatpak info agreed on build aeb98deed632 from g7-software.
+  - The screen went from Install to Preparing and Cancel, then Installed and Remove. Current Access said permission information was unavailable.
+  - After closing there was no window or Software instance in flatpak ps. Relaunch opened one new instance at the same 1024 × 668 geometry. Discover said Installed. The copy and the one job were unchanged.
+  - The trial prefetched the catalog and closed Software after success. It did not lose a reply, launch the installed fixture, update or remove it, or run on arm64.
+- 2026-12-31T00:19Z I compared the offered version with the service record before and after reopening and the actual Flatpak install. They match. The installer recorded a single job and a single press. The screenshot after installation shows a generic icon and says permission information is unavailable. Checking the cause.
+- 2026-12-31T00:19Z The installed access message in 52867566082 matches the deliberate fallback in f148979be1. Look reported two read-only appearance files and no first-launch questions.
+  - Software gets defaults with personal answers withheld. The app hides those defaults under Current Access. The trial did not record the raw Access reply.
+  - T508 iteration 11 shows defaults separately in a sample. It still needs review and integration with the live controller.
+  - The icon is a separate gap. The installed listing omits artwork and the summary in useMarket.ts. Discover uses the catalog, which explains the magenta icon after reopening.
+- 2026-12-31T00:20Z blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
