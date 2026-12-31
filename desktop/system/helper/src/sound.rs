@@ -9,6 +9,8 @@
 //! - a value: `isPresent` (false when the server has no default output), then the output's name,
 //!   its kind and number (below), its volume (on the cubic scale the volume controls show: 1 is
 //!   full, above 1 amplified) and whether it is muted, each `null` where the server does not say.
+//!   What a position of that scale is in the server's gain is the output's curve (loudness.rs):
+//!   macOS's, over the range of the output's own control where it is known (T2922).
 //!
 //! A write comes on the input as a line, `{"write":"sound.output","id":N,"value":{"volume":0.4}}`
 //! or `{…,"value":{"isMuted":true}}`. Its answer is a line with the same id and a result: `done`,
@@ -52,6 +54,7 @@ use serde_json::{Map, Value as Json, json};
 use crate::dump::{Piece, Splitter};
 use crate::levels::Levels;
 use crate::lines;
+use crate::loudness::{self, Controls, Curve};
 use crate::player::clean;
 
 const SOURCE: &str = "sound.output";
@@ -426,7 +429,7 @@ fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Kind, Vec<String>), N
     let Some((key, value)) = v.iter().next().filter(|_| v.len() == 1) else { return invalid(source, Some(id)) };
     let (kind, set) = match (source, key.as_str(), value) {
         (SOURCE, "volume", Json::Number(n)) => match n.as_f64() {
-            Some(x) if x.is_finite() && (0.0..=1.0).contains(&x) => (Kind::Volume, format!("{x:.3}")),
+            Some(x) if x.is_finite() && (0.0..=1.0).contains(&x) => (Kind::Volume, tool_volume(model.output_curve(), x)),
             _ => return invalid(source, Some(id)),
         },
         (SOURCE, "isMuted", Json::Bool(b)) => (Kind::Mute, if *b { "1" } else { "0" }.to_string()),
@@ -445,6 +448,46 @@ fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Kind, Vec<String>), N
     // The node is an integer of the server's, checked as one; the tool takes it as an argument.
     let command = if kind == Kind::Volume { "set-volume" } else { "set-mute" };
     Ok((id, kind, vec![command.to_string(), node.to_string(), set]))
+}
+
+/// The figure the tool takes for a position: it cubes it, so for another curve it is the cube root of
+/// that curve's gain, with the decimals that keep the position to a thousandth.
+fn tool_volume(curve: Curve, position: f64) -> String {
+    match curve {
+        Curve::Cube => format!("{position:.3}"),
+        Curve::Mac(_) => format!("{:.6}", curve.gain(position).cbrt()),
+    }
+}
+
+/// The curve of a card. With `KIT_SYSTEM_TOOLS` set (the checks' stand-ins), no real card is read:
+/// what a card answers is read from `cards/card-N.json` of that folder, and a card with no such file
+/// has an unknown range.
+fn card_curve(number: u32) -> Curve {
+    match std::env::var_os("KIT_SYSTEM_TOOLS") {
+        Some(dir) if !dir.is_empty() => {
+            let path = PathBuf::from(dir).join("cards").join(format!("card-{number}.json"));
+            let recorded = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+            Curve::of_range(recorded.and_then(|r| loudness::range_of(&Recorded(r))))
+        }
+        _ => loudness::curve_of_card(number),
+    }
+}
+
+/// A card's answers as recorded: `{"controls":[[3,"PCM Playback Volume"]],"tlv":{"3":[4,8,…]}}`.
+struct Recorded(Json);
+
+impl Controls for Recorded {
+    fn list(&self) -> Option<Vec<(u32, String)>> {
+        self.0.get("controls")?.as_array()?.iter()
+            .map(|c| Some((u32::try_from(c.get(0)?.as_u64()?).ok()?, c.get(1)?.as_str()?.to_owned())))
+            .collect()
+    }
+
+    fn tlv(&self, control: u32) -> Option<Vec<u32>> {
+        self.0.get("tlv")?.get(control.to_string())?.as_array()?.iter()
+            .map(|w| w.as_i64().map(|w| w as u32))
+            .collect()
+    }
 }
 
 /// Starts the next write that waits, if any; a tool that cannot be started is answered at once.
@@ -508,18 +551,31 @@ const MAX_PLACES: usize = 256;
 /// What the sources read of the server, and nothing else: the session manager's "default"
 /// metadata (the default output's and input's names) and, of each node, its names, its kind and
 /// number, its class, its loudest channel's gain, its mute and its place on its card; and, of each
-/// card (the server's Device), whether anything can be connected at each place. The monitor describes
+/// card (the server's Device), whether anything can be connected at each place, what the route in use
+/// says of who does the volume there, and the sound card's number (for its curve). The monitor describes
 /// every object of the server (clients, ports, links, up to 1 MiB each); the rest is dropped as it is
 /// read.
 #[derive(Default)]
 pub struct Model {
     nodes: HashMap<u64, Node>,
-    /// Of each card, by place: whether every route there says that nothing is connected.
-    cards: HashMap<u64, HashMap<u64, bool>>,
+    cards: HashMap<u64, Card>,
     /// The "default" metadata's id, and the default output's and input's names it holds.
     defaults: Option<(u64, [Option<String>; 2])>,
     /// A node was not kept for the cap, until the monitor starts again.
     is_incomplete: bool,
+}
+
+#[derive(Default)]
+struct Card {
+    /// By place: whether every route there says that nothing is connected.
+    empty: HashMap<u64, bool>,
+    /// By place, of the route in use: whether the card's control does the volume there
+    /// (`route.hw-volume`), and whether the route says a step of its volume (`volumeStep`).
+    in_use: HashMap<u64, (Option<bool>, bool)>,
+    /// A Bluetooth device (`device.api` is `bluez5`).
+    is_bluetooth: bool,
+    /// The ALSA card's number and its curve, read once.
+    curve: Option<(u32, Curve)>,
 }
 
 #[derive(Default)]
@@ -604,30 +660,80 @@ impl Model {
         }
     }
 
-    /// A card's routes: a plug that comes or goes changes these and leaves the node as it was. A
-    /// change that names no routes keeps what was known.
+    /// A card's routes and number: a plug that comes or goes changes the routes and leaves the node
+    /// as it was. A change that names no routes keeps what was known.
     fn apply_card(&mut self, id: u64, o: &Map<String, Json>) {
-        let Some(Json::Array(routes)) = o.get("info").and_then(|i| i.get("params")).and_then(|p| p.get("EnumRoute")) else { return };
+        let info = o.get("info");
+        let params = info.and_then(|i| i.get("params"));
+        let routes = |name: &str| params.and_then(|p| p.get(name)).and_then(Json::as_array);
+        let (all, in_use) = (routes("EnumRoute"), routes("Route"));
+        let props = info.and_then(|i| i.get("props"));
+        let number = props.and_then(|p| p.get("api.alsa.card")).and_then(whole_number);
+        let is_bluetooth = props.and_then(|p| p.get("device.api")).and_then(Json::as_str) == Some("bluez5");
+        if all.is_none() && in_use.is_none() && number.is_none() && !is_bluetooth {
+            return;
+        }
         if !self.cards.contains_key(&id) && self.cards.len() >= MAX_CARDS {
             return;
         }
-        let mut places = HashMap::new();
-        for route in routes {
-            // "unknown" is what a built-in speaker says: only "no" is nothing connected.
-            let is_empty = route.get("available").and_then(Json::as_str) == Some("no");
-            let Some(Json::Array(devices)) = route.get("devices") else { continue };
-            for place in devices.iter().filter_map(Json::as_u64) {
-                if places.len() < MAX_PLACES || places.contains_key(&place) {
-                    *places.entry(place).or_insert(true) &= is_empty;
+        let card = self.cards.entry(id).or_default();
+        card.is_bluetooth |= is_bluetooth;
+        if let Some(number) = number.filter(|&n| card.curve.is_none_or(|(known, _)| known != n)) {
+            card.curve = Some((number, card_curve(number)));
+        }
+        if let Some(routes) = all {
+            card.empty.clear();
+            for route in routes {
+                // "unknown" is what a built-in speaker says: only "no" is nothing connected.
+                let is_empty = route.get("available").and_then(Json::as_str) == Some("no");
+                let Some(Json::Array(devices)) = route.get("devices") else { continue };
+                for place in devices.iter().filter_map(Json::as_u64) {
+                    if card.empty.len() < MAX_PLACES || card.empty.contains_key(&place) {
+                        *card.empty.entry(place).or_insert(true) &= is_empty;
+                    }
                 }
             }
         }
-        self.cards.insert(id, places);
+        if let Some(routes) = in_use {
+            card.in_use.clear();
+            for route in routes.iter().take(MAX_PLACES) {
+                let is_output = route.get("direction").and_then(Json::as_str) == Some("Output");
+                let Some(place) = route.get("device").and_then(Json::as_u64).filter(|_| is_output) else { continue };
+                // The route's words are a list of its count, then each name and its value.
+                let words = route.get("info").and_then(Json::as_array);
+                let hardware = words.and_then(|w| w.windows(2).find(|w| w[0] == "route.hw-volume")).map(|w| w[1] == "true");
+                let has_step = route.get("props").is_some_and(|p| p.get("volumeStep").is_some());
+                card.in_use.insert(place, (hardware, has_step));
+            }
+        }
     }
 
     /// Whether the node's socket has nothing connected: it has routes, and each says so.
     fn is_empty_socket(&self, node: &Node) -> bool {
-        node.place.is_some_and(|(card, place)| self.cards.get(&card).and_then(|c| c.get(&place)) == Some(&true))
+        node.place.is_some_and(|(card, place)| self.cards.get(&card).and_then(|c| c.empty.get(&place)) == Some(&true))
+    }
+
+    /// What the node's positions mean. A card's range is taken unless its route in use says that the
+    /// card's control does not do the volume, so that nothing moves when the route is heard after the
+    /// node. Over Bluetooth the headset's own volume (a route with a step, and none heard yet) keeps
+    /// the cube; a volume made in software there has the curve.
+    fn curve(&self, node: &Node) -> Curve {
+        let Some((card, place)) = node.place.and_then(|(card, place)| Some((self.cards.get(&card)?, place))) else {
+            return Curve::default();
+        };
+        let route = card.in_use.get(&place);
+        if card.is_bluetooth {
+            return if route.is_none_or(|&(_, has_step)| has_step) { Curve::Cube } else { Curve::default() };
+        }
+        match route {
+            Some((Some(false), _)) => Curve::default(),
+            _ => card.curve.map_or_else(Curve::default, |(_, curve)| curve),
+        }
+    }
+
+    /// The default output's.
+    fn output_curve(&self) -> Curve {
+        self.output().map_or_else(Curve::default, |(_, node)| self.curve(node))
     }
 
     fn apply_metadata(&mut self, id: u64, o: &Map<String, Json>, is_default_id: bool) {
@@ -690,8 +796,9 @@ impl Model {
             } });
         };
         let name = shown_name(node);
-        // The server keeps each channel's gain; the controls show its cube root (wpctl's scale).
-        let volume = node.gain.map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
+        // The server keeps each channel's gain; the controls show its position on the output's curve.
+        let curve = self.curve(node);
+        let volume = node.gain.map(|v| (curve.position(v) * 1000.0).round() / 1000.0);
         json!({ "source": SOURCE, "state": "value", "value": {
             "isPresent": true, "name": name, "kind": node.kind, "number": node.number, "volume": volume, "isMuted": node.is_muted
         } })
@@ -762,13 +869,69 @@ mod tests {
                           "params": { "Props": [ { "volume": 1.0, "mute": mute, "channelVolumes": [gain, gain] }, { "params": [] } ] } } })
     }
 
+    fn card_of(api: &str, routes: Json) -> Json {
+        json!({ "id": 50, "type": "PipeWire:Interface:Device", "info": {
+            "props": { "device.api": api, "api.alsa.card": 7 }, "params": { "Route": routes } } })
+    }
+
+    fn placed(id: u64, name: &str, gain: f64, place: u64) -> Json {
+        let mut node = node(id, name, gain, false);
+        node["info"]["props"]["device.id"] = json!(50);
+        node["info"]["props"]["card.profile.device"] = json!(place);
+        node
+    }
+
+    #[test]
+    fn each_output_has_its_curve() {
+        let alsa = |direction: &str, device: u64, hardware: &str| json!([{ "direction": direction, "device": device, "info": [2, "route.hw-mute", "true", "route.hw-volume", hardware] }]);
+        let bluetooth = |step: bool| json!([{ "direction": "Output", "device": 3, "props": if step { json!({ "volumeStep": 0.0078125 }) } else { json!({ "mute": false }) } }]);
+        let (card, mac, cube) = (Curve::Mac(45.0), Curve::default(), Curve::Cube);
+        for (api, routes, curve) in [
+            ("alsa", alsa("Output", 3, "true"), card),
+            // Not heard yet, or of another place or direction: the card's, which it nearly always is.
+            ("alsa", json!([]), card),
+            ("alsa", alsa("Output", 4, "false"), card),
+            ("alsa", alsa("Input", 3, "false"), card),
+            // Software volume: the card's control has no part in it.
+            ("alsa", alsa("Output", 3, "false"), mac),
+            ("bluez5", bluetooth(true), cube),
+            ("bluez5", json!([]), cube),
+            ("bluez5", bluetooth(false), mac),
+        ] {
+            let mut m = Model::default();
+            m.apply(defaults("speakers"));
+            m.apply(card_of(api, routes.clone()));
+            // (The card of the checks is read from a file in the real run, here given.)
+            m.cards.get_mut(&50).unwrap().curve = Some((7, card));
+            m.apply(placed(41, "speakers", 0.064, 3));
+            let want = (curve.position(0.064) * 1000.0).round() / 1000.0;
+            assert_eq!(m.line()["value"]["volume"], json!(want), "{api} {routes}");
+            assert_eq!(m.output_curve(), curve, "{api} {routes}");
+        }
+        // The same gain at 40 % of today: 22 % on 45 dB, 39 % where the range is not known.
+        assert_eq!([card, mac, cube].map(|c| (c.position(0.064) * 100.0).round()), [22.0, 39.0, 40.0]);
+        assert_eq!([tool_volume(card, 0.25), tool_volume(mac, 0.0), tool_volume(cube, 0.25)], ["0.421697", "0.000000", "0.250"]);
+        // No card: a socket made in software.
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(41, "speakers", 0.064, false));
+        assert_eq!(m.output_curve(), mac);
+    }
+
+    #[test]
+    fn a_card_answer_is_read_from_its_record() {
+        let card = Recorded(json!({ "controls": [[3, "PCM Playback Volume"]], "tlv": { "3": [4, 8, -4500, 0] } }));
+        assert_eq!(loudness::range_of(&card), Some(45.0));
+        assert_eq!(loudness::range_of(&Recorded(json!({ "controls": [[3, "PCM Playback Volume"]] }))), None);
+    }
+
     #[test]
     fn the_default_output() {
         let mut m = Model::default();
         m.apply(defaults("speakers"));
         m.apply(node(40, "headphones", 1.0, false));
         m.apply(node(41, "speakers", 0.064, false));
-        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.4, "isMuted": false }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.389, "isMuted": false }));
         assert_eq!(m.output_node(), Some(41));
     }
 

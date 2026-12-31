@@ -139,6 +139,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
+sys.path.insert(0, STANDIN)
+from curve import figure  # noqa: E402  (what a position is to the stand-in tool)
 CLOCK_SET_ON = os.path.join(HERE, "app", "clockSetOn.cjs")
 
 
@@ -1131,18 +1133,18 @@ def volume_checks(bar, ours, sound, lights):
 
     held, is_down_only, seen, held_writes = held_key("Volume, 50%")
     check("menubar.volume-held-key",
-          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 0.500"],
+          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 " + figure(8 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
     open(os.path.join(sound, "slow"), "w").close()
     held, is_down_only, seen, held_writes = held_key("Volume, 6%")
     os.remove(os.path.join(sound, "slow"))
     check("menubar.volume-held-key-slow-writes",
-          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 0.438", "set-volume 29 0.062"],
+          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 " + figure(7 / 16), "set-volume 29 " + figure(1 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
 
     # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
     gone_before = label_once(bar, "bar-overlay-change", None, 5)
-    told = sound_control(sound, "volume 0.25")
+    told = sound_control(sound, "volume " + figure(0.25))
     changed = time.time()
     elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
     gone = label_once(bar, "bar-overlay-change", None, 5)

@@ -687,7 +687,8 @@ shares no build with the renderer.
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
-  (`src/volume.rs`, whose top has the rules).
+  (`src/volume.rs`, whose top has the rules). A percent is a slider's position, on the curve the bar and
+  Settings have (`desktop/system/README.md`, "What a position means"; T2922).
 - **What the lock and the sign-in screen say** (T2709; `src/spoken.rs`, whose top has the rules; step
   `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
   has those that wait said as one, only at those screens and with the reader on, and nothing on a screen that is

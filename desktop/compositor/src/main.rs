@@ -73,6 +73,9 @@ mod launched;
 mod launcher;
 mod letters;
 mod lines;
+// The system helper's code of what a volume's position means: one for both (volume.rs).
+#[path = "../../system/helper/src/loudness.rs"]
+mod loudness;
 mod menu_key;
 mod minimize;
 mod numbers;
