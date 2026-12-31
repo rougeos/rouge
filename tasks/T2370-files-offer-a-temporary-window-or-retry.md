@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T07:21Z
+updated: 2026-12-31T07:28Z
+blocked: Wait for the combined landing and installed checks on both processors. The first piece covers a failed new row write after the database opens. Startup failure, real disk pressure, sign-out and the older backup policy for moving visits to the reserve are still open.
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
@@ -77,3 +78,7 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-31T07:21Z Prepared the combined branch at 53c8513d77 over the desktop 85 group. Running both Linux checks with Add to Dock in gh-52922688336 gh-52922707315 . Allow through 07:34 UTC. The x86_64 window trial is 52922560677.
 - 2026-12-31T07:21Z I checked both runs. Every busy dialog picture matched across both choices on both processors. The two ways to open Work looked identical on each processor. Temporary saved no row. Retry after releasing the writer saved one Work row. This was a real Linux window in a generated Home, not an installed account or a disk filled to capacity.
 - 2026-12-31T07:21Z checked: Review the choice between Retry and a temporary window with the owner. No standing notice in the temporary window. Keep the requested folder and let another launch try normal saving.
+- 2026-12-31T07:24Z At 07:24 UTC the x86_64 trial had waited over three minutes for a full native build. The arm64 runner reused Kit run 52919454686 and passed 925 tests. The x86_64 runner found no matching build. Deadline remains 07:34 UTC.
+- 2026-12-31T07:27Z I read both combined results on 53c8513d77. Each passed 925 Files tests, types and the bundle with one Mac fallback skipped. All 157 messages in each catalog passed. The x86_64 job built the missing module in 171 seconds. Its command took 269 seconds against 39 on arm64 with the matching module.
+- 2026-12-31T07:27Z blocked: Wait for the combined landing and installed checks on both processors. The first piece covers a failed new row write after the database opens. Startup failure, real disk pressure, sign-out and the older backup policy for moving visits to the reserve are still open.
+- 2026-12-31T07:28Z In the desktop's 85th build since 53c8513d77. Its full run on both processors is still to come.

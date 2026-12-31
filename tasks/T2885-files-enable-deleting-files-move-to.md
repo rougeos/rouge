@@ -5,8 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:23Z
+updated: 2026-12-31T07:26Z
+blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
+waiting: the owner
 parent: T1451
+preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Empty Trash
 ---
 
 ## Goal
@@ -18,6 +21,12 @@ Owner, 2026-12-30 (M1 Air on Image 34):
 we're missing a trash in the dock, and the ability to delete files from Files.
 
 Coordinate with OS on the second half of T783 (which currently blocks T1451 by leaving fresh accounts without the private Trash mount) and with Kit on the Dock Trash item, so a user on M1 Air can move files to Trash, view Trash, put items back, and empty Trash from Files.
+
+## Thread
+
+- 2026-12-31T07:26Z agent, iteration 1: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
+  - In the Move to Trash example, right-click Weekend notes.md and choose Move to Trash. Open Trash under Locations, select the note and click Put Back.
+  - In the Keep both files example, Home already has a Garden plan.pdf. Check the proposed new name. The Empty Trash example shows the warning you would see before deleting all four items. Cancel is the default. Only sample files change.
 
 ## Done when
 
@@ -35,3 +44,9 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T07:22Z Proposed the Files interface to OS and Kit. Count payloads up to 1,000, including those missing their original location. Do not count a record without a corresponding item. Watch for changes while subscribed and release at sign-out. The dock requests confirmation in Files. A drop waits for an actual outcome and never silently retries.
 - 2026-12-31T07:23Z The sample uses the existing List menu and a separate Trash table with original folders and dates. The preview offers the shortcut from T081 and Delete only while the list has focus. The Empty Trash dialog uses Kit’s Cancel default.
 - 2026-12-31T07:23Z Correction from Kit after reading the drag support. The dock receives the dropped paths. It cannot pass the drag itself. Keep dropping unavailable until Kit supports dragging Files selections and Files can match the offer and identities. Open and request confirmation to empty can go first. Kit T2889 covers removing only the confirmed item.
+- 2026-12-31T07:25Z The four canvas entries on kit/t2885-trash passed the Files type check and rendered offscreen in light and dark. I also inspected Move to Trash in the row menu.
+  - Only sample Home files move. Put Back reveals the restored item. Keep Both proposes a free name. Empty Trash counts every item and defaults to Cancel.
+  - No real files, system calls, interactive tests or installed images were involved. The Apps coordinator has the preview for review.
+- 2026-12-31T07:26Z preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Empty Trash
+- 2026-12-31T07:26Z I read the preview code and checked Home, Trash, the name conflict and the confirmation. The sample moves one Home file at a time. Single-item permanent deletion, unavailable locations and the dock remain separate.
+- 2026-12-31T07:26Z blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
