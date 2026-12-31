@@ -71,7 +71,7 @@ const Box = tiwi.view`
   items-start
   gap-2
   p-4
-  bg-window
+  bg-[#e0e0e0]
 `;
 
 const Aside = tiwi.view`
@@ -79,7 +79,7 @@ const Aside = tiwi.view`
   top-10
   start-96
   size-10
-  bg-window
+  bg-[#e0e0e0]
 `;
 
 //
