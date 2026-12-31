@@ -2,10 +2,10 @@
 id: T2919
 title: Databases: an app of an older image opens what a newer one has written
 status: in-progress
-owner: t2919-older-apps
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:49Z
+updated: 2026-12-31T11:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -72,3 +72,8 @@ Lean: 1
   - Repair pushed on kit/t2919-older-apps (629cf97fe5): the kit remembers refused windows in the app's data folder for 30 days (64 at most) and offers them again. Unit test and clippy pass; the behaviour check with a compositor is running.
 - 2026-12-31T10:49Z Window repair checked on a hosted arm64 runner at 629cf97fe5: unit test, clippy, restore and window-names behaviour checks all pass, restore.refused included (it failed before the change).
   - Still waiting for the full kit run of the desktop-store commits.
+- 2026-12-31T11:23Z Full kit run 52945426795 at 8214a21419 (the desktop-store commits) is green on arm64, x86_64 and macOS, the dock's and bar's parts included.
+  - The later commits (the helper, the refused windows) are not covered by a full run: they were checked by hosted runs of their own. The head is 629cf97fe5.
+- 2026-12-31T11:27Z Read by the coordinator and joined to the 86th build: the desktop's store, the steps for an app's database, and refused windows kept for 30 days. Left: the build's whole runs, and the owner's answer on the older copy of notes.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

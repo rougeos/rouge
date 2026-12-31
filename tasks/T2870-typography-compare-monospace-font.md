@@ -5,7 +5,7 @@ status: in-progress
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:12Z
+updated: 2026-12-31T11:46Z
 waiting: the owner
 preview: canvas kit/t2870-mono-fonts: Monospace fallback fonts; Monospace fallback fonts side by side; Monospace fonts; Monospace fonts side by side
 priority: high
@@ -80,12 +80,36 @@ Keep candidate font files on the preview branch only until the owner decides; if
   - Not checked yet: on the image itself, that ❯ behind Noto really comes from DejaVu, as drawn here. The small gaps in the tables go away with T2933.
   - If you want a lean: Noto Sans Mono, with DejaVu for ❯ and ✘. Nothing is built until you say.
   - Your turn: which one?
+- 2026-12-31T11:42Z owner: What would be the 3rd fallback for the missing Noto Sans characters?
+- 2026-12-31T11:43Z agent, state: seen
+- 2026-12-31T11:43Z agent: I suggest DejaVu Sans Mono third: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono. It is already on the image, so it adds no file.
+  - It matters for more than the ❯ and ✘ I named before. I checked 65 signs that prompts and command-line tools use. Noto and Commit Mono together lack 24 of them, among them ❯ ✘ ➜ ⚡ ⚠ ☐ ☑ ✻ ✳ ✢. DejaVu has 17 of the 24.
+  - Seven are in none of the three: ⎿ ⏺ ⏵ ⏸ ✨ ⧉ ☰. For those the system looks through its other fonts, the emoji font among them. I have not yet seen on the image which one it takes for each.
+  - Chinese, Japanese and Korean come from Noto's own fonts for them, as today.
+  - We would name DejaVu in the order ourselves. Today the image names only Noto Sans Mono for monospace text and leaves the rest to the system's search.
+  - In the preview, "Noto Sans Mono" already shows it this way, with ❯ and ✘ drawn by DejaVu.
+  - Is Commit Mono, Noto Sans Mono, DejaVu Sans Mono the order you want? If so I start the switch, and check the seven signs on the image.
+- 2026-12-31T11:43Z agent, state: your turn: is this the order you want?
+- 2026-12-31T11:43Z agent: A correction to my list: ➜ is not among the missing signs. The arrows that Noto and Commit Mono lack are ➤ and ➔, and DejaVu has both. The counts and the suggestion stay the same.
+- 2026-12-31T11:43Z agent, state: your turn: is this the order you want?
+- 2026-12-31T11:45Z owner: Ok. Go for Commit Mono > Noto > DejaVu.
+- 2026-12-31T11:45Z owner: Is it worth creating a unified Noto/DejaVu font that combines the missing characters rather than shipping the whole thing? Or should we ship a few mono fonts with the OS regardless?
+- 2026-12-31T11:46Z owner: By the way, we haven't discussed default fonts that Rouge will ship with. Get lead coordinator to schedule a task/agent to research and offer options.
+- 2026-12-31T11:46Z agent, state: seen, starting
+- 2026-12-31T11:46Z agent: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono: recorded, and the switch starts now (T2934).
+  - On one combined font: I would not make one.
+  - Both fonts are already on the image in full, for web pages and other programs. A combined one would be one more file, not one less.
+  - The size at stake is small: the regular and bold files of both, and Noto's two weights between, are about 3 MB together.
+  - A font behind Commit Mono is meant to be opened only when a character needs it, so having it on the disk costs no memory.
+  - We would have to make it again at every new version of either font.
+  - So yes, I would have a few complete monospace fonts on the system regardless. Which ones a person finds there belongs in the research on default fonts.
+  - On that research: I have asked the lead coordinator to schedule it, with options for you to choose from.
 
 ## Done when
 
 - [x] Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
 - [x] Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.
-- [ ] Record the owner's font choice and update D62 (and follow-up rollout tasks if switching from Fira Code).
+- [x] Record the owner's font choice and update D62 (and follow-up rollout tasks if switching from Fira Code).
 
 ## Log
 
@@ -109,3 +133,8 @@ Keep candidate font files on the preview branch only until the owner decides; if
   - New entries show Commit Mono with each of five fallbacks behind it, one at a time and side by side, light and dark.
   - Nothing is chosen. JetBrains Mono is not approved as the fallback.
   - Looked at off screen only; the native module is current, so the preview opens without compiling.
+- 2026-12-31T11:43Z Measured from the font files: of 65 signs that prompts and command-line tools use, Commit Mono with Noto Sans Mono lacks 24, and with DejaVu Sans Mono behind them 7. Suggested DejaVu as the third; the order is the owner's to confirm.
+- 2026-12-31T11:46Z checked: Record the owner's font choice and update D62 (and follow-up rollout tasks if switching from Fira Code).
+- 2026-12-31T11:46Z The owner, 2026-12-31 11:45Z: "Ok. Go for Commit Mono > Noto > DejaVu."
+  - Recorded in D492. The switch is T2934.
+  - The owner also asked for research on the default fonts that the system ships with, scheduled by the lead coordinator; passed on.

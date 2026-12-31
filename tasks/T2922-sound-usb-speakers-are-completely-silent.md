@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:57Z
+updated: 2026-12-31T11:37Z
 ---
 
 ## Goal
@@ -69,3 +69,4 @@ Lean: 1
   - Now: the checks on hosted runners, both processors.
 - 2026-12-31T10:57Z Checks so far: the compositor's run is green on both processors; the helper's tests and the real sound server pass.
   - The framework run found old test figures (positions and the tool's figures); they are corrected and the run is repeated.
+- 2026-12-31T11:37Z Every arm64 check of the framework passed, the bar's and the sound menu's included. x86_64 is running.

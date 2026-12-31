@@ -5,7 +5,8 @@ status: in-progress
 owner: t2915-pill-border
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:00Z
+updated: 2026-12-31T11:23Z
+waiting: the owner
 parent: T555
 preview: canvas kit/t2915-pill-border: Pill edge: the options side by side; Pill edge: in motion; Pill edge: around a camera housing; Pill edge: every pill
 ---
@@ -19,6 +20,17 @@ Owner, 2026-12-31 (M1 Air on Image 34):
 Also, we need a task to work on adding a little grey transparent border on the expanded now playing (and other such pills) so that they're visible on top of dark content.
 
 Start with a quick Open Preview showing the expanded Now Playing pill and companion OSD/notch pills over pure black, dark grey, mid-tone, and light backgrounds (in both 1x and 2x scale), comparing subtle translucent grey hairline/1pt border options, and apply consistently across all matching pills once approved.
+
+## Thread
+
+- 2026-12-31T11:23Z agent, iteration 1: A thin light edge on the black pills under the bar, so that they show over dark windows. It comes out from under the bar with the pill and goes back in with it.
+  - Open "Pill edge: the options side by side". A: half a point, white at 20%, the same edge as our dark menus. B: 1 point, white at 20%. C: 1 point, white at 10%. Today: none.
+  - A is very faint. Over a dark photo I could hardly see it in the pictures; B shows plainly on dark gray, and also over pure black.
+  - "In motion" shows it at normal speed and six times slower. "Around a camera housing" shows that no line crosses the bar.
+  - No shadow is added, and the pills move as before.
+  - Only the laptop can show how strong the edge looks on its screen, and how it meets the camera housing.
+  - If you want a lean: B, since the reason for the edge is that you can see the pill. A matches the menus better.
+  - Your turn: A, B or C?
 
 ## Done when
 
@@ -44,3 +56,5 @@ Start with a quick Open Preview showing the expanded Now Playing pill and compan
   - Preview ready; the iteration is for the coordinator to post.
 - 2026-12-31T11:00Z Found in the enlarged frames: the edge still faded out as a shape went back (and came 100 ms late on the way out), though the bar's line already hides it.
   - The fade is removed. The six movements are being taken again on a hosted runner, with a check that a shape under the bar always has its edge.
+- 2026-12-31T11:21Z Edge without a fade, at 9dc9dc46dd (hosted run gh-52952435137, A and B, six movements): no edge pixel on the bar in any frame, and every frame with a shape under the bar has its edge.
+  - The shapes move as on the base branch (within 1.9 pt while sampled in wall time, exactly at rest). Preview ready; the iteration waits for the coordinator to post it.

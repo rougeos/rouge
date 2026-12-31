@@ -2,10 +2,10 @@
 id: T2902
 title: Video and Now Playing — Share a clickable playback bar
 status: in-progress
-owner: t2902-playback-bar
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:48Z
+updated: 2026-12-31T11:50Z
 parent: T504
 ---
 
@@ -47,3 +47,5 @@ ProgressBar only displays a value. Slider has a knob. Now Playing already handle
 - 2026-12-31T10:30Z A unit test that counts renders found that the bar rendered at each step of its fill; fixed. The same count in the test app had read 0 because that build does not report renders, so it is gone. Every other taken-out behavior turned its check red on both processors. Running the final checks.
 - 2026-12-31T10:46Z Final checks green on both processors: unit tests, types, pointer, keyboard, screen reader and movement checks, and the menu bar's six pictures unchanged. The form of the props is settled and Video can move to PlaybackBar. Ready for review on kit/t2902-playback-bar.
 - 2026-12-31T10:48Z Read by the coordinator and accepted for the 86th build. Video can move to it.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2879-link-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:11Z
+updated: 2026-12-31T11:21Z
 parent: T2812
 ---
 
@@ -50,3 +50,6 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
 - 2026-12-31T11:11Z Seven repairs done on kit/t2879-link-front at 5a02fa75bd.
   - The desktop run with x86_64 passed (52952472044); hosted builds and tests passed on both processors.
   - The text for one more outside reading is ready in the worktree. Not tried on the test PC. Waiting for the coordinator.
+- 2026-12-31T11:21Z The third outside reading is in. It found no broken rule in what it was shown.
+  - One gap to repair: a browser's window that comes back on another desktop neither comes forward nor asks for attention after a click on a link.
+  - The smaller points, and three that OS wants confirmed, are with the agent. It joins the 86th build after that.

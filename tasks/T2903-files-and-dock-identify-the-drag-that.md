@@ -2,10 +2,10 @@
 id: T2903
 title: Files and Dock — Identify the drag that reached Trash
 status: in-progress
-owner: t2888-drag-files
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:44Z
+updated: 2026-12-31T11:50Z
 parent: T2885
 ---
 
@@ -42,3 +42,5 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
   - Both drag parts, 46 checks, pass on arm64 and x86_64 (gh-52945082401, gh-52945131272); cargo test -p kit-core passes on both (gh-52945172487, gh-52945224298); the two new checks are red without the repair (gh-52945272694).
   - An open drag in a list of 10,000 rows costs 107 ns a batch; 0.21 ms once when rows have moved (gh-52945311205).
 - 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

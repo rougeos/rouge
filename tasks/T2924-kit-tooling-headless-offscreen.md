@@ -2,10 +2,10 @@
 id: T2924
 title: Kit tooling: headless offscreen screenshot and animation capture on macOS (no focus-stealing windows)
 status: in-progress
-owner: t2924-offscreen-film
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:08Z
+updated: 2026-12-31T11:50Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ Design and build a headless offscreen capture runner/API (using offscreen Metal/
   - Left for the coordinator: the sentence for AGENTS.md, a full CI run, landing.
 - 2026-12-31T11:08Z checked: Add a headless offscreen capture mode/tool in kit/ that renders a bundle/canvas entry at a requested size, scale, and frame pace (or virtual-clock timestamps) to PNG frames/strip without opening a visible window, Dock icon, or stealing focus on macOS.
 - 2026-12-31T11:08Z checked: Verify on macOS that capturing an animated entry steals zero focus, creates zero visible windows, leaves zero orphan processes, and produces accurate frames.
+- 2026-12-31T11:23Z Read by the coordinator and joined to the 86th build, with the rule in AGENTS.md. Left: the build's whole runs.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

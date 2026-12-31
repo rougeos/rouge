@@ -5,9 +5,8 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T11:09Z
-waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest
+updated: 2026-12-31T11:47Z
+preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -274,6 +273,19 @@ Lean: 1
   - Wallpaper: a new one fades in, in both previews. The real wallpaper is being built (T2930). There is a plan for keeping the thumbnails.
   - Not seen in movement yet: A beside B while scrolling. That is best judged by your hand.
   - Your turn: A or B? I lean to A if the words stay readable enough for you. And may the colored icons go, or do you want them back?
+- 2026-12-31T11:17Z owner: Yes that's better!
+  - Let's go for progressive blur.
+  - Why did all the icons change? I still want the color icons like before, and the separations.
+  - Find a way to shorten the file history line. Maybe "on the system drive"?
+  - For agents, call the section: "Usage" rather than This month. I also don't think we need the first "Your agents" row.
+  - When I open settings pages they scroll the content to the bottom.
+  - Content should also scroll fade at the bottom. Content should also support back gestures, using the overlay mode.
+- 2026-12-31T11:18Z agent, state: seen
+- 2026-12-31T11:18Z agent: Progressive blur it is. The colored icons and the separations come back.
+  - Why they changed: I took "the standard sidebar" to the letter, and the library's has neither. They go into the library's sidebar now, so you get both.
+  - Pages that open at the bottom are a fault; that is looked at first.
+  - Back gestures: I take "overlay" to be the round arrow drawn over the page, which stays still, and not the page that slides away. Say so if you meant the other.
+- 2026-12-31T11:18Z agent, state: Working on all of it: pages opening at the bottom first, then the icons, the fade, the texts and the back gesture
 
 ## Done when
 
@@ -614,3 +626,12 @@ Lean: 1
   - Agents has no Spending tab; a short monthly summary, and each agent's own page.
   - A new wallpaper fades in on both previews.
   - Stills of all entries, light and dark, no failure; sidebar press, scrolling, the agent page and the fade tried on a hosted Linux runner.
+- 2026-12-31T11:18Z The owner, 2026-12-31 11:17Z, on round 15, word for word:
+  - "Yes that's better! Let's go for progressive blur."
+  - "Why did all the icons change? I still want the color icons like before, and the separations."
+  - "Find a way to shorten the file history line. Maybe \"on the system drive\"?"
+  - "For agents, call the section: \"Usage\" rather than This month. I also don't think we need the first \"Your agents\" row."
+  - "When I open settings pages they scroll the content to the bottom."
+  - "Content should also scroll fade at the bottom. Content should also support back gestures, using the overlay mode."
+- 2026-12-31T11:31Z Round 16: why pages opened at the bottom: the entry "tabs over a long page" asks its windows to start scrolled, and that was given to every page opened after, too. Repaired; a check in a real window was red before. Also done: the library sidebar has coloured tiles, initials and gaps between groups (a sidebar without them keeps its pixels), the page fades at its bottom, File History is one line (German too), Agents says Usage, the Your Agents row is gone, and the material choice for the tabs is out. Next: the back gesture.
+- 2026-12-31T11:47Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest

@@ -2,10 +2,10 @@
 id: T2918
 title: Terminal control: the measured size before a session is attached
 status: in-progress
-owner: terminal-first-size
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:44Z
+updated: 2026-12-31T11:50Z
 parent: T2916
 ---
 
@@ -37,3 +37,5 @@ This adds one call for the app: the view's size at its first layout. The app the
 - 2026-12-31T10:28Z Red run on x86_64 too (gh-52947370806): with the two rules taken out, the same three core tests and the one-size window check fail. Head b9a6ba3168.
 - 2026-12-31T10:29Z Red run on x86_64 too (gh-52947370806): with the two rules taken out, two core tests and the one-size window check fail (the third failure of the arm64 red run was the older test, since fixed). Head b9a6ba3168.
 - 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

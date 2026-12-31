@@ -5,8 +5,7 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T11:15Z
-waiting: the owner
+updated: 2026-12-31T11:44Z
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -47,6 +46,10 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - Not checked: dragging a real window's edge on the Mac. The preview's Narrow Window switch changes the width.
   - The first version, with its faults repaired, is on its way into image 36. This look comes after it.
   - Your turn: A or B, and is the resting text light enough?
+- 2026-12-31T11:20Z owner: - The close button should consistent padding.
+  - Min tab size could be smaller.
+  - Let's try without the select state animation, but let's keep the new tab animation.
+- 2026-12-31T11:21Z agent, state: Working on all three: even padding round the close button, smaller tabs, and no movement when another tab is selected. A and B both stay to compare
 
 ## Done when
 
@@ -85,3 +88,9 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-31T11:02Z Round 2 is on the preview's branch (009f1c97c1): no glide on a new width, the close button at the control size below the tab's, a tab under the pointer filled with primary ink, and the track beside it to compare. Stills drawn on a hosted runner. Not posted: the coordinator looks first.
 - 2026-12-31T11:12Z First version is final at f170d3311b on kit/t2814-tabs-v1: the tabs' part passes on arm64 and x86_64 (hosted runs 52952742172 and 52952749894), the default pictures are the same bytes as before, and the no-glide check is red without its repair.
 - 2026-12-31T11:15Z v1's repairs (f170d3311b) are merged into the branch for image 36 (625e50dce7). The tabs' part passed on both processors; the whole kit run 52954528971 is going.
+- 2026-12-31T11:21Z The owner, 2026-12-31 11:20Z, on iteration 2, word for word:
+  - "The close button should consistent padding."
+  - "Min tab size could be smaller."
+  - "Let's try without the select state animation, but let's keep the new tab animation."
+  - Not answered yet: A or B, and how light the resting text is.
+- 2026-12-31T11:44Z Round 3 (even padding round the close button, smaller tabs, no movement of the selection) is not ready to show: its checks failed on both processors, in the tabs' widths and in where the selection is while a tab is added or closed. Being looked into; it is posted when the checks and the pictures are right.

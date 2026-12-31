@@ -5,7 +5,7 @@ status: in-progress
 owner: t2933-box-drawing
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:52Z
+updated: 2026-12-31T11:33Z
 parent: T2870
 ---
 
@@ -29,3 +29,4 @@ Terminal should draw these characters itself, made to fit the cell, and take non
 
 - 2026-12-31T10:52Z started
 - 2026-12-31T10:52Z First version pushed on kit/t2933-box-drawing: Terminal draws lines, blocks, braille, wedges and sextants itself. Building and checking it now on a hosted runner.
+- 2026-12-31T11:33Z Arm64 and x86 checks: 22 of 23 passed on the first try; the one failure was the test itself (a slant goes a little past its corner). Stills off screen look joined. Waiting on the second runs for the corrected check, clippy and figures. Full screens of braille cost far more than letters on the software painter; see the final numbers.

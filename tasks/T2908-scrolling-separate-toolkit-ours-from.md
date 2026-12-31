@@ -2,10 +2,10 @@
 id: T2908
 title: Scrolling: separate Toolkit::Ours from Unknown and calibrate GPUI (Sonora) scroll multiplier
 status: in-progress
-owner: t2908-toolkit-scroll
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:15Z
+updated: 2026-12-31T11:50Z
 parent: T271
 ---
 
@@ -56,3 +56,6 @@ Scope:
   - The released Sonora is recognised on both. Reading the program delays no window and takes under 0.2 s for 117 MB even from a cold disk; no large non-GPUI program tried was mistaken for one.
   - Sonora is still 1.5 times ours because of its own number; asking its makers is the owner's call, and the row is in the compositor's list of changes to report.
   - Head 27d7634367 on kit/t2908-toolkit-scroll, for build 86. Left for the real laptop: how it feels.
+- 2026-12-31T11:23Z Read by the coordinator and joined to the 86th build. Left: the build's whole runs, and how it feels on the laptop.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

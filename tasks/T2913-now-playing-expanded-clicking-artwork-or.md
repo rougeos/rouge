@@ -2,10 +2,10 @@
 id: T2913
 title: Now playing expanded: clicking artwork or title/artist opens the playing app
 status: in-progress
-owner: t2913-open-player
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:44Z
+updated: 2026-12-31T11:50Z
 parent: T555
 ---
 
@@ -35,3 +35,5 @@ Use the known playing app identity (from T825 / MPRIS player ownership) to activ
   - New checks pass on arm64 and x86_64; the ones for opening the app fail on the old source.
   - The dock's unit tests pass on arm64 and its behaviour checks on x86_64. On arm64 the dock's behaviour checks were not judged: the job had no compositor.
 - 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
