@@ -8,7 +8,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { log, openSqliteSync, peekSqlite } from "@rouge-kit/react/platform";
-import { createDatabase, type Database, type FileSpec, type Row, type Store, type Table } from "./store.ts";
+import { columnsOf, create, createDatabase, insert, readTable, type Database, type FileSpec, type Row, type Store, type Table } from "./store.ts";
 
 export type { Row, Store, Table } from "./store.ts";
 
@@ -16,8 +16,8 @@ export type { Row, Store, Table } from "./store.ts";
 // Constants.
 //
 
-/** The files, by name, in the person's folder. A part that changes a table of one raises its version
- *  here (the page, "A table's new version"). */
+/** The files, by name, in the person's folder. A change to a table that an older desktop cannot read raises
+ *  its file's version here; a column more does not (the page, "A table's new version"). */
 const FILES: Readonly<Record<string, FileSpec>> = {
   // What the notices say: in no backup and no history.
   notices: { path: "config/cache/desktop/notices.db", version: 1 },
@@ -75,14 +75,15 @@ export function giveTables(tables: readonly Table[]): Promise<Store> {
   return database.give(tables);
 }
 
-/** The rows of the table `name` as its file holds them, in the caller's pass: for the space a part keeps
+/** The rows of `table` as its file holds them, in the caller's pass: for the space a part keeps
  *  from the windows, which has to be in the program's first commit. The thread that draws takes the next
  *  one only after its first frame, 2 s later where there is no graphics processor (T2434). No file: no
- *  rows.
+ *  rows. A column that the file lacks has its default, and one that is not known here is not read.
  *
  *  Undefined where the store has to say: another process has the file, it is not as this program knows
  *  it, or a part has given a table of it. So it is asked before `giveTables`. */
-export function rowsAtStart<R extends Row>(file: string, name: string): readonly R[] | undefined {
+export function rowsAtStart<R extends Row>(table: Table): readonly R[] | undefined {
+  const { file, name } = table;
   const path = pathOf(file);
   if (given.has(file)) {
     return undefined;
@@ -90,18 +91,26 @@ export function rowsAtStart<R extends Row>(file: string, name: string): readonly
   if (!existsSync(path)) {
     return [];
   }
+  // The table as this program has it, to tell its columns and to give them their defaults.
+  const known = openSqliteSync(":memory:");
   try {
-    return peekSqlite(
+    known.exec(create(table));
+    const columns = columnsOf(known.all.bind(known), name);
+    const rows = peekSqlite(
       path,
       all => {
         const [{ user_version: version }] = all("PRAGMA user_version") as [{ user_version: number }];
-        return version === FILES[file]!.version ? (all(`SELECT * FROM ${name}`) as R[]) : undefined;
+        return version === FILES[file]!.version ? readTable(all, name, columns).rows : undefined;
       },
       { openWaitMs: 0 },
     );
+    rows?.forEach(row => known.run(...insert(name, row)));
+    return rows && (known.all(`SELECT * FROM ${name}`) as R[]);
   } catch {
     // The store opens the same file next, and logs what is wrong with it.
     return undefined;
+  } finally {
+    known.close();
   }
 }
 

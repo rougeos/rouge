@@ -6,6 +6,10 @@
 // - A write to a file that fails (a full disk) ends nothing: the rows stay marked, and are
 //   written with the next change, and once a few minutes later. No timer runs while nothing waits.
 // - A broken file is put aside as `<file>.broken-N`, never deleted, and a new one made.
+// - A file may hold columns this program does not know, from a newer version that was left
+//   (kit/docs/proposals/databases-going-back.md). Columns are read and written by name, so an unknown
+//   one keeps its value. One that a row cannot be added without (NOT NULL with no default, or a part
+//   of the key) leaves the file as below. A column that a file of the same version lacks is added.
 // - A file of a newer version than this program knows is left as it is, and so is one that cannot
 //   be used for another reason: a full disk, rights, another process has it, or a sound file whose
 //   rows do not fit the tables given. What it would hold is then in memory only, for this run, and
@@ -16,6 +20,15 @@ import { existsSync, renameSync } from "node:fs";
 //
 // Types.
 //
+
+/** A column of a table, as SQLite tells of it (`pragma_table_info`). */
+interface Column {
+  readonly name: string;
+  readonly type: string;
+  readonly isRequired: number;
+  readonly fallback: string | null;
+  readonly key: number;
+}
 
 /** The part of a SQLite connection that is used here (`SyncDb` of @rouge-kit/react/platform). */
 export interface Sqlite {
@@ -117,6 +130,12 @@ class Broken extends Error {
   override readonly name = "Broken";
 }
 
+/** A sound file whose columns this program cannot live with. Its message names a table and a column
+ *  and nothing of a row. */
+class Unfit extends Error {
+  override readonly name = "Unfit";
+}
+
 /** What went wrong, for a log line: the error's name and SQLite's number. What an error says may hold a
  *  notice's words. */
 export function faultOf(error: unknown): string {
@@ -143,23 +162,67 @@ function putAside(path: string): void {
   }
 }
 
-const create = ({ name, columns }: Omit<Table, "file">) => `CREATE TABLE IF NOT EXISTS ${name} (${columns});`;
+export const create = ({ name, columns }: Omit<Table, "file">) => `CREATE TABLE IF NOT EXISTS ${name} (${columns});`;
 
-const insert = (table: string, row: Row) =>
+export const insert = (table: string, row: Row) =>
   [`INSERT OR REPLACE INTO ${table} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => "?").join()})`, Object.values(row)] as const;
 
-/** Makes what the file does not have of the tables, and reads their rows. */
-function load(file: Sqlite, tables: readonly Table[]): [string, Row[]][] {
+/** As `insert`, for a file: a row that is there keeps what stands in the columns not named here. */
+function upsert(table: string, row: Row) {
+  const names = Object.keys(row);
+  const set = names.filter(name => name !== "id").map(name => `${name} = excluded.${name}`);
+  const then = set.length ? `UPDATE SET ${set.join()}` : "NOTHING";
+  return [`INSERT INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()}) ON CONFLICT(id) DO ${then}`, Object.values(row)] as const;
+}
+
+export const columnsOf = (all: Sqlite["all"], table: string) =>
+  all('SELECT name, type, "notnull" AS isRequired, dflt_value AS fallback, pk AS key FROM pragma_table_info(?)', [table]) as Column[];
+
+/** The rows of `table` as a file has them, in the columns `known` to this program, and those of them
+ *  that the file lacks. Nothing is written. Throws `Unfit` where the file cannot be lived with. */
+export function readTable(all: Sqlite["all"], table: string, known: readonly Column[]): { rows: Row[]; missing: Column[] } {
+  const held = columnsOf(all, table);
+  if (held.length === 0) {
+    return { rows: [], missing: [] };
+  }
+  const isIn = (columns: readonly Column[], { name }: Column) => columns.some(column => column.name === name);
+  const unknown = held.find(column => !isIn(known, column) && (column.key > 0 || (column.isRequired && column.fallback === null)));
+  if (unknown) {
+    throw new Unfit(`${table}.${unknown.name} is a column not known here, with no default`);
+  }
+  const missing = known.filter(column => !isIn(held, column));
+  const lost = missing.find(column => column.key > 0 || (column.isRequired && column.fallback === null));
+  if (lost) {
+    throw new Unfit(`${table}.${lost.name} is not in the file and has no default`);
+  }
+  const names = known.filter(column => isIn(held, column)).map(({ name }) => name);
+  return { rows: all(`SELECT ${names.join()} FROM ${table}`) as Row[], missing };
+}
+
+/** Reads the rows of `tables` and shows them, then makes what the file does not have of them: in that
+ *  order, so that a file whose rows cannot be shown is left byte for byte. */
+function load(file: Sqlite, tables: readonly Table[], shown: Shown, show: Show): void {
+  const read = tables.map(table => {
+    const known = columnsOf(shown.all, table.name);
+    return { table, ...readTable(file.all, table.name, known) };
+  });
+  show(read.map(({ table, rows }) => [table.name, rows]));
   file.exec(tables.map(create).join(""));
-  return tables.map(({ name }) => [name, file.all(`SELECT * FROM ${name}`) as Row[]]);
+  for (const { table, missing } of read) {
+    for (const { name, type, isRequired, fallback } of missing) {
+      const rest = `${isRequired ? " NOT NULL" : ""}${fallback === null ? "" : ` DEFAULT (${fallback})`}`;
+      file.exec(`ALTER TABLE ${table.name} ADD COLUMN ${name} ${type}${rest}`);
+    }
+  }
 }
 
 const inMemory = (name: string) => `so the ${name} are in memory only`;
-const cannotBeUsed = (name: string, error: unknown) => `[${name}] the file cannot be used, ${inMemory(name)}: ${faultOf(error)}`;
+const cannotBeUsed = (name: string, error: unknown) =>
+  `[${name}] the file cannot be used, ${inMemory(name)}: ${error instanceof Unfit ? error.message : faultOf(error)}`;
 
 /** Opens the file and shows what it holds of the tables; undefined where it cannot be used, with why in
  *  the log. */
-async function openFile(name: string, { path, version }: FileSpec, tables: readonly Table[], { open, log }: StoreOptions, show: Show) {
+async function openFile(name: string, { path, version }: FileSpec, tables: readonly Table[], { shown, open, log }: StoreOptions, show: Show) {
   const openSound = async () => {
     const file = await open(path, version);
     if ("reason" in file) {
@@ -174,8 +237,7 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
         throw new Broken("not sound, or of another version");
       }
       // Shown before the version is stamped: a file whose rows cannot be shown is left byte for byte.
-      // `load` has made the tables that were missing, so a file that lacked one has been written to.
-      show(load(file, tables));
+      load(file, tables, shown, show);
       if (found !== version) {
         file.exec(`PRAGMA user_version = ${version}`);
       }
@@ -227,7 +289,7 @@ export function createDatabase(options: StoreOptions): Database {
       for (const [table, id] of waiting.values()) {
         const row = get(table, id);
         if (row) {
-          file.run(...insert(table, row));
+          file.run(...upsert(table, row));
         } else {
           file.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
         }
@@ -293,7 +355,7 @@ export function createDatabase(options: StoreOptions): Database {
         return;
       }
       try {
-        show(load(file, tables));
+        load(file, tables, shown, show);
       } catch (error) {
         // As for the first part's: the file is left from here on, for every part that has a table in it.
         known.file = undefined;
