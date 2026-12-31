@@ -88,6 +88,8 @@ class Run:
         if layout:
             env["XKB_DEFAULT_LAYOUT"] = layout
         self.server = None
+        # What the stand-in has said so far: its title keeps only the newest, each with its number.
+        self.said, self.newest = [], 0
         start = "stand-in:keys"
         if IS_REAL:
             self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
@@ -123,9 +125,13 @@ class Run:
         if IS_REAL:
             return [("u" if e["type"] == "keyup" else "r" if e["repeat"] else "d", e["code"], e["key"])
                     for e in list(self.server.heard) if e["type"] != "focus"]
-        said = (out(self.app, "title") or "").partition(" |")[2]
-        return [(word[0], PLACES.get(int(word[1:word.index(":")]), word[1:word.index(":")]), word[word.index(":") + 1:])
-                for word in said.split(";") if ":" in word]
+        for word in (out(self.app, "title") or "").partition(" |")[2].split(";"):
+            number, _, said = word.partition(".")
+            if ":" in said and int(number) > self.newest:
+                self.newest = int(number)
+                place, name = said[1:said.index(":")], said[said.index(":") + 1:]
+                self.said.append((said[0], PLACES.get(int(place), place), name))
+        return list(self.said)
 
     def quits(self):
         return int(out(self.app, "quits"))

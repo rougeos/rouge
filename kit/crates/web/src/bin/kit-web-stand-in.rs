@@ -73,6 +73,8 @@ mod stand_in {
     struct Page {
         profile: Profile,
         words: Vec<String>,
+        /// How many presses and releases of keys a `keys` page has noted.
+        steps_of_keys: u32,
         address: String,
         /// The last document's address, and whether the page about a failure is over it.
         document: Option<String>,
@@ -338,7 +340,12 @@ mod stand_in {
                 other => format!("{other:?}"),
             };
             let kind = if !down { "u" } else if *repeat { "r" } else { "d" };
-            p.written.push_str(&format!("{kind}{native}:{name};"));
+            // Numbered, and only the newest kept: a title has a limit.
+            p.steps_of_keys += 1;
+            p.written.push_str(&format!("{}.{kind}{native}:{name};", p.steps_of_keys));
+            while p.written.matches(';').count() > 50 {
+                p.written.drain(..=p.written.find(';').unwrap_or_default());
+            }
             self.state(page, None, Life::Live, false);
         }
 
@@ -516,7 +523,7 @@ mod stand_in {
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
             let (history, at, is_hidden) = (Vec::new(), 0, false);
-            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
+            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, steps_of_keys: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {
