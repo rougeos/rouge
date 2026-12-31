@@ -5,9 +5,7 @@ status: in-progress
 owner: t2452-slow-start
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T04:53Z
 parent: T1540
 ---
 
@@ -33,12 +31,16 @@ Which words do you want?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T04:52Z option 1: Keep it: This computer is still starting. It can take a few minutes.; Text is fine. I'll want to review the design at some point when we decide on the actual appearance of the boot screen.
+
 ## Done when
 
 - [ ] On a product image a word stands on the screen when neither the sign-in screen nor the setup has come 25 s after the kernel's first line, and goes when one of them comes
 - [ ] It never comes over a sign-in screen, a setup or a person's session that is there
 - [x] An image test holds it: a first attempt that fails, one that comes late, and a usual start that shows no word
-- [ ] The owner has chosen the words
+- [x] The owner has chosen the words
 
 ## Log
 
@@ -63,3 +65,6 @@ Lean: 1
   - Left: the same seen on a product image, and the owner's words.
 - 2026-12-29T00:36Z asked: When a start takes longer than 25 seconds, the screen says one line until the sign-in screen comes. A usual start is over long before and shows nothing. Today it says: "This computer is still starting. It can take a few minutes." It is there so that nobody holds the power button in the middle of a repair. Which words do you want? (1: Keep it: This computer is still starting. It can take a few minutes.; 2: Shorter: Still starting…; 3: With the warning: Still starting. Please do not turn off this computer.)
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-31T04:52Z answered: option 1 (Keep it: This computer is still starting. It can take a few minutes.); Text is fine. I'll want to review the design at some point when we decide on the actual appearance of the boot screen.
+- 2026-12-31T04:53Z checked: The owner has chosen the words
+- 2026-12-31T04:53Z Coordinator: the words stay as they are. The owner wants to see the design when the look of the start-up screen is decided; that is a design task of its own now, with the desktop's coordinator. Left here: the word seen on a product image, and that it never comes over a screen that is there.

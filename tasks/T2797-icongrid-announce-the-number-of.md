@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T21:24Z
-blocked: The change to the screen reader waits for image 34, by the base system's coordinator. Then it is heard once in Files.
+updated: 2026-12-31T04:34Z
+blocked: The change is on main with image 34. Left: heard once in Files on the test PC.
 parent: T1105
 ---
 
@@ -42,3 +42,5 @@ Files uses the shared IconGrid in apps/files/src/filesIcons.tsx. AT-SPI gives th
 - 2026-12-30T19:44Z Read and accepted by the framework's coordinator; handed to the base system's coordinator for an image (ab2e7a3092). Then it is heard once more in Files on the image.
 - 2026-12-30T21:24Z assigned: kit-coordinator
 - 2026-12-30T21:24Z blocked: The change to the screen reader waits for image 34, by the base system's coordinator. Then it is heard once in Files.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
+- 2026-12-31T04:34Z blocked: The change is on main with image 34. Left: heard once in Files on the test PC.

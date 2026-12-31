@@ -2,10 +2,10 @@
 id: T2852
 title: Web view — The app’s Quit shortcut stops working when the page has focus
 status: in-progress
-owner: t2852-page-keys
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T04:17Z
+updated: 2026-12-31T05:32Z
 parent: T503
 ---
 
@@ -43,3 +43,6 @@ The recorded page events have key q and keyCode 81. The physical code was report
 - 2026-12-31T04:17Z Green on both processors, hosted. Live engine: arm64 gh-52896615794 and x86_64 gh-52896627996 (head 289d1b4355, 0 failed, every key's place judged by a page). Stand-in: arm64 gh-52897215160 and x86_64 gh-52897226366 (head 7cbc859d1e, 0 failed). The two heads differ only in the stand-in engine and its side of the check.
   - Head is 7cbc859d1e, pushed.
   - Left: read gh-52900078648 (the whole web-view part on arm64, started last, for the older web checks over these changes); then the full run at the join, which is the first compile of this on macOS. web_page.py with the live engine was not run.
+- 2026-12-31T04:28Z The whole web-view part passed on hosted arm64 at head 7cbc859d1e (gh-52900078648, 153 s for the part). All runs are read; ready to land. Not checked: macOS (first compile is the full run at the join), web_page.py with the live engine.
+- 2026-12-31T04:28Z Read by the coordinator and accepted at 7cbc859d1e; the last run, the whole web-view part on arm64, is green (gh-52900078648). A page hears a modifier only while it has the keyboard, by the renderer's own rule. Joined in kit/joint-84 (the 84th build). Which other commands of an app work over a page is a task of its own
+- 2026-12-31T05:32Z assigned: kit-coordinator

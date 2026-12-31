@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:30Z
-waiting: the owner
+updated: 2026-12-31T04:36Z
 parent: T741
 preview: canvas kit/t2516-late-menus: Menu bar: more menus than fit
 ---
@@ -31,6 +30,11 @@ The entry to start from is "Menu bar: the app's menus" in the canvas.
   - B: what plays gives up its title first and keeps its picture and its level; the » comes only where that is not enough, as on a small display.
   - I lean to B: the menus stay where a hand finds them, and what plays shows its title again as soon as an app with fewer menus is in front.
   - your turn: A or B, or what to change (also the sign » itself)
+- 2026-12-31T04:35Z owner: I'm pretty sure I've seen another version of this. Combine with the other task. The other task didn't plan for a mini version of the now playing indicator, we can make a mini version, but it will be next to the status icons, like already specced in that other task.
+  - Merge with that other task, and get me to review.
+- 2026-12-31T04:36Z agent: Yes: the other task is T606, and it has the mini version already. With many menus the song moves beside the status icons, and with less room only its artwork and level stay there.
+  - The two designs are one now, and T606's is the one kept. The version shown here is dropped.
+  - Please review it in T606: Open Preview there. Nothing more is needed here.
 
 ## Done when
 
@@ -59,3 +63,6 @@ The entry to start from is "Menu bar: the app's menus" in the canvas.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-31T04:36Z The owner, in the thread, 2026-12-31T04:35Z: "I'm pretty sure I've seen another version of this. Combine with the other task. The other task didn't plan for a mini version of the now playing indicator, we can make a mini version, but it will be next to the status icons, like already specced in that other task." And: "Merge with that other task, and get me to review."
+  - The other task is T606. Its entry "Menu bar: many menus" holds both: what plays goes beside the status icons, then only its artwork and level are left there; the last menus go under ».
+  - So the design of the titles that have no room is judged in T606 and built from there. This task keeps the menus that an app fills only as they open, which are on main.

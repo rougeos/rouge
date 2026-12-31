@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T04:34Z
+updated: 2026-12-31T05:25Z
 ---
 
 ## Goal
@@ -45,3 +45,6 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-31T02:51Z Coordinator: a third case of 'Expected pipeid for FinishPipe', in run 52866406580 (the group boot, while it installed its test disk; no test had begun). The other groups took the same image past that step. It costs a rerun of the group each time, and a person's update could meet it too, so what an update does then is worth a look with the next bootc.
 - 2026-12-31T04:34Z started
 - 2026-12-31T04:34Z Started the move to a commit of the base's current release branch, ahead of its next tag.
+- 2026-12-31T04:58Z The base's current release branch, ahead of its next tag: chosen commit 54059bef8 (240 after 26.08.6). The public cache holds it on x86_64 and aarch64, as it holds 26.08.6 (measured). Pins and what repeats the base are moved on a local branch.
+- 2026-12-31T05:24Z Committed on a local branch: the pin, the boot loader on systemd 261.6, the initramfs's TPM entries, the kernel settings. Built here on aarch64: boot loader, sound settings, locales, both kernel configurations. No image yet; the full run is next.
+- 2026-12-31T05:25Z Coordinator: read. The base goes to a commit of its current release branch, ahead of its next tag, and lands alone after image 35. It brings systemd 261.6, OpenSSH 10.7, newer graphics drivers and a shorter list of trusted roots, among others. Three places of ours that would have stopped the build are repaired. Its full run goes since 05:27Z; no image has been built with it yet. The sound server's next version is not in it, so the microphone's rule goes on waiting (T2299).

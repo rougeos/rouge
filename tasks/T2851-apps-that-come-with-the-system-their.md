@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T04:20Z
+updated: 2026-12-31T04:52Z
 parent: T851
 ---
 
@@ -18,7 +18,7 @@ Our apps do carry their names, in their metainfo and desktop files. The apps ser
 ## Done when
 
 - [ ] The apps service gives the name of each app that comes with the system, on both architectures (the version is a question of its own, with the Apps coordinator)
-- [ ] A check on the built image fails when one of our apps has no name there
+- [x] A check on the built image fails when one of our apps has no name there
 - [ ] Software's Library shows Cosmos and Software by their names, seen on the test PC
 
 ## Log
@@ -36,3 +36,5 @@ Our apps do carry their names, in their metainfo and desktop files. The apps ser
   - Versions stay not given for now; the Apps coordinator wants the names alone.
 - 2026-12-31T03:31Z G34's row seen red: on image 33's TEST image (hosted job 52893389954) software-guest.py named gives null for com.rougeos.Cosmos, com.rougeos.Store and com.rougeos.TestSample. All three are in the image's installation.
 - 2026-12-31T04:20Z Coordinator: in image 35, whose full run goes since 04:20Z (52900457815).
+- 2026-12-31T04:52Z Coordinator: run 52893306966 is read: both images built, and all 21 results of the desktop's test group passed. On the x86_64 image the apps service gives Cosmos and Software by name; the same check was red on image 33. Left: the service asked on an arm64 image, and a look at Software's Library on the test PC with image 35.
+- 2026-12-31T04:52Z checked: A check on the built image fails when one of our apps has no name there
