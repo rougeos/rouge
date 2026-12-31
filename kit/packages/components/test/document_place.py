@@ -13,6 +13,9 @@ and pointer:
   inside a character is put right; emoji and right-to-left lines hold;
 - a selection the app makes after opening wins.
 
+On macOS only what needs no keys and no pointer is run: the places at a start, at another size
+and in a shorter text, and the first frame.
+
     python3 packages/components/test/document_place.py
 """
 import json, os, sys, tempfile, time
@@ -85,7 +88,7 @@ def utf16(s):
 
 
 def start(n, size="640x600", env=None):
-    a = App(bundle=BUNDLE, size=size, n=n, painter="cpu", cwd=KIT,
+    a = App(bundle=BUNDLE, size=size, n=n, painter="shipped" if sys.platform == "darwin" else "cpu", cwd=KIT,
             env={"PLACES": FILE, "KIT_WATCH_DRAWN": "doc,doc/box", **(env or {})})
     a.wait_first_frame(30)
     a.wait_sockets()
@@ -221,6 +224,19 @@ def other_runs():
     finally:
         a.stop()
 
+    # Two documents with places, gone between: every frame of one is at the top or at its own.
+    json.dump({"long": {"selection": {"start": 0, "end": 0}, "top": {"at": at, "into": 0.5}}}, open(FILE, "w"))
+    a = start(7)
+    try:
+        there = scrolled(a)
+        show(a, "fresh")
+        got = frames(a, "long")
+        first = next((i for i, f in enumerate(got) if abs(f - there) <= 1), None)
+        ok = there > 400 and first is not None and all(f == 0 for f in got[:first]) and all(abs(f - there) <= 1 for f in got[first:])
+        check("document-place.first-frame-of-a-place", ok, {"frames": got[:6], "want": there})
+    finally:
+        a.stop()
+
     # A right-to-left line, and a place inside its face, which is two units.
     lines = ["Mixed one"] + [[f"Line {i + 1} with a face \U0001F600 and a family \U0001F468\u200D\U0001F469\u200D\U0001F467 in it",
                               f"\u05E9\u05D5\u05E8\u05D4 {i + 1} \u05E9\u05DC \u05D8\u05E7\u05E1\u05D8 \u05D1\u05E2\u05D1\u05E8\u05D9\u05EA \U0001F600",
@@ -251,8 +267,9 @@ def main():
     if not os.path.exists(BUNDLE):
         check("document-place.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
-    long, mixed = first_run()
-    second_run(long, mixed)
+    if sys.platform != "darwin":
+        long, mixed = first_run()
+        second_run(long, mixed)
     other_runs()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
