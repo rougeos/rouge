@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T15:31Z
+updated: 2026-12-31T16:11Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -577,3 +577,23 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T15:30Z I checked the joined desktop 87 tree at 200989192c. Onboarding matches 4a83f3c4a6 and Settings still matches e98c1e27b6. The two whole runs for 95c3c375a9 predate both joins. The next combined run needs to cover them.
 - 2026-12-31T15:31Z 4a83f3c4a6 (time zone, and a city found offline) read by the Kit coordinator and joined into build 87 locally; pushed when 87's first whole run has ended. All 61 setup tests and the join checks pass.
 - 2026-12-31T15:31Z The next computer screen can use the first-account operation from T1817. I checked the setup exception in D248 and spec 26 and the current T2947 contract. Offer the active static name or the system default, preserve a typed edit and confirm the saved name before continuing. The personal program separately waits for T2964.
+- 2026-12-31T15:35Z I checked the five WebP files in desktop 87 against the T2949 contract. Each adjacent .webp.json is version 1 and its accent matches the approved picture at 57992a692b. The signed-in page still needs to read the matching preference separately. Writing even the current accent turns matching off, so opening the page must leave it untouched.
+- 2026-12-31T15:59Z Kit saw 11 failures in 144 attempts at 24 in parallel, and none in 42 alone. The test checks the page immediately after replacing the account file.
+  - I am making the test wait for the two readings and will repeat the load on both processors. The setup program stays unchanged.
+- 2026-12-31T16:00Z Pushed ddee580f98 on kit/t497-program. Two test assertions wait for the page to show setup still due at revision 8 and finished at revision 9. Each still checks no write occurred. Local checks passed, including 61 tests, six structure checks, lint, types, catalogs and bundle.
+- 2026-12-31T16:00Z Started the full setup checks followed by 144 attempts at 24 in parallel on each processor. Arm64 job 52995373678 and x86_64 job 52995389841 started around 16:00 UTC. Check for a delay by 16:14 UTC.
+  - Kit joined the two-line test change at e61c9b154a locally.
+- 2026-12-31T16:00Z At the desktop 87 merge e61c9b154a I tried the Personal setup display components against Kit’s new interface in an isolated copy. Types and the generated shell entry passed. Eight direct assertions covered two displays, switching the main one, volume, mute, brightness, keyboard light, expiry and releasing input.
+  - The display names and levels came over a test socket. This did not start the compositor. The installed entry stays off.
+- 2026-12-31T16:01Z Kit confirmed that ddee580f98 passed all 144 attempts on the same Mac with the same 24-way load that exposed the timing problem. No more repeats planned after the two Linux jobs.
+- 2026-12-31T16:03Z Desktop 87 is now published at e61c9b154a. Both app trees match the reviewed changes. The only package change since ddee580f98 adds the shell display interface. I moved the local setup branch forward to that merge for the next account work.
+  - The two hosted runs have been out for over three minutes, including the new load. Both are still within the planned time.
+- 2026-12-31T16:04Z Arm64 job 52995373678 passed the full 61, then 116 of 144 under load. I read all 28 failures. All were earlier in the same test at line 75, which still read the old state after the account file disappeared.
+  - I will make the fixture wait for the page to receive each changed reading, including the missing one. Keep the immediate press while the file is missing and check no write occurred.
+- 2026-12-31T16:06Z The same line failed in all 15 of the x86_64 failures in 52995389841. All 61 normal tests passed.
+  - Pushed be3d89dff3 on top of desktop 87. The test delays just the missing notification, presses Finish on the older page and verifies the failed read sent no edit before the page hears of the removal. It waits for each later account and revision to reach the page.
+  - All 61 passed locally. An injected edit failed at the new assertion, as intended. Checking 144 on each processor again.
+- 2026-12-31T16:06Z The second pair started at 16:06 UTC. Arm64 job 52996308813 and x86_64 job 52996323768 run 61 checks and 144 attempts under load each. The last pair returned after 207 and 331 seconds. Check for a delay by 16:22 UTC.
+- 2026-12-31T16:09Z Arm64 job 52996308813 at be3d89dff3 passed 61 of 61. I checked each of the 144 results under load. All showed the stale page followed by a refused finish with zero edits before the missing reading arrived. The median test took 554 ms and the longest 1,116 ms. The x86_64 result is pending.
+- 2026-12-31T16:11Z The x86_64 run 52996323768 at be3d89dff3 also passed 61 of 61 and 144 of 144 at 24 in parallel. I checked all 288 individual results from both jobs. No write occurred after pressing Finish on the stale page. On x86_64 the median was 811 ms and the maximum 1,664 ms.
+  - The two bundles match the local build. Both passed types and the seven draft catalog checks. Sent the revision to Kit for the next join. The computer program still ends at Privacy.
