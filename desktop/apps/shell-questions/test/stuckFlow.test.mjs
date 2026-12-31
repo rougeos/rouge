@@ -100,7 +100,9 @@ test("an answered click is not shown again by a state that still names it", () =
   d.settle();
   d.press("wait");
   d.feed();
+  d.feed();
   assert.equal(d.flow.view(), undefined);
+  assert.deepEqual(d.lines.at(-1), { question: "closed", number: "stuck-1" });
   d.click({ ...CLICK, number: 2 });
   assert.equal(d.flow.view().number, "stuck-2");
 });
