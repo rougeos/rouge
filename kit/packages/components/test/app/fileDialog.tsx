@@ -48,6 +48,7 @@ const REFUSALS = {
   noRoom: "There is not enough room on the disk to save over this file.",
   roomUnknown: "The disk does not say whether it has room to save over this file.",
   notAllowed: "Apps can’t be given this folder. Choose one inside it.",
+  notReadable: "You can’t read this. Choose something else.",
 } satisfies Record<Exclude<PinResult["kind"], "pinned" | "superseded">, string>;
 
 const SIZE: WindowSize = { width: 860, height: 560 };

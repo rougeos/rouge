@@ -6,6 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import { CanvasSidebar } from "./canvasSidebar.tsx";
 import { CanvasToolbar } from "./canvasToolbar.tsx";
 import { useControl } from "./control.ts";
+import { KnobRow } from "./knobRow.tsx";
 import { filterItems, type EntryFile } from "./entries.ts";
 import { ErrorView } from "./errorView.tsx";
 import { noteSwitch } from "./recorder.ts";
@@ -112,6 +113,7 @@ export const Canvas: FC<CanvasProps> = props => {
       <Main>
         <CanvasToolbar current={current} version={version} sized={stage.sized} settings={settings} set={set} onScale={stage.onScale} />
         <ToolbarLine />
+        <KnobRow />
         {current ? (
           <Stage item={current} settings={settings} version={version} view={stage} />
         ) : (

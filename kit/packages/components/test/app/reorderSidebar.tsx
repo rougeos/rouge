@@ -1,6 +1,6 @@
-// A sidebar whose rows are dragged into another order (test/row_reorder_sidebar.py; T2060): a fixed
-// Home, rows that move (one with children, one a disk that is away) and a second section long enough to
-// scroll. The readouts tell the order, the selection and every place the app was asked to move to; the
+// A sidebar whose rows are dragged, or moved by the keys, into another order
+// (test/row_reorder_sidebar.py; T2060): a fixed Home (one button lets it move), rows that move (one with children, one a disk that is away) and a second section long enough to
+// scroll. One button makes the app give a new order only a little later. The readouts tell the order, the selection and every place the app was asked to move to; the
 // buttons change the records a little later, so that they can change while a row is held.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -20,8 +20,12 @@ const FAVORITES: readonly SidebarItem[] = [
 ];
 const MORE: readonly SidebarItem[] = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, label: `More ${i}`, icon: folder, isMovable: true }));
 
+const HOME: SidebarItem = { id: "home", label: "Home", icon: house };
+
 // How long after a press a "soon" button does it.
 const SOON_MS = 1500;
+// How long a "later" app takes to give the new order.
+const LATER_MS = 300;
 
 //
 // Props.
@@ -79,8 +83,9 @@ const Example: FC = () => {
   const [more, setMore] = useState(MORE);
   const [selected, setSelected] = useState<string | null>("projects");
   const [asked, setAsked] = useState<readonly string[]>([]);
+  const [isLater, setIsLater] = useState(false);
   const sections: SidebarSection[] = [
-    { id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...favorites] },
+    { id: "favorites", title: "Favorites", items: [...(favorites.some(one => one.id === HOME.id) ? [] : [HOME]), ...favorites] },
     { id: "more", title: "More", items: [...more] },
   ];
   const soon = (act: () => void) => () => { setTimeout(act, SOON_MS); };
@@ -89,13 +94,22 @@ const Example: FC = () => {
     setMore(MORE);
     setSelected("projects");
     setAsked([]);
+    setIsLater(false);
   };
+  const moveHome = () => setFavorites(all => [{ ...HOME, isMovable: true }, ...all]);
   const add = () => setFavorites(all => [{ id: "inbox", label: "Inbox", icon: folder, isMovable: true }, ...all]);
   const remove = (id: string) => () => setFavorites(all => all.filter(one => one.id !== id));
   const onReorder = (id: string, before: string | null) => {
     setAsked(all => [...all, `${id}>${before ?? "end"}`]);
-    setFavorites(all => moved(all, id, before));
-    setMore(all => moved(all, id, before));
+    const give = () => {
+      setFavorites(all => moved(all, id, before));
+      setMore(all => moved(all, id, before));
+    };
+    if (isLater) {
+      setTimeout(give, LATER_MS);
+    } else {
+      give();
+    }
   };
 
   const entries = (rows: readonly string[]): MenuEntry[] => (favorites.some(one => one.id === rows[0]) ? [{ value: "up", label: "Move Up" }] : []);
@@ -120,6 +134,10 @@ const Example: FC = () => {
         <Button testID="soon-add" onPress={soon(add)}>Add</Button>
         <Button testID="soon-gone-held" onPress={soon(remove("downloads"))}>Gone held</Button>
         <Button testID="soon-gone-before" onPress={soon(remove("projects"))}>Gone before</Button>
+      </Row>
+      <Row>
+        <Button testID="home-moves" onPress={moveHome}>Home moves</Button>
+        <Button testID="do-later" onPress={() => setIsLater(true)}>Later</Button>
       </Row>
     </Page>
   );

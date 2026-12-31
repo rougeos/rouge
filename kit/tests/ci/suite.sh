@@ -124,6 +124,9 @@ unit)
     # Each in its own folder, the next one also after a failure.
     stage npm-test "r=\$(cd .. && pwd); bad=0; for f in ${needs_module[*]}; do (cd \$r/\$f && \$r/tools/yarn run test) || bad=1; done; exit \$bad" || failed=1
   fi
+  # The library's tests that need the built module, apart from its others, which need nothing built
+  # (packages/components/test/every-test-runs.test.mjs holds that each test file is in one of the two).
+  stage native-tests "cd packages/components && ../../../tools/yarn run test:native" || failed=1
   ;;
 unit-rust)
   setup

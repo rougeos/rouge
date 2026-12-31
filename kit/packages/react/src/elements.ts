@@ -528,20 +528,29 @@ export interface FocusPlace {
  *  the content's. */
 export type Zoom = "fit" | number;
 
+/** A `Zoom`, or all of the content's width in view, for a column that is read downward. A type of
+ *  its own, so that code that knows the two others still holds. */
+export type ZoomOrWidth = Zoom | "fit-width";
+
 /** The `zoomable` prop of a scroll area (docs/protocol.md). Its content is laid out once, at `size`. */
 export interface Zoomable {
   readonly size: readonly [width: number, height: number];
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly min: number;
   readonly max: number;
   readonly inset: number;
   readonly starts: "center" | "top";
-  readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+  readonly place?: { readonly zoom: ZoomOrWidth; readonly center: readonly [x: number, y: number] };
+  /** Where each part of the content begins, down it, and where one after the last would: a new size
+   *  keeps what is at the top of the view. */
+  readonly parts?: readonly number[];
+  /** `onZoomMoved` is told. */
+  readonly moves?: boolean;
 }
 
 /** What a zoomable area shows, at rest. Places are the content's own points. */
 export interface ZoomShown {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly visible: readonly [x: number, y: number, width: number, height: number];
   readonly center: readonly [x: number, y: number];
@@ -549,9 +558,10 @@ export interface ZoomShown {
 
 /** Where a zoomable area is going, or stands (`native.zoom`). */
 export interface ZoomTarget {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly fit: number;
+  readonly fitWidth: number;
   readonly commands: number;
 }
 
@@ -569,6 +579,8 @@ export interface ScrollProps extends BaseProps {
   zoomable?: Zoomable;
   /** A `zoomable` area came to rest and shows something else than last told. */
   onZoomSettled?: (shown: ZoomShown) => void;
+  /** What a `zoomable` area with `moves` has in view while it moves, at most once a frame. */
+  onZoomMoved?: (visible: ZoomShown["visible"]) => void;
   /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
    *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
@@ -626,6 +638,8 @@ export interface SurfaceProps extends BaseProps {
 /** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
 export interface TerminalElementProps extends BaseProps {
   source: string;
+  /** In points (docs/terminal.md, "Text size"). */
+  textSize?: number;
 }
 
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or

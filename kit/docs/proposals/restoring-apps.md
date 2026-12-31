@@ -144,7 +144,11 @@ The app does not show it for `restore`; what it does with such rows later is its
 
 A window that nobody asked for has the keyboard only when nobody has it (T455). A restore follows that rule:
 
-- **Only the window that had the keyboard may take it,** and only while nobody has it.
+- **Only the window that had the keyboard may take it,** and only while nobody has it. A window that has it before
+  the person's first press took it by itself, as that of a program that opens at every session's start does, and
+  counts as nobody (T2827).
+- **The keyboard goes on from window to window as the apps end** with the session. At an end that nobody told, the one
+  that had it first is written as having it, and no later one (T2827).
 - **Not once the person has gone elsewhere:** opened an app, pressed something, or used a shortcut of the desktop.
   Typing at nobody is not that, nor is a press on that window's own picture.
 - **It is handed over with no key down,** so that no window gets the end of a key that began before it.

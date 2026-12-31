@@ -147,6 +147,8 @@ from compositor import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
+# In the box of its own, where only the checks that need a root or a user namespace run (T2800).
+ROOTS = bool(os.environ.get("KIT_LAUNCH_ROOTS"))
 ID = "com.rougeos.test.Launches"
 PATH = "/com/rougeos/test/Launches"
 ACTIONS = [{"name": "quit"}, {"name": "echo", "input": "text"}]
@@ -2326,7 +2328,7 @@ def no_namespace(under):
     return f"`unshare` failed with status {p.returncode}: {said}", False
 
 
-def private_tmp(work):
+def private_tmp(work, labels=("real", "hooked")):
     """An app of the image with a private /tmp (T657, T661): systemd gives it a user namespace that
     maps its user alone, from which no other process's root can be read. It still takes launches,
     tells a caller by its user, group and name, and refuses Flatpak's bus proxy; its second start
@@ -2336,12 +2338,14 @@ def private_tmp(work):
     uid = os.getuid()
     for label, how, inside in (("real", under, {}), ("hooked", (), {"KIT_TEST_OWN_USERNS": f"{uid:>10} {uid:>10} {1:>10}\n"})):
         name = f"launches.private-tmp.{label}"
+        if label not in labels:
+            continue
         why = no_namespace(how) if how else None
         if why:
             reason, is_the_machines = why
             detail = {"machine": what_this_machine_makes()}
             if is_the_machines:
-                not_judged(name, f"{reason} (the hooked one covers the rule, the image's test the rest)", detail)
+                beside(name, f"{reason} (the hooked one covers the rule, not a real namespace; no test of the image does, for no app of it has a private /tmp)", detail)
             else:
                 check(name, False, {"why": reason, **detail})
             continue
@@ -2826,6 +2830,56 @@ def not_dumpable_and(act):
     return prep
 
 
+def beside(name, why, detail):
+    """A check that needs a user namespace or a root of the caller's own, which this process was
+    refused. A run on GitHub decides these in a box of their own (tests/ci/launch-roots.sh, T2800):
+    there a refusal is a failure, and the ordinary box only says where they are decided. Elsewhere
+    they are not judged."""
+    if ROOTS:
+        check(name, False, {"why": why, **detail})
+    elif os.environ.get("GITHUB_ACTIONS"):
+        print(f"NOTE {name}: decided in this run's box of its own (tests/ci/launch-roots.sh); here {why}", flush=True)
+    else:
+        not_judged(name, f"{why}; a run on GitHub judges it, in a box of its own", detail)
+
+
+def other_roots(s, work):
+    """A caller in a root of its own (a chroot, in our mount namespace) and one in a mount
+    namespace of its own, calling the running app `s`: their roots are looked under, and found
+    not a sandbox's, or one that holds /.flatpak-info and refused."""
+    pause()
+    empty = os.path.join(work, "serving-root")
+    os.makedirs(empty, exist_ok=True)
+    sandbox = os.path.join(work, "serving-sandbox")
+    os.makedirs(sandbox, exist_ok=True)
+    open(os.path.join(sandbox, ".flatpak-info"), "w").close()
+    for label, prep, want in (("chroot", in_chroot(empty), "taken"), ("chroot-sandbox", in_chroot(sandbox), "Sandboxed"), ("own-namespace", own_mounts, "taken")):
+        before = len(traced(s, "root"))
+        call = call_as(prep)
+        roots = [r["how"] for r in traced(s, "root")[before:]]
+        name = f"launches.serving.{label}"
+        if refused_here(call):
+            beside(name, "this machine lets no process make that root (kit_core's unit case covers the decision)",
+                   {"call": shown(call), "machine": what_this_machine_makes()})
+            continue
+        got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
+        check(name, got and roots == ["looked"], {"call": shown(call), "roots": roots})
+        pause()
+
+
+def roots(work):
+    """The checks that the ordinary box cannot make, alone (tests/ci/launch-roots.sh)."""
+    private_tmp(work, ("real",))
+    s = Started(work, "roots", PLAIN, extra={"KIT_TRACE_LAUNCH": "1"})
+    try:
+        if wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05) and s.wait_launches(1):
+            other_roots(s, work)
+        else:
+            check("launches.roots.owns", False, {"stderr": s.stderr()})
+    finally:
+        s.stop()
+
+
 def serving(work):
     """Bounds on what one local caller can hold of the thread that serves launches (T584): a
     caller in our root is read from /proc alone, any other has its root looked under within
@@ -2881,26 +2935,7 @@ def serving(work):
         check("launches.serving.one-connection-flood", during[0] == 0 and s.wait_launches(launched + 1, 3) and 1 <= asked <= 3,
               {"during": during, "questions_for_the_flood": asked})
 
-        # A caller in a root of its own (a chroot, in our mount namespace) and one in a mount
-        # namespace of its own: their roots are looked under, and found not a sandbox's.
-        pause()
-        empty = os.path.join(work, "serving-root")
-        os.makedirs(empty, exist_ok=True)
-        sandbox = os.path.join(work, "serving-sandbox")
-        os.makedirs(sandbox, exist_ok=True)
-        open(os.path.join(sandbox, ".flatpak-info"), "w").close()
-        for label, prep, want in (("chroot", in_chroot(empty), "taken"), ("chroot-sandbox", in_chroot(sandbox), "Sandboxed"), ("own-namespace", own_mounts, "taken")):
-            before = len(traced(s, "root"))
-            call = call_as(prep)
-            roots = [r["how"] for r in traced(s, "root")[before:]]
-            name = f"launches.serving.{label}"
-            if refused_here(call):
-                not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)",
-                           {"call": shown(call), "machine": what_this_machine_makes()})
-                continue
-            got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
-            check(name, got and roots == ["looked"], {"call": shown(call), "roots": roots})
-            pause()
+        other_roots(s, work)
     finally:
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -3839,6 +3874,8 @@ def run_parts():
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
         parts = (plain, handoff, together, kept, kept_release, opens, odd_names, within, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, copies, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
+        if ROOTS:
+            parts = (roots,)
         for part in parts:
             if only and part.__name__ not in only:
                 continue
@@ -3865,7 +3902,9 @@ def run_parts():
                                     broken.append(f"{name}: {l.strip()}")
                 except OSError:
                     pass
-        if not watched:
+        if not watched and ROOTS:
+            pass  # No reply is deferred in these.
+        elif not watched:
             not_judged("launches.no-reply-under-lock", "no app watched a reply: " + NO_HOOKS + ", or no part run deferred one", {})
         else:
             check("launches.no-reply-under-lock", not under, {"lines": under[:4], "apps_watched": watched})

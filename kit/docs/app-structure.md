@@ -513,6 +513,11 @@ onLaunch(launch => {
 - **`crashedRun()`** is `{ run, windows }`, or `undefined`. It stays, through later runs, until
   `forgetCrash(run)`. A later crash of a run with a window open takes its place. It is gone with the
   session.
+- **`forgetCrashedWindow(run, id)`** takes one window out of the offer and leaves the others: call it before
+  you show a window that the desktop asks you to bring back while the record still names it. `true` says that
+  no crash offers it now. `false` says that one still does: a later crash had it open too, and is left as it
+  is, or the record could not be read or changed. The record is in memory, so it can be changed when the
+  disk is full and your database refuses every write.
 - **Only a fault in the program is a crash:** SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP or
   SIGSYS, as the app's unit saw it, of a run that had not begun to close. A kill (Force Quit, the
   memory guard), the memory limit, an exit with any status, a quit and a sign-out are not. A crash of

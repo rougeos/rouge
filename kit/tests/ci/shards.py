@@ -43,6 +43,10 @@ TOOK = re.compile(r"^behaviour\.sh: part (.+) took (\d+) s$", re.M)
 # While the shards were even the longest took 1.12 times the median at most (39 runs), and from the
 # day they were not, 1.36 times at least (188 runs; T1127).
 UNEVEN = 1.25
+# Checks that a run on GitHub must decide, by their part: a shard that ran the part and left no PASS
+# or FAIL of one is red (T2800). Before, they were UNJUDGED in every run.
+DECIDED = {"drag-out": ("drag-out.gtk",),
+           "launches": ("launches.private-tmp.real", "launches.serving.chroot", "launches.serving.chroot-sandbox", "launches.serving.own-namespace")}
 COUNTED = ("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED", "WAIT")
 LINE = re.compile(rf"^({'|'.join(COUNTED)})\b")
 
@@ -207,6 +211,10 @@ def check_logs(shards, logs, title, bad):
             for r in open(tsv, encoding="utf-8"):
                 s, code, secs = r.rstrip("\n").split("\t")
                 stages[s] = (int(code), int(secs))
+        said = "".join(read(f) for f in glob.glob(os.path.join(d, "*.log")))
+        for check in (c for p in parts for c in DECIDED.get(p, ())):
+            if not re.search(rf"^(PASS|FAIL|KNOWN|FIXED) {re.escape(check)}[.:]", said, re.M):
+                bad.append(f"FAIL shards.not-decided: {check} in shard {name}: no log of the shard has a PASS or FAIL of it")
         for s in expected_stages(parts):
             if s not in stages:
                 bad.append(f"FAIL shards.stage-missing: shard {name} has no {s} stage")

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A sidebar's rows dragged into another order (T2060; `Sidebar` with `onReorder`), with the session's
+"""A sidebar's rows dragged, or moved by Option-Up and Option-Down, into another order (T2060;
+`Sidebar` with `onReorder`), with the session's
 pointer and keyboard in test/app/reorderSidebar.tsx.
 
 - a release between two rows asks the app once for that place; a row goes with its children; the
@@ -7,7 +8,12 @@ pointer and keyboard in test/app/reorderSidebar.tsx.
 - a press that first travels sideways takes its row as one that goes down does;
 - a release where the row already is, far beside the list, over another section or after Escape asks
   nothing, and the window is then as it was; a press of 2 points selects;
-- a row that is not movable is not taken, and nothing goes before it;
+- a row that is not movable is not taken, and nothing goes before it; the first row, once movable, is
+  dragged to the end and back;
+- Option-Up and Option-Down move the keyboard's row one place, a row with its children, and ask
+  nothing at the ends; the selection does not change and the new place is said; on a row that cannot
+  move and on a child they are the arrows; the row is brought into view, also when the app gives the
+  new order later;
 - records that change while a row is held: the place is named by the rows there are at the release, and
   a held row that is gone asks nothing and leaves no room;
 - a row held near the bottom scrolls the list, and can be dropped at the end.
@@ -147,6 +153,131 @@ def fixed(a, folder):
     check("row-reorder-sidebar.fixed.leaves-the-window-as-it-was", pixels(a, folder, "fixed-after") == rest, now)
 
 
+def home(a, folder):
+    """The first row, once the app lets it move, goes to the end and back."""
+    reset(a)
+    a.inspect.act("home-moves")
+    wait_for(lambda: out(a, "order") == f"home {ORDER}")
+    a.inspect.idle(5)
+    take(a, "home", at(a, "backup", dy=10))
+    drop(a)
+    now = state(a)
+    check("row-reorder-sidebar.home.dragged-to-the-end", now["asked"] == "home>end" and now["order"] == f"{ORDER} home" and now["selected"] == "projects", now)
+    take(a, "home", at(a, "documents", dy=-10))
+    drop(a)
+    now = state(a)
+    check("row-reorder-sidebar.home.dragged-back", now["asked"] == "home>end home>documents" and now["order"] == f"home {ORDER}" and now["selected"] == "projects", now)
+
+
+def pick(a, row):
+    """A click on a row: it is selected, and the sidebar has the keyboard."""
+    x, y = centre(a, f"sb-{row}")
+    pointer("move", int(x), int(y))
+    pointer("click")
+    wait_for(lambda: out(a, "selected") == row)
+    a.inspect.idle(5)
+
+
+def press(a, k):
+    key(k)
+    a.inspect.idle(5)
+
+
+def alt(a, arrow):
+    """Option-Up or Option-Down, from vinput's keyboard: the US layout's, where Alt is a modifier. The
+    keymap wtype makes for itself has none."""
+    code = {"Up": 103, "Down": 108}[arrow]
+    # Left Alt goes down, and since a virtual keyboard's key sets no modifier, Alt (8) is said.
+    for line in (("key", 56, "down"), ("mods", 8), ("key", code, "down"), ("key", code, "up"), ("mods", 0), ("key", 56, "up")):
+        pointer(*line)
+    time.sleep(0.25)
+    a.inspect.idle(5)
+
+
+def keys(a, folder):
+    """Option-Up and Option-Down on the keyboard's row."""
+    reset(a)
+    pick(a, "projects")
+    alt(a, "Up")
+    told = wait_for(lambda: "Projects, 2 of 5" in places_said(a))
+    now = state(a)
+    check("row-reorder-sidebar.keys.up", now["asked"] == "projects>documents" and now["order"] == "projects documents downloads backup" and now["selected"] == "projects", now)
+    check("row-reorder-sidebar.keys.the-new-place-is-said", bool(told), places_said(a))
+    alt(a, "Up")
+    now = state(a)
+    check("row-reorder-sidebar.keys.nothing-at-the-top", now["asked"] == "projects>documents" and now["selected"] == "projects", now)
+    # The keyboard is on the moved row still: the plain arrow goes to the one now under it.
+    press(a, "Down")
+    now = state(a)
+    check("row-reorder-sidebar.keys.the-keyboard-stays-on-the-row", now["selected"] == "documents", now)
+
+    alt(a, "Down")
+    told = wait_for(lambda: "Documents, 4 of 5" in places_said(a))
+    now = state(a)
+    check("row-reorder-sidebar.keys.down-with-children", now["asked"].endswith(" documents>backup") and now["order"] == "projects downloads documents backup" and now["selected"] == "documents" and bool(told), {"said": places_said(a), **now})
+    tops = [bounds(a, f"sb-{row}")[1] for row in ("downloads", "documents", "invoices", "letters", "backup")]
+    check("row-reorder-sidebar.keys.the-children-go-with-it", tops == sorted(tops), tops)
+    alt(a, "Down")
+    alt(a, "Down")
+    now = state(a)
+    check("row-reorder-sidebar.keys.nothing-at-the-bottom", now["asked"].split(" ")[2:] == ["documents>end"] and now["order"] == "projects downloads backup documents" and now["selected"] == "documents", now)
+
+    # A row that opens nothing is stood on and not selected: the keys move it, not the selection.
+    reset(a)
+    pick(a, "downloads")
+    press(a, "Down")
+    alt(a, "Up")
+    now = state(a)
+    check("row-reorder-sidebar.keys.a-row-not-selected", now["asked"] == "backup>downloads" and now["order"] == "documents projects backup downloads" and now["selected"] == "downloads", now)
+
+    reset(a)
+    pick(a, "home")
+    alt(a, "Down")
+    now = state(a)
+    check("row-reorder-sidebar.keys.a-fixed-row-takes-them-as-arrows", now["asked"] == "" and now["order"] == ORDER and now["selected"] == "documents", now)
+    pick(a, "letters")
+    alt(a, "Up")
+    now = state(a)
+    check("row-reorder-sidebar.keys.a-child-takes-them-as-arrows", now["asked"] == "" and now["order"] == ORDER and now["selected"] == "invoices", now)
+
+
+def in_view(a, row):
+    _, top, _, height = bounds(a, "sb-list")
+    found = bounds(a, f"sb-{row}")
+    return bool(found) and found[1] >= top - 0.5 and found[1] + found[3] <= top + height + 0.5
+
+
+def wheel(a, dy):
+    """Scrolls the sidebar's list, with the pointer over it."""
+    x, y = centre(a, "sb-list")
+    pointer("move", int(x), int(y))
+    pointer("scroll", dy)
+    time.sleep(0.6)
+    a.inspect.idle(5)
+
+
+def brought(a, folder):
+    """The row the keys move is brought into view, with an app that gives the order at once and one
+    that gives it later."""
+    for name, later in (("at-once", False), ("later", True)):
+        wheel(a, -3000)
+        reset(a)
+        if later:
+            a.inspect.act("do-later")
+        # A row below the first screenful is chosen, and scrolled out of sight again.
+        wheel(a, 200)
+        pick(a, "m3")
+        wheel(a, -3000)
+        away = not in_view(a, "m3")
+        # Down from the list's end of the view: where the row goes is under it.
+        alt(a, "Down")
+        time.sleep(0.8)
+        a.inspect.idle(5)
+        row, over = bounds(a, "sb-m3"), bounds(a, "sb-m4")
+        is_moved = out(a, "asked") == "m3>m5" and bool(row) and bool(over) and over[1] < row[1]
+        check(f"row-reorder-sidebar.keys.brought-into-view-{name}", away and is_moved and in_view(a, "m3"), {"away": away, "asked": out(a, "asked"), "row": row, "over": over, "list": bounds(a, "sb-list")})
+
+
 def nothing(a, folder):
     reset(a)
     rest = pixels(a, folder, "rest")
@@ -284,19 +415,21 @@ def main():
         check("row-reorder-sidebar.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x520", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="460x560", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
         with tempfile.TemporaryDirectory() as folder:
-            for part in (moves, sideways, fixed, nothing, changed, from_menu, edge):
+            for part in (moves, sideways, fixed, home, nothing, changed, from_menu, keys, edge, brought):
                 try:
                     part(a, folder)
                 except Exception as e:  # noqa: BLE001
                     check(f"row-reorder-sidebar.{part.__name__}", False, {"error": repr(e)[:800]})
                     # The next part starts with no button held.
                     pointer("up")
+                finally:
+                    pointer("key-stop")
     finally:
         a.stop()
         assistive(False)
