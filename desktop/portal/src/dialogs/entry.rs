@@ -72,18 +72,42 @@ fn filled(variable: Option<OsString>) -> Option<OsString> {
     variable.filter(|value| !value.is_empty())
 }
 
-/// The id of the Flatpak app that the entry named `name` is of: what Flatpak wrote into it, as an app
-/// may export entries with longer names than its id. None for an app that is no Flatpak's, and for an
-/// entry that cannot be read.
-pub fn app_of(name: &str, folders: &[PathBuf]) -> Option<String> {
-    for folder in folders {
-        match text(&folder.join("applications").join(format!("{name}.desktop"))) {
-            Ok(text) => return own(&text).find(|(key, value)| *key == FLATPAK && !value.is_empty()).map(|(_, value)| value.to_owned()),
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
+/// The id of the Flatpak app that the entry named `name` is of, as an app may export entries with
+/// longer names than its id. It is read from the file that the front end starts, and believed only
+/// where Flatpak or the image wrote it. None for anything else.
+pub fn app_of(name: &str) -> Option<String> {
+    app_in(Path::new(IMAGE), |of| std::env::var_os(of), name)
+}
+
+/// `app_of` over an image's folder and variables that are given. The file is looked for as GLib does,
+/// which the front end starts an app by: the person's folder of data, then the session's in their order.
+fn app_in(image: &Path, variable: impl Fn(&str) -> Option<OsString>, name: &str) -> Option<String> {
+    let said = |of: &str| filled(variable(of));
+    let own = said("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute()).or_else(|| Some(PathBuf::from(said("HOME")?).join(".local/share")));
+    let system = said("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let written = kit_core::app_folders::app_folders(&variable).flatpaks;
+    for folder in own.into_iter().chain(std::env::split_paths(&system).filter(|path| path.is_absolute())) {
+        let entries = folder.join("applications");
+        match text(&entries.join(format!("{name}.desktop"))) {
+            Ok(text) if folder == image || written.contains(&folder) => return own_value(&text, FLATPAK),
+            Ok(_) => return None,
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) && !is_below(&entries, name) => {}
             Err(_) => return None,
         }
     }
     None
+}
+
+/// Whether the folder has the name in a folder of its own: GLib takes `a/b.desktop` for `a-b` too.
+fn is_below(entries: &Path, name: &str) -> bool {
+    name.match_indices('-').any(|(at, _)| {
+        let (below, rest) = (entries.join(&name[..at]), &name[at + 1..]);
+        at > 0 && below.is_dir() && (below.join(format!("{rest}.desktop")).exists() || is_below(&below, rest))
+    })
+}
+
+fn own_value(text: &str, key: &str) -> Option<String> {
+    own(text).find(|(found, value)| *found == key && !value.is_empty()).map(|(_, value)| value.to_owned())
 }
 
 /// The first entry found is the app's. `home` is the folder that the person sees as Home. Flatpak is
@@ -198,23 +222,52 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_is_of_the_app_that_flatpak_says() {
-        let folder = std::env::temp_dir().join(format!("rouge-portal-{}-entry-apps", std::process::id()));
-        std::fs::create_dir_all(folder.join("applications")).expect("a folder");
-        let put = |name: &str, more: &str| std::fs::write(folder.join(format!("applications/{name}.desktop")), format!("[Desktop Entry]\n{more}")).expect("an entry");
-        put("org.example.Suite.Browser", "X-Flatpak=org.example.Suite\n");
-        put("org.telegram.desktop", "X-Flatpak=org.telegram.desktop\n");
-        put("org.example.Ours.desktop", "");
-        let folders = [folder.clone()];
-        for (entry, app) in [
+    fn an_entry_is_of_the_app_that_flatpak_says_in_the_file_that_is_started() {
+        let root = std::env::temp_dir().join(format!("rouge-portal-{}-entry-apps", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let [image, own, system, exports] = ["image", "own", "system", "own/flatpak/exports/share"].map(|name| root.join(name));
+        let put = |folder: &Path, name: &str, more: &str| {
+            let file = folder.join(format!("applications/{name}.desktop"));
+            std::fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
+            std::fs::write(file, format!("[Desktop Entry]\n{more}")).expect("an entry");
+        };
+        let of = |id: &str| format!("X-Flatpak={id}\n");
+        put(&exports, "org.example.Suite.Browser", &of("org.example.Suite"));
+        put(&exports, "org.telegram.desktop", &of("org.telegram.desktop"));
+        put(&exports, "org.example.Plain", "");
+        put(&image, "org.example.Ours", &of("org.example.Ours"));
+        // The person's own stands before what Flatpak exports, and nothing written there is believed.
+        put(&exports, "org.example.Over", &of("org.example.Over"));
+        put(&own, "org.example.Over", "");
+        put(&own, "org.example.Own", &of("org.example.Suite"));
+        // So does a folder of the session's before them, also with the name in a folder of its own.
+        put(&system, "org.example.Both", "");
+        put(&exports, "org.example.Both", &of("org.example.Both"));
+        put(&system, "org/example.Deep", "");
+        put(&exports, "org-example.Deep", &of("org.example.Deep"));
+        let dirs = std::env::join_paths([&system, &exports, &image]).expect("a list");
+        let app = |name: &str| {
+            app_in(&image, |of| match of {
+                "XDG_DATA_HOME" => Some(own.clone().into_os_string()),
+                "XDG_DATA_DIRS" => Some(dirs.clone()),
+                "HOME" => Some(root.clone().into_os_string()),
+                _ => None,
+            }, name)
+        };
+        for (name, id) in [
             ("org.example.Suite.Browser", Some("org.example.Suite")),
             ("org.telegram.desktop", Some("org.telegram.desktop")),
-            ("org.example.Ours.desktop", None),
+            ("org.example.Ours", Some("org.example.Ours")),
+            ("org.example.Plain", None),
+            ("org.example.Over", None),
+            ("org.example.Own", None),
+            ("org.example.Both", None),
+            ("org-example.Deep", None),
             ("org.example.Gone", None),
         ] {
-            assert_eq!(app_of(entry, &folders).as_deref(), app, "{entry}");
+            assert_eq!(app(name).as_deref(), id, "{name}");
         }
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

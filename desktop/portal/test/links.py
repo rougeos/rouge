@@ -144,11 +144,15 @@ def links_answer(scheme, kind="app", ids=(TALK,)):
     return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
+# Where Flatpak puts the entries of the person's apps, which the session's folders of data name.
+EXPORTS = "home/.local/share/flatpak/exports/share"
+
+
 def apps(work, *browsers, chosen=None, plain=()):
     """The person's installed browsers, each a stand-in that writes down what it is started with, and their
     list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing. Each is a
     Flatpak's, as its entry says, but those in `plain`."""
-    folder = work / "home/.local/share/applications"
+    folder = work / EXPORTS / "applications"
     folder.mkdir(parents=True, exist_ok=True)
     (work / "home/.config").mkdir(parents=True, exist_ok=True)
     for entry in folder.glob("*.desktop"):
@@ -259,7 +263,8 @@ class Desk:
         apps(work, BROWSER)
         # (Read by the build for checks alone.)
         self.answers = Answers(work / "answers")
-        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t ROUGE_PORTAL_TEST_ANSWERS={work}/answers {program}", front_end, (SETTINGS, CHOOSER))
+        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t ROUGE_PORTAL_TEST_ANSWERS={work}/answers {program}", front_end, (SETTINGS, CHOOSER),
+                       more={"XDG_DATA_DIRS": f"{work}/system:{work / EXPORTS}:/usr/local/share:/usr/share"})
         self.compositor = Compositor(work / "run/wayland-t") if compositor else None
         self.front = None
         if not front_end:
@@ -345,6 +350,20 @@ def opens(desk):
     answer = desk.choose()
     check("the browser the person chose, and not the first offered", answer[1].get("choice") == OTHER, answer)
     check("one that is no Flatpak: the compositor is not told of it, and the token is left to it", not desk.compositor.gone, desk.compositor.gone)
+    # What Flatpak did not write is not believed, where it is what the front end starts.
+    exported = (desk.work / EXPORTS / f"applications/{BROWSER}.desktop").read_text()
+    for what, folder, text in (("an entry of the person's own over the app's", "home/.local/share", exported),
+                               ("one of the person's own that names another app", "home/.local/share", exported.replace(f"X-Flatpak={BROWSER}", f"X-Flatpak={OTHER}")),
+                               ("one of a folder of the session's that is before Flatpak's", "system", exported)):
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        over = desk.work / folder / f"applications/{BROWSER}.desktop"
+        over.parent.mkdir(parents=True, exist_ok=True)
+        over.write_text(text)
+        desk.compositor.gone.clear()
+        desk.press()
+        answer = desk.choose()
+        check(f"{what}: the link goes to it, and the compositor is not told", answer[1].get("choice") == BROWSER and not desk.compositor.gone, (answer, desk.compositor.gone))
+        over.unlink()
     # (Another sorts before Browser.)
     for what, chosen in (("two browsers and none chosen", None), ("the chosen browser is gone", "org.example.Gone")):
         apps(desk.work, BROWSER, OTHER, chosen=chosen)
@@ -687,7 +706,7 @@ def of_a_kind(desk, id, name, scheme="example"):
     program = desk.work / f"bin/{id}"
     program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {desk.work}/opened-{id}.part\nmv {desk.work}/opened-{id}.part {desk.work}/opened-{id}\n')
     program.chmod(0o755)
-    folder = desk.work / "home/.local/share/applications"
+    folder = desk.work / EXPORTS / "applications"
     (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nX-Flatpak={id}\nMimeType=x-scheme-handler/{scheme};\n")
 
 
@@ -697,7 +716,7 @@ def asked(desk):
     apps(desk.work, FILM, chosen=FILM)
     for id, name in ((TALK, "Talk"), (MAIL, "Post")):
         of_a_kind(desk, id, name)
-    with (desk.work / "home/.local/share/applications/mimeinfo.cache").open("a") as cache:
+    with (desk.work / EXPORTS / "applications/mimeinfo.cache").open("a") as cache:
         cache.write(f"x-scheme-handler/example={TALK}.desktop;{MAIL}.desktop;\n")
     service = Apps(desk.work / "run/rouge-apps/apps")
     service.says["example"] = links_answer("example", ids=(TALK, MAIL))

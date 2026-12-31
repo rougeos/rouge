@@ -225,6 +225,9 @@ it. The compositor keeps one note of the last link: the press, the app, and whet
 guessed one. What was noted of an older start of the app, and what is not yet known of who started its program, do not
 get in its way.
 
+A window that takes the keyboard by itself counts as that next window. A window that comes back from the last
+session is taken only where the person pressed, and no desktop is turned for another: the app names the one it means.
+
 **The app's own word wins over our guess, once.** The window brought forward, or the first one an app shows at its start,
 is our choice, and the app may know better: it opens a new window for the link, or puts the page in another one, and
 shows the token for that window. That window then comes: also a minimized one, or one on another desktop. Where our
@@ -238,6 +241,10 @@ an app that is not a Flatpak's: such a one comes forward only by its token, as b
 and it names the app that was chosen for the link, not one that the asking app picks. A browser that runs comes forward
 also if it then does nothing with the address, and a request that is canceled after the compositor was told still
 brings it: the person asked for the link.
+
+What stays as it is: a new window that shows no token opens on the desktop of our guess; a second screen that our
+guess turned keeps that desktop; a press that is near its 10 s when the portal answers may be over before the app's
+window is there; and a token whose maker is not yet judged after 10 s is judged as one with no answer.
 
 As with any app the person started, a window that the app opens in the 60 s after it closed the one that came takes
 that one's place (T2803).

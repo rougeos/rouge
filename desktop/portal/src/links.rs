@@ -22,7 +22,6 @@ mod store;
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -244,6 +243,7 @@ impl Links {
             return self.answer(reply, CANCELED, HashMap::new());
         }
         let real = Real { bus: self.bus.clone(), disks: self.disks.clone(), turn: if is_web { self.turn.clone() } else { self.own_turn.clone() }, apps: self.apps.clone() };
+        let (bus, turn) = (self.bus.clone(), real.turn.clone());
         let (tell, done, asks) = (self.tell.clone(), path.clone(), app.to_owned());
         let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
@@ -253,11 +253,10 @@ impl Links {
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
-        let bus = self.bus.clone();
         let task = tokio::spawn(async move {
             let answer = work.await;
             if let Ok((choice, token)) = &answer.result {
-                brings_forward(&bus, choice, token).await;
+                brings_forward(&bus, turn, choice, token).await;
             }
             let _ = tell.send(Event::Done(done, serial, answer)).await;
         });
@@ -292,13 +291,13 @@ impl Links {
 /// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. Only of a Flatpak's: the
 /// compositor knows no other by name, and another shows the token itself. A compositor that does not
 /// take it, or an entry that is not read in time, changes nothing else.
-async fn brings_forward(bus: &Connection, name: &str, token: &str) {
+async fn brings_forward(bus: &Connection, turn: Arc<Semaphore>, name: &str, token: &str) {
     if token.is_empty() {
         return;
     }
     let name = name.to_owned();
     let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
-        match tokio::task::spawn_blocking(move || entry::app_of(&name, &entry::folders())).await.map_err(io::Error::other)? {
+        match on_a_thread(turn, move || entry::app_of(&name)).await.flatten() {
             Some(app) => press::goes_to(bus, token, &app).await,
             None => Ok(()),
         }

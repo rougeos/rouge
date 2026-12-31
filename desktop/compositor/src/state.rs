@@ -3971,7 +3971,10 @@ impl Comp {
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
             None => self.open_unasked(window, is_first, back.is_some()),
-            Some(how) => self.takes_keyboard(window, how),
+            Some(how) => {
+                self.link_has(window);
+                self.takes_keyboard(window, how);
+            }
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();

@@ -668,8 +668,9 @@ struct Link {
 enum Stage {
     /// The app had no window: its next one is brought forward.
     Waiting,
-    /// We brought this window forward: the app may name another, once. `moved`: as `Consent`'s.
-    Guessed { surface: WlSurface, moved: Option<(ScreenId, DesktopId)> },
+    /// This window is the one for the link so far, by our choice: the app may name another, once.
+    /// `moved`: as `Consent`'s. `is_failed`: it could not be brought forward.
+    Guessed { surface: WlSurface, moved: Option<(ScreenId, DesktopId)>, is_failed: bool },
 }
 
 /// A window whose token was used before it was known who started the token's
@@ -943,10 +944,12 @@ impl Comp {
             tracing::debug!("a service says who the person's press {press} goes to: it counts no more");
             return;
         }
-        // What was noted of an older start of the app is over.
+        // What was noted of an older start of the app is over, and of a token of this press that named
+        // an app: the window that is named for the link is the one that comes, not the app's nearest.
         self.activation.named.take_if(|(_, a)| a == app);
+        self.activation.for_app.take_if(|p| *p == press);
         let at = match &shown {
-            Some(surface) => Stage::Guessed { surface: surface.clone(), moved: None },
+            Some(surface) => Stage::Guessed { surface: surface.clone(), moved: None, is_failed: false },
             None => Stage::Waiting,
         };
         self.activation.link = Some(Link { press, app: app.to_owned(), life, at });
@@ -975,19 +978,45 @@ impl Comp {
             Stage::Waiting => None,
             Stage::Guessed { .. } if named.is_none() => return false,
             // It names our guess: nothing more to do, for this window or another.
-            Stage::Guessed { surface: guess, .. } if guess == surface => {
+            Stage::Guessed { surface: guess, is_failed: false, .. } if guess == surface => {
                 self.activation.link = None;
                 return true;
             }
             Stage::Guessed { moved, .. } => *moved,
         };
-        match &mut self.activation.link {
-            Some(link) if named.is_none() => link.at = Stage::Guessed { surface: surface.clone(), moved: None },
-            link => *link = None,
+        // (One that nobody named is our guess. One that is named ends the link.)
+        match named {
+            None => self.link_guesses(surface),
+            Some(_) => self.activation.link = None,
         }
         self.activation.consent = Some(Consent { surface: surface.clone(), press, life, moved });
         self.activation_follow();
         true
+    }
+
+    /// The link that waits has its window: `surface` is our guess.
+    fn link_guesses(&mut self, surface: &WlSurface) {
+        if let Some(link) = &mut self.activation.link {
+            link.at = Stage::Guessed { surface: surface.clone(), moved: None, is_failed: false };
+        }
+    }
+
+    /// A window is shown that takes the keyboard by itself (state.rs): the first of an app that a
+    /// link waits for has what the link's press was for, so no later one takes it.
+    pub(crate) fn link_has(&mut self, window: &Window) {
+        let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
+        let data = surface.client().filter(|_| !self.is_of_another_app(window));
+        let waits = data.is_some_and(|c| c.get_data::<ClientState>().and_then(|c| self.activation.link_of(c)).is_some_and(|l| matches!(l.at, Stage::Waiting)));
+        if waits {
+            self.link_guesses(&surface);
+        }
+    }
+
+    /// Whether a window of the last session's came back where the person made the link's press.
+    fn is_where_pressed(&self, window: &Window) -> bool {
+        let Some(press) = self.activation.link.as_ref().map(|l| l.press) else { return false };
+        let screen = self.window_screen(window);
+        self.space.away(window).unwrap_or(self.screens[screen].row.in_sight()) == self.desktop_at(screen, press)
     }
 
     /// The window of a good token, once it is shown and nothing holds the
@@ -1011,18 +1040,16 @@ impl Comp {
         let Some(w) = shown.filter(|_| !self.is_input_held()) else { return };
         let (press, moved, surface) = (c.press, c.moved, c.surface.clone());
         let w = if self.activation.for_app == Some(press) { self.nearest_of_app(w) } else { w };
-        let from = self.space.away(&w);
-        if !self.go_to_window(&w, press, moved) {
-            self.activation.consent = None;
-            return self.ask_attention(&w, Refusal::OutOfSight);
-        }
-        // Our guess has changed what a screen shows.
-        if let Some(from) = from
-            && let Some(screen) = self.screens.ids().find(|s| self.screens[*s].row.position(from).is_some())
-            && let Some(Link { at: Stage::Guessed { surface: guess, moved }, .. }) = &mut self.activation.link
+        let shown = self.go_to_window(&w, press, moved);
+        // What became of our guess: whether it came, and what a screen shows for it.
+        if let Some(Link { at: Stage::Guessed { surface: guess, moved, is_failed }, .. }) = &mut self.activation.link
             && *guess == surface
         {
-            *moved = Some((screen, from));
+            (*moved, *is_failed) = (shown.ok().flatten().or(*moved), shown.is_err());
+        }
+        if shown.is_err() {
+            self.activation.consent = None;
+            return self.ask_attention(&w, Refusal::OutOfSight);
         }
         tracing::debug!("window {}: comes forward, asked for by the person's press {press}", win_id(&w));
         self.note_came(&w);
@@ -1237,8 +1264,9 @@ impl Comp {
             self.activation_follow();
             return;
         }
-        // The window that a link's press waits for: whatever is still asked about its program.
-        if !self.is_of_another_app(window) && self.take_link(&surface, None) {
+        // The window that a link's press waits for: whatever is still asked about its program. One of
+        // the last session's only where the person pressed: the app names another if it means that.
+        if !self.is_of_another_app(window) && (!is_back || self.is_where_pressed(window)) && self.take_link(&surface, None) {
             return;
         }
         let a = &self.activation;

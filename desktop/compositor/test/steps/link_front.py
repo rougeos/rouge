@@ -547,6 +547,86 @@ def step(hc, renderer, target, work):
         opened(named, "33aaaa", 200)
         say(stays(a), f"(n6) after the browser's window closed, a program in a unit of that name does not take its place: {seen()}, not {[a]}")
 
+        def minimized(i):
+            return next(w for w in windows() if w["id"] == i)["minimized"]
+
+        def put_away(p, i):
+            do("test_focus", id=i)
+            p("minimize")
+            assert hc.wait_for(lambda: minimized(i), 3), "not minimized"
+
+        def in_sight():
+            return do("desktops")["rows"][0]["in_sight"]
+
+        # A guess that was minimized and is of another desktop: what our choice then shows is noted all the same.
+        fresh()
+        there = do("test_desktop_add", output=row["output"])["desktop"]
+        near, far = one_browser(), one_browser()
+        b = opened(near, "3355aa", 400)
+        put_away(near, b)
+        do("test_desktop_go", desktop=there)
+        n = opened(far, "11cc11")
+        put_away(far, n)
+        do("test_desktop_go", desktop=here)
+        token = pressed()
+        goes(token)
+        assert hc.wait_for(lambda: in_sight() == there and focused() == [n], 3), f"the guess is another: {seen()}, not {n}"
+        near(f"activate {token}")
+        say(is_front(b) and in_sight() == here,
+            f"(a) our guess was minimized and on another desktop: the minimized window that the app names here comes back: {seen()}, not {b}, {here}")
+
+        # The app's first window has the keyboard in another way than by the link's own consent.
+        fresh()
+        token = pressed()
+        goes(token)
+        # (No window has the keyboard: a new one takes it by itself.)
+        app("minimize")
+        film("minimize")
+        assert hc.wait_for(lambda: not focused(), 3), focused()
+        b = opened(one_browser(), "3355aa", 400)
+        assert hc.wait_for(lambda: focused() == [b], 3), seen()
+        opened(one_browser(), "11cc11")
+        say(stays(b), f"(b) its first window had the keyboard by itself: a later one is not brought forward for that press: {seen()}, not {b}")
+        close(app, a)
+        close(film, f)
+        f = opened(film, "55aa33", 500)
+        a = opened(app, "aa3355")
+
+        # The shell's token names the app: what the app then names is what comes, not its nearest window.
+        fresh()
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        put_away(browser, b)
+        n = one_more("11cc11")
+        dock("layer bar top 800 28 336699 anchor=tlr")
+        time.sleep(0.3)
+        before = int(dock("pointer").split()[3])
+        do("test_click", x=10, y=10)
+        assert hc.wait_for(lambda: int(dock("pointer").split()[3]) > before, 3), "the bar has not the press"
+        r = dock(f"token last {BROWSER}")
+        assert r.startswith("token "), r
+        token = r.split()[1]
+        goes(token)
+        assert is_front(n), seen()
+        browser(f"activate {token}")
+        say(is_front(b), f"(e) with a token of the shell's that names the app, the minimized window that the app names comes back: {seen()}, not {b}")
+        dock("layer-destroy bar")
+        gone_extras()
+
+        # Our guess could not be brought: the person's desktop was turned meanwhile. Named, it is tried again.
+        fresh()
+        there = do("test_desktop_add", output=row["output"])["desktop"]
+        browser = one_browser()
+        b = opened(browser, "3355aa", 400)
+        token = pressed()
+        do("test_desktop_go", desktop=there)
+        goes(token)
+        time.sleep(0.3)
+        assert in_sight() == there, seen()
+        do("test_desktop_go", desktop=here)
+        browser(f"activate {token}")
+        say(is_front(b), f"(g) the window we guessed could not be shown, the app names it: it is tried once more: {seen()}, not {b}")
+
         # A lock ends it.
         fresh()
         token = pressed()
@@ -565,3 +645,94 @@ def step(hc, renderer, target, work):
         for box in boxes:
             box.close()
         hc.stop(comp, log)
+    restored(hc, renderer, target, rt, say)
+
+
+def restored(hc, renderer, target, rt, say):
+    """A window of the app's last session comes back while a link waits for it."""
+    name = "wayland-link-back"
+    state = os.path.join(rt, "state")
+    os.mkdir(state, 0o700)
+    entries = os.path.join(rt, "entries")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": state}
+    runs, starts = [], []
+
+    def begin():
+        comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env)
+        probes, boxes = [], []
+        starts.append(True)
+        runs.append((comp, log, probes, boxes))
+
+        def do(cmd, **args):
+            r = hc.ask(ctl, dict(args, cmd=cmd))
+            assert r.get("ok"), (cmd, args, r)
+            return r
+
+        def sandbox(app):
+            box = hc.Sandbox(rt, f"back-{len(starts)}-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=app, instance=str(len(boxes) + 1))
+            boxes.append(box)
+            p = hc.Probe(target, dict({k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}, WAYLAND_DISPLAY=box.path))
+            probes.append(p)
+            return p
+
+        return do, sandbox, cenv
+
+    def end():
+        comp, log, probes, boxes = runs.pop()
+        for p in probes:
+            p.close()
+        for box in boxes:
+            box.close()
+        hc.stop(comp, log)
+
+    def shown(do):
+        return [w for w in do("windows")["windows"] if w["mapped"]]
+
+    try:
+        do, sandbox, _ = begin()
+        browser = sandbox(BROWSER)
+        session = browser("s get one - 1").split()[-1]
+        r = browser("s open b 400 200 3355aa in=one server name=page")
+        assert hc.wait_for(lambda: len(shown(do)) == 1 and not do("test_places")["due"], 5), (r, shown(do))
+        end()
+
+        for is_turned in (True, False):
+            do, sandbox, cenv = begin()
+            row = do("desktops")["rows"][0]
+            here, there = row["in_sight"], do("test_desktop_add", output=row["output"])["desktop"]
+            do("test_units", entries=entries, group=f"{MANAGER}/session.slice/rouge-portal.service")
+            service = hc.Probe(target, cenv)
+            runs[-1][2].append(service)
+            service("globals")
+            do("test_units", entries=entries, group=None)
+            app = sandbox(APP)
+            app("toplevel 300 200 aa3355")
+            assert hc.wait_for(lambda: len(shown(do)) == 1, 5)
+            a = shown(do)[0]
+            do("test_focus", id=a["id"])
+            do("test_click", x=a["x"] + 5, y=a["y"] + 5)
+            r = service(f"press-ask {APP}")
+            assert r.startswith("pressed "), r
+            service(f"press-goes-to {r.split()[-1]} {BROWSER}")
+            if is_turned:
+                do("test_desktop_go", desktop=there)
+            browser = sandbox(BROWSER)
+            browser(f"s get one {session} 1")
+            r = browser("s open b 400 200 3355aa in=one server name=page")
+            time.sleep(0.5)
+            back = next(w for w in shown(do) if w["id"] != a["id"])
+            assert "window-restored" in r, r
+            if not is_turned:
+                say(back["focused"] and back["in_sight"], f"(c) a window of its last session comes back where the link was pressed: it comes to the front: {back['focused']}")
+                end()
+                continue
+            say(not back["focused"], f"(c) a window of its last session comes back on another desktop than the press's: it does not take the keyboard: {back['focused']}")
+            do("test_desktop_go", desktop=here)
+            browser("extra 1 300 200 11cc11")
+            new = hc.wait_for(lambda: next((w for w in shown(do) if w["id"] not in (a["id"], back["id"])), None), 5)
+            say(bool(new) and bool(hc.wait_for(lambda: next(w for w in shown(do) if w["id"] == new["id"])["focused"], 3)),
+                f"(c) and its new window still has the link's press: {[w['id'] for w in shown(do) if w['focused']]}, not {new and new['id']}")
+            end()
+    finally:
+        while runs:
+            end()
