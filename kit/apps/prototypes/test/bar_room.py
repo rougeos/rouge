@@ -33,6 +33,8 @@ from driving import key  # noqa: E402
 from reading import walk  # noqa: E402
 
 SONG = "bar-desktop-center-now-playing-item"
+# Beside a housing: its artwork before it and its level after it.
+SIDES = ("bar-desktop-center-now-playing-art", "bar-desktop-center-now-playing-level")
 TEXT = "bar-desktop-center-now-playing-text"
 CLOCK = "desktop-clock"
 TITLE = "bar-desktop-bar-"
@@ -76,10 +78,15 @@ def state(nodes, origin):
         return None if r is None else (r[0] - origin, r[2])
 
     song = box(SONG)
-    titles = {k[len(TITLE):-len("-at")]: box(k) for k in nodes if k.startswith(TITLE) and k.endswith("-at") and box(k)}
+    pieces = [b for b in [song] if b]
+    sides = [box(id) for id in SIDES]
+    if not song and all(sides):
+        song = (sides[0][0], sides[1][0] + sides[1][1] - sides[0][0])
+        pieces = sides
+    titles = {k[len(TITLE):]: box(k) for k in nodes if k.startswith(TITLE) and not k.endswith(("-at", "-menu", "-live")) and box(k)}
     icons = {k.rsplit("-", 1)[1]: box(k) for k in ICONS if box(k)}
     text = any(k.startswith(TEXT) and seen(nodes, k) for k in nodes)
-    return {"song": song, "text": text, "titles": titles, "icons": icons, "clock": box(CLOCK)}
+    return {"song": song, "pieces": pieces, "text": text, "titles": titles, "icons": icons, "clock": box(CLOCK)}
 
 
 def same_places(a, b):
@@ -92,13 +99,10 @@ def center(box):
 
 def overlaps(s):
     """What the song lies over: titles, icons, the clock."""
-    if not s["song"]:
-        return []
-    x, w = s["song"]
     others = dict(s["titles"], **s["icons"])
     if s["clock"]:
         others["clock"] = s["clock"]
-    return [k for k, (ox, ow) in others.items() if min(x + w, ox + ow) - max(x, ox) > SLACK]
+    return [k for k, (ox, ow) in others.items() for x, w in s["pieces"] if min(x + w, ox + ow) - max(x, ox) > SLACK]
 
 
 def movement(times, centers):
@@ -107,7 +111,6 @@ def movement(times, centers):
     prev = None
     for at, c in zip(times, centers):
         if c is None:
-            prev = None
             continue
         if prev is not None:
             d = c - prev
