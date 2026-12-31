@@ -807,6 +807,7 @@ fn a_closed_terminal_opens_no_link() {
 fn nothing_goes_to_the_program_before_the_replay_is_parsed() {
     let h = held(20, 3);
     h.t.window_holds(size(20, 3));
+    assert_eq!(h.heard.recv_timeout(WAIT), Ok(News::Measured(size(20, 3))));
     h.t.write(b"t held\n".to_vec());
     assert_eq!(h.heard.recv_timeout(WAIT), Ok(News::Title("held".into())));
     h.t.write(b"p more\n".to_vec());
