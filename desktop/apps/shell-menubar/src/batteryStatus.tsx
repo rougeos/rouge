@@ -64,7 +64,7 @@ export const BatteryStatus: FC<BatteryStatusProps> = props => {
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-battery"
       anchor="menu-bar-battery-shape"
-      trigger={<StatusItem label={label} icon={batteryLevel(level, state === "charging", stroke)} isFaint={false} testID="menu-bar-battery-item" />}
+      trigger={<StatusItem label={label} icon={batteryLevel(level, state === "charging", stroke, state === "full" || state === "notCharging")} isFaint={false} testID="menu-bar-battery-item" />}
       onAction={settings.open}
     />
   );

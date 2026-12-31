@@ -2,11 +2,13 @@
 // Written by hand, unlike index.ts: a level is any number, so there is no list of drawings to generate.
 //
 //   <Icon icon={batteryLevel(82, false)} />
+//   <Icon icon={batteryLevel(100, false, 1.75, true)} />  (on power, not charging)
 //
 // A battery with a bar inside filled to its level (owner, 2026-12-22, in T430's thread: "Let's try
 // a battery icon with a fill bar inside rather than discrete steps."). It is made on the set's own
 // battery, its body and its tip, as one filled shape with the bar inside the body. When charging, a
 // bolt is cut through it: dark where it crosses the bar, light where it crosses the empty part.
+// On power and not charging (full, or held at a charge limit) a plug is cut the same way (T2846).
 import type { FilledIcon } from "./index.ts";
 
 //
@@ -33,6 +35,11 @@ const MIN_BAR = 1.5;
 // Centered on the body, at 10.25,12.
 const BOLT = "M11.25 7.5L6.75 12.6L9.85 12.6L9.25 16.5L13.75 11.4L10.65 11.4Z";
 
+// The plug, wound as the bolt is, and one outline, so that no part of it lies on another: two
+// prongs, a head rounded below, and the end of its cord. Its edges are on multiples of 1.5 units,
+// whole pixels at 16 pt on a screen at 1x.
+const PLUG = "M7.5 7.5V10.5H6V12A3 3 0 0 0 9 15V16.5H12V15A3 3 0 0 0 15 12V10.5H13.5V7.5H12V10.5H9V7.5Z";
+
 //
 // Helpers.
 //
@@ -52,10 +59,10 @@ const roundedRect = (x0: number, y0: number, x1: number, y1: number, r: number, 
 // Icon.
 //
 
-/** The battery filled to `level` (0 to 100), with the bolt when charging. Only filled: it needs no
- *  `isFilled`. `stroke` is the width of its body's line, in grid units: what the icons beside it
+/** The battery filled to `level` (0 to 100), with the bolt when charging, else with the plug when
+ *  on external power. Only filled: it needs no `isFilled`. `stroke` is the width of its body's line, in grid units: what the icons beside it
  *  are drawn with, 1.75 in most controls. */
-export const batteryLevel = (level: number, isCharging: boolean, stroke = 1.75): FilledIcon => {
+export const batteryLevel = (level: number, isCharging: boolean, stroke = 1.75, isPluggedIn = false): FilledIcon => {
   const half = stroke / 2;
   const inside = { x0: BODY.x0 + half + GAP, y0: BODY.y0 + half + GAP, x1: BODY.x1 - half - GAP, y1: BODY.y1 - half - GAP };
   const outer = roundedRect(BODY.x0 - half, BODY.y0 - half, BODY.x1 + half, BODY.y1 + half, BODY.r + half, false);
@@ -64,5 +71,5 @@ export const batteryLevel = (level: number, isCharging: boolean, stroke = 1.75):
   const clamped = Math.min(100, Math.max(0, level));
   const width = clamped === 0 ? 0 : Math.max(MIN_BAR, (inside.x1 - inside.x0) * clamped / 100);
   const bar = width === 0 ? "" : roundedRect(inside.x0, inside.y0, inside.x0 + width, inside.y1, Math.min(BAR_RADIUS, width / 2), false);
-  return { name: "battery-level", o: "", f: outer + inner + tip + bar + (isCharging ? BOLT : "") };
+  return { name: "battery-level", o: "", f: outer + inner + tip + bar + (isCharging ? BOLT : isPluggedIn ? PLUG : "") };
 };

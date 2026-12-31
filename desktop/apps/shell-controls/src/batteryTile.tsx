@@ -40,7 +40,7 @@ export const BatteryTile: FC<BatteryTileProps> = props => {
       label={t`Battery`}
       status={status}
       icon={batteryMedium}
-      filledIcon={batteryLevel(percent, state === "charging")}
+      filledIcon={batteryLevel(percent, state === "charging", undefined, state === "full" || state === "notCharging")}
       state="off"
       isFixedWidth
       testID={testID}

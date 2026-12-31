@@ -39,7 +39,7 @@ function batteryItem({ level, state }: BatteryCharge): LockBarItem {
     : state === "full" || state === "notCharging" ? t`Battery ${level}%, on power`
     : t`Battery ${level}%`;
 
-  return { kind: "status", testID: "lock-battery", icon: batteryLevel(level, state === "charging"), label, text: t`${level}%` };
+  return { kind: "status", testID: "lock-battery", icon: batteryLevel(level, state === "charging", undefined, state === "full" || state === "notCharging"), label, text: t`${level}%` };
 }
 
 /** The desktop's rows of them (wifiMenu.ts of shell-controls), as far as they are for here. A row's place stands

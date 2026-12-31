@@ -12,7 +12,7 @@
 // several rounds here and now the set's (T676), and the bar's own item (T1897).
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs, runNow } from "@rouge-kit/canvas";
-import { volume2 } from "@rouge-kit/icons";
+import { batteryLevel, volume2 } from "@rouge-kit/icons";
 import { Button, Icon, Preview, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -392,6 +392,32 @@ const Cell = tiwi.view`
   gap-1
   w-[64px]
   h-[48px]
+  bg-black
+  text-white/90
+`;
+
+// The bar on a narrow screen: its two ends are what is looked at.
+const ShortBar = tiwi.view`
+  relative
+  flex
+  flex-col
+  w-[480px]
+  h-7
+  bg-black
+`;
+
+const StateLabel = tiwi.text`
+  w-[180px]
+  text-xs
+  text-secondary
+`;
+
+const Large = tiwi.view`
+  flex
+  flex-col
+  items-center
+  w-[160px]
+  py-2
   bg-black
   text-white/90
 `;
@@ -819,6 +845,63 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     </Levels>
   </Page>
 ), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });
+
+/** The battery's three states of power (T2846), by level. */
+const PLUG_LEVELS: readonly number[] = [5, 20, 57, 80, 100];
+const PLUG_STATES: readonly (readonly [label: string, state: KnownBattery["state"]])[] = [
+  ["On battery", "discharging"],
+  ["Charging", "charging"],
+  ["On power, not charging or full", "notCharging"],
+];
+/** The player that plays nothing. */
+const SILENT: NowPlayingController = {
+  nowPlaying: undefined, onPlayPause: () => undefined, onNext: () => undefined, onPrevious: () => undefined, onSeek: () => undefined,
+};
+
+export const BatteryPluggedIn = entry("Battery: plugged in", () => {
+  const k = useKnobs({ "Plugged In": false });
+  const bars = [
+    ["Try the Plugged In switch", charge(57, k["Plugged In"] ? "charging" : "discharging")],
+    ...PLUG_STATES.map(([label, state]) => [label, charge(state === "notCharging" ? 80 : 57, state)] as const),
+  ] as const;
+  return (
+    <Page>
+      {bars.map(([label, battery]) => (
+        <Control key={label}>
+          <StateLabel>{label}</StateLabel>
+          <ShortBar role="none">
+            <Fakes fakes={fakesOf({ label, app: TASKS, battery }, "rest", SILENT)}>
+              <TopBar shape={PLAIN_BAR} />
+            </Fakes>
+          </ShortBar>
+        </Control>
+      ))}
+      <Label>At its size, at 5, 20, 57, 80 and 100%</Label>
+      {PLUG_STATES.map(([label, state]) => (
+        <Control key={label}>
+          <StateLabel>{label}</StateLabel>
+          {PLUG_LEVELS.map((level) => (
+            <Cell key={level}>
+              <Fakes fakes={[fake(useBattery, () => ({ battery: charge(level, state) }))]}>
+                <BatteryStatus />
+              </Fakes>
+              <CellLabel>{`${level}%`}</CellLabel>
+            </Cell>
+          ))}
+        </Control>
+      ))}
+      <Label>Enlarged, at 57%</Label>
+      <Control>
+        {([["On battery", false, false], ["Charging", true, false], ["On power: the plug", false, true], ["Or: the bolt whenever on power", true, false]] as const).map(([label, isCharging, isPluggedIn]) => (
+          <Large key={label}>
+            <Icon icon={batteryLevel(57, isCharging, 1.75, isPluggedIn)} size={96} />
+            <CellLabel>{label}</CellLabel>
+          </Large>
+        ))}
+      </Control>
+    </Page>
+  );
+}, { group: GROUP, size: [720, 600], padding: 24, background: "sunken" });
 
 /** The now-playing item in the bar, each case on the dark and the light wallpaper. */
 const ITEM_ORDER: readonly Playing[] = ["playing", "paused", "noArtist", "long", "stream"];
