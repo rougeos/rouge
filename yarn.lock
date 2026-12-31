@@ -822,12 +822,15 @@ __metadata:
   resolution: "@rouge-apps/cosmos@workspace:apps/cosmos"
   dependencies:
     "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/commands": "workspace:*"
     "@rouge-kit/components": "workspace:*"
     "@rouge-kit/icons": "workspace:*"
     "@rouge-kit/intl": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/style": "workspace:*"
     "@rouge-kit/web": "workspace:*"
+    react: "npm:19.3.1"
+    react-test-renderer: "npm:19.3.1"
   languageName: unknown
   linkType: soft
 
