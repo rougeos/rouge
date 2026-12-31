@@ -808,3 +808,23 @@ fn a_subvolume_inside_goes_too() {
         assert!(bin.is_empty());
     }
 }
+
+#[test]
+fn an_item_with_the_longest_name_keeps_it_and_can_be_removed() {
+    for volume in volumes() {
+        let bin = Bin::within(&volume, "long");
+        let name = "n".repeat(255);
+        fs::write(bin.at(&name), "x").unwrap();
+        settle();
+        let what = bin.confirm(name.as_bytes());
+        let control = RemoveControl::new();
+        let removal = bin.run(&what, &control, |step| {
+            if step == At::Aside {
+                control.cancel();
+            }
+        });
+        assert!(matches!(removal, Removal::Stopped { .. }), "{removal:?}");
+        assert_eq!(names(&bin.files()), [name.as_str()]);
+        expect_removed(bin.remove(&what), 1);
+    }
+}

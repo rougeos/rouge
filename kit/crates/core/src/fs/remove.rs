@@ -272,7 +272,12 @@ mod linux {
             Err(_) => return changed(),
         }
         let its_record = record_name(name);
-        let is_its_record = match (identity(&trash.info, &its_record), record) {
+        // A name too long to have a record beside it has none.
+        let found = match identity(&trash.info, &its_record) {
+            Err(IdentityError::Other(e)) if e.raw_os_error() == Some(libc::ENAMETOOLONG) => Err(IdentityError::Missing),
+            found => found,
+        };
+        let is_its_record = match (found, record) {
             (Ok(found), Some(record)) => found == record,
             (Err(IdentityError::Missing), None) => true,
             (Err(IdentityError::Other(e)), _) => return untouched(RemoveError::Other(e)),
@@ -689,7 +694,8 @@ mod linux {
         let old = record_name(name);
         let old_name = entry_name(&old);
         for number in 1..=1000 {
-            let to = numbered(name, number);
+            // Its own name first, also one that is too long to be numbered as it is.
+            let to = if number == 1 { name.to_owned() } else { numbered(name, number) };
             let c_to = entry_name(&to)?;
             if number == 1 {
                 match rename(&trash.removing, &c_name, &trash.files, &c_to) {
