@@ -466,12 +466,16 @@ def mask(r, path):
     # The first pictures of an opening, taken as fast as they come: the menu, and a select, whose
     # list opens with its chosen row in the middle and so with both arrows.
     for name, id, node in (("long", "long", "long-menu"), ("select", "pick", "pick-list")):
-        r.open(id, node)
-        r.shut(node)
+        before = set(o.opened_ids(r.a))
         o.click(r.ctl, *r.trigger(id))
-        frames, until = [], time.monotonic() + 3.0
+        pictures, until = [], time.monotonic() + 3.0
         while time.monotonic() < until:
-            frames.append(masked(r, r.picture(f"mask-opening-{name}-{len(frames):02}")))
+            pictures.append(r.picture(f"mask-opening-{name}-{len(pictures):02}"))
+        # Where this opening put the list, read once it has: a popup opened by a press is not
+        # always as tall as one the check opened before. The first pictures are read against it.
+        new = [i for i in o.opened_ids(r.a) if i not in before]
+        r.rect = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node)
+        frames = [masked(r, img) for img in pictures]
         for end in ("top", "bottom"):
             for n, m in enumerate(frames):
                 row(f"opening-{name}-{end}", n, m[end])
