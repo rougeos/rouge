@@ -1,6 +1,6 @@
 import {
-  Back, CloseQuickLook, CloseWindow, command, defineShortcuts, Forward, item, role, SelectAll, separator, ShowQuickLook,
-  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, type MenuBarMenu,
+  Back, CloseQuickLook, CloseWindow, command, defineShortcuts, Forward, item, NextPage, PreviousPage, role, SelectAll,
+  separator, ShowQuickLook, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
@@ -16,6 +16,7 @@ export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosin
 
 export const FILES_KEYMAP = defineShortcuts([
   Open, NewWindow, NewFolder, Rename, Back, Forward, EnclosingFolder, SelectAll, CloseWindow, ShowQuickLook, CloseQuickLook,
+  PreviousPage, NextPage,
 ], {
   "file.open": "Mod+O",
   "file.newWindow": { key: "n", modifiers: ["mod"], doesRepeat: false },
@@ -25,6 +26,8 @@ export const FILES_KEYMAP = defineShortcuts([
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
   "go.back": STANDARD_SHORTCUTS["go.back"],
   "go.forward": STANDARD_SHORTCUTS["go.forward"],
+  "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
+  "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
   "go.enclosingFolder": "Mod+Up",
   "edit.selectAll": "Mod+A",
   "window.close": STANDARD_SHORTCUTS["window.close"],

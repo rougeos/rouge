@@ -32,7 +32,12 @@ export const ShowQuickLook = command("file.quickLook", { title: t`Quick Look` })
 /** Dismisses the panel: handled by `<QuickLook>` itself while it is shown. */
 export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Quick Look` });
 
-export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Back, Forward, Settings, Hide, Quit, CloseWindow, Minimize, Zoom, ShowQuickLook, CloseQuickLook] as const;
+/** The page before, in a document shown a page at a time or in a column of pages: handled by
+ *  `<QuickLook>` itself while it shows one. */
+export const PreviousPage = command("go.previousPage", { title: t`Previous Page` });
+export const NextPage = command("go.nextPage", { title: t`Next Page` });
+
+export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Back, Forward, Settings, Hide, Quit, CloseWindow, Minimize, Zoom, ShowQuickLook, CloseQuickLook, PreviousPage, NextPage] as const;
 
 /** Each platform's own: macOS's from its guidelines (D63), the others' from Windows and the
  *  Linux desktops, which agree on these. */
@@ -55,6 +60,8 @@ export const STANDARD_SHORTCUTS = {
   // Once a press: held, it would show and dismiss the panel at each repetition.
   "file.quickLook": { key: "Space", modifiers: [], doesRepeat: false },
   "file.closeQuickLook": "Escape",
+  "go.previousPage": "PageUp",
+  "go.nextPage": "PageDown",
 } as const;
 
 /** What Windows and the Linux desktops use beside these: their Redo, and their Back and Forward. A

@@ -69,6 +69,7 @@ const UNNAMED = [
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#ff453a]", "the pointer's drawing"],
   ["shell-painter/src/spinnerPhase.tsx", "[#828282]", "the pointer's drawing"],
+  ["components/src/pageColumn.tsx", "black/55", "on the paper of a PDF's page, white in light and dark"],
   ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
   ["components/src/table.tsx", "accent-ink/70", "a row that is not there now, selected: the accent's ink follows the accent, and no name is paler (T772)"],

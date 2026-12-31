@@ -105,7 +105,7 @@ export const PagesSample: FC = () => {
   const offset = Math.round(shown?.visible.y ?? 0);
 
   return (
-    <Layout keys={["PageUp", "PageDown"]} onKeyDown={e => turnTo(e.key === "PageUp" ? layout.pageAt(top.current - 1) : layout.pageAt(top.current + 1) + 1)}>
+    <Layout keys={["PageUp", "PageDown"]} onKeyDown={e => turnTo(e.key === "PageUp" ? layout.turned(top.current, -1) : layout.turned(top.current, 1))}>
       <Bar>
         <Button testID="pages-sidebar" onPress={() => setIsSidebarShown(was => !was)}>{t`Thumbnails`}</Button>
         <Button testID="pages-out" onPress={() => zoom(0.8)}>{t`Zoom Out`}</Button>
