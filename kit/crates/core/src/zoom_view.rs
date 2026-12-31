@@ -98,6 +98,10 @@ fn kept(was: &[f32], now: &[f32], y: f32) -> f32 {
     if y <= was[0] {
         return y;
     }
+    // A place in a part that is gone is the end of what there is now.
+    if now.len() < was.len() && y >= was[parts] {
+        return now[parts];
+    }
     let part = was.partition_point(|start| *start <= y).clamp(1, parts) - 1;
     let into = (y - was[part]) / (was[part + 1] - was[part]).max(SAME);
     now[part] + into * (now[part + 1] - now[part])
@@ -1333,6 +1337,23 @@ mod tests {
         v.content_sized([600.0, 1692.0], vec![0.0, 458.0, 1366.0, 1700.0]);
         assert!(v.is_pinched());
         near(&[v.shown().visible[1]], &[908.0]);
+    }
+
+    #[test]
+    fn fewer_parts_than_before_leave_the_view_within_the_column() {
+        // In the third page; then two pages are left, or one.
+        for (parts, height, at_rest) in [(vec![0.0, 458.0, 1366.0], 1358.0, 1158.0), (vec![0.0, 458.0], 450.0, 250.0)] {
+            let mut v = column(&PARTS, [300.0, 100.0]);
+            v.move_to(None, 1400.0);
+            v.content_sized([600.0, height], parts.clone());
+            near(&[v.shown().visible[1]], &[at_rest]);
+            // Under fingers it may show past an edge, but no farther than the column's end.
+            let mut v = column(&PARTS, [300.0, 100.0]);
+            v.move_to(None, 1400.0);
+            v.pinch([150.0, 0.0], v.scale(), v.at());
+            v.content_sized([600.0, height], parts.clone());
+            assert!(v.at()[1] >= -parts[parts.len() - 1] * v.scale() - 0.5, "{:?}", v.at());
+        }
     }
 
     #[test]

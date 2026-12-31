@@ -84,7 +84,16 @@ export function pageAt(tops: readonly number[], y: number): number {
 /** Where a view at `y` of a column laid out as `was` is once the column is laid out as `tops`: at the
  *  same place in the same page, so that nothing moves when a page above it gets its own shape. */
 export function keptPlace(was: readonly number[], tops: readonly number[], y: number): number {
-  const page = pageAt(was, y);
+  // The pages that are in both.
+  const count = Math.min(was.length, tops.length) - 1;
+  if (count < 1) {
+    return 0;
+  }
+  // A place in a page that is gone is the column's end.
+  if (tops.length < was.length && y >= was[count]!) {
+    return tops[count]!;
+  }
+  const page = Math.min(count, pageAt(was, y));
   const into = (y - was[page - 1]!) / (was[page]! - was[page - 1]!);
   return tops[page - 1]! + into * (tops[page]! - tops[page - 1]!);
 }

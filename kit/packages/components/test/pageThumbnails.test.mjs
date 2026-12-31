@@ -22,7 +22,7 @@ await build({
     contents: `
       export { pageLayout } from "./src/pageLayout.ts";
       export { PageThumbnails } from "./src/pageThumbnails.tsx";
-      export { fake, Fakes, useViewSize } from "@rouge-kit/react";`,
+      export { fake, Fakes, native, useViewSize } from "@rouge-kit/react";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -102,4 +102,55 @@ test("a focusable strip chooses with the arrows, Home and End, within the pages;
   assert.deepEqual(p.said.chosen, [1, 2, 100, 1]);
   p.unmount();
   assert.equal(strip().one("t-thumbnails").props.onKeyDown, undefined);
+});
+
+const columnOf = count => m.pageLayout({ count, shapes: new Map([[1, WIDE], [2, TALL]]), width: 72, gap: 8, maxHeight: 96, below: 24 });
+
+test("a column with fewer pages than the place was in: the place is its end, and with none its start", () => {
+  const [long, short, none] = [columnOf(20), columnOf(5), columnOf(0)];
+  assert.equal(short.kept(long, 1550), short.tops[5]);
+  assert.equal(short.kept(long, long.tops[2]), short.tops[2]);
+  assert.equal(long.kept(short, short.tops[4]), long.tops[4]);
+  assert.equal(none.kept(long, 1550), 0);
+  assert.equal(long.kept(none, 0), 0);
+  assert.equal(none.kept(none, 0), 0);
+});
+
+test("a strip that stays mounted while other documents take its place keeps the marked page in sight", t => {
+  let y = 0;
+  t.mock.method(m.native, "show", (_, place) => { y = place.offset; });
+  const fakes = [m.fake(m.useViewSize, () => ({ width: 104, height: 200 }))];
+  const shapes = new Map([[1, WIDE], [2, TALL]]);
+  const tree = (count, page) => h(m.Fakes, { fakes }, h(m.PageThumbnails, { count, page, shapes, thumbnails: new Map(), label: "Thumbnails", testID: "t", onChoose: () => {} }));
+  let r;
+  act(() => { r = create(tree(20, 15), { createNodeMock: () => ({}) }); });
+  const scroll = to => act(() => { y = to; r.root.find(n => typeof n.type === "string" && n.props.testID === "t-thumbnails").props.onScroll({ x: 0, y: to }); });
+  const inSight = (count, page, why) => {
+    const { tops } = columnOf(count);
+    assert.ok(y >= 0 && y <= Math.max(0, tops[count] - 8 - 200) + 0.5, `${why}: within the strip, ${y}`);
+    assert.ok(tops[page - 1] >= y - 0.5 && tops[page] - 8 <= y + 200.5, `${why}: page ${page} in sight from ${y}`);
+    const marked = r.root.findAll(n => typeof n.type === "string" && n.props.testID === `t-thumbnail-${page}`);
+    assert.equal(marked.length, 1, `${why}: it is mounted`);
+  };
+  const show = (count, page) => act(() => r.update(tree(count, page)));
+  inSight(20, 15, "at first");
+  scroll(1550);
+  show(5, 3);
+  inSight(5, 3, "a shorter one at once");
+  show(20, 15);
+  scroll(1550);
+  show(5, 15);
+  assert.ok(y >= 0 && y <= columnOf(5).tops[5], `a page that is past the end: ${y}`);
+  show(20, 1);
+  scroll(1550);
+  show(0, 1);
+  show(5, 1);
+  inSight(5, 1, "after none");
+  show(0, 1);
+  show(20, 1);
+  scroll(1550);
+  show(0, 1);
+  show(20, 1);
+  inSight(20, 1, "back to the long one");
+  act(() => r.unmount());
 });
