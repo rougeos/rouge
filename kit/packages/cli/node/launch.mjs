@@ -95,6 +95,8 @@ import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true
 // kit_core::backend::Fonts).
 // Missing ones are named in one line; the app still opens, with the renderer's default font.
 function defaultFonts() {
+  // Preview only (T2870): the candidates are this branch's list, whatever list whoever started it hands down.
+  delete process.env.KIT_FONT_CODE;
   warnMissingFonts();
   for (const k of Object.keys(FONT_FILES)) {
     if (process.env[k] !== undefined) continue;

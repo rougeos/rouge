@@ -19,7 +19,7 @@ checkout.
 
 ## Monospace candidates (preview only, T2870)
 
-This branch alone, until the owner picks. Each is under the SIL Open Font License 1.1.
+This branch alone, until the owner picks. Each is under the SIL Open Font License 1.1, DejaVu excepted.
 
 | File | What | Version | From | SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -33,6 +33,16 @@ This branch alone, until the owner picks. Each is under the SIL Open Font Licens
 | `files/CommitMono-LICENSE.txt` | Its license | 1.143 | `CommitMono-1.143/license.txt` in `CommitMono-1.143.zip`, https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143 | `2e2dc937707819086e7631d02e6183fbe52316a89da0a611d9b09d3be7d4bd72` |
 | `files/MonaspaceNeon-VF.ttf` | Monaspace Neon (variable) | 1.400 | `Variable Fonts/Monaspace Neon/Monaspace Neon Var.ttf` in `monaspace-variable-v1.400.zip`, https://github.com/githubnext/monaspace/releases/tag/v1.400 | `e3cc8bf1c4a0384309d584c0dce9291166535066c538e60e2d5ac444b76fec4c` |
 | `files/MonaspaceNeon-LICENSE.txt` | Its license | 1.400 | `LICENSE` at the tag v1.400 of https://github.com/githubnext/monaspace | `0e84e5f7dd6f05e74a00f2fb828ca43e489d954f5509ff0fa439ea18c0d35fe9` |
+| `files/NotoSansMono-Regular.ttf` | Noto Sans Mono Regular (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Regular.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d` |
+| `files/NotoSansMono-Medium.ttf` | Noto Sans Mono Medium (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Medium.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `53e262499b3e6b4e7274dcc4840e9374c8d9c4a4fad48227a38d8cedd2e34c40` |
+| `files/NotoSansMono-SemiBold.ttf` | Noto Sans Mono SemiBold (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-SemiBold.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `82e49094ec3a1a3c8fa0d730016f5f890384f6e164dd2cc84f39b30639bb6e8f` |
+| `files/NotoSansMono-Bold.ttf` | Noto Sans Mono Bold (static) | 2.014 | `fonts/NotoSansMono/hinted/ttf/NotoSansMono-Bold.ttf` of https://github.com/notofonts/notofonts.github.io at tag `noto-monthly-release-2026.12.01` | `a21ea0ba6ea49fda7b34ca39a504b487f1130885d36e1a4f9f4255b3ba6994bc` |
+| `files/NotoSansMono-LICENSE.txt` | Its license (SIL OFL 1.1) | 2.015 | `OFL.txt` in `NotoSansMono-v2.015.zip` | `cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a` |
+| `files/DejaVuSansMono.ttf` | DejaVu Sans Mono Book | 2.37 | `ttf/DejaVuSansMono.ttf` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582` |
+| `files/DejaVuSansMono-Bold.ttf` | DejaVu Sans Mono Bold | 2.37 | `ttf/DejaVuSansMono-Bold.ttf` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769` |
+| `files/DejaVuSansMono-LICENSE.txt` | Its license (not OFL: the Bitstream Vera terms) | 2.37 | `LICENSE` in `dejavu-fonts-ttf-2.37.zip`, https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37 | `7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93` |
+
+Noto Sans Mono 2.014 is the version the OS image has (freedesktop-sdk's `noto-fonts` at that tag), and DejaVu 2.37 is the image's too; both can move with the base. Google's newer variable release, 2.015 (`NotoSansMono-v2.015.zip`, `0ae8a469e7a4bcd2be9c340c3327c8caeb8455bc28d708a70ec3a7a824b8d455`), is not used here: it has two more characters (U+A7D2, U+A7D4).
 
 Their archives: `JetBrainsMono-2.304.zip` `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf`, `geist-font-v1.10.0.zip` `d1d0044f445342e257e83689207d38c0ebb027906b37f353d31ffb773af13232`, `plex-mono-variable.zip` `46bbde4aeab959180ebad197f5b841c6bb5c8070146ba02c31240556e1e0b40d`, `CommitMono-1.143.zip` `f7d1f26a7c7554800a996f76f5d706bf0648b936ca2a66b5bc4d46e3a2c49ed0`, `monaspace-variable-v1.400.zip` `b69a7f2a3c455c89dcb6cc23b61bb3fb8beecba728ccdebeccd80577e58de0c8`.
 

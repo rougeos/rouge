@@ -1,5 +1,7 @@
-// Six monospace fonts in the places the system uses one, for the owner to pick (T2870). Preview only:
+// Seven monospace fonts in the places the system uses one, for the owner to pick (T2870). Preview only:
 // `style={{ face }}` names the family of the monospace text below it, a change of this branch alone.
+// The second pair of entries picks what draws the characters Commit Mono lacks: a face is then a
+// list of families, Commit Mono first.
 import { useEffect, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -36,7 +38,30 @@ const FONTS: Font[] = [
   { value: "plex", label: "IBM Plex Mono", face: "IBM Plex Mono Var" },
   { value: "commit", label: "Commit Mono", face: "CommitMonoV143" },
   { value: "monaspace", label: "Monaspace Neon", face: "Monaspace Neon Var" },
+  { value: "noto", label: "Noto Sans Mono", face: "Noto Sans Mono" },
 ];
+
+/** Behind each candidate, DejaVu Sans Mono: what the image has for a character that neither Commit
+ *  Mono nor the candidate has (it is on the image whatever is picked). */
+const behind = (family: string) => `CommitMonoV143, ${family}${family === "DejaVu Sans Mono" ? "" : ", DejaVu Sans Mono"}`;
+
+interface Fallback extends Font {
+  /** Measured from the files (T2870). */
+  readonly facts: string;
+}
+
+const FALLBACKS: Fallback[] = [
+  { value: "noto", label: "Noto Sans Mono", face: behind("Noto Sans Mono"), facts: "Image's 2.014 · 0.600 em · all Cyrillic, polytonic, Vietnamese · no ❯ ✘ (DejaVu draws them) · bold, no italic · on the image, moves with the base · normal line at 13 px: 15 → 18" },
+  { value: "jetbrains", label: "JetBrains Mono", face: behind("JetBrains Mono"), facts: "2.304 · 0.600 em · RU UK BG SR, Vietnamese · 122/304 Cyrillic, no polytonic · ❯, no ✘ · bold, italic · not on the image · normal line: 15 → 17 or 18" },
+  { value: "fira", label: "Fira Code", face: behind("Fira Code"), facts: "6.2 · 0.615 em, wider · 288/304 Cyrillic, polytonic · no Vietnamese, no ❯ ✘ · bold, no italic · TEST image only · normal line: 15 → 16" },
+  { value: "plex", label: "IBM Plex Mono", face: behind("IBM Plex Mono Var"), facts: "1.000 · 0.600 em · RU UK BG SR, Vietnamese · 194/304 Cyrillic, no polytonic · no ❯ ✘ · bold, italic · not on the image · normal line: 15 → 17 or 18" },
+  { value: "dejavu", label: "DejaVu Sans Mono", face: behind("DejaVu Sans Mono"), facts: "2.37 · 0.602 em · RU UK BG SR, polytonic · 186/304 Cyrillic, half of Vietnamese · ❯ ✘ · bold, italic (slanted) · on the image, moves with the base · normal line: 15 → 15 to 17" },
+];
+
+/** What no candidate has: the image draws them from another of its fonts, this window from macOS's. */
+const NOBODY = "No candidate has ⏺ ⎿: here macOS draws them; the image uses one of its own fonts. ⚡ is drawn by the emoji font. Powerline and braille signs are Commit Mono's own (Noto and DejaVu have neither). A normal line grows in web, GTK and Qt, not in our apps, which set line heights.";
+
+const MIXED = "Съешь ещё булок ❯ ✘ Ґє ἄνθρωπος Tiếng Việt";
 
 const APPEARANCES: readonly Appearance[] = ["light", "dark"];
 
@@ -76,7 +101,7 @@ const TYPESCRIPT = `export const sum = <T,>(xs: readonly T[]) => {
 if (a !== b && c >= 10) log(\`\${a}::\${b} -> \${c}\`);
 type Id = { [key: string]: number | null };`;
 
-/** The card's code is shorter than the page's, so that the six fit side by side. */
+/** The card's code is shorter than the page's, so that the cards fit side by side. */
 const SHORT = `fn fit(n: &[u8]) -> Option<(f32, u16)> {
     let px = (13.5 * 2.0).round().max(1.0);
     match n.len() { // 0O1lI
@@ -84,6 +109,42 @@ const SHORT = `fn fit(n: &[u8]) -> Option<(f32, u16)> {
         _ => Some((px != 26.0, 0xFF ^ 0b10)),
     }
 }`;
+
+/** Latin and other letters on the same lines, as a shell and an agent print them. */
+const MIXED_SCRIPT = [
+  "s fg=4", "p ~/проекты/kit", "s", "p  on main ", "s bold fg=5", "p ❯ ", "s", "p cargo test", "n",
+  "s fg=2", "p ✔ ", "s", "p разбирает пустой ввод", "n",
+  "s fg=1", "p ✘ ", "s", "p держит порядок: ожидалось 3, получено 2", "n",
+  "p ⏺ Read(src/paint.rs)", "n",
+  "p   ⎿  36 строк  ✻ Thinking…  ⚡", "n",
+  "s bold fg=2", "p dev@rouge", "s", "p $ git log -2", "n",
+  "s fg=3", "p commit 9f3c1ab (HEAD -> main)", "s", "n",
+  "p Author: Дмитрий Ёлкин <d@example.org>", "n",
+  "p     Исправить порядок файлов в «Загрузках»", "n",
+  "s fg=3", "p commit 41be0d2", "s", "n",
+  "p Author: Олена Ґудзь <o@example.org>", "n",
+  "p     Виправити пошук: є, ї, ґ", "n",
+  "s bold fg=2", "p dev@rouge", "s", "p $ ls", "n",
+  "s fg=4", "p Документы   Ελληνικά    Фото        ", "s", "p src", "n",
+  "s fg=4", "p Загрузки    Μουσική     Музика      ", "s", "p Tiếng.txt", "n",
+  "p Отчёт.odt   αρχείο.txt  Ђорђе.pdf   README.md", "n",
+  "p ┌───────────┬───────┭───────┐", "n",
+  "p │ файл      │ строк │  мс   │", "n",
+  "p │ paint.rs  │ 1 084 │ 36.57 │", "n",
+  "p └───────────┴───────┴───────┘", "n",
+  "s bold", "p Жирный: Съешь ещё булок ❯ ✘ Έψιλον", "s", "n",
+  "s bold fg=5", "p ❯ ", "s",
+].join("\n");
+
+const MIXED_RUST = `// Привет! Ёж, щука и ещё немного: «ё», Ї, Ђ, Љ
+let greeting = "Здравствуйте, мир!";
+// Δx = √(α² + β²) · Σλᵢ ≤ π/2 — ἄνθρωπος ❯ ✘
+fn площадь(r: f64) -> f64 { 3.14 * r * r }`;
+
+const MIXED_TYPESCRIPT = `const labels = { save: "Зберегти", no: "Отказ" };
+// Српски: Ђ Љ Њ Ћ Џ · Български: щъркел
+const hello = "Tiếng Việt: đường, phở, ngữ";
+if (n !== 0) log(\`✔ \${labels.save} → \${n}\`);`;
 
 //
 // Props.
@@ -100,6 +161,15 @@ interface SessionProps {
 interface CodeProps {
   readonly code: string;
   readonly language: SyntaxLanguage;
+  readonly points: Points;
+}
+
+interface FallbackProps {
+  readonly appearance: Appearance;
+  readonly font: Fallback;
+}
+
+interface MixedProps {
   readonly points: Points;
 }
 
@@ -280,6 +350,61 @@ const Mono = tiwi.text`
   font-mono
 `;
 
+const Mixed = tiwi.text`
+  h-[19px]
+  font-mono
+  text-[13px]
+  leading-[19px]
+  text-primary
+
+  ${{
+    weight: {
+      regular: "font-normal",
+      bold: "font-bold",
+    },
+  }}
+`;
+
+const MixedSheet = tiwi(Column)`
+  gap-3
+  w-[470px]
+  p-4
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  ring-[0.5px]
+  ring-line-2
+`;
+
+const Facts = tiwi.text`
+  h-[45px]
+  whitespace-normal
+  text-[11px]
+  leading-[15px]
+  text-secondary
+`;
+
+const Note = tiwi.text`
+  whitespace-normal
+  text-xs
+  text-secondary
+`;
+
+const MixedScreen = tiwi.view`
+  overflow-hidden
+  rounded-lg
+  corner-continuous
+  border-hairline
+  border-line-1
+
+  ${{
+    size: {
+      "11": "h-[340px]",
+      "12": "h-[364px]",
+    },
+  }}
+`;
+
 //
 // Component.
 //
@@ -394,12 +519,77 @@ const SideBySide: FC = () => (
   <Page role="none">
     {APPEARANCES.map(appearance => (
       <Grid key={appearance} role="none">
-        {[0, 3].map(from => (
+        {[0, 4].map(from => (
           <Sheets key={from} role="none">
-            {FONTS.slice(from, from + 3).map(font => <Compared key={font.value} appearance={appearance} font={font} />)}
+            {FONTS.slice(from, from + 4).map(font => <Compared key={font.value} appearance={appearance} font={font} />)}
           </Sheets>
         ))}
       </Grid>
+    ))}
+  </Page>
+);
+
+const MixedSession: FC<MixedProps> = props => {
+  const { points } = props;
+  const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
+
+  useEffect(() => {
+    terminal.setSize({ columns: 56, rows: 22 });
+    void terminal.write(new TextEncoder().encode(MIXED_SCRIPT));
+    terminal.goLive();
+  }, [terminal]);
+
+  return (
+    <MixedScreen $size={`${points}` as "11" | "12"}>
+      <TerminalView terminal={terminal} label={`Terminal, ${points} pt`} textSize={points} onResize={async () => "written"} onInputRefused={() => {}} onOpenLink={() => {}} />
+    </MixedScreen>
+  );
+};
+
+const Candidate: FC<FallbackProps> = props => {
+  const { appearance, font } = props;
+
+  return (
+    <MixedSheet appearance={appearance} style={{ face: font.face }} role="none">
+      <Name>{`Commit Mono + ${font.label}`}</Name>
+      <Facts>{font.facts}</Facts>
+      <Mixed $weight="regular">{MIXED}</Mixed>
+      <Mixed $weight="bold">{MIXED}</Mixed>
+      <Heading>Terminal, 11 pt</Heading>
+      <MixedSession points={11} />
+      <Heading>Terminal, 12 pt</Heading>
+      <MixedSession points={12} />
+      <Heading>Code, 12 pt</Heading>
+      <Code code={MIXED_RUST} language="rust" points={12} />
+      <Code code={MIXED_TYPESCRIPT} language="tsx" points={12} />
+      <Heading>Code, 13 pt</Heading>
+      <Code code={MIXED_RUST} language="rust" points={13} />
+      <Code code={MIXED_TYPESCRIPT} language="tsx" points={13} />
+      <Note>{NOBODY}</Note>
+    </MixedSheet>
+  );
+};
+
+const FallbackSwitched: FC = () => {
+  const [value, setValue] = useState("noto");
+  const font = FALLBACKS.find(f => f.value === value)!;
+
+  return (
+    <Page role="none">
+      <SegmentedControl label="Fallback font" options={FALLBACKS} value={value} onChange={setValue} testID="mono-fallback" />
+      <Sheets role="none">
+        {APPEARANCES.map(appearance => <Candidate key={appearance} appearance={appearance} font={font} />)}
+      </Sheets>
+    </Page>
+  );
+};
+
+const FallbackSideBySide: FC = () => (
+  <Page role="none">
+    {APPEARANCES.map(appearance => (
+      <Sheets key={appearance} role="none">
+        {FALLBACKS.map(font => <Candidate key={font.value} appearance={appearance} font={font} />)}
+      </Sheets>
     ))}
   </Page>
 );
@@ -412,3 +602,5 @@ const OPTIONS = { group: "Foundations/Type", size: "content", padding: 0, keywor
 
 export const Switching = entry("Monospace fonts", () => <Preview><Switched /></Preview>, OPTIONS);
 export const Cards = entry("Monospace fonts side by side", () => <Preview><SideBySide /></Preview>, OPTIONS);
+export const Fallbacks = entry("Monospace fallback fonts", () => <Preview><FallbackSwitched /></Preview>, OPTIONS);
+export const FallbackCards = entry("Monospace fallback fonts side by side", () => <Preview><FallbackSideBySide /></Preview>, OPTIONS);
