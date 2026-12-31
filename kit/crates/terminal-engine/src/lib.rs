@@ -323,8 +323,17 @@ impl Engine for Vt {
             return Vec::new();
         }
         let raw = self.raw();
+        // The library keeps some control characters. The second half of the table (U+0080 to
+        // U+009F) has another way to say the start of a mark's end, so none of it passes. Where
+        // nothing marks the paste, each of the others is a key that a shell or an editor acts on.
+        let is_marked = self.mode(ffi::BRACKETED);
+        let text = if is_marked { text.to_owned() } else { text.replace("\r\n", "\n") };
+        let clean: String = text
+            .chars()
+            .map(|c| if c.is_control() && (c >= '\u{80}' || !is_marked && !matches!(c, '\t' | '\n' | '\r')) { ' ' } else { c })
+            .collect();
         // Changed in place by the encoder, the same way each time.
-        let mut data = text.as_bytes().to_vec();
+        let mut data = clean.into_bytes();
         // SAFETY: each pointer comes with its length.
         unsafe {
             let need = ffi::kvt_paste(raw, data.as_mut_ptr(), data.len(), std::ptr::null_mut(), 0);

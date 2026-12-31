@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:29Z
+updated: 2026-12-31T10:08Z
 parent: T2885
 ---
 
@@ -39,3 +39,4 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
 - 2026-12-31T09:06Z checked: Check success and refusal with generated files and folders on both Linux architectures. Report partial work and preserve anything that was not confirmed.
 - 2026-12-31T09:15Z Read whole by the coordinator: ba192ba162. The structure is right. Before it joins: files with a change time in the future (from a computer whose clock was wrong once) must be removable too, the time for 100,000 files is measured, and one case of the recovery after a crash is made exact. Then two outside readings, since it deletes for good.
 - 2026-12-31T09:29Z Coordinator's three points done on the branch: files from a clock that was ahead now go; a recovered item never takes another item's record; timed beside rm -r on ext4 (1.2 to 3.1 times). btrfs timing runs in kit run 52939810526 with a temporary step, to be reverted.
+- 2026-12-31T10:08Z Timed beside rm -r on arm64 volumes of their own (run 52942090143): 100,000 files 1.7 to 2.9 times on ext4 and btrfs; 1,000 levels deep 4.5 to 4.8 times but 0.35 s in all. x86_64 volumes follow in the same run. The temporary measuring step is taken out again. Text for the two outside readers is in the worktree's build/t2889-outside/.

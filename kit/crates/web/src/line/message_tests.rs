@@ -291,6 +291,10 @@ fn only_what_the_newer_one_replaces_is_merged() {
     assert!(m.merge(&wheel(-6.0, WheelPhase::Moved)));
     assert_eq!(m, wheel(-10.0, WheelPhase::Moved), "no part of a scroll is lost");
     assert!(!m.merge(&wheel(0.0, WheelPhase::Ended)), "nor its end");
+    let mut m = wheel(-4.0, WheelPhase::Momentum);
+    assert!(m.merge(&wheel(-6.0, WheelPhase::Momentum)), "as all of it is, for an engine that takes no ends");
+    assert!(!m.merge(&wheel(0.0, WheelPhase::MomentumEnded)), "nor where the momentum ends");
+    assert!(!wheel(-4.0, WheelPhase::MomentumBegan).merge(&wheel(-6.0, WheelPhase::Momentum)), "nor where it begins");
     let key = ToEngine::Input { page: 1, input: Input::Key { key: Key::Enter, down: true, repeat: false, mods, native: 0, text: None } };
     assert!(!key.clone().merge(&key), "nor a key");
     let mut m = ToEngine::Heard { page: 1, count: 2 };

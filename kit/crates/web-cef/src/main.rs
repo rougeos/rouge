@@ -46,7 +46,7 @@ use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -132,7 +132,11 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        served.hello(if is_open { vec![OPEN_PAGES.into()] } else { vec![] });
+        let mut can = vec![MOMENTUM_ENDS.into()];
+        if is_open {
+            can.push(OPEN_PAGES.into());
+        }
+        served.hello(can);
     }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);
@@ -161,10 +165,13 @@ wrap_app! {
             // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
             // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
             let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            // Scroll bars that lie over the page and take no room, as ours do (docs/web-view.md, "Scroll bars"). On
+            // Linux the engine's own are classic ones; on macOS it follows the system's setting by itself.
+            let bars = cfg!(target_os = "linux").then_some("enable-features=OverlayScrollbar:mode/overlay");
             let extra = trial_flags();
             // Set for a program that takes the place of one that ended by itself.
             let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(bars).chain(card).chain(extra.split_whitespace()) {
                 let s = s.trim_start_matches('-');
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),

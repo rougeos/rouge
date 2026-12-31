@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T09:41Z
+updated: 2026-12-31T10:39Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -179,3 +179,9 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T09:41Z What the two music apps give, read in their source and not yet seen running:
   - Sonora keeps the cover in a file of its own, which we can read today. It needs only the menu bar's repair, so its covers should show with the 86th desktop build.
   - Spotifast names a web address for a streamed song. It needs the second step too. The design covers it as it is, so nothing has to be loosened.
+- 2026-12-31T09:46Z t677-bar-artwork: the bar's side is written on kit/t677-bar-artwork (the bar never asked for the picture before). Its checks on the screen run next, on hosted runners.
+- 2026-12-31T09:53Z Step 2, pictures from the web, is written on kit/t677-web-artwork and built: its unit tests pass on a hosted runner. The checks against a local server and the probe are running.
+- 2026-12-31T10:05Z First run on both processors: the bar, panel and gradient work on the screen. A few checks of the check itself were wrong and are fixed; they run again.
+- 2026-12-31T10:39Z A real exchange now works on a hosted runner: the web client, confined, fetched a picture from the check's TLS server.
+  - On the way it was ended by its own filter twice (a file looked for by the TLS library, and the time zone's file), both put right. The full checks and the runs that take each rule away are going, on both processors.
+  - The text for the outside readers is ready, not sent.

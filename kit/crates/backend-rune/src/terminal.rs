@@ -965,6 +965,37 @@ mod tests {
     }
 
     #[test]
+    fn several_lines_from_the_keyboard_wait_for_the_apps_word() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("lines");
+            let clipboard = rune::clipboard::memory();
+            w.rt.use_clipboard(&clipboard);
+            w.shows("one\r\ntwo", "two");
+            w.terminal.select(Select::All);
+            w.key(Key::Command('c'), held(true));
+            w.quiet();
+            w.key(Key::Insert, Mods { shift: true, ..Mods::default() });
+            w.draw();
+            let ticket = loop {
+                match w.heard.recv_timeout(Duration::from_secs(10)).expect("a question") {
+                    News::ConfirmPaste { ticket, lines } => {
+                        assert_eq!(lines, 2);
+                        break ticket;
+                    }
+                    News::Call { ticket, call } => {
+                        assert!(!matches!(call, Call::Input(_)), "sent {call:?}");
+                        w.terminal.answered(ticket, Took::Written);
+                    }
+                    _ => {}
+                }
+            };
+            w.quiet();
+            w.terminal.answer_paste(ticket, true);
+            assert_eq!(w.sent(), b"one\rtwo");
+        });
+    }
+
+    #[test]
     fn what_a_menu_asked_before_a_reset_is_not_done_after_it() {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("menu");

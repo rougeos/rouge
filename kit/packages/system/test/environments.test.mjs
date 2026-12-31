@@ -12,9 +12,10 @@ const HOME = { id: "ba9876543210", name: "home-server" };
 const EDITOR = "org.example.Editor";
 const IDE = "org.example.Ide";
 const START = { environments: [WORK, HOME], links: { [EDITOR]: [HOME.id, WORK.id], [IDE]: [] } };
+const EMPTY = { folders: [], state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } };
 const READ = {
   kind: "read",
-  environments: [WORK, HOME],
+  environments: [{ ...WORK, ...EMPTY }, { ...HOME, ...EMPTY }],
   apps: [{ id: EDITOR, environments: [HOME, WORK], isRefused: false }, { id: IDE, environments: [], isRefused: true }],
 };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

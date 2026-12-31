@@ -203,9 +203,11 @@ The first PDF page fills the content area without an extra margin. Scroll throug
 
 Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).
 
-Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropdown shows the environment above the session name and has the same height as a tab. Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
+Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropdown shows the environment above the session name and has the same height as a tab. Mark the current session with a check and omit tab counts from the menu (owner, T507, December 31, 2026). Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
 
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
+
+Warn before pasting only when the text contains a line break and the program has not requested bracketed paste (owner, T507, December 31, 2026). A single command ending in a line break counts. Show the number of lines and make Cancel the default. Only Paste sends the waiting text. Drop the request if its pane or connection goes away.
 
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
 
@@ -232,6 +234,10 @@ Keep the resource readings read-only (D523). The desktop checks the original lau
 ## Notes
 
 **Libraries (T496, owner, 30 December 2026).** The first interface shows a single local library. The database must distinguish multiple libraries so each note belongs to the right one. The shared adapter design remains open in Q209.
+
+**Reopening a note (T496, T791, T2919).** Save the selection and the first visible line for each library and note. Apply them when the editor opens. Two windows can be at different places. The last reported position is the one used next time. Moving through a note leaves its text and revision unchanged. A missing or unreadable position opens the note at the start. A failed position write leaves an unsaved edit available for Retry.
+
+The optional `places` table keeps the library at version 3. The earlier app can read and edit the same notes. Removing a note removes its saved position. This compatible addition leaves the previous backup in place ([D282](../decisions/D282-an-app-keeps-its-last-database-before-a-change.md)). The trial at `6788653b96` kept both documents through edits in each version on arm64 and x86_64.
 
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
 

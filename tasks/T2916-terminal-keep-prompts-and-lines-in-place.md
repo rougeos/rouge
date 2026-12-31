@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:56Z
+updated: 2026-12-31T11:10Z
+blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 parent: T507
 ---
 
@@ -19,8 +20,8 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 
 ## Done when
 
-- [ ] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
-- [ ] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
+- [x] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
+- [x] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
 - [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
 
 ## Log
@@ -37,3 +38,37 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T09:56Z Prepared eight measurements with the pinned engine and the Kit control. One redraw fits both real widths. A longer one fits only the original 110 columns, so it can distinguish using the final width throughout from replaying changes in order.
   - The shell and embedded Rust parsed. No hosted result yet. The redraws are generated and the installed shell’s exact output remains unknown.
 - 2026-12-31T09:56Z Started x86_64 trial 52943608071 with the pinned engine and the Terminal control. Kit tracks the measured size before connecting in T2918.
+- 2026-12-31T09:59Z I read all eight comparisons from x86_64 run 52943608071. The linked engine and the actual Kit control agreed on every row and wrap flag. With 86 spaces between two carriage returns, once at 110 columns and eight times after shrinking to 87, both live prompts started at the left. Replaying everything at 80 and widening to 87 moved them by 80 and 640 cells, with exactly seven blank rows, as in the installed pictures.
+  - Changing the first redraw to 109 spaces showed why using only the final width is insufficient. A fixed 87 added a row above the first prompt. Replaying the original widths matched live output in both cases. The text was generated. The installed shell’s actual bytes were not recorded.
+- 2026-12-31T09:59Z checked: Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
+- 2026-12-31T10:03Z I paired the Terminal trial from image 36 with Kit’s measured pane size from T2918 in d7d3466e02. The app tree is unchanged. OS is testing an optional sizes argument to Attach. This branch is for integration only.
+- 2026-12-31T10:05Z Kit now reports pane size before a session connects. I will wait for it on first attach and recovery, and accept sizes in order with the replayed text.
+  - Desktop 85 also requires the paste confirmation handler. This trial declines a paste that needs confirmation until T507 settles the warning.
+- 2026-12-31T10:07Z The earlier hosted trial used a single replay size and attached hidden tabs immediately. The revised trial will compare the Attach size with the visible pane, check for silence before the replay ends and compare the prompt positions before and after reconnecting.
+- 2026-12-31T10:08Z The first attach and recovery now use the measured view. A restored tab waits for layout while a connected tab keeps reading when hidden. The frame reader accepts each size in order with output.
+  - Type checking passed. Memory pressure delayed local checks by about three minutes. The test suite still needs a turn under the shared lock.
+- 2026-12-31T10:09Z All 49 Terminal tests and type checking passed on the Mac. These include late layout after close, an unseen restored tab, recovery at the latest measured size, malformed size frames and replay with no input or resize sent.
+  - The workspace tests supplied layout events. The stream tests used a local test service. The running Linux pane still needs verification.
+  - NewSession still starts at 24 rows and 80 columns before it has a pane to measure. Measuring it first would need an unsaved pending pane for a new workspace, tab or split. This trial changes attachment only.
+- 2026-12-31T10:09Z The revised hosted check compares the two prompt positions in pixels before and after the 110 to 87 column replay. It checks the size of each newly attached view, the old single-size response, silence before live input and a hidden tab’s first attachment after reopening.
+  - The shell and embedded Python parsed. No new hosted result yet.
+- 2026-12-31T10:11Z The app-only changes at 24c8eb9336 passed all 49 tests and type checking. I started arm64 52945683890 and x86_64 52945683914 with Kit’s T2918 and a test environment service.
+  - Attach and recovery use the measured view. An unvisited tab waits for its first layout. Creating a session still sends 24 rows by 80 columns before there is a pane. The new service applies later replay sizes. This branch is separate from the Terminal pin for image 36.
+- 2026-12-31T10:19Z I checked both hosted runs at 24c8eb9336, arm64 52945683890 and x86_64 52945683914. Type checking and all 49 tests passed on each. I compared the running Terminal pictures. The two markers stayed at (6, 51) and (6, 81) after narrowing from 110 to 87 columns and reconnecting. Both stayed at the left on reopening at 110.
+  - Eight attachments used the measured grid, including split panes and a restored tab first visited later. The test service received exactly the six intended inputs and nothing during replay. The old single-size response also worked.
+  - OS reports the real service passed on both processors in 52945775265. The combined app and service still need an installed trial.
+- 2026-12-31T10:19Z checked: Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
+- 2026-12-31T10:19Z blocked: Waiting for the app to join Kit T2918 after image 36 and OS T2917 in image 37. Repeat the installed resize and reopen trial with the running shell, including both Linux architectures.
+- 2026-12-31T10:28Z The Kit coordinator accepted 24c8eb9336 over T2918 for desktop 86. Leave the image 36 app on 3db52b5605.
+- 2026-12-31T10:30Z I compared T2918 at b9a6ba3168 against decb0bef62. Only tests and documentation changed. Kit measured 200 to 360 ms for 256 changes in 10,000 lines, compared with 5 ms for a single size. Kit asked OS to bound the count at 64. The app accepts any count in sequence. When dropping older sizes check the first retained text and the final grid.
+- 2026-12-31T10:31Z OS confirmed 999b873e37 limits each screen to 64 changes, up to 128 across both screens. It joins changes with no intervening output and keeps the sizes of the first retained byte and the current grid. At the limit an intermediate change with the least output is dropped. Check real redraws at that boundary in image 37.
+- 2026-12-31T10:47Z I checked the three-way merge of the new session menu in e4659d5dac with the resize work in 24c8eb9336. It is clean. Keep resize replay for desktop 86 after image 36.
+- 2026-12-31T11:01Z unblocked: The new paste approval changes the same shell and mounted test as the resize branch. Supply Kit with one clean resize change on top of the approved paste code.
+- 2026-12-31T11:01Z A trial merge of 24c8eb9336 onto ccb26e2734 found two conflicts. The old branch adds the interim paste refusal, which would override the new dialog. Each branch also registers terminal events separately in the mounted test. Keep the approved shell and share one event listener per terminal. Asked Kit to hold the old revision.
+- 2026-12-31T11:02Z I paired the approved paste change with Kit’s measurement support at b9a6ba3168. The six resize paths include the merged test listener. The live dialog and menu match ccb26e2734. The size and replay sources match 24c8eb9336. All 52 local tests, the type check and bundle passed.
+- 2026-12-31T11:03Z Hosted runs 52952885619 and 52952890762 are checking 9a0688740d on kit/t2916-paste. Check both prompt coordinates before and after reconnect. In a split, cancel a multiline paste with Return, then after reconnect confirm a new one-line paste and require the input only in the selected pane.
+- 2026-12-31T11:07Z The combined runs are still active after four minutes. The last pair took just over four minutes on arm64 and five minutes on x86_64. This revision needs the native Terminal module built on the runner.
+- 2026-12-31T11:08Z I read arm64 52952885619 and x86_64 52952890762. Both passed 52 tests, type checking and the bundle build. Both markers kept the same coordinates after narrowing and replay. At 87 columns they were at (6, 51) and (6, 81) before and after. The two builds and the three pictures I compared matched.
+  - In the running split, Return canceled the warning without sending anything to either pane. After reconnect, Paste sent one line to the chosen pane only. All eight attachments and the restored hidden tab passed against the test service. Sent Kit only 9a0688740d after the warning and T2918 for desktop 86.
+- 2026-12-31T11:08Z blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+- 2026-12-31T11:10Z OS reproduced misplaced prompts on arm64 after resizing and reopening, as on x86_64. The trial included the earlier Terminal and session service. Kit confirmed that the only resize commit for desktop 86 is 9a0688740d after the paste warning and T2918.

@@ -1,0 +1,26 @@
+---
+id: T2933
+title: Terminal: table lines and blocks are drawn by us, with no gaps between rows
+status: queued
+owner: t2933-box-drawing
+area: kit
+created: 2026-12-31
+updated: 2026-12-31T10:48Z
+parent: T2870
+---
+
+## Goal
+
+The owner, 2026-12-31, on the comparison of fonts (T2870):
+
+"I'm surprises that geist mono doesn't have gapless tables. Is that a line height issue?"
+
+It is. A row in Terminal is 1.35 times the font's size, and the upright line in Geist Mono, IBM Plex Mono and Monaspace is shorter than that. Other fonts have longer ones, which then overlap.
+
+Terminal should draw these characters itself, made to fit the cell, and take none of them from the font: the lines and corners, the double and heavy ones, the blocks and shades, and the dots and wedges that prompts and progress bars use.
+
+## Done when
+
+- [ ] Table lines, corners, crossings and blocks join with no gap and no overlap in every font we may choose, at every text size from 9 to 24 and at scales 1, 1.25, 1.5 and 2
+- [ ] Lines are whole pixels thick and stand on whole pixels
+- [ ] Drawing a full screen of them costs no more than letters do, measured

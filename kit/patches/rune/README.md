@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -3966,3 +3966,15 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Upstream**: a candidate, not reported.
 - **In the pin**: `eace46eb` (tag `pin-2026-12-31a`), on `831390ff`.
 
+
+### Scrolling: a sideways reveal glides (T2842)
+
+- **Status**: proposed, not in the pin.
+- **What**: `proposed/sideways-reveal-glides.patch`, against `eace46eb`. A reveal asked to glide
+  (`ScrollReveal::animated`) glides sideways too, cut to two views from its target as up and down
+  is, and both ways take a spring of 0.3 s with no bounce in place of the 0.32 s scroll spring.
+- **Why**: kit brings what a program asks for into view with movement (kit/docs/scrolling.md,
+  "Bringing into view"); a strip of columns or of cells jumped, since `reveal_row` placed x at once.
+- **What could notice**: `Tx::scroll_center` and its kin on a sideways viewport now glide on x.
+- **Used by**: `kit-backend-rune` (`moves.rs`), which needs no change for it.
+- **Tests**: none in the renderer. Behaviour `reveal-moves.strip.program`, KNOWN without it.

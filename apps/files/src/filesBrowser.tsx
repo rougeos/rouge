@@ -11,10 +11,12 @@ import { FilesMenu } from "./filesMenu.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { FilesWindowTitle } from "./filesWindow.tsx";
+import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
+import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
@@ -58,6 +60,9 @@ interface FilesBrowserProps {
   readonly initialColumn?: "modified" | "size";
   readonly size?: readonly [number, number];
   readonly sections: SidebarSection[];
+  readonly favorites: ReadonlyMap<string, FolderEntry>;
+  readonly homeListing: FolderSnapshot | undefined;
+  readonly dockAction: DockFoldersController["action"];
   readonly actions: SidebarAction[];
   readonly sidebarWidth: number;
   readonly sidebarFocus: RefObject<boolean>;
@@ -100,7 +105,8 @@ const RenameProblem = tiwi.text`
 
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
-    isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
+    isAppWindow, initialColumn, size = [980, 600], sections, favorites, homeListing, dockAction, actions,
+    sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
     volume, initialPath, ejectLabel, testID, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
@@ -297,29 +303,38 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       content: (
         <FolderPane role="none" ref={places} onFocusWithin={hasFocus => { sidebarFocus.current = hasFocus; }}>
           <CommandScope name="sidebar" isFocusScope className="grow">
-            <Sidebar
-              label={t`Places`}
-              sections={sections}
-              selected={selectedPlace}
-              actions={actions}
-              actionsShown="always"
-              testID={`${testID}-sidebar`}
-              onSelect={id => {
-                if (holdEdit) return;
-                if (id.startsWith("disk-")) {
-                  if (id === selectedVolume) go("");
-                  else onOpenVolume?.(id.slice(5));
-                  return;
-                }
-                const target = id === "/" ? "" : id;
-                onLeaveVolume?.();
-                if (volume) home.update({ path: target, selected: [] });
-                else go(target);
-              }}
-              onAction={id => {
-                if (!holdEdit) onEject(id);
-              }}
-            />
+            <FilesMenu
+              byName={favorites}
+              dock={!editing && !holdEdit && homeListing && !homeListing.error
+                ? { parent: "", listing: homeListing, action: dockAction } : undefined}
+              testID={`${testID}-sidebar-folder-menu`}
+              onRename={undefined}
+              onRenameSelection={undefined}
+            >
+              <Sidebar
+                label={t`Places`}
+                sections={sections}
+                selected={selectedPlace}
+                actions={actions}
+                actionsShown="always"
+                testID={`${testID}-sidebar`}
+                onSelect={id => {
+                  if (holdEdit) return;
+                  if (id.startsWith("disk-")) {
+                    if (id === selectedVolume) go("");
+                    else onOpenVolume?.(id.slice(5));
+                    return;
+                  }
+                  const target = id === "/" ? "" : id;
+                  onLeaveVolume?.();
+                  if (volume) home.update({ path: target, selected: [] });
+                  else go(target);
+                }}
+                onAction={id => {
+                  if (!holdEdit) onEject(id);
+                }}
+              />
+            </FilesMenu>
           </CommandScope>
         </FolderPane>
       ),
@@ -385,6 +400,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             ) : (
               <FilesMenu
                 byName={byName}
+                dock={!volume && !editing && !holdEdit && snapshot && !snapshot.error ? {
+                  parent: path, listing: snapshot,
+                  action: (parent, key, listing) => browser.get()?.path === parent ? dockAction(parent, key, listing) : undefined,
+                } : undefined}
                 testID={`${listingID}-context`}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}

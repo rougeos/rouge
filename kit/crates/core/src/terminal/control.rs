@@ -19,6 +19,10 @@
 //! each answered with [`Terminal::answered`]. An answer to a call that a `reset` or a `close` has
 //! taken back is ignored.
 //!
+//! **A paste of several lines** into a program that has not asked for marked pastes would run line
+//! by line. It is held, and the app is asked ([`News::ConfirmPaste`]); nothing of it goes out until
+//! [`Terminal::answer_paste`] says so.
+//!
 //! **Without a view** ([`Terminal::set_view`]) output is parsed as before, and what is the
 //! terminal's own still goes out: its answers to the program, the title and the bell. What is a
 //! view's does not: typed input, sizes and copies. One input (a paste, a key) goes whole or not
@@ -88,6 +92,14 @@ pub enum News {
     Refused,
     /// The person asked to open a link that the program printed.
     Link(String),
+    /// A paste that would run `lines` lines at once waits for [`Terminal::answer_paste`].
+    ConfirmPaste {
+        ticket: u64,
+        lines: usize,
+    },
+    /// The paste of that question is dropped, by something that its host did not itself ask for:
+    /// the way to the program is over, or the terminal gave up.
+    PasteDropped(u64),
 }
 
 /// Each piece of news comes with the number of the reset it was made after (0 before the first):
@@ -152,6 +164,8 @@ struct Queue {
     is_out_dropped_if_full: bool,
     again: Option<Instant>,
     is_over: bool,
+    /// The paste that the app was asked about, with the question's number.
+    held: Option<(u64, String)>,
 }
 
 impl Queue {
@@ -227,6 +241,7 @@ impl Queue {
         self.out = None;
         self.again = None;
         self.is_over = false;
+        self.held = None;
         std::mem::take(&mut self.waiting)
     }
 }
@@ -286,6 +301,15 @@ fn is_openable(address: &str) -> bool {
 /// in a title or an address.
 fn is_unseen(c: char) -> bool {
     c.is_control() || matches!(c, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// How many lines a paste runs or types where nothing marks it: none without a line break, and a
+/// break at the very end starts no further line. A line break is what a terminal acts on as Return:
+/// a carriage return, a line feed, or the two together.
+fn lines_of(text: &str) -> usize {
+    let text = text.replace("\r\n", "\n");
+    let breaks = text.matches(['\r', '\n']).count();
+    if breaks == 0 { 0 } else { breaks + usize::from(!text.ends_with(['\r', '\n'])) }
 }
 
 pub struct Terminal {
@@ -357,18 +381,19 @@ impl Inner {
 
     /// As a close, but from inside: every pending write is told.
     fn fail(&self) {
-        let (reset, waiting) = {
+        let (reset, waiting, held) = {
             let mut queue = lock(&self.queue);
             if queue.is_closed {
                 return;
             }
             queue.is_closed = true;
             queue.epoch += 1;
+            let held = queue.held.take().map(|(ticket, _)| News::PasteDropped(ticket));
             let waiting = queue.drop_all();
             self.work.notify_one();
-            (queue.epoch, waiting)
+            (queue.epoch, waiting, held)
         };
-        self.say(reset, waiting.into_iter().map(News::Taken));
+        self.say(reset, waiting.into_iter().map(News::Taken).chain(held));
     }
 
     fn work(&self) {
@@ -535,6 +560,7 @@ impl Terminal {
             is_out_dropped_if_full: false,
             again: None,
             is_over: false,
+            held: None,
         };
         let inner = Arc::new(Inner {
             queue: Mutex::new(queue),
@@ -573,6 +599,8 @@ impl Terminal {
             }
             queue.has_view = has_view;
             if !has_view {
+                // The question was asked of the view that goes.
+                queue.held = None;
                 let is_resize_out = matches!(queue.out, Some((_, Call::Resize(_))));
                 if is_resize_out || queue.resize.is_some() {
                     queue.resize = queue.window;
@@ -796,9 +824,11 @@ impl Terminal {
         self.input_of(reset, text.as_bytes());
     }
 
-    /// A paste, marked and cleaned as the program's modes ask.
+    /// A paste, marked and cleaned as the program's modes ask. One that has a line break, for a
+    /// program that did not ask for marked pastes, is held and the app is asked
+    /// ([`News::ConfirmPaste`]). While one is held, another is let go.
     pub fn paste(&self, text: &str) {
-        if self.is_replaying() || text.is_empty() {
+        if self.is_replaying() || text.is_empty() || lock(&self.inner.queue).held.is_some() {
             return;
         }
         // Before the engine makes a copy of it: the marks add a few bytes.
@@ -806,10 +836,55 @@ impl Terminal {
             self.inner.say(self.resets(), [News::Refused]);
             return;
         }
+        // The mode is read and the bytes are made under one hold of the engine.
         let (reset, bytes) = {
             let mut engine = self.inner.engine();
+            let lines = if engine.modes().is_bracketed_paste { 0 } else { lines_of(text) };
+            if lines > 0 {
+                let reset = engine.reset;
+                drop(engine);
+                self.hold(reset, text, lines);
+                return;
+            }
             typed(&mut ***engine);
             (engine.reset, engine.paste(text))
+        };
+        self.inner.changed();
+        self.input_of(reset, &bytes);
+    }
+
+    /// Keeps a paste, made after `reset` resets, and asks the app about it.
+    fn hold(&self, reset: u64, text: &str, lines: usize) {
+        let ticket = {
+            let mut queue = lock(&self.inner.queue);
+            if queue.is_closed || queue.epoch != reset || !queue.is_live || !queue.has_view || queue.is_over || queue.held.is_some() {
+                return;
+            }
+            queue.next += 1;
+            queue.held = Some((queue.next, text.to_owned()));
+            queue.next
+        };
+        self.inner.say(reset, [News::ConfirmPaste { ticket, lines }]);
+    }
+
+    /// The app's word on the paste it was asked about: it goes, as the program's modes ask now, or
+    /// it is forgotten. Of one that was dropped meanwhile, nothing comes.
+    pub fn answer_paste(&self, ticket: u64, is_pasted: bool) {
+        let (reset, text) = {
+            let mut queue = lock(&self.inner.queue);
+            let Some((_, text)) = queue.held.take_if(|(asked, _)| *asked == ticket) else { return };
+            (queue.epoch, text)
+        };
+        if !is_pasted {
+            return;
+        }
+        let bytes = {
+            let mut engine = self.inner.engine();
+            if engine.reset != reset {
+                return;
+            }
+            typed(&mut ***engine);
+            engine.paste(&text)
         };
         self.inner.changed();
         self.input_of(reset, &bytes);
@@ -931,7 +1006,7 @@ impl Terminal {
                     queue.replies = 0;
                     queue.resize = None;
                     queue.is_over = true;
-                    None
+                    queue.held.take().map(|(asked, _)| News::PasteDropped(asked))
                 }
             };
             (queue.epoch, news)

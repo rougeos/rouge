@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-accounts
 area: os
 created: 2026-12-23
-updated: 2026-12-31T09:20Z
+updated: 2026-12-31T10:03Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -80,3 +80,6 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - 100,000 files take about 0.15 seconds. If it cannot be done, the person signs in as before and it is tried again.
   - The image before opens both kinds, so going back works.
   - Left: both outside readings, a run on the images of both processors. Then it goes into image 36 or 37.
+- 2026-12-31T09:27Z Coordinator: both outside readings are in and judged. The design stays; review points are being repaired. One second reading of that file follows, then the runs on both processors.
+- 2026-12-31T09:39Z Review points repaired on the work branch, local. Root tests pass in the build machine; each new test is being run with its repair taken out. The VM rows wait for room for another test machine.
+- 2026-12-31T10:03Z Resumed after a pause. Each repair's test is red with the repair taken out (18 of 18). Running the VM rows and the five cuts now, waiting for room beside another test machine.

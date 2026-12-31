@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:15Z
+updated: 2026-12-31T09:49Z
 parent: T507
 ---
 
@@ -45,3 +45,8 @@ It is built like Notes (T2853) and Software: from the image's own pinned desktop
 - 2026-12-31T09:15Z Coordinator: the repeat of the Terminal check (run 52933171931): a command typed into the shell is answered on the screen. Two more faults of the test itself stopped the rest, and are repaired; it runs a third time.
   - It pressed one point outside the rounded corner of the window, where nothing can be taken, by the rule for window edges.
   - The second app comes from nobody the system knows, so its start waited for the answer of the person. The test now says yes, and the app must not get the connection of Terminal even so.
+- 2026-12-31T09:49Z Coordinator: Terminal in the image passes its whole check on x86_64 (run 52937945187, 21 of 21 rows green).
+  - A typed command is answered on the screen; the shell learns the new size when the window is resized (30x110, then 22x87).
+  - Closed and opened again, it is the same shell with its variable still there.
+  - Seen in the picture and not checked by the test: after the resize some prompts stand far to the right, with a gap between the lines. Told to the apps coordinator.
+  - Next: the same on arm64, then image 36.

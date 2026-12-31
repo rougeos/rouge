@@ -5,7 +5,7 @@ status: in-progress
 owner: t2907-now-playing-exit
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:33Z
+updated: 2026-12-31T10:39Z
 parent: T555
 ---
 
@@ -29,3 +29,9 @@ Keep the last track's visual content mounted briefly during the exit transition 
 - 2026-12-31T09:32Z assigned: t2907-now-playing-exit
 - 2026-12-31T09:33Z started
 - 2026-12-31T09:33Z A check that reads the item's way out frame by frame is on the branch; its run without any repair is on.
+- 2026-12-31T10:10Z Not reproduced: under the test compositor the item already fades when its player quits, crashes or says stopped, with reduced motion too, on both processors (runs 52943162140, 52943185331). The branch adds those checks and no repair.
+  - Still open: it may come from the real computer (our compositor, the real app, a busy desktop as an app closes). Next: watch the frames of a quit on the M1, and learn which app it was.
+- 2026-12-31T10:39Z Second round, under our compositor (one-off hosted runs, arm64; nothing changed in the source).
+  - The real desktop program's item, with a stand-in player: it fades (16 frames over about 240 ms) when the player quits, crashes, empties its details first, or stops with none; the same at image 34's pin and at joint-85.
+  - A 400 ms hold of the drawing right after the first leaving frame drops the rest of the exit; a whole-program stop before the player goes does not.
+  - Next: the same with the released Sonora, and the smallest example of the hold.

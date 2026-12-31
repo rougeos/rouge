@@ -1,7 +1,8 @@
 // The thumbnails of a document's pages, one under the other: a sidebar beside the pages (T102, T2816;
 // the owner, 2026-12-28: "outside of the rounded panel (as if it was a sidebar)", and 2026-12-30, of
 // Preview: "offer an optional sidebar to view page thumbails"). A press chooses a page, and the page
-// given is marked and kept in sight. Each is as wide as the first and as high as its own shape, and
+// given is marked and kept in sight: the strip slides to it (docs/scrolling.md, "Bringing into
+// view"). Each is as wide as the first and as high as its own shape, and
 // only those near the view are mounted.
 //
 // When another document takes this one's place, the strip begins with the marked page in sight:
@@ -135,15 +136,20 @@ export const PageThumbnails: FC<PageThumbnailsProps> = props => {
   const { tops, heights } = pageLayout({ count, shapes, width, gap: PAGE_GAP, maxHeight: LARGEST_THUMBNAIL.height, below: 2 * EDGE + NUMBER_HEIGHT });
   // The page to keep in sight: the one given may still be of a longer document.
   const marked = Math.max(1, Math.min(count, current));
-  const at = useRef({ y: 0, tops, count, current: 0, height });
+  // `aim` is where the strip was sent and has not arrived yet.
+  const at = useRef<{ y: number; aim: number | undefined; tops: readonly number[]; count: number; current: number; height: number }>({ y: 0, aim: undefined, tops, count, current: 0, height });
   const told = useRef<PageRange>(undefined);
 
-  const look = (y: number) => {
+  // The strip is at `y`. Tells and mounts the pages of the views from `from` to `to`.
+  const look = (y: number, from = y, to = y) => {
     if (count === 0) {
       return;
     }
-    at.current = { ...at.current, y, tops, count };
-    const next = { first: pageAt(tops, y), last: pageAt(tops, y + height) };
+    // Arrived, or the person has scrolled another way.
+    const { aim } = at.current;
+    const isDone = aim !== undefined && (Math.abs(aim - y) < 1 || Math.abs(aim - y) > Math.abs(aim - at.current.y) + 1);
+    at.current = { ...at.current, y, tops, count, aim: isDone ? undefined : aim };
+    const next = { first: pageAt(tops, Math.min(from, to)), last: pageAt(tops, Math.max(from, to) + height) };
     if (next.first !== told.current?.first || next.last !== told.current.last) {
       told.current = next;
       setInView(next);
@@ -154,7 +160,7 @@ export const PageThumbnails: FC<PageThumbnailsProps> = props => {
   // The page given is kept in sight, unless the person has scrolled its thumbnail away.
   useLayoutEffect(() => {
     if (count === 0) {
-      at.current = { y: 0, tops, count, current: 0, height };
+      at.current = { y: 0, aim: undefined, tops, count, current: 0, height };
       told.current = undefined;
       return;
     }
@@ -163,18 +169,28 @@ export const PageThumbnails: FC<PageThumbnailsProps> = props => {
     }
     const was = at.current;
     const isAnother = count !== was.count;
-    const wasInSight = was.current > 0 && was.tops[was.current - 1]! >= was.y - 0.5 && was.tops[was.current]! - PAGE_GAP <= was.y + was.height + 0.5;
+    const isInSightAt = (from: number) => was.tops[was.current - 1]! >= from - 0.5 && was.tops[was.current]! - PAGE_GAP <= from + was.height + 0.5;
+    const wasInSight = was.current > 0 && (isInSightAt(was.y) || (was.aim !== undefined && isInSightAt(was.aim)));
     let y = isAnother ? 0 : keptPlace(was.tops, tops, was.y);
     if (isAnother || marked !== was.current || height !== was.height || wasInSight) {
       const start = tops[marked - 1]!;
       y = start < y ? start : Math.max(y, tops[marked]! - PAGE_GAP - height);
     }
     y = Math.max(0, Math.min(y, tops[count]! - PAGE_GAP - height));
-    if ((isAnother || Math.abs(y - was.y) >= 0.5) && scrollerRef.current) {
-      native.show(scrollerRef.current, { offset: y });
+    // To another marked page the strip moves. Another document, and sizes that change, are there
+    // at once.
+    const isMoving = !isAnother && was.current > 0 && marked !== was.current && height === was.height;
+    const isSent = (isAnother || Math.abs(y - was.y) >= 0.5) && scrollerRef.current !== null;
+    if (isSent) {
+      native.show(scrollerRef.current!, { offset: y }, isMoving);
     }
-    at.current = { ...at.current, count, current: marked, height };
-    look(y);
+    at.current = { ...at.current, aim: isSent ? (isMoving ? y : undefined) : was.aim, count, current: marked, height };
+    // What is passed on the way is mounted too. The renderer travels two views at most.
+    if (isSent && isMoving) {
+      look(was.y, Math.max(y - 2 * height, Math.min(y + 2 * height, was.y)), y);
+    } else {
+      look(y);
+    }
   }, [current, height, tops.join()]);
 
   const mounted: number[] = [];

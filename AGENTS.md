@@ -41,7 +41,7 @@ This file states every working rule in short. Before you do something, read the 
 
 For coordinators only (an area's orchestrating session), never a delegated agent. A coordinator reads [coordinators](agents/coordinators.md) when its session starts and again after every summary of its context. In short:
 
-- The lead coordinator (`lead-coordinator`) sits across all areas (including `flatpak-coordinator`): it guards the critical path, keeps coordinators on goal, fixes bottlenecks, owns board health, and is the owner's main point of contact.
+- The lead coordinator (`lead-coordinator`) sits across all areas (including `flatpak-coordinator`): it guards the critical path, keeps coordinators on goal, fixes bottlenecks, owns board health, periodically generalizes recurring owner task feedback into repo guidelines or deterministic checks (T2928, owner 2026-12-31), and is the owner's main point of contact.
 - The OS coordinator delivers the core OS, the way it is delivered and the security foundations, each so that the desktop, the hardware work and other teams' services can build on it without it in the loop.
 - The OS coordinator tells the apps coordinator (and the desktop's and Mac work's, where theirs is touched) of each change to the OS and base that an app could notice, when it lands; what apps need from the base comes as a task in area `os` (owner, 2026-12-21).
 - Bricks first. A coordinator keeps a short plan of its part, in order, in the repository (the plans linked above), and places new work there before it starts. What unblocks someone building on top comes first; work that only betters an existing brick waits, unless it loses data or breaks a boot. A piece back from review more than twice is questioned before a third round.

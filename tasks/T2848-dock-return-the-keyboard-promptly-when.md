@@ -1,11 +1,11 @@
 ---
 id: T2848
 title: Dock — Return the keyboard promptly when Open Folder fails
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:31Z
+updated: 2026-12-31T10:51Z
 parent: T2760
 ---
 
@@ -17,8 +17,8 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
 
 ## Done when
 
-- [ ] After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
-- [ ] Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
+- [x] After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
+- [x] Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
 
 ## Log
 
@@ -35,3 +35,10 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
   - left: the dock's own parts in the build's whole run, and the case itself on an image: a folder that cannot be read, Open Folder, then typing at once
 - 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
 - 2026-12-31T05:31Z assigned: kit-coordinator
+- 2026-12-31T10:51Z checked: After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
+- 2026-12-31T10:51Z checked: Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 84th desktop build. After a folder fails to open from the dock, the window before it gets the keyboard back by itself. Checked on both processors, not yet on a real image; Apps knows which build to look at.

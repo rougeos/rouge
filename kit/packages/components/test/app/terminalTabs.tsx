@@ -54,6 +54,7 @@ const Body = tiwi.view`
 const send = (terminal: TerminalHandle, text: string) => void terminal.write(new TextEncoder().encode(text));
 const taken = async () => "written" as const;
 const nothing = () => {};
+const refused = async () => false;
 
 const App: FC = () => {
   const [shown, setShown] = useState<"first" | "second">("first");
@@ -89,7 +90,7 @@ const App: FC = () => {
         <Button testID="print" onPress={() => send(first, LATER[engine.current!])}>Print</Button>
       </Tabs>
       <Body testID="body">
-        <TerminalView key={shown} terminal={shown === "first" ? first : second} label="Terminal" testID={`terminal-${shown}`} onResize={taken} onInputRefused={nothing} onOpenLink={nothing} />
+        <TerminalView key={shown} terminal={shown === "first" ? first : second} label="Terminal" testID={`terminal-${shown}`} onResize={taken} onInputRefused={nothing} onOpenLink={nothing} onConfirmPaste={refused} />
       </Body>
     </Page>
   );

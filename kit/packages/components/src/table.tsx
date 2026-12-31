@@ -1156,7 +1156,8 @@ export function Table<T>(props: TableProps<T>) {
       return;
     }
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
       // Where the list goes, as far as is known before it is laid out there: as many rows as it
       // showed, from its start or around the row. The list's own range follows and corrects it
       // (it sends none when its indexes do not change, at the start again).

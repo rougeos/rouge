@@ -131,6 +131,9 @@ for e in "${entries[@]}"; do args+=(--entry "$e"); done
 # its own: its native module replaced the main checkout's, and a build would have gone into the
 # main checkout's target folder. Without them the branch's scripts work out their own.
 unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
+# And its launcher's own choices (launch.mjs), which a branch's launcher takes as asked for: a branch that
+# compares fonts was drawn with the main checkout's alone (T2870).
+unset KIT_FONT_INTERFACE KIT_FONT_CODE KIT_FONT_SCRIPTS KIT_AUTOCORRECT_DIR
 # A branch whose own module is current does not wait for another worktree's compile. Its build-mac
 # sees to that itself once it has main's; this is for a branch from before (2026-12-23, T295).
 # Asked of the branch's own script, in the form of that time: a later one answers no here.

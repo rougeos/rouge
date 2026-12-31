@@ -5,7 +5,7 @@ status: in-progress
 owner: t791-note-place
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T09:33Z
+updated: 2026-12-31T10:10Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -300,3 +300,8 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-31T08:42Z kit/t791-note-place 59625a4779: DocumentEditor takes place and onPlaceChange (caret or selection, and the line at the top with how far into it). Hosted trials started, both processors, with and without the change.
 - 2026-12-31T09:03Z First trials of the place (59625a4779): on arm64, place checks 18 of 20; field-caret, document-tab and document-lists green; the Mac's document-tab green. Both fails were the check's own (frames watched by a key the recorder lacks; a width change does move what is at the top). Fixed, running again at 287d1ad682 on arm64, x86_64 and macOS, with runs without the change.
 - 2026-12-31T09:33Z texttop's listen bit is now 16777216, as the coordinator asked. The first green runs on both processors: every place check passes (22), the editor's parts too; without the change 19 fail. Running kit-core whole and the typecheck at fffe766dbf, and the workspace tests at the base to compare.
+- 2026-12-31T09:45Z Head fffe766dbf on kit/t791-note-place. At it: kit-core tests whole pass, typecheck passes, place checks pass on arm64, the Mac's input-free place checks (8) and document-tab pass. x86_64 and the other parts ran at 287d1ad682; since then only the wire word (line) and the listen bit changed. Workspace tests fail alike at the base (matchFilters, openFile). Ready for the coordinator's review.
+- 2026-12-31T09:46Z Read whole by the coordinator (fffe766dbf) and accepted for the 86th desktop build. A note opens at its caret and at the line that was at the top, also at another window width. Four small points are finished first; then Notes can use it.
+  - After a crash the last few seconds of movement can be lost, never text.
+- 2026-12-31T10:10Z Head 72e94a41fc. The four points: the comment says { line }; without the change 19 of 22 place checks fail on arm64, the tightened first-frame check among them (gh-52942353712); x86_64 kit-core whole and 22 place checks pass (gh-52942368717); canvas 'Places' rendered on a hosted runner and looked at, vp lint has the same 8 warnings as the base and no new one (gh-52945411455). yarn test's openFile and matchFilters pass with the checks' hooks built in; remote.md says so.
+- 2026-12-31T10:10Z Finished and accepted for the 86th build: a note opens again where it was left, with the first picture already there. 22 checks of it are green on both processors, and 19 of them are red without the change.
