@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T07:23Z
+updated: 2026-12-31T08:20Z
 parent: T086
 ---
 
@@ -20,7 +20,7 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
 ## Done when
 
 - [x] A design is written down: where the memory is encrypted, with which key, how files on the main partition grow and shrink, what happens when the disk is full, and how it works together with compressed memory, the memory guard and hibernation
-- [ ] A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
+- [x] A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
 - [ ] It never stands still or loses data with memory and disk both full, and with files being added and removed under load
 - [ ] Compared with the partition: speed, and how many apps fit (with T2780's way of measuring)
 - [ ] The size of the change to Linux is counted, and both outside readers have read it
@@ -86,3 +86,10 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Shutdown after a restart of the service now switches the areas off and closes the file system (before: swapoff failed there). With or without areas of the first start, shutdown took 3.3 to 3.5 s in the trial machine.
 - 2026-12-31T07:23Z Swap service: read by the coordinator at its last state. The areas now keep their full names after the service restarts, so that a shutdown switches them off and closes their disk; compared with the state before, on one machine each.
   - It waits for the answer on how much of the disk the files may take (T2865), then for both outside readings.
+- 2026-12-31T07:57Z Settled: in the emulated x86_64 run the programs were ended by their own memory limit before the first swap file was on; the kernel without the change does the same. The test now waits for the first files, and is being run again.
+- 2026-12-31T08:20Z All repeats on the final version held: 4 and 16 KiB pages and, emulated, x86_64. Three checks of the trial itself could not fail or raced, and are repaired on the work branch. Not tried on real hardware.
+- 2026-12-31T08:20Z checked: A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
+- 2026-12-31T08:20Z Coordinator: the repeats are read. The change to Linux holds in every trial asked for, on virtual machines with 4 and 16 KiB pages.
+  - Among them: memory and disk full together, disk errors, a power cut, every step of switching on and off made to fail once, and files added and removed under load. No data was lost and nothing readable was found in swap on the disk.
+  - The point on standing still stays open until the real service passes the same trials.
+  - Next: the answer on the share of the disk (T2865), then both outside readings of the service.

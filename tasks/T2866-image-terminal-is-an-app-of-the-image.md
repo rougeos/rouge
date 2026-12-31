@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:06Z
+updated: 2026-12-31T09:15Z
 parent: T507
 ---
 
@@ -38,3 +38,10 @@ It is built like Notes (T2853) and Software: from the image's own pinned desktop
 - 2026-12-31T05:50Z Coordinator: the first run on an image has started, together with the first environment (T2867) and Notes (T2853).
 - 2026-12-31T07:01Z The trial image with Terminal did not build: two words of the temporary tab strip (Close Tab, New Tab) have no translations, and the build refuses that. Nothing about Terminal was judged. A new source commit is asked for.
 - 2026-12-31T07:06Z The trial image is being built again, with the missing translations (52920740012).
+- 2026-12-31T08:41Z Coordinator: the trial of image 36 is through, and only the row of the play set is red (run 52920740012).
+  - The pictures show Terminal opening from the image, and a shell in a real development environment. Notes writes a note, closes and shows it again.
+  - The red comes from two faults of the test: it counted one session as two screens, and it wrote its second app where a person may not write. Both are repaired.
+  - The row runs again on the same image. Until it is green, a typed command, a resize, coming back to the same shell and the closed socket are not shown.
+- 2026-12-31T09:15Z Coordinator: the repeat of the Terminal check (run 52933171931): a command typed into the shell is answered on the screen. Two more faults of the test itself stopped the rest, and are repaired; it runs a third time.
+  - It pressed one point outside the rounded corner of the window, where nothing can be taken, by the rule for window edges.
+  - The second app comes from nobody the system knows, so its start waited for the answer of the person. The test now says yes, and the app must not get the connection of Terminal even so.
