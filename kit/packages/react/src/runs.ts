@@ -2,7 +2,7 @@
 // T2075). Only an app in its own unit has either: everywhere else nothing is known, and nothing is
 // written.
 
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { readRecord, runsFolder, unitName, writeRecord } from "../node/runs.mjs";
 
 export interface CrashedRun {
@@ -61,6 +61,28 @@ export function crashedRun(): CrashedRun | undefined {
 export function forgetCrash(run: string): void {
   const is = own();
   if (is && readRecord(`${is.folder}/crash.json`)?.run === run) rmSync(`${is.folder}/crash.json`, { force: true });
+}
+
+/**
+ * One window of the crashed `run` is no longer to be offered, because it came back in another way: it
+ * leaves the record, and the others stay. With the last one the record goes.
+ *
+ * True: no crash offers `window` now, whichever way that came about. False: one still does. That is a
+ * later crash with the same window open, which is left as it is, or a record that could not be read or
+ * changed. It is kept in memory (the person's runtime folder), so a full disk does not refuse it; if it
+ * cannot be written all the same, the whole record goes: an offer is lost, and none is wrong.
+ */
+export function forgetCrashedWindow(run: string, window: string): boolean {
+  const is = own();
+  if (!is) return true;
+  const file = `${is.folder}/crash.json`;
+  /** What the record says now; one that is there and cannot be read may offer it still. */
+  const isOffered = () => readRecord(file)?.windows.includes(window) ?? existsSync(file);
+  if (!isOffered()) return true;
+  const record = readRecord(file);
+  if (record?.run !== run) return false;
+  writeRecord(is.folder, "crash.json", run, record.windows.filter((id: string) => id !== window));
+  return !isOffered();
 }
 
 /** The `id`s of the windows that are open now (reconciler.ts): written when they differ. */

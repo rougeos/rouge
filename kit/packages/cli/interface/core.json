@@ -9,7 +9,7 @@
   "counts": {
     "events": 60,
     "examples": 115,
-    "fields": 348,
+    "fields": 349,
     "kinds": 14,
     "listen": 22,
     "operations": 28,
@@ -451,6 +451,7 @@
       "takes": "list of props::Taken",
       "takes_pointer": "bool",
       "text": "text or null",
+      "text_size": "number or null",
       "tw": "style::Style or null",
       "value": "text or null",
       "vertical": "bool",

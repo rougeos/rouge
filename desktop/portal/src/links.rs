@@ -8,12 +8,13 @@
 //!   (`is_of_kind`). The front end has it and hands it on; nothing here logs or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, no press.
 //!
-//! **The question of an app's own link is not drawn yet**, and nothing keeps a choice: [`Real`] says
-//! no to the first, so no such link is opened.
+//! **The question of an app's own link** is drawn by the desktop's program, which takes it from a socket
+//! of ours (`links/card.rs`); with none there, no such link is opened that was not chosen before.
 //!
 //! The requests are changed by one task, in the order the bus has them. What waits for a disk or the
 //! compositor is a task of each request's own.
 mod app;
+mod card;
 mod installed;
 mod press;
 mod requests;
@@ -35,11 +36,12 @@ use zbus::message::Builder;
 use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, Message};
 
-use self::app::{Card, Computer, Installed, NO_PRESS, Question, Reply};
+use self::app::{Computer, Installed, NO_PRESS};
 use self::requests::{Asked, Open, Requests, Task};
 use crate::dialogs::REQUEST;
 use crate::{PATH, say};
 
+pub use self::card::{Desk, listen_in};
 pub use self::requests::Gate;
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.AppChooser";
@@ -108,18 +110,21 @@ pub struct Links {
     places: Arc<Semaphore>,
     /// rouge-apps' socket.
     apps: PathBuf,
+    /// The questions that wait for the person.
+    desk: Arc<Desk>,
+    answers: store::Answers,
     out: Vec<Message>,
     said: HashMap<&'static str, Instant>,
 }
 
 impl Links {
-    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Self {
+    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, desk: Arc<Desk>) -> Self {
         // (With no runtime folder the path leads nowhere, and no app's link is opened.)
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute());
         let apps = runtime.map(|folder| folder.join("rouge-apps/apps")).unwrap_or_default();
         let own_turn = Arc::new(Semaphore::new(MAX_LOOKS));
         let places = Arc::new(Semaphore::new(MAX_OWN_PLACES));
-        Self { bus, events, tell, apps, own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
+        Self { bus, events, tell, apps, desk, answers: store::Answers::default(), own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -240,8 +245,8 @@ impl Links {
         let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
             Some(scheme) => {
-                let (scheme, places) = (scheme.to_owned(), self.places.clone());
-                Box::pin(async move { Answer { result: app::open(&real, &NoCard, &store::Answers::default(), &places, &asks, &scheme).await, note: None } })
+                let (scheme, places, desk, answers) = (scheme.to_owned(), self.places.clone(), self.desk.clone(), self.answers.clone());
+                Box::pin(async move { Answer { result: app::open(&real, &*desk, &answers, &places, &asks, &scheme).await, note: None } })
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
@@ -307,20 +312,6 @@ impl Computer for Real {
 
     async fn links(&self, scheme: &str) -> Option<Vec<Installed>> {
         installed::links(&self.apps, scheme).await
-    }
-}
-
-/// The question card. **This is where its answer comes in**; none is drawn yet, so nobody can be asked,
-/// the answer is no, and nothing says that the screen is unlocked.
-struct NoCard;
-
-impl Card for NoCard {
-    async fn ask(&self, _question: Question) -> Option<Reply> {
-        None
-    }
-
-    async fn is_unlocked(&self) -> bool {
-        false
     }
 }
 
@@ -491,13 +482,6 @@ mod tests {
             assert!(!counts(None, Some("a.Only")).await, "not installed");
         });
         std::fs::remove_dir_all(root).expect("removed");
-    }
-
-    #[test]
-    fn until_there_is_a_card_nobody_is_asked_and_the_screen_is_not_unlocked() {
-        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
-        let question = Question { browser: "a.b".into(), scheme: "example".into(), apps: Vec::new() };
-        assert_eq!(runtime.block_on(async { (NoCard.ask(question).await, NoCard.is_unlocked().await) }), (None, false));
     }
 
     #[test]

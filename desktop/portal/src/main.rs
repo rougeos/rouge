@@ -32,7 +32,7 @@ use zbus::object_server::SignalEmitter;
 
 use crate::awake::Awake;
 use crate::dialogs::Dialogs;
-use crate::links::Links;
+use crate::links::{Desk, Links};
 use crate::settings::Said;
 use crate::ways::Ways;
 
@@ -155,13 +155,17 @@ async fn serve(
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
         let (named, is_named) = oneshot::channel();
         let (awake, told) = (tokio::spawn(awake.run(is_named)), tokio::spawn(told));
-        let links = tokio::spawn(Links::new(connection.clone(), link_gate, link_events, tell_links).run());
+        let desk = Arc::new(Desk::default());
+        let links = tokio::spawn(Links::new(connection.clone(), link_gate, link_events, tell_links, desk.clone()).run());
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone(), own("failed-dialog.json")).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
         // Only now: a second start of this program must not take the first one's socket away, nor say to the
         // compositor, or for whom a drive is held, what that one says.
         hold_for_callers(tell_disks.clone());
+        if let Some(folder) = runtime_folder() {
+            links::listen_in(&folder, desk);
+        }
         let _ = named.send(());
         let keeper = disks::Keeper::new(places(), own("holds.json"), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));

@@ -2,6 +2,7 @@
 
     python3 standIn.py manager FILE [ANSWER ...]
     python3 standIn.py ending ID MS
+    python3 standIn.py closing ID FILE
     python3 standIn.py taking ID FILE
     python3 standIn.py busy ID FILE
     python3 standIn.py leaving ID
@@ -14,6 +15,8 @@
   a job that ends so, and `job` with one whose end is never told.
 - `ending`: an app that is asked to open a file as it ends. It answers so after MS milliseconds, and
   its name is free again.
+- `closing`: an app that was started by the bus and closes before it is loaded. It prints "asked" as a launch
+  comes, and once FILE is there answers that it did not start.
 - `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
   when it is only asked to come forward) and the token it carries.
 - `leaving`: an app whose first thread ends once it owns its name, while another goes on and holds the
@@ -165,6 +168,17 @@ def ending(name, ms):
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
+def closing(name, file):
+    def open_file(conn, _params, invocation):
+        print("asked", flush=True)
+        while not os.path.exists(file):
+            time.sleep(0.02)
+        refuse(invocation, b"com.rougeos.Launch.DidNotStart", name.encode())
+        flush(conn, None, None)
+
+    serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
+
+
 def taking(name, file, is_busy=False):
     def open_file(_conn, params, invocation):
         *files, data = value(params)
@@ -240,6 +254,8 @@ if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
 elif sys.argv[1] == "service":
     service()
+elif sys.argv[1] == "closing":
+    closing(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "leaving":
     leaving(sys.argv[2])
 elif sys.argv[1] in ("taking", "busy"):
