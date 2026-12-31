@@ -156,7 +156,7 @@ Files restored the selection in Documents on image 22. Image 23 confirmed the se
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
-Use **Add to Dock** and **Remove from Dock** in the Files list and sidebar, following the changing labels in Favorites (T2417). The second preview uses a temporary list. After review, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
+Use **Add to Dock** and **Remove from Dock** in the Files list and sidebar, following the changing labels in Favorites (T2417). The owner approved iteration 2. Connect both menus to the dock’s list (T774, T780). Kit tracks the brief loss of row focus when choosing a menu item (T2863). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
 Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). On the image 31 PC, Rename preserved the extension and returned focus to the row (T2536). Replacing a nested folder showed the new contents within two seconds. Check that a late result cannot change the current folder or its selection.
 

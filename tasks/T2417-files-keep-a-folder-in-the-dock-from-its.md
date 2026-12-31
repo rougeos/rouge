@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T04:53Z
-blocked: Waiting for review of iteration 2 in both menus. The preview uses a temporary list. Connect the real dock list and test changes from either menu after approval.
+updated: 2026-12-31T04:54Z
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
 ---
@@ -30,6 +29,8 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
   - Right-click Downloads in the sidebar and choose “Remove from Dock”. Right-click it in the list to see “Add to Dock”. The preview leaves your real dock alone.
   - Does this match what you had in mind?
 - 2026-12-31T04:51Z owner: Yes that's good. Ship it. One detail: clicking on a menu item unfocuses the row for just a few frames. We need to get kit coordinator on the case to get it fixed.
+- 2026-12-31T04:54Z agent, state: I’ll connect the approved actions to the dock and ask Kit to fix the brief loss of row focus.
+- 2026-12-31T04:54Z agent: Kit has T2863 for the brief loss of row focus. I’ll keep this preview available while I check the live dock actions.
 
 ## Done when
 
@@ -71,3 +72,8 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
   - I checked the preset menus offscreen. Downloads shows Remove from Dock in the sidebar and list. Desktop shows Add to Dock. Documents stays selected. The sample still uses a temporary list.
 - 2026-12-31T04:50Z blocked: Waiting for review of iteration 2 in both menus. The preview uses a temporary list. Connect the real dock list and test changes from either menu after approval.
 - 2026-12-31T04:53Z The bridge delivered the thread event at 04:39 UTC and an unread reminder at 04:40 UTC. I saw the reply at 04:49 UTC while checking the board after CI. During active waits I will read the bridge output along with mailbox history.
+- 2026-12-31T04:54Z unblocked: Iteration 2 approved. Check the live folder action with Kit and report the brief focus loss in the shared menu.
+- 2026-12-31T04:54Z Owner, 2026-12-31 04:51 UTC
+  - Yes that's good. Ship it. One detail: clicking on a menu item unfocuses the row for just a few frames. We need to get kit coordinator on the case to get it fixed.
+- 2026-12-31T04:54Z Approved preview on kit/t2417-keep-dock at 892f6e13f1, Apps/Files/Keep a folder in the dock. Both context menus offer Add to Dock for an unpinned folder and Remove from Dock for a pinned one, without a check mark.
+- 2026-12-31T04:54Z Filed T2863 for the brief loss of row focus with a menu action in the shared control. Kit has the preview and steps. Keep the approved sample available while connecting the live action separately.
