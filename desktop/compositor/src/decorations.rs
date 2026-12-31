@@ -183,6 +183,15 @@ pub struct BarCopies {
     slots: [Option<(Key, u64, MemoryRenderBuffer)>; SLOTS],
 }
 
+/// TRIAL, never to land (T2535).
+#[derive(Clone, Copy)]
+struct TrialLights {
+    x: i32,
+    y: i32,
+    step: i32,
+    patch: Option<([i32; 4], u32)>,
+}
+
 /// Whether a toplevel has a server frame: the decoration mode as its
 /// client acknowledged and committed it. Every decision on what is drawn
 /// and hit reads this, never a mode only asked for: a client that is asked
@@ -406,10 +415,41 @@ impl Comp {
             let start = bar.loc + Point::from((BAR_PAD, BAR_PAD));
             return [0, 1, 2].map(|i| Some(light(start, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
         }
+        // TRIAL, never to land (T2535): our lights inside a window that draws its own frame.
+        if let Some(t) = self.trial_lights(w) {
+            return [0, 1, 2].map(|i| Some(light(content.loc + Point::from((t.x, t.y)) + Point::from(((t.step - LIGHT_STEP) * i, 0)), i)));
+        }
         // The block is inside the window geometry (shape.rs clamps it, and
         // gives none for a window smaller than it), relative to its origin.
         let Some(block) = self.controls_rect(w) else { return none };
         [0, 1, 2].map(|i| Some(light(content.loc + block.loc, i)))
+    }
+
+    /// TRIAL, never to land (T2535): where `ROUGE_TRIAL_LIGHTS` says an app id's window has room.
+    /// `app:x,y,step[,px,py,pw,ph,rrggbb]` entries joined by `;`, in points from the window geometry.
+    fn trial_lights(&self, w: &Window) -> Option<TrialLights> {
+        static TABLE: std::sync::OnceLock<Vec<(String, TrialLights)>> = std::sync::OnceLock::new();
+        let table = TABLE.get_or_init(|| {
+            let said = std::env::var("ROUGE_TRIAL_LIGHTS").unwrap_or_default();
+            said.split(';')
+                .filter_map(|e| {
+                    let (app, rest) = e.split_once(':')?;
+                    let v: Vec<&str> = rest.split(',').collect();
+                    let n = |i: usize| v.get(i).and_then(|v| v.parse::<i32>().ok());
+                    let patch = (v.len() == 8).then(|| Some(([n(3)?, n(4)?, n(5)?, n(6)?], u32::from_str_radix(v[7], 16).ok()?))).flatten();
+                    Some((app.to_owned(), TrialLights { x: n(0)?, y: n(1)?, step: n(2)?, patch }))
+                })
+                .collect()
+        });
+        if table.is_empty() {
+            return None;
+        }
+        let tl = w.toplevel()?;
+        if decorated(tl) {
+            return None;
+        }
+        let app = with_states(tl.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone()))?;
+        table.iter().find(|(a, _)| *a == app).map(|(_, t)| *t)
     }
 
     /// What is under a point among the windows, front to back: a window's
@@ -776,6 +816,16 @@ impl Comp {
         }
         // Drawn front first: the title over the buttons.
         frame.bar.reverse();
+        // TRIAL (T2535): the patch over the app's own buttons, under ours.
+        if let Some((r, rgb)) = self.trial_lights(w).and_then(|t| t.patch) {
+            let [x, y, pw, ph] = r;
+            let at = Rectangle::new(content.loc + Point::from((x, y)), (pw.max(1), ph.max(1)).into());
+            let (bw, bh) = (px(at.size.w), px(at.size.h));
+            let bytes: Vec<u8> = [rgb as u8, (rgb >> 8) as u8, (rgb >> 16) as u8, 0xff].repeat((bw * bh) as usize);
+            let buf = MemoryRenderBuffer::from_slice(&bytes, Fourcc::Argb8888, (bw as i32, bh as i32), 1, Transform::Normal, None);
+            let (dw, dh) = piece_size(at, origin, scale, bw, bh);
+            frame.bar.push((buf, Rectangle::new((0.0, bh as f64 - dh).into(), (dw, dh).into()), at));
+        }
     }
 }
 
