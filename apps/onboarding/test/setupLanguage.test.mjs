@@ -22,7 +22,7 @@ async function open(t, settings, language = empty) {
   const draft = computerDraft();
   draft.keep({ page: "language", edits: {} });
   const fakes = [fake(useComputerSetup, () => ({
-    isNew: true, reading: { language, keyboard: empty }, layouts,
+    account: { kind: "ready", create() {} }, reading: { language, keyboard: empty }, layouts,
     isSaving: false, save: () => assert.fail("changed a computer setting before Continue"),
   }))];
   t.after(async () => act(async () => { render(null); setLanguage("en"); }));

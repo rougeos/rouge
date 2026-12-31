@@ -3,8 +3,7 @@
 The computer entry in `src/main.tsx` runs only when the session sets
 `ROUGE_SETUP=computer` ([startup contract](../../os/docs/setup.md)).
 It asks the account service whether the computer is new and draws on the
-main display. The image still uses its stand-in. The program currently
-stops on Privacy, before account creation or sign-in.
+main display. The image still uses its stand-in pending a first sign-in trial.
 
 Welcome starts from two unanswered [computer settings](../../os/docs/computer-answers.md).
 A saved language or keyboard wins over the installer's suggestions.
@@ -38,6 +37,18 @@ an account, pass its saved answers, or an empty object if none are present.
 Each missing answer stays off. Text in the optional city field stays in
 the draft until the person selects a place from the offline list. The
 city used to choose a time zone never supplies a location for Privacy.
+
+After Privacy the person names the account and computer. Continue saves
+the offered or edited computer name and checks the active and saved
+settings again. Only then does it send the account service the confirmed
+language, keyboard and Privacy answers with the first account request.
+
+The [first-account operation](../../kit/docs/proposals/first-account.md)
+owns the recovery key and the single sign-in attempt. Back asks before
+discarding a key. Returning after a key becomes invalid keeps the names
+but clears both secure fields. The program never writes either password
+or the recovery key to its draft. Once the key is confirmed, the system
+takes over even if sign-in fails.
 
 The signed-in program still needs its own entry and display surfaces.
 Its completion controller watches the signed-in account and accepts Finish

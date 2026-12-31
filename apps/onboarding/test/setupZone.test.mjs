@@ -240,7 +240,7 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
     fake(useComputerSetup, function useReading() {
       const zone = useSystemValue(settings.timeZone);
       return {
-        isNew: true,
+        account: { kind: "ready", create() {} },
         reading: { language: kept("en_US.UTF-8"), keyboard: kept(keyboard), timeZone: zone.value },
         layouts: [keyboard],
       };
@@ -294,7 +294,7 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
   assert.equal(draft.read().page, "zone");
   await act(async () => settings.answer({ kind: "done" }));
   assert.equal(draft.read().page, "privacy");
-  assert.equal(node("setup-next").disabled, true);
+  assert.ok(!node("setup-next").disabled);
   await press("setup-location");
   assert.ok(node("setup-place-row"));
   assert.ok(!node("setup-place").value);

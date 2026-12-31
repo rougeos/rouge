@@ -51,7 +51,8 @@ globalThis.__kitHost = {
       if (op === "c") {
         if (props.id) ids.set(props.id, id);
         nodes.set(id, props);
-        if (type === "input" && props.id !== "setup-city" && props.id !== "setup-place") {
+        if (type === "input" && !["setup-city", "setup-place", "setup-full-name",
+          "setup-account-name", "setup-computer-name"].includes(props.id)) {
           assert.equal(props.secure, true);
         }
       } else if (op === "u") {

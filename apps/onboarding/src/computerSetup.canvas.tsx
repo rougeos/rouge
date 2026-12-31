@@ -2,6 +2,8 @@ import { useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { fake, Fakes, usePassword, useViewSize } from "@rouge-kit/react";
+import { sampleRecoveryKey } from "@rouge-kit/system/first-account/testing";
+import { useSetupAccount } from "./useSetupAccount.ts";
 import { computerDraft, type ComputerReading, type InstallerSuggestions } from "./computerAnswers.ts";
 import { ComputerSetup } from "./computerSetup.tsx";
 import { exampleCities } from "./exampleCities.ts";
@@ -31,8 +33,11 @@ const ROWS: readonly SetupNetworkRow[] = ["Home", "Home 5G", "Corner Café", "Li
 }));
 
 // The person's draft and any confirmed settings are confined to this entry.
-const example = (values: ComputerReading, setValues: (next: ComputerReading) => void, initialPrompt?: SetupNetworkRow) => [
+const example = (values: ComputerReading, setValues: (next: ComputerReading) => void, initialPrompt?: SetupNetworkRow, showsKey?: boolean) => [
   ...exampleCities,
+  fake(useSetupAccount, () => ({
+    offered: "sample-pc", isSaving: false, hasFailed: false, create() {},
+  })),
   fake(useSetupZone, () => ({
     status: "ready",
     zones: ["America/Los_Angeles", "America/Chicago", "Etc/UTC"],
@@ -68,12 +73,15 @@ const example = (values: ComputerReading, setValues: (next: ComputerReading) => 
   fake(useViewSize, () => ({ width: STAGE.size[0], height: STAGE.size[1] })),
   fake(useComputerSetup, function useExample() {
     return {
-      isNew: true, reading: values, layouts: LAYOUTS,
+      account: showsKey
+        ? { kind: "key", recoveryKey: sampleRecoveryKey, confirm() {}, leave() {} }
+        : { kind: "ready", create() {} },
+      reading: values, layouts: LAYOUTS,
       battery: {
         isPresent: true, percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined,
         health: undefined, chargeCycles: undefined, warning: "none",
       },
-      connection: { kind: "none" }, isSaving: false, failure: undefined, askAgain: undefined,
+      connection: { kind: "none" }, isSaving: false, failure: undefined,
       save: async ({ language, keyboard }) => {
         setValues({
           timeZone: values.timeZone,
@@ -100,6 +108,11 @@ const COMPLETE: ComputerReading = {
   keyboard: { inForce: US, kept: { kind: "answered", value: US } },
 };
 
+const NAMED: ComputerReading = {
+  ...COMPLETE,
+  timeZone: { inForce: "Etc/UTC", kept: { kind: "answered", value: "Etc/UTC" } },
+};
+
 //
 // Props.
 //
@@ -108,7 +121,7 @@ interface ComputerExampleProps {
   readonly initial: ComputerReading;
   readonly suggestions?: InstallerSuggestions;
   readonly prompt?: SetupNetworkRow;
-  readonly showsZone?: boolean;
+  readonly page?: "zone" | "account" | "recovery";
 }
 
 //
@@ -116,17 +129,17 @@ interface ComputerExampleProps {
 //
 
 const ComputerExample: FC<ComputerExampleProps> = props => {
-  const { initial, suggestions, prompt, showsZone } = props;
+  const { initial, suggestions, prompt, page } = props;
   const [values, setValues] = useState(initial);
   const [draft] = useState(() => {
     const draft = computerDraft();
-    if (showsZone) {
-      draft.keep({ edits: {}, page: "zone" });
+    if (page) {
+      draft.keep({ edits: {}, page: page === "zone" ? "zone" : "account" });
     }
     return draft;
   });
   return (
-    <Fakes fakes={example(values, setValues, prompt)}>
+    <Fakes fakes={example(values, setValues, prompt, page === "recovery")}>
       <ComputerSetup draft={draft} suggestions={suggestions ?? {}} settings={undefined} network={undefined} isFrozen={isSnapshot()} />
     </Fakes>
   );
@@ -147,5 +160,14 @@ export const Join = entry("Join Wi-Fi Network", () => (
 ), STAGE);
 
 export const TimeZone = entry("Choose a time zone", () => (
-  <ComputerExample initial={COMPLETE} showsZone suggestions={{ timeZone: "America/Los_Angeles" }} />
+  <ComputerExample initial={COMPLETE} page="zone" suggestions={{ timeZone: "America/Los_Angeles" }} />
+), STAGE);
+
+
+export const Account = entry("Your first account", () => (
+  <ComputerExample initial={NAMED} page="account" />
+), STAGE);
+
+export const Recovery = entry("Save your recovery key", () => (
+  <ComputerExample initial={NAMED} page="recovery" />
 ), STAGE);
