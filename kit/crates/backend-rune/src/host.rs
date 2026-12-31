@@ -661,6 +661,10 @@ impl Host {
                 tree.note_standing();
             }
         }
+        // Before the frame that first draws code, which the handler's end sees to.
+        if let Some((sans, mono)) = crate::code_font::first_in(&b.ops) {
+            tx.set_font_families(sans, mono);
+        }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.

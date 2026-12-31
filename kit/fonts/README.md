@@ -33,7 +33,8 @@ which is under the terms of Bitstream Vera, beside it too.
 
 What Commit Mono lacks is drawn in Noto Sans Mono, and what that lacks too in DejaVu Sans Mono
 (D492). The order is named in the renderer (`crates/backend-rune`, `MONO_BEHIND`), in the theme
-(`design/theme.css`) and in the image's font preferences. The image has both fonts, and these are
+(`design/theme.css`) and in the image's font preferences. An app reads the two only once it draws code
+text or a terminal (`crates/backend-rune/src/code_font.rs`). The image has both fonts, and these are
 the same versions: `noto-monthly-release-2026.12.01` (Noto Sans Mono 2.014) and DejaVu 2.37. The
 files below are for apps under development on macOS, which has neither: the CLI passes them there
 alone, and no package or image for Linux has them (`tests/ci/mac_fonts.py`). When the base moves
