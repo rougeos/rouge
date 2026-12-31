@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:25Z
-blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
+updated: 2026-12-31T00:02Z
+blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -320,3 +320,13 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - The first page is decoded twice. Measure the handoff on a scanned PDF before deciding whether to change how the two readers share it.
 - 2026-12-30T23:23Z blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
 - 2026-12-30T23:25Z Kit is preparing the shared reader on main without Quick Look changes. Its interface matches the tested copy. The pending change can stay isolated until both Kit checks pass.
+- 2026-12-30T23:59Z unblocked: Kit has the shared reader on a separate base at 6f6f73fdf2. Repeat the Preview checks with that code.
+- 2026-12-30T23:59Z started: Verify the approved PDF reader against the new base without any open Quick Look design changes.
+- 2026-12-30T23:59Z Kit confirmed 6f6f73fdf2 on kit/t2816-base. Its own Linux checks are running. Apps can test the reader in isolation while those finish.
+- 2026-12-31T00:00Z I compared the new base to 3669634981. ZoomView and PageThumbnails are identical and the reader differs only in a comment. The only change to the existing Quick Look picture controller exports three helpers for the reader. Its panel design stays separate.
+- 2026-12-31T00:00Z On a fresh copy, Preview 4933c45f23 passed the type and structure checks against Kit 6f6f73fdf2. The same 38 tests passed, with two skipped for native file access.
+  - All 17 Preview files and 1,699 files from Kit and the workspace matched their commits. The shared reader and page layout differ from the last trial only in comments.
+- 2026-12-31T00:01Z The OS picture test already generates a scan with a 2400 × 1800 JPEG on each page. The next timing can reuse that PDF without personal files.
+  - On Linux with the real helper, time Preview’s first page and the shared reader’s first page separately. Record the pixel dimensions and the early size reply too. No native timing yet.
+- 2026-12-31T00:02Z I checked the new test report against the previous one. The same 38 cases passed and the two real-file checks were skipped. The package and test files matched their commits. The scan timing needs a Linux image with the picture helper.
+- 2026-12-31T00:02Z blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.

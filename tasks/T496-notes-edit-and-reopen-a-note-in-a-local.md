@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:25Z
+updated: 2026-12-31T00:00Z
 blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -296,3 +296,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T19:14Z Kit replaced the Notes placeholder icon in desktop 82. The Notes branch now has the same icon at 69b9835020. All 19 service file tests passed and I checked the desktop entry and its SVG. The installed launcher check is still open.
 - 2026-12-30T23:24Z Notes and the shared editor landed with desktop 82 at 3fe5ae3bbe. The full app matches 69b9835020. T970 and T978 cover the recovery checks on both processors.
 - 2026-12-30T23:25Z blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
+- 2026-12-30T23:56Z Kit is reviewing the floating banner in T2784. Notes will need room for the last line of its own document editor. Keep the current warning until the owner approves the shared control and the editor supports it.
+- 2026-12-31T00:00Z OS started the image 34 build with desktop 82 in 52866406580. Check Notes from the installed launcher after delivery.

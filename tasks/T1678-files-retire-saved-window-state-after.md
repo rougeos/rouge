@@ -5,8 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T21:06Z
-blocked: Compare saved rows across manual launch, explicit Close, restart, refusal and expiry on the installed desktop. Preserve uncertain records after failed writes.
+updated: 2026-12-31T00:01Z
 parent: T1490
 ---
 
@@ -122,3 +121,10 @@ Lean: 1
 - 2026-12-28T21:06Z Image 8253 showed Home on manual launch after closing both windows in either order. Sign-out restored both open folders at their saved positions. OS also saw an open window return after a system restart.
   - The desktop pictures do not show which database rows survived. Refusal and expiry still require the controlled trial.
 - 2026-12-28T21:06Z blocked: Compare saved rows across manual launch, explicit Close, restart, refusal and expiry on the installed desktop. Preserve uncertain records after failed writes.
+- 2026-12-30T23:56Z unblocked: The image 33 TEST guest can show both the installed desktop and saved Files rows after manual launch, Close and session restore.
+- 2026-12-30T23:56Z started: Check what the shipped Files package can demonstrate with disposable folders and the saved window records in a clean guest. Keep all recovery drafts private.
+- 2026-12-30T23:57Z Image 33 includes the G7 desktop keyboard and window reader and the G8 SQLite reader. I will compare only generated folder names, saved keys and placements, including across a normal session stop and start.
+- 2026-12-31T00:00Z Hosted trial 52866663896 on fc3f451f9a is using TEST image 52833758607. It checks the Files launcher, Ctrl-W and a desktop session stop and start with disposable Plans and Reports folders.
+  - Saved window keys and placements are compared by first-seen numbers. The reader opens a temporary copy read-only.
+- 2026-12-31T00:01Z The source run 52833758607 passed the play group in 24.7 minutes. Its G8 test already compares a single Files row across desktop sessions and expects no row after the title-bar Close.
+  - The added trial checks the manual launcher, placement reuse and a second window. Files at f148979be1 does not consult the Kit crash or forgotten-window APIs.

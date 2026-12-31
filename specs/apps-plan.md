@@ -4,7 +4,9 @@
 
 **Desktop 82 (December 30).** Scrolling, web recovery, downloads, Notes and Task Manager landed on main at `3fe5ae3bbe`. Both processors passed the Kit and desktop checks. The installed checks need an image with desktop 82. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
 
-With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal check. The browser kept the address and reason when the engine could not start. The separate development trials with local pages passed all seven download cases and restored a stalled page with one Reload (T503). Kit and OS plan to deliver T2732 and T2783 together in image 34. Verify the installed package before using personal accounts.
+With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal check. The browser kept the address and reason when the engine could not start. The separate development trials with local pages passed all seven download cases and restored a stalled page with one Reload (T503).
+
+**Image 34 candidate.** OS started run 52866406580 at `e38ed988ab`. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64, open and reopen Notes from the launcher and repeat Task Manager’s X11 Quit check after T2798.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:53Z
+updated: 2026-12-30T23:59Z
 parent: T508
 ---
 
@@ -283,3 +283,6 @@ Show when an update is installed while the earlier version is still running. Kee
   - G7 fetched the catalog before launch. Its icon covered 1,664 magenta pixels. The only filesystem access was the apps socket, read-only. G7 closed Software before opening the product page.
   - The signed test app needs the runtime provided by the G10 fixture. I will check its offer and attempt one Install through the packaged Software window in a disposable guest.
 - 2026-12-30T23:53Z I checked the G7 picture and log from the installed x86_64 TEST image. One Software window shows Aardvark Reader with its magenta icon and no Install action in search. The source was prefetched. Checking Install from the details page needs a separate trial.
+- 2026-12-30T23:56Z Started x86_64 trial 52866098829 with image 33 from 52833758607. The network in the guest is restricted to local services. I will compare the offered commit, the UI press, the service job and the deployed copy.
+  - The 5 GiB test account allows room for the install. G7 uses a 1 GiB account and Software needs 2 GiB free beyond the download. Review by 00:16 UTC.
+- 2026-12-30T23:59Z The hosted install trial was running at 23:59 UTC, three minutes after dispatch. For comparison the play job spent 80 s loading, 118 s sealing and 59 s installing the TEST image before its guest checks. The trial is within the expected time.
