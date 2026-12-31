@@ -73,8 +73,6 @@ interface Drawn {
   readonly shown: readonly Shown[];
   /** Added, and still at no width: they grow once that has been drawn. */
   readonly entering: readonly string[];
-  /** The raised look stays here until the tabs begin to move. */
-  readonly selected: string | undefined;
   /** Room before the first tab, which lets tabs that scroll move with the rest (see the effects). */
   readonly room?: Room;
   /** Where the row is scrolled to in the commit that brings it. */
@@ -243,6 +241,10 @@ const Raised = tiwi.view`
 
   ${{
     unseen: `opacity-0`,
+    motion: {
+      moving: `motion-resize`,
+      still: ``,
+    },
     material: `
       bg-material-control
       dark:bg-material-control
@@ -392,7 +394,7 @@ export const Tabs: FC<TabsProps> = props => {
   const asked = useRef<string | undefined>(undefined);
   const scroller = useRef<HostNode>(null);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
-    ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
+    ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], list: 0,
   }));
 
   const ids = tabs.map(tab => tab.id);
@@ -430,20 +432,16 @@ export const Tabs: FC<TabsProps> = props => {
     const entering = isAnother || isMotionReduced
       ? []
       : [...drawn.entering.filter(id => ids.includes(id)), ...added];
-    const isWaiting = entering.length > 0 || shown.some(item => item.isGone && !item.isShrinking);
     // Room made for a tab still closing stays: taken away here, the row would jump.
     const held = isAnother || isMotionReduced ? undefined : drawn.room;
     setDrawn({
-      ids, shown, entering, room: held, selected: isWaiting ? drawn.selected : selected,
+      ids, shown, entering, room: held,
       isMoving: !isAnother, list: drawn.list + (isAnother ? 1 : 0),
     });
   }
   // A move begins once the frame before it has been drawn: a new tab's place at no width, a closed
   // tab still whole.
   const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && !item.isShrinking);
-  if (isSameList && !isPending && drawn.selected !== selected) {
-    setDrawn({ ...drawn, selected });
-  }
 
   // What moves next waits for the frame before it. Where the tabs scroll, the row is also given room
   // before its first tab: the scroll position is put where it will end, which lands at once, and the
@@ -534,7 +532,7 @@ export const Tabs: FC<TabsProps> = props => {
     }
     const timer = setTimeout(() => setDrawn(last => ({ ...last, isMoving: false })), CLOSED_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [drawn.isMoving, drawn.shown, drawn.entering, drawn.selected, isPending]);
+  }, [drawn.isMoving, drawn.shown, drawn.entering, isPending]);
 
   useLayoutEffect(() => {
     if (drawn.scroll !== undefined && scroller.current) {
@@ -582,7 +580,6 @@ export const Tabs: FC<TabsProps> = props => {
   const current = new Map(tabs.map(tab => [tab.id, tab]));
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
-  const look = isPending ? drawn.selected : selected;
   // Narrow: too little room for the words between two close buttons' widths.
   const isNarrow = !!area && Math.max(LEAST_WIDTH, (area.width - 2 * SHADOW_SIDE) / tabs.length) < 2 * (closeSide + 4) + ROOMY_WORDS;
   const motion = isMotionReduced || drawn.isLanding || !drawn.isMoving ? "still" : "moving";
@@ -600,7 +597,7 @@ export const Tabs: FC<TabsProps> = props => {
     const before = items.slice(0, i).findLast(other => !other.isGone);
     const after = item.isGone ? items.slice(i + 1).find(other => !other.isGone) : item;
     // Nor beside the tab under the pointer, whose background they would touch.
-    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === look || id === hovered)) {
+    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === selected || id === hovered)) {
       return false;
     }
     return item.isGone || !drawn.entering.includes(item.tab.id) && !isShrunk(items[i - 1]);
@@ -641,13 +638,14 @@ export const Tabs: FC<TabsProps> = props => {
                 {items.map(item => {
                   const id = item.tab.id;
                   const isNone = isShrunk(item);
-                  const isLook = id === look && !isNone;
-                  // Every tab has one and the selected tab's is seen: it is in another tab at once, and
-                  // grows and moves with its tab. One made as the selection came would be at its full
-                  // size in a tab still growing.
+                  const isLook = id === selected && !item.isGone;
+                  // Every tab has one and the selected tab's is seen, so that it is in another tab at
+                  // once. It takes its tab's motion for its size; one made as the selection came would
+                  // be at its full size in a tab still growing. No motion while the move is waited for:
+                  // that commit is the one that shows another selection.
                   return (
                     <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
-                      <Raised $material={isOnMaterial} $unseen={!isLook} style={{ radius: metrics.radius }}
+                      <Raised $material={isOnMaterial} $unseen={!isLook} $motion={isPending ? "still" : motion} style={{ radius: metrics.radius }}
                         testID={testID && isLook ? `${testID}-raised` : undefined} />
                     </Place>
                   );
@@ -689,8 +687,8 @@ export const Tabs: FC<TabsProps> = props => {
                       }}
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
-                      $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                      $pointed={id === hovered && id !== look && !item.isGone}
+                      $selected={id === selected} $material={isOnMaterial && id !== selected} $press={id !== selected}
+                      $pointed={id === hovered && id !== selected && !item.isGone}
                       style={{ radius: metrics.radius, pl: start, pr: isNarrow ? NARROW_PAD : closeSide + 4 }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
