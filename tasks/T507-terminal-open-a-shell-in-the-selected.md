@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T04:57Z
+updated: 2026-12-31T05:16Z
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -74,6 +74,15 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
 - 2026-12-31T04:57Z agent, state: I’ll compare the left pane’s corners with the two on the right and keep the 11 pt text unchanged. The mixed-font comparison gets its own preview task.
 - 2026-12-31T04:57Z agent: T2864 is the separate review for Inter and monospace together on the same line at the same point size.
+- 2026-12-31T05:03Z agent, iteration 9: The left pane now draws the same rounded yellow outline as the panes on the right. A second rounded frame was clipping its corners.
+  - In Restored session, click the left pane and compare the corners with the right panes. The text stays at 11 pt and the gaps at 8 pt.
+  - Do the corners look right now?
+- 2026-12-31T05:10Z owner: Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:11Z agent, state: I’ll start the live Terminal connection and keep the tab styling separate. I’ll verify the font against Kit’s setting, and record remote rex hosts as a later feature.
+- 2026-12-31T05:11Z agent: Yes. Terminal uses Kit’s standard monospace font, Fira Code, at 11 pt. It fits each character into a whole number of pixels so the columns line up. The separate comparison with Inter is in T2864.
+  - I’ve recorded the v1 approval. I’ll connect the approved tabs and panes to real shells in development environments. Remote rex hosts will follow later, once Tailscale is available.
 
 ## Done when
 
@@ -328,3 +337,25 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T04:57Z Owner, 2026-12-31 04:55 UTC
   - I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
   - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:58Z The left column has one pane with an inset ring inside SplitView’s rounded WindowContent. Both right panes draw their own rounded surface directly on the window. Compare the same focused corner on both paths before changing the layout.
+- 2026-12-31T05:00Z With the left pane focused in a temporary Restored session sample, the yellow edge disappears at 1× and only one pixel remains at 2×. SplitView adds a second rounded frame around that pane.
+- 2026-12-31T05:01Z Local preview 54edba59ba on kit/t507-focus draws each split pane directly on the window. Terminal’s type check passed and all four scripted samples rendered in both appearances at 1× and 2×.
+  - The focused left edge now measures one pixel at 1× and two at 2×. Its straight edges use #f0b100 in light and #6a4602 in dark. At 2× the sampled corner pixels matched the focused right pane.
+  - Both 8 pt gaps, the 11 pt text and the default selection stayed in place. The right panes and First shell were unchanged pixel for pixel. No live input or resizing was tested.
+- 2026-12-31T05:03Z Reviewed 54edba59ba against the prior preview. The tall pane now draws its edge once. Both right panes stayed in place. The 10 pt divider overlaps the left pane by 2 pt, leaving 8 pt visible. Still to check with live input is dragging the divider.
+  - Kit has posted the separate mixed-text comparison on T2864.
+- 2026-12-31T05:03Z blocked: Waiting for the owner to compare the left pane’s focus outline with the two on the right in iteration 9.
+- 2026-12-31T05:11Z unblocked: The owner accepted the first Terminal design in iteration 9. Start the live development environment connection.
+- 2026-12-31T05:11Z Owner, 2026-12-31 05:10 UTC
+  - Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:12Z Confirmed that Kit fits its standard monospace font, Fira Code, to whole pixel cells. This preview requests 11 pt. The session chooser in the trial executable still predates the approved workspace. Bringing the approved panes and the tested environment transport together on kit/t507-live from main. Preserve the preview.
+  - Keep remote rex hosts for after v1 and Tailscale.
+- 2026-12-31T05:13Z Terminal’s approved toolbar needs the shared Tabs from T2814, still outside main. Checking compatibility separately while implementing live panes on the current Kit.
+- 2026-12-31T05:13Z started: Implement live sessions and save their workspace on kit/t507-live, leaving the approved preview on kit/t507-focus.
+- 2026-12-31T05:14Z Kit’s shared Tabs is still in design review in T2814. Took just that branch’s eight files from 9f3f9574b0 as a separate local dependency at f3fba2d104. The live app can now be checked independently and transferred onto the accepted control later. OS has T2866 for the installed package.
+- 2026-12-31T05:15Z The service supplies a separate shell for each pane. Added window state for grouping, selection, widths and window size. Reopening checks the saved pairs against List before mounting a terminal. Closed panes stay available as detached sessions.
+- 2026-12-31T05:15Z Kit confirmed the trial version of Tabs. It targets desktop 85 if the separate review finishes in time, otherwise 86. Kit plans T2809 for 85 and T2810 for 86. The first passes the number of unmarked pasted lines to the app for a dialog. The second needs recovery state kept with the history. Both remain open before shipping.
+- 2026-12-31T05:16Z started: Prepare a hosted app check with a disposable environment fixture and the real terminal engine.
+- 2026-12-31T05:16Z Kit’s ordinary hosted module lacks the terminal engine. The hosted trial will link the image’s pinned Ghostty library and use real keyboard and pointer events in a disposable desktop.
