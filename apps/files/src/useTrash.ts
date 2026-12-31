@@ -105,7 +105,7 @@ function problemOf(result: Exclude<Result, { kind: "restored" | "exists" }>): Tr
 }
 
 export const useTrash = controller(function useTrash(
-  isShown: boolean, onRestored: (folder: string, name: string) => void,
+  isShown: boolean, onRestored: (folder: string, name: string) => void, onLeftTrash: (item: TrashItem) => void,
 ): TrashController {
   const reader = useContext(FolderCacheContext)?.trashReader;
   const window = useContext(FilesWindowContext);
@@ -115,11 +115,13 @@ export const useTrash = controller(function useTrash(
   const [problem, setProblem] = useState<TrashProblem>();
   const shown = useRef(false);
   const restored = useRef(onRestored);
+  const leftTrash = useRef(onLeftTrash);
   const readAgain = useRef<() => void>(undefined);
   const busy = useRef(false);
   const tried = useRef(new Set<string>());
   useLayoutEffect(() => {
     restored.current = onRestored;
+    leftTrash.current = onLeftTrash;
   });
   useLayoutEffect(() => {
     shown.current = isShown;
@@ -237,6 +239,7 @@ export const useTrash = controller(function useTrash(
         await trash.directory.close().catch(() => {});
       }
       if (result.kind === "restored") {
+        leftTrash.current(target);
         if (isCurrent()) restored.current(target.path, keptAs ?? target.name);
       } else if (result.kind === "exists") {
         // The listing only proposes a name. The move at confirmation checks it.

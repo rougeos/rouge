@@ -171,6 +171,9 @@ async function screen(t, cache, windows, key) {
     dialog: () => tree.root.findByType(Dialog).props,
     menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
     empty: () => tree.root.findByType(EmptyState).props,
+    // Move to Trash takes a key only while the listing itself has focus.
+    listFocus: () => act(() => tree.root.find(node => typeof node.type === "string"
+      && node.props.testID === "files-table-pane").props.onFocusWithin(true)),
     hasTrash: () => sidebar().sections.some(section => section.items.some(entry => entry.id === "/trash")),
     openTrash: () => act(() => sidebar().onSelect("/trash")),
     select: (...keys) => act(() => table().onSelectionChange(keys)),
@@ -429,6 +432,78 @@ test("a window on Trash is saved as Home, so an earlier Files can open it", asyn
   assert.equal(row().path, "Downloads");
   assert.equal(row().selected, "[]");
   view.finish("ended");
+});
+
+// A window that can move to Trash as well as show it, with two more files in Home.
+async function movingScreen(t, names) {
+  const account = await home(t);
+  for (const name of ["One.txt", "Two.txt"]) await writeFile(join(account.files, name), name);
+  account.fs.moveToTrash = t.mock.fn(async (from, _, record) => {
+    const name = String(from.name);
+    await rename(join(account.files, name), join(account.trash, name));
+    account.records.set(name, { kind: "read", path: record.path, item, parent });
+    return { kind: "trashed", name: Buffer.from(name) };
+  });
+  const cache = account.openCache();
+  cache.trash = {
+    ...cache.trashReader,
+    identifyForTrash: cache.identifyForTrash.bind(cache),
+    moveToTrash: cache.moveToTrash.bind(cache),
+    prepareForOpen: cache.prepareForOpen.bind(cache),
+  };
+  const ui = await screen(t, cache, new FilesWindows(await database(t)));
+  const listed = () => ui.table().rows.map(row => row.name);
+  await until(() => ui.hasTrash() && listed().includes("Two.txt"));
+  // A press on a listing that is still being read again is refused.
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  await ui.select(...names);
+  await ui.listFocus();
+  await ui.key("Delete");
+  await until(() => !!ui.toolbar().actions.onUndo && !listed().includes(names.at(-1)));
+  await ui.openTrash();
+  await until(() => names.every(name => ui.ids().includes(name)));
+  return { account, ui, undo: () => act(() => ui.toolbar().actions.onUndo()) };
+}
+
+const inHome = async account => (await readdir(account.files)).filter(name => name.endsWith(".txt")).sort();
+
+test("an item put back from Trash leaves the window's Undo, and the rest stay in it", async t => {
+  const { account, ui, undo } = await movingScreen(t, ["One.txt", "Two.txt"]);
+  await ui.select("One.txt");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "");
+  await undo();
+  await until(() => ui.table().rows.some(row => row.name === "Two.txt") && ui.table().rows.some(row => row.name === "One.txt"));
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(ui.toolbar().actions.onUndo, undefined);
+  assert.deepEqual(await inHome(account), ["One.txt", "Two.txt"]);
+});
+
+test("putting back the only item of the last move leaves nothing to Undo", async t => {
+  const { ui } = await movingScreen(t, ["One.txt"]);
+  await ui.select("One.txt");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "" && ui.table().rows.some(row => row.name === "One.txt"));
+  assert.equal(ui.toolbar().actions.onUndo, undefined);
+});
+
+test("the Trash list follows an Undo made while it is shown", async t => {
+  const { account, ui, undo } = await movingScreen(t, ["One.txt", "Two.txt"]);
+  await undo();
+  await until(() => !ui.ids().includes("One.txt") && !ui.ids().includes("Two.txt"));
+  assert.equal(ui.browser.get().path, "/trash");
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(await inHome(account), ["One.txt", "Two.txt"]);
+});
+
+test("Move to Trash is off in Trash for a window that can move", async t => {
+  const { account, ui } = await movingScreen(t, ["One.txt"]);
+  await ui.select("One.txt");
+  const moves = account.fs.moveToTrash.mock.callCount();
+  assert.equal(await ui.key("Delete"), false);
+  assert.equal(await ui.key("Backspace", true), false);
+  assert.deepEqual(ui.menu().entries(["One.txt"]).map(entry => entry.value), ["putBack"]);
+  assert.equal(account.fs.moveToTrash.mock.callCount(), moves);
 });
 
 const skip = process.platform !== "linux" && "Kit's native moves are Linux only";

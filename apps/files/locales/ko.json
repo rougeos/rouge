@@ -422,7 +422,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:452",
-        "src/filesBrowser.tsx:387"
+        "src/filesBrowser.tsx:389"
       ],
       "state": "draft",
       "translation": "위치"
@@ -513,7 +513,7 @@
       },
       "where": [
         "src/fileDialog.tsx:534",
-        "src/filesBrowser.tsx:356"
+        "src/filesBrowser.tsx:358"
       ],
       "state": "draft",
       "translation": {
@@ -912,8 +912,8 @@
       "source": "Trash",
       "where": [
         "src/filesBrowser.tsx:176",
-        "src/filesBrowser.tsx:390",
-        "src/filesBrowser.tsx:651",
+        "src/filesBrowser.tsx:392",
+        "src/filesBrowser.tsx:653",
         "src/trashDialog.tsx:64",
         "src/trashTable.tsx:85"
       ],
@@ -923,7 +923,7 @@
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/filesBrowser.tsx:288"
+        "src/filesBrowser.tsx:290"
       ],
       "state": "draft",
       "translation": "새 이름"
@@ -931,8 +931,8 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/filesBrowser.tsx:348",
-        "src/filesBrowser.tsx:350"
+        "src/filesBrowser.tsx:350",
+        "src/filesBrowser.tsx:352"
       ],
       "state": "draft",
       "translation": "여는 중…"
@@ -940,8 +940,8 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/filesBrowser.tsx:348",
-        "src/filesBrowser.tsx:351"
+        "src/filesBrowser.tsx:350",
+        "src/filesBrowser.tsx:353"
       ],
       "state": "draft",
       "translation": "사용할 수 없음"
@@ -955,8 +955,8 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/filesBrowser.tsx:349",
-        "src/filesBrowser.tsx:357"
+        "src/filesBrowser.tsx:351",
+        "src/filesBrowser.tsx:359"
       ],
       "state": "draft",
       "translation": {
@@ -969,7 +969,7 @@
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/filesBrowser.tsx:352"
+        "src/filesBrowser.tsx:354"
       ],
       "state": "draft",
       "translation": "크기순 정렬 중…"
@@ -977,7 +977,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/filesBrowser.tsx:353"
+        "src/filesBrowser.tsx:355"
       ],
       "state": "draft",
       "translation": "날짜순 정렬 중…"
@@ -985,7 +985,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/filesBrowser.tsx:354"
+        "src/filesBrowser.tsx:356"
       ],
       "state": "draft",
       "translation": "정렬을 중지하고 이름순으로 표시합니다."
@@ -993,7 +993,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/filesBrowser.tsx:355"
+        "src/filesBrowser.tsx:357"
       ],
       "state": "draft",
       "translation": "일부 정보 사용 불가"
@@ -1001,7 +1001,7 @@
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:359"
+        "src/filesBrowser.tsx:361"
       ],
       "state": "draft",
       "translation": "읽기 전용 · {$counts}"
@@ -1009,7 +1009,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:368",
+        "src/filesBrowser.tsx:370",
         "src/filesToolbar.tsx:77"
       ],
       "state": "draft",
@@ -1018,7 +1018,7 @@
     "VppBoUUd": {
       "source": "Locations",
       "where": [
-        "src/filesBrowser.tsx:389"
+        "src/filesBrowser.tsx:391"
       ],
       "state": "draft",
       "translation": "위치"
@@ -1026,7 +1026,7 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/filesBrowser.tsx:419",
+        "src/filesBrowser.tsx:421",
         "src/main.tsx:36"
       ],
       "state": "draft",
@@ -1035,7 +1035,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:591"
+        "src/filesBrowser.tsx:593"
       ],
       "state": "draft",
       "translation": "파일 확장자를 변경하시겠습니까?"
@@ -1043,7 +1043,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:591"
+        "src/filesBrowser.tsx:593"
       ],
       "state": "draft",
       "translation": "파일 확장자를 제거하시겠습니까?"
@@ -1051,7 +1051,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:593"
+        "src/filesBrowser.tsx:595"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’ 또는 ‘{$both}’ 중 무엇으로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1059,7 +1059,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:594"
+        "src/filesBrowser.tsx:596"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1067,7 +1067,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:595"
+        "src/filesBrowser.tsx:597"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? ‘{$previousExtension}’ 확장자가 없으면 앱에서 파일을 인식하지 못할 수 있습니다."
@@ -1075,7 +1075,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:596"
+        "src/filesBrowser.tsx:598"
       ],
       "state": "draft",
       "translation": "확장자 제거"
@@ -1083,7 +1083,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:597"
+        "src/filesBrowser.tsx:599"
       ],
       "state": "draft",
       "translation": "새 확장자 사용"
@@ -1091,7 +1091,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:597"
+        "src/filesBrowser.tsx:599"
       ],
       "state": "draft",
       "translation": "‘{$nextExtension}’ 사용"
@@ -1099,7 +1099,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:600"
+        "src/filesBrowser.tsx:602"
       ],
       "state": "draft",
       "translation": "‘{$bothExtensions}’ 유지"
@@ -1107,7 +1107,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:600"
+        "src/filesBrowser.tsx:602"
       ],
       "state": "draft",
       "translation": "두 확장자 모두 유지"
@@ -1115,7 +1115,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:619"
+        "src/filesBrowser.tsx:621"
       ],
       "state": "draft",
       "translation": "‘{$proposed}’ 이름이 이미 사용 중입니다."
@@ -1123,7 +1123,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:620"
+        "src/filesBrowser.tsx:622"
       ],
       "state": "draft",
       "translation": "‘{$both}’ 이름이 이미 사용 중입니다."
@@ -1131,7 +1131,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:641"
+        "src/filesBrowser.tsx:643"
       ],
       "state": "draft",
       "translation": "변경 완료"
@@ -1139,7 +1139,7 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:641"
+        "src/filesBrowser.tsx:643"
       ],
       "state": "draft",
       "translation": "변경할 수 없음"
@@ -1147,7 +1147,7 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:651",
+        "src/filesBrowser.tsx:653",
         "src/trashDialog.tsx:64",
         "src/trashTable.tsx:93"
       ],

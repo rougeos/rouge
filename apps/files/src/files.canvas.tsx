@@ -685,7 +685,7 @@ const STOPPED: readonly Fake[] = [
     });
     return {
       canMove: false, canUndo: true, isPending: false, answer, canMoveItems: () => false,
-      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined), forget: () => {},
     };
   }),
 ];

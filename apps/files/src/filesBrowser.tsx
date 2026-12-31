@@ -185,12 +185,14 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const writer = !volume && cache && !("volumeOpening" in cache) ? cache.trash : undefined;
   const isTrashDisabled = !!editing || isSaving || !!problem || !!children || !!openingVolume;
   const trash = useTrashSelection(state, listed, byName, writer, isTrashDisabled);
-  const discarded = useTrash(isInTrash, (target, restored) => go(target, [restored]));
+  const discarded = useTrash(isInTrash, (target, restored) => go(target, [restored]), trash.forget);
   const matches = search ? searchMatch(search) : undefined;
   const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
   const chosen = state.selected.length === 1 ? discardedRows.find(item => item.id === state.selected[0]) : undefined;
   const trashFailure = trashProblem(trash.answer);
   const isTrashBusy = trash.isPending || !!trashFailure;
+  // Undo and Put Back act on the same Trash, so one waits for the other.
+  const canUndo = !isTrashBusy && !discarded.isPending && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
   const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
     selection: state.selected,
@@ -428,7 +430,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 selected={chosen}
                 status={discarded.status}
                 isSearching={!!search}
-                isBusy={discarded.isPending}
+                isBusy={discarded.isPending || trash.isPending}
                 testID={`${testID}-trash`}
                 onSelect={selectRows}
                 onPutBack={discarded.putBack}
@@ -549,7 +551,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               label: ejectLabel, onPress: () => onEject(selectedVolume),
             } : undefined}
             trashActions={isInTrash ? {
-              onPutBack: chosen?.folder !== undefined && !discarded.isPending
+              onPutBack: chosen?.folder !== undefined && !discarded.isPending && !trash.isPending
                 ? () => discarded.putBack(chosen) : undefined,
             } : undefined}
             actions={{
@@ -563,7 +565,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 if (current) onNewWindow(current.path);
               },
               onNewFolder: edits.beginCreate,
-              onUndo: !isTrashBusy && trash.canUndo ? trash.undo : undefined,
+              onUndo: canUndo ? trash.undo : undefined,
             }}
             testID={`${testID}-toolbar`}
             onStep={by => {
