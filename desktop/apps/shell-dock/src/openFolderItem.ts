@@ -5,6 +5,7 @@
 import { appsForFile, openFile, openFileWith, showInFiles, type OpenOptions, type OpenResult } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { log } from "@rouge-kit/react";
+import { sayStarting } from "@rouge-kit/shell-feed";
 import type { FolderPath } from "@rouge-kit/system";
 
 //
@@ -32,23 +33,47 @@ export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, p
 export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buffer => Buffer.concat([path, Buffer.from("/"), Buffer.from(name)]);
 
 export async function openItem(place: FolderPlace, name: string | Uint8Array): Promise<void> {
-  const result = await openNamed(itemPath(place, name));
-  if (needsFiles(result)) {
-    if (!(await isShownInFiles(place, name))) {
-      await openPlace(place);
+  await telling(async () => {
+    const result = await openNamed(itemPath(place, name));
+    if (needsFiles(result)) {
+      return (await isShownInFiles(place, name)) || openFolder(place);
     }
-  } else if (result.kind !== "delivered") {
-    log(`[dock] a file did not open: ${result.kind}`);
-  }
+    if (result.kind !== "delivered") {
+      log(`[dock] a file did not open: ${result.kind}`);
+    }
+    return mayCome(result);
+  });
 }
 
 /** The folder itself, in Files, in a new window: what the person has open stays as it is (T2760). */
-export async function openPlace({ path }: FolderPlace): Promise<void> {
-  const { kind } = await openNamed(path, { isInNewWindow: true });
-  if (kind !== "delivered") {
-    log(`[dock] a folder did not open: ${kind}`);
+export async function openPlace(place: FolderPlace): Promise<void> {
+  await telling(() => openFolder(place));
+}
+
+/** Tells the compositor that `open` starts something, and that nothing comes of it where it says so or fails:
+ *  the keyboard is then given back at once (T2848). Called at the press, before anything is waited for. */
+async function telling(open: () => Promise<boolean>): Promise<void> {
+  const notOpened = sayStarting();
+  let isComing = false;
+  try {
+    isComing = await open();
+  } finally {
+    if (!isComing) {
+      notOpened();
+    }
   }
 }
+
+async function openFolder({ path }: FolderPlace): Promise<boolean> {
+  const result = await openNamed(path, { isInNewWindow: true });
+  if (result.kind !== "delivered") {
+    log(`[dock] a folder did not open: ${result.kind}`);
+  }
+  return mayCome(result);
+}
+
+/** One that did not answer in time may still open. */
+const mayCome = ({ kind }: OpenResult): boolean => kind === "delivered" || kind === "noAnswer";
 
 /** In the default app for its kind, by that app's name. A press on a piece of the desktop goes with what
  *  is opened at once, before it is known which app that is: the dock then had no sign that the app opens,
