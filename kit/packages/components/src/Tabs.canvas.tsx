@@ -143,7 +143,7 @@ const Terminals: FC<WindowProps> = props => {
     change({ selected: session.tabs[(at + by + session.tabs.length) % session.tabs.length].id });
   };
   return (
-    <WindowFrame title={t`Terminal`} layout="unified" width={isNarrow ? 520 : 860} height={150} isActive={!isInactive}
+    <WindowFrame title={t`Terminal`} layout="unified" width={isNarrow ? 560 : 860} height={150} isActive={!isInactive}
       testID={`${name}-window`}
       toolbar={
         <Toolbar label={t`Terminal`}>
