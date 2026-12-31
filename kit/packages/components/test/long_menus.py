@@ -386,6 +386,18 @@ def arrow(r, img, end):
                for i in range(-8, 9) for j in range(2, ROW - 2))
 
 
+def drawn(rect, closed, img):
+    """`rect` as tall as the picture `img` draws the popup: a select's list in a surface of its own
+    is cut to less than it says soon after it opens. Its bottom is the lowest line, at its margin,
+    that differs plainly from the picture with nothing open."""
+    x, y, w, h = rect
+    column = int(x) + 6
+    for j in range(min(img.height, int(y + h)) - 1, int(y + h) - 60, -1):
+        if sum(abs(p - q) for p, q in zip(img.getpixel((column, j)), closed.getpixel((column, j)))) > 60:
+            return [x, y, w, j + 1 - y]
+    return rect
+
+
 def mask(r, path):
     """The mask under an arrow, frame by frame: one arrow area high from the first frame it shows to the
     last, coming in with the arrow in opacity alone over a row of scroll, none at an end."""
@@ -475,7 +487,11 @@ def mask(r, path):
         # always as tall as one the check opened before. The first pictures are read against it.
         new = [i for i in o.opened_ids(r.a) if i not in before]
         r.rect = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node)
-        frames = [masked(r, img) for img in pictures]
+        frames, said = [], r.rect
+        for img in pictures:
+            r.rect = drawn(said, pictures[0], img) if r.surfaces else said
+            frames.append(masked(r, img))
+        r.rect = said
         for end in ("top", "bottom"):
             for n, m in enumerate(frames):
                 row(f"opening-{name}-{end}", n, m[end])
