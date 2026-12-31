@@ -819,7 +819,8 @@ shares no build with the renderer.
   - **Due** is the field `personal_setup: "due"` of the person's own row in `/run/rouge/accounts-list/<uid>.json`, read once
     at the start of a person's session, before anything is shown. Where it is not there, or the file cannot be read, the
     piece is not started. While setup shows the file is followed, and only the field's removal ends it.
-  - **While it shows** each screen has the piece's surfaces over black, and no window, piece or wallpaper. The desktop's
+  - **While it shows** each screen has the piece's surfaces over black, and no window, piece or wallpaper (but the shell's dot
+    for a microphone in use, below). The desktop's
     keys, dock, launcher and gestures do nothing: what is typed is the program's. Volume, brightness and media keys, the
     screen reader's keys, the typing methods' word list, the question for an administrator, the lock and sleep are as ever.
   - **It ends** as the field goes: the desktop is drawn under the piece's surfaces and has the input at once, and the piece
@@ -3665,6 +3666,9 @@ compositor draws that surface only on a screen whose front window is full screen
 goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
 program that draws the dot learns no app's name by it. Another surface of that name is drawn no
 differently. It takes no press.
+
+While Personal setup covers the desktop (and fades out over it) the bar is not seen, so the dot of a shell piece is drawn
+over it on its screen; another program's surface of that name is not.
 
 ## Check
 

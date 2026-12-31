@@ -2379,8 +2379,8 @@ where
     let mut out = Vec::new();
     // (The desktops that move were walked before: nothing of theirs is an element of this pass.)
     s.entering.begin();
-    // **While personal setup covers the desktop, its surfaces over black and what is dragged are all there
-    // is:** no window, piece or wallpaper (which lies under the black) is looked at.
+    // **While personal setup covers the desktop, its surfaces over black, the dot for a microphone in use and
+    // what is dragged are all there is:** no window, piece or wallpaper (which lies under the black) is looked at.
     if s.setup.is_cover {
         over_everything(r, &mut out, &SceneInput { pieces: &[], ..s.clone() }, scale);
         let map = layer_map_for_output(s.output);
@@ -2401,7 +2401,7 @@ where
     let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) = map
         .layers()
         .rev()
-        .filter(|l| !crate::personal_setup::is_of_setup(l.wl_surface()))
+        .filter(|l| !crate::personal_setup::is_of_setup(l.wl_surface()) && !s.setup.surfaces.contains(*l))
         .partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it. What lies
@@ -2645,7 +2645,7 @@ where
 /// The name of the shell's surface that is its dot for a microphone in use: the
 /// last part of its namespace, which the app's id stands before (README.md, "The
 /// recording dot").
-const RECORDING_DOT: &str = "recording-dot";
+pub(crate) const RECORDING_DOT: &str = "recording-dot";
 
 /// Layer surfaces of the output, front to back, each with its material.
 fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)

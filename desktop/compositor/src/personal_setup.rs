@@ -249,9 +249,24 @@ impl Comp {
             return Drawn::default();
         }
         let is_cover = at == At::Up;
-        let mut surfaces = if is_cover { self.personal_setup_words(screen) } else { Vec::new() };
+        // The bar is not seen under it, and what records must be (D87): the shell's dot, over all of it.
+        let mut surfaces = self.recording_dots(screen);
+        if is_cover {
+            surfaces.extend(self.personal_setup_words(screen));
+        }
         surfaces.extend(self.personal_setup_surfaces(screen));
         Drawn { is_cover, surfaces, black: self.personal_setup.black.clone() }
+    }
+
+    /// The shell's dot for a microphone in use on `screen` (render.rs). A shell piece's alone: any other
+    /// program could draw over setup by taking the name.
+    fn recording_dots(&self, screen: ScreenId) -> Vec<LayerSurface> {
+        let map = layer_map_for_output(&self.screens[screen].output);
+        map.layers()
+            .filter(|l| l.namespace().rsplit('.').next() == Some(crate::render::RECORDING_DOT))
+            .filter(|l| l.wl_surface().client().is_some_and(|c| shell::is_shell(&c)))
+            .cloned()
+            .collect()
     }
 
     /// What setup has under a point.

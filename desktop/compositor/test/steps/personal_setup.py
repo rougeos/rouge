@@ -29,7 +29,7 @@ def step(hc, renderer, target, work):
     class Desk:
         """A compositor with a bar, and a stand-in for setup that runs `command`."""
 
-        def __init__(self, name, listed="due", command=None, env=None, again=None):
+        def __init__(self, name, listed="due", command=None, env=None, again=None, locks=False, ready=False):
             self.name = name
             self.rt = again.rt if again else os.path.join(rt, name)
             self.folder, self.list = (os.path.join(self.rt, d) for d in ("shell.d", "list"))
@@ -38,7 +38,25 @@ def step(hc, renderer, target, work):
                 for d in (self.rt, self.folder, self.list):
                     os.mkdir(d, 0o700)
             self.said(listed)
-            for piece, keys in (("bar", "order = 10\n"), ("setup", "order = 20\npersonal_setup = yes\n")):
+            self.accounts = self.note = None
+            env = dict(env or {})
+            if locks:
+                # (With nothing that checks a password the screen is not locked at all.)
+                check = os.path.join(self.rt, "check.sock")
+                self.accounts = hc.Accounts(check, "word")
+                env["ROUGE_COMPOSITOR_TEST_CHECK"] = check
+            if ready:
+                # A session's compositor, which says when it is ready (session.rs).
+                tools = os.path.join(self.rt, "bin")
+                os.mkdir(tools, 0o700)
+                with open(os.path.join(tools, "systemctl"), "w") as f:
+                    f.write("#!/bin/sh\nexit 0\n")
+                os.chmod(os.path.join(tools, "systemctl"), 0o755)
+                self.note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+                self.note.bind(os.path.join(self.rt, "notify"))
+                env["NOTIFY_SOCKET"] = os.path.join(self.rt, "notify")
+                env["PATH"] = tools + ":" + os.environ.get("PATH", "")
+            for piece, keys in (("bar", "order = 10\nfeed = yes\nkeys = system\nlauncher = org.rouge.Launcher\n"), ("setup", "order = 20\npersonal_setup = yes\n")):
                 path = os.path.join(self.rt, piece + ".sock")
                 if os.path.exists(path):
                     os.unlink(path)
@@ -49,9 +67,11 @@ def step(hc, renderer, target, work):
                 run = command if piece == "setup" and command else f"{probe} --connect {path}"
                 with open(os.path.join(self.folder, piece + ".shell"), "w") as f:
                     f.write(f"command = {run}\n{keys}")
-            env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ACCOUNTS_LIST": self.list, **(env or {})}
+            env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ACCOUNTS_LIST": self.list, **env}
             self.log_name = name
+            began = time.monotonic()
             self.comp, self.ctl, self.cenv, self.log = hc.start(renderer, target, self.rt, name, env, ("--shell-folders", self.folder))
+            self.began = began
 
         def said(self, what):
             """The accounts list: "due", "done" (no field), "damaged", or None: no file."""
@@ -73,6 +93,19 @@ def step(hc, renderer, target, work):
             self.bar("layer bar top 0 40 00cc00 anchor=tlr exclusive=40")
             self.panel = hc.ShellProbe(self.listeners["setup"])
             self.panel("has zwlr_layer_shell_v1")
+
+        def ready(self, within):
+            """The seconds from the start to READY=1, or None where it did not come `within` from now."""
+            self.note.settimeout(within)
+            try:
+                while "READY=1" not in self.note.recv(4096).decode(errors="replace").split("\n"):
+                    pass
+            except (TimeoutError, BlockingIOError):
+                return None
+            return time.monotonic() - self.began
+
+        def presses(self):
+            return int(self.panel("pointer").split()[3])
 
         def draws(self, name="panel", more=""):
             return self.panel(f"layer {name} top 400 300 112233 exclusive=-1 keyboard=exclusive {more}")
@@ -141,6 +174,10 @@ def step(hc, renderer, target, work):
                 app.close()
             for listener in self.listeners.values():
                 listener.close()
+            if self.accounts:
+                self.accounts.stop()
+            if self.note:
+                self.note.close()
 
     def ordinary():
         """Rows 2 and the failed read: nothing is started, and nothing covers."""
@@ -157,10 +194,28 @@ def step(hc, renderer, target, work):
                 say(len(d.logged("personal setup")) == (0 if name == "done" else 1), f"and one line at most in the log: {d.logged('personal setup')}")
             finally:
                 d.stop()
+        # The ordinary sign-in is not slower: nothing is waited for that is not started (the bound is 2 s).
+        d = Desk("wayland-ps-ready", "done", ready=True)
+        try:
+            d.bar = hc.ShellProbe(d.listeners["bar"])
+            d.bar("layer bar top 0 40 00cc00 anchor=tlr exclusive=40")
+            took = d.ready(4)
+            say(took is not None and took < 1.5, f"READY=1 does not wait for setup's piece where it is not due: {took}")
+        finally:
+            d.stop()
+        d = Desk("wayland-ps-first", ready=True)
+        try:
+            d.is_up()
+            early = d.ready(0.4)
+            d.draws()
+            took = d.ready(3)
+            say(early is None and took is not None and took < 1.9, f"and where it is due READY=1 waits for the program's first picture: {early}, then {took}")
+        finally:
+            d.stop()
 
     def covers():
         """Rows 1, 3, 4, 5 and 9, and the end."""
-        d = Desk("wayland-ps-covers")
+        d = Desk("wayland-ps-covers", locks=True)
         try:
             d.is_up()
             say(*d.shows((BLACK, BLACK, BLACK)), "a due account sees black before its program has drawn, not the bar")
@@ -168,7 +223,7 @@ def step(hc, renderer, target, work):
             say(*d.shows((BLACK, BLACK, PANEL)), "then the program's surface over black, without the bar")
             app = d.under()
             say(*d.shows((BLACK, BLACK, PANEL)), "a window that opens meanwhile is not seen")
-            say(d.at()["at"] == "up" and hc.ask(d.ctl, {"cmd": "input"}).get("keys", {}).get("taken_by") == "personal_setup",
+            say(d.at()["at"] == "up" and hc.ask(d.ctl, {"cmd": "input"}).get("keys", {}).get("by") == "personal_setup",
                 f"the control socket says who takes the input: {hc.ask(d.ctl, {'cmd': 'input'})}")
 
             # Row 3: what would act on the desktop is the program's key instead.
@@ -188,6 +243,27 @@ def step(hc, renderer, target, work):
             say(not [e for e in d.pointer_events() if e.get("k") == "button"] and app("kfocus") == "kfocus none",
                 f"a click beside the panel reaches no window: {d.pointer_events()}")
 
+            was = d.presses()
+            d.do("test_click", x=400, y=300)
+            say(hc.wait_for(lambda: d.presses() == was + 1, 2), f"a click on the panel is the program's: {d.panel('pointer')}")
+
+            # What records must be seen (D87): the shell's dot is drawn over setup, and nobody else's surface of that name.
+            corner = lambda: hc.pixel(d.screen()[2], hc.SIZE[0] - 8, 8)
+            d.bar("layer com.rougeos.Shell.recording-dot overlay 16 16 ff00ff anchor=tr exclusive=-1")
+            say(hc.wait_for(lambda: hc.close(corner(), (0xff, 0x00, 0xff)), 3), f"the dot for a microphone in use is seen over setup: {corner()}")
+            d.bar("layer-destroy com.rougeos.Shell.recording-dot")
+            say(hc.wait_for(lambda: hc.close(corner(), BLACK), 3), f"and goes: {corner()}")
+            app("layer recording-dot overlay 16 16 ff00ff anchor=tr exclusive=-1")
+            time.sleep(0.5)
+            say(hc.close(corner(), BLACK), f"an app's surface of that name is not drawn: {corner()}")
+            app("layer-destroy recording-dot")
+
+            # The keys for the volume work as ever.
+            d.bar("feed")
+            d.key(115)
+            hc.wait_for(lambda: "volumeUp" in d.bar("feed"), 3)
+            say("volumeUp" in d.bar("feed"), f"the key for the volume is still the shell's: {d.bar('feed')[:200]}")
+
             # Row 4: a second screen, black until it has a surface.
             added = d.do("test_screen_add", width=1280, height=720)["output"]
             say(*d.shows((BLACK, BLACK, BLACK), added), "a screen plugged in meanwhile shows black, never the desktop")
@@ -197,10 +273,14 @@ def step(hc, renderer, target, work):
 
             # Row 9: locked and unlocked.
             d.key(CTRL, LOGO, Q)
-            say(hc.wait_for(lambda: hc.ask(d.ctl, {"cmd": "lock_state"}).get("locked"), 3), f"the screen locks over setup: {hc.ask(d.ctl, {'cmd': 'lock_state'})}")
+            say(hc.stage_is(d.ctl, "locked"), f"the screen locks over setup: {hc.lock_state(d.ctl)}")
             say(not hc.close(d.colors()[2], PANEL), f"and setup is not seen on the locked screen: {d.colors()}")
             d.do("unlock")
             say(*d.shows((BLACK, BLACK, PANEL)), "unlocking comes back to setup")
+            d.do("test_lock", event="sleep")
+            say(hc.stage_is(d.ctl, "locked") and not hc.close(d.colors()[2], PANEL), f"a sleep locks over it too: {hc.lock_state(d.ctl)['stage']}, {d.colors()}")
+            d.do("unlock")
+            say(*d.shows((BLACK, BLACK, PANEL)), "and it is there after")
             was = int(d.panel("keys").split()[1])
             d.key(A)
             say(hc.wait_for(lambda: int(d.panel("keys").split()[1]) == was + 1, 2), f"and the keyboard is the program's again: {d.panel('keys')}")
@@ -229,9 +309,11 @@ def step(hc, renderer, target, work):
             say(int(d.panel("keys").split()[5]) == released + 1, f"and the program was told that it went up: {d.panel('keys')} after {released} releases")
             now = d.at()
             say(now["at"] == "leaving" and now["runs"], f"the program still fades out: {now}")
-            d.do("test_click", x=120, y=380)
-            say(hc.wait_for(lambda: [e for e in d.pointer_events() if e.get("k") == "button"], 2) and app("kfocus") == "kfocus main",
-                f"and the desktop has the input meanwhile: {app('kfocus')}")
+            # (Where the fading panel is, over the window.)
+            say(app("kfocus") == "kfocus main", f"and the desktop has the keyboard meanwhile: {app('kfocus')}")
+            d.do("test_click", x=300, y=380)
+            say(hc.wait_for(lambda: [e for e in d.pointer_events() if e.get("k") == "button"], 2),
+                f"and a press where the panel still is goes to the window: {d.pointer_events()}")
             hc.wait_for(lambda: not d.at()["runs"], 4)
             took = time.monotonic() - ended
             say(not d.at()["runs"] and d.at()["at"] == "off" and 1.0 < took < 3.5, f"the program is ended after 2 s: {d.at()} at {took:.1f} s")
@@ -244,7 +326,7 @@ def step(hc, renderer, target, work):
 
     def fails():
         """Row 7: a program that ends at once, and one that draws nothing."""
-        for name, command, env in (("ends", "/usr/bin/false", {}), ("draws-nothing", None, {"ROUGE_COMPOSITOR_TEST_PERSONAL_SETUP_DRAWS_MS": "1500"})):
+        for name, command, env in (("ends", "/usr/bin/false", {}), ("mute", None, {"ROUGE_COMPOSITOR_TEST_PERSONAL_SETUP_DRAWS_MS": "1500"})):
             d = Desk("wayland-ps-" + name, command=command, env=env)
             try:
                 began = time.monotonic()
@@ -254,7 +336,7 @@ def step(hc, renderer, target, work):
                 took = time.monotonic() - began
                 got = d.at()
                 say(got["at"] == "off" and not got["runs"] and took < 5 and d.logged("it stays due"),
-                    f"a program that {name.replace('-', ' ')} gives the person the desktop: {got} at {took:.1f} s, {d.logged('personal setup')}")
+                    f"a program that {'draws nothing' if name == 'mute' else name} gives the person the desktop: {got} at {took:.1f} s, {d.logged('personal setup')}")
                 say(hc.close(d.colors()[0], BAR), f"which is seen: {d.colors()}")
                 if name == "ends":
                     say(len(d.logged("shell process `setup`", "starting it again")) == 2, f"after three ends: {d.logged('shell process `setup`')}")

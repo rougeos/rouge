@@ -83,6 +83,7 @@ No new move in the compositor. The wallpaper stays still if both crop the pictur
 | Screen reader | Its keys work (R). It has to read the program's surfaces (A, test) |
 | Typing methods | The list of words is drawn above, or a city field (Privacy) cannot be typed in Chinese or Korean |
 | Notifications | No banner is drawn. They wait in the column: the notices piece has to be told, as at a lock (A) |
+| A microphone in use (D87) | The shell's recording dot is drawn over it |
 | Screenshots, recording | Nothing on this system takes one today beyond the test tool (R). A capture gets what is seen |
 | Question for an administrator | Over it, as over the desktop |
 | Lock, sleep, idle, dark screen | As ever. The lock is over it. Unlocking comes back to it |
