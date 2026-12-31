@@ -2,7 +2,7 @@
 # Builds what is stale for running the canvas natively on macOS, in place on this checkout:
 #   - the JavaScript workspace, at the repository's root: `yarn install` when its yarn.lock
 #     changed since the last install;
-#   - the fonts (Inter, Fira Code): fetched once, if missing;
+#   - the fonts (Inter, Commit Mono): fetched once, if missing;
 #   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
 # Everything it downloads or builds goes under the main checkout's build/ (dev/mac-env.sh).
 #   kit/apps/canvas/dev/build-mac

@@ -86,6 +86,12 @@ test("the piece that draws the locked screen says so, and keeps no space (T2218)
   assert.throws(() => shellPiece(decl, { name: "lock", installed: "/opt/lock", reserves: true }), /keeps no space/);
 });
 
+test("the piece that draws personal setup says so (T2964)", () => {
+  const text = shellPiece({ hasWindow: false, name: "Setup", drawsPersonalSetup: true }, { name: "setup", installed: "/opt/setup" });
+  assert.match(text, /^personal_setup = yes$/m);
+  assert.doesNotMatch(text, /^feed|^lock/m);
+});
+
 test("the piece that starts the last session's apps says so (T426)", () => {
   const decl = { hasWindow: false, name: "Desktop", readsShellFeed: true, restoresApps: true };
   const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20 });

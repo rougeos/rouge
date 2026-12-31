@@ -5,7 +5,7 @@
 //             own line height, and the first line fragment's height
 //   field     an NSTextField's line: its cell's height for one line less the cell's own insets
 //   asc/desc  the font's ascender and descender, and the leading it declares
-//   swiftc lines.swift -o lines && ./lines Inter.ttf FiraCode-VF.ttf
+//   swiftc lines.swift -o lines && ./lines Inter.ttf CommitMono-VF.ttf
 import AppKit
 import CoreText
 
@@ -57,7 +57,7 @@ print("family size default textview-pitch textview-first field asc desc leading"
 for (family, sizes) in [
   ("Inter Variable", [10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 36]),
   ("system", [11, 12, 13, 14, 16, 20]),
-  ("Fira Code", [11, 12, 13, 14]),
+  ("CommitMonoV143", [11, 12, 13, 14]),
   ("system-mono", [11, 12, 13, 14]),
 ] as [(String, [CGFloat])] {
   for size in sizes {

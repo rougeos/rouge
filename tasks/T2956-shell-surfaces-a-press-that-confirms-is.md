@@ -1,11 +1,11 @@
 ---
 id: T2956
 title: Shell surfaces: a press that confirms is judged as in a window
-status: in-progress
-owner: t2956-surface-confirm
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:25Z
+updated: 2026-12-31T19:58Z
 parent: T2946
 ---
 
@@ -20,7 +20,7 @@ Asked for by Apps for T497 and T2946.
 ## Done when
 
 - [x] On a shell surface that takes the keyboard, `mayConfirm()` says yes to a press made in good time, by pointer, key and assistive technology, and no to one that came too early or to a held key.
-- [ ] Windows answer as before, and so does a surface that never takes the keyboard. Each rule has a check that is red without it.
+- [x] Windows answer as before, and so does a surface that never takes the keyboard. Each rule has a check that is red without it.
 - [x] app-structure.md says how a question that opens inside a surface already in use is guarded.
 
 ## Log
@@ -40,3 +40,15 @@ Asked for by Apps for T497 and T2946.
 - 2026-12-31T15:25Z Read and joined into build 87 (95c3c375a9). Whole run 52984187194: green on both processors but for the known playback bar line.
   - Two cases have no check that goes red without their mechanism: a pointer that has just arrived over a surface, which our compositor does not let happen, and a surface that waited for its display.
   - Known gap: Dialog isUnasked holds its own buttons for half a second, not a field that the app puts inside it.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
+- 2026-12-31T18:45Z No agent is at work on it: the piece is finished and in build 87 (538424b461), whose last whole runs on both processors are going (kit 53018120466, desktop 53018124087). Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z checked: Windows answer as before, and so does a surface that never takes the keyboard. Each rule has a check that is red without it.
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+A press that confirms is judged on a shell surface as in a window.
+  - Two cases have no check that goes red without their rule: a pointer that has just arrived over a surface, which our compositor does not let happen, and a surface that waited for its display.
+  - A field of the app's own inside a question is not held for the first half second.

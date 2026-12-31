@@ -138,7 +138,7 @@ def main():
     fonts = "/usr/lib/rouge/kit/fonts/"
     defaults = {"KIT_ADDON": os.path.join(HERE, "kit_node_host.node"), "QL_PHOTOS": ":".join(photos)}
     if os.path.isdir(fonts):
-        defaults |= {"KIT_FONT_INTERFACE": f"{fonts}InterVariable.ttf:{fonts}InterVariable-Italic.ttf", "KIT_FONT_CODE": f"{fonts}FiraCode-VF.ttf"}
+        defaults |= {"KIT_FONT_INTERFACE": f"{fonts}InterVariable.ttf:{fonts}InterVariable-Italic.ttf", "KIT_FONT_CODE": f"{fonts}CommitMono-VF.ttf"}
     log = tempfile.TemporaryFile("w+")
     app = subprocess.Popen(["node", "kit-react.mjs", "start", "--bundle", "app.mjs", "--size", "980x640"], cwd=HERE,
                            env={**os.environ, **defaults}, stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)

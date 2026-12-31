@@ -131,8 +131,8 @@ owner's design round, with the dock (T780).
 | The window | Takes the keyboard |
 | --- | --- |
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
-| A new window or dialog of the client that has the keyboard | yes, as before |
-| An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
+| A new window or dialog of the app that has the keyboard, on the same connection or another ("One app", below) | yes |
+| An open window of the app that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
 | The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
@@ -146,6 +146,12 @@ owner's design round, with the dock (T780).
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
+
+**One app** here is one connection, or two of one process in one sandbox engine and app id, or of one process
+outside any sandbox: the kernel's and the sandbox's word (`clients::is_one`), never the app id a window says of
+itself. An app with no id and a process whose number cannot be told are each connection by itself. VS Code shows
+its GTK dialogs from a second connection, with another app id and no parent; they opened behind its window (T2968).
+Another process of the same app is not it: a second copy, or one that starts again, goes by the other rows.
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
 shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
@@ -561,6 +567,13 @@ Both go by the rules of every press: it opens one window, while it is still the 
 (after a start from the desktop, "A start from the desktop").
 A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
 a running app wants now opens nothing.
+
+## An app closed to be started again (T2969)
+
+"Start Again", in the dialog that linked an app to an environment, is one press for two things: the app's windows are
+asked to close (`{"apps":"quit","by":"link"}`), and once they are gone the piece starts the app. So that order needs an
+unused press and uses none of it, and the start is one from the desktop (below), with the press's own limits: the last
+press still, and asked within 10 s of it. After a press or a key anywhere else it opens behind, with the mark.
 
 ## A start from the desktop (T2803)
 

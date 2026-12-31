@@ -1,4 +1,4 @@
-// The code view: source text in the monospace font (Fira Code, without ligatures), colored by
+// The code view: source text in the monospace font (Commit Mono, without ligatures), colored by
 // kind of token (syntax.ts; the `syntax-*` tokens in kit/design/tokens.md), on the code well
 // (surface-3), in light and dark. A header names it, with an optional badge and note, and a Copy
 // button when the caller can put text on the clipboard. Long lines scroll sideways; nothing wraps.

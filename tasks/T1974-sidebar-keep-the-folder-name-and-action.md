@@ -2,10 +2,10 @@
 id: T1974
 title: Sidebar — Keep the folder name and action visible beside a long badge
 status: in-progress
-owner: t1974-row-tooltip
+owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T15:25Z
+updated: 2026-12-31T19:58Z
 parent: T1690
 preview: canvas kit/t1974-today: Sidebar: a long badge
 ---
@@ -86,3 +86,8 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-31T15:17Z Ready for the Kit coordinator, head 81c25517e4 on kit/t1974-row-tooltip. Whole kit run 52977126417 green on every job run, x86_64, arm64 and macOS; no FAIL lines. The tooltip check's 11 lines pass on both processors. Canvas entry 'Sidebar: a long badge' has a folder that is away the new way (looked at off screen, light and dark). Not proven: right-to-left, a real screen reader.
 - 2026-12-31T15:25Z The row's tooltip is read, its pictures looked at, and joined into build 87 (95c3c375a9): SidebarItem.tooltip. Its whole run 52977126417 passed on both processors.
   - Left: Files uses it (Apps), then seen on an image. Known gap: on a row that expands, the tooltip also shows over its arrow.
+- 2026-12-31T17:05Z No agent is at work on it: the piece is finished and in build 87. Its whole kit run 52995873507 is green on arm64 and in its x86_64 half; the task is looked at again when the build lands on main.
+- 2026-12-31T18:45Z No agent is at work on it: the piece is finished and in build 87 (538424b461), whose last whole runs on both processors are going (kit 53018120466, desktop 53018124087). Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: Files takes the word out of the row and gives the tooltip (Apps), then a look on an image.

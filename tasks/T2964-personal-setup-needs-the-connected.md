@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:57Z
+updated: 2026-12-31T19:58Z
 parent: T2946
 ---
 
@@ -45,3 +45,5 @@ ShellSurface takes a display name. The lock gets the list from its own connectio
   - Whole runs at d9d1603e61: desktop 52988294941 red only in that plain check; kit 52988299002 red in files.new-window (known fault of this base, repaired on 87) and launch-token.bare (arm64, failed once before on other branches and passed on a rerun; not rerun here).
 - 2026-12-31T15:57Z Joined into build 87 locally (d133daafdd) from f2ab1a7043. Both additions are proven, one hosted job each, the second also red with the variable left in place.
   - Left: setup's own program on the real compositor (a probe stood in for it), and the behaviour checks on x86_64, which 87's next whole run brings.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: setup's own program on the real compositor; until now a probe stood in for it.

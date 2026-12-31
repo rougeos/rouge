@@ -85,6 +85,7 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 
 use crate::start::{self, NotStarted, Program};
 
+pub(crate) mod chooser;
 mod dialogs;
 mod documents;
 pub(crate) mod menus;

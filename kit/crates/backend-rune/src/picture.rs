@@ -90,6 +90,7 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
     };
     let host = Host::default();
     host.program.dark_override.set(Some(spec.is_dark()));
+    let code_families = crate::code_font::families_for(&batch.ops);
     for op in batch.ops {
         host.tree_mut().apply(op).map_err(|e| Failure::new(FailKind::Failed, e))?;
     }
@@ -122,6 +123,9 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
             trace("painter made");
             (rt, painter)
         });
+        if let Some((sans, mono)) = code_families {
+            rt.set_font_families(sans, mono);
+        }
         rt.set_viewport((spec.width, spec.height), spec.scale);
         rt.set_system_dark(spec.is_dark());
         rt.update(move |s, _tx| *s = host);

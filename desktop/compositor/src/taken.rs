@@ -45,6 +45,8 @@ states! {
     /// Keys wait for that.
     TypingKeys "typing_waits" false true,
     Locked "lock" true true,
+    /// Personal setup shows: its program has both, and the desktop neither.
+    PersonalSetup "personal_setup" true true,
     /// A question for an administrator, with the pointer.
     Question "question" true false,
     QuestionKeys "question_keys" false true,
@@ -118,6 +120,7 @@ impl Comp {
             (State::TypingPointer, self.typing.holds_pointer()),
             (State::TypingKeys, self.typing.is_busy()),
             (State::Locked, self.lock.is_shut()),
+            (State::PersonalSetup, self.personal_setup_in_front()),
             (State::Question, self.asking.has_input()),
             (State::QuestionKeys, self.asking.has_keys()),
             (State::QuestionPause, !self.keys_are_taken() && self.asking.keys_rest()),
