@@ -115,7 +115,7 @@ After a refusal, silence can also mean the system denied access. When the person
 The following reasons are proposed for translation with the app.
 
 ```ini
-[X-Rouge-Permissions]
+[X-Sandbox-Permissions]
 microphone=To let you speak on calls and record voice messages on sites you allow
 camera=To let you join video calls and take photos on sites you allow
 ```
@@ -453,7 +453,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Rouge-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
+- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Sandbox-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
 - On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
 - First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).

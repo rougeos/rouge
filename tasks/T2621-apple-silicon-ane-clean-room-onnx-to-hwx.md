@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-31T07:22Z
+updated: 2026-12-31T07:23Z
 parent: T605
 ---
 
@@ -78,3 +78,4 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-31T05:46Z Guarded repo-parent dictation.bst read inside BuildStream sandbox in r3_static_bst_unit_and_hardening_guards (3e9a175b78; fixed 61/62 failure in 52909270413), re-verified 62/62 Linux aarch64 release tests, pushed mac/t2621-dictation-service, and started full merge-gate CI run 52910860909 (integrity + updates + accounts + variant=apple).
 - 2026-12-31T06:51Z Full merge-gate CI run 52910860909 on mac/t2621-dictation-service (3e9a175b78, attempt 1, 59.4 min) passed 100% GREEN across all jobs (lint sources/x86_64/aarch64, image x86_64/products/aarch64, variant apple aarch64, all integrity + integrity-product + updates + accounts jobs including DT1-DT3 caller refusal matrix and never-ending audio FD tests). Handed to os-coordinator for final read and D186 merge (ane.ko stays blacklisted until merged).
 - 2026-12-31T07:22Z The dictation service (3e9a175b78) is read to the end and accepted for the thirty-sixth image. It is on the development image only, and without a model and a key of ours it answers that nothing is available.
+- 2026-12-31T07:23Z Accepted by os-coordinator (#20580) after full read of mac/t2621-dictation-service (3e9a175b78): merges cleanly with Image 35 and goes into Image 36 joint branch. Branch frozen (no further pushes); ane.ko remains blacklisted until its own reading. Follow-up wish noted: slow-mount validate_audio_fd slot hold.

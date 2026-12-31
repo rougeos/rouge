@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-accounts
 area: os
 created: 2026-12-23
-updated: 2026-12-31T07:20Z
+updated: 2026-12-31T07:23Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -71,3 +71,5 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-26T10:17Z blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 - 2026-12-31T07:20Z The second half starts: new accounts get their Trash, and the accounts that exist are moved. The two versions before (images 33 and 34) can open both arrangements, so going back keeps working. The owner asked for it on 2026-12-30: files cannot be deleted in Files today.
 - 2026-12-31T07:20Z assigned: t783-accounts
+- 2026-12-31T07:23Z started
+- 2026-12-31T07:23Z Plan for the second half written. An old account is moved by preparing a copy that shares the data, then swapping it in at once; the cost does not grow with the number or size of files. The published versions 33 and 34 have the same account code as main, so going back is tried against it. No choice for the owner found.

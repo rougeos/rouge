@@ -2,10 +2,10 @@
 id: T2886
 title: Audio: no sound heard in game on M1 Air Image 34
 status: queued
-owner: os-coordinator
+owner: mac-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:20Z
+updated: 2026-12-31T07:24Z
 parent: T1827
 ---
 
@@ -27,3 +27,5 @@ Check with mac-coordinator on M1 Air whether the game's audio was blocked by san
 ## Log
 
 - 2026-12-31T07:20Z First which game it was, and by which way it plays: asked the Mac work's coordinator, who can look at the owner's machine. An app that speaks to the sound server directly is silent on every image so far (T1827, in work); one that speaks PulseAudio should be heard.
+- 2026-12-31T07:24Z assigned: mac-coordinator
+- 2026-12-31T07:24Z Found by the Mac work: the game's sound did reach the speakers, for its whole running time and without an error, but about 67 dB too quiet to hear: the careful first limit of the speaker protection, the volume at 38 % and the game's own setting came together. Not a matter of permissions. It goes on with the Mac work's coordinator, with the calibration of the speakers.

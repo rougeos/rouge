@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-test
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:02Z
+updated: 2026-12-31T07:28Z
 parent: T178
 ---
 
@@ -19,7 +19,7 @@ This task finds out why, and makes the test catch the moment again. If the cause
 
 ## Done when
 
-- [ ] The cause is known, shown by a measurement and not guessed
+- [x] The cause is known, shown by a measurement and not guessed
 - [ ] The test ends the service during a real shrink, in five runs of five on a hosted machine
 - [ ] It turns red when the protection is taken out
 
@@ -28,3 +28,5 @@ This task finds out why, and makes the test catch the moment again. If the cause
 - 2026-12-31T06:50Z started
 - 2026-12-31T06:54Z Trial started on a hosted runner (gh-52919279634, image of run 52900441777): the test now records the folder, the partition and the service's own lines while it waits for a shrink.
 - 2026-12-31T07:02Z The first measuring run stopped before the test (a wrong part name in my script); started again.
+- 2026-12-31T07:28Z Measured: the shrink the test waits for is never started. The account service decides not to ask for it, so the cause is in the service and not only in the test. Reported to the coordinator; nothing changed.
+- 2026-12-31T07:28Z checked: The cause is known, shown by a measurement and not guessed

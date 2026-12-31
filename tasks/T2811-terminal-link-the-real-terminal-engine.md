@@ -1,11 +1,11 @@
 ---
 id: T2811
 title: Terminal — Link the real terminal engine into the installed framework
-status: in-progress
+status: done
 owner: t2811-term-link
 area: os
 created: 2026-12-30
-updated: 2026-12-31T05:52Z
+updated: 2026-12-31T07:32Z
 parent: T507
 ---
 
@@ -22,7 +22,7 @@ T2722 covers permission to reach sessions. T507 covers the Terminal app and its 
 ## Done when
 
 - [x] The native module in the installed framework uses the terminal engine from T2734 on both architectures. Its build and its licence check agree on the enabled features.
-- [ ] A check with the packaged module shows typed input reaches a program and the response changes the screen. Record the image and module revision for Apps to repeat in T507 and T2349.
+- [x] A check with the packaged module shows typed input reaches a program and the response changes the screen. Record the image and module revision for Apps to repeat in T507 and T2349.
 
 ## Log
 
@@ -39,3 +39,13 @@ T2722 covers permission to reach sessions. T507 covers the Terminal app and its 
 - 2026-12-31T05:32Z The check that compiles with the image's features could not read them since the element keeps them in a variable; it failed and kept the kit workflow from x86_64. Repaired in the 84th build (617d2fde4c); whole run 52908809552 is going.
 - 2026-12-31T05:47Z With the features read, the check compiled the terminal's engine for the first time and had no library for it. It now fetches it as the build job does (1f3376d636); tried alone in gh-52910990048 before the next whole run.
 - 2026-12-31T05:52Z The check with the image's features passes with the terminal's library in place (gh-52910990048, arm64).
+- 2026-12-31T07:32Z checked: A check with the packaged module shows typed input reaches a program and the response changes the screen. Record the image and module revision for Apps to repeat in T507 and T2349.
+- 2026-12-31T07:32Z done
+
+## Result
+
+The installed Terminal control uses the real terminal engine, on both architectures.
+
+Image 34 (1.20261231.10458, the desktop at c7b8a5e273): in its full run on main (52900441777) a packaged app typed into a program and the program changed the screen, on x86_64 (check DL1). The check with the features of the image passes on arm64 (gh-52910990048).
+
+From image 35 on, an app gives `onInput` to `useTerminal`, not to the view. Terminal itself comes with image 36 (T2866).

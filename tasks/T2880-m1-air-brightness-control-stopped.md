@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2026-12-31T07:16Z
+updated: 2026-12-31T07:23Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ Measure on M1 Air whether the regression is in the Apple Silicon backlight devic
 ## Log
 
 - 2026-12-31T07:16Z started
+- 2026-12-31T07:23Z Live diagnosis on M1 Air (Image 34, 1.20261231.10477, Desktop 82):
+  - The backlight, the power service (com.rougeos.Power) and the brightness keys work live on the machine.
+  - Confirmed fault: automatic brightness stays off after a start, since rouge-power called net.hadess.SensorProxy.ClaimLight before the session was active on seat0 and sensor.rs returned OwnerOutcome::WaitForReappear instead of retrying when SessionActive(true) arrives (leaving sensor_state='no_data').
+  - A second oddity in the screen's driver is noted privately. Confirming with owner whether the Control Center slider, early-boot keys, or automatic brightness was what failed.
+  - Set display scale to 1.75 via the compositor control socket as requested.
