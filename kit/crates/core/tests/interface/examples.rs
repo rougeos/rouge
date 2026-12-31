@@ -419,6 +419,7 @@ pub fn events() -> Vec<Event> {
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
         Event::Context { id: 7, x: 1.5, y: 2.5 },
+        Event::DragOver { id: 7, is_over: true },
         Event::Drop { id: 7, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
         Event::Drop { id: 7, files: Vec::new(), text: Some("a".into()) },
         Event::OfferStart { id: 7, drag: 1, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
