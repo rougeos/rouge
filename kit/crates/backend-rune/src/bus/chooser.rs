@@ -283,5 +283,5 @@ fn watch(wake: &Wakeup, is_stopped: &AtomicBool, tell: &mut impl FnMut(bool)) {
 fn ask_version(conn: &Connection, tell: &mut impl FnMut(bool)) -> String {
     let reply = conn.call_message_with_options(Some(PORTAL), PORTAL_PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(CHOOSER, "version"), ASK_WITHIN, None, false);
     tell(reply.is_ok());
-    reply.ok().and_then(|reply| reply.header.sender).unwrap_or_default()
+    reply.ok().and_then(|reply| reply.header.sender.clone()).unwrap_or_default()
 }

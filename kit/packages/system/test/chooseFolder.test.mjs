@@ -48,6 +48,10 @@ async function startBus() {
   process.env.DBUS_SESSION_BUS_ADDRESS = address;
 }
 
+// Every pretend portal that was started. A test that fails part way leaves none running: its pipe would
+// keep the process from ending, and a request with no answer too.
+const portals = new Set();
+
 /** The pretend portal, with what it said so far. */
 async function startPortal(...args) {
   const child = spawn("python3", ["-I", PORTAL, ...args], { stdio: ["pipe", "pipe", "inherit"] });
@@ -71,6 +75,7 @@ async function startPortal(...args) {
       await once(child, "exit");
     }
   };
+  portals.add(stop);
   await next("ready");
   return { events, next, say, stop };
 }
@@ -82,6 +87,7 @@ before(async () => {
   if (!skip) await startBus();
 });
 after(async () => {
+  await Promise.all([...portals].map(stop => stop()));
   bus?.kill("SIGKILL");
   rmSync(root, { recursive: true, force: true });
 });
@@ -231,6 +237,7 @@ test("a portal that never replies is unavailable after ten seconds", options, as
 
 test("a portal that ends in the middle is unavailable, and the next call works", options, async t => {
   portal = await startPortal();
+  t.after(portal.stop);
   const answer = chooseFolder({ title: "t" });
   await portal.next("call");
   assert.ok(await isOpen(answer));
