@@ -130,7 +130,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Files on the Air.** On x86_64 TEST image 33, opening Downloads from the dock kept Home’s selection intact (T2760, 52884300267). Ctrl-Q closed both windows and removed the dock dot. Clicking Files reopened Home (T2754). After the dock refused an unreadable folder, Home still lacked keyboard focus at 4.62 seconds. It had focus again by 6.55 seconds (T2848).
 
-   Repeat the dock and selection checks on the Air with the next image carrying desktop 84 or later. With the focus repair (`41a5315ed3`, T2848), try typing in Home immediately after the dock refuses a folder. If the person switched windows, the newly chosen window should keep the keyboard.
+   Repeat the dock and selection checks on the Air with the next image carrying desktop 84 or later. Image 35 still has desktop 83. With the focus repair in desktop 84 (`fe5e9bc3b7`, T2848), try typing in Home immediately after the dock refuses a folder. If the person switched windows, the newly chosen window should keep the keyboard.
 
    On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
@@ -316,7 +316,7 @@ Then check how Files can warn before a copy that cannot fit (T2508). Account for
 
 Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. With desktop 83, check Option-Up and Option-Down on a focused row. Home should open no menu when there are no actions.
 
-For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
+For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s framed list in desktop 84 keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 
 ## Later work
 
