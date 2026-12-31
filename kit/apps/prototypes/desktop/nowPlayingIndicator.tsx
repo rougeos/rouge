@@ -140,6 +140,8 @@ const LevelPlace = tiwi.view`
   motion-resize
 `;
 
+// Among menus it is backed by the bar's black, which changes nothing at rest: on its way to another
+// place it covers the titles it passes rather than mixing its words with theirs.
 const Item = tiwi(Pressable)`
   flex
   flex-row
@@ -149,6 +151,11 @@ const Item = tiwi(Pressable)`
   px-2
   rounded-md
   corner-continuous
+
+  ${{
+    backed: `bg-black`,
+  }}
+
   active:bg-white/12
 `;
 
@@ -241,7 +248,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
         {isShown ? (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
-              <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
+              <Item $backed={room !== undefined} label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                 <NowPlayingArtwork track={track} size={16} flip={change} />
                 {look === "whole" ? (
                   <NowPlayingTitle track={track} lines="one" maxWidth={at.textMax} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
