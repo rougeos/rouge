@@ -592,7 +592,8 @@ An app that names Downloads is asked about Downloads, and given Downloads
   To write them all there is one word only, `files`.
 - **Not asked and not given:** disks and other places outside the person's
   folders, `xdg-templates`, `xdg-public-share`, hidden folders, a name of more
-  than 64 characters or with control or direction characters.
+  than 64 characters, with control or direction characters, or ending in
+  `:ro`, `:rw` or `:create`.
 - **One list of a build's folders** is asked and given: a folder inside
   another of the same or a higher level is left out; the order is Documents,
   Downloads, Projects, Pictures, Music, Videos, Desktop, then by name; the
@@ -606,7 +607,12 @@ An app that names Downloads is asked about Downloads, and given Downloads
   Which folder a name means is the patch's table, never `user-dirs.dirs`.
 - **The person's overrides** still take away: `--nofilesystem` for the folder,
   one above or one below it leaves it out; `:ro` there makes it read only.
-- **Around them** `~/user` is empty and cannot be written.
+  They count by their words; so it is for linked folders too (patch `0021`).
+- **Around them** `~/user` is empty and cannot be written, but for what else
+  the app has there.
+- **`--persist` under `user`** is not mounted for an app that has a folder.
+- **A linked folder** inside a folder that is given to be written is not
+  mounted again.
 - **Only where `~/user` was on offer** (the image's override for every app),
   and never in a sub-sandbox.
 

@@ -5,6 +5,10 @@
 
 /// The standard folders that an app can name by a word of Flatpak's.
 const BASES: [&str; 6] = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures", "xdg-videos"];
+/// Their names on disk: a folder under one of them has the word's form only.
+const ON_DISK: [&str; 6] = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"];
+/// What Flatpak reads at the end of an entry as how it is given.
+const MODES: [&str; 3] = [":ro", ":rw", ":create"];
 /// The longest name of a folder, in characters.
 pub const NAME_MAX: usize = 64;
 
@@ -19,10 +23,11 @@ pub fn parse(word: &str) -> Option<(&str, bool)> {
     let are_parts = |p: &str| p.split('/').all(|p| !p.is_empty() && !p.starts_with('.'));
     let is_one = match name.strip_prefix("~/user/") {
         // A folder of the person's own, which has no word of Flatpak's.
-        Some(own) => are_parts(own),
+        Some(own) => are_parts(own) && !ON_DISK.contains(&own.split('/').next().unwrap_or(own)),
         None => name.split_once('/').map_or_else(|| name == "user" || BASES.contains(&name), |(base, below)| BASES.contains(&base) && are_parts(below)),
     };
     // All of the person's folders to change them is the word `files` alone.
+    let is_one = is_one && !MODES.iter().any(|m| name.ends_with(m));
     (is_one && word != "folder:rw:user" && name.chars().count() <= NAME_MAX && !name.chars().any(is_refused)).then_some((name, is_write))
 }
 
@@ -46,12 +51,12 @@ mod tests {
         let long = "x".repeat(NAME_MAX - "xdg-download/".len());
         let longest = format!("xdg-download/{long}");
         assert_eq!(parse("folder:ro:user"), Some(("user", false)));
-        for name in ["~/user/Projects", "~/user/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
+        for name in ["~/user/Projects", "~/user/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro/b", "xdg-documents/a:row", "~/user/Downloads2", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
             assert_eq!(parse(&format!("folder:rw:{name}")), Some((name, true)), "{name}");
             assert_eq!(parse(&format!("folder:ro:{name}")), Some((name, false)), "{name}");
         }
         let longer = format!("{longest}x");
-        for name in ["", "home", "host", "~/x", "~/user", "~/user/", "~/user/.x", "~/user/a/..", "user/Projects", "xdg-templates", "xdg-config/x", "Downloads", "/media", "xdg-download/", "xdg-download//x", "xdg-download/..", "xdg-download/../x", "xdg-download/.", "xdg-download/.x", "xdg-download/a\nb", "xdg-download/a\u{202e}b", "xdg-download/a\u{2066}b", &longer] {
+        for name in ["", "home", "host", "~/x", "~/user", "~/user/", "~/user/.x", "~/user/a/..", "user/Projects", "xdg-templates", "xdg-config/x", "Downloads", "/media", "xdg-download/", "xdg-download//x", "xdg-download/..", "xdg-download/../x", "xdg-download/.", "xdg-download/.x", "xdg-download/a\nb", "xdg-download/a\u{202e}b", "xdg-download/a\u{2066}b", "xdg-documents/a:ro", "xdg-documents/a:rw", "~/user/a:create", "~/user/Downloads", "~/user/Documents/Work", "~/user/Desktop", "~/user/Music", "~/user/Pictures", "~/user/Videos", &longer] {
             assert_eq!(parse(&format!("folder:rw:{name}")), None, "{name:?}");
         }
         for word in ["folder:xdg-download", "folder:create:xdg-download", "folder::xdg-download", "folder:rw:user", "files", "folder:rw"] {

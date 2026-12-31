@@ -35,7 +35,8 @@ interface com.rougeos.Answers
 # is below `xdg-desktop`, `xdg-documents`, `xdg-download`, `xdg-music`,
 # `xdg-pictures` or `xdg-videos`, or one of the person's own, `~/user/...`; at
 # most 64 characters, none of them a control or a direction character, no part
-# empty or beginning with a dot.
+# empty or beginning with a dot, and no `:ro`, `:rw` or `:create` at its end.
+# A folder below `~/user/Documents` and the other five has the `xdg-` word only.
 #
 # `files` is all of the person's folders. A yes to it gives an app all of them,
 # to read and to change, when its build asks for any folder of the person's at
@@ -43,7 +44,8 @@ interface com.rougeos.Answers
 # build asks of that folder. What `files` and the folder words give counts
 # together: a no to `files` takes away no folder. So narrowing is one Save:
 # `files` no, and yes to the folders that stay. At most 24 folder words are
-# kept of an app; past that, those that a Save does not name go.
+# kept of an app; past that, of those that a Save does not name, a no to a
+# question goes first, then a no from Settings, and a yes last.
 
 # yes, no, or unanswered: the person was never asked.
 type State (yes, no, unanswered)

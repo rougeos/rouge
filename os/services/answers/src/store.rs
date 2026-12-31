@@ -177,16 +177,21 @@ impl Store {
                 }
                 words.insert(a.word.clone(), Said::new(a.yes, asked || origin != Origin::First));
             }
-            // Folders that earlier builds named add up. Past the most, those
+            // Folders that earlier builds named add up. Past the most, some
             // that this call says nothing of are dropped: they are asked
-            // about again, and nothing is given meanwhile.
-            let mut over = words.keys().filter(|w| folder::parse(w).is_some()).count().saturating_sub(FOLDERS_MAX);
-            words.retain(|w, _| {
-                let is_dropped = over > 0 && folder::parse(w).is_some() && !answers.iter().any(|a| &a.word == w);
-                over -= usize::from(is_dropped);
-                !is_dropped
-            });
-            if over > 0 {
+            // about again, and nothing is given meanwhile. First a no to a
+            // question, then a no set by hand, a yes last.
+            let over = words.keys().filter(|w| folder::parse(w).is_some()).count().saturating_sub(FOLDERS_MAX);
+            let mut old: Vec<(u8, String)> = words
+                .iter()
+                .filter(|(w, _)| folder::parse(w).is_some() && !answers.iter().any(|a| &a.word == *w))
+                .map(|(w, said)| (if said.yes() { 2 } else { u8::from(said.asked()) }, w.clone()))
+                .collect();
+            old.sort();
+            for (_, word) in old.iter().take(over) {
+                words.remove(word);
+            }
+            if over > old.len() {
                 return Err(Error::Full);
             }
             if let Some(asked) = asked {
@@ -525,9 +530,9 @@ pub(crate) mod tests {
         save(&s, ANN, MAPS, Origin::Settings, true, None).unwrap();
         let narrowed = all(&[("files", false), ("folder:rw:xdg-download", true)]);
         s.save(ANN, MAPS, Origin::Settings, &narrowed, Some(1), None, &there).unwrap();
-        s.save(ANN, MAPS, Origin::First, &all(&[("folder:ro:xdg-documents/a:ro", false)]), None, None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::First, &all(&[("folder:ro:xdg-documents/a:row", false)]), None, None, &there).unwrap();
         let (yes, no) = (State::Yes, State::No);
-        let kept = [("notifications", yes), ("files", no), ("folder:ro:xdg-documents/a:ro", no), ("folder:rw:xdg-download", yes)];
+        let kept = [("notifications", yes), ("files", no), ("folder:ro:xdg-documents/a:row", no), ("folder:rw:xdg-download", yes)];
         assert_eq!(states(&again(&s), MAPS), kept.map(|(w, s)| (w.to_string(), s)));
         // Not one that has no answer.
         assert_eq!(s.read(ANN, Some("org.x.Y")).unwrap().0[0].words.len(), s.words.len());
@@ -569,6 +574,27 @@ pub(crate) mod tests {
         // One call with more than are kept of an app.
         let many: Vec<Answer> = (0..=FOLDERS_MAX).map(|n| Answer { word: folder(n), yes: true }).collect();
         assert_eq!(s.save(ANN, "org.x.Y", Origin::First, &many, None, None, &there), Err(Error::Full));
+    }
+
+    /// Which of the older ones go: by what was said, not by the alphabet.
+    #[test]
+    fn what_was_set_by_hand_goes_after_what_a_question_got() {
+        let s = store("most-order");
+        let folder = |name: &str| format!("folder:rw:xdg-download/{name}");
+        let one = |name: &str, yes: bool| vec![Answer { word: folder(name), yes }];
+        // By the alphabet they stand the other way round.
+        s.save(ANN, MAPS, Origin::First, &one("a", true), None, None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::Settings, &one("b", false), Some(1), None, &there).unwrap();
+        s.save(ANN, MAPS, Origin::First, &one("c", false), None, None, &there).unwrap();
+        for n in 0..FOLDERS_MAX - 3 {
+            s.save(ANN, MAPS, Origin::First, &one(&format!("d{n:02}"), true), None, None, &there).unwrap();
+        }
+        let has = |name: &str| states(&s, MAPS).iter().any(|(w, _)| w == &folder(name));
+        assert!(has("a") && has("b") && has("c"));
+        s.save(ANN, MAPS, Origin::First, &one("e", true), None, None, &there).unwrap();
+        assert!(has("a") && has("b") && !has("c"), "a no to a question");
+        s.save(ANN, MAPS, Origin::First, &one("f", true), None, None, &there).unwrap();
+        assert!(has("a") && !has("b"), "a no set by hand");
     }
 
     #[test]
