@@ -477,9 +477,8 @@ fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
     let send = Mutex::new(send);
     let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
     let next = || loop {
-        match heard.recv_timeout(Duration::from_secs(20)).expect("news") {
-            News::Call { ticket, call: Call::Input(bytes) } => return (ticket, bytes),
-            _ => {}
+        if let News::Call { ticket, call: Call::Input(bytes) } = heard.recv_timeout(Duration::from_secs(20)).expect("news") {
+            return (ticket, bytes);
         }
     };
     let title = || while !matches!(heard.recv_timeout(Duration::from_secs(20)).expect("news"), News::Title(_)) {};
