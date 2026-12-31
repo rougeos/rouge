@@ -2276,7 +2276,11 @@ fn shrink_plan_of(output: &Output, scale: f64, max_side: i32) -> Result<Option<(
         return Ok(None);
     }
     let px = crate::scale::mode_px(output).ok_or("the output has no size")?;
-    let plan = crate::scale::shrink_plan(px, outer, max_side as i64)
+    let exact = output.user_data().get::<crate::scale::WayCell>().and_then(|w| w.exact());
+    let plan = match exact {
+        Some(size) => crate::scale::sized_plan(px, size, max_side as i64),
+        None => crate::scale::shrink_plan(px, outer, max_side as i64),
+    }
         .ok_or_else(|| format!("its picture is over the limit ({max_side} pixels a side, {} pixels)", crate::scale::SHRINK_MAX_PIXELS))?;
     if plan.at as f64 != scale {
         return Err(format!("composed at {scale}, not at its plan's {}", plan.at));

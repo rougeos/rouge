@@ -21,6 +21,9 @@ pub const ENOUGH: u64 = 1024 * MIB;
 /// finish: it can only take pages from a unit that was just thawed, and
 /// freezes nothing.
 const STEP: u64 = 16 * MIB;
+/// How many writes a unit is judged by. One says little: parts of an app's
+/// memory compress far worse than the rest.
+const SAMPLE: u32 = 8;
 /// The longest spent on one unit.
 const UNIT: Duration = Duration::from_secs(10);
 /// The share of the time since the last step in which the desktop in front
@@ -94,6 +97,8 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
         let mut unit_began = m.now();
         // Whether this unit was written to, and ever gave something.
         let (mut asked, mut gave) = (false, false);
+        // Of the sample under way: writes, what came of them, what was asked.
+        let (mut writes, mut won, mut of) = (0, 0i64, 0i64);
         loop {
             if cancelled() {
                 return End::Cancelled;
@@ -139,10 +144,17 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
                 break;
             };
             asked = true;
-            if before.saturating_sub(now) < after.saturating_sub(then).saturating_add(before.min(want) / 4) {
-                break;
+            let one = before.saturating_sub(now) as i64 - after.saturating_sub(then) as i64;
+            let meant = before.min(want) as i64;
+            gave |= one >= meant / 4;
+            (writes, won, of) = (writes + 1, won + one, of + meant);
+            if writes == SAMPLE {
+                if won < of / 8 {
+                    break;
+                }
+                gave = true;
+                (writes, won, of) = (0, 0, 0);
             }
-            gave = true;
         }
         // One that gave until it had no more is not one that gives nothing.
         tried += usize::from(asked);

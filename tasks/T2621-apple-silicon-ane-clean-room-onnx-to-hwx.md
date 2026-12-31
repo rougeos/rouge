@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-31T05:32Z
+updated: 2026-12-31T07:23Z
 parent: T605
 ---
 
@@ -75,3 +75,7 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
   - Re-verified real 857.6 MiB 98-subgraph 35.2s Nano live on M1 (/dev/accel/accel0) with the Round 3 hardened stripped binary: exact 0.00% WER in 1,585 ms wall time, 333.8 MiB peak RSS (341,760 KiB vs 2048 MiB MemoryMax), 0 taint change, ane.ko unloaded cleanly.
 - 2026-12-31T05:14Z CI run 52899117473 on mac/t2621-dictation-service (d7a013af46): all build/lint/variant jobs passed (x86_64, products, aarch64, variant apple, lint sources/x86_64/aarch64), DT1 passed (0.9 SAFE systemd-analyze security score, UID/GID 863, rouge-accel 846 zero static members, generic no-profile status), DT3 passed (oversized file, endless-writer pipe, 10s silent stalled pipe, client disconnect SIGKILL+reap, NRestarts=0), and DT2 passed active/background/system-unit refusals; only DT2's Flatpak subcheck hit exit 194 because org.rouge.Test.Ask.None had no saved first-start answer in rouge-answers. Fixed DT2 to record the first-start Answers.Save record (797f4d17f4, alongside 586c04481ebd plan.json DAG runner and 4fdc564812 Round 3 fixes), pushed mac/t2621-dictation-service, and started full merge-gate CI run 52907008766 (integrity + updates + accounts + variant=apple).
 - 2026-12-31T05:32Z Fixed EPIPE race on early NotAllowed server refusal in tests/integration.rs::call_service (6f1a716652; caused dt5 failure in CI 52907008766), re-verified 62/62 Linux aarch64 release tests (0 warnings), pushed mac/t2621-dictation-service, and started full merge-gate CI run 52909270413 (integrity + updates + accounts + variant=apple).
+- 2026-12-31T05:46Z Guarded repo-parent dictation.bst read inside BuildStream sandbox in r3_static_bst_unit_and_hardening_guards (3e9a175b78; fixed 61/62 failure in 52909270413), re-verified 62/62 Linux aarch64 release tests, pushed mac/t2621-dictation-service, and started full merge-gate CI run 52910860909 (integrity + updates + accounts + variant=apple).
+- 2026-12-31T06:51Z Full merge-gate CI run 52910860909 on mac/t2621-dictation-service (3e9a175b78, attempt 1, 59.4 min) passed 100% GREEN across all jobs (lint sources/x86_64/aarch64, image x86_64/products/aarch64, variant apple aarch64, all integrity + integrity-product + updates + accounts jobs including DT1-DT3 caller refusal matrix and never-ending audio FD tests). Handed to os-coordinator for final read and D186 merge (ane.ko stays blacklisted until merged).
+- 2026-12-31T07:22Z The dictation service (3e9a175b78) is read to the end and accepted for the thirty-sixth image. It is on the development image only, and without a model and a key of ours it answers that nothing is available.
+- 2026-12-31T07:23Z Accepted by os-coordinator (#20580) after full read of mac/t2621-dictation-service (3e9a175b78): merges cleanly with Image 35 and goes into Image 36 joint branch. Branch frozen (no further pushes); ane.ko remains blacklisted until its own reading. Follow-up wish noted: slow-mount validate_audio_fd slot hold.

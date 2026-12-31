@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:49Z
-blocked: Waiting for feedback on the result icons in iteration 6 and for the Files entry point in T625. The shared dialog landed with desktop 83.
+updated: 2026-12-31T07:05Z
+blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -182,3 +182,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-31T00:55Z Kit confirmed that T625 supplies the call to Open With. It returns separate results for opening the file and saving the default. T1290 covers a change to the chosen app while the dialog is open.
 - 2026-12-31T03:49Z Kit’s shared Open With dialog landed in desktop 83. Asked Kit to schedule the call from Files in T625. Keep the file selected on Cancel and show the outcome of opening separately from any change of default.
 - 2026-12-31T03:49Z blocked: Waiting for feedback on the result icons in iteration 6 and for the Files entry point in T625. The shared dialog landed with desktop 83.
+- 2026-12-31T07:05Z blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.

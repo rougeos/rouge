@@ -45,7 +45,8 @@ interface BarItemProps {
 //
 
 // The bar's whole height (given as it is drawn: a camera housing makes it taller), and what lies between the shape and its neighbor's: half on each side in
-// the status, and all of it after a title, whose 2 pt have no half on the set.
+// the status, and all of it after a title, whose 2 pt have no half on the set. The first item and the last,
+// the system menu's mark and the clock, also take the 8 pt to the screen's edge, its corners included (T2768).
 const Target = tiwi(Pressable)`
   flex
   flex-row
@@ -57,9 +58,15 @@ const Target = tiwi(Pressable)`
   ${{
     look: {
       status: `px-0.5`,
-      mark: `pe-0.5`,
+      mark: `
+        ps-2
+        pe-0.5
+      `,
       title: `pe-0.5`,
-      clock: `px-0.5`,
+      clock: `
+        ps-0.5
+        pe-2
+      `,
       tile: `px-0.5`,
       apps: `px-0.5`,
       count: `px-0.5`,

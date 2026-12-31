@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-30T23:30Z
+updated: 2026-12-31T07:00Z
 ---
 
 ## Goal
@@ -53,3 +53,4 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - speaker-dsp-tuning remains partial with Phase 2 profile j313.json active at -30.00 dB pending brief owner listening check; ext-display and touchid-lid-disable are queued for the next physical check.
 - 2026-12-30T07:31Z Verified speaker-dsp-tuning live on the M1 laptop (1.20261229.9471, Phase 2 j313.json DSP at -30.00 dB ceiling, 0 daemon errors; owner confirmed clean sound). Updated j313.json and SUPPORT.md on main to 51/58 PASS (87.9%).
 - 2026-12-30T23:30Z Verified touchid-lid-disable (T2767) live on the M1 laptop running 1.20261230.10080: mid-scan lid close immediately aborted active capture with com.rougeos.Biometrics.Unavailable, new Verify/Enroll refused while closed, Status/ListEnrolled kept working, and normal scans resumed on reopen. Updated j313.json and SUPPORT.md on main to 52/58 PASS (89.7%, Security & SEP 6/6 = 100%).
+- 2026-12-31T07:00Z Updated M1 Air (j313, 16 KiB) via rouge-update (16s) to signed rouge-apple-dev:1.20261231.10477 (Image 34 / Desktop 82 + T2805, run 52912880619, sha256:bf54deebf050): 0 failed units, T2805 live boot order verified (fwextract-isp completed before fwextract-als with zero lock collision), apple_isp (/dev/video0) active, ane.ko cleanly blacklisted, and com.rougeos.Platform.Web commit (c71de6e7537e...) verified identical to 4 KiB arm64 VM for apps-coordinator (T503).

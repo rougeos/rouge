@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T18:46Z
+updated: 2026-12-31T07:21Z
 blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -146,6 +146,10 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
 - 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
 - 2026-12-30T15:33Z agent: On main now. You get the open and save dialogs with image 33.
+- 2026-12-30T23:13Z agent: A correction: I said that you get the new Open and Save dialogs with image 33. That was wrong.
+  - Their code is in image 33, but it is not switched on: apps there still show the dialogs they have today.
+  - They are switched on once a trial in a virtual machine shows that apps open, save and replace files properly through them. That trial is not finished.
+  - I tell you here when an image has them. Until then there is nothing for you to try on image 33.
 
 ## Done when
 
@@ -647,3 +651,8 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T16:04Z The dialogs are tried locally.
 - 2026-12-30T16:23Z Prepared the installed Open and Save checklist for both processors. Record what each caller received and compare the saved files after Cancel and Replace. Track the first arm64 trial separately from the remaining desktop checks in T935.
 - 2026-12-30T18:46Z OS is coordinating the shared VM slot with the 16 KiB browser trial. Apps holds no reservation. The paired Files trial stays local.
+- 2026-12-30T19:02Z The dialogs are tried locally; the report is with the coordinator.
+- 2026-12-30T23:13Z Corrected for the owner in the thread: the Open and Save dialogs are not in use on image 33. Files is started without its listener there, and the image does not name the desktop as the one that answers file dialogs. The entry of 15:33Z, and the thread's message of the same time, were wrong on this.
+- 2026-12-31T07:17Z Owner reported on M1 Air Image 34 (2026-12-30): open file / save file dialogs did not work from the Helion apps. Escalated T1701 -> T659 enabling of the native file chooser onto the active M1 Air path.
+- 2026-12-31T07:19Z The Air check on image 34 confirms the impact on Helion. Kit reports its provider is on main and the windowless caller fix landed in desktop 84. Requested the next private test pairing from OS. Registration stays off until the paired check.
+- 2026-12-31T07:21Z OS confirmed a local paired trial when an image includes desktop 84. The patch still needs a decision in T1701 before publication. The image 35 build is repeating after an unrelated test change.

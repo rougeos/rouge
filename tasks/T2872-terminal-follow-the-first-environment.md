@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T05:58Z
-blocked: Waiting for owner review of the download and retry examples. Connect T2871 after review. The installed test needs the first environment from T2867, the switch in T2868 and the package in T2866.
+updated: 2026-12-31T07:05Z
+blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
 waiting: the owner
 parent: T507
 preview: canvas kit/t507-focus: Apps/Terminal/First download; Apps/Terminal/Retry download
@@ -47,3 +47,5 @@ Keep the selected environment through the wait. If the download fails, explain w
 - 2026-12-31T05:54Z I reviewed the first-use estimate, both progress displays, the network and disk messages and the Projects prompt. All 24 previous Terminal pictures are identical. The preview uses an older canvas with the same installed module as T507. No real account or environment is involved.
 - 2026-12-31T05:54Z blocked: Waiting for owner review of the download and retry examples. Connect T2871 after review. The installed test needs the first environment from T2867, the switch in T2868 and the package in T2866.
 - 2026-12-31T05:58Z Checked the fix at 1322b7e6d5. The service reader now distinguishes a long download from 15 seconds without a readable reply. Treat the latter as unavailable without displaying its internal reason. The first usable reply resets the timer.
+- 2026-12-31T06:13Z Kit accepted 1322b7e6d5 for desktop 85. If a downloaded image has disappeared, the service may return preparing again after reporting ready. Stop after one repeat and offer a fresh press. Closing Terminal stops the wait and must not start a shell later. The preview does not promise to cancel a shared download.
+- 2026-12-31T07:05Z blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
