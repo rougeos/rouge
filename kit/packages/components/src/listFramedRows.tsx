@@ -73,6 +73,7 @@ interface ListFramedRowsProps {
   readonly shouldBounce: boolean;
   readonly listRef: Ref<HostNode>;
   readonly testID: string;
+  readonly rowTestID: string;
   readonly onPress: (key: string, mods: Mods) => void;
   readonly onOpen: ((ids: string[]) => void) | undefined;
   readonly onMenu: ((key: string, at: { x: number; y: number }) => void) | undefined;
@@ -213,7 +214,7 @@ const Note = tiwi.text`
 //
 
 export const ListFramedRows: FC<ListFramedRowsProps> = props => {
-  const { sections, records, shownRow, shouldBounce, listRef, testID, onPress, onOpen, onMenu } = props;
+  const { sections, records, shownRow, shouldBounce, listRef, testID, rowTestID, onPress, onOpen, onMenu } = props;
   const items = sectionItems(sections);
   const apps = useMemo(() => {
     const ids: string[] = [];
@@ -319,7 +320,7 @@ export const ListFramedRows: FC<ListFramedRowsProps> = props => {
                 pressSelects
                 focusable={false}
                 $chosen={r.isSelected}
-                testID={`${testID}-${r.key}`}
+                testID={`${rowTestID}-${r.key}`}
                 onContextMenu={onMenu ? (at: { x: number; y: number }) => live.current.onMenu?.(String(r.key), at) : undefined}
               >
                 {onMenu ? when(r.isOutlined, <Outline role="none" />) : undefined}
@@ -332,7 +333,7 @@ export const ListFramedRows: FC<ListFramedRowsProps> = props => {
                   </Picture>
                 ))}
                 {when(r.glyph, <Sign role="none" $disabled={r.isDisabled}><Glyph glyph={r.glyph!} stroke={1.75} /></Sign>)}
-                {when(r.drawing, <Sign role="none" $disabled={r.isDisabled}><DrawnIconPicture picture={r.drawing!} size={SIGN} windows="all" testID={`${testID}-${r.key}-drawing`} /></Sign>)}
+                {when(r.drawing, <Sign role="none" $disabled={r.isDisabled}><DrawnIconPicture picture={r.drawing!} size={SIGN} windows="all" testID={`${rowTestID}-${r.key}-drawing`} /></Sign>)}
                 <Title role="none" $disabled={r.isDisabled}>
                   <Name $middle={r.isTitleMiddle}>{r.title}</Name>
                 </Title>

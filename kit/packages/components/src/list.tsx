@@ -253,6 +253,7 @@ interface ListCommonProps {
 export interface PlainListProps extends ListCommonProps {
   readonly variant?: never;
   readonly items: readonly ListItem[];
+  readonly rowTestID?: never;
   readonly sections?: never;
   readonly onOpen?: never;
   readonly selectionMode?: SelectionMode;
@@ -285,6 +286,8 @@ export interface PlainListProps extends ListCommonProps {
  *  this file). Its rows are given as `items`, or as `sections` with a heading each. */
 export type FramedListProps = ListCommonProps & FramedContent & {
   readonly variant: "framed";
+  /** The rows' testIDs are `<rowTestID>-<item id>`; `testID`'s, where this is not given. */
+  readonly rowTestID?: string;
   /** The row was pressed twice, or assistive technology asked for Open. Return is the window's. */
   readonly onOpen?: (ids: string[]) => void;
   readonly selectionMode?: never;
@@ -312,9 +315,9 @@ export type ListProps = PlainListProps | FramedListProps;
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
 //
-// A framed list's is a box as high as its rows (list-framed.ts). Its ring classes are the Open With
-// dialog's, and no ring shows: the renderer clips an element's own ring by its `overflow-hidden`
-// (seen in a snapshot, T2834). The look is the dialog's until that is decided.
+// A framed list's is a box as high as its rows (list-framed.ts), and its ring goes around it. What
+// clips its rows to the corners is the Body within: the renderer clips an element's own ring by its
+// `overflow-hidden` (test/framed_list.py, T2834).
 const Rows = tiwi.view`
   flex
   flex-col
@@ -330,7 +333,6 @@ const Rows = tiwi.view`
       framed: `
         shrink-0
         rounded-xl
-        overflow-hidden
         border-hairline
         border-line-1
         bg-fill-1
@@ -360,6 +362,11 @@ const Body = tiwi.view`
   min-h-0
 
   ${{
+    framed: `
+      overflow-hidden
+      rounded-xl
+      corner-continuous
+    `,
     // In a split view the rows end where the pane's divider begins; the list goes on over it to the
     // pane's end, where its scroll bar is (as in sidebar.tsx).
     width: {
@@ -831,7 +838,7 @@ export const List: FC<ListProps> = props => {
     variant, sections: sectionsGiven, items: itemsGiven, label, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
     emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing: focusRingGiven, forceState, className,
-    edit, testID = "list", onSelectionChange, onOpen,
+    edit, testID = "list", rowTestID, onSelectionChange, onOpen,
   } = props;
   const isFramed = variant === "framed";
   // A framed list's items are its sections', in their order; without sections, one with no heading.
@@ -1084,7 +1091,7 @@ export const List: FC<ListProps> = props => {
         s.arrive(e);
       }}
     >
-      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
+      <Body ref={s.bodyRef} $framed={isFramed} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {hasEmptyContent ? (
           <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
         ) : items.length === 0 ? (
@@ -1097,6 +1104,7 @@ export const List: FC<ListProps> = props => {
             shouldBounce={shouldBounce}
             listRef={s.listRef}
             testID={testID}
+            rowTestID={rowTestID ?? testID}
             onPress={(key, mods) => s.live.current(key, mods)}
             onOpen={onOpen}
             onMenu={menu && ((key, at) => menu.onPress(key, at))}
