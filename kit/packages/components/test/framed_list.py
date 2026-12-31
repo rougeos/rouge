@@ -11,13 +11,15 @@ keyboard and pointer. Linux, in the headless session.
 - `framed-list.press`: one press chooses, two open; a press on a heading or on the row that cannot be
   chosen does neither.
 - `framed-list.room`: a row cut at an edge, pressed, ends 4 pt from it.
+- `framed-list.ring`: none after a press; with the keyboard, a ring outside the frame, which red means
+  clipped.
 - `framed-list.read`: assistive technology is told the list, each row by its words, its place among
   the items, and no heading as a row.
 
     python3 framed_list.py
 
 Exit status: the number of failures."""
-import os, subprocess, sys, time
+import os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -26,6 +28,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed  # noqa: E402
 from reading import bounds, focused, out  # noqa: E402
+import png  # noqa: E402
 from kitapp import App, pointer, window_rect  # noqa: E402
 from atspi import Client  # noqa: E402
 from assistive import told  # noqa: E402
@@ -144,6 +147,27 @@ def room(a):
         check(f"framed-list.room.{name}", 3.4 <= space <= 5.1 and out(a, "many") == f"i{i}", {"space": space, "row": now, "view": [top, end]})
 
 
+def beside(a, name):
+    """The column of points just outside the Apps frame's left edge, as drawn."""
+    path = os.path.join(os.environ.get("KIT_JOB_FILES") or tempfile.gettempdir(), f"framed-list-{name}.png")
+    a.inspect.snapshot(path)
+    x, y, _, h = bounds(a, "apps")
+    _, _, rows = png.read(path)
+    return [row[int(x) - 1] for row in rows[int(y) + 20:int(y + h) - 20]]
+
+
+def ring(a):
+    click(a, "apps-books")
+    settle(a)
+    pressed = beside(a, "pressed")
+    key("Down")
+    settle(a)
+    keyed = beside(a, "keyed")
+    changed = sum(p != q for p, q in zip(pressed, keyed))
+    # The page is one color beside a list with no ring.
+    check("framed-list.ring", len(set(pressed)) == 1 and changed > 0.9 * len(keyed), {"after_a_press": sorted(set(pressed))[:3], "after_a_key": sorted(set(keyed))[:3], "changed": changed, "of": len(keyed)})
+
+
 def read(a):
     c = Client(a.p.pid)
     time.sleep(1.0)
@@ -166,7 +190,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         settle(a)
-        for part in (heights, keys, returns, presses, room, read):
+        for part in (heights, ring, keys, returns, presses, room, read):
             try:
                 part(a)
             except Exception as e:
