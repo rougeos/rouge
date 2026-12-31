@@ -337,8 +337,6 @@ impl Comp {
         if pointer.is_grabbed() {
             self.pointer_recheck = true;
         } else {
-            // (This tells what a pending pass would tell again.)
-            self.pointer_moved = false;
             self.refresh_pointer_focus();
         }
         self.schedule_redraw();

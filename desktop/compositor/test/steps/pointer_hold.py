@@ -187,7 +187,7 @@ class Desk:
 
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: pointer_hold: {what} (T1672)")
-    for part in (who_may, presses, more, scaled, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
+    for part in (who_may, presses, more, framed, scaled, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
         part(hc, say, renderer, target, work)
 
 
@@ -326,7 +326,8 @@ def presses(hc, say, renderer, target, work):
         d.ask("test_motion", **d.at(a, 250, 100))
         mark, other = a.mark(), b.mark()
         d.move(5, raise_=b.w["id"])
-        say(not b.since(other, "relative"), f"a window that has come under the pointer is told no movement: {b.since(other)}")
+        say(not a.since(mark, "relative") and not b.since(other, "relative"),
+            f"with another window come under the pointer, no movement is told: {a.since(mark, 'relative')}, {b.since(other, 'relative')}")
     finally:
         d.close()
 
@@ -349,8 +350,10 @@ def more(hc, say, renderer, target, work):
         a.w = d.focused()
         d.drag(a, 440, 320)
         d.click(a)
+        d.ask("test_motion", x=first["x"] + 20, y=first["y"] + 20)
+        a("nocursor")
         cursor = d.move(0)["cursor"]
-        say(cursor == "default", f"the arrow is kept by window: a press in another gets nothing of the first's: {cursor}")
+        say(cursor == "default", f"the arrow is kept by window: a press in another window of its app lifts nothing: {cursor}")
     finally:
         d.close()
 
@@ -429,6 +432,22 @@ def more(hc, say, renderer, target, work):
         a("free")
         a.wait("motion", mark)
         say(a.since(mark, "motion") == [["motion", "30", "40"]], f"a oneshot lock let go with a hint: {a.since(mark)}")
+    finally:
+        d.close()
+
+
+def framed(hc, say, renderer, target, work):
+    d = Desk(hc, renderer, target, work, "hold-framed")
+    try:
+        a = Client(d.target, d.cenv)
+        d.clients.append(a)
+        a("framed")
+        a("window 300 200")
+        assert hc.wait_for(lambda: d.focused() and d.focused()["framed"], 5), d.windows()
+        a.w = d.focused()
+        d.lock(a, "confine keep")
+        report = d.ask("test_motion", **d.at(a, a.w["width"] + 2, 100))
+        say(report["edges"] == 0, f"a motion's report is of where the held pointer is: edges {report['edges']}")
     finally:
         d.close()
 
@@ -647,10 +666,6 @@ def places(hc, say, renderer, target, work):
         last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
         say(99 <= last[0] < 100, f"a confined pointer stops at the first edge of its region, and jumps no gap: {last}")
 
-        a("region none")
-        d.ask("test_motion", **d.at(a))
-        r = d.ask("test_motion", **d.at(a, a.w["width"] + 2, 100))
-        say(r["edges"] == 0, f"the motion's report is of where the pointer is: edges {r['edges']}")
     finally:
         d.close()
 

@@ -19,6 +19,7 @@
 //!   second W H                  another window of the client's
 //!   unpop | sub-unmap           the menu gone; the sub's surface off the screen
 //!   drag                        a drag of the app's own, by the last press
+//!   framed                      the next window asks for the compositor's frame
 //! `HOLD_MAPS`: a file it maps before it connects, as a program has its toolkit's library.
 //!   hint X Y                    the lock's cursor position hint, committed
 //!   nocursor                    set_cursor with no surface
@@ -54,6 +55,10 @@ use wayland_protocols::{
     xdg::{
         activation::v1::client::xdg_activation_v1::XdgActivationV1,
         dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1},
+        decoration::zv1::client::{
+            zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
+            zxdg_toplevel_decoration_v1::{Mode, ZxdgToplevelDecorationV1},
+        },
         shell::client::{
             xdg_popup::XdgPopup,
             xdg_positioner::XdgPositioner,
@@ -75,6 +80,7 @@ struct State {
     configured: bool,
     entered: u32,
     pressed: u32,
+    is_framed: bool,
 }
 
 struct Window {
@@ -170,6 +176,10 @@ impl Client {
             dialog.set_modal();
             self.dialog = Some(dialog);
         }
+        if self.state.is_framed {
+            let m: ZxdgDecorationManagerV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("zxdg_decoration_manager_v1");
+            m.get_toplevel_decoration(&toplevel, &self.qh, ()).set_mode(Mode::ServerSide);
+        }
         self.configured(&surface);
         self.draw(&surface, w, h, 0x3344aa);
         if is_asked {
@@ -195,6 +205,7 @@ impl Client {
                 let window = self.toplevel(n(1), n(2), None, true);
                 self.kept.push(window);
             }
+            ["framed"] => self.state.is_framed = true,
             ["drag"] => {
                 let manager: WlDataDeviceManager = self.globals.bind(&self.qh, 1..=3, ()).expect("wl_data_device_manager");
                 let device = manager.get_data_device(&self.seat, &self.qh, ());
@@ -502,6 +513,8 @@ delegate_noop!(State: WlRegion);
 delegate_noop!(State: WlSubcompositor);
 delegate_noop!(State: WlSubsurface);
 delegate_noop!(State: XdgPositioner);
+delegate_noop!(State: ZxdgDecorationManagerV1);
+delegate_noop!(State: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgDialogV1);
 delegate_noop!(State: XdgActivationV1);
