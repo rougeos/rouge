@@ -641,6 +641,17 @@ struct Consent {
     press: u64,
     /// How long that press counts for it (`Comp::life_for`).
     life: Duration,
+    /// Our guess for this press has brought the person to another desktop (`takes_apps_word`): that
+    /// they have left the one of the press is our doing.
+    is_moved: bool,
+}
+
+/// The window that was brought forward for a link, chosen by us: its app may still name another
+/// for the same press, once (`Comp::takes_apps_word`).
+struct Guess {
+    press: u64,
+    app: String,
+    surface: WlSurface,
 }
 
 /// A window whose token was used before it was known who started the token's
@@ -682,6 +693,7 @@ pub struct Activation {
     /// that app: its next window may use the press. The first of its client or not, as an app that
     /// runs with no window opens one more.
     linked: Option<(u64, String)>,
+    guess: Option<Guess>,
     /// The press of its last one that named any app: it leads to the app, and not to the window that
     /// the app picks (`activation_follow`).
     for_app: Option<u64>,
@@ -700,6 +712,7 @@ impl Activation {
             consent: None,
             named: None,
             linked: None,
+            guess: None,
             for_app: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
@@ -910,13 +923,35 @@ impl Comp {
         };
         let shown = self.window_to_ask_over(app).or_else(|| self.windows().rev().filter(|w| w.toplevel().is_some()).find(is_apps).cloned());
         match shown.and_then(|w| w.toplevel().map(|t| t.wl_surface().clone())) {
-            Some(surface) => self.activation_use(Some(press), surface),
+            Some(surface) => {
+                self.activation.guess = Some(Guess { press, app: app.to_owned(), surface: surface.clone() });
+                self.activation_use(Some(press), surface);
+            }
             None => {
                 // (A first start takes long: the same time as from the desktop.)
                 self.activation.presses.started(press, app.to_owned());
                 self.activation.linked = Some((press, app.to_owned()));
             }
         }
+    }
+
+    /// The window of `surface` was named by a token of `press`. If we guessed a window of its app for
+    /// that press (`press_goes_to`), the app knows better which one: a new window for the link, or the
+    /// one it put the page in. That one comes forward, although the press is used: once, and only while
+    /// nothing else was pressed and the press is recent. Whether it was taken so.
+    fn takes_apps_word(&mut self, press: u64, surface: &WlSurface) -> bool {
+        let Some(g) = &self.activation.guess else { return false };
+        if g.press != press || g.surface == *surface || self.activation.presses.stands(press, Instant::now(), self.activation.life).is_err() {
+            return false;
+        }
+        if !surface.client().is_some_and(|c| c.get_data::<ClientState>().is_some_and(|c| crate::awake::is_flatpak_app(c, &g.app))) {
+            return false;
+        }
+        let is_moved = self.window_for_surface(&g.surface).is_some_and(|w| self.space.away(&w).is_none());
+        self.activation.guess = None;
+        self.activation.consent = Some(Consent { surface: surface.clone(), press, life: self.activation.life, is_moved });
+        self.activation_follow();
+        true
     }
 
     /// The window of a good token, once it is shown and nothing holds the
@@ -938,9 +973,9 @@ impl Comp {
             return;
         }
         let Some(w) = shown.filter(|_| !self.is_input_held()) else { return };
-        let press = c.press;
+        let (press, is_moved) = (c.press, c.is_moved);
         let w = if self.activation.for_app == Some(press) { self.nearest_of_app(w) } else { w };
-        if !self.go_to_window(&w, press) {
+        if !self.go_to_window(&w, press, is_moved) {
             self.activation.consent = None;
             return self.ask_attention(&w, Refusal::OutOfSight);
         }
@@ -1050,7 +1085,7 @@ impl Comp {
         match self.activation.presses.spend(press, Instant::now(), life) {
             Ok(press) => {
                 tracing::debug!("a good token for {:?}, from the person's press {press}", surface.id());
-                self.activation.consent = Some(Consent { surface, press, life });
+                self.activation.consent = Some(Consent { surface, press, life, is_moved: false });
                 self.activation_follow();
             }
             Err(why) => match self.window_for_surface(&surface) {
@@ -1285,6 +1320,11 @@ impl XdgActivationHandler for Comp {
         }
         if let Some(launch) = grant.launch() {
             self.launch_taken(launch, &surface);
+        }
+        if let (true, Some(press)) = (is_sure, press)
+            && self.takes_apps_word(press, &surface)
+        {
+            return;
         }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
             && self.activation.wait_for(&surface, press, answer)

@@ -333,7 +333,8 @@ impl Comp {
 
     /// The person's `press` leads to a window. Whether it can have the keyboard now: its desktop is in
     /// sight, or comes. Not if they were there as they pressed, and have gone since, or have minimized it.
-    pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
+    /// `is_moved`: they are elsewhere since because we took them there (activation.rs, `takes_apps_word`).
+    pub fn go_to_window(&mut self, w: &Window, press: u64, is_moved: bool) -> bool {
         if self.is_minimized_since(w, press) {
             return false;
         }
@@ -341,7 +342,7 @@ impl Comp {
         self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
-        if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
+        if screen.is_none_or(|s| !is_moved && self.desktop_at(s, press) == desktop) {
             return false;
         }
         match self.show_desktop(desktop, Some(w), Going::Seen) {
