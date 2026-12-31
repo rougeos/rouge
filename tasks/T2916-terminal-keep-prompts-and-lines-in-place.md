@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T12:09Z
-blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+updated: 2026-12-31T16:49Z
+blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 parent: T507
 ---
 
@@ -73,3 +73,5 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T11:08Z blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 - 2026-12-31T11:10Z OS reproduced misplaced prompts on arm64 after resizing and reopening, as on x86_64. The trial included the earlier Terminal and session service. Kit confirmed that the only resize commit for desktop 86 is 9a0688740d after the paste warning and T2918.
 - 2026-12-31T12:09Z Kit reports that all unit groups passed for desktop 86. I checked the Terminal tree at 2ed25bb569 against 9a0688740d. They match. The full runs and installed check remain open.
+- 2026-12-31T16:49Z I verified the Terminal tree on main at 77bfc5ef59 matches the tested 9a0688740d. The complete framework and desktop runs passed on both processors. The remaining check needs the installed session service.
+- 2026-12-31T16:49Z blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
