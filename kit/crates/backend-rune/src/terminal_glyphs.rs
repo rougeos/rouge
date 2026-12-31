@@ -167,6 +167,7 @@ fn apart(rects: Vec<Rect>, cell: CellPixels) -> Vec<Rect> {
 /// The arms of U+2500 to U+257F, up, right, down and left: 0 none, 1 light, 2 heavy, 3 double.
 /// Dashes, arcs and diagonals have their own drawing and only hold their place here.
 #[rustfmt::skip]
+#[allow(clippy::zero_prefixed_literal, reason = "a digit for each of the four arms")]
 const ARMS: [u16; 128] = [
     0101, 0202, 1010, 2020, 0,    0,    0,    0,    0,    0,    0,    0,    0110, 0210, 0120, 0220,
     0011, 0012, 0021, 0022, 1100, 1200, 2100, 2200, 1001, 1002, 2001, 2002, 1110, 1210, 2110, 1120,
