@@ -144,6 +144,8 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
+//!   {"cmd":"personal_setup"}  Personal setup before the desktop (personal_setup.rs): `at` ("off", "up" or
+//!                       "leaving"), whether its program `runs` and `drew`, and its `ends`
 //!   {"cmd":"voice_say","text":"…","lang":"de"}  for the check: the sentence said by the voice (voice.rs);
 //!                       answers `said`
 //!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
@@ -354,6 +356,7 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    PersonalSetup,
     /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
     /// the screen and the reader were such that it is.
     VoiceSay { text: String, #[serde(default)] lang: String },
@@ -1158,6 +1161,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
         Request::VoiceSay { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
+        Request::PersonalSetup => {
+            let mut said = state.personal_setup_report();
+            said["ok"] = true.into();
+            said
+        }
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
             "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),

@@ -156,6 +156,9 @@ pub struct Decl {
     /// (lock_program.rs; T2218). It has nothing else to do with the desktop: no
     /// feed, no space of it, and nothing that says so.
     pub lock: bool,
+    /// `personal_setup = yes`: the piece asks a new person for their theme, wallpaper and accent before
+    /// the desktop (personal_setup.rs; T2946). It is started only while that is due.
+    pub personal_setup: bool,
 }
 
 /// Whether `value` can be a layer surface's namespace, as `key` gives it.
@@ -172,8 +175,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut words, mut area, mut questions, mut banners, mut memory, mut menu, mut lock, mut ends, mut zones, mut dock) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut words, mut area, mut questions, mut banners, mut memory, mut menu, mut lock, mut ends, mut zones, mut dock, mut personal_setup) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -207,6 +210,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "menu" => &mut menu,
             "ends" => &mut ends,
             "lock" => &mut lock,
+            "personal_setup" => &mut personal_setup,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -388,6 +392,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if lock && (feed || reserves || !shows) {
         return Err("`lock = yes` draws the locked screen and is told of nothing else, so it cannot be with `feed`, `reserves` or `shows = no`".into());
     }
+    let personal_setup = match personal_setup.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(p) => return Err(format!("`personal_setup` must be `yes` or `no`, not `{p}`")),
+    };
+    if personal_setup && (lock || feed || reserves || !shows) {
+        return Err("`personal_setup = yes` covers the desktop and is told of nothing, so it cannot be with `lock`, `feed`, `reserves` or `shows = no`".into());
+    }
     let ends = match ends.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -405,7 +417,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, words, dock, area, questions, banners, memory, menu, lock, ends }))
+    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, words, dock, area, questions, banners, memory, menu, lock, ends, personal_setup }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -650,6 +662,10 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
         tracing::warn!("shell piece `{refused}`: `lock = yes` refused, an earlier piece has it; it is not started");
         list.retain(|(_, name, _)| *name != refused);
     }
+    for refused in one_with(|d| &mut d.personal_setup, &mut list) {
+        tracing::warn!("shell piece `{refused}`: `personal_setup = yes` refused, an earlier piece has it; it is not started");
+        list.retain(|(_, name, _)| *name != refused);
+    }
     list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d)).collect()
 }
 
@@ -684,7 +700,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, words: None, dock: None, area: None, questions: None, banners: None, memory: None, menu: None, lock: false, ends: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, words: None, dock: None, area: None, questions: None, banners: None, memory: None, menu: None, lock: false, ends: false, personal_setup: false })
     }
 
     #[test]
@@ -885,8 +901,20 @@ mod tests {
     }
 
     #[test]
+    fn the_piece_of_personal_setup_is_told_of_nothing() {
+        assert!(parse_text("command = /a\npersonal_setup = yes\n").unwrap().unwrap().personal_setup);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().personal_setup);
+        for bad in ["true", "", "YES"] {
+            assert!(parse_text(&format!("command = /a\npersonal_setup = {bad}\n")).is_err(), "{bad}");
+        }
+        for with in ["lock = yes", "feed = yes", "reserves = yes", "shows = no"] {
+            assert!(parse_text(&format!("command = /a\npersonal_setup = yes\n{with}\n")).unwrap_err().contains("covers the desktop"), "{with}");
+        }
+    }
+
+    #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, words: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, banners: None, memory: None, menu: None, lock: order > 10, ends: false };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, words: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, banners: None, memory: None, menu: None, lock: order > 10, ends: false, personal_setup: false };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);

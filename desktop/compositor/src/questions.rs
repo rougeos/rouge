@@ -393,7 +393,7 @@ impl Comp {
         if self.questions.stuck.is_empty() {
             return false;
         }
-        let is_shut = self.lock.is_shut() || !self.lock.is_in_front();
+        let is_shut = self.desktop_is_covered() || !self.lock.is_in_front();
         let gone: Vec<u32> = self
             .questions
             .stuck

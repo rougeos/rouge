@@ -686,10 +686,20 @@ struct Unanswered {
 /// How a new window takes the keyboard whether or not a press asked for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InFront {
-    /// Nothing has the keyboard, or a window of the same client.
+    /// Nothing has the keyboard, or a window of the same app.
     Free,
     /// One of its client's had it until it went: once (`Presses::follows`).
     Follows,
+}
+
+/// Whether two windows are of one app for the keyboard: of one connection, or
+/// of two that are one program's (`clients::is_one`). A toolkit may show a
+/// dialog of its app's from a connection of its own (GTK's in an Electron app).
+pub(crate) fn is_of_same_app(a: &Window, b: &Window) -> bool {
+    let of = |w: &Window| w.toplevel().and_then(|t| t.wl_surface().client());
+    let (a, b) = (of(a), of(b));
+    let both = a.as_ref().and_then(|c| c.get_data::<ClientState>()).zip(b.as_ref().and_then(|c| c.get_data::<ClientState>()));
+    a.as_ref().map(|c| c.id()) == b.as_ref().map(|c| c.id()) || both.is_some_and(|(a, b)| crate::clients::is_one(a, b))
 }
 
 /// A judge whose answers wake this loop. They have nothing else to do there:
@@ -1129,7 +1139,7 @@ impl Comp {
     }
 
     /// Whether the app of an open window may bring it forward with no press of
-    /// the person's: while another window of the app has the keyboard, as it
+    /// the person's: while another window of the app has the keyboard (`is_of_same_app`), as it
     /// may open a new one there. Judged now and not kept for later. Nobody has
     /// it while an app opens (opening.rs). A dialog of another app's window
     /// goes by that window, whatever its own app has (T664).
@@ -1138,7 +1148,7 @@ impl Comp {
         is_free
             && self.space.element_location(window).is_some()
             && !self.is_of_another_app(window)
-            && self.keyboard_window().is_ok_and(|w| w.is_some_and(|w| w != *window && client_id(&w) == client_id(window)))
+            && self.keyboard_window().is_ok_and(|w| w.is_some_and(|w| w != *window && is_of_same_app(&w, window)))
     }
 
     /// The tokens that were used too early to judge, and can be by now: one
@@ -1224,7 +1234,7 @@ impl Comp {
             Ok(None) => Some(InFront::Free),
             // The person waits for another app's (opening.rs).
             _ if self.is_opening() => None,
-            Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
+            Ok(Some(w)) if is_of_same_app(&w, window) && !is_others => Some(InFront::Free),
             Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
             // The window that came forward has gone: the app's next one takes its place.
             Ok(Some(_)) if starts.is_some_and(|(s, a)| presses.is_started(a, now) && !self.has_window_beside(a, s)) => Some(InFront::Free),

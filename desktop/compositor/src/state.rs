@@ -440,6 +440,10 @@ pub struct Comp {
     pub leave_n: u64,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
+    /// Personal setup before the desktop (personal_setup.rs).
+    pub personal_setup: crate::personal_setup::PersonalSetup,
+    /// The check's: how long its program has to its first picture.
+    pub personal_setup_draws: Option<std::time::Duration>,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
@@ -798,6 +802,8 @@ impl Comp {
             menu_key: Default::default(),
             full_screen_bar: Default::default(),
             lock_program: Default::default(),
+            personal_setup: Default::default(),
+            personal_setup_draws: None,
             edge: Default::default(),
             opening: Default::default(),
             questions: Default::default(),
@@ -988,13 +994,21 @@ impl Comp {
 
     /// The same without that one, which makes way for any other.
     pub fn exclusive_over_edge(&self) -> Option<WlSurface> {
+        // Personal setup's panel is the only one while it shows.
+        if self.personal_setup_at() == crate::personal_setup::At::Up {
+            return self.personal_setup_keyboard();
+        }
         [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
             self.screens.ids().find_map(|screen| {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
                     .find(|l| {
-                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()) && !self.is_unasked_question(l)
+                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
+                            && !self.edge.is_it(l.wl_surface())
+                            && !self.is_unasked_question(l)
+                            // (One that fades out over the desktop has no keyboard.)
+                            && !crate::personal_setup::is_of_setup(l.wl_surface())
                     })
                     .map(|l| l.wl_surface().clone())
             })
@@ -1005,6 +1019,10 @@ impl Comp {
     /// (on demand or exclusively). The one beside the desktop's area does not
     /// while its edge is away.
     pub fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
+        // While personal setup shows it is the only one, and it is none once it leaves.
+        if (self.personal_setup_at() == crate::personal_setup::At::Up) != crate::personal_setup::is_of_setup(surface) {
+            return false;
+        }
         if self.edge.is_it(surface) && self.edge.shown().is_none() {
             return false;
         }
@@ -1017,7 +1035,7 @@ impl Comp {
     /// (administrator.rs); and while a layer surface holds it exclusively, that
     /// one does, and the window it was for has it after.
     pub fn give_keyboard(&mut self, to: Option<WlSurface>, serial: Serial) {
-        if self.input_is_taken() && to.is_some() {
+        if to.as_ref().is_some_and(|to| self.is_taken_from(to)) {
             return;
         }
         if let Some(layer) = to.as_ref().and_then(|to| self.kept_from(to)) {
@@ -1057,6 +1075,9 @@ impl Comp {
     /// window the keyboard itself, if the pointer's grab ends before the
     /// keyboard's (`release_input`). From the loop's pass, and before a key.
     pub fn keyboard_follow(&mut self) {
+        if self.personal_setup_in_front() {
+            return self.personal_setup_follows();
+        }
         let focus = self.seat.get_keyboard().unwrap().current_focus();
         if focus.as_ref().is_some_and(|f| self.kept_from(f).is_some()) {
             self.give_keyboard(focus, smithay::utils::SERIAL_COUNTER.next_serial());
@@ -1077,7 +1098,7 @@ impl Comp {
     pub fn focus_layer(&mut self, surface: &WlSurface) {
         self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
-        if !self.input_is_taken() && kb.current_focus().as_ref() != Some(surface) {
+        if !self.is_taken_from(surface) && kb.current_focus().as_ref() != Some(surface) {
             // What is typed there moves no window (dock_move.rs).
             if self.dock_move.is_some() {
                 self.dock_move_ends();
@@ -1181,7 +1202,7 @@ impl Comp {
         }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
-        if self.input_is_taken() {
+        if self.input_is_taken() && !self.personal_setup_in_front() {
             // Nobody has it, and who does next is seen as the lock opens.
         } else if let Some(l) = self.exclusive_layer() {
             // The launcher keeps it, also in a menu of its own; what lies beside
@@ -1230,6 +1251,9 @@ impl Comp {
     /// what a press does to windows, menus, the launcher and the edge is not
     /// reached (`button_does`), nor is a scroll or a gesture (scroll.rs).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        if self.personal_setup_in_front() {
+            return self.personal_setup_under(pos);
+        }
         if self.input_is_taken() {
             return self.lock_program_under(pos);
         }
@@ -1245,7 +1269,8 @@ impl Comp {
         let layer_hit_among = |layer: Layer, is_asked: &dyn Fn(&LayerSurface) -> bool| {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
-            map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
+            // (Personal setup that fades out takes nothing: the desktop under it has the input at once.)
+            map.layers_on(layer).rev().filter(|l| is_asked(l) && !crate::personal_setup::is_of_setup(l.wl_surface())).find_map(|l| {
                 let mut geo = map.layer_geometry(l)?;
                 geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
                 if let Some((_, up)) = bar.filter(|_| crate::corners::reserves_top(&l.cached_state())) {
@@ -1743,8 +1768,8 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         // (Last, so that one after a menu keeps its own reason, `follows_menu`.)
-        if self.input_is_taken() {
-            return Err("the screen is locked, or a question stands");
+        if self.is_taken_from(&root) {
+            return Err("the screen is locked, a question stands or personal setup shows");
         }
         Ok(())
     }
@@ -2299,6 +2324,8 @@ impl Comp {
         let mut ends_drag = false;
         // Escape, with the keyboard in the dock and nothing open over it, gives it back.
         let mut leaves_dock = false;
+        // Command-Escape (way_back.rs).
+        let mut goes_back = false;
         let is_locked = self.lock.is_shut();
         // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
         // for a moment after.
@@ -2306,7 +2333,9 @@ impl Comp {
         // While one stands, also without the keys, none of them moves the keyboard, or a window.
         // A sign-in's desktop is arriving (lock.rs): open already, and no key is an app's yet.
         let is_arriving = self.lock.is_arriving();
-        let is_taken = is_locked || is_arriving || self.asking.has_input() || is_kept_back;
+        // Personal setup shows: no key of the desktop's does anything, and what is typed is its.
+        let is_setup = self.personal_setup_in_front();
+        let is_taken = is_locked || is_arriving || self.asking.has_input() || is_kept_back || is_setup;
         // A question stands and the keys are the app's all the same.
         let is_beside = !is_locked && !is_asked && self.asking.has_input();
         // The screen reader is to be turned on or off (reader_switch.rs).
@@ -2366,7 +2395,7 @@ impl Comp {
                 KeyFate::System(key)
             } else if is_arriving && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 KeyFate::Dropped
-            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
+            } else if (data.lock.is_shut() || data.asking.has_input()) && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
                 turns = Some(true);
@@ -2384,6 +2413,9 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if is_setup && crate::way_back::is_key(first, held) {
+                goes_back = true;
+                KeyFate::Dropped
             } else if is_dock && !is_for_dock
                 || is_beside
                     && (is_menu
@@ -2403,23 +2435,25 @@ impl Comp {
                 let act = crate::dock_move::act_of(sym, held);
                 moves = Some(act);
                 if matches!(act, crate::dock_move::Act::Step(_)) { KeyFate::Moves } else { KeyFate::Dropped }
-            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).filter(|_| !is_setup) {
                 switch = Some(act);
                 KeyFate::Dropped
             } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
-            } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+            } else if !is_setup
+                && crate::shortcut_key::closes(first, held, data.shortcut_key)
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 closes = Some(w);
                 KeyFate::Dropped
-            } else if crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+            } else if !is_setup
+                && crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 minimizes = Some(w);
                 KeyFate::Dropped
-            } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held)
+            } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held).filter(|_| !is_setup)
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 hides = Some((w, others));
@@ -2430,7 +2464,7 @@ impl Comp {
             } else if sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && data.dock_keys_in_front() {
                 leaves_dock = true;
                 KeyFate::Dropped
-            } else if let Some(goes) = waiting_goes {
+            } else if let Some(goes) = waiting_goes.filter(|_| !is_setup) {
                 waiting = Some(goes);
                 KeyFate::Dropped
             } else if sym == keysyms::KEY_Escape
@@ -2571,6 +2605,9 @@ impl Comp {
         }
         if leaves_dock {
             self.dock_keys_leave();
+        }
+        if goes_back {
+            self.way_back();
         }
         if is_asked {
             self.asking_typed(typed);
@@ -2793,6 +2830,9 @@ impl Comp {
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);
             return self.press_kept(button);
+        }
+        if self.personal_setup_in_front() {
+            return self.personal_setup_button(button, state, time);
         }
         // Locked: known to be held, and nobody's but the locked screen's
         // (lock_program.rs). The release of one pressed before is nobody's either
@@ -3664,6 +3704,8 @@ pub struct ClientState {
     pub shell_run: u64,
     /// It is the piece that draws the locked screen (lock_program.rs).
     pub draws_lock: bool,
+    /// It is the piece of personal setup (personal_setup.rs).
+    pub draws_personal_setup: bool,
     /// The number of its socket, which is the library's and open for as long
     /// as the client is there (behind.rs, `watch_for_room`).
     pub socket: Option<std::os::fd::RawFd>,
@@ -4132,7 +4174,7 @@ impl Comp {
     /// layer surface, else nobody while an app opens (opening.rs), else a
     /// window (`next_window`), else nothing.
     pub fn keyboard_to_top(&mut self) {
-        if self.input_is_taken() {
+        if self.input_is_taken() && !self.personal_setup_in_front() {
             // Who had it has it again, or the next one (`window_back`).
         } else if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
@@ -4175,7 +4217,7 @@ impl Comp {
     /// gone, back too, or on to the top (T441).
     pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, had: Option<WlSurface>) {
         // The menu ends as the screen is locked: who had it is known (lock.rs).
-        if self.input_is_taken() {
+        if self.input_is_taken() && !self.personal_setup_in_front() {
             return;
         }
         let is_exclusive = self.exclusive_layer().is_some();
@@ -4446,7 +4488,7 @@ impl Comp {
     }
 
     /// The layer surface a surface belongs to (itself or a subsurface).
-    fn layer_root(&self, surface: &WlSurface) -> Option<WlSurface> {
+    pub(crate) fn layer_root(&self, surface: &WlSurface) -> Option<WlSurface> {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;

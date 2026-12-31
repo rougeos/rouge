@@ -473,13 +473,16 @@ fn line(op: &str, question: u64) -> String {
 }
 
 impl Comp {
-    /// Whether the person's input is no app's now: the screen is locked, or a question for an administrator stands.
+    /// Whether the desktop's input is nobody's now, and with it what the desktop does of its own: the screen
+    /// is locked, a question for an administrator stands, or personal setup shows (personal_setup.rs). Who of
+    /// these has it instead is for each to say (`is_taken_from`).
     pub fn input_is_taken(&self) -> bool {
-        self.lock.is_shut() || self.asking.has_input()
+        self.desktop_is_covered() || self.asking.has_input()
     }
 
     /// And whether the keys are no app's: not so while a question stands that has not been pressed, and whose app
-    /// was not in front.
+    /// was not in front; nor during personal setup, whose program reads them as an app does (a screen reader, a
+    /// typing method).
     pub fn keys_are_taken(&self) -> bool {
         self.lock.is_shut() || self.asking.has_keys()
     }
