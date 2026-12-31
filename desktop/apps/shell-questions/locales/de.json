@@ -153,7 +153,7 @@
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:49"
+        "src/startFailQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "Mit Tab dorthin gehen, dann die Leertaste drücken."
@@ -466,7 +466,7 @@
       "where": [
         "src/linkQuestion.tsx:39",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:49"
+        "src/startFailQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "Control-Command-N führt dorthin."
@@ -866,7 +866,7 @@
     "d4oavSUz": {
       "source": "An app couldn’t open. Control-Command-N goes to the message.",
       "where": [
-        "src/startFailQuestion.tsx:54"
+        "src/startFailQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "Eine App konnte nicht geöffnet werden. Mit Control-Command-N gelangst du zur Meldung."

@@ -32,7 +32,8 @@ const Ground = tiwi.view`
   h-44
 `;
 
-// Seen by nobody: a screen reader says it as it comes.
+// Seen by nobody: a screen reader says it as it comes. In the overlay layer after the dialog: what
+// is under a modal one is told to no screen reader.
 const Said = tiwi.view`
   absolute
   w-px
@@ -50,11 +51,11 @@ export const StartFailQuestion: FC = () => {
 
   return question ? (
     <ShellSurface name="question" level="aboveAll" keyboard="onPress" pointer="regions" testID="question-surface">
-      {/* No word of the app's is in this. */}
-      <Said key={`said-${question.number}`} role="status" aria-label={t`An app couldn’t open. Control-Command-N goes to the message.`} />
       <Middle role="none" assistiveRefusal={refusal}>
         <Ground role="none" takesPointer />
         <StartFailDialog key={question.number} question={question} onTryAgain={() => tryAgain(inputBegan())} onClose={() => close(inputBegan())} />
+        {/* No word of the app's is in this. */}
+        <Said key={`said-${question.number}`} overlay={{ at: [0, 0] }} role="status" aria-label={t`An app couldn’t open. Control-Command-N goes to the message.`} />
       </Middle>
     </ShellSurface>
   ) : null;

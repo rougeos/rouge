@@ -153,7 +153,7 @@
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:49"
+        "src/startFailQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -466,7 +466,7 @@
       "where": [
         "src/linkQuestion.tsx:39",
         "src/questions.tsx:56",
-        "src/startFailQuestion.tsx:49"
+        "src/startFailQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "按 Control-Command-N 可前往。"
@@ -865,7 +865,7 @@
     "d4oavSUz": {
       "source": "An app couldn’t open. Control-Command-N goes to the message.",
       "where": [
-        "src/startFailQuestion.tsx:54"
+        "src/startFailQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "有应用无法打开。按 Control-Command-N 前往该消息。"

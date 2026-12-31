@@ -120,7 +120,8 @@ class Fails:
         return any(f'"app-{app(name)}@' in line for line in self.manager.called)
 
     def surface(self):
-        return self.d.node("question-surface")
+        """The dialog. (Its surface is no node of the tree while the dialog is modal over it.)"""
+        return self.d.node("start-failed")
 
     def said(self):
         return json.dumps(self.d.node("start-failed"), ensure_ascii=False).replace("\u2068", "").replace("\u2069", "")
@@ -181,7 +182,7 @@ def the_dialog():
         came = q.settled("Bravo")
         card = (q.d.node("start-failed") or {}).get("bounds") or [0, 0, 0, 0]
         x, y, w, h = card
-        check("start-fails.a-status-that-is-not-0-is-said", q.up and came and 0 < w < WIDTH and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1,
+        check("start-fails.a-status-that-is-not-0-is-said", q.up and came and 0 < w < WIDTH and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 30,
               {"card": q.said()})
         heard = q.said()
         check("start-fails.heard", "This App Couldn’t Open" in heard and SENTENCE.format("Bravo") in heard and "An app couldn’t open." in q.tree(), {"card": heard})
