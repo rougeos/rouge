@@ -496,6 +496,8 @@ pub struct Comp {
     pub edge_swipe: Option<crate::edge_swipe::Held>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
+    /// Fingers are scrolling: from their first movement to their lift.
+    pub scroll_stroke: bool,
     /// The glide after a flick for apps of other toolkits, and whose it is
     /// (glide.rs).
     pub glides: crate::glide::Glides,
@@ -823,6 +825,7 @@ impl Comp {
             swipe: None,
             edge_swipe: None,
             scroll_rest: Default::default(),
+            scroll_stroke: false,
             glides: Default::default(),
             glide_of: Default::default(),
             holds: Default::default(),

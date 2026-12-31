@@ -1956,7 +1956,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
                     .map(crate::sandbox::App::told),
-                "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
+                "toolkit": crate::toolkit::learned(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 // Its number (desktops.rs); null: it is not shown on any.

@@ -201,7 +201,7 @@ pushed past its top:
 | --- | --- | --- | --- |
 | **A correction by the compositor, by toolkit**: finger values divided by the toolkit's factor for that client | Tried with 100 points sent: GTK 4, Qt Widgets' scroll area, Firefox and Chromium each moved 100 points, within 0.2%. Qt Widgets keeps the fractions. It reaches every app, Flatpak included, with nothing changed in the app. | Qt Widgets has no single factor: 2 × the app's wheel lines × the widget's step (6 for a scroll area, 5.1 by whole rows for a list). GTK 3 depends on the page's size. A process that mixes toolkits gets one factor for all: a Qt app with a web view, a GTK app with WebKitGTK. An unknown toolkit gets none. | A table of about five factors, checked at each toolkit release by this check. How the toolkit is known (below). |
 | **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the files its process maps: `libgtk-4`, `libgtk-3`, `libQt6Widgets` or `libQt6Quick`, `libxul`, and for Chromium and Electron the engine's `chrome_100_percent.pak` (below). Right for all seven here, and with each in a sandbox made as Flatpak makes its own (below). The browsers also map GTK 3, so a browser's mark wins. | Not tried with Flatpak itself. A toolkit's library name can change. | Reading a file at a client's start. |
-| **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. | |
+| **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. Our own apps get the same, under a name of their own, `ours` (T2908), whatever else they map. | |
 | **The high-resolution value** (`axis_value120`) on finger frames | Nothing. | It changes GTK 4 (2.5 → 4.2), Qt Widgets (6 → 4) and Chromium (12 → 8), and the protocol gives it to wheels only. | |
 | **A setting the toolkit reads** | See the next section: only Firefox's gives exactly our distance. | GTK has none. Firefox's and Qt's change a mouse wheel's distance too. | One default per way an app is installed. |
 | **A patch we carry** | Any factor, in the toolkit. | A patch to GTK or Qt reaches only apps on our base's libraries; Flatpak apps carry their runtime's own. Chromium cannot be built on the owner's machine (AGENTS.md). | A rebase at each release of each toolkit. Not tried. |
@@ -457,6 +457,78 @@ scroll view (our apps 1,042), with one glide and no step back.
 widgets do, and has no glide of its own. Falkon (widgets) is divided by 6; Angelfish (QML, in KDE's
 desktop style) is sent the angle as above. Both move 100 for 100 (600 before), and a flick goes 1,042
 and 1,044 (our apps 1,042). Sent a twelfth, as Chromium is, Falkon's page moved 50 for 100.
+
+## GPUI (T2908)
+
+2026-12-31, after the owner's report of the laptop: in Sonora, a music player written with GPUI, a
+scroll was too fast and still had inertia. Hosted jobs on arm64 and x86_64 with the same numbers (runs
+52946982397 and 52947013365), by `test/toolkits/gpui/run.sh`: a small window with a list, built
+with the GPUI that Sonora 0.55.2 pins (their fork, `6dbe4a7`) and with Zed's (`ae35287`, Zed's main
+of 2026-12-29), and Sonora's released program itself. Strokes go in as a touchpad's
+(`--fingers`, the feel linear).
+
+**What the two GPUIs do** (read in their sources, then measured):
+
+- A finger's `axis` value is multiplied: by **4.5** in Sonora 0.55.2 (3.0 up to 0.55.1; raised
+  2026-12-21), by **3.0** in Zed's. `axis_value120` and `axis_discrete` are not read for a finger.
+- A wheel goes by `axis_value120`, three lines a click.
+- Sonora's fork **glides by itself** after `axis_stop` on Wayland, if the last movements were over
+  500 of its pixels a second (111 points a second of the finger) and no more than 40 ms old. Zed's
+  has no glide.
+- Neither maps a library of a toolkit, so **both were unknown**: the compositor sent the scroll as
+  it is and added no glide. There was one glide in Sonora, its own.
+
+Sonora moved for 3.3 s after the lift of the faster flick in the table below. ("Ours" there is the
+path of our apps' own curve for the same frames, which the check works out.)
+
+**Sonora's release** (the plain program, 104 MB on arm64) is taken for unknown, as its window says.
+It names no toolkit library to open later either. It holds GPUI's source paths, among them
+`gpui_platform_linux` and the checkout `gpui-b140c6dfd3c02439/6dbe4a7`.
+
+**What was built** (the coordinator's choice, 2026-12-31): `Toolkit::Gpui`, divided by 3 (Zed's
+number) and glided by the compositor, its stop 300 ms after the last movement, so that Sonora's own
+glide never starts. A wheel is as before.
+
+| Content's travel, in points | Ours | Sonora 0.55.2, before | after | Zed's, before | after |
+| --- | --- | --- | --- | --- | --- |
+| A slow stroke of 100 | 100 | 450 | 150 | 300 | 100 |
+| A flick of 360 at 3,000 a second | 1,042 | 5,611 | 1,562 | 1,080 | 1,041 |
+| A flick of 72 at 600 a second | 152 | 1,671 | 228 | 216 | 152 |
+| Three clicks of a wheel | not measured here | 234 | 234 | 234 | 234 |
+
+Sonora goes 1.5 times as far as ours: its own copy makes it 4.5. A row for that is in
+[upstream.md](upstream.md).
+
+**How it is told** (`src/gpui.rs`). GPUI is linked into the program and maps no file of its own. Its
+panics carry its source paths into the program: `crates/gpui/src`, and `crates/gpui_platform_linux/src`
+(`crates/gpui_linux/src` in older ones). A program that holds the first and one of the others is GPUI's.
+
+- Only a program that no mapped file classes is read: its own executable, 256 MB at most, one at a
+  time, on a thread of its own. Nothing waits: the first window comes as before (1 ms in the check,
+  with a read of 1.5 s under way). The class counts from the client's next stroke.
+- The answer is remembered by the file (device, inode, size, both times), 64 of them.
+- **How it can be wrong.** A GPUI app whose build strips those paths, or takes GPUI from crates.io
+  (there the paths are `gpui-<version>/src`), is not told, and scrolls as before. A program that
+  holds both paths as text and is no GPUI app is divided by 3: its finger scroll goes a third as far,
+  and nothing else changes.
+
+**The read, timed** (hosted runners, their pages dropped before the cold read; runs 52951866029 and
+52951872972):
+
+| | cold | warm |
+| --- | --- | --- |
+| 117 MB with no mark, read whole, arm64 | 163 ms | 26 ms |
+| the same, x86_64 | 42 ms | 18 ms |
+| Chromium's program (302 and 348 MB, given up at 256) | 0.58 s | 41 to 60 ms |
+| Sonora's program, arm64 (to the second mark) | 171 ms | 17 ms |
+| the same, x86_64 | 4 ms | 1 ms |
+
+**Tried on large programs that are not GPUI's** (Fedora 44's): Chromium, Firefox's `libxul.so` and
+`omni.ja`, WebKitGTK, Qt's web engine, Blender, Inkscape's and LibreOffice Writer's libraries, rustc's
+driver and LLVM, cargo, GCC's compilers, clang's libraries, Go's compiler, Mesa's drivers, ICU's data.
+None matched.
+
+Not measured: the Flatpak and AppImage of Sonora, a real touchpad, its own list views.
 
 ## wxWidgets (T1881)
 
