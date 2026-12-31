@@ -2,10 +2,10 @@
 id: T677
 title: Now playing: the real artwork of what is playing
 status: in-progress
-owner: t194-overlays
+owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T01:38Z
+updated: 2026-12-31T10:05Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -161,3 +161,24 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-28T01:38Z blocked: A real player on an image: the artwork's program has its unit there since the base's T882. It goes with the now playing look on the next image; the turn from one song to the next is shown to the owner with the sound menu's round (T2222).
 - 2026-12-28T01:38Z checked: Tried with a real player on the image; landed
 - 2026-12-28T01:38Z blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
+- 2026-12-31T09:36Z Owner tested with real music apps (Spotifast / Sonora) on M1 Air Image 34 (2026-12-31): no album art showed in Now Playing. Step 1 (app-local files / data URLs) is shipped, while Step 2 (https:// web artwork URLs such as Spotify CDN artUrl in Spotifast, plus checking what Sonora emits) was never built yet.
+- 2026-12-31T09:36Z t677-web-artwork starts: first what Spotifast and Sonora really give as their picture's address, then pictures from the web (step 2 of the design), on kit/t677-web-artwork.
+- 2026-12-31T09:36Z assigned: t677-web-artwork
+- 2026-12-31T09:36Z Taken up again after the owner's test. The first step shows a picture that a player keeps in a file of its own or sends along. The second, a picture from a web address, was designed and read by outside readers, but never built.
+  - First: what the two music apps really give, since that is not known yet.
+  - Then: the second step, as designed. The program that fetches it can reach nothing else on the computer.
+- 2026-12-31T09:40Z First finding: the menu bar on main never asks for a player's picture, so none can show, whatever the player gives.
+  - It draws only the color gradient; the one change that draws a picture is an unlanded draft on kit/t677-turn (waits for the owner's judgment of the turn, T2222). The real players seen on the test computer were asked through the helper, not the bar.
+- 2026-12-31T09:40Z What the two players give (read in their source at the versions our catalog ships, not run: streaming needs accounts).
+  - Spotifast 0.19.0: a song from Spotify is an https address (i.scdn.co, a 640x640 JPEG of some 40 KB, no redirect); refused today because no web address is followed. A local file's cover is a copy in the app's own cache folder, which is followed.
+  - Sonora 0.55.2: it downloads the cover itself and names a file in its own cache folder, for streaming and embedded covers; that is followed today, so only the bar stops it. A cover.jpg beside the music is refused as designed.
+- 2026-12-31T09:40Z Found: the menu bar on main never asks for the real picture; it only draws the colors made from the song's name. So no player could show one, whatever it gives.
+  - The part that draws it has been a draft since 23 December, held back for the owner's judgment of the turn from one song to the next (T2222). It should not have waited for that.
+  - It is built now with the turn that the bar already has, for the 86th desktop build. The owner can still judge the turn afterwards.
+  - Pictures from the web are built beside it.
+- 2026-12-31T09:41Z What the two music apps give, read in their source and not yet seen running:
+  - Sonora keeps the cover in a file of its own, which we can read today. It needs only the menu bar's repair, so its covers should show with the 86th desktop build.
+  - Spotifast names a web address for a streamed song. It needs the second step too. The design covers it as it is, so nothing has to be loosened.
+- 2026-12-31T09:46Z t677-bar-artwork: the bar's side is written on kit/t677-bar-artwork (the bar never asked for the picture before). Its checks on the screen run next, on hosted runners.
+- 2026-12-31T09:53Z Step 2, pictures from the web, is written on kit/t677-web-artwork and built: its unit tests pass on a hosted runner. The checks against a local server and the probe are running.
+- 2026-12-31T10:05Z First run on both processors: the bar, panel and gradient work on the screen. A few checks of the check itself were wrong and are fixed; they run again.

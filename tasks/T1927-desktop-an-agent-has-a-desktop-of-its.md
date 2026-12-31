@@ -5,7 +5,7 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T00:26Z
+updated: 2026-12-31T06:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T629
@@ -28,22 +28,25 @@ The owner, 2026-12-27 (T1613):
 
 ## Choice
 
-An agent can work in your own apps on a desktop you do not see. How do you get to see it, and what does the agent do while you are there?
+When an agent works in your apps on a desktop you do not see, how do you look in on it, and does it stop while you are there?
 
-This is designed, nothing of it is built. The page is desktop/compositor/docs/proposals/an-agents-desktop.md, section 1 is the short version.
+What it is: you ask an agent to do something in an app, such as cropping a photo. So that it does not take your pointer or your keyboard, it works on a second desktop of its own, out of your sight. This is designed; nothing of it is built.
 
-HOW YOU GET TO SEE IT, from the agent's app:
-- A live picture. A small view of the agent's desktop inside the agent's app. You can only look. The agent does not notice and goes on, and several agents can be side by side.
-- A visit. The agent's desktop fills your screen like any other desktop, and you can type and press there. A swipe brings you back.
-My pick is both, as one movement: you look at the picture, and when you zoom it until it fills the screen, you are there. The picture is built first and is useful alone.
+There are two ways to look in on it, both from the app where you talk to the agent:
 
-WHAT THE AGENT DOES WHILE YOU ARE THERE (looking at the picture never stops it):
-- It stops when you arrive and goes on when you leave (my pick). One rule, and nothing moves under your hands. It sees nothing of what you do there. Against it: to watch it work you use the picture.
-- It goes on, and stops only in the window that you use. You can help in one window while it works in another. Against it: you both work among the same few windows, and a page may change as you read it.
+- A live picture: a small view of the agent's desktop. You can only look. The agent goes on working.
+- A visit: the agent's desktop fills your screen, and you can press and type there. A swipe brings you back.
 
-What is the same either way: text that you type into an ordinary field there stays in the app, so the agent can read it after you have left, a card number too. Password fields are always left out.
+I would build both as one movement: you zoom the picture until it fills the screen, and you are there. The picture comes first and is useful alone.
 
-What an agent cannot do at first: use a map or a drawing, drag something, press a button that has no name, or choose a file in a file dialog. Those wait for you, or come later.
+During a visit, the agent can do one of two things:
+
+- Stop when you arrive and go on when you leave (my pick). Nothing moves under your hands, and it sees nothing of what you do there. To watch it work, you use the picture.
+- Go on, and stop only in the window you use. You can help in one window while it works in another, but a page may change while you read it.
+
+Either way, what you type into an ordinary field stays in the app, so the agent can read it later, a card number too. Password fields are always left out.
+
+The name of this feature is a second question, in the thread below.
 
 1. As you picked: a live picture that becomes a visit, and the agent stops while I am there
 2. The same picture and visit, but the agent goes on while I am there, and stops only in the window I use
@@ -57,6 +60,12 @@ Lean: 1
 - 2026-12-31T00:26Z agent: Also combined from T2828 (Branding) so you can answer both behavior and name together:
   - What should we call the mode that lets you watch an agent work (kept in English across languages)?
   - Options: (1) Stage [recommended] — the agent's work is on display; (2) Deck — a separate surface; (3) Backstage — a workspace behind the desktop; (4) Vantage — a place to watch; (5) Wait for a prototype before naming it (or suggest another name).
+- 2026-12-31T06:51Z agent: A second, separate question: what should this feature be called? The one name is for watching an agent at work, and it stays in English in every language. Please answer it here with the word itself; the numbers above are for the first question.
+  - Stage: the agent's work is on display (my pick)
+  - Deck: a separate surface
+  - Backstage: a workspace behind the desktop
+  - Vantage: a place to watch
+  - Or a name of your own, or "later": then it gets its name once there is a prototype to look at
 
 ## Done when
 
@@ -99,3 +108,4 @@ Lean: 1
 - 2026-12-27T10:05Z The OS coordinator accepts the page from the base's side. Head 62ccc0ff0, 399 lines.
   - Section 6 now says what its rule stands on: a question of the system is known by its connection only as long as a piece that the compositor started draws it. The dialog itself (T1734) is not built, and that line is for its task.
   - Section 1 says that the browser of its story is Firefox at first.
+- 2026-12-31T06:51Z reworded: When an agent works in your apps on a desktop you do not see, how do you look in on it, and does it stop while you are there? What it is: you ask an agent to do something in an app, such as cropping a photo. So that it does not take your pointer or your keyboard, it works on a second desktop of its own, out of your sight. This is designed; nothing of it is built. There are two ways to look in on it, both from the app where you talk to the agent: - A live picture: a small view of the agent's desktop. You can only look. The agent goes on working. - A visit: the agent's desktop fills your screen, and you can press and type there. A swipe brings you back. I would build both as one movement: you zoom the picture until it fills the screen, and you are there. The picture comes first and is useful alone. During a visit, the agent can do one of two things: - Stop when you arrive and go on when you leave (my pick). Nothing moves under your hands, and it sees nothing of what you do there. To watch it work, you use the picture. - Go on, and stop only in the window you use. You can help in one window while it works in another, but a page may change while you read it. Either way, what you type into an ordinary field stays in the app, so the agent can read it later, a card number too. Password fields are always left out. The name of this feature is a second question, in the thread below. (1: As you picked: a live picture that becomes a visit, and the agent stops while I am there; 2: The same picture and visit, but the agent goes on while I am there, and stops only in the window I use; 3: Only the live picture at first, no visit; 4: Explain more)

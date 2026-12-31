@@ -117,7 +117,8 @@ impl Comp {
 
     fn edge_swipe_goal(&self, pad: &Pad, by: [f64; 2]) -> Option<Goal> {
         // (A menu, a drag, a held button, the lock: as for a key of the system.)
-        if !self.takes_system_key() || self.unused.only_lights || self.game.is_in_front() || !self.edge_can_show() {
+        // (A held pointer's two fingers are its app's.)
+        if !self.takes_system_key() || self.hold.is_held() || self.unused.only_lights || self.game.is_in_front() || !self.edge_can_show() {
             return None;
         }
         goal(by, pad.said.or_else(|| self.backend.finger_from_right(&pad.device)), self.edge_is_wanted())

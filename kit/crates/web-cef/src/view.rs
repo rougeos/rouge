@@ -749,7 +749,7 @@ impl CefView {
                 };
                 self.with_host(|h| h.send_wheel_event(Some(&e)));
             }
-            Input::Key { key, down, mods, text, .. } => {
+            Input::Key { key, down, mods, native: place, text, .. } => {
                 // Editing shortcuts are menu commands on macOS; a windowless browser has no
                 // menu, so they go to the frame directly. Copy, Cut and Paste are not among them: the
                 // app does those (`edit`).
@@ -771,7 +771,10 @@ impl CefView {
                     return;
                 }
                 let (native, win, ch) = keys::codes(&key);
-                let flags = keys::flags(mods);
+                // The codes above are a Mac's. On Linux the engine takes the key's place from its X keycode.
+                let at = if cfg!(target_os = "linux") { kit_web::physical::physical(place, win) } else { kit_web::physical::Physical { native, windows: win, flags: 0 } };
+                let (native, win) = (at.native, at.windows);
+                let flags = keys::flags(mods) | at.flags;
                 let ev = |t: KeyEventType, c: u16| KeyEvent { type_: t, modifiers: flags, windows_key_code: win, native_key_code: native, character: c, unmodified_character: c, ..Default::default() };
                 let mut events = Vec::new();
                 if down {

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:59Z
+updated: 2026-12-31T04:34Z
 parent: T2728
 ---
 
@@ -17,9 +17,9 @@ What is there already: Software's recipe (T2397), the web engine as a package of
 
 ## Done when
 
-- [ ] Cosmos is on a test image for both processors, built from our source, and its whole list of permissions is written out and checked: a window, the graphics card, sound, the network, and nothing more
+- [x] Cosmos is on a test image for both processors, built from our source, and its whole list of permissions is written out and checked: a window, the graphics card, sound, the network, and nothing more
 - [ ] Opened from the launcher on an image, it shows a real page from the network, on both processors
-- [ ] The web engine that it uses is found beside it, and what both add to the image is measured
+- [x] The web engine that it uses is found beside it, and what both add to the image is measured
 
 ## Log
 
@@ -48,3 +48,5 @@ What is there already: Software's recipe (T2397), the web engine as a package of
 - 2026-12-30T15:22Z Preparing the next desktop pin move as a local commit, on the desktop's candidate; the last step is a swap to the final commit.
 - 2026-12-30T15:26Z The pin move to the desktop's 81st candidate is a local commit; the two changed crate pins fetch. Not pushed or built; the swap to the final commit remains.
 - 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).
+- 2026-12-31T04:34Z checked: Cosmos is on a test image for both processors, built from our source, and its whole list of permissions is written out and checked: a window, the graphics card, sound, the network, and nothing more
+- 2026-12-31T04:34Z checked: The web engine that it uses is found beside it, and what both add to the image is measured

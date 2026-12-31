@@ -5,7 +5,7 @@ status: in-progress
 owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-30T04:31Z
+updated: 2026-12-31T04:34Z
 blocked: Waits for the first of our own apps in the image, which the Apps area prepares. Then two images whose app versions differ can be compared.
 ---
 
@@ -26,7 +26,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - [ ] An image with the read-only installation: its size, the installer's size, and a new account starting an app with no network, on both architectures
 - [ ] A real update between two images whose app versions differ: the newer runs after sign-in, and the app's data is there
 - [ ] Going back to the older image: the older copy runs, nothing fails
-- [ ] The sign-in step's time measured with ten apps in the account; a test that it never removes data
+- [x] The sign-in step's time measured with ten apps in the account; a test that it never removes data
 - [x] The apps and desktop coordinators told what the store must keep to
 
 ## Log
@@ -110,3 +110,4 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-29T16:10Z blocked: Waits for the first of our own apps in the image, which the Apps area prepares. Then two images whose app versions differ can be compared.
 - 2026-12-30T04:31Z Its first real app is Software (T2397), begun now. The waiting was a circle: Apps had already supplied it.
 - 2026-12-30T04:31Z started
+- 2026-12-31T04:34Z checked: The sign-in step's time measured with ten apps in the account; a test that it never removes data

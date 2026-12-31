@@ -95,6 +95,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D485](D485-an-app-with-no-window-is-not-shown-as-running.md) | An app that stays running without a window quits, and looks closed, like any other app | decided | 2026-12-29 |
 | [D486](D486-room-for-a-small-write.md) | App databases keep room for a small write on a full disk | decided | 2026-12-30 |
 | [D487](D487-an-app-may-hold-the-pointer.md) | An app may hold the mouse pointer, and the person always gets it back | decided | 2026-12-30 |
+| [D488](D488-the-menu-bar-comes-down-over-full-screen.md) | The menu bar comes down over an app in full screen, and no app can keep it away | decided | 2026-12-31 |
 | [D600](D600-feature-names-across-languages.md) | Which feature names stay in English across languages | decided | 2026-12-30 |
 
 ### Base and build
@@ -231,6 +232,9 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D570](D570-a-ready-made-web-engine-on-the-development-image.md) | The development image may carry a ready-made web engine until ours is built | decided | 2026-12-30 |
 | [D571](D571-swap-and-hibernation-of-our-own.md) | Swap and hibernation of our own, in encrypted files on the main partition | decided | 2026-12-30 |
 | [D572](D572-models-that-run-on-the-computer.md) | Help from models that run on the computer itself is part of the vision, with one shared copy and nothing sent away by itself | decided | 2026-12-30 |
+| [D573](D573-an-administrator-may-add-a-certificate.md) | An administrator may add a company's or school's certificate to a computer, with their password each time | decided | 2026-12-31 |
+| [D574](D574-a-neutral-name-for-the-permission-section.md) | The section in which a package says that its app records has a name that is not ours | decided | 2026-12-31 |
+| [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

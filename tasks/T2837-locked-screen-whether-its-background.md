@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:26Z
-waiting: the owner
+updated: 2026-12-31T06:55Z
 ---
 
 ## Goal
@@ -15,24 +14,13 @@ The owner, 2026-12-31, on the M1 laptop, through the Mac coordinator: "why is th
 
 On battery the background of the locked screen and of the sign-in screen stands still, by a rule in the program that draws it. On the charger it moves, and rests a minute after the last thing that was done. The rule was the builders' choice to spare the battery, and was never put to the owner.
 
-## Choice
-
-Should the background of the locked screen move on battery too?
-
-On battery it stands still today, to save power. That is very likely why you saw no movement on your laptop. Plug in the charger and lock again: it should move.
-
-My pick is that it moves on battery as well. It already rests a minute after you last did anything, so it only costs power while you are there. The cost is not measured yet; I would measure it on the laptop and tell you.
-
-1. Yes, move on battery too, and rest after a minute (my pick)
-2. On battery, move only for a few seconds after the screen lights up
-3. No, stand still on battery
-
 ## Thread
 
 - 2026-12-31T03:26Z agent: Your yes reached me through the Mac coordinator, and it is built: on battery the background moves as on the charger. It comes with the 84th desktop build.
   - It rests a minute after you last did something, as before.
   - Pressing option 1 here only puts your answer on record; nothing waits for it.
   - What it costs on battery is measured on the laptop once that build is on it.
+- 2026-12-31T06:55Z agent, state: question withdrawn: your yes came through the Mac coordinator, and it is built: on battery the background moves as on the charger, and rests after a minute. What it costs is measured on the laptop
 
 ## Done when
 
@@ -54,3 +42,5 @@ My pick is that it moves on battery as well. It already rests a minute after you
 - 2026-12-31T03:26Z unblocked: The owner's word came through the Mac coordinator; the work is done
 - 2026-12-31T03:26Z Accepted by the coordinator for the 84th build (kit/t2837-battery, 5e2a23b3cd): the lock screen's six parts pass on arm64 and x86_64, and a new test holds the rule on battery and was red with the old one
   - left: seen moving on the M1 laptop on battery, and the watts, moving and at rest
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T06:55Z question withdrawn: your yes came through the Mac coordinator, and it is built: on battery the background moves as on the charger, and rests after a minute. What it costs is measured on the laptop

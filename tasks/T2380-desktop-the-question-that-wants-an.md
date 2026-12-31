@@ -2,12 +2,10 @@
 id: T2380
 title: Desktop: the question that wants an administrator's password
 status: in-progress
-owner: t1922-typing-build
+owner: t2380-look
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T23:58Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T09:48Z
 parent: T878
 preview: canvas kit/t2658-link-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
 ---
@@ -34,6 +32,17 @@ It is on main already, and shows on no computer yet, so any change is still easy
 2. Change something: I write it in the thread
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T09:47Z option 2: Change something: I write it in the thread
+
+## Thread
+
+- 2026-12-31T09:47Z owner: Yes. But let's make sure it's a dialog on the window transluscent material. Show me with a wallpaper.
+  - For the error state, we already have a standard tooltip, use that.
+  - For too many attempts, I don't think we need the second line (1 more admin..).
+- 2026-12-31T09:48Z agent, state: Read, all three. A new version is being made, over a wallpaper.
 
 ## Done when
 
@@ -128,3 +137,7 @@ Lean: 1
 - 2026-12-29T23:50Z asked: Is the question that asks for an administrator's password right? It comes when something needs an administrator: a restart while somebody else is signed in, forgetting another person's network or device, or showing app data. Open Preview on this task shows it, with a wrong password, too many attempts and several administrators. It is on main already, and shows on no computer yet, so any change is still easy. (1: It is right; 2: Change something: I write it in the thread)
 - 2026-12-29T23:50Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
 - 2026-12-29T23:58Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- 2026-12-31T09:47Z answered: option 2 (Change something: I write it in the thread)
+- 2026-12-31T09:48Z assigned: t2380-look
+- 2026-12-31T09:48Z The owner in the thread, 2026-12-31: "Yes. But let's make sure it's a dialog on the window transluscent material. Show me with a wallpaper. For the error state, we already have a standard tooltip, use that. For too many attempts, I don't think we need the second line (1 more admin..)."
+  - So the question itself is right; three changes are made, and shown again over a wallpaper.

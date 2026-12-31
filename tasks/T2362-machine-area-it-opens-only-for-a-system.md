@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T17:15Z
+updated: 2026-12-31T06:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T246
@@ -21,23 +21,33 @@ An administrator will be able to give a new password (D464), and the key for tha
 
 ## Choice
 
-Should a computer keep its saved networks and accounts from other systems that are started on it, if that costs an extra sign-in now and then?
+Should a stolen PC keep its saved Wi-Fi passwords and its list of accounts secret, if the price is one extra sign-in now and then?
 
-The computer has a small encrypted area of its own. It holds the accounts, the saved Wi-Fi passwords and the paired devices. Today it opens for any system that somebody starts on this computer. We can have it open for ours alone.
+You are right, the first version assumed far too much. From the start:
 
-What a person would notice: after some changes, such as a firmware update or a new docking station, the start stops once with this:
+What this is about. A computer with Rouge keeps a small locked store for things that belong to the computer and not to one person: the list of accounts and who is an administrator, the saved Wi-Fi passwords, the paired Bluetooth devices. It has to open before anybody signs in, or there would be no Wi-Fi and no names on the sign-in screen. So the PC's security chip opens it by itself at every start, without a password.
 
-"How this computer starts has changed. An administrator needs to sign in once."
+What "another system" is. Any other operating system started on the same PC, for example a Linux on a USB stick. Anybody who holds the PC can start one in a minute: a thief, a repair shop, somebody at a shared desk. A Windows installed beside Rouge is one too.
 
-They type their name and password as every day, the computer restarts once, and that's it. No recovery key, and nothing is lost. Until then there is no Wi-Fi, and a Bluetooth keyboard doesn't work, so a keyboard with a cable is needed.
+The problem. The chip does not look who is asking. Today it opens the store for that USB stick just as it does for Rouge. Whoever does this can read the Wi-Fi passwords and make themselves an administrator. People's own files stay shut: each person's password locks those.
 
-How often this happens we don't know yet. We would measure it on real computers for two weeks before the first release. The computer remembers up to three states, so a laptop with and without its dock asks only the first time.
+The repair. We can tell the chip: open only when a Rouge that we signed was started. The chip knows that from a fingerprint it takes of how the PC started. Our updates are signed too, so they never cause a question.
 
-Who may sign in at that moment is the second half of the question. In a family, with "administrators only", somebody else has to wait for one. With "anybody", nobody waits, but then everyone with an account holds a key to all saved passwords and to the accounts.
+Why it could then fail to open for you. That fingerprint covers some of the PC's own parts too, not only Rouge. So it can change although nothing is wrong: after an update of the PC's firmware, a change in its start-up settings, or with some docks and graphics cards. The chip cannot tell this from a break-in, so it keeps the store shut.
 
-1. Yes, and an administrator signs in (Recommended)
-2. Yes, and anybody with an account may sign in
-3. No, never ask: it opens for any system, as today
+What you would see then. Before the usual sign-in screen: "How this computer starts has changed. An administrator needs to sign in once." An administrator's password can open the store as a reserve key, when the chip does not. You type your usual name and password, the PC restarts once, and all is as before. Nothing is lost and no recovery code is needed. Until then there is no Wi-Fi, and a Bluetooth keyboard does not work, so it takes a built-in keyboard or one with a cable. A dock asks only the first time, not each time you plug it in.
+
+If no administrator is there, the PC cannot be used until one is. An administrator who forgot the password can use their recovery key.
+
+What others do. Windows has the same with its disk encryption, and there it asks for a long recovery code after such a change. Ours asks for the usual password.
+
+How often. Not known yet. We would count it on real PCs for two weeks before the first release. If it happens on ordinary days, I come back to you before anybody gets it.
+
+Why now. It is no hurry for your M1: Macs have another chip, and this is about PCs. It has to be settled before other people get Rouge on a PC.
+
+1. Yes, and an administrator has to sign in at that moment. In a family, a child whose PC asks this has to wait for a parent. (Recommended)
+2. Yes, and anybody with an account can do it. Nobody waits. But then each account, a child's too, holds a key to the whole store, and could be used to make somebody an administrator.
+3. No, leave it as it is. The PC never asks, and whoever holds it can read the Wi-Fi passwords and change the list of accounts.
 
 Lean: 1
 
@@ -73,3 +83,5 @@ Lean: 1
 - 2026-12-29T17:02Z Started the missing virtual machine run: the machine area made by the current script, and an older area with the new programs.
 - 2026-12-29T17:14Z Virtual machine run done on the current head: new and older machine areas pass the administrator flow across restarts; an older area takes 12 administrators, and says so for a 13th. No code change.
 - 2026-12-29T17:15Z The last run of the first half is done: a new installation and an older one both work, with accounts made, changed, erased and signed in to before and after a restart. It goes into image 30.
+- 2026-12-31T06:17Z answered: Again, you're not giving me enough context to make a decision. What are "other systems"? When does that happen? Why does that happen? Why wouldn't we be able to unlock? I have 0 idea what you're talking about.
+- 2026-12-31T06:19Z asked: Should a stolen PC keep its saved Wi-Fi passwords and its list of accounts secret, if the price is one extra sign-in now and then? You are right, the first version assumed far too much. From the start: What this is about. A computer with Rouge keeps a small locked store for things that belong to the computer and not to one person: the list of accounts and who is an administrator, the saved Wi-Fi passwords, the paired Bluetooth devices. It has to open before anybody signs in, or there would be no Wi-Fi and no names on the sign-in screen. So the PC's security chip opens it by itself at every start, without a password. What "another system" is. Any other operating system started on the same PC, for example a Linux on a USB stick. Anybody who holds the PC can start one in a minute: a thief, a repair shop, somebody at a shared desk. A Windows installed beside Rouge is one too. The problem. The chip does not look who is asking. Today it opens the store for that USB stick just as it does for Rouge. Whoever does this can read the Wi-Fi passwords and make themselves an administrator. People's own files stay shut: each person's password locks those. The repair. We can tell the chip: open only when a Rouge that we signed was started. The chip knows that from a fingerprint it takes of how the PC started. Our updates are signed too, so they never cause a question. Why it could then fail to open for you. That fingerprint covers some of the PC's own parts too, not only Rouge. So it can change although nothing is wrong: after an update of the PC's firmware, a change in its start-up settings, or with some docks and graphics cards. The chip cannot tell this from a break-in, so it keeps the store shut. What you would see then. Before the usual sign-in screen: "How this computer starts has changed. An administrator needs to sign in once." An administrator's password can open the store as a reserve key, when the chip does not. You type your usual name and password, the PC restarts once, and all is as before. Nothing is lost and no recovery code is needed. Until then there is no Wi-Fi, and a Bluetooth keyboard does not work, so it takes a built-in keyboard or one with a cable. A dock asks only the first time, not each time you plug it in. If no administrator is there, the PC cannot be used until one is. An administrator who forgot the password can use their recovery key. What others do. Windows has the same with its disk encryption, and there it asks for a long recovery code after such a change. Ours asks for the usual password. How often. Not known yet. We would count it on real PCs for two weeks before the first release. If it happens on ordinary days, I come back to you before anybody gets it. Why now. It is no hurry for your M1: Macs have another chip, and this is about PCs. It has to be settled before other people get Rouge on a PC. (1: Yes, and an administrator has to sign in at that moment. In a family, a child whose PC asks this has to wait for a parent. (Recommended); 2: Yes, and anybody with an account can do it. Nobody waits. But then each account, a child's too, holds a key to the whole store, and could be used to make somebody an administrator.; 3: No, leave it as it is. The PC never asks, and whoever holds it can read the Wi-Fi passwords and change the list of accounts.)

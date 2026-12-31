@@ -5,10 +5,11 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:02Z
+updated: 2026-12-31T10:12Z
 waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
+priority: high
 ---
 
 ## Goal
@@ -30,6 +31,8 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - 1. When you click another tab, the white shape slides over to it. Keep that, or should it change at once? I would keep it.
   - 2. The x shows only under the pointer. Is that right, or should the selected tab always show it? I would leave it as it is.
 - 2026-12-31T00:02Z agent: The cut name is repaired: a new tab's name now fades in once there is room for it. I also found that the tabs jumped sideways for a moment when you closed one and added another right after, with many tabs open; that is gone too. If the preview is open, it has both already. The two questions above still wait for you.
+- 2026-12-31T10:08Z agent: These tabs now decide something: the next system image (36) could have Terminal with them, but only if you say the design is right. If you have a minute, open the preview and answer: (1) the white shape slides to the tab you click: keep it? (2) the x shows only under the pointer: right so? Yes to both is enough.
+- 2026-12-31T10:10Z agent: You called Terminal, with these tabs, good for a v1, so they go into the next image as they are. No answer is needed for that. This round stays open for the tweaks you want to make to their look, whenever you like.
 
 ## Done when
 
@@ -53,3 +56,6 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-30T23:34Z Coordinator's repair: a tab's name cut while it grows or closes. Tried on the branch without saving into the preview's files; driving it on a hosted runner.
 - 2026-12-31T00:01Z Repair: no name is cut while a tab grows or closes (a new name fades in once there is room; a closing tab's goes at once). A tab added while one closed in a scrolled row jumped for a moment; that is fixed too. Driven on a hosted runner; head 9f3f9574b0.
 - 2026-12-31T00:02Z Repairs looked at by the coordinator at 9f3f9574b0, frame by frame: no name is cut while a tab opens or closes, and a quick close and add in a scrolled row no longer jumps. Left for after the design is settled: a real Mac window, a screen reader, right to left, resizing with tabs open, the wheel.
+- 2026-12-31T07:03Z The words New Tab and Close Tab are translated into the seven languages, by Apps; taken onto kit/t2814-tabs (384a3938f3). The check of the translations finds none missing. The look still waits for the owner's two answers.
+- 2026-12-31T10:10Z The owner on T507, 2026-12-31 05:10 UTC, with these very tabs in Terminal's preview: 'That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.' So they go into the next image as a first version, once their checks are green. This task stays open for the tweak of the look.
+- 2026-12-31T10:12Z priority: high

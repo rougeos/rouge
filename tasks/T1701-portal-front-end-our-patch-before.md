@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T04:46Z
+updated: 2026-12-31T07:20Z
 blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
 ---
 
@@ -45,3 +45,4 @@ The details are with the coordinators of OS and Kit.
 - 2026-12-26T23:22Z Carried over to 1.22.2 on a second local branch (base/portal-front-1222, on top of base/portal-1222), and checked on this Mac. Not pushed.
 - 2026-12-27T00:14Z On 1.22.2 the local branch is ready (base/portal-front-1222). It waits with the first for the owner's answer.
 - 2026-12-28T04:46Z The text is written.
+- 2026-12-31T07:20Z Asked for again by the owner's remark of 2026-12-30: an app outside the system could not open or save a file. The patch is ready; the lead coordinator takes the open point to the owner.

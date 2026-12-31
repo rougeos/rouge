@@ -198,6 +198,8 @@ impl Comp {
     fn game_told(&mut self, on: Option<Played>) {
         tracing::info!("game mode is {}", if on.is_some() { "on" } else { "off" });
         self.game.on = on;
+        // (The corners over a full screen window go and come with it: corners.rs.)
+        self.schedule_redraw();
         // (The app may have quit meanwhile.)
         if let Some(id) = self.game.on().map(str::to_string)
             && !self.connected(|i| i == id).is_empty()

@@ -2073,7 +2073,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
-    "rouge_popup_exit_manager_v1"}
+    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "rouge_window_pictures_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
@@ -11936,7 +11936,7 @@ def modes(renderer, target, work):
         pr("noack off")
         follow(pr)
         rows = pic()
-        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 400, 0), C),
               f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
         close_all()
 
@@ -15531,6 +15531,8 @@ def scale_review(renderer, target, work):
             layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
             print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
             if way == "shrink":
+                # (Its edges are judged to the last pixel, where the round corners would lie.)
+                no_corners(ctl)
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
                 q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
                 time.sleep(0.5)
@@ -20211,16 +20213,16 @@ def desktop_corners(renderer, target, work):
             seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
             print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
             check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
-            # A full-screen window is whole.
+            # Over a full-screen window too (T1639): all four, the top two at the screen's top.
             setc(ctl, radius=R)
             pr("fullscreen on")
             pr(f"buffer {pw} {ph}")
             time.sleep(0.4)
             dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
             _, _, fs = pic(ctl)
-            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
-            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
-                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (pw // 2, 0), (1, top + 1))]
+            check(dc.get("drawn") is True and dc["area"]["y"] == 0 and all(close(g, (0, 0, 0)) for g in got[:4]) and all(close(g, WIN) for g in got[4:]),
+                  f"{name}: a full-screen window has the round corners over it, the app whole between them: drawn {dc.get('drawn')}, {dc.get('area')}, {got} (T431, T1639)")
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")

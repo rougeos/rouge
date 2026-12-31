@@ -5,8 +5,8 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:17Z
-blocked: Waits for image 29 to land, and then for the desktop's part (T2603).
+updated: 2026-12-31T04:34Z
+blocked: Waits for T2603: the reader's keys, heard on a computer.
 parent: T1733
 ---
 
@@ -103,3 +103,4 @@ Lean: 1
 - 2026-12-29T22:42Z blocked: Waits for image 29 to land, and then for the desktop's part (T2603).
 - 2026-12-29T23:17Z checked: The image has a screen reader and a voice that works with no network, both built as elements, and their size is told
 - 2026-12-29T23:17Z The reader and the voice are on main with image 29. The key that turns the reader on comes with the desktop's part (T2603).
+- 2026-12-31T04:34Z blocked: Waits for T2603: the reader's keys, heard on a computer.

@@ -5,7 +5,7 @@ status: done
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T23:17Z
+updated: 2026-12-31T04:20Z
 parent: T1308
 ---
 
@@ -92,6 +92,10 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
   - It closes when image 29 is on main.
 - 2026-12-29T22:19Z blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
 - 2026-12-29T23:17Z done
+- 2026-12-31T03:09Z Coordinator: in image 34's full run the guard paused the apps, and then gave up on moving their memory to swap after 138 MiB, with 3.8 GiB of swap free. In image 33 the same test moved 2.2 GiB. The person was asked, and ending one app gave the memory back, so nothing hung. Whether the guard gives up too early is being looked at.
+- 2026-12-31T03:45Z Coordinator: repeated on the same image, the memory test is green: the guard moved the paused apps' memory out as in image 33. So it stops early now and then, not always. The look at why goes on.
+- 2026-12-31T04:09Z Coordinator: the cause is found. The guard judged a paused app by the first 16 MiB it pushed out. Where just that part compressed badly, it left the app, with 3 GiB still to push. It now judges by eight such steps together; a test with a bad first step was added. Read by the coordinator, for image 35.
+- 2026-12-31T04:20Z Coordinator: in image 35, whose full run goes since 04:20Z (52900457815).
 
 ## Result
 

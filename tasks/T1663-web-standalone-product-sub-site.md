@@ -1,11 +1,11 @@
 ---
 id: T1663
-title: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)
+title: Product pages for Cosmos and Apple ecosystem support
 status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-30T03:11Z
+updated: 2026-12-31T06:57Z
 waiting: the owner
 preview: web branding/t1663-cosmos-directions: /cosmos
 priority: high
@@ -118,6 +118,29 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
   - Layout and profiles
   - Put tabs across the top or in the sidebar. Use an address bar or a command palette with either layout. In sidebar mode, swipe to switch profiles.
   - Cosmos is in development. The preview uses sample pages. There’s no public download yet.
+- 2026-12-31T00:26Z agent: Also combined from T1665 (Audience landing pages) so you can settle /cosmos copy and the Wave 1 page lineup together:
+  - Recommended Wave 1 lineup: /cosmos, /for/developers, /for/apple-fans, /for/windows-switchers, /for/families.
+  - Recommended Wave 2 (staged behind backing features): /for/old-hardware, /for/sovereign, /for/creators.
+  - Questions from T1665: (a) Do you approve this Wave 1 vs Wave 2 split? (b) Any segment to move up, cut, or rename? (Preview branch branding/t1665-audience-v2 remains intact for landing after sign-off.)
+- 2026-12-31T00:28Z agent: The list in the previous message came from an earlier proposal. You already approved the first group of pages in T1665 and added organizations and schools. That choice stands.
+  - Only the revised Cosmos wording above needs your feedback here. We’ll review the audience page designs separately.
+- 2026-12-31T06:57Z agent: Do you approve the wording below for the Cosmos browser page, or which lines would you change?
+  - Open Preview still shows the earlier designs. This review covers the text only. Once you approve it, I’ll fit it to the page designs you shortlisted.
+  - The speed targets are goals. We haven’t measured the browser’s performance yet.
+  - Cosmos
+  - A desktop browser designed for speed. Search open tabs by title, pick up where you left off with a bookmark and keep work and personal browsing in separate profiles.
+  - Performance
+  - Cosmos uses Chromium to display websites and a native interface for tabs, menus and search. We’re targeting fast startup, low memory use and responsive tab switching even with hundreds of tabs open.
+  - Tab search and bookmarks
+  - Type part of a page title in the command palette to switch to its tab.
+  - In the preview, a Favorite is a bookmark linked to an open tab. Save a store’s homepage, then open a product in that tab. Click the Favorite to return to the product. Once you close the tab, the Favorite opens the homepage again.
+  - Compare pages with AI · Planned
+  - Select two laptop listings and ask, “Which is lighter, and by how much?”
+  - “The 13-inch model weighs 1.2 kg and the 15-inch model weighs 1.5 kg. The 13-inch model is 300 g lighter.”
+  - With the planned Agents integration, you choose which tabs the assistant can read, see which ones it’s using and stop it at any time.
+  - Layout and profiles
+  - Put tabs across the top or in the sidebar. Use an address bar or a command palette with either layout. In sidebar mode, swipe to switch profiles.
+  - Cosmos is in development. The preview uses sample pages. There’s no public download yet.
 
 ## Done when
 
@@ -205,3 +228,4 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-30T03:10Z Owner, 2026-12-29
   - "This is waxing too poetic. I want to keep it more factual."
 - 2026-12-30T03:11Z Fable rewrote the draft in plain language. I kept its product comparison and shortened the performance section. After a fresh read, the draft now defines a Favorite as a bookmark and specifies that the profile swipe is for sidebar mode. The web preview is unchanged.
+- 2026-12-31T06:57Z reworded the title; it was: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)

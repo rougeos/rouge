@@ -7,7 +7,7 @@
 // off at the stage's edge is still caught and its controls are still measured.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VIEWPORT_PREFIX, nodes, overflow, rowCentring } from "./checks.mjs";
+import { VIEWPORT_PREFIX, coveredRows, nodes, overflow, rowCentring } from "./checks.mjs";
 
 const STAGE = [0, 0, 400, 200];
 
@@ -99,4 +99,22 @@ test("a label wholly hidden by a declared viewport is not held to its control's 
   ] });
   assert.equal(rowCentring(row(`${VIEWPORT_PREFIX}word`)).length, 0);
   assert.equal(rowCentring(row("box")).length, 1);
+});
+
+test("a label is held to a control in its own row, not to one in another", () => {
+  const panel = (y) => ({ role: "group", bounds: STAGE, children: [
+    { role: "text", label: "Garden plan", bounds: [120, y, 80, 16] },
+    { role: "group", label: "Thumbnails", bounds: [0, 38, 100, 160], children: [{ role: "button", bounds: [10, 50, 80, 100] }] },
+  ] });
+  assert.equal(rowCentring(panel(11)).length, 0);
+  assert.equal(rowCentring(panel(60)).length, 1);
+});
+
+test("a list row under a panel drawn after it is told apart, and one beside it is not", () => {
+  const row = (id, y) => ({ id, role: "option", bounds: [0, y, 200, 24] });
+  const panel = { role: "group", label: "Quick Look", bounds: [150, 30, 200, 100], children: [row("inside", 40)] };
+  const list = { role: "listbox", bounds: [0, 0, 200, 150], children: [row("above", 0), row("under", 24), row("below", 130)] };
+  const covered = (...children) => [...coveredRows({ role: "group", bounds: STAGE, children })].map((n) => n.id);
+  assert.deepEqual(covered(list, panel), ["under"]);
+  assert.deepEqual(covered(panel, list), []);
 });

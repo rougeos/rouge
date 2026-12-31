@@ -22,6 +22,12 @@ const SHIFTED: Record<string, string> = {
   "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")", "-": "_", "=": "+",
 };
 
+/** What the stroke's key may type: its own, and with Shift what a US layout types in its place. */
+export function keysOf(s: Stroke): readonly string[] {
+  const shifted = s.modifiers.includes("shift") ? SHIFTED[s.key] : undefined;
+  return shifted === undefined ? [s.key] : [s.key, shifted];
+}
+
 /** A stroke from its spec, read by the one parser (notation.ts). */
 export function strokeOf(spec: StrokeSpec): Stroke {
   if (typeof spec === "string") {

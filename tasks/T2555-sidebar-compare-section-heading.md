@@ -2,11 +2,11 @@
 id: T2555
 title: Sidebar — Compare section heading typography with item labels
 status: in-progress
-owner: t2555-sidebar-headings
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T02:47Z
-waiting: the owner
+updated: 2026-12-31T08:35Z
+blocked: The owner's choice is asked in T1960, for the sidebar's headings and the table's together.
 parent: T2032
 preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
 ---
@@ -33,6 +33,7 @@ Owner, 28 December 2026, T2032 iteration 4
 - 2026-12-31T01:06Z agent, state: You asked in T1960 for one heading in the sidebar and in tables. The next preview shows both together, there; no answer is needed here.
 - 2026-12-31T01:30Z agent, state: The headings are ready to look at in T1960, sidebar and table together. No answer is needed here.
 - 2026-12-31T02:47Z agent, state: Asked in T1960, sidebar and table together. No answer is needed here
+- 2026-12-31T06:55Z agent, state: no answer needed: the choice is asked in T1960, for the sidebar and the table together
 
 ## Done when
 
@@ -47,3 +48,6 @@ Owner, 28 December 2026, T2032 iteration 4
 - 2026-12-29T07:05Z Comparison pushed (a3ad707117): five looks behind a temporary context, library default unchanged; tsc and component structure clean. Waiting for the branch's macOS module (run 52469693121) to take pictures.
 - 2026-12-29T07:11Z preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
 - 2026-12-29T07:11Z Iteration 1 posted: options A to E and the Files window. Pictures looked at off screen, light and dark; D seen to reach Files' sidebar. Contrast light/dark: A, C, D, E 4.99/8.67, B 2.46/3.35. Recommended D. Waiting for the owner's letter.
+- 2026-12-31T06:55Z no answer needed: the choice is asked in T1960, for the sidebar and the table together
+- 2026-12-31T08:35Z assigned: kit-coordinator
+- 2026-12-31T08:35Z blocked: The owner's choice is asked in T1960, for the sidebar's headings and the table's together.

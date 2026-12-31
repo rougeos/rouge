@@ -1,11 +1,11 @@
 ---
 id: T2776
 title: Apps service: its test on arm64, in a virtual machine on a Mac
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:54Z
+updated: 2026-12-31T04:34Z
 parent: T2354
 ---
 
@@ -16,7 +16,7 @@ The apps service's own test (F14: what a person's programs may ask, and Software
 ## Done when
 
 - [x] F14 runs whole in a virtual machine on arm64 with image 31, and its rows are in T2661
-- [ ] How it is run there is one command, written in os/docs/mac-vm.md, or it is written why it is not worth one
+- [x] How it is run there is one command, written in os/docs/mac-vm.md, or it is written why it is not worth one
 
 ## Log
 
@@ -30,3 +30,9 @@ The apps service's own test (F14: what a person's programs may ask, and Software
 - 2026-12-30T11:44Z Read by the coordinator and taken into image 32's tree. F14 passed on arm64 with image 31's image: 97 checks, install, update and removal by the real service.
   - Two rows with the runners' time limits were red on the Mac: opening a key slot (5 to 13 s, limit 5) and two starts (32 and 86 s, limit 30). The Mac was busy with other work, its fixed computing took 2.4 times as long. Not counted as passed, and not taken for a fault of the product.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-31T04:34Z checked: How it is run there is one command, written in os/docs/mac-vm.md, or it is written why it is not worth one
+- 2026-12-31T04:34Z done
+
+## Result
+
+The trial runs with one command, described in os/docs/mac-vm.md: tools/mac-vm test F14.

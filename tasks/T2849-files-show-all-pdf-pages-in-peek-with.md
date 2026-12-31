@@ -1,12 +1,11 @@
 ---
 id: T2849
 title: Files — Show all PDF pages in Peek with desktop 84
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T03:49Z
-blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
+updated: 2026-12-31T07:00Z
 parent: T102
 ---
 
@@ -20,7 +19,7 @@ Kit needs the Files changes together with T102 for desktop 84. The main Files wi
 
 - [x] Page keys work for a PDF with several pages. Thumbnail visibility belongs to the window.
 - [x] The file dialog checks cover stepping, dismissal and a pending read with the new panel. Review the Files checks on both Linux processors.
-- [ ] Kit has the reviewed Files revision. It lands on main together with the shared viewer.
+- [x] Kit has the reviewed Files revision. It lands on main together with the shared viewer.
 
 ## Log
 
@@ -52,3 +51,13 @@ Kit needs the Files changes together with T102 for desktop 84. The main Files wi
 - 2026-12-31T03:49Z On 55cf9de90b, 37 dialog and Quick Look tests passed on macOS and one skipped.
   - A scratch chooser check sent two keys before reporting any scroll. Page Down requested 701 then 1402 and reached page 3. Page Up requested 701 then 0 and reached page 1. Card.pdf stayed selected.
 - 2026-12-31T03:49Z blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
+- 2026-12-31T04:07Z I verified that kit/joint-84 at fadff6d373 contains c21330eeac. Only the three Files files from 55cf9de90b differ under apps, and all three match. Kit reports 808 tests and types passing. The two quick page keys still need the combined Linux checks and the landing.
+- 2026-12-31T04:46Z I checked the combined desktop 84 candidate at 0d38c2d19a. The three Files changes match 55cf9de90b. The rest of Files matches the restore fix on main. Kit confirmed that both full Linux runs will include the rapid page key cases.
+- 2026-12-31T07:00Z unblocked: Desktop 84 is on main at fe5e9bc3b7 with the Files change in ed6d3ea581. All three Files paths match 55cf9de90b.
+- 2026-12-31T07:00Z I checked the combined runs. Both Linux unit and picture jobs passed in 52908809552. That workflow had a separate arm64 debug failure on the Terminal build input. Kit fixed it and checked T2811 in 52910990048. Desktop 52911558414 passed 8 of 8 parts per architecture. Files has no changes from that build to main.
+- 2026-12-31T07:00Z checked: Kit has the reviewed Files revision. It lands on main together with the shared viewer.
+- 2026-12-31T07:00Z done
+
+## Result
+
+Desktop 84 on main shows all PDF pages in the Files chooser. Quick page keys count from the last page requested. The chooser keeps selection and the thumbnail choice. Peek in the main Files window remains separate in T650.

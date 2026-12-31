@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T01:10Z
-blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
+updated: 2026-12-31T07:05Z
+blocked: If you remove Notes from Files, is it clear which option keeps your checklist and which deletes it? Try Remove App Only in the preview.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
 ---
@@ -261,3 +261,4 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-29T22:40Z OS accepted T770 for image 31 at f9c4cfdfea. I checked the data limits and the Kit T1331 reader in desktop 76. After 2,000 entries, 32 folders deep or a scan timeout, hasData can be undefined. During an install this can apply to every app.
   - Preserve the removal warning and the choice to keep data. Check a fresh reading before acting. The design stays at iteration 9.
 - 2026-12-31T01:10Z Kit is combining table and sidebar headings in T1960. The owner accepted 32 pt in the table and wants to compare smaller text. T1957 tracks that choice for Installed and Uninstalled. Keep iteration 9 available while the shared design is reviewed.
+- 2026-12-31T07:05Z blocked: If you remove Notes from Files, is it clear which option keeps your checklist and which deletes it? Try Remove App Only in the preview.

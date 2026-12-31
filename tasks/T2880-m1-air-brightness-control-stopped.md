@@ -1,0 +1,38 @@
+---
+id: T2880
+title: M1 Air: brightness control stopped working on Image 34
+status: in-progress
+owner: mac-coordinator
+area: mac
+created: 2026-12-31
+updated: 2026-12-31T07:41Z
+---
+
+## Goal
+
+Brightness control stopped working on M1 Air after updating to Image 34 (Desktop 82).
+
+Owner, 2026-12-30 (M1 Air on Image 34):
+
+Brightness control stopped working.
+
+Measure on M1 Air whether the regression is in the Apple Silicon backlight device/permissions/kernel, the OS backlight/D-Bus service, or Desktop 82 brightness key handling / OSD, and coordinate the fix with kit-coordinator or os-coordinator if it lives outside hardware/apple.
+
+## Done when
+
+- [ ] Identify the exact cause of broken brightness control on M1 Air Image 34 (hardware/kernel vs OS service vs Desktop 82 key/OSD path).
+- [ ] Fix brightness control and verify hardware brightness keys and slider both change screen brightness cleanly on M1 Air.
+
+## Log
+
+- 2026-12-31T07:16Z started
+- 2026-12-31T07:23Z Live diagnosis on M1 Air (Image 34, 1.20261231.10477, Desktop 82):
+  - The backlight, the power service (com.rougeos.Power) and the brightness keys work live on the machine.
+  - Confirmed fault: automatic brightness stays off after a start, since rouge-power called net.hadess.SensorProxy.ClaimLight before the session was active on seat0 and sensor.rs returned OwnerOutcome::WaitForReappear instead of retrying when SessionActive(true) arrives (leaving sensor_state='no_data').
+  - A second oddity in the screen's driver is noted privately. Confirming with owner whether the Control Center slider, early-boot keys, or automatic brightness was what failed.
+  - Set display scale to 1.75 via the compositor control socket as requested.
+- 2026-12-31T07:38Z Pushed fix branch mac/t2880-power-claim from base/joint-35 (0e4921ba8f) for Image 36 with two commits:
+  - 4cbb094203 (rouge-power): gate wants_sensor_claim on session_active, track SensorClaim { want_claim, active_epoch } incremented on SessionActive(true) and Reconnected { active: true }, release ClaimLight on inactive/account switch, and retry a refused ClaimLight once on session activation without timers or SensorProxy restart while keeping active-session refusals non-looping. Verified red-before-fix (0/2) -> green-after-fix (41/41 release tests + clippy -D warnings).
+  - b102987e2a (apple variant, T2886/T600): set native WirePlumber state.default-volume=0.512 (80% cubic slider, -5.8 dB) on rouge_apple_speakers only (never overwrites saved user volume, leaves headphones/HDMI/Bluetooth unchanged, keeps Stage 1 -30.00 dBFS speaker ceiling unchanged). Verified Lua syntax + 25/25 variant checks.
+  - Handed to os-coordinator for read; keeping T2880 open until owner clarifies whether a slider or key issue was also seen.
+- 2026-12-31T07:41Z os-coordinator accepted 4cbb094203 (rouge-power ClaimLight session-active gating and retry) for Image 36 (#20658). Dropped b102987e2a after verifying WirePlumber 0.5.19 state-stream.lua already starts routeless rouge_apple_speakers at 100% (1.0) on fresh accounts; the 38% level on the machine was a stored user volume, so T2886 loudness is purely the Stage 1 -30.00 dBFS ceiling (tracked under T600 Stage 2 calibration).

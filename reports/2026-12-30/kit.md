@@ -83,7 +83,7 @@ About fifteen older questions are in the inbox too.
 
 - **Six previews could not be opened.** Their folders had been cleaned away while the question was still open. They are back, and a folder is now checked against the open previews before it goes.
 - Two rounds asked whether something may go in that was in already (T772, T1974). The threads say so now.
-- The eighty-third build landed with one red check on x86_64: the example of a document's pages says a wrong zoom for one frame (T2855). No app is touched.
+- The eighty-third build landed with one red check, and `main`'s own run has the same one: in the example of a document's pages, the zoom it says and its pictures can be right one frame late (T2855). No app is touched. Everything else of `main`'s runs is green on both processors.
 - Until the eighty-fourth build, a web page that has the keyboard can keep Quit from its app (T2852).
 - The long menus held the eighty-third build for most of a day. They moved to the next one, so that the rest could go.
 - An agent closed a session on the shared Mac test machine that was not its own. Nobody missed it so far. Agents close only their own from now on.

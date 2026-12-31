@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:50Z
+updated: 2026-12-31T03:45Z
 parent: T197
 ---
 
@@ -205,6 +205,7 @@ Lean: 1
 - 2026-12-28T09:45Z answered: option 2 (I answer point by point); A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
 - 2026-12-28T09:48Z done
 - 2026-12-28T09:50Z priority: cleared
+- 2026-12-31T03:45Z Coordinator: one row of NW8 was red once in image 34's full run and green when repeated: a join that a sleep cuts said 'no address' after 45 s in place of 'interrupted'. The network came back both times, and image 34 changes nothing of the network. A second time makes it a task of its own.
 
 ## Result
 

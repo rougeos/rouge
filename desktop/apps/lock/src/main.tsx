@@ -39,8 +39,8 @@ await Promise.race([
     firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)),
     firstState.then(({ layouts }) => layouts && read(keyboardLayouts)),
     read(network.connection),
-    // On battery the background stands still from its first picture, which the sign-in screen and the desktop that
-    // it hands over to then have alike (T2765).
+    // The bar has the battery's charge from the first picture, which the sign-in screen and the desktop that it
+    // hands over to then have alike (T2765).
     read(power.battery),
   ]),
   new Promise(resolve => setTimeout(resolve, FIRST_READING_MS)),

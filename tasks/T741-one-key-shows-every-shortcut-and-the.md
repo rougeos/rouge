@@ -2,10 +2,10 @@
 id: T741
 title: One key shows every shortcut, and the quick launcher finds an app's menu items
 status: in-progress
-owner: t741-commands
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:14Z
+updated: 2026-12-31T03:54Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -151,8 +151,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
-- [ ] A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
+- [x] The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
+- [x] A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
 - [ ] Built for our own apps, checked by behavior, and the owner has said whether menu items stay in the quick launcher
 
 ## Log
@@ -368,3 +368,7 @@ Lean: 1
 - 2026-12-31T02:14Z The owner's answer is recorded as D489: every app shows its menus in the bar and the launcher, with no question
   - nothing to build: the desktop works this way already, and nothing in the system holds an installed app's menus back
   - left for the owner: whether an app's commands stay in the launcher, once used for a while
+- 2026-12-31T03:54Z checked: The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
+- 2026-12-31T03:54Z checked: A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
+- 2026-12-31T03:54Z Everything is built and on main, and nobody is at work on it. It stays open for one word of the owner, after some use: whether an app's commands stay in the launcher
+- 2026-12-31T03:54Z assigned: kit-coordinator
