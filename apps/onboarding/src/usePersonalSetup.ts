@@ -1,7 +1,7 @@
 // One account watch for the whole program. Moving the panel to another display never restarts a save.
 import { useLayoutEffect, useRef, useState } from "react";
 import { controller, mayConfirm } from "@rouge-kit/react";
-import { current, useSystemValue, type Accounts, type AccountsService } from "@rouge-kit/system";
+import { current, useSystemValue, type AccountKeyboard, type Accounts, type AccountsService } from "@rouge-kit/system";
 import { finishPersonalSetup, type PersonalSetupResult } from "./finishPersonalSetup.ts";
 import type { SetupAppearanceController } from "./useSetupAppearance.ts";
 
@@ -12,6 +12,8 @@ import type { SetupAppearanceController } from "./useSetupAppearance.ts";
 export interface PersonalSetupController {
   /** Only false lets the program fade out over the desktop. */
   readonly isDue: boolean | undefined;
+  readonly person: { readonly signInName: string; readonly name: string } | undefined;
+  readonly keyboard: AccountKeyboard | undefined;
   readonly isFinishing: boolean;
   readonly failure: "appearance" | Exclude<PersonalSetupResult, "done"> | undefined;
   readonly finish: (() => void) | undefined;
@@ -76,7 +78,10 @@ export const usePersonalSetup = controller(function usePersonalSetup(
   };
 
   return {
-    isDue, isFinishing,
+    isDue,
+    person: own && !isStale ? { signInName: own.signInName, name: own.displayName ?? own.signInName } : undefined,
+    keyboard: isStale ? undefined : own?.keyboard,
+    isFinishing,
     failure: isDue === false ? undefined : failure,
     finish: isDue && choices.canConfirm && !isFinishing && own?.may.includes("change") ? finish : undefined,
   };

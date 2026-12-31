@@ -9,6 +9,7 @@
     "id": "com.rougeos.Onboarding",
     "name": "Set Up Rouge",
     "hasWindow": false,
+    "drawsPersonalSetup": true,
     "languages": [
       "en",
       "de",
@@ -21,7 +22,7 @@
     ]
   },
   "scripts": {
-    "build": "kit-react build",
+    "build": "kit-react build && kit-react build --entry src/personal.tsx --out dist/personal.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "@rouge-kit/intl": "workspace:*",
     "@rouge-kit/lock-look": "workspace:*",
     "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-menubar": "workspace:*",
     "@rouge-kit/style": "workspace:*",
     "@rouge-kit/system": "workspace:*"
   },

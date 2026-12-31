@@ -4,7 +4,8 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/computerSetup.tsx:122"
+        "src/computerSetup.tsx:122",
+        "src/personalSetup.tsx:76"
       ],
       "state": "draft",
       "translation": "电池 {$level}%"
@@ -12,7 +13,8 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/computerSetup.tsx:123"
+        "src/computerSetup.tsx:123",
+        "src/personalSetup.tsx:77"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -20,7 +22,8 @@
     "vPGmGIrd": {
       "source": "Ethernet connected",
       "where": [
-        "src/computerSetup.tsx:126"
+        "src/computerSetup.tsx:126",
+        "src/personalSetup.tsx:80"
       ],
       "state": "draft",
       "translation": "以太网已连接"
@@ -28,7 +31,8 @@
     "-ehLO_BK": {
       "source": "Wi-Fi connected",
       "where": [
-        "src/computerSetup.tsx:127"
+        "src/computerSetup.tsx:127",
+        "src/personalSetup.tsx:81"
       ],
       "state": "draft",
       "translation": "无线局域网已连接"
@@ -36,7 +40,8 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/computerSetup.tsx:128"
+        "src/computerSetup.tsx:128",
+        "src/personalSetup.tsx:82"
       ],
       "state": "draft",
       "translation": "无线局域网已关闭"
@@ -44,7 +49,8 @@
     "1chZaLfW": {
       "source": "Wi-Fi disconnected",
       "where": [
-        "src/computerSetup.tsx:129"
+        "src/computerSetup.tsx:129",
+        "src/personalSetup.tsx:83"
       ],
       "state": "draft",
       "translation": "无线局域网未连接"
@@ -52,7 +58,8 @@
     "AnNF5epA": {
       "source": "Accessibility",
       "where": [
-        "src/computerSetup.tsx:133"
+        "src/computerSetup.tsx:133",
+        "src/personalSetup.tsx:87"
       ],
       "state": "draft",
       "translation": "无障碍"
@@ -60,7 +67,8 @@
     "RfMJ8M-K": {
       "source": "Larger Text",
       "where": [
-        "src/computerSetup.tsx:135"
+        "src/computerSetup.tsx:135",
+        "src/personalSetup.tsx:89"
       ],
       "state": "draft",
       "translation": "更大字体"
@@ -68,7 +76,8 @@
     "zQK0aomO": {
       "source": "High Contrast",
       "where": [
-        "src/computerSetup.tsx:136"
+        "src/computerSetup.tsx:136",
+        "src/personalSetup.tsx:90"
       ],
       "state": "draft",
       "translation": "高对比度"
@@ -76,7 +85,8 @@
     "BBfzQsaY": {
       "source": "Reduce Motion",
       "where": [
-        "src/computerSetup.tsx:137"
+        "src/computerSetup.tsx:137",
+        "src/personalSetup.tsx:91"
       ],
       "state": "draft",
       "translation": "减弱动态效果"
@@ -84,7 +94,8 @@
     "5ZFvCjyG": {
       "source": "Keyboard Layout · {$layout}",
       "where": [
-        "src/computerSetup.tsx:152"
+        "src/computerSetup.tsx:152",
+        "src/personalSetup.tsx:104"
       ],
       "state": "draft",
       "translation": "键盘布局 · {$layout}"
@@ -173,15 +184,112 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/computerSetup.tsx:209"
+        "src/computerSetup.tsx:209",
+        "src/personalSetup.tsx:131"
       ],
       "state": "draft",
       "translation": "系统"
     },
+    "KIgKK0Jr": {
+      "source": "Waiting for your account.",
+      "where": [
+        "src/personalSetup.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "正在等待你的账户信息。"
+    },
+    "fF3RejzW": {
+      "source": "Appearance settings are unavailable.",
+      "where": [
+        "src/personalSetup.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "外观设置不可用。"
+    },
+    "LVq3RB9E": {
+      "source": "Waiting for your appearance settings.",
+      "where": [
+        "src/personalSetup.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "正在等待你的外观设置。"
+    },
+    "SkLfnC8P": {
+      "source": "Couldn’t save the wallpaper. Choose a picture again.",
+      "where": [
+        "src/personalSetup.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "无法保存墙纸。请重新选择图片。"
+    },
+    "d1qt2kwO": {
+      "source": "Couldn’t save the theme. Choose a theme again.",
+      "where": [
+        "src/personalSetup.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "无法保存主题。请重新选择主题。"
+    },
+    "0VY5qYFp": {
+      "source": "Couldn’t save the accent color. Choose again.",
+      "where": [
+        "src/personalSetup.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "无法保存强调色。请重新选择。"
+    },
+    "8j6FJBXP": {
+      "source": "This account can’t finish setup.",
+      "where": [
+        "src/personalSetup.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "此账户无法完成设置。"
+    },
+    "MVUUae6S": {
+      "source": "Couldn’t finish setup. Check your choices and try again.",
+      "where": [
+        "src/personalSetup.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "无法完成设置。请检查你的选择，然后重试。"
+    },
+    "66WDMbTv": {
+      "source": "Make Rouge yours",
+      "where": [
+        "src/personalSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "个性化 Rouge"
+    },
+    "bds_rCCx": {
+      "source": "Signed in as {$name}",
+      "where": [
+        "src/personalSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "已登录为 {$name}"
+    },
+    "7NKMYGum": {
+      "source": "Press Command-Escape to use the desktop until you sign in again.",
+      "where": [
+        "src/personalSetup.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "按下 Command-Escape 可使用桌面，直到下次登录。"
+    },
+    "JndBGWDM": {
+      "source": "Go to Desktop",
+      "where": [
+        "src/personalSetup.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "前往桌面"
+    },
     "t6rNyMyD": {
       "source": "Your first account",
       "where": [
-        "src/setupAccount.tsx:80"
+        "src/setupAccount.tsx:82"
       ],
       "state": "draft",
       "translation": "你的第一个账户"
@@ -189,7 +297,7 @@
     "rhExqYCN": {
       "source": "You’ll be the administrator of this computer.",
       "where": [
-        "src/setupAccount.tsx:81"
+        "src/setupAccount.tsx:83"
       ],
       "state": "draft",
       "translation": "你将成为这台电脑的管理员。"
@@ -197,7 +305,7 @@
     "Rtp8seCu": {
       "source": "Creating Account…",
       "where": [
-        "src/setupAccount.tsx:82"
+        "src/setupAccount.tsx:84"
       ],
       "state": "draft",
       "translation": "正在创建账户…"
@@ -205,7 +313,7 @@
     "K_F6pa7O": {
       "source": "Saving…",
       "where": [
-        "src/setupAccount.tsx:82",
+        "src/setupAccount.tsx:84",
         "src/setupLanguage.tsx:88"
       ],
       "state": "draft",
@@ -214,7 +322,7 @@
     "mt5Sc_MA": {
       "source": "The previous recovery key no longer works. Enter your password again.",
       "where": [
-        "src/setupAccount.tsx:85"
+        "src/setupAccount.tsx:87"
       ],
       "state": "draft",
       "translation": "之前的恢复密钥已失效。请重新输入密码。"
@@ -222,8 +330,8 @@
     "0W0FHKsW": {
       "source": "Full name",
       "where": [
-        "src/setupAccount.tsx:88",
-        "src/setupAccount.tsx:89"
+        "src/setupAccount.tsx:90",
+        "src/setupAccount.tsx:91"
       ],
       "state": "draft",
       "translation": "全名"
@@ -231,7 +339,7 @@
     "n9V-psy_": {
       "source": "Enter your name",
       "where": [
-        "src/setupAccount.tsx:89"
+        "src/setupAccount.tsx:91"
       ],
       "state": "draft",
       "translation": "输入你的姓名"
@@ -239,8 +347,8 @@
     "F9cvwzUZ": {
       "source": "Account name",
       "where": [
-        "src/setupAccount.tsx:92",
-        "src/setupAccount.tsx:93"
+        "src/setupAccount.tsx:94",
+        "src/setupAccount.tsx:95"
       ],
       "state": "draft",
       "translation": "账户名称"
@@ -248,7 +356,7 @@
     "khEQ02Zk": {
       "source": "Choose a username",
       "where": [
-        "src/setupAccount.tsx:93"
+        "src/setupAccount.tsx:95"
       ],
       "state": "draft",
       "translation": "选取用户名"
@@ -256,8 +364,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/setupAccount.tsx:96",
-        "src/setupAccount.tsx:97",
+        "src/setupAccount.tsx:98",
+        "src/setupAccount.tsx:99",
         "src/setupNetwork.tsx:153",
         "src/setupNetwork.tsx:153"
       ],
@@ -267,8 +375,8 @@
     "xnWESiS9": {
       "source": "Confirm password",
       "where": [
-        "src/setupAccount.tsx:100",
-        "src/setupAccount.tsx:101"
+        "src/setupAccount.tsx:102",
+        "src/setupAccount.tsx:103"
       ],
       "state": "draft",
       "translation": "确认密码"
@@ -276,8 +384,8 @@
     "UMCrNw9q": {
       "source": "Computer name",
       "where": [
-        "src/setupAccount.tsx:104",
-        "src/setupAccount.tsx:105"
+        "src/setupAccount.tsx:107",
+        "src/setupAccount.tsx:108"
       ],
       "state": "draft",
       "translation": "电脑名称"
@@ -285,7 +393,7 @@
     "l87fnWEE": {
       "source": "Name this computer",
       "where": [
-        "src/setupAccount.tsx:105"
+        "src/setupAccount.tsx:108"
       ],
       "state": "draft",
       "translation": "为这台电脑命名"
@@ -293,7 +401,7 @@
     "QAEbqS2N": {
       "source": "The passwords don’t match.",
       "where": [
-        "src/setupAccount.tsx:110"
+        "src/setupAccount.tsx:113"
       ],
       "state": "draft",
       "translation": "两次输入的密码不一致。"
@@ -301,7 +409,7 @@
     "8qLY6gS1": {
       "source": "Use letters A–Z, numbers and hyphens for the computer name.",
       "where": [
-        "src/setupAccount.tsx:111"
+        "src/setupAccount.tsx:114"
       ],
       "state": "draft",
       "translation": "电脑名称请使用字母 A–Z、数字和连字符。"
@@ -309,7 +417,7 @@
     "YAqcyfE1": {
       "source": "Couldn’t confirm the computer name. Check your choices and try again.",
       "where": [
-        "src/setupAccount.tsx:112"
+        "src/setupAccount.tsx:115"
       ],
       "state": "draft",
       "translation": "无法确认电脑名称。请检查你的选择，然后重试。"
@@ -317,7 +425,7 @@
     "5l-EsoFP": {
       "source": "Choose another account name. Start with a lowercase letter and use lowercase letters, numbers, underscores or hyphens.",
       "where": [
-        "src/setupAccount.tsx:115"
+        "src/setupAccount.tsx:118"
       ],
       "state": "draft",
       "translation": "请选取其他账户名称。名称应以小写字母开头，且只能包含小写字母、数字、下划线或连字符。"
@@ -325,7 +433,7 @@
     "QTMpOca1": {
       "source": "Check your full name and try again.",
       "where": [
-        "src/setupAccount.tsx:116"
+        "src/setupAccount.tsx:119"
       ],
       "state": "draft",
       "translation": "请检查你的全名，然后重试。"
@@ -333,7 +441,7 @@
     "q8pGZAr1": {
       "source": "Choose another password.",
       "where": [
-        "src/setupAccount.tsx:117"
+        "src/setupAccount.tsx:120"
       ],
       "state": "draft",
       "translation": "请选取其他密码。"
@@ -341,7 +449,7 @@
     "jwGIrXlv": {
       "source": "There isn’t enough disk space to create the account.",
       "where": [
-        "src/setupAccount.tsx:118"
+        "src/setupAccount.tsx:121"
       ],
       "state": "draft",
       "translation": "磁盘空间不足，无法创建账户。"
@@ -349,7 +457,7 @@
     "FtzrvUef": {
       "source": "There isn’t enough memory to create the account.",
       "where": [
-        "src/setupAccount.tsx:119"
+        "src/setupAccount.tsx:122"
       ],
       "state": "draft",
       "translation": "内存不足，无法创建账户。"
@@ -357,7 +465,7 @@
     "T5k7SlFW": {
       "source": "The computer is busy. Try again in a moment.",
       "where": [
-        "src/setupAccount.tsx:120"
+        "src/setupAccount.tsx:123"
       ],
       "state": "draft",
       "translation": "电脑正忙。请稍后重试。"
@@ -365,10 +473,180 @@
     "x7Z0onXb": {
       "source": "Couldn’t create the account. Check your choices and try again.",
       "where": [
-        "src/setupAccount.tsx:121"
+        "src/setupAccount.tsx:124"
       ],
       "state": "draft",
       "translation": "无法创建账户。请检查你的选择，然后重试。"
+    },
+    "R9Khdg67": {
+      "source": "Auto",
+      "where": [
+        "src/setupAppearance.tsx:139"
+      ],
+      "state": "draft",
+      "translation": "自动"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/setupAppearance.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "浅色"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/setupAppearance.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "深色"
+    },
+    "oNxgAm31": {
+      "source": "Sunset",
+      "where": [
+        "src/setupAppearance.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "落日"
+    },
+    "9K7x0Lds": {
+      "source": "Glacier",
+      "where": [
+        "src/setupAppearance.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "冰川"
+    },
+    "zC78EZsW": {
+      "source": "Spectrum",
+      "where": [
+        "src/setupAppearance.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "光谱"
+    },
+    "8v4JhYXY": {
+      "source": "Fog",
+      "where": [
+        "src/setupAppearance.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "雾"
+    },
+    "jnd7HNAv": {
+      "source": "Night",
+      "where": [
+        "src/setupAppearance.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "夜晚"
+    },
+    "gkbhO7Tr": {
+      "source": "Rose",
+      "where": [
+        "src/setupAppearance.tsx:151"
+      ],
+      "state": "draft",
+      "translation": "玫瑰色"
+    },
+    "4OE5SfoL": {
+      "source": "Orange",
+      "where": [
+        "src/setupAppearance.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "橙色"
+    },
+    "FYlHHUNg": {
+      "source": "Gold",
+      "where": [
+        "src/setupAppearance.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "金色"
+    },
+    "J6OYmTpa": {
+      "source": "Jade",
+      "where": [
+        "src/setupAppearance.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "翡翠色"
+    },
+    "WFIEi5w3": {
+      "source": "Teal",
+      "where": [
+        "src/setupAppearance.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "蓝绿色"
+    },
+    "Zn5crmnN": {
+      "source": "Blue",
+      "where": [
+        "src/setupAppearance.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "蓝色"
+    },
+    "aMqM2jLK": {
+      "source": "Indigo",
+      "where": [
+        "src/setupAppearance.tsx:157"
+      ],
+      "state": "draft",
+      "translation": "靛蓝色"
+    },
+    "eedtPL9X": {
+      "source": "Violet",
+      "where": [
+        "src/setupAppearance.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "紫色"
+    },
+    "qS5__Q5K": {
+      "source": "Gray",
+      "where": [
+        "src/setupAppearance.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "灰色"
+    },
+    "FEr96N5X": {
+      "source": "Theme",
+      "where": [
+        "src/setupAppearance.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "主题"
+    },
+    "iRbFMEl1": {
+      "source": "Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:183",
+        "src/setupAppearance.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "墙纸"
+    },
+    "1uJlG9zW": {
+      "source": "Accent Color",
+      "where": [
+        "src/setupAppearance.tsx:202",
+        "src/setupAppearance.tsx:206"
+      ],
+      "state": "draft",
+      "translation": "强调色"
+    },
+    "8qjW2Mf9": {
+      "source": "Match Wallpaper",
+      "where": [
+        "src/setupAppearance.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "与墙纸匹配"
     },
     "L9vIlQa5": {
       "source": "Language and keyboard",
@@ -721,7 +999,7 @@
     "iH8pglOJ": {
       "source": "Back",
       "where": [
-        "src/setupPanel.tsx:136"
+        "src/setupPanel.tsx:153"
       ],
       "state": "draft",
       "translation": "返回"
@@ -729,7 +1007,7 @@
     "xGVfLh1f": {
       "source": "Continue",
       "where": [
-        "src/setupPanel.tsx:141"
+        "src/setupPanel.tsx:163"
       ],
       "state": "draft",
       "translation": "继续"

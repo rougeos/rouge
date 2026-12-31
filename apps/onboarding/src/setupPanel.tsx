@@ -2,6 +2,7 @@ import type { FC, ReactNode } from "react";
 import { Button, Column, Icon, Row } from "@rouge-kit/components";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { Tr, type Text } from "@rouge-kit/intl";
+import { Avatar, personColor } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -10,13 +11,14 @@ import { tiwi } from "@rouge-kit/style";
 
 interface SetupPanelProps {
   readonly page: string;
-  readonly icon: IconData;
+  readonly icon: IconData | { readonly signInName: string; readonly name: string };
   readonly title: Text;
   readonly description?: Text;
   readonly isLarge: boolean;
   readonly isStrong: boolean;
   readonly isBusy?: boolean;
   readonly hidesActions?: boolean;
+  readonly notice?: { readonly title: Text; readonly description: Text };
   readonly action?: Text;
   readonly children?: ReactNode;
   readonly onBack?: () => void;
@@ -100,6 +102,17 @@ const Detail = tiwi.text`
   ${{ large: "text-lg", strong: "text-primary-solid" }}
 `;
 
+const Notice = tiwi(Column)`
+  flex-1
+  me-controls
+`;
+
+const Line = tiwi.text`
+  text-sm
+  text-primary
+  whitespace-normal
+`;
+
 const Actions = tiwi(Row)`
   justify-between
   items-center
@@ -113,7 +126,7 @@ const Actions = tiwi(Row)`
 //
 
 export const SetupPanel: FC<SetupPanelProps> = props => {
-  const { page, icon, title, description, isLarge, isStrong, isBusy, hidesActions, action, children, onBack, onContinue } = props;
+  const { page, icon, title, description, isLarge, isStrong, isBusy, hidesActions, notice, action, children, onBack, onContinue } = props;
   const isWelcome = page === "welcome";
 
   return (
@@ -121,9 +134,13 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
       <Scroll key={page} scrollBar>
         <Body>
           <Heading>
-            <Banner role="none" $welcome={isWelcome}>
-              <Icon icon={icon} size={isWelcome ? 56 : 32} />
-            </Banner>
+            {"signInName" in icon ? (
+              <Avatar name={icon.name} color={personColor(icon.signInName)} size={{ d: 56, text: 21, line: 25 }} />
+            ) : (
+              <Banner role="none" $welcome={isWelcome}>
+                <Icon icon={icon} size={isWelcome ? 56 : 32} />
+              </Banner>
+            )}
             <Title role="heading" $welcome={isWelcome}>{title}</Title>
             {description && <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>}
           </Heading>
@@ -135,6 +152,11 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
           <Button size="large" isCancel isDisabled={isBusy} testID="setup-back" onPress={onBack}>
             <Tr>Back</Tr>
           </Button>
+        ) : notice ? (
+          <Notice role="alert" aria-label={notice.title} aria-description={notice.description} testID="setup-notice">
+            <Line>{notice.title}</Line>
+            <Line>{notice.description}</Line>
+          </Notice>
         ) : <Column role="none" />}
         <Button size="large" isDefault isDisabled={isBusy || !onContinue}
           testID={isWelcome ? "setup-start" : "setup-next"} onPress={onContinue}>
