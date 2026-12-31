@@ -31,6 +31,8 @@ FILES = os.environ.get("KIT_JOB_FILES") or o.OUT
 ESC, ENTER, HOME, UP, END, DOWN, RIGHT, KEY_Z = 1, 28, 102, 103, 107, 108, 106, 44
 # A row and a strip, and the room above and below the rows: the menu's 1 pt border and py-1.
 ROW, PAD = 24, 5
+# The room an arrow has at an end of a menu's list, and so how high its mask is (`end_strips`).
+STRIP = 28
 
 
 # A highlighted row's top, in a list `m`: the first row's place, the last's, and the last's above
@@ -359,14 +361,14 @@ def masked(r, img, say=None):
 
     out = {}
     for end, first, step in (("top", int(y + PAD), 1), ("bottom", int(y + h - PAD) - 1, -1)):
-        lines = {}
-        for line in range(0, 2 * ROW):
-            ref = ink(first + step * (line + 6 * ROW))
-            if ref > 1.7:
-                lines[line] = (ink(first + step * line), ref)
-        gone = [line for line, (i, ref) in lines.items() if i < 0.93 * ref]
+        refs = {line: ink(first + step * (line + 6 * ROW)) for line in range(0, 2 * ROW)}
+        # Lines with little ink in them (a letter's edge) say nothing sure on a ground that is not
+        # one colour.
+        lines = {line: (ink(first + step * line), ref) for line, ref in refs.items() if ref > max(1.7, 0.25 * max(refs.values()))}
+        gone = [line for line, (i, ref) in lines.items() if i < 0.8 * ref]
         height = max(gone) + 1 if gone else 0
-        inside = [v for line, v in lines.items() if line < ROW - 1]
+        # How strong it is, clear of the list's own edge, which cuts a row short by itself.
+        inside = [v for line, v in lines.items() if 4 <= line < ROW - 1]
         kept = [i / ref for i, ref in inside]
         share = 1 - sum(i for i, _ in inside) / sum(ref for _, ref in inside) if inside else 0.0
         out[end] = (height, share, max(kept) - min(kept) if kept else 0.0)
@@ -385,7 +387,7 @@ def arrow(r, img, end):
 
 
 def mask(r, path):
-    """The mask under an arrow, frame by frame: one row high from the first frame it shows to the
+    """The mask under an arrow, frame by frame: one arrow area high from the first frame it shows to the
     last, coming in with the arrow in opacity alone over a row of scroll, none at an end."""
     def margin():
         # In the menu's margin at its end edge: scrolls go to the menu, no row is highlighted, and
@@ -421,9 +423,9 @@ def mask(r, path):
         full = frames[-1][2]
         for n, m, a in frames:
             row(end, n, m, a / full if full else 0)
-        tall = [(n, m[0]) for n, m, _ in frames if m[0] > ROW]
+        tall = [(n, m[0]) for n, m, _ in frames if m[0] > STRIP]
         check(f"long.{path}.mask-{end}-height", not tall and frames[0][1][0] == 0 and frames[-1][1][1] > 0.93,
-              f"frames with a mask taller than {ROW} points (scroll, height): {tall}")
+              f"frames with a mask taller than {STRIP} points (scroll, height): {tall}")
         uneven = [(n, round(m[2], 2)) for n, m, _ in frames if m[2] > 0.12]
         off = [(n, round(m[1], 2), round(a / full, 2)) for n, m, a in frames if full and abs(m[1] - a / full) > 0.2]
         between = [n for n, m, _ in frames if 0.15 < m[1] < 0.85]
@@ -440,8 +442,8 @@ def mask(r, path):
         for end in ("top", "bottom"):
             for n, m in enumerate(frames):
                 row(f"{name}-{end}", n, m[end])
-        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > ROW]
-        check(f"long.{path}.mask-{name}", not tall, f"pictures with a mask taller than {ROW} points (picture, end, height): {tall}")
+        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > STRIP]
+        check(f"long.{path}.mask-{name}", not tall, f"pictures with a mask taller than {STRIP} points (picture, end, height): {tall}")
         r.shut("long-menu")
 
     def by_wheel():
@@ -473,11 +475,11 @@ def mask(r, path):
         for end in ("top", "bottom"):
             for n, m in enumerate(frames):
                 row(f"opening-{name}-{end}", n, m[end])
-        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > ROW]
+        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > STRIP]
         ends = ("bottom",) if name == "long" else ("top", "bottom")
         last = frames[-1]
         check(f"long.{path}.mask-opening-{name}", not tall and all(last[e][1] > 0.93 for e in ends),
-              f"taller than {ROW} points (picture, end, height) {tall}; the last one {last}")
+              f"taller than {STRIP} points (picture, end, height) {tall}; the last one {last}")
         r.shut(node)
 
 
