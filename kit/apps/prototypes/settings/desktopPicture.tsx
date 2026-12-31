@@ -7,7 +7,7 @@
 // the second window comes into view as there is room for it. Hidden from assistive technology.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { WallpaperArt } from "./wallpaperArt.tsx";
+import { FadingWallpaper } from "./fadingWallpaper.tsx";
 
 //
 // Constants.
@@ -103,7 +103,7 @@ export const DesktopPicture: FC<DesktopPictureProps> = props => {
 
   return (
     <Frame role="none" style={{ abs: [0, 0], w, h }}>
-      <WallpaperArt id={wallpaper} w={w} h={h} />
+      <FadingWallpaper id={wallpaper} w={w} h={h} />
       {hasWindows && hasSecondWindow ? <WindowPicture x={112 * u} y={36 * u} w={104 * u} h={70 * u} unit={u} isDark={isDark} accent={accent} /> : null}
       {hasWindows ? <WindowPicture x={16 * u} y={17 * u} w={128 * u} h={74 * u} unit={u} isDark={isDark} accent={accent} /> : null}
       <Shape role="none" style={{ abs: [0, 0], w, h: 8 * u, ...fill("bar", isDark) }} />

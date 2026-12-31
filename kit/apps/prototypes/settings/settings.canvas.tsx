@@ -321,20 +321,45 @@ const Updates: FC = () => {
 };
 export const Maintenance = entry("Settings: Maintenance", () => <Updates />, OPTIONS);
 
-// The third tab of Agents, laid out two ways (owner, 2026-12-30: "an agents spending/limits tab").
-const Spending: FC = () => {
-  const [layout, setLayout] = useState("A");
+// One agent's page, a step in from the list on Agents' first tab (owner, 2026-12-31).
+export const AgentsOne = entry("Settings: Agents, one agent", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Paid as you go: what it spent, its own limit</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "agents", agent: "claude-work" }} width={W} height={H} testID="settings-agent-paid" />
+      </Labelled>
+      <Labelled><Caption>On a plan: how much is used, where to stop</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "agents", agent: "claude-personal" }} width={W} height={H} testID="settings-agent-plan" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Back returns to the list, the only one there is. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
+
+// The tabs over a long page, two ways to draw what is behind them (owner, 2026-12-31).
+const TabsOver: FC = () => {
+  const [back, setBack] = useState<"blur" | "material">("blur");
   return (
     <Page>
-      <Labelled><Caption>Two layouts. A (my pick) sets each limit on the page; in B an account's own limit is a step in.</Caption>
-        <SegmentedControl label="Layout" options={[{ value: "A", label: "A" }, { value: "B", label: "B" }]} value={layout} testID="settings-spending-layout" onChange={setLayout} />
-        <Settings key={layout} structure="rooms" initialPlace={{ area: "agents", thing: "agentSpending" }} initialValues={{ "agents.spendingLayout": layout }} width={W} height={H} testID="settings-spending" />
-      </Labelled>
-      <Note $width="window">{`Money counts only what is paid by use. A plan has a fixed price, so it shows how much of its allowance is used and when that starts again. B's rows go in; those pages are not drawn. ${FAKE}`}</Note>
+      <SegmentedControl label="Behind the tabs" options={[{ value: "blur", label: "A. Blur" }, { value: "material", label: "B. Material" }]} value={back} testID="settings-tabs-back" onChange={setBack} />
+      <Apart>
+        <Labelled><Caption>Scrolled: colored rows under the tabs</Caption>
+          <Settings key={`${back}-apps`} structure="rooms" tabsBack={back} initialPlace={{ area: "apps" }} initialScroll={90} width={W} height={320} testID="settings-tabs-apps" />
+        </Labelled>
+        <Labelled><Caption>Scrolled: a graph under the tabs</Caption>
+          <Settings key={`${back}-battery`} structure="rooms" tabsBack={back} initialPlace={{ area: "battery" }} initialScroll={300} width={W} height={H} testID="settings-tabs-battery" />
+        </Labelled>
+      </Apart>
+      <Apart>
+        <Labelled><Caption>At the top: nothing behind them</Caption>
+          <Settings key={`${back}-top`} structure="rooms" tabsBack={back} initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-tabs-top" />
+        </Labelled>
+      </Apart>
+      <Note $width="apart">{`Scroll any of them. A is drawn in five steps, since the renderer has no blur that changes across an element. ${FAKE}`}</Note>
     </Page>
   );
 };
-export const AgentsSpending = entry("Settings: Agents, spending", () => <Spending />, OPTIONS);
+export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <TabsOver />, { group: GROUP, size: [1904, 1700], padding: 24, background: "sunken" });
 
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");

@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentSpending" | "time";
+  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "time";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -51,8 +51,6 @@ export interface Setting {
 }
 
 export interface SettingGroup {
-  /** Shown only in this one of the two layouts of Agents' Spending that are compared. */
-  readonly onlyIn?: "A" | "B";
   readonly title?: string;
   readonly footnote?: string;
   /** Its title on a computer with no battery, where the usual one says nothing there. */
@@ -89,7 +87,7 @@ const custom: Control = { kind: "custom" };
 
 // On two pages, last on each (owner, T372: "let's just duplicate the "languages you type in section" in
 // both "Keyboard" and "Language & Time", at the end in both cases."): one group, so one set of values.
-const TYPING_LANGUAGES: SettingGroup = { title: "Languages You Type In", footnote: "Control-Space goes to the next one, and the menu bar shows which is on.", items: [
+const TYPING_LANGUAGES: SettingGroup = { title: "Languages You Type In", footnote: "Control-Space switches between them.", items: [
   { id: "kb.addLayout", title: "Add a Language", control: button("Add…"), also: ["add keyboard", "add layout", "new language", "german keyboard", "french keyboard", "spanish keyboard"] },
   { id: "kb.layouts", title: "Languages You Type In", control: custom, also: ["keyboard language", "keyboard layout", "layout", "azerty", "qwertz", "input source", "input method", "typing method", "pinyin", "hangul", "chinese", "korean", "dvorak"] },
 ] };
@@ -101,7 +99,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
         { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks"] },
-        { id: "net.signInPages", title: "Help With Public Wi-Fi", description: "Opens a café or hotel network’s sign-in page for you.", control: on(), also: ["captive portal", "sign-in pages", "hotel wifi", "public wifi", "login page", "connectivity check"] },
+        { id: "net.signInPages", title: "Help With Public Wi-Fi", description: "Opens a café’s or hotel’s sign-in page for you.", control: on(), also: ["captive portal", "sign-in pages", "hotel wifi", "public wifi", "login page", "connectivity check"] },
       ] },
       { title: "Networks in Range", items: [
         { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet", "wifi password"] },
@@ -129,9 +127,9 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Remote Access", items: [
         { id: "net.vpn", title: "VPN", control: link("Off"), also: ["vpn", "work network", "tunnel"] },
-        { id: "net.private", title: "Reach Your Devices From Anywhere", description: "Your computers and phones work as if they were at home, through a service such as Tailscale.", control: link("Not Set Up"), also: ["private network", "tailscale", "mesh", "zerotier", "wireguard"] },
+        { id: "net.private", title: "Reach Your Devices From Anywhere", description: "Through a service such as Tailscale.", control: link("Not Set Up"), also: ["private network", "tailscale", "mesh", "zerotier", "wireguard"] },
       ] },
-      { title: "Shared Folders", footnote: "Folders on other computers and network drives, as places in Files.", items: [
+      { title: "Shared Folders", footnote: "They show as places in Files.", items: [
         { id: "net.shares", title: "Shared Folders", control: link("2"), also: ["nas", "smb", "server", "network drive", "windows share"] },
         { id: "net.connectShare", title: "Connect to a Shared Folder", control: button("Connect…"), also: ["connect to server", "map network drive"] },
       ] },
@@ -158,7 +156,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "display.scale", title: "Size", control: custom, also: ["scale", "scaling", "resolution", "everything bigger", "more space", "zoom", "hidpi", "retina"] },
         { id: "display.brightness", title: "Brightness", control: slider(0.7, ["Dimmer", "Brighter"]), also: ["dim", "brighter screen"] },
-        { id: "display.autoBrightness", title: "Adjust Brightness Automatically", description: "The screen and any keyboard light follow the light in the room.", control: on(), also: ["auto brightness", "automatic brightness", "ambient light", "light sensor", "keyboard light", "keyboard backlight", "backlit keys"] },
+        { id: "display.autoBrightness", title: "Adjust Brightness Automatically", description: "Follows the light in the room.", control: on(), also: ["auto brightness", "automatic brightness", "ambient light", "light sensor", "keyboard light", "keyboard backlight", "backlit keys"] },
         { id: "display.refresh", title: "Refresh Rate", control: select("Adaptive", ["Adaptive", "120 Hz", "60 Hz"]), also: ["hz", "smooth"] },
         { id: "display.color", title: "Color", control: select("Automatic", ["Automatic", "Standard", "Wide"]), also: ["color profile", "srgb", "p3", "calibrate"] },
       ] },
@@ -244,7 +242,7 @@ export const THINGS: readonly Thing[] = [
         { id: "notif.previews", title: "Show Previews", control: select("When Unlocked", ["Always", "When Unlocked", "Never"]), also: ["hide message content"] },
         { id: "notif.lock", title: "On the Lock Screen", control: on() },
       ] },
-      { title: "Apps", footnote: "An app asks before it sends its first notification.", items: [
+      { title: "Apps", footnote: "New apps ask first.", items: [
         { id: "notif.apps", title: "Apps", control: custom, also: ["stop notifications", "app notifications", "turn off notifications", "too many notifications"] },
       ] },
     ],
@@ -327,8 +325,8 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Signing In", items: [
         { id: "you.require", title: "Ask for Password", control: select("Immediately", ["Immediately", "After 5 Minutes", "After 1 Hour"]), also: ["lock", "screen lock", "after sleep", "require password"] },
-        { id: "you.fingerprint", title: "Fingerprint", description: "Unlocks the lock screen. Signing in always takes your password.", control: link("1 finger"), also: ["touch id", "biometric"] },
-        { id: "you.automatic", title: "Sign In Automatically", description: "Your password unlocks your files, so it is asked at every start.", control: infoValue("Not Available"), also: ["auto login", "skip password"] },
+        { id: "you.fingerprint", title: "Fingerprint", description: "Signing in still needs your password.", control: link("1 finger"), also: ["touch id", "biometric"] },
+        { id: "you.automatic", title: "Sign In Automatically", description: "Your password unlocks your files.", control: infoValue("Not Available"), also: ["auto login", "skip password"] },
       ] },
       { title: "Sync", footnote: "Only you can read your synced passwords, notes and settings.", items: [
         { id: "sync.on", title: "Sync Across Your Computers", control: infoValue("Coming Soon"), also: ["cloud", "sync"] },
@@ -377,7 +375,7 @@ export const THINGS: readonly Thing[] = [
     groups: [
       { items: [
         { id: "updates.status", title: "System", control: custom, also: ["update", "check for updates", "software update", "new version", "install update", "upgrade"] },
-        { id: "updates.auto", title: "Install Updates Automatically", description: "A new version starts the next time you restart.", control: on() },
+        { id: "updates.auto", title: "Install Updates Automatically", description: "It starts at your next restart.", control: on() },
       ] },
       { items: [
         { id: "updates.previous", title: "Go Back", control: custom, also: ["rollback", "downgrade", "previous version", "undo update", "bad update", "revert"] },
@@ -407,10 +405,10 @@ export const THINGS: readonly Thing[] = [
         { id: "apps.pdf", title: "PDF Documents", control: select("Preview", ["Preview", "Browser"]), also: ["open with", "file association", "default app", "pdf"] },
       ] },
       { title: "Updates", items: [
-        { id: "updates.apps", title: "Update Apps Automatically", description: "The Software app too. Open apps use the new version the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
-        { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
+        { id: "updates.apps", title: "Update Apps Automatically", description: "Open apps change the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
+        { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Only apps that reopen just as you left them.", control: on() },
       ] },
-      { title: "Opening at Sign-In and in the Background", footnote: "Nothing runs unseen: an app that keeps running shows its icon in the menu bar.", items: [
+      { title: "Opening at Sign-In and in the Background", footnote: "An app that keeps running shows in the menu bar.", items: [
         { id: "apps.signIn", title: "Open at Sign-In", control: link("2 apps"), also: ["startup apps", "login items", "autostart", "launch at login", "slow startup"] },
         { id: "apps.background", title: "Running in the Background", control: link("1 app"), also: ["background apps", "menu bar apps"] },
       ] },
@@ -423,7 +421,7 @@ export const THINGS: readonly Thing[] = [
         { id: "privacy.kinds", title: "By Kind", control: custom, also: ["camera", "microphone", "screen recording", "location", "which app uses camera", "permissions", "app permissions"] },
       ] },
       { items: [
-        { id: "privacy.indicators", title: "Camera and Microphone Light", description: "When an app uses the camera, the microphone or records the screen, a light shows in the menu bar. It is always on.", control: infoValue("Always Shown"), also: ["green dot", "orange dot", "is my camera on", "recording indicator"] },
+        { id: "privacy.indicators", title: "Camera and Microphone Light", description: "A light in the menu bar shows camera, microphone or screen use.", control: infoValue("Always Shown"), also: ["green dot", "orange dot", "is my camera on", "recording indicator"] },
       ] },
       { title: "Your Files and Passwords", items: [
         { id: "you.encryption", title: "Encryption", control: infoValue("On, with your password"), also: ["filevault", "bitlocker", "encrypt"] },
@@ -442,6 +440,11 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "agents.open", title: "Your Agents and Their Work", control: button("Open Agents…"), also: ["agent manager"] },
       ] },
+      { title: "This Month", footnote: "At a limit, agents stop and ask you.", items: [
+        { id: "agents.spendMonth", title: "Spent This Month", control: custom, also: ["agent cost", "tokens", "money", "usage", "spending"] },
+        { id: "agents.monthLimit", title: "Limit for All Agents", control: select("$60 a Month", ["$20 a Month", "$60 a Month", "$200 a Month", "No Limit"]), also: ["spending limit", "budget", "agent limits"] },
+        { id: "agents.tell", title: "Tell Me", control: select("At 80% of a Limit", ["At Half of a Limit", "At 80% of a Limit", "Only at a Limit"]), also: ["spending alert", "warn me", "notify cost"] },
+      ] },
       { title: "When You Start an Agent", items: [
         { id: "agents.default", title: "Account", control: select("Claude Code, Personal", ["Claude Code, Personal", "Claude Code, Work", "Codex, Work"]), also: ["default agent", "harness"] },
         { id: "agents.nearLimit", title: "When an Account Nears Its Limit", control: select("Ask Me", ["Ask Me", "Go On With Another Account", "Stop"]), also: ["agent limit", "usage limit", "rate limit", "switch account", "quota"] },
@@ -455,9 +458,9 @@ export const THINGS: readonly Thing[] = [
   {
     id: "agentAccess", title: "Access", icon: bot, hue: "green", summary: "Your files, 2 apps", essentials: 2, also: ["agent permissions"],
     groups: [
-      { title: "Files and Internet", footnote: "Whatever an agent reads is also read by the company that runs its model.", items: [
-        { id: "agents.files", title: "Your Files", description: "Where an agent may read and change files. Each folder can be left out.", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), also: ["what can agents see", "agent access", "agent files", "agent permissions"] },
-        { id: "agents.network", title: "The Internet", description: "Its own provider and the usual places for code are always allowed.", control: select("Ask for Other Sites", ["Ask for Other Sites", "Any Site", "No Other Sites"]), also: ["agent network", "allowed sites"] },
+      { title: "Files and Internet", footnote: "The model’s company also reads what an agent reads.", items: [
+        { id: "agents.files", title: "Your Files", description: "Where an agent may read and change.", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), also: ["what can agents see", "agent access", "agent files", "agent permissions"] },
+        { id: "agents.network", title: "The Internet", description: "Its provider and code sites are always allowed.", control: select("Ask for Other Sites", ["Ask for Other Sites", "Any Site", "No Other Sites"]), also: ["agent network", "allowed sites"] },
         { id: "agents.push", title: "Sending Code to Your Repositories", control: select("Ask Each Time", ["Ask Each Time", "Allowed", "Not Allowed"]), also: ["git push", "github", "publish code"] },
       ] },
       { title: "Always So", items: [
@@ -465,30 +468,10 @@ export const THINGS: readonly Thing[] = [
         { id: "agents.never", title: "Passwords, Terminals, the Lock Screen, These Settings", control: infoValue("Never"), also: ["agent passwords"] },
       ] },
       { title: "Stopping", items: [
-        { id: "agents.stop", title: "Stop Every Agent", description: "One key stops them all at once, whatever is on the screen.", control: link("Control-Alt-Escape"), also: ["stop agents", "panic"] },
+        { id: "agents.stop", title: "Stop Every Agent", description: "Works whatever is on the screen.", control: link("Control-Alt-Escape"), also: ["stop agents", "panic"] },
       ] },
-      { title: "Your Apps", footnote: "An agent leaves your pointer and keyboard alone, and asks once for each app it uses.", items: [
+      { title: "Your Apps", footnote: "Agents ask once per app, and leave your pointer alone.", items: [
         { id: "agents.apps", title: "Your Apps", control: custom, also: ["computer use", "agent uses apps", "allow agent app"] },
-      ] },
-    ],
-  },
-  {
-    id: "agentSpending", title: "Spending", icon: bot, hue: "green", summary: "$46.20 this month", essentials: 2, also: ["agent limits", "agent cost", "budget"],
-    groups: [
-      { onlyIn: "A", title: "This Month", items: [
-        { id: "agents.spendMonth", title: "Spent This Month", control: custom, also: ["agent cost", "tokens", "money", "usage", "limit for one agent"] },
-      ] },
-      { onlyIn: "B", title: "This Month", items: [
-        { id: "agents.spendList", title: "Spent This Month", control: custom },
-      ] },
-      { title: "Monthly Limit", footnote: "At a limit, agents stop and ask you before they spend more.", items: [
-        { id: "agents.monthLimit", title: "All Agents Together", control: select("$60 a Month", ["$20 a Month", "$60 a Month", "$200 a Month", "No Limit"]), also: ["spending limit", "budget"] },
-      ] },
-      { onlyIn: "A", title: "Plans", footnote: "A plan costs the same however much agents work. Its company sets how much work it covers.", items: [
-        { id: "agents.plans", title: "Plans", control: custom, also: ["subscription", "quota", "allowance"] },
-      ] },
-      { items: [
-        { id: "agents.tell", title: "Tell Me", control: select("At 80% of a Limit", ["At Half of a Limit", "At 80% of a Limit", "Only at a Limit"]), also: ["spending alert", "warn me", "notify cost"] },
       ] },
     ],
   },
@@ -504,7 +487,7 @@ export const THINGS: readonly Thing[] = [
         { id: "battery.history", title: "Battery Level Over Time", control: custom, needsBattery: true, also: ["battery graph", "battery history", "usage over time", "screen on time", "screen time", "charging history"] },
         { id: "battery.lastSleep", title: "Last Sleep", control: custom, needsBattery: true, also: ["overnight", "lost overnight", "overnight drain", "used while asleep"] },
       ] },
-      { title: "What Used the Battery", footnote: "Estimates, from the time each app used the processor and the screen. What cannot be given to one app is counted as the system's.", items: [
+      { title: "What Used the Battery", footnote: "Estimates, from processor and screen time.", items: [
         { id: "battery.usage", title: "Battery Usage", control: custom, needsBattery: true, also: ["battery usage", "drain", "drained", "draining", "drains battery", "what uses battery", "this afternoon", "energy use", "power hungry"] },
       ] },
     ],
@@ -539,7 +522,7 @@ export const THINGS: readonly Thing[] = [
         { id: "power.afterCut", title: "Start Up After a Power Cut", control: off(), needsNoBattery: true, also: ["power failure", "turn on automatically", "outage"] },
       ] },
       { items: [
-        { id: "battery.lid", title: "Closing the Lid", description: "It stays on only while a monitor and the charger are both connected.", control: infoValue("Sleeps"), needsBattery: true, also: ["lid", "clamshell", "sleep"] },
+        { id: "battery.lid", title: "Closing the Lid", description: "Only with a monitor and the charger connected.", control: infoValue("Sleeps"), needsBattery: true, also: ["lid", "clamshell", "sleep"] },
       ] },
     ],
   },
@@ -555,7 +538,7 @@ export const THINGS: readonly Thing[] = [
     id: "reset", title: "Start Over", icon: rotateCcw, hue: "red", summary: "Reset your settings, or erase this computer", essentials: 1, also: ["reset", "erase"],
     groups: [
       { title: "Start Over", items: [
-        { id: "storage.resetMe", title: "Reset Your Apps and Settings", description: "Your files stay. Your apps' data and your settings go back to new.", control: custom, also: ["reset settings", "clean state"] },
+        { id: "storage.resetMe", title: "Reset Your Apps and Settings", description: "Your files stay. App data and settings go back to new.", control: custom, also: ["reset settings", "clean state"] },
         { id: "storage.erase", title: "Erase This Computer", description: "Everyone's files, apps and settings are removed.", control: custom, also: ["factory reset", "reset", "wipe", "start fresh", "as new", "sell computer"] },
       ] },
     ],
@@ -586,7 +569,7 @@ export const THINGS: readonly Thing[] = [
         { id: "about.name", title: "Name", control: link("Home Laptop"), also: ["computer name", "hostname", "rename computer"] },
         { id: "about.version", title: "Version", control: infoValue("1.4 (2026.12.18)"), also: ["os version", "what version"] },
         { id: "about.serial", title: "Serial Number", control: infoValue("R14-0427-1186") },
-        { id: "about.notices", title: "Notices", description: "The licenses of the software and data this system is made of.", control: link(), also: ["licenses", "licences", "open source", "legal", "acknowledgements", "credits", "attribution", "copyright"] },
+        { id: "about.notices", title: "Notices", description: "Licenses of this system’s software and data.", control: link(), also: ["licenses", "licences", "open source", "legal", "acknowledgements", "credits", "attribution", "copyright"] },
       ] },
     ],
   },

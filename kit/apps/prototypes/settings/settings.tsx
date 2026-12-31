@@ -13,15 +13,15 @@
 // a made-up laptop (useSystem.ts); rows that go to a page not drawn yet (a network's details,
 // keyboard shortcuts, learned words) do nothing; nothing is applied to the system.
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Back, CommandWindow, defineShortcuts, Forward, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, useCommandRegistry } from "@rouge-kit/commands";
 import { PageCommands } from "./pageCommands.tsx";
 import { usePagePlace, type Place } from "./usePagePlace.ts";
-import { NavigationButtons, Row, SearchField, SegmentedControl, WindowContent, WindowFrame, WindowHeader } from "@rouge-kit/components";
+import { NavigationButtons, SearchField, SegmentedControl, Sidebar, SplitView, WindowContent, WindowFrame, WindowHeader, type SidebarSection } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
-import { areasOf, contentsOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
+import { areasOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
 import { hasShown, isShown, summaryOf, titleOf } from "./shown.ts";
@@ -30,9 +30,10 @@ import { RowWidthContext } from "./useRowWidth.ts";
 import { ScreensContext, useScreens } from "./useScreens.ts";
 import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
-import { AreaRow } from "./areaRow.tsx";
+import { AgentPage } from "./agentPage.tsx";
+import { AgentViewContext } from "./agent-view.ts";
 import { HomePage } from "./homePage.tsx";
-import { PartRow } from "./partRow.tsx";
+import { PinnedTabs, type TabsBack } from "./pinnedTabs.tsx";
 import { RoomPage } from "./roomPage.tsx";
 import { ScreenViewContext } from "./screen-view.ts";
 import { SearchResults } from "./searchResults.tsx";
@@ -54,6 +55,10 @@ export interface SettingsProps {
   readonly initialPlace?: Place;
   readonly initialQuery?: string;
   readonly initialMark?: string;
+  /** Where the page is scrolled to when the window opens, in points (a canvas entry's). */
+  readonly initialScroll?: number;
+  /** What is behind the tabs when a page scrolls under them (compared on the canvas). */
+  readonly tabsBack?: TabsBack;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
   readonly initialValues?: Readonly<Record<string, SettingValue>>;
   readonly width?: number;
@@ -66,23 +71,6 @@ export interface SettingsProps {
 // Style.
 //
 
-const Body = tiwi.view`
-  flex
-  flex-row
-  w-full
-  h-full
-  min-h-0
-`;
-
-const SidePane = tiwi.view`
-  flex
-  flex-col
-  w-[236px]
-  shrink-0
-  h-full
-  gap-1
-`;
-
 // What takes the keys typed with nothing clicked: everything but the search field.
 const Keys = tiwi.view`
   flex
@@ -92,44 +80,31 @@ const Keys = tiwi.view`
   min-w-0
 `;
 
-const AreaScroll = tiwi.scroll`
+// The page, with the area's tabs over its top: it scrolls under them.
+const Page = tiwi.view`
+  relative
+  flex
+  flex-col
   grow
   min-h-0
-  pb-2
-`;
-
-// One area with its tabs, when they are in the sidebar: what is brought into view when it opens.
-const AreaSpot = tiwi.view`
-  flex
-  flex-col
-  gap-px
-`;
-
-const Group = tiwi.view`
-  flex
-  flex-col
-  gap-px
-
-  ${{
-    spaced: "pt-3",
-  }}
-`;
-
-// The area's parts, one shown at a time: in the middle under the page's name, and still while the
-// page scrolls, so that the way to the others is always in sight.
-const Tabs = tiwi(Row)`
-  justify-center
-  shrink-0
   w-full
-  px-6
-  pt-2
-  pb-3
 `;
 
 const PageScroll = tiwi.scroll`
   grow
   min-h-0
   w-full
+
+  ${{
+    // The scroll bar starts under the tabs, as the content does at rest.
+    under: "scroll-bar-inset-t-11",
+  }}
+`;
+
+// The room the tabs take over the top of the page: what is under them at rest is nothing.
+const TabsRoom = tiwi.view`
+  h-11
+  shrink-0
 `;
 
 const HomeSearch = tiwi.view`
@@ -156,8 +131,11 @@ const KEYMAP = defineShortcuts([Back, Forward], {
 
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
+// The sidebar's widths, as Files has them.
+const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
+
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, tabsBack = "blur", width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -181,6 +159,9 @@ export const Settings: FC<SettingsProps> = props => {
     if (at.app != null) {
       return [{ area: at.area, thing: at.thing }, at];
     }
+    if (at.agent != null) {
+      return [{ area: at.area }, at];
+    }
     if (at.screen != null || (at.thing != null && (layout === "rows" || holder == null || tabHolding(holder, at.thing) == null))) {
       return [{ area: at.area }, at];
     }
@@ -192,8 +173,7 @@ export const Settings: FC<SettingsProps> = props => {
   const [query, setQuery] = useState(initialQuery);
   const [mark, setMark] = useState<string | undefined>(initialMark);
   const keysRef = useRef<HostNode>(null);
-  const areasRef = useRef<HostNode>(null);
-  const openAreaRef = useRef<HostNode>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
 
   const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system) && homeOf(structure, h.placed.setting.id) != null), [query, structure, battery, system]);
   const places = useMemo(() => searchThings(query).map((t) => ({
@@ -204,19 +184,6 @@ export const Settings: FC<SettingsProps> = props => {
   const isSearching = query.trim() !== "";
 
   // The keys go to the window's content from the start, so that typing needs no click first.
-  // An area opened from somewhere else (search, another app, a small window) is brought into view.
-  useEffect(() => {
-    const show = async () => {
-      if (!areasRef.current || !openAreaRef.current) return;
-      const [list, row, at] = await Promise.all([native.rect(areasRef.current), native.rect(openAreaRef.current), native.scroll(areasRef.current)]);
-      if (!list || !row || !at || !areasRef.current) return;
-      const above = list[1] - row[1], below = row[1] + row[3] - (list[1] + list[3]);
-      if (above > 0) native.scrollTo(areasRef.current, 0, Math.max(0, at[1] - above - 8));
-      else if (below > 0) native.scrollTo(areasRef.current, 0, at[1] + below + 8);
-    };
-    void show();
-  }, [place.area]);
-
   useEffect(() => {
     if (keysRef.current) {
       native.focus(keysRef.current);
@@ -337,7 +304,8 @@ export const Settings: FC<SettingsProps> = props => {
     pages.swap({ area: place.area, thing });
   };
 
-  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (screenIn?.name ?? page?.title ?? strings.appName);
+  const agent = place.agent == null ? undefined : system.agentAccounts.find((a) => a.id === place.agent);
+  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : agent != null ? `${agent.program}, ${agent.name}` : (screenIn?.name ?? page?.title ?? strings.appName);
   const search = (
     <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : undefined} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
       onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
@@ -348,6 +316,8 @@ export const Settings: FC<SettingsProps> = props => {
       onOpen={open} onOpenThing={openThing} onChange={setValue} />
   ) : place.app != null ? (
     <AppPage appId={place.app} values={values} markedId={mark} testID={`${testID}-app`} onChange={setValue} />
+  ) : agent != null ? (
+    <AgentPage accountId={agent.id} values={values} testID={`${testID}-agent`} onChange={setValue} />
   ) : page != null ? (
     <RoomPage key={place.screen ?? page.id} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue}
       onOpenThing={(id) => { setMark(undefined); pages.show({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); pages.show({ ...place, app: id }); }} />
@@ -355,70 +325,83 @@ export const Settings: FC<SettingsProps> = props => {
     <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => pages.show({ area: id })} />
   );
 
-  const tabs = layout === "tabs" && part != null && place.app == null && !isSearching ? (
-    <Tabs role="none">
+  const hasTabs = layout === "tabs" && part != null && place.app == null && place.agent == null && !isSearching;
+  // Each page starts at its top: its own scroller, and nothing is under the tabs until it is scrolled.
+  const pageKey = `${isSearching ? "search" : ""}/${place.area}/${part?.thing ?? place.thing}/${place.app}/${place.agent}/${place.screen}`;
+  const [scrolled, setScrolled] = useState(() => (initialScroll == null ? undefined : pageKey));
+  const tabs = hasTabs ? (
+    <PinnedTabs back={tabsBack} isUnder={scrolled === pageKey} testID={`${testID}-pinned`}>
       <SegmentedControl label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
-    </Tabs>
+    </PinnedTabs>
   ) : null;
+
+  const scrolling = (
+    <Page role="none">
+      <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
+        <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null ? undefined : { offset: initialScroll }}
+          onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
+          {hasTabs ? <TabsRoom role="none" /> : null}
+          {content}
+        </PageScroll>
+      </Keys>
+      {tabs}
+    </Page>
+  );
+
+  // The library's sidebar, as Files has it: the areas, and with the parts in the sidebar, the open
+  // area's parts under it.
+  const sections: SidebarSection[] = structure.groups.map((group, gi) => ({
+    id: `group-${gi}`,
+    items: group.areas.map((a) => ({
+      id: a.id,
+      label: named(a).title,
+      icon: a.icon,
+      children: layout === "sidebar" && !isSearching && a.id === place.area ? parts.map((b) => ({ id: `part:${b.thing}`, label: tabOf(b) })) : undefined,
+    })),
+  }));
+  const selected = isSearching ? null : layout === "sidebar" && part != null ? `part:${part.thing}` : place.area ?? null;
 
   // What a section's row has left for a picture: the window without its sidebar, a page of 620 points at
   // most, its margins and the row's own.
-  const rowWidth = Math.min(620, width - (isHome ? 16 : 244)) - 72;
+  const rowWidth = Math.min(620, width - (isHome ? 16 : sidebarWidth + 8)) - 72;
 
   return (
     <CommandWindow registry={registry}>
     <PageCommands canGoBack={isSearching || pages.canGoBack} canGoForward={pages.canGoForward} onBack={back} onForward={forward} />
     <ScreensContext.Provider value={screens}>
     <ScreenViewContext.Provider value={{ shownId: place.screen, onShow: showScreen }}>
+    <AgentViewContext.Provider value={(id) => { setMark(undefined); pages.show({ area: place.area, agent: id }); }}>
     <RowWidthContext.Provider value={rowWidth}>
     <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} layout="unified" testID={testID} header={
       <WindowHeader title={title} startButtons={<NavigationButtons testID={`${testID}-nav`} />} search={isHome ? undefined : search} testID={`${testID}-header`} />
     }>
-      <Body role="none">
-        {!isHome ? (
-          <SidePane role="none">
-            <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-              <AreaScroll ref={areasRef} role="list" aria-label={strings.areas} testID={`${testID}-areas`}>
-                {structure.groups.map((group, gi) => (
-                  <Group key={gi} role="none" $spaced={gi > 0}>
-                    {group.areas.map((a) => {
-                      const isOpen = !isSearching && a.id === place.area;
-                      const partRows = isOpen && layout === "sidebar" ? parts : [];
-                      return (
-                        <AreaSpot key={a.id} ref={isOpen ? openAreaRef : undefined} role="none">
-                          <AreaRow area={named(a)} contents={structure.showsContents ? contentsOf(named(a)) : undefined} initials={a.isOwnAccount ? system.userInitials : undefined}
-                            isSelected={isOpen && partRows.length === 0} testID={`${testID}-area-${a.id}`} onPress={() => openArea(a.id)} />
-                          {partRows.map((b) => (
-                            <PartRow key={b.thing} title={tabOf(b)} isSelected={b === part} testID={`${testID}-part-${b.thing}`} onPress={() => showPart(b.thing)} />
-                          ))}
-                        </AreaSpot>
-                      );
-                    })}
-                  </Group>
-                ))}
-              </AreaScroll>
-            </Keys>
-          </SidePane>
-        ) : null}
-        {isHome ? (
-          <WindowContent isAlone testID={`${testID}-content`}>
-            {place.area == null || isSearching ? <HomeSearch role="none">{search}</HomeSearch> : null}
-            {tabs}
-            <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-              <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
-            </Keys>
-          </WindowContent>
-        ) : (
-          <WindowContent testID={`${testID}-content`}>
-            {tabs}
-            <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>
-              <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
-            </Keys>
-          </WindowContent>
-        )}
-      </Body>
+      {isHome ? (
+        <WindowContent isAlone testID={`${testID}-content`}>
+          {place.area == null || isSearching ? <HomeSearch role="none">{search}</HomeSearch> : null}
+          {scrolling}
+        </WindowContent>
+      ) : (
+        <SplitView testID={`${testID}-split`} onResize={(_, next) => setSidebarWidth(next)} panes={[
+          {
+            id: "sidebar",
+            label: strings.areas,
+            width: sidebarWidth,
+            minWidth: MIN_SIDEBAR_WIDTH,
+            maxWidth: MAX_SIDEBAR_WIDTH,
+            isSidebar: true,
+            content: (
+              <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
+                <Sidebar label={strings.areas} sections={sections} selected={selected} expanded={place.area == null ? [] : [place.area]}
+                  testID={`${testID}-area`} onSelect={(id) => (id.startsWith("part:") ? showPart(id.slice(5) as ThingId) : openArea(id))} />
+              </Keys>
+            ),
+          },
+          { id: "content", label: title, minWidth: 480, content: scrolling },
+        ]} />
+      )}
     </WindowFrame>
     </RowWidthContext.Provider>
+    </AgentViewContext.Provider>
     </ScreenViewContext.Provider>
     </ScreensContext.Provider>
     </CommandWindow>

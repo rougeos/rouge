@@ -11,6 +11,8 @@ export interface Place {
   readonly thing?: ThingId;
   /** An app's page, opened from the list of apps. */
   readonly app?: string;
+  /** An agent's account, gone into from the list of them. */
+  readonly agent?: string;
   /** The screen gone into, where there are several (screen-view.ts). */
   readonly screen?: string;
 }
@@ -30,7 +32,7 @@ export interface PagePlaceController {
 /** The places a window keeps; older ones are dropped. */
 const KEPT = 50;
 
-const isSame = (a: Place, b: Place) => a.area === b.area && a.thing === b.thing && a.app === b.app && a.screen === b.screen;
+const isSame = (a: Place, b: Place) => a.area === b.area && a.thing === b.thing && a.app === b.app && a.agent === b.agent && a.screen === b.screen;
 
 export const usePagePlace = controller(function usePagePlace(start: readonly Place[]): PagePlaceController {
   const [{ stack, at }, setKept] = useState(() => ({ stack: start, at: start.length - 1 }));

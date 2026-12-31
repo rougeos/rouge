@@ -29,12 +29,13 @@ How it came to this:
 - The owner's answer of 2026-12-28 ("This is going in the right direction.") moved the rest: apps in two tabs, all of the agents' settings, the battery's health apart, the typing languages on a tab, no shortcuts at the end of a page, and System & Updates in two areas.
 - The owner's answer of 2026-12-29 made "Account" one area with the other users on its third tab, made System & Updates **Maintenance**, which opens on Updates, put the typing languages on two pages, took every shortcut out, and asked for search at the top of the window, a Screen page that follows what is connected, and Agents' third tab anew (§3).
 - The owner's answer of 2026-12-30 (of iteration 12) asked for how often a backup is made, one System tab for About and Start Over, and another Power page for a computer with no battery. Agents had no third tab for that round; later that day the owner asked for one for spending and limits.
+- The owner's answer of 2026-12-31 asked for one line under a row or a section unless there is a strong reason (File History), the library's standard sidebar, tabs that stay over a long page, a wallpaper change that fades, and no spending tab for agents: a sum and the shared limit on the main page, the rest on each agent's own page.
 
 "Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
 
 ### Account
 
-"We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others, with the person's picture where the tile is.
+"We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others (the standard sidebar draws a line icon; it cannot draw the person's picture yet).
 
 - **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available". **Sync** is shown as "Coming Soon", with nothing to press (owner, 2026-12-28).
 - **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. A section at the end of You, with no tab of its own (owner, 2026-12-30: "Let's have internet accounts be at the end of You."). D92, spec 17, D149, D150, Q148, Q208, Q209.
@@ -108,11 +109,12 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 ### Agents
 
-Three tabs: Accounts, Access and Spending (§3, "Agents' third tab"). Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
+Two tabs: Accounts and Access (§3, "Agents' spending"). Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
 
 - **Accounts**: the way into the Agents app; which account a new agent uses and what happens as one nears its limit; then the accounts, with adding one in their section (owner, 2026-12-29: "Add an agent should be closer to the actual accounts."), each with the program, the address and what is used of it. A figure the provider does not give is said to be not known (D512; what happens at the limit is open, T746). One that is signed out has the way back in.
 - **Access**: your files (D23), the internet, sending code out; then what no choice changes: asked each time before something that cannot be undone or that goes to someone else, and never the passwords, terminals and these settings (D437); the one key that stops them all (D437; which key is a proposal); then each app, asked for once (D437).
-- **Spending** (a proposal; owner, 2026-12-30: "an agents spending/limits tab would be cool"): what was spent this month and by which account; a monthly limit for all agents together and one for an account; at a limit agents stop and ask; when to be told. Money counts only what is paid by use. A plan has a fixed price, so it shows how much of its allowance is used and when it starts again. Two layouts are drawn: A sets each limit on the page (lean), B is one list whose rows go in.
+- **This month** (a proposal; owner, 2026-12-31): on the Accounts tab, what was spent over all, the one monthly limit for all agents, and when to be told. At a limit agents stop and ask. Money counts only what is paid by use.
+- **An agent's own page**, a step in from its row (the only list of agents): what it spent this month and its own monthly limit, or, on a plan, how much of the plan is used, when it starts again and where to stop; how it is paid; signing out.
 
 ### Privacy
 
@@ -390,9 +392,13 @@ The owner, 2026-12-27: "I'm not yet convinced that having the different sections
 - An area of one part has no tabs: Screen, Sound, Notifications, Privacy, Accessibility.
 - Search goes to the right tab, and a result names it ("Storage › Backup").
 
-### Agents' third tab
+### Agents' spending
 
-The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back to the drawing board on that." Three answers were drawn: nothing, a Usage tab (what each account used, and a spending limit) and a While Away tab (being told, and sleep and battery). The area had none for one round. The owner, 2026-12-30: "Yes, an agents spending/limits tab would be cool." It is **Spending**; watching, stopping and reviewing agents stays in the Agents app.
+The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back to the drawing board on that." The area then had two tabs; a third, Spending, was drawn on 2026-12-30 ("an agents spending/limits tab would be cool"). The owner, 2026-12-31: "I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs." So there is no Spending tab. Watching, stopping and reviewing agents stays in the Agents app.
+
+### Tabs over a long page
+
+The owner, 2026-12-31: "Let's try maybe a progressive blur with the tabs fixed?" The tabs are fixed over the top of the page, which scrolls under them; nothing is drawn behind them until something is under them. The entry "Settings: tabs over a long page" draws two ways: **A**, a blur that grows toward the top (in five steps, since the renderer has one radius for a blur and no mask), and **B**, the window's material with a hairline. A blur that truly grows needs the renderer to take a radius that changes across an element.
 
 ### The Screen page
 
@@ -437,12 +443,14 @@ What the canvas entry "Settings: area icons (compare)" proposes:
 
 The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 areas. An outside drawing model drew them from a prompt that named nothing of this project (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, language, accounts, printer, agents, power); each SVG was read as untrusted text (only `svg` and `path` elements, no scripts, no references, no images). 13 are used (Wi-Fi is the shared set's own drawing since T676, with the weaker signals for the list of networks); they live in `glyphs.ts` for the round and would move into the icon set if A is chosen. Where neither a filled twin nor a drawn glyph exists (VPN, Dock), the line glyph is used on the tile; those want drawing too.
 
+The sidebar is now the library's standard one, which draws a line icon and no tile, no picture, no second line and no space between groups without titles. The tiles stay on the pages.
+
 ## 6. The open choices
 
 For the owner, with the lean:
 
 1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
-2. **Agents' Spending tab**: layout A (lean) or B (§3).
+2. **Behind the tabs**: the blur (lean) or the material (§3).
 3. **The area icons**: A (lean), B or C.
 4. **Where the photos come from**, and whether they ship in the image: with the owner.
 5. **Where the notices go**: (a) a row of Maintenance's System tab, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.

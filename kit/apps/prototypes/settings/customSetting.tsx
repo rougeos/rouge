@@ -196,7 +196,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
     }
     case "updates.previous":
       return (
-        <SectionRow label={strings.goBackTitle(system.update.previous)} detail={strings.goBackDetail(system.update.previous, system.update.previousDate)} isMarked={isMarked} testID={testID}>
+        <SectionRow label={strings.goBackTitle(system.update.previous)} detail={strings.goBackDetail} isMarked={isMarked} testID={testID}>
           <Button testID={`${testID}-button`} onPress={() => setIsGoingBack(true)}>{strings.goBackButton}</Button>
           {isGoingBack ? (
             <Dialog title={strings.goBackDialogTitle} description={strings.goBackDialogBody(system.update.previous, system.update.version)} confirmLabel={strings.goBackConfirm}
@@ -217,38 +217,10 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
           return { id: kind, title: kind, glyph: KIND_ICONS[i]!, detail: users.length > 0 ? users.join(", ") : "No apps", goesIn: true };
         })} />
       );
-    case "agents.spendMonth":
-    case "agents.spendList": {
-      // Money can only grow on what is paid by use; a plan's limit is its company's.
-      const paid = system.agentAccounts.filter((a) => a.state === "ready" && a.spent != null);
-      const total = `$${paid.reduce((sum, a) => sum + Number(a.spent!.slice(1)), 0).toFixed(2)}`;
-      const limitOf = (id: string) => String(get(`agents.limit.${id}`, id === "claude-work" ? "$40 a Month" : "No Limit"));
-      const isList = setting.id === "agents.spendList";
-      return (
-        <SectionRows>
-          <SectionRow label={strings.spentInMonth(total, system.agentMonth)} detail={strings.paidByUse} isMarked={isMarked} testID={`${testID}-total`} />
-          {paid.map((a) => (isList ? (
-            <SectionRow key={a.id} label={`${a.program}, ${a.name}`} detail={limitOf(a.id) === "No Limit" ? strings.noOwnLimit(a.spent!) : strings.stopsAt(a.spent!, limitOf(a.id).replace(" a Month", ""))} testID={`${testID}-${a.id}`} onPress={() => {}} />
-          ) : (
-            <SectionRow key={a.id} label={`${a.program}, ${a.name}`} detail={strings.spentThisMonth(a.spent!)} isLabelOfControl testID={`${testID}-${a.id}`}>
-              <Select label={strings.ownLimit(`${a.program}, ${a.name}`)} options={["No Limit", "$20 a Month", "$40 a Month"].map((o) => ({ value: o, label: o }))} value={limitOf(a.id)}
-                testID={`${testID}-${a.id}-limit`} onChange={(v) => onChange(`agents.limit.${a.id}`, v)} />
-            </SectionRow>
-          )))}
-          {isList ? system.agentAccounts.filter((a) => a.used != null).map((a) => (
-            <SectionRow key={a.id} label={`${a.program}, ${a.name}`} detail={strings.planLine(a.used!.percent, a.used!.again)} testID={`${testID}-${a.id}`} onPress={() => {}} />
-          )) : null}
-        </SectionRows>
-      );
+    case "agents.spendMonth": {
+      const total = `$${system.agentAccounts.reduce((sum, a) => sum + Number(a.spent?.slice(1) ?? 0), 0).toFixed(2)}`;
+      return <SectionRow label={strings.spentInMonth(total, system.agentMonth)} detail={strings.paidByUse} isMarked={isMarked} testID={testID} />;
     }
-    case "agents.plans":
-      return (
-        <SectionRows>
-          {system.agentAccounts.filter((a) => a.used != null).map((a) => (
-            <SectionRow key={a.id} label={`${a.program}, ${a.name}`} detail={strings.planAgain(a.used!.again)} value={strings.planUsed(a.used!.percent)} isMarked={isMarked} testID={`${testID}-${a.id}`} />
-          ))}
-        </SectionRows>
-      );
     case "agents.accounts":
       return <AgentAccountRows accounts={system.agentAccounts} isMarked={isMarked} testID={testID} />;
     case "agents.apps":

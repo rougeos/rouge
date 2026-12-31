@@ -8,7 +8,7 @@ import { Column, Pressable, Row } from "@rouge-kit/components";
 import { DesktopPicture } from "./desktopPicture.tsx";
 import { strings } from "./strings.ts";
 import { useRowWidth } from "./useRowWidth.ts";
-import { WallpaperArt } from "./wallpaperArt.tsx";
+import { FadingWallpaper } from "./fadingWallpaper.tsx";
 
 //
 // Constants.
@@ -140,10 +140,10 @@ export const WallpaperPreviews: FC<WallpaperPreviewsProps> = props => {
     { id: "lock", name: strings.lockScreen, picture: (
       <>
         <Layer role="none" style={{ abs: [0, 0], w, h }}>
-          <WallpaperArt id={lock} w={w} h={h} />
+          <FadingWallpaper id={lock} w={w} h={h} />
         </Layer>
         <Blurred role="none" $shown={isLockBlurred} $moves={!isMotionReduced} style={{ abs: [-over, -over], w: w + 2 * over, h: h + 2 * over, blur }} testID={`${testID}-blurred`}>
-          <WallpaperArt id={lock} w={w + 2 * over} h={h + 2 * over} />
+          <FadingWallpaper id={lock} w={w + 2 * over} h={h + 2 * over} />
         </Blurred>
         <Clock role="none" style={{ abs: [0, h * 0.13], w }}>
           <Day role="none" style={{ size: w * 0.034, lh: w * 0.045 }}>Monday, December 28</Day>
