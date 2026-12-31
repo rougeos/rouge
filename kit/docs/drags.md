@@ -346,8 +346,8 @@ its own drags instead, and nobody else does (T2903):
   the program was busy and hears of both late. A drag from another program is not told.
 - A program that dies takes what it knew with it.
 - One end is not told today: a row that is far out of the list's view when the drag ends (the
-  list's content moved under the drag) is no longer built, and the renderer drops its end. The next
-  drag's start is then the word that this one is over. A patch for the fork is proposed
+  list's content moved under the drag) is no longer built, and the renderer drops its end. It is
+  told as canceled when the next drag begins. A patch for the fork is proposed
   (`patches/rune/proposed/drag-out-ends-with-its-element-gone.patch`).
 
 A receiver that hands the paths back to the program by another road (the dock to Files) races with
@@ -356,7 +356,8 @@ first as a rule and the request first when the offering program was stopped for 
 (`test/drag_own.py`). So the program takes a request for a drag that has begun and is not canceled:
 while it has not ended, or for a short time after it was dropped. Once, and only when the paths are
 those of exactly one such drag. A receiver that is slow in its own code sends its request late by
-that much, after the end: 5 s covers it with room.
+that much, after the end. 2 s after `dropped` is the time: a request later than that moves nothing,
+and the files stay where they are, so the person drags again.
 
 The end cannot be made to wait for the request. A Rouge window tells the system it is done as soon
 as it has read the paths, before its app hears of the drop.

@@ -237,7 +237,7 @@ impl Program {
         let warnings = tree.take_warnings();
         let lost = crate::own_drag::lost(&tree);
         drop(tree);
-        for event in lost {
+        if let Some(event) = lost {
             emit(event);
         }
         for message in problems {

@@ -38,7 +38,7 @@ def drags(lines):
 def run():
     work = tempfile.mkdtemp(prefix="drag-own-")
     os.chmod(work, 0o700)
-    for name in ["dragged.txt", "v-thing", "w-thing", "g-a", "g-b", "l-a", "l-b"] + [f"t-{k}" for k in "abcdef"]:
+    for name in ["dragged.txt", "v-thing", "w-thing", "v-mute", "g-a", "g-b", "l-a", "l-b"] + [f"t-{k}" for k in "abcdef"]:
         with open(os.path.join(work, name), "w") as f:
             f.write("dragged\n")
     os.environ["OWN_SOCK"] = os.path.join(work, "own.sock")
@@ -172,13 +172,38 @@ def run():
         order("panel-held", stopped(panels[-1]))
 
         # The row is far out of view when it is let go: its element is no longer built. The renderer
-        # at today's pin then tells no end (patches/rune/proposed/drag-out-ends-with-its-element-gone);
-        # with it, `dropped`. Never `canceled`.
-        began, lines = one("table-f", at_end=lambda at: (time.sleep(1.5), desk.button(at, "release")))
-        said_, _ = drags(lines)
-        check("drag-own.row-out-of-view", began and said_ in ([("start", "t-f")], [("start", "t-f"), ("end", "dropped")])
-              and [rest for word, rest, _ in lines if word == "request"] == ["t-f"], {"began": began, "heard": lines})
-        print("END of a row out of view: %s" % ("told" if len(said_) == 2 else "not told"), flush=True)
+        # at today's pin then tells no end (patches/rune/proposed/drag-out-ends-with-its-element-gone),
+        # and the next drag's beginning says it as canceled; with the patch it is told as dropped at
+        # once. Then the same row again, dropped and canceled, each under its own number.
+        def lines_of(since):
+            return [(word, *rest.split(" ", 1)) for word, rest, _ in heard(app, since) if word != "request"]
+
+        def far(of_row="table-f"):
+            mark = os.path.getsize(app.err_path)
+            one(of_row, at_end=lambda at: (time.sleep(1.5), desk.button(at, "release")))
+            return mark, lines_of(mark)
+
+        mark, first = far()
+        is_open = len(first) == 1
+        desk.click(source, "near")
+        _, second = one("table-f")
+        _, third = one("table-f", at_end=escape)
+        now = lines_of(mark)
+        n = [int(x[1]) for x in now if x[0] == "start"]
+        ends = {int(x[1]): x[2] for x in now if x[0] == "end"}
+        check("drag-own.row-out-of-view", first[0][0] == "start" and len(n) == 3 and n == sorted(set(n))
+              and len([x for x in now if x[0] == "end"]) == 3
+              and ends == {n[0]: "canceled" if is_open else "dropped", n[1]: "dropped", n[2]: "canceled"}
+              and [x[0] for x in now] == ["start", "end", "start", "end", "start", "end"], {"heard": now})
+        print("END of a row out of view: %s" % ("told at the next drag" if is_open else "told at once"), flush=True)
+        # A drag from a node that does not listen closes it too, and is itself not told.
+        desk.click(source, "far")
+        mark, first = far()
+        _, lines = one("mute")
+        now = lines_of(mark)
+        check("drag-own.closed-by-a-deaf-one", len(now) == 2 and now[0][0] == "start" and now[1][0] == "end"
+              and now[1][1] == now[0][1] and now[1][2] == ("canceled" if len(first) == 1 else "dropped"), {"heard": now})
+
         app.stop()
         desk.apps.remove(app)
         source = desk.app("dragOwn", "360x640")

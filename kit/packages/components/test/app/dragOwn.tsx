@@ -3,14 +3,14 @@
 // the socket OWN_SOCK, as a dock's would. The row `d` goes from the table while it is dragged, and
 // the table with the row `e`; the second window closes while its thing is dragged. BUSY_MS: the
 // program's own code is held for that long, again and again.
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { createServer } from "node:net";
 import { rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { render, Window, type Offer } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { file } from "@rouge-kit/icons";
-import { Column, IconGrid, List, Table, type ListItem, type TableColumn } from "../../src/index.ts";
+import { Column, IconGrid, List, Row, Table, type ListItem, type TableColumn } from "../../src/index.ts";
 
 //
 // Constants.
@@ -73,8 +73,12 @@ const Thing = tiwi.view`
   bg-surface-2
 `;
 
+const Buttons = tiwi(Row)`
+  gap-2
+`;
+
 const Open = tiwi.view`
-  w-24
+  w-16
   h-8
   bg-surface-2
 `;
@@ -89,6 +93,13 @@ const App: FC = () => {
   const [hasSecond, setSecond] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>(CHOSEN);
   const [dragged, setDragged] = useState("");
+  // Whether the next drag of the row `f` takes it out of view.
+  const isFar = useRef(true);
+  const again = (far: boolean) => {
+    isFar.current = far;
+    setRows(KEYS);
+    setDragged("");
+  };
   const onOfferStart = (offer: Offer, drag: number) => {
     note(`start ${drag} ${names(offer.files)}`);
     setDragged(names(offer.files));
@@ -99,7 +110,7 @@ const App: FC = () => {
       if (dragged === "t-d") setRows((was) => was.filter((key) => key !== "d"));
       if (dragged === "t-e") setTable(false);
       // As many rows above it as take it far out of view.
-      if (dragged === "t-f") setRows((was) => [...Array.from({ length: 200 }, (_, i) => `n${i}`), ...was]);
+      if (dragged === "t-f" && isFar.current) setRows((was) => [...Array.from({ length: 200 }, (_, i) => `n${i}`), ...was]);
       if (dragged === "w-thing") setSecond(false);
     }, 600);
     return () => clearTimeout(timer);
@@ -109,7 +120,12 @@ const App: FC = () => {
       <Window onClose={() => process.exit(0)}>
         <Page>
           <Thing testID="thing" offer={{ files: [join(HERE, "v-thing")] }} onOfferStart={onOfferStart} onOfferEnd={onOfferEnd} />
-          <Open testID="open" onPress={() => setSecond(true)} />
+          <Buttons>
+            <Open testID="open" onPress={() => setSecond(true)} />
+            <Open testID="near" onPress={() => again(false)} />
+            <Open testID="far" onPress={() => again(true)} />
+            <Open testID="mute" offer={{ files: [join(HERE, "v-mute")] }} />
+          </Buttons>
           <TableBox>
             {hasTable ? (
               <Table label="Table" rows={rows} rowKey={(key) => key} columns={COLUMNS} selected={selected} offer={(key) => ({ files: [join(HERE, `t-${key}`)] })}

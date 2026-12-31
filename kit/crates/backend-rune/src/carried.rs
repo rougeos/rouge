@@ -29,6 +29,10 @@ pub(crate) fn offered(e: El, id: NodeId, p: &Props) -> El {
             item
         })
     })
+    .on_drag_start(move |_h: &mut Host, tx: &mut Tx| {
+        own_drag::started(id);
+        tx.live_only();
+    })
     .on_drag_end(move |_h: &mut Host, outcome: DragOutcome, tx: &mut Tx| {
         let is_dropped = matches!(outcome, DragOutcome::Copied | DragOutcome::Moved | DragOutcome::Linked);
         own_drag::ended(id, is_dropped);
