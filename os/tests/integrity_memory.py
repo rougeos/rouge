@@ -778,7 +778,11 @@ F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
-    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
+    # The code font (D492) where the image has it; what it lacks is Noto Sans
+    # Mono's, and what that lacks too DejaVu Sans Mono's.
+    code = "CommitMonoV143" if "CommitMonoV143" in families else "Noto Sans Mono"
+    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", code), ("Commit Mono", code),
+             ("monospace:charset=436", "Noto Sans Mono"), ("monospace:charset=276f", "DejaVu Sans Mono"),
              # A bare hyphen starts a size in a pattern: `system-ui` asks for
              # the family "system", and any fallback answers (T341).
              ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
@@ -805,8 +809,9 @@ def t_fonts():
     image carries are valid, so that no program builds its own; and a cache
     made under an older image, with other fonts, hides none of this image's
     and names none that is gone (T1147)."""
-    crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+    crit = ("fc-match gives Noto Sans, Noto Serif, Commit Mono (if fontconfig has it) or Noto Sans Mono, and Noto Color "
+            "Emoji for sans-serif, serif, monospace and emoji, Noto Sans Mono and DejaVu Sans Mono in turn for what the "
+            "code font lacks, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
             "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
             "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
             "and Korean in system-ui with the desktop's own files, by their sha256; the file fc-match gives for emoji "

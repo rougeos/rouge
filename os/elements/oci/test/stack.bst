@@ -31,7 +31,7 @@ depends:
 # The system's emoji, Noto 3D at the Mac's size (task T131), in the place of
 # freedesktop-sdk's flat ones.
 - rouge/emoji-font.bst
-# Inter and Fira Code, the desktop's own fonts, in the folder that every
+# Inter and Commit Mono, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
 # fcitx5 and its Korean engine (task T2308), which the compositor will start:
