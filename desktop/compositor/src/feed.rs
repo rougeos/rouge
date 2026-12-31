@@ -1496,6 +1496,7 @@ impl Comp {
 
     /// A line of its own to piece `i`, beside its state.
     pub fn feed_event(&mut self, i: usize, line: &serde_json::Value) {
+        crate::t2954(format_args!("feed_event {line}"));
         let Some(c) = self.feed.conns.get_mut(&i) else { return };
         c.queue.push_event(line.to_string());
         if c.watch.is_none() {
@@ -1793,6 +1794,7 @@ impl Comp {
         }
         self.feed.dirty = true;
         let wait = self.feed.last_sent.map_or(Duration::ZERO, |t| SPACING.saturating_sub(t.elapsed()));
+        crate::t2954(format_args!("feed_update: state line due, wait {wait:?}"));
         let timed = !wait.is_zero()
             && self
                 .handle
@@ -1809,6 +1811,8 @@ impl Comp {
     /// Offered to every piece, which is sent it if it is not what it was
     /// last given; an end already waiting to be writable is not written to.
     fn feed_send(&mut self) {
+        crate::t2954_delay();
+        crate::t2954(format_args!("feed_send: focus window {:?}", self.feed_focused().and_then(|s| self.window_for_surface(s)).map(|w| crate::state::win_id(&w))));
         self.feed.dirty = false;
         if self.feed.conns.is_empty() {
             return;

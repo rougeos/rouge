@@ -68,6 +68,22 @@ mod grips_show;
 mod held_screens;
 mod hiding;
 mod idle;
+
+// TEMPORARY (T2954): a trace of the order of events, and a delay at the suspect place.
+pub static T2954_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn t2954(what: std::fmt::Arguments) {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros();
+    eprintln!("T2954 {at} {what}");
+}
+/// The first state line after a refusal is held back by T2954_DELAY_MS.
+pub fn t2954_delay() {
+    if T2954_REFUSED.swap(false, std::sync::atomic::Ordering::Relaxed)
+        && let Some(ms) = std::env::var("T2954_DELAY_MS").ok().and_then(|v| v.parse().ok())
+    {
+        t2954(format_args!("feed_send held {ms} ms"));
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+}
 mod kept;
 mod kept_room;
 mod launched;

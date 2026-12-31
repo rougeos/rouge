@@ -135,7 +135,18 @@ def step(hc, renderer, target, work):
         chooses(on_b, 7)
         press_window(on_a)
         got, took = answer(7)
-        say(got == ["refused"] and front() == on_a, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {front()}")
+        stamp = lambda w: print(f"T2954 {int(time.time() * 1e6)} check {w}", flush=True)
+        stamp("has the answer")
+        seen = front()
+        stamp(f"read the front: {seen}")
+        later = hc.wait_for(lambda: front() == on_a, 3, 0.001)
+        stamp(f"front is {on_a} later: {bool(later)}, probe says {a('kfocus')!r}")
+        if seen != on_a or os.environ.get("T2954_SHOW"):
+            log.flush()
+            lines_ = [l.rstrip() for l in open(log.name, errors="replace") if l.startswith("T2954")]
+            cut = next(i for i, l in enumerate(lines_) if "item 7 chosen" in l)
+            print(*lines_[cut - 4:cut + 40], sep="\n", flush=True)
+        say(got == ["refused"] and seen == on_a, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {seen}")
 
         # They come back before it has: the answer is to a ping from before the keyboard left.
         press_window(on_b)

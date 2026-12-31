@@ -205,6 +205,7 @@ impl Comp {
     }
 
     fn app_menu_begins(&mut self, i: usize, generation: u64, said: &Say) -> Result<(), &'static str> {
+        crate::t2954(format_args!("item {} chosen for window {}", said.n, said.window));
         if self.app_menu.is_some() {
             return Err("another waits for its app");
         }
@@ -305,6 +306,10 @@ impl Comp {
     /// What was chosen may run now, or does not.
     pub fn app_menu_over(&mut self, may_run: bool) {
         let Some(c) = self.app_menu.take() else { return };
+        crate::t2954(format_args!("item {} over, may run {may_run}", c.n));
+        if !may_run {
+            crate::T2954_REFUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         if let Some(t) = c.timer {
             self.handle.remove(t);
         }

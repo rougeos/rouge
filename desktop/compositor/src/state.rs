@@ -2781,6 +2781,7 @@ impl Comp {
         }
         self.release_comes();
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        crate::t2954(format_args!("button {}", if is_down { "down" } else { "up" }));
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
