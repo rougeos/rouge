@@ -124,7 +124,8 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
   together. A dialog that a choice opens does not cut the menu's fade.
   Menus in surfaces of their own (below) are two popups, and the new one has no picture until the
-  compositor has told it its size: ours draws no frame between them, for 50 ms at most
+  compositor has told it its size: ours, told that the old one goes at once, draws no frame
+  between them, for 50 ms at most
   (`desktop/compositor/src/replaced.rs`, T2931).
 - **A page that goes takes its overlays with it, at once.** As with any element, an exit plays only
   when the overlay itself is what is removed. A submenu that goes with its menu fades with it.
