@@ -2,7 +2,7 @@
 // line, low frequencies to high. Silence is a row of dots. Where the numbers come from, and when,
 // is its controller's (useNowPlayingLevels). A bar glides from one reading to the next without
 // passing it, quicker up than down (T2911). Music plays for hours, so it is drawn no more than 30
-// times a second, only when a bar's height changes by half a point, and not at all at rest or
+// times a second, only when a bar's height changes by a point, and not at all at rest or
 // unseen (T1614). With Reduce Motion nothing glides. This renders these bars and nothing else of
 // the bar.
 import { useEffect, useRef, useState, type FC } from "react";
@@ -72,13 +72,13 @@ export const NowPlayingLevels: FC<NowPlayingLevelsProps> = props => {
   );
 };
 
-/** The heights to draw now: on the way to `targets`, or, with no glide, `targets` in whole points. */
+/** The heights to draw now: on the way to `targets`, or, with no glide, `targets`; whole points both ways, so that a glide draws only what can be seen to move. */
 function useGlidedHeights(targets: readonly number[], glide: LevelsGlide | undefined): readonly number[] {
   const latest = useRef(targets);
   latest.current = targets;
   const exact = useRef(targets);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
-  const [drawn, setDrawn] = useState(() => targets.map(halves));
+  const [drawn, setDrawn] = useState(() => targets.map(Math.round));
   const stop = () => {
     clearInterval(timer.current);
     timer.current = undefined;
@@ -89,7 +89,7 @@ function useGlidedHeights(targets: readonly number[], glide: LevelsGlide | undef
     if (!glide) {
       stop();
       exact.current = latest.current;
-      setDrawn(latest.current.map(halves));
+      setDrawn(latest.current.map(Math.round));
       return;
     }
     if (timer.current !== undefined || latest.current.every((h, i) => h === exact.current[i])) {
@@ -106,7 +106,7 @@ function useGlidedHeights(targets: readonly number[], glide: LevelsGlide | undef
         return Math.abs(to - next) < 0.25 ? to : next;
       });
       setDrawn(before => {
-        const after = exact.current.map(halves);
+        const after = exact.current.map(Math.round);
         return after.every((h, i) => h === before[i]) ? before : after;
       });
       if (latest.current.every((h, i) => h === exact.current[i])) {
@@ -117,5 +117,3 @@ function useGlidedHeights(targets: readonly number[], glide: LevelsGlide | undef
 
   return glide ? drawn : targets.map(Math.round);
 }
-
-const halves = (h: number) => Math.round(h * 2) / 2;

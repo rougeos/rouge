@@ -110,7 +110,7 @@ const fakesOf = (way: Way, isPlaying: boolean): readonly Fake[] => [
   fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined })),
   fake(useTyping, () => ({ typing: undefined, choose: () => undefined })),
   fake(useGameMode, () => ({ game: undefined, toggle: () => undefined })),
-  fake(useRecording, () => ({ state: "idle", recorders: [], spoken: undefined })),
+  fake(useRecording, () => ({ state: "quiet", recorders: [], spoken: undefined })),
   fake(useAppStatusIcons, () => ({ icons: [] })),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
