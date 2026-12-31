@@ -2,8 +2,9 @@
 // prototype's BarFillet, T313): a quarter of black between the shape's side and the bar, so that the
 // two read as one shape and not as a box stuck under a bar. It is the outside of a circle in a square
 // box: a black ring around a hole of the curve's radius, clipped to the box.
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { PillRoundContext } from "./barPill.tsx";
 
 //
 // Props.
@@ -26,7 +27,6 @@ interface BarFilletProps {
 const Box = tiwi.view`
   relative
   shrink-0
-  w-[10px]
   h-[10px]
   overflow-hidden
   transition
@@ -36,6 +36,23 @@ const Box = tiwi.view`
     shown: {
       yes: `opacity-100`,
       no: `opacity-0`,
+    },
+  }}
+`;
+
+// The hanging shape's light edge along the curve (T2915): a circle just inside the black, round the
+// same middle as the hole. The box is as much wider as the line and laps that much over the shape, so
+// that the line reaches the shape's own.
+const Edge = tiwi.view`
+  absolute
+  rounded-full
+
+  ${{
+    line: {
+      hairline: `w-[21px] h-[21px] border-hairline border-white/20`,
+      point: `w-[22px] h-[22px] border border-white/20`,
+      faint: `w-[22px] h-[22px] border border-white/10`,
+      none: `hidden`,
     },
   }}
 `;
@@ -65,9 +82,14 @@ const Ring = tiwi.view`
 export const BarFillet: FC<BarFilletProps> = props => {
   const { side, isShown, top } = props;
 
+  const { rim } = useContext(PillRoundContext);
+  const line = rim === "hairline" ? 0.5 : rim === "none" ? 0 : 1;
+  const isStart = side === "start";
+
   return (
-    <Box role="none" $shown={isShown ? "yes" : "no"} style={{ mt: top }}>
-      <Ring role="none" $side={side} />
+    <Box role="none" $shown={isShown ? "yes" : "no"} style={{ mt: top, w: 10 + line, ms: isStart ? 0 : -line, me: isStart ? -line : 0 }}>
+      <Ring role="none" $side={side} style={isStart ? undefined : { abs: [-10 + line, -10] }} />
+      <Edge role="none" $line={rim} style={{ abs: [isStart ? -10 - line : 0, -line] }} />
     </Box>
   );
 };

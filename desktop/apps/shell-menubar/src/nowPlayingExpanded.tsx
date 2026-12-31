@@ -18,8 +18,9 @@
 // While the panel is out, or a change is in its place with the pointer still there, its whole place
 // takes the pointer (the bar's surface takes it by regions), so that the pointer staying is known;
 // otherwise it takes nothing.
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { BarPill, PillRoundContext } from "./barPill.tsx";
 import { NOW_PLAYING_BLUR, NOW_PLAYING_GROW, NOW_PLAYING_SPRING, NOW_PLAYING_START_MS, type NowPlayingBox } from "./nowPlaying.ts";
 
 //
@@ -69,15 +70,11 @@ const Mover = tiwi.view`
 `;
 
 // Its corners are the panel's; on the pill, lower than twice that, they are its round ends.
-const Shape = tiwi.view`
+const Shape = tiwi(BarPill)`
   relative
   w-full
   h-full
-  overflow-hidden
-  bg-black
   rounded-[22px]
-  corner-continuous
-  corner-smoothing-bar-pill
 `;
 
 const Middle = tiwi.view`
@@ -112,6 +109,19 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
   const [leaving, setLeaving] = useState<Face | undefined>(undefined);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  // The edge comes once the shape has started to grow, as the content does, and stays while one
+  // content takes another's place; it goes at once when the shape goes back.
+  const { rim, slow } = useContext(PillRoundContext);
+  const spring: [number, number] = [NOW_PLAYING_SPRING[0] * slow, NOW_PLAYING_SPRING[1]];
+  const [isRimShown, setRimShown] = useState(isOut);
+  useEffect(() => {
+    if (!isOut) {
+      setRimShown(false);
+      return undefined;
+    }
+    const come = setTimeout(() => setRimShown(true), NOW_PLAYING_GROW.inAtMs * slow);
+    return () => clearTimeout(come);
+  }, [isOut]);
   // What the shape is, kept while it goes back; and the last change, kept while it fades.
   const face = useRef<Face>(wanted ?? "panel");
   face.current = wanted ?? face.current;
@@ -126,7 +136,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       }
       // Drawn once at its start, then grown, so that it grows from there.
       setStage("start");
-      const grow = setTimeout(() => setStage("out"), NOW_PLAYING_START_MS);
+      const grow = setTimeout(() => setStage("out"), NOW_PLAYING_START_MS * slow);
       return () => clearTimeout(grow);
     }
     if (stageRef.current === "gone") {
@@ -134,7 +144,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     }
     setStage("back");
     // A spring settles a little after its time; the shape is black on the bar's black by then.
-    const gone = setTimeout(() => setStage("gone"), NOW_PLAYING_GROW.duration * 1.5);
+    const gone = setTimeout(() => setStage("gone"), NOW_PLAYING_GROW.duration * 1.5 * slow);
     return () => clearTimeout(gone);
   }, [isOut]);
 
@@ -149,8 +159,8 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     }
     setLeaving(shown);
     setShown(undefined);
-    const gone = setTimeout(() => setLeaving(undefined), NOW_PLAYING_GROW.fadeMs + NOW_PLAYING_START_MS);
-    const come = setTimeout(() => setShown(wanted), NOW_PLAYING_GROW.inAtMs);
+    const gone = setTimeout(() => setLeaving(undefined), (NOW_PLAYING_GROW.fadeMs + NOW_PLAYING_START_MS) * slow);
+    const come = setTimeout(() => setShown(wanted), NOW_PLAYING_GROW.inAtMs * slow);
     return () => {
       clearTimeout(gone);
       clearTimeout(come);
@@ -168,8 +178,8 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
   const isDrawn = (f: Face) => face.current === f || shown === f || leaving === f;
   const content = (f: Face, size: NowPlayingBox, node: ReactNode) => (
     <Middle role="none">
-      <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ w: size.w, h: size.h, scale: box.w / size.w }}>
-        <Fade role="none" style={{ opacity: shown === f ? 1 : 0, blur: shown === f ? 0 : NOW_PLAYING_BLUR }}>
+      <Mover role="none" spring={spring} style={{ w: size.w, h: size.h, scale: box.w / size.w }}>
+        <Fade role="none" spring={slow > 1 ? [0.2 * slow, 0] : undefined} style={{ opacity: shown === f ? 1 : 0, blur: shown === f ? 0 : NOW_PLAYING_BLUR }}>
           {isDrawn(f) ? node : null}
         </Fade>
       </Mover>
@@ -183,8 +193,8 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       style={{ abs: [to.x, to.y], w: to.w, h: to.h }}
       onHoverChange={isOver => onHoverChange(isOver && isShown)}
     >
-      <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ abs: [box.x - to.x, box.y - to.y], w: box.w, h: box.h }}>
-        <Shape role="none" testID={testID}>
+      <Mover role="none" spring={spring} style={{ abs: [box.x - to.x, box.y - to.y], w: box.w, h: box.h }}>
+        <Shape role="none" testID={testID} spring={spring} $edge={`${rim}-${isRimShown ? "in" : "out"}`}>
           {content("panel", to, children)}
           {content("overlay", overlayRest, lastOverlay.current)}
         </Shape>
