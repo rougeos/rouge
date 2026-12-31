@@ -197,7 +197,7 @@ jobs:
           for f in release/vinput release/kit-web-stand-in release/examples/scroll_trace addon/kit-system addon/rouge-menus addon/kit-system-fake-{helper,units,status-app,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
             if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
           done
-          kit/tests/ci/box.sh start --card --rust
+          kit/tests/ci/box-t2535.sh start --card --rust
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
           if [[ "$COMMAND" != *"yarn install"* ]]; then
