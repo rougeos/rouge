@@ -38,6 +38,8 @@ const NAME_MOST = 32;
 interface AppMenusProps {
   /** Previews only: the menu with this title open. */
   readonly initiallyOpen?: string;
+  /** The key into the bar over a full screen app (T1639): as MenuBar's `openRequest`. */
+  readonly openRequest?: number;
 }
 
 //
@@ -104,7 +106,7 @@ const nameActionOf = (menu: AppNameMenuController, value: string): (() => void) 
 //
 
 export const AppMenus: FC<AppMenusProps> = props => {
-  const { initiallyOpen } = props;
+  const { initiallyOpen, openRequest } = props;
   const { app } = useFocusedApp();
   const { name } = useAppName(app?.appId);
   const nameMenu = useAppNameMenu();
@@ -135,6 +137,7 @@ export const AppMenus: FC<AppMenusProps> = props => {
         key={`${nameMenu.window}-${id}`}
         menus={menus}
         defaultOpen={initiallyOpen}
+        openRequest={openRequest}
         testID="menu-bar-app-menu"
         anchorOf={(key) => `${key}-shape`}
         title={({ id: menu, title }) => (

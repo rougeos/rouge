@@ -12,8 +12,9 @@
 // Center (desktop/apps/shell-controls), where the compositor can make room.
 //
 // With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
-// round at the ends (T1790). What opens nothing is passed by.
-import { useContext, useEffect, useState, type FC, type ReactNode } from "react";
+// round at the ends (T1790). What opens nothing is passed by. The key into the bar, Control-Escape, opens the
+// system menu; over an app in full screen it opens the menu under the app's name (T1639).
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { MenuRow, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
@@ -33,6 +34,9 @@ import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
 import { TypingStatus } from "./typingStatus.tsx";
+import { useAppName } from "./useAppName.ts";
+import { useAppNameMenu } from "./useAppNameMenu.ts";
+import { useFocusedApp } from "./useFocusedApp.ts";
 import { WifiStatus } from "./wifiStatus.tsx";
 
 //
@@ -57,7 +61,7 @@ interface TopBarProps {
   readonly isSystemMenuOpen?: boolean;
   /** Previews only: the menu of the app with this title drawn open. */
   readonly openAppMenu?: string;
-  /** The key into the bar (T1790): each new number above 0 opens or closes the system menu. */
+  /** Previews only, the key into the bar (T1790): each new number above 0 opens or closes the system menu. */
   readonly systemMenuRequest?: number;
 }
 
@@ -103,10 +107,17 @@ export const TopBar: FC<TopBarProps> = props => {
   // The key into the bar, Control-Escape: the compositor gives the bar the keyboard and then the
   // key (desktop/compositor/src/menu_key.rs). Only on a surface of its own, not in a preview.
   const surface = useContext(SurfaceContext);
-  const [keyRequest, setKeyRequest] = useState(0);
+  const [systemKeys, setSystemKeys] = useState(0);
+  const [appKeys, setAppKeys] = useState(0);
+  // Over a full screen app that has a menu under its name, the key opens that one (T1639).
+  const { isFullScreen } = useAppNameMenu();
+  const { app } = useFocusedApp();
+  const { name } = useAppName(app?.appId);
+  const isToApp = useRef(false);
+  isToApp.current = isFullScreen && name !== undefined;
   useEffect(() => surface ? addKeyListener((key) => {
     if (key.ctrl && !key.repeat && key.key === "Escape") {
-      setKeyRequest((n) => n + 1);
+      (isToApp.current ? setAppKeys : setSystemKeys)((n) => n + 1);
     }
   }, surface) : undefined, [surface]);
 
@@ -115,8 +126,8 @@ export const TopBar: FC<TopBarProps> = props => {
       <BarHeightContext.Provider value={shape.height}>
         <MenuRow>
           <Start role="none">
-            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-            <AppMenus initiallyOpen={openAppMenu} />
+            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
+            <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
           </Start>
           <Spacer role="none" />
           <SessionWaitingItem />

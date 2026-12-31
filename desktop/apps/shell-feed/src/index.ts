@@ -339,6 +339,8 @@ export interface FrontWindow {
   readonly isOnly: boolean;
   /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
   readonly isDialog: boolean;
+  /** It is over the whole of its screen: the key into the bar opens its menus, not the system's. */
+  readonly isFullScreen: boolean;
   /** The keys of such shortcuts that none of the person's layouts gives. */
   readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
@@ -538,11 +540,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  const { app_id: appId, window, isOnly, isDialog, isFullScreen, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
   if (typeof window !== "number" || client === undefined) {
     return undefined;
   }
-  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, isFullScreen: isFullScreen === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {

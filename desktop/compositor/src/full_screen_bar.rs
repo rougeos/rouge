@@ -61,6 +61,8 @@ pub struct FullScreenBar {
     at_top: Option<ScreenId>,
     comes: Option<RegistrationToken>,
     goes: Option<RegistrationToken>,
+    /// Whether the feed last said that the window with the keyboard is over its whole screen (feed.rs).
+    told_full: bool,
 }
 
 impl FullScreenBar {
@@ -247,6 +249,10 @@ impl Comp {
 
     /// Looked at after every turn of the loop: whether it may stay, and whether it is wanted.
     pub fn full_screen_bar_look(&mut self) {
+        let full = self.feed_focused().and_then(|s| self.window_for_surface(s)).is_some_and(|w| self.front_fullscreen(self.window_screen(&w)) == Some(w));
+        if std::mem::replace(&mut self.full_screen_bar.told_full, full) != full {
+            self.feed_update();
+        }
         if self.input_is_taken() || self.paused.question().is_some() {
             return self.bar_resets();
         }

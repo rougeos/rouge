@@ -191,7 +191,8 @@
 //!   for an app in a sandbox
 //!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
 //!   The address is the app's claim: whoever reads it asks the bus whether that
-//!   connection is this client's. `"window":12` is the window's number, and
+//!   connection is this client's. `"isFullScreen":true` while the window is over
+//!   the whole of its screen. `"window":12` is the window's number, and
 //!   `"isOnly"` whether it is its program's only one but for those above it
 //!   (dialogs, palettes): a menu that a program gives for itself, and for no window,
 //!   is this window's only then.
@@ -1854,6 +1855,10 @@ impl Comp {
             }
             if !self.layouts.has().lacks.is_empty() {
                 v["focus"]["noKeys"] = serde_json::json!(self.layouts.has().lacks);
+            }
+            // The bar's key opens the app's menu over a full screen window (full_screen_bar.rs).
+            if window.as_ref().is_some_and(|w| self.front_fullscreen(self.window_screen(w)).as_ref() == Some(w)) {
+                v["focus"]["isFullScreen"] = true.into();
             }
             v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();
             v["focus"]["client"] = client;
