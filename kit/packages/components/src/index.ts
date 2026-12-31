@@ -92,6 +92,9 @@ export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
 export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { contrast, luminance, over } from "./contrast.ts";
+export { PageThumbnails, type PageThumbnailsProps } from "./pageThumbnails.tsx";
+export { useDocumentPages, PAGES_LIMIT, type DocumentPage, type DocumentPageFailure, type DocumentPagesController, type DocumentPagesOptions, type PageSource } from "./useDocumentPages.ts";
+export { pageLayout, LARGEST_THUMBNAIL, THUMBNAILS_WIDTH, type PageLayout, type PageLayoutOptions, type PageRange, type PageShape, type PagesInView } from "./pageLayout.ts";
 export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, type ZoomViewState } from "./zoomView.tsx";
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";

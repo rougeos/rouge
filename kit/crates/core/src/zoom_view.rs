@@ -23,9 +23,12 @@ const SAME: f32 = 1e-4;
 pub enum Fit {
     #[serde(rename = "fit")]
     Fit,
+    #[serde(rename = "fit-width")]
+    Width,
 }
 
-/// What a view is zoomed to: a scale, or all of the content in the view whatever their sizes.
+/// What a view is zoomed to: a scale, or all of the content in the view whatever their sizes, or
+/// all of its width.
 #[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum Zoom {
@@ -35,6 +38,7 @@ pub enum Zoom {
 
 impl Zoom {
     pub const FIT: Zoom = Zoom::Named(Fit::Fit);
+    pub const FIT_WIDTH: Zoom = Zoom::Named(Fit::Width);
 
     /// The same choice, but for the rounding of a scale that went to the app and back.
     pub fn is(self, other: Zoom) -> bool {
@@ -62,7 +66,7 @@ pub struct Place {
 }
 
 /// The `zoomable` prop.
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 pub struct Zoomable {
     /// The content's size at a scale of 1.
     pub size: [f32; 2],
@@ -78,6 +82,29 @@ pub struct Zoomable {
     /// Where it opens instead.
     #[serde(default)]
     pub place: Option<Place>,
+    /// Where each part of the content begins, down it, and where one after the last would (a
+    /// column's pages): when the content gets another size, what is at the top of the view stays at
+    /// the same place in its part. Empty for content of one part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<f32>,
+    /// The app is told what is in view while it moves, at most once a frame.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moves: bool,
+}
+
+/// Where `y` of content in the parts `was` is once it is in the parts `now` ([`Zoomable::parts`]).
+fn kept(was: &[f32], now: &[f32], y: f32) -> f32 {
+    let parts = was.len().min(now.len()) - 1;
+    if y <= was[0] {
+        return y;
+    }
+    // A place in a part that is gone is the end of what there is now.
+    if now.len() < was.len() && y >= was[parts] {
+        return now[parts];
+    }
+    let part = was.partition_point(|start| *start <= y).clamp(1, parts) - 1;
+    let into = (y - was[part]) / (was[part + 1] - was[part]).max(SAME);
+    now[part] + into * (now[part + 1] - now[part])
 }
 
 /// What the app is told of a view at rest, in the content's points.
@@ -98,8 +125,8 @@ struct Pinch {
     place: [f32; 2],
     point: [f32; 2],
     is_beside: bool,
-    /// It took a view that was in Fit.
-    was_fit: bool,
+    /// It took a view that was in Fit, or in the fit of its width.
+    was: Option<Fit>,
 }
 
 /// Where a way to where the view is going began.
@@ -123,13 +150,16 @@ pub struct View {
     at: [f32; 2],
     pinch: Option<Pinch>,
     way: Option<Way>,
+    /// The width was once asked to fit: that scale is then within the limits, as Fit's is.
+    has_fit_width: bool,
 }
 
 impl View {
     pub fn new(is: Zoomable) -> View {
         let zoom = is.place.map_or(is.zoom, |p| p.zoom);
         let scale = if let Zoom::Scale(s) = zoom { s } else { 1.0 };
-        View { is, port: [0.0; 2], pixel: 1.0, zoom, scale, at: [0.0; 2], pinch: None, way: None }
+        let has_fit_width = zoom == Zoom::FIT_WIDTH;
+        View { is, port: [0.0; 2], pixel: 1.0, zoom, scale, at: [0.0; 2], pinch: None, way: None, has_fit_width }
     }
 
     pub fn zoom(&self) -> Zoom {
@@ -193,15 +223,27 @@ impl View {
         along(0).min(along(1)).max(SAME)
     }
 
+    /// The scale at which the content's width fills the view's: a hair under it, so that a rounding
+    /// never leaves it wider than the view.
+    fn fit_width(&self) -> f32 {
+        ((self.port[0] - 2.0 * self.is.inset) / self.is.size[0].max(SAME) * (1.0 - 1e-6)).max(SAME)
+    }
+
     /// The smallest and the largest scale. The one that fits is within them, wherever the app's are.
     fn limits(&self) -> (f32, f32) {
         let fit = self.fit();
-        (self.is.min.min(fit), self.is.max.max(fit))
+        let wide = if self.has_fit_width { self.fit_width() } else { fit };
+        (self.is.min.min(fit), self.is.max.max(fit).max(wide))
     }
 
     /// The scale a choice comes to.
     pub fn resolve(&self, zoom: Zoom) -> f32 {
-        let Zoom::Scale(s) = zoom else { return if self.is_laid_out() { self.fit() } else { 1.0 } };
+        let s = match zoom {
+            Zoom::Scale(s) => s,
+            _ if !self.is_laid_out() => return 1.0,
+            Zoom::Named(Fit::Fit) => return self.fit(),
+            Zoom::Named(Fit::Width) => return self.fit_width(),
+        };
         if !self.is_laid_out() {
             return s;
         }
@@ -270,23 +312,32 @@ impl View {
     }
 
     /// The view has this size now, on a display with pixels this large. Whether that is news.
-    /// At first it opens where it was asked to; later a scale keeps the point in the middle.
+    /// At first it opens where it was asked to; later a scale keeps the point in the middle, and the
+    /// fit of the width the point at the top, which is where its reader is.
     pub fn sized(&mut self, port: [f32; 2], pixel: f32) -> bool {
         if (self.port == port && self.pixel == pixel) || port[0] <= 0.0 || port[1] <= 0.0 {
             return false;
         }
-        let was = self.is_laid_out().then(|| View::point(self.middle(), self.scale, self.at));
+        let was = self.is_laid_out().then(|| (View::point(self.middle(), self.scale, self.at), self.top()));
         (self.port, self.pixel) = (port, pixel);
         self.way = None;
-        if was.is_none() || self.zoom == Zoom::FIT {
+        if was.is_none() || matches!(self.zoom, Zoom::Named(_)) {
             self.scale = self.resolve(self.zoom);
         }
-        let opens = self.is.place.map(|p| p.center);
-        self.at = match was.or(opens) {
-            Some(point) => self.held(self.scale, View::with_point(point, self.middle(), self.scale)),
+        let opens = self.is.place.as_ref().map(|p| p.center);
+        self.at = match was.map(|(middle, _)| middle).or(opens) {
+            Some(point) => {
+                let at = View::with_point(point, self.middle(), self.scale);
+                let at = match was {
+                    Some((_, top)) if self.zoom == Zoom::FIT_WIDTH => [at[0], self.is.inset - top * self.scale],
+                    _ => at,
+                };
+                self.held(self.scale, at)
+            }
             None => {
                 let middle = View::with_point(self.is.size.map(|l| l / 2.0), self.middle(), self.scale);
-                let top = if self.is.starts == StartsAt::Top { self.is.inset } else { middle[1] };
+                let is_top = self.is.starts == StartsAt::Top || self.zoom == Zoom::FIT_WIDTH;
+                let top = if is_top { self.is.inset } else { middle[1] };
                 self.held(self.scale, [middle[0], top])
             }
         };
@@ -296,22 +347,62 @@ impl View {
         true
     }
 
+    /// The content's point down it that is where content at its start rests: below the inset.
+    fn top(&self) -> f32 {
+        (self.is.inset - self.at[1]) / self.scale
+    }
+
     /// The content has another size: what is in the middle of the view stays there, as a share of
     /// the content.
-    pub fn content_sized(&mut self, size: [f32; 2]) {
+    ///
+    /// With parts ([`Zoomable::parts`]) what is at the top of the view stays in its part, and a pinch
+    /// or a way goes on from there: a part gets its size while the person is at work.
+    pub fn content_sized(&mut self, size: [f32; 2], parts: Vec<f32>) {
         let was = View::point(self.middle(), self.scale, self.at);
         let share = [0, 1].map(|axis| was[axis] / self.is.size[axis].max(SAME) * size[axis]);
-        self.is.size = size;
-        (self.pinch, self.way) = (None, None);
-        if self.is_laid_out() {
-            self.scale = self.resolve(self.zoom);
-            self.at = self.held(self.scale, View::with_point(share, self.middle(), self.scale));
+        let is_in_parts = self.is.parts.len() > 1 && parts.len() > 1;
+        let top = is_in_parts.then(|| kept(&self.is.parts, &parts, self.top()));
+        let before = self.at[1];
+        (self.is.size, self.is.parts) = (size, parts);
+        if !is_in_parts {
+            (self.pinch, self.way) = (None, None);
         }
+        if !self.is_laid_out() {
+            return;
+        }
+        if self.pinch.is_none() {
+            self.scale = self.resolve(self.zoom);
+        }
+        let at = View::with_point(share, self.middle(), self.scale);
+        self.at = match top {
+            None => self.held(self.scale, at),
+            // Under fingers it may show past an edge, and stays so.
+            Some(top) if self.pinch.is_some() => [self.at[0], self.is.inset - top * self.scale],
+            Some(top) => self.held(self.scale, [at[0], self.is.inset - top * self.scale]),
+        };
+        if let Some(p) = &mut self.pinch {
+            p.point = View::point(p.place, self.scale, self.at);
+        }
+        if let Some(way) = &mut self.way {
+            way.within[1] += self.at[1] - before;
+        }
+    }
+
+    /// The content's point comes to the top of the view, at the scale there is, as far as the edges
+    /// let it: `x` to the left edge too, or else it stays where it is sideways.
+    pub fn move_to(&mut self, x: Option<f32>, y: f32) {
+        if !self.is_laid_out() {
+            return;
+        }
+        self.pinch = None;
+        let at = [x.map_or(self.at[0], |x| self.is.inset - x * self.scale), self.is.inset - y * self.scale];
+        self.at = self.held(self.scale, at);
     }
 
     /// A command: to `zoom`, about a place of the view, or its middle.
     pub fn command(&mut self, zoom: Zoom, about: Option<[f32; 2]>) {
         self.pinch = None;
+        self.has_fit_width |= zoom == Zoom::FIT_WIDTH;
         let scale = self.resolve(zoom);
         let about = about.unwrap_or(self.middle());
         let point = View::point(about, self.scale, self.at);
@@ -389,7 +480,7 @@ impl View {
             place,
             point: View::point(place, scale, at),
             is_beside,
-            was_fit: self.zoom == Zoom::FIT,
+            was: if let Zoom::Named(fit) = self.zoom { Some(fit) } else { None },
         });
     }
 
@@ -413,23 +504,32 @@ impl View {
     pub fn let_go(&mut self, place: [f32; 2]) {
         let Some(p) = self.pinch.take() else { return };
         let (min, fit) = (self.limits().0, self.fit());
-        let is_fit = p.was_fit && (self.scale / fit - 1.0).abs() < STILL;
+        let still = p.was.filter(|was| (self.scale / self.resolve(Zoom::Named(*was)) - 1.0).abs() < STILL);
         let is_smallest = min >= fit && self.scale <= fit * (1.0 + SAME);
-        self.zoom = if is_fit || is_smallest { Zoom::FIT } else { Zoom::Scale(self.scale) };
+        self.zoom = match still {
+            Some(was) => Zoom::Named(was),
+            None if is_smallest => Zoom::FIT,
+            None => Zoom::Scale(self.scale),
+        };
         self.scale = self.resolve(self.zoom);
         let place = if p.is_beside { p.place } else { place };
         self.at = self.held(self.scale, View::with_point(p.point, place, self.scale));
     }
 
-    pub fn shown(&self) -> Shown {
-        let from = View::point([0.0; 2], self.scale, self.at);
-        let to = View::point(self.port, self.scale, self.at);
+    /// The part of content at `scale`, at `at`, that is in view: x, y, width, height, in its points.
+    pub fn visible(&self, scale: f32, at: [f32; 2]) -> [f32; 4] {
+        let from = View::point([0.0; 2], scale, at);
+        let to = View::point(self.port, scale, at);
         let edge = |axis: usize, v: f32| v.clamp(0.0, self.is.size[axis]);
         let (x, y) = (edge(0, from[0]), edge(1, from[1]));
+        [x, y, edge(0, to[0]) - x, edge(1, to[1]) - y]
+    }
+
+    pub fn shown(&self) -> Shown {
         Shown {
             zoom: self.zoom,
             scale: self.scale,
-            visible: [x, y, edge(0, to[0]) - x, edge(1, to[1]) - y],
+            visible: self.visible(self.scale, self.at),
             center: View::point(self.middle(), self.scale, self.at),
         }
     }
@@ -551,7 +651,7 @@ mod tests {
     use super::*;
 
     fn view(size: [f32; 2], zoom: Zoom, port: [f32; 2]) -> View {
-        let mut v = View::new(Zoomable { size, zoom, min: 0.1, max: 3.0, inset: 0.0, starts: StartsAt::Center, place: None });
+        let mut v = View::new(Zoomable { size, zoom, min: 0.1, max: 3.0, inset: 0.0, starts: StartsAt::Center, place: None, parts: Vec::new(), moves: false });
         assert!(v.sized(port, 1.0));
         v
     }
@@ -717,7 +817,7 @@ mod tests {
 
     #[test]
     fn a_page_starts_at_its_top_with_its_insets() {
-        let page = Zoomable { size: [600.0, 840.0], zoom: Zoom::Scale(1.0), min: 0.1, max: 3.0, inset: 20.0, starts: StartsAt::Top, place: None };
+        let page = Zoomable { size: [600.0, 840.0], zoom: Zoom::Scale(1.0), min: 0.1, max: 3.0, inset: 20.0, starts: StartsAt::Top, place: None, parts: Vec::new(), moves: false };
         let mut v = View::new(page);
         assert_eq!(v.laid(), [Some(640.0), Some(880.0)]);
         v.sized([900.0, 600.0], 1.0);
@@ -733,7 +833,7 @@ mod tests {
         let mut v = view([864.0, 540.0], Zoom::Scale(1.5), [648.0, 450.0]);
         v.scrolled([40.0, -25.0], [0.0; 2], false);
         let s = v.shown();
-        let mut again = View::new(Zoomable { place: Some(Place { zoom: s.zoom, center: s.center }), zoom: Zoom::FIT, ..v.is });
+        let mut again = View::new(Zoomable { place: Some(Place { zoom: s.zoom, center: s.center }), zoom: Zoom::FIT, ..v.is.clone() });
         again.sized([648.0, 450.0], 1.0);
         assert_eq!(again.shown().zoom, s.zoom);
         near(&again.shown().visible, &s.visible);
@@ -1097,7 +1197,7 @@ mod tests {
 
         fn content(&mut self, size: [f32; 2]) {
             self.did.push(format!("content {size:?}"));
-            self.view.content_sized(size);
+            self.view.content_sized(size, Vec::new());
             self.left = 0.0;
             self.frame([0.0; 2]);
         }
@@ -1184,4 +1284,88 @@ mod tests {
             }
         }
     }
+
+    /// A column 600 wide: a wide page, 450 high, a tall one, 900, and a square one, 600, with 8
+    /// between them; and where they begin.
+    const PARTS: [f32; 4] = [0.0, 458.0, 1366.0, 1974.0];
+
+    fn column(parts: &[f32], port: [f32; 2]) -> View {
+        let is = Zoomable { size: [600.0, parts[parts.len() - 1] - 8.0], zoom: Zoom::FIT_WIDTH, min: 0.5, max: 2.0, inset: 0.0, starts: StartsAt::Center, place: None, parts: parts.to_vec(), moves: false };
+        let mut v = View::new(is);
+        assert!(v.sized(port, 1.0));
+        v
+    }
+
+    #[test]
+    fn the_width_fits_from_the_top_and_holds_through_a_new_width() {
+        let mut v = column(&PARTS, [300.0, 400.0]);
+        near(&[v.scale(), v.at()[0], v.at()[1]], &[0.5, 0.0, 0.0]);
+        assert_eq!(v.laid()[0], None);
+        v.move_to(None, 458.0);
+        near(&v.shown().visible, &[0.0, 458.0, 600.0, 800.0]);
+        // A sidebar opens: the width goes down, and the second page stays at the top.
+        v.sized([250.0, 400.0], 1.0);
+        near(&[v.scale(), v.shown().visible[1]], &[250.0 / 600.0, 458.0]);
+        assert_eq!(v.zoom(), Zoom::FIT_WIDTH);
+        v.sized([300.0, 400.0], 1.0);
+        near(&[v.shown().visible[1]], &[458.0]);
+    }
+
+    #[test]
+    fn a_move_is_held_within_the_edges_and_keeps_the_zoom() {
+        let mut v = column(&PARTS, [300.0, 400.0]);
+        v.command(Zoom::Scale(1.0), None);
+        v.move_to(Some(100.0), 1366.0);
+        near(&v.shown().visible, &[100.0, 1366.0, 300.0, 400.0]);
+        v.move_to(None, 5000.0);
+        near(&v.shown().visible, &[100.0, 1566.0, 300.0, 400.0]);
+        v.move_to(None, -50.0);
+        near(&[v.shown().visible[1], v.scale()], &[0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_part_above_that_gets_its_size_moves_nothing_in_view() {
+        // Halfway down the second page, the first turns out to be 300 higher and the third lower.
+        let mut v = column(&PARTS, [300.0, 400.0]);
+        v.move_to(None, 908.0);
+        let grown = [0.0, 758.0, 1666.0, 2274.0];
+        v.content_sized([600.0, 2266.0], grown.to_vec());
+        near(&[v.shown().visible[1], v.scale()], &[1208.0, 0.5]);
+        assert_eq!(v.zoom(), Zoom::FIT_WIDTH);
+        // A pinch under way goes on.
+        v.pinch([150.0, 0.0], v.scale(), v.at());
+        v.content_sized([600.0, 1692.0], vec![0.0, 458.0, 1366.0, 1700.0]);
+        assert!(v.is_pinched());
+        near(&[v.shown().visible[1]], &[908.0]);
+    }
+
+    #[test]
+    fn fewer_parts_than_before_leave_the_view_within_the_column() {
+        // In the third page; then two pages are left, or one.
+        for (parts, height, at_rest) in [(vec![0.0, 458.0, 1366.0], 1358.0, 1158.0), (vec![0.0, 458.0], 450.0, 250.0)] {
+            let mut v = column(&PARTS, [300.0, 100.0]);
+            v.move_to(None, 1400.0);
+            v.content_sized([600.0, height], parts.clone());
+            near(&[v.shown().visible[1]], &[at_rest]);
+            // Under fingers it may show past an edge, but no farther than the column's end.
+            let mut v = column(&PARTS, [300.0, 100.0]);
+            v.move_to(None, 1400.0);
+            v.pinch([150.0, 0.0], v.scale(), v.at());
+            v.content_sized([600.0, height], parts.clone());
+            assert!(v.at()[1] >= -parts[parts.len() - 1] * v.scale() - 0.5, "{:?}", v.at());
+        }
+    }
+
+    #[test]
+    fn fingers_that_only_rest_leave_the_width_fitted_and_a_pinch_from_it_does_not_jump() {
+        // The width's fit is above the largest scale asked for: it is within the limits all the same.
+        let mut v = column(&PARTS, [1500.0, 400.0]);
+        near(&[v.scale()], &[2.5]);
+        v.pinch([200.0, 100.0], v.scale(), v.at());
+        v.pinched(1.001, [200.0, 100.0]);
+        near(&[v.scale()], &[2.5]);
+        v.let_go([200.0, 100.0]);
+        assert_eq!(v.zoom(), Zoom::FIT_WIDTH);
+    }
 }
+

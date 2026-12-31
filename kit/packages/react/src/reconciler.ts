@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom, ZoomTarget } from "./elements.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, ZoomOrWidth, ZoomTarget } from "./elements.ts";
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -1487,7 +1487,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "moved" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1566,6 +1566,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoomed": p.onZoomSettled?.({ zoom: m.zoom, scale: m.scale, visible: m.visible, center: m.center }); break;
+      case "moved": p.onZoomMoved?.(m.visible); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
@@ -2290,7 +2291,10 @@ export const native = {
    *  commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
   /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
-  zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  zoomTo: (n: HostNode, zoom: ZoomOrWidth, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  /** Brings a point of a `zoomable` scroll area's content (its points at 100%) to the top of the
+   *  area at the zoom it has, held within the edges; `x`, where given, to the left edge. */
+  zoomMove: (n: HostNode, to: { readonly x?: number; readonly y: number }, isAnimated: boolean) => { ops.push(["zm", n.id, to.x ?? null, to.y, isAnimated]); scheduleFlush(); },
   /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
    *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
   zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
