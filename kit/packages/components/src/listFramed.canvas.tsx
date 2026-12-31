@@ -1,5 +1,6 @@
 // The framed list (list.tsx, `variant="framed"`; T2834): a box to choose one from, over made-up
-// apps, printers and accounts, in light and dark. Right to left: the snapshots with `--locale he`.
+// apps, printers and accounts, in light and dark. Right to left: the entry has Hebrew words; the sides are
+// checked in the running app (test/framed_list.py).
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { printer } from "@rouge-kit/icons";
@@ -8,7 +9,6 @@ import { tiwi } from "@rouge-kit/style";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../canvas/approvedIcons.ts";
 import { Column } from "./column.tsx";
 import { List, type ListItem, type ListSection } from "./list.tsx";
-import { Preview } from "./preview.tsx";
 import { Row } from "./row.tsx";
 
 //
@@ -118,9 +118,6 @@ const HardSheet: FC<SheetProps> = props => {
     <Sheet appearance={appearance}>
       <Chooser sections={HARD} chosen="copy" testID={`hard-${appearance}`} />
       <Chooser items={PRINTERS} chosen="office" testID={`printers-${appearance}`} />
-      <Preview>
-        <List variant="framed" label="Accounts" items={PRINTERS} forceState={["focus"]} testID={`focused-${appearance}`} />
-      </Preview>
       <List variant="framed" label="Accounts" items={[]} emptyText="No Accounts" testID={`none-${appearance}`} />
     </Sheet>
   );

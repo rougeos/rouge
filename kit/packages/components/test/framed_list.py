@@ -11,6 +11,9 @@ keyboard and pointer. Linux, in the headless session.
 - `framed-list.press`: one press chooses, two open; a press on a heading or on the row that cannot be
   chosen does neither.
 - `framed-list.room`: a row cut at an edge, pressed, ends 4 pt from it.
+- `framed-list.ring`: with the keyboard's focus, and not after a press, a ring is around the frame.
+- `framed-list.right-to-left`: in a language read from the right, the picture leads at the right and
+  the note ends at the left.
 - `framed-list.read`: assistive technology is told the list, each row by its words, its place among
   the items, and no heading as a row.
 
@@ -25,7 +28,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed  # noqa: E402
-from reading import bounds, focused, out, walk  # noqa: E402
+from reading import bounds, focused, node, out, text_in  # noqa: E402
+import png  # noqa: E402
 from kitapp import App, pointer, window_rect  # noqa: E402
 from atspi import Client  # noqa: E402
 from assistive import told  # noqa: E402
@@ -144,6 +148,45 @@ def room(a):
         check(f"framed-list.room.{name}", 3.4 <= space <= 5.1 and out(a, "many") == f"i{i}", {"space": space, "row": now, "view": [top, end]})
 
 
+def blue(a):
+    """How many blue points lie along the left edge of the Apps frame, 3 points to each side."""
+    path = os.path.join(os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results"), "framed-list.png")
+    a.inspect.snapshot(path)
+    x, y, _, h = bounds(a, "apps")
+    _, _, rows = png.read(path)
+    return sum(1 for row in rows[int(y) + 20:int(y + h) - 20] if any(b > r + 60 for r, _, b in row[max(int(x) - 3, 0):int(x) + 4]))
+
+
+def ring(a):
+    click(a, "apps-books")
+    settle(a)
+    pressed = blue(a)
+    key("Down")
+    settle(a)
+    keyed = blue(a)
+    check("framed-list.ring", pressed == 0 and keyed > 100, {"after_a_press": pressed, "after_a_key": keyed})
+
+
+def turned():
+    # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
+    locales = os.path.splitext(BUNDLE)[0] + ".locales"
+    os.makedirs(locales, exist_ok=True)
+    with open(os.path.join(locales, "ar.json"), "w") as f:
+        f.write('{"messages":{}}')
+    a = App(bundle=BUNDLE, size="700x420", n=1, cwd=KIT, env={"KIT_LANG": "ar"})
+    try:
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        settle(a)
+        row = node(a, "apps-preview")
+        name, note = text_in(row, "Preview"), text_in(row, "Your default")
+        check("framed-list.right-to-left", bool(name and note) and note[0] + note[2] < name[0] and name[0] + name[2] < row["bounds"][0] + row["bounds"][2] - 30,
+              {"row": row.get("bounds"), "name": name, "note": note})
+        a.inspect.snapshot(os.path.join(os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results"), "framed-list-rtl.png"))
+    finally:
+        a.stop()
+
+
 def read(a):
     c = Client(a.p.pid)
     time.sleep(1.0)
@@ -166,7 +209,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         settle(a)
-        for part in (heights, keys, returns, presses, room, read):
+        for part in (heights, ring, keys, returns, presses, room, read):
             try:
                 part(a)
             except Exception as e:
@@ -175,6 +218,10 @@ def main():
         if a:
             a.stop()
         subprocess.run([session, "assistive", "off"], capture_output=True, timeout=10)
+    try:
+        turned()
+    except Exception as e:
+        check("framed-list.right-to-left", False, repr(e))
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     return len(failures)
 
