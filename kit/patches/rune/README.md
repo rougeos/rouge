@@ -1902,7 +1902,7 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **Why**: T1543. A scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be asked
   from inside the popup, by a layout callback, after the frame that already had the new highlight: frames with
   no highlighted row as the arrow keys scrolled a long menu.
-- **Used by**: `popups.rs` (`ScrollAsk`).
+- **Used by**: `popups.rs` (`run_asked`).
 - **Tests**: none in the renderer. In the framework: behaviour `long-menus`, the arrows in a surface.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.

@@ -95,11 +95,6 @@ const LONG = [
 
 // More items than any window has room for (docs/overlays.md, "A menu longer than its room").
 const MANY_FONTS = Array.from({ length: 80 }, (_, i) => ({ value: `f${i + 1}`, label: `Font ${i + 1}` }));
-const MANY: MenuEntry[] = [
-  ...ARRANGE.slice(0, 2),
-  { value: "fonts", label: "Font", submenu: MANY_FONTS },
-  ...Array.from({ length: 80 }, (_, i) => ({ value: `i${i + 1}`, label: `Item ${i + 1}` })),
-];
 
 const VIEW: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
@@ -637,21 +632,6 @@ export const MenuLong = entry("Menu: long", () => (
     </Top6>
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
-
-export const SelectLong = entry("Select: long", () => (
-  <Stage>
-    <Top6>
-      <LongRoom>
-        <Labeled>
-          <Text $weight="medium">Font</Text>
-          <OpenRoom />
-          <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-select" />
-        </Labeled>
-      </LongRoom>
-      <Labeled><Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note></Labeled>
-    </Top6>
-  </Stage>
-), { group: "Components/Select", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.

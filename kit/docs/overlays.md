@@ -233,8 +233,7 @@ not fit scrolls (T1543). One that fits takes no scroll, and nothing about it cha
 - While two fingers are on the trackpad, nothing scrolls by itself, however long they rest. A
   pointer on a strip starts the list once they lift, unless the lift threw it: then it glides as
   any list does. A mouse wheel has no fingers, and the strip under the pointer takes over at once.
-  (AppKit's menu was not measured on this: it is our choice.) Needs the renderer's proposed
-  `fling-after-lift.patch`.
+  (AppKit's menu was not measured on this: it is our choice.)
 - The arrows, Home, End and typing a name bring the highlighted row into view, clear of the
   strips.
 - A submenu closes when its item leaves the view.
@@ -242,8 +241,8 @@ not fit scrolls (T1543). One that fits takes no scroll, and nothing about it cha
   own the screen's room is not known when it is placed, so it is only in view.
 
 The core owns the position (a scroll area with `endStrips`); React only asks. A popup's runtime does not
-hear what is asked of the window's, so each popup is asked through its own `Tx`, right after it has
-its new content (`popups.rs`).
+hear what is asked of the window's, so what is asked of an area in a popup is run on that popup's
+own `Tx` (`popups.rs`, `route`).
 
 ## Rune mapping (in `crates/backend-rune/src/overlay.rs`)
 
