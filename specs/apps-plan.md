@@ -60,7 +60,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). On image 31 both title bars stayed accessible (T2589). Check menu commands while a dialog is open and after a window closes (T2369). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
-   On image 33, the same saved window returned after a desktop session restart. Ctrl-W removed only the closed window’s record. A manual launch after both windows closed opened Home with a new window key at the old position (T1678). A desktop restore can overlap a crash offer. Check ownership before showing a restored folder, including its first loading frame. If the database refuses a write, use Kit’s planned operation to remove only that window from the offer (T2835). Keep uncertain records (T2105).
+   On image 33, the same saved window returned after a desktop session restart. Ctrl-W removed only the closed window’s record. A manual launch after both windows closed opened Home with a new window key at the old position (T1678). A desktop restore can overlap a crash offer. Check ownership before showing a restored folder, including its first loading frame. If the database refuses a write, check that Kit can remove the restored window from the offer (T2835) and report any uncertainty. Keep uncertain records (T2105).
 
    **Files on the Air.** Check both changes from the image 28 feedback with desktop 81. Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
@@ -228,7 +228,9 @@ Review interrupted copies and moves in the same window (T1689). Distinguish a co
 
 Then check how Files can warn before a copy that cannot fit (T2508). Account for a Home that grows and for copies that share disk blocks. Keep handling a full disk during the copy, including when the initial estimate is missing.
 
-Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
+Use Kit’s sidebar to reorder Favorites by dragging (T1690, T2060). Home can move and always stays in Favorites. Use context menus to add or remove other shortcuts. Check keyboard reordering when Kit supplies it.
+
+For Open With, connect Files (T644) to the desktop’s shared dialog (T2658) through T625. Kit’s large app list keeps 4 pt between a row scrolled into view and the edge (T2834). Check that cancelling preserves the selection and a one-time choice leaves the default alone. Report the outcome of opening separately from saving a default.
 
 ## Later work
 

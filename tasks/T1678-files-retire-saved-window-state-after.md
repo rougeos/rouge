@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T00:55Z
-blocked: Waiting for the single-window crash record operation in T2835 to cover a refused ownership write. Keep uncertain rows. Verify partial restore, Close, a later manual launch and expiry on the installed desktop.
+updated: 2026-12-31T01:03Z
+blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
 parent: T1490
 ---
 
@@ -152,3 +152,7 @@ Lean: 1
 - 2026-12-31T00:55Z Kit confirmed the overlap is possible in the desktop code. An app that crashed shortly before the compositor stopped can come back once. The earlier crash record can survive that restart. This has not been reproduced on the installed system.
   - T2835 asks Kit to exclude the restored window before it appears while preserving the other folders in the offer. Removing the entire offer would lose those folders. The remaining checks must include a failed write and a manual launch.
 - 2026-12-31T00:55Z blocked: Waiting for the single-window crash record operation in T2835 to cover a refused ownership write. Keep uncertain rows. Verify partial restore, Close, a later manual launch and expiry on the installed desktop.
+- 2026-12-31T01:00Z Kit supplied forgetCrashedWindow in the desktop 83 candidate at bfc8402f14. Mac unit checks passed. I asked Kit to cover an unreadable record on the final check after a failed update. Both Linux runs and installed behavior remain open.
+- 2026-12-31T01:00Z blocked: Waiting for Kit to confirm the result after a failed read in T2835 and for desktop 83. Check refusal, partial restore, Close, manual launch and expiry on the installed desktop.
+- 2026-12-31T01:03Z I checked the fix in c2f6c26a8f. Kit now treats a final read failure with the record still present as uncertain. Its regression covers a refused update, a refused removal and a failed final read together. Never use that result to reopen a folder.
+- 2026-12-31T01:03Z blocked: Waiting for desktop 83 to deliver Kit’s T2835 change. The installed Files checks still need a partial restore, refusal to save, Close, a later manual launch and expiry.
