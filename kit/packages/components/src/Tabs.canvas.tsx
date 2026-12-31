@@ -181,7 +181,6 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
   const [hasTrack, setTrack] = useState(false);
-  const [isClosePlain, setClosePlain] = useState(false);
   const [isDimmed, setDimmed] = useState(!!isInactive);
   const all = (
     <TabsTrackContext.Provider value={hasTrack}>
@@ -202,7 +201,7 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
             name="trailing" sessions={sessions} />
         </TabsArrangementContext.Provider>
         <Words>{t`D: Icon at the Left, Close at the Right, No Hover`}</Words>
-        <TabsArrangementContext.Provider value={isClosePlain ? "noHoverPlain" : "noHover"}>
+        <TabsArrangementContext.Provider value="noHover">
           <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
             name="still" sessions={sessions} />
         </TabsArrangementContext.Provider>
@@ -217,7 +216,6 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
         <Switch isChecked={isHidden} testID="tabs-hide" onChange={setHidden}>{t`Hide a Lone Tab`}</Switch>
         <Switch isChecked={isDimmed} testID="tabs-inactive" onChange={setDimmed}>{t`Inactive Window`}</Switch>
         <Switch isChecked={hasTrack} testID="tabs-track" onChange={setTrack}>{t`Track Behind the Tabs`}</Switch>
-        <Switch isChecked={isClosePlain} testID="tabs-plain-close" onChange={setClosePlain}>{t`Plain Close Button`}</Switch>
       </Switches>
       {/* Always faked, so that the switch does not start the window over. */}
       <Fakes fakes={[fake(useIsMotionReduced, function useFakeMotionReduced() {

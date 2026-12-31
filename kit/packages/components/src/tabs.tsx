@@ -129,9 +129,9 @@ export const TabsTrackContext = createContext(false);
 /** Previews only, while the owner chooses (T2814): where a tab's icon and close button are.
  *  "centered": the icon beside the words, the button at the start. "iconAtStart": the icon at the
  *  start, where the button comes. "closeAtEnd": the icon at the start, the button at the end.
- *  "noHover": as "closeAtEnd", and a tab under the pointer changes in nothing but the button coming.
- *  "noHoverPlain": as "noHover", and the button under the pointer has no look of its own. */
-export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd" | "noHover" | "noHoverPlain";
+ *  "noHover": as "closeAtEnd", a tab under the pointer changes in nothing but the button coming, and
+ *  the button under the pointer has no look of its own. */
+export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd" | "noHover";
 
 export const TabsArrangementContext = createContext<TabsArrangement>("centered");
 
@@ -371,7 +371,7 @@ export const Tabs: FC<TabsProps> = props => {
   const hasTrack = useContext(TabsTrackContext);
   const arrangement = useContext(TabsArrangementContext);
   const isIconAtStart = arrangement !== "centered";
-  const isHoverless = arrangement === "noHover" || arrangement === "noHoverPlain";
+  const isHoverless = arrangement === "noHover";
   const isCloseAtEnd = arrangement === "closeAtEnd" || isHoverless;
   // The button is as far from the top and the bottom of the tab's shape as from its start.
   const closeSide = metrics.height - 2 * CLOSE_GAP;
@@ -722,7 +722,7 @@ export const Tabs: FC<TabsProps> = props => {
                         style={{ mt: CLOSE_GAP, ml: isCloseAtEnd ? 0 : CLOSE_GAP, mr: isCloseAtEnd ? CLOSE_GAP : 0 }}
                         onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
-                          $pointed={id === closeHovered && arrangement !== "noHoverPlain"}
+                          $pointed={id === closeHovered && !isHoverless}
                           style={{ w: closeSide, h: closeSide, radius: metrics.radius - CLOSE_GAP }}
                           onPress={() => close(id)}>
                           <Cross icon={x} size={metrics.height < SCALE.sizes.large.height ? SMALL_CROSS : CROSS} $unseen={!isPointed} $fading={isFading}
