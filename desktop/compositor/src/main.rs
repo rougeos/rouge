@@ -141,6 +141,7 @@ mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
 mod shell;
+mod screen_size;
 mod shortcut_key;
 mod socket_file;
 mod state;
@@ -584,6 +585,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
     state.start_way(state.main_screen(), args.way);
+    // The exact size kept from the last time (screen_size.rs); a scale asked at the start is what is used.
+    if !is_greeter {
+        screen_size::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), args.scale.is_none());
+    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.
