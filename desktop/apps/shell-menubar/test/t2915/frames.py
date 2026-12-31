@@ -1,9 +1,9 @@
 """DESIGN ROUND (T2915), goes with it. Run in kit/ on a hosted runner (Linux), never on a person's machine:
-it starts an app in the headless session. Frame by frame (the renderer's virtual clock, the motion slowed
-so that the app's own timers keep step) the six movements, for this branch with edge A, B and none, and
-for kit/joint-85. Says: any bar pixel brighter than without the edge; how far the shape's places are from
+it starts an app in the headless session. Frames of the six movements in wall time, the motion and the app's timers slowed alike (this branch by
+its own switch, kit/joint-85's copy by its constants), for this branch with edge A, B, none and a red one,
+and for kit/joint-85. Says: any red edge pixel on the bar; how far the shape's places are from
 kit/joint-85's; contact sheets."""
-import json, os, socket, subprocess, sys, time
+import json, os, re, socket, subprocess, sys, time
 from PIL import Image, ImageChops
 
 KIT = os.getcwd()
@@ -16,7 +16,8 @@ SLOW, FRAMES, EVERY = 24, 30, 2
 STEP = SLOW / 60
 MOVES = [("panel out", "go-panel", "shape"), ("panel to volume", "go-volume", "shape"), ("volume to panel", "go-panel", "shape"),
          ("panel into bar", "go-rest", "shape"), ("volume pill out", "go-pill", "pill"), ("volume pill into bar", "go-pill", "pill")]
-RUNS = [("A", "new", "hairline"), ("B", "new", "point"), ("none", "new", "none"), ("base", "old", "none")]
+RUNS = [("A", "new", "hairline", "gray"), ("A", "new", "hairline", "photo"), ("B", "new", "point", "gray"), ("B", "new", "point", "photo"),
+        ("none", "new", "none", "gray"), ("base", "old", "none", "gray"), ("redA", "red", "hairline", "gray"), ("redB", "red", "point", "gray")]
 
 def line(path, obj):
     s = socket.socket(socket.AF_UNIX)
@@ -38,18 +39,8 @@ def line(path, obj):
 def kit(**kw):
     return line(SOCK, kw).get("ok")
 
-def clock(**p):
-    line(SOCK + ".renderer", {"jsonrpc": "2.0", "id": 1, "method": "clock", "params": p})
-
 def press(i):
-    for n in range(20):
-        clock(advance=0.0)
-        time.sleep(0.05)
-        try:
-            return kit(op="act", id=i, action="press")
-        except RuntimeError:
-            if n == 19:
-                raise
+    return kit(op="act", id=i, action="press")
 
 def build():
     os.makedirs(os.path.join(HERE, "base"), exist_ok=True)
@@ -58,14 +49,24 @@ def build():
     for f in subprocess.check_output(["git", "ls-tree", "--full-tree", "--name-only", "FETCH_HEAD", root], text=True).split():
         with open(os.path.join(HERE, "base", os.path.basename(f)), "wb") as o:
             o.write(subprocess.check_output(["git", "show", f"FETCH_HEAD:{f}"]))
+    for name, keys in (("overlay.ts", r"duration: 300|contentInAt: 100|OVERLAY_START_MS = 30"), ("nowPlaying.ts", r"duration: 300|fadeMs: 200|inAtMs: 100|NOW_PLAYING_START_MS = \d+")):
+        p = os.path.join(HERE, "base", name)
+        text, n = re.subn(f"({keys})", lambda m: re.sub(r"\d+$", lambda d: str(int(d.group()) * SLOW), m.group()), open(p).read())
+        print(f"the base's {name}: {n} times slowed", flush=True)
+        open(p, "w").write(text)
     scene = open(os.path.join(HERE, "scene.tsx")).read()
     new = scene.replace('"SRC/', '"../../src/')
     old = scene.replace('"SRC/', '"./base/').replace('import { PillRoundContext, type PillRound } from "../../src/barEdge.tsx";\n', "")
     old = old.replace('as PillRound["rim"]', "").replace("<PillRoundContext.Provider value={{ rim: RIM, slow: SLOW }}>", "<>").replace("</PillRoundContext.Provider>", "</>")
-    for name, text in (("new", new), ("old", old)):
+    edge = os.path.join(MENUBAR, "src/barEdge.tsx")
+    plain = open(edge).read()
+    for name, text in (("new", new), ("old", old), ("red", new)):
+        if name == "red":
+            open(edge, "w").write(plain.replace("border-white/20", "border-[#ff0000]"))
         open(os.path.join(HERE, f"{name}.tsx"), "w").write(text)
         subprocess.run(["node", os.path.join(KIT, "packages/cli/node/cli.mjs"), "build", "--entry", f"test/t2915/{name}.tsx", "--css", "../shell/src/app.css",
                         "--out", os.path.join(OUT, f"{name}.mjs")], cwd=MENUBAR, check=True)
+    open(edge, "w").write(plain)
 
 def shoot(name, bundle, rim, ground):
     for f in (SOCK, SOCK + ".renderer"):
@@ -74,16 +75,14 @@ def shoot(name, bundle, rim, ground):
     log = open(os.path.join(FILES, f"app-{name}-{ground}.log"), "w")
     # The motion is slowed for this branch by its own switch; the base's components have none.
     app = subprocess.Popen(["node", os.path.join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", os.path.join(OUT, f"{bundle}.mjs"), "--size", "384x180"],
-                           env=dict(os.environ, KIT_INSPECT=SOCK, RUNE_CPU_FIRST="only", RIM=rim, GROUND=ground, SLOW=str(SLOW if bundle == "new" else 1),
+                           env=dict(os.environ, KIT_INSPECT=SOCK, RUNE_CPU_FIRST="only", RIM=rim, GROUND=ground, SLOW=str(SLOW),
                                     PHOTO=os.path.join(MENUBAR, "src/pillBorderPhoto.png")), stdout=log, stderr=subprocess.STDOUT)
     for _ in range(300):
         if os.path.exists(SOCK) and os.path.exists(SOCK + ".renderer"):
             break
         time.sleep(0.1)
     time.sleep(4)
-    clock(mode="virtual")
     drawn, late = {}, 0.0
-    slow = SLOW if bundle == "new" else 1
     for move, button, target in MOVES:
         d = os.path.join(OUT, f"{name}-{ground}", move.replace(" ", "-"))
         os.makedirs(d, exist_ok=True)
@@ -91,25 +90,17 @@ def shoot(name, bundle, rim, ground):
         press(button)
         start = time.time()
         drawn[move] = []
-        if slow == 1:
-            # The base's timers are not slowed: all of them have run before the clock moves. Its places
-            # are then its spring's alone, as this branch's are.
-            time.sleep(0.3)
         for k in range(FRAMES):
-            if k:
-                # A step of the app's clock and of ours together, a little after each timer's time.
-                wait = start + (k + 0.4) * STEP - time.time()
-                if slow > 1 and wait > 0:
-                    time.sleep(wait)
-                elif slow > 1:
-                    late = max(late, -wait)
-                clock(advance=slow / 60)
-                time.sleep(0.02)
+            # A little after each of the app's slowed timers.
+            wait = start + (k + 0.4) * STEP - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            elif k:
+                late = max(late, -wait)
             kit(op="snapshot", path=f"{d}/{k:02d}.png")
-            drawn[move].append({i: (kit(op="drawn", id=i) or {}).get("bounds") for i in (target, f"{target}-edge")})
-        for _ in range(20):
-            clock(advance=2.0)
-            time.sleep(0.6 if slow > 1 else 0.05)
+            both = kit(op="drawn", ids=[target, f"{target}-edge"]) or {}
+            drawn[move].append({i: (both.get(i) or {}).get("bounds") for i in (target, f"{target}-edge")})
+        time.sleep(12)
     app.terminate()
     app.wait()
     print(f"{name} {ground}: taken, the latest step {late:.3f} s behind", flush=True)
@@ -123,32 +114,28 @@ def brightest(img):
 
 os.makedirs(OUT, exist_ok=True)
 build()
-drawn = {(n, g): shoot(n, b, r, g) for g in ("gray", "photo") for n, b, r in RUNS}
+drawn = {(n, g): shoot(n, bundle, rim, g) for n, bundle, rim, g in RUNS}
 say = []
-for g in ("gray", "photo"):
-    for n in ("A", "B"):
-        for move, _, target in MOVES:
-            worst, at, whole = 0, None, 0
-            for k in range(FRAMES):
-                a, z = frame(n, g, move, k), frame("none", g, move, k)
-                bar = (0, 0, a.width, 56)
-                over = brightest(ImageChops.subtract(a.crop(bar), z.crop(bar)))
-                whole = max(whole, brightest(ImageChops.subtract(a, z)))
-                if over > worst:
-                    worst, at = over, k
-            say.append(f"bar {n} {g} {move}: brighter than without the edge by {worst} of 255 (frame {at}); the edge anywhere {whole}")
-for g in ("gray", "photo"):
-    for n in ("A", "B", "none"):
-        for move, _, target in MOVES:
-            pairs = [(x[target], y[target]) for x, y in zip(drawn[(n, g)][move], drawn[("base", g)][move])]
-            most = max((abs(p - q) for x, y in pairs if x and y for p, q in zip(x, y)), default=0)
-            gone = sum((x is None) != (y is None) for x, y in pairs)
-            moved = sum(x is not None for x, _ in pairs)
-            edge = max((abs(p - q) for v in drawn[(n, g)][move] if v[target] and v[f"{target}-edge"] for p, q in zip(v[target], v[f"{target}-edge"])), default=0)
-            say.append(f"places {n} {g} {move}: from the base by {most:.3f} pt at most over {moved} frames, {gone} drawn in one only; the edge from its shape by {edge:.3f} pt")
+for n in ("redA", "redB"):
     for move, _, _ in MOVES:
-        differ = max(brightest(ImageChops.difference(frame("none", g, move, k), frame("base", g, move, k))) for k in range(FRAMES))
-        say.append(f"pictures none against base {g} {move}: largest difference {differ} of 255")
+        on, under, at = 0, 0, []
+        for k in range(FRAMES):
+            r, g, _ = frame(n, "gray", move, k).split()
+            red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 8 else 0)
+            here = red.crop((0, 0, red.width, 56)).histogram()[255]
+            on += here
+            under += red.crop((0, 56, red.width, 260)).histogram()[255]
+            if here:
+                at.append(k)
+        say.append(f"bar {n} {move}: red edge pixels on the bar {on} (frames {at}), under it {under}")
+for n in ("none", "A", "B"):
+    for move, _, target in MOVES:
+        pairs = [(x[target], y[target]) for x, y in zip(drawn[(n, "gray")][move], drawn[("base", "gray")][move])]
+        diffs = [max(abs(p - q) for p, q in zip(x, y)) for x, y in pairs if x and y]
+        gone = sum((x is None) != (y is None) for x, y in pairs)
+        edge = max((abs(p - q) for v in drawn[(n, "gray")][move] if v[target] and v[f"{target}-edge"] for p, q in zip(v[target], v[f"{target}-edge"])), default=0)
+        ends = max((abs(p - q) for x, y in pairs[-3:] if x and y for p, q in zip(x, y)), default=0)
+        say.append(f"places {n} {move}: from the base {max(diffs, default=0):.3f} pt at most (mean {sum(diffs) / max(1, len(diffs)):.3f}) over {len(diffs)} frames, {gone} drawn in one only, at the end {ends:.3f}; the edge from its shape {edge:.3f} pt")
 for n in ("A", "B"):
     for g in ("gray", "photo"):
         rows = range(0, FRAMES, EVERY)
