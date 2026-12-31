@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:50Z
+updated: 2026-12-31T17:41Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -649,3 +649,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - For the next panel review, show what happens if a wallpaper cannot be saved. Kit suggested a deliberate choice to continue with the desktop defaults and change the picture later in Settings. This is a proposal. A failed save still leaves setup due.
 - 2026-12-31T16:47Z Rechecked the image 38 walkthrough against 6884a8cfe6 and the local desktop 87 merge 9bc5eafac1. The package list, headings, keyboard steps and defaults still match what OS accepted for the offline and wired tests. The normal entry still uses the stand-in.
 - 2026-12-31T16:50Z Added both review cases to the Apps plan. Check a short confirmation on Tab and a click. In the next Personal setup review, show Retry and a separate way to finish with the settings already saved. The latter remains a proposal.
+- 2026-12-31T17:40Z Started the signed-in Personal setup program on kit/t497-program at 6884a8cfe6. I’ll use the approved appearance screen from 57992a692b and check that only the main display gets its controls.
+- 2026-12-31T17:41Z The signed-in program is next. Keep one appearance controller across displays and put the panel on the main one. Leave the image entry off pending the compositor test.
+  - A short confirmation gets no alert on Tab or a click. TextInput handles loss of focus internally. Asked Kit for the missing notification in T2973.

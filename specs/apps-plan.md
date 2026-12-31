@@ -218,7 +218,7 @@ The account service handles the single sign-in attempt. If confirmation loses it
 
 With a simulated service, arm64 and x86_64 each passed 71 tests and rendered 64 pictures across eight languages (52998587994, 52998600990). On image 38, start the packaged program on a fresh TEST installation, first offline and then with a cable. Check the saved answers and sign-in after a restart. Interrupt before and after confirmation and verify that setup never creates a second administrator. Keep the stand-in as the default until the installed program signs a person in.
 
-Kit accepted the computer program at `2817a27445` on the desktop 87 branch. The follow-up at `6884a8cfe6` waits for a full password confirmation or Return before announcing a mismatch. Cover the remaining case where someone enters a shorter confirmation and leaves the field. Check Tab and a pointer click. The screen reader should explain why Continue is disabled and stay quiet while the person is still typing.
+Kit accepted the computer program at `2817a27445` on the desktop 87 branch. The follow-up at `6884a8cfe6` waits for a full password confirmation or Return before announcing a mismatch. When Kit reports that the person left the field (T2973), check a shorter confirmation on both Tab and a pointer click. The screen reader should explain why Continue is disabled and stay quiet while the person is still typing.
 
 The compositor in desktop 87 can start Personal setup before showing the desktop (T2946). The signed-in program still needs its own entry. Draw gold within five seconds on every display. Only the main display gets the panel and keyboard. Keep the controls sharp while the gold background fades into the desktop wallpaper over 600 ms with 12 pt blur.
 
