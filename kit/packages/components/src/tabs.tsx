@@ -18,6 +18,9 @@
 // Tabs share the control's width equally, down to a least width; then they scroll, fading toward
 // an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
 // Delete closes. The close button shows while the pointer is on the tab.
+//
+// The app may keep a tab it was asked to close, or close it later (it asks the person first): the
+// focus moves only when the tab has gone, to the selected tab, or to the New button.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
@@ -224,6 +227,13 @@ const Raised = tiwi.view`
   }}
 `;
 
+// Where the focus goes when no tab is left to take it.
+const NewSpot = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+`;
+
 const Separator = tiwi.view`
   absolute
   start-0
@@ -319,6 +329,9 @@ export const Tabs: FC<TabsProps> = props => {
   const metrics = useMetrics(controlSize);
   const strip = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, HostNode>());
+  const newSpot = useRef<HostNode>(null);
+  /** The tab that has the focus. */
+  const focused = useRef<string | undefined>(undefined);
   const scroller = useRef<HostNode>(null);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
@@ -456,6 +469,30 @@ export const Tabs: FC<TabsProps> = props => {
     }
   }, [drawn.scroll]);
 
+  // A tab that had the focus has gone, or every tab has been drawn anew (another list, a new
+  // order): the focus goes to that tab if it is still there, or else to the selected one.
+  const before = useRef({ ids, list: drawn.list });
+  useLayoutEffect(() => {
+    const last = before.current;
+    before.current = { ids: drawn.ids, list: drawn.list };
+    const id = focused.current;
+    const isKept = id !== undefined && drawn.ids.includes(id);
+    if (id === undefined || (isKept && last.list === drawn.list)) {
+      return;
+    }
+    focused.current = undefined;
+    const at = last.ids.indexOf(id);
+    const near = [...last.ids.slice(at + 1), ...last.ids.slice(0, at).reverse()].find(other => drawn.ids.includes(other));
+    const next = isKept ? id : drawn.ids.includes(selected) ? selected : near ?? drawn.ids[0];
+    const isLone = !!isHiddenWhenAlone && drawn.ids.length === 1;
+    const node = next === undefined || isLone ? undefined : nodes.current.get(next);
+    if (node) {
+      native.focus(node);
+    } else if (newSpot.current) {
+      void native.focusFirst(newSpot.current);
+    }
+  }, [drawn.ids]);
+
   // The selected tab is kept in view, once it has its width.
   useLayoutEffect(() => {
     const node = nodes.current.get(selected);
@@ -541,11 +578,20 @@ export const Tabs: FC<TabsProps> = props => {
                 const isNone = isShrunk(item);
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
+                    onFocusWithin={isWithin => {
+                      if (isWithin) {
+                        focused.current = id;
+                      } else if (focused.current === id) {
+                        focused.current = undefined;
+                      }
+                    }}
                     testID={testID && `${testID}-${id}-place`}>
                     <TabFrame
                       ref={(node: HostNode | null) => {
                         if (node) {
                           nodes.current.set(id, node);
+                        } else {
+                          nodes.current.delete(id);
                         }
                       }}
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
@@ -554,14 +600,7 @@ export const Tabs: FC<TabsProps> = props => {
                       style={{ radius: metrics.radius }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
-                      onKeyDown={() => {
-                        const at = ids.indexOf(id);
-                        const next = nodes.current.get(ids[at + 1] ?? ids[at - 1]);
-                        close(id);
-                        if (next) {
-                          native.focus(next);
-                        }
-                      }}>
+                      onKeyDown={() => close(id)}>
                       {isClosing ? undefined : (
                         <Label role="none" $entering={!!item.isNew}>
                           {icon ? <Icon icon={icon} size={14} /> : undefined}
@@ -584,7 +623,11 @@ export const Tabs: FC<TabsProps> = props => {
           </Content>
         </Bleed>
       </Scroller>
-      {onNew ? <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} /> : undefined}
+      {onNew ? (
+        <NewSpot role="none" ref={newSpot}>
+          <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} />
+        </NewSpot>
+      ) : undefined}
     </Strip>
   );
 };
