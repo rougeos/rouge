@@ -36,6 +36,24 @@ function positions(out) {
   return x.map((v) => v - x[0]);
 }
 
+/** On a Mac: the front app, every window on the screen and the programs in the Dock. */
+const desk = () => JSON.parse(execFileSync("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); ObjC.import("CoreGraphics");
+const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0)));
+const apps = $.NSWorkspace.sharedWorkspace.runningApplications;
+const dock = [];
+for (let i = 0; i < apps.count; i++) { const a = apps.objectAtIndex(i); if (a.activationPolicy == 0) dock.push(a.processIdentifier); }
+JSON.stringify({ front: $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier, dock, windows: windows.map((w) => ({ pid: w.kCGWindowOwnerPID, id: w.kCGWindowNumber, isOnScreen: !!w.kCGWindowIsOnscreen })) })`], { encoding: "utf8" }));
+
+/** Holds what the desk is like during a run against what it was before: none of ours in front, in
+ *  the Dock or with a window, of any kind, and the same program in front. */
+function assertUntouched(before, now) {
+  const ours = new Set(left().map((l) => Number(l.trim().split(/\s+/)[0])));
+  assert.equal(now.front, before.front, "another program came to the front");
+  assert.deepEqual(now.dock.filter((pid) => ours.has(pid)), [], "a program of ours is in the Dock");
+  assert.deepEqual(now.windows.filter((w) => ours.has(w.pid)), [], "a program of ours has a window");
+  return ours.size;
+}
+
 const PACE = ["--every", "50ms", "--for", "500ms", "--measure", "square"];
 const EXPECTED = Array.from({ length: 11 }, (_, i) => Math.min(200, i * 25));
 
@@ -67,11 +85,23 @@ try {
   await gone("error");
 
   const long = ["--every", "16ms", "--for", "8000ms"];
+  const mac = process.platform === "darwin";
   const started = async (out) => {
     for (let i = 0; i < 1200 && !existsSync(join(root, out, "frame-001.png")); i++) await sleep(50);
     assert.ok(existsSync(join(root, out, "frame-001.png")), `${out}: no frame came`);
   };
+  const before = mac && desk();
   const killed = spawn(process.execPath, args("Film/Pressed", "killed", ...long, "--press", "track"), { env, stdio: "ignore" });
+  if (mac) {
+    // From the start to the first frames, and while frames are taken.
+    let samples = 0, programs = 0;
+    while (!existsSync(join(root, "killed", "frame-020.png")) && samples < 600 && killed.exitCode === null) {
+      programs = Math.max(programs, assertUntouched(before, desk()));
+      samples++;
+    }
+    assert.ok(samples > 0 && programs > 1, `the run's programs were not seen (${samples} samples, ${programs})`);
+    console.log(`PASS film.mac.desk-untouched (${samples} samples, ${programs} programs of the run)`);
+  }
   await started("killed");
   assert.ok(left().length > 0, "the check does not see the run's processes");
   killed.kill("SIGKILL");
@@ -82,6 +112,10 @@ try {
   await started("orphan");
   parent.kill("SIGKILL");
   await gone("parent-gone");
+  if (mac) {
+    assertUntouched(before, desk());
+    console.log("PASS film.mac.desk-after");
+  }
 } finally {
   for (const line of left()) try { process.kill(Number(line.trim().split(/\s+/)[0]), "SIGKILL"); } catch {}
   if (process.env.FILM_CHECK_KEEP) console.log(`kept ${root}`);
