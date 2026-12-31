@@ -1162,7 +1162,7 @@ def watched_groups(person):
     out = {"session": None, "compositor": None, "apps": person.slice + "/app.slice", "user": os.path.dirname(person.slice)}
     out["session"] = person.slice + "/session.slice"
     for pid in os.listdir("/proc"):
-        if pid.isdigit() and "compositor" in read(f"/proc/{pid}/comm", ""):
+        if pid.isdigit() and read(f"/proc/{pid}/comm", "") == "rouge-composito":    # a name is cut at 15
             path = read(f"/proc/{pid}/cgroup", "").partition("::")[2]
             if path:
                 out["compositor"] = "/sys/fs/cgroup" + path
@@ -1232,6 +1232,8 @@ def share(samples, group, window):
     """The worst share of a window in which the group was wholly stalled, in percent."""
     worst, first = 0.0, 0
     points = [(s["mono"], s["full_us"].get(group)) for s in samples if s["full_us"].get(group) is not None]
+    if not points:
+        return "-"                  # the group was not found
     for i, (when, total) in enumerate(points):
         while first + 1 < i and points[first + 1][0] <= when - window:
             first += 1
@@ -1684,7 +1686,8 @@ class Setup:
             if time.monotonic() - self.trace.last_tick > NO_ANSWER_S:
                 how = "the probe's silence"
             elif not found or "populated 0" in read(group + "/cgroup.events", "populated 0"):
-                how = "the kernel or a limit" if group else "it did not start"
+                oomd = any("systemd-oomd" in l and unit in l for l in ended_something(since))
+                how = "it did not start" if not group else "systemd-oomd" if oomd else "the kernel or a limit"
             elif time.monotonic() - start > self.o.hog_s:
                 how = "its time"
         seconds = round(time.monotonic() - start, 1)
