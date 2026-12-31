@@ -1,0 +1,613 @@
+{
+  "language": "ko",
+  "messages": {
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/computerSetup.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "배터리 {$level}%"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/computerSetup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "vPGmGIrd": {
+      "source": "Ethernet connected",
+      "where": [
+        "src/computerSetup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "이더넷 연결됨"
+    },
+    "-ehLO_BK": {
+      "source": "Wi-Fi connected",
+      "where": [
+        "src/computerSetup.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 연결됨"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/computerSetup.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 꺼짐"
+    },
+    "1chZaLfW": {
+      "source": "Wi-Fi disconnected",
+      "where": [
+        "src/computerSetup.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 연결 안 됨"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/computerSetup.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "손쉬운 사용"
+    },
+    "RfMJ8M-K": {
+      "source": "Larger Text",
+      "where": [
+        "src/computerSetup.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "더 큰 텍스트"
+    },
+    "zQK0aomO": {
+      "source": "High Contrast",
+      "where": [
+        "src/computerSetup.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "고대비"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/computerSetup.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "동작 줄이기"
+    },
+    "5ZFvCjyG": {
+      "source": "Keyboard Layout · {$layout}",
+      "where": [
+        "src/computerSetup.tsx:103"
+      ],
+      "state": "draft",
+      "translation": "키보드 레이아웃 · {$layout}"
+    },
+    "dMM--Ow9": {
+      "source": "Can’t check this computer",
+      "where": [
+        "src/computerSetup.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터를 확인할 수 없음"
+    },
+    "rEJP2e_W": {
+      "source": "Setup needs to check whether this computer already has an account.",
+      "where": [
+        "src/computerSetup.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "설정을 계속하려면 이 컴퓨터에 계정이 있는지 확인해야 합니다."
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/computerSetup.tsx:117"
+      ],
+      "state": "draft",
+      "translation": "다시 시도"
+    },
+    "m5fHE8XC": {
+      "source": "Welcome to Rouge",
+      "where": [
+        "src/computerSetup.tsx:126"
+      ],
+      "state": "draft",
+      "translation": "Rouge 시작하기"
+    },
+    "KyLZtTN3": {
+      "source": "Set up this computer, online or offline.",
+      "where": [
+        "src/computerSetup.tsx:127"
+      ],
+      "state": "draft",
+      "translation": "인터넷 연결 여부와 관계없이 이 컴퓨터를 설정할 수 있습니다."
+    },
+    "c3b0B0iN": {
+      "source": "Get Started",
+      "where": [
+        "src/computerSetup.tsx:128"
+      ],
+      "state": "draft",
+      "translation": "시작하기"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/computerSetup.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "시스템"
+    },
+    "L9vIlQa5": {
+      "source": "Language and keyboard",
+      "where": [
+        "src/setupLanguage.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "언어 및 키보드"
+    },
+    "0IghA0cJ": {
+      "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
+      "where": [
+        "src/setupLanguage.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "언어에 맞게 제안된 키보드를 확인하십시오. 나중에 설정에서 두 항목 모두 변경할 수 있습니다."
+    },
+    "K_F6pa7O": {
+      "source": "Saving…",
+      "where": [
+        "src/setupLanguage.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "저장 중…"
+    },
+    "vXIe7J7j": {
+      "source": "Language",
+      "where": [
+        "src/setupLanguage.tsx:91",
+        "src/setupLanguage.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "언어"
+    },
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "where": [
+        "src/setupLanguage.tsx:95",
+        "src/setupLanguage.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "키보드"
+    },
+    "9S0rlS7P": {
+      "source": "Waiting for the computer’s language and keyboard settings…",
+      "where": [
+        "src/setupLanguage.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터의 언어 및 키보드 설정을 기다리는 중…"
+    },
+    "0rYRg1Ht": {
+      "source": "The computer couldn’t save both choices. Try again.",
+      "where": [
+        "src/setupLanguage.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터에서 두 선택 사항을 모두 저장하지 못했습니다. 다시 시도하십시오."
+    },
+    "g3__1Att": {
+      "source": "The computer refused a change. Check your choices and try again.",
+      "where": [
+        "src/setupLanguage.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터에서 변경을 거부했습니다. 선택 사항을 확인하고 다시 시도하십시오."
+    },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "이 설정을 사용할 수 없습니다. 잠시 후 다시 시도하십시오."
+    },
+    "-Y6UnnGg": {
+      "source": "Check your choices and continue again to confirm they were saved.",
+      "where": [
+        "src/setupLanguage.tsx:113"
+      ],
+      "state": "draft",
+      "translation": "선택 사항을 확인하고 계속을 다시 눌러 저장 여부를 확인하십시오."
+    },
+    "49sqqfRM": {
+      "source": "Unnamed network",
+      "where": [
+        "src/setupNetwork.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 네트워크"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "where": [
+        "src/setupNetwork.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "연결됨"
+    },
+    "BLeanrc5": {
+      "source": "Unsupported security",
+      "where": [
+        "src/setupNetwork.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "지원되지 않는 보안 방식"
+    },
+    "8d_Q_7oH": {
+      "source": "Secured",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "보안 설정됨"
+    },
+    "xmDTKgXI": {
+      "source": "No password",
+      "where": [
+        "src/setupNetwork.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "암호 없음"
+    },
+    "vZCIbyDO": {
+      "source": "The password is incorrect.",
+      "where": [
+        "src/setupNetwork.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "암호가 올바르지 않습니다."
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/setupNetwork.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "암호를 입력하십시오."
+    },
+    "qNF2bw06": {
+      "source": "Joining the network…",
+      "where": [
+        "src/setupNetwork.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "네트워크에 연결 중…"
+    },
+    "W0a3FZQy": {
+      "source": "The network service couldn’t confirm the change.",
+      "where": [
+        "src/setupNetwork.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "네트워크 서비스에서 변경 사항을 확인하지 못했습니다."
+    },
+    "a18A0bWV": {
+      "source": "The network service couldn’t make the change right now.",
+      "where": [
+        "src/setupNetwork.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "현재 네트워크 서비스에서 변경 사항을 적용할 수 없습니다."
+    },
+    "O3wYYYSF": {
+      "source": "The saved network changed. Choose a network again.",
+      "where": [
+        "src/setupNetwork.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "저장된 네트워크가 변경되었습니다. 네트워크를 다시 선택하십시오."
+    },
+    "4vgu_ZgG": {
+      "source": "There’s no room to save another network.",
+      "where": [
+        "src/setupNetwork.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "다른 네트워크를 저장할 공간이 없습니다."
+    },
+    "HlB4iJAB": {
+      "source": "Couldn’t join the network.",
+      "where": [
+        "src/setupNetwork.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "네트워크에 연결할 수 없습니다."
+    },
+    "gZG_8898": {
+      "source": "The network settings couldn’t be saved.",
+      "where": [
+        "src/setupNetwork.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "네트워크 설정을 저장할 수 없습니다."
+    },
+    "d0ZqPida": {
+      "source": "Wi-Fi status unknown",
+      "where": [
+        "src/setupNetwork.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 상태 알 수 없음"
+    },
+    "TSUUjauy": {
+      "source": "No Wi-Fi device detected",
+      "where": [
+        "src/setupNetwork.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "감지된 Wi-Fi 기기 없음"
+    },
+    "nmadUixi": {
+      "source": "Wi-Fi is off.",
+      "where": [
+        "src/setupNetwork.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi가 꺼져 있습니다."
+    },
+    "8p_Vi1Oe": {
+      "source": "Nearby networks unavailable",
+      "where": [
+        "src/setupNetwork.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "주변 네트워크를 사용할 수 없음"
+    },
+    "Wk6UmnXk": {
+      "source": "Looking for networks…",
+      "where": [
+        "src/setupNetwork.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "네트워크 검색 중…"
+    },
+    "v0LIAdiA": {
+      "source": "Only the strongest signals are shown.",
+      "where": [
+        "src/setupNetwork.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "신호가 가장 강한 네트워크만 표시됩니다."
+    },
+    "q3emCI-R": {
+      "source": "No networks found",
+      "where": [
+        "src/setupNetwork.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "네트워크를 찾을 수 없음"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/setupNetwork.tsx:105",
+        "src/setupNetwork.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "ibFuRU7U": {
+      "source": "Choose a network or continue offline.",
+      "where": [
+        "src/setupNetwork.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "네트워크를 선택하거나 오프라인으로 계속하십시오."
+    },
+    "35-0QCGh": {
+      "source": "Continue Offline",
+      "where": [
+        "src/setupNetwork.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "오프라인으로 계속"
+    },
+    "eYhFwym6": {
+      "source": "Check Again",
+      "where": [
+        "src/setupNetwork.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "다시 확인"
+    },
+    "TZQ5Q0aM": {
+      "source": "Join Wi-Fi Network",
+      "where": [
+        "src/setupNetwork.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 네트워크에 연결"
+    },
+    "2Yc57QJI": {
+      "source": "Enter the password for “{$name}”.",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 네트워크의 암호를 입력하십시오."
+    },
+    "XSsHPG4F": {
+      "source": "Join “{$name}”?",
+      "where": [
+        "src/setupNetwork.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 네트워크에 연결하시겠습니까?"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "연결 중…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/setupNetwork.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "연결"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "닫기"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/setupNetwork.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "취소"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/setupNetwork.tsx:153",
+        "src/setupNetwork.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "암호"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/setupNetwork.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "암호 보기"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/setupPanel.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "뒤로"
+    },
+    "xGVfLh1f": {
+      "source": "Continue",
+      "where": [
+        "src/setupPanel.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "계속"
+    },
+    "rjGI_QgD": {
+      "source": "Privacy",
+      "where": [
+        "src/setupPrivacy.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "개인정보 보호"
+    },
+    "qxkn8emV": {
+      "source": "Choose what to share. You can turn everything off.",
+      "where": [
+        "src/setupPrivacy.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "공유할 항목을 선택하십시오. 모두 끌 수 있습니다."
+    },
+    "E1WQ79pm": {
+      "source": "Location services",
+      "where": [
+        "src/setupPrivacy.tsx:47",
+        "src/setupPrivacy.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "위치 서비스"
+    },
+    "Bz4LU87o": {
+      "source": "Rouge sends data to its servers to estimate your location.",
+      "where": [
+        "src/setupPrivacy.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Rouge는 대략적인 위치를 파악하기 위해 서버에 데이터를 보냅니다."
+    },
+    "Q0mhdFLj": {
+      "source": "City or town",
+      "where": [
+        "src/setupPrivacy.tsx:59",
+        "src/setupPrivacy.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "도시 또는 마을"
+    },
+    "LLAa_9-m": {
+      "source": "Optional",
+      "where": [
+        "src/setupPrivacy.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "선택 사항"
+    },
+    "G4Pd27KB": {
+      "source": "Share usage data",
+      "where": [
+        "src/setupPrivacy.tsx:72",
+        "src/setupPrivacy.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "사용 데이터 공유"
+    },
+    "nyLpHuHf": {
+      "source": "Help the Rouge team understand which features people use.",
+      "where": [
+        "src/setupPrivacy.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Rouge 팀이 사람들이 어떤 기능을 사용하는지 파악하도록 돕습니다."
+    },
+    "nigH1RLr": {
+      "source": "Send error reports",
+      "where": [
+        "src/setupPrivacy.tsx:84",
+        "src/setupPrivacy.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "오류 보고서 보내기"
+    },
+    "naGzMxEJ": {
+      "source": "Help the Rouge team find and fix errors.",
+      "where": [
+        "src/setupPrivacy.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Rouge 팀이 오류를 찾아 수정하도록 돕습니다."
+    }
+  }
+}

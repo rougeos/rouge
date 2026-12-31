@@ -235,6 +235,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D573](D573-an-administrator-may-add-a-certificate.md) | An administrator may add a company's or school's certificate to a computer, with their password each time | decided | 2026-12-31 |
 | [D574](D574-a-neutral-name-for-the-permission-section.md) | The section in which a package says that its app records has a name that is not ours | decided | 2026-12-31 |
 | [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
+| [D576](D576-first-setup-privacy.md) | Start all three privacy switches on during first setup | decided | 2026-12-31 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
@@ -421,6 +422,7 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D489](D489-every-app-shows-its-menus-without-asking.md) | Every app shows its menus in the bar and the launcher, with no question | decided | 2026-12-30 |
 | [D491](D491-links-into-apps-schemes-ask-once-verified-domains-never.md) | Links into apps: a scheme asks the first time, a verified domain never asks | decided | 2026-12-31 |
 | [D492](D492-commit-mono-is-the-monospace-font.md) | Commit Mono is the monospace font | decided | 2026-12-31 |
+| [D493](D493-volume-follows-the-macos-curve.md) | The volume follows macOS's curve on every output | decided | 2026-12-31 |
 | [D49](D049-we-are-the-platform-vendor.md) | We are the platform vendor, with our own UI style | decided | 2026-12-14 |
 | [D50](D050-an-app-framework-ideally-cross-platform.md) | We ship a framework for building apps, ideally cross-platform | decided | 2026-12-14 |
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |

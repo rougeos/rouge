@@ -34,7 +34,7 @@ from kitapp import App, centre, find, pointer, send_input  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from reading import node  # noqa: E402
-from menubar import HELPER, HELPERS, STANDIN, sound_control, sound_state, settings_env, settings_stand_in, writes  # noqa: E402
+from menubar import HELPER, HELPERS, STANDIN, figure, sound_control, sound_state, settings_env, settings_stand_in, writes  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "soundMenu.mjs")
 # The menu gives its trigger its own testID (PressableContext).
@@ -132,10 +132,10 @@ def menu_checks():
         r.open()
         key("Down")
         key("Left")
-        stepped = r.wrote("set-volume 29 0.950")
+        stepped = r.wrote("set-volume 29 " + figure(0.95))
         said = wait_for(lambda: r.label(ITEM) == "Volume 95%" or r.has(ROW + "volume") and node(r.a, ROW + "volume").get("value") == "95%")
         key("Right")
-        back = wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 1.000"])
+        back = wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 " + figure(1.0)])
         check("sound-menu.keys", stepped and bool(said) and bool(back) and r.has(MENU),
               {"writes": writes(r.sound), "row": node(r.a, ROW + "volume"), "menu": r.has(MENU)})
 
@@ -149,18 +149,18 @@ def menu_checks():
         send_input("swipe2 12 0 5 30 350\n")
         now = wait_for(lambda: float(node(r.a, ROW + "volume").get("value", "-1").rstrip("%")) < was - 5) and float(node(r.a, ROW + "volume")["value"].rstrip("%"))
         check("sound-menu.swipe", bool(now) and 100 * 40 / place[2] < was - now < 100 * 80 / (place[2] - 60) and r.has(MENU)
-              and bool(wait_for(lambda: writes(r.sound)[-1:] == [f"set-volume 29 {now / 100:.3f}"])),
+              and bool(wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 " + figure(now / 100)])),
               {"from": was, "to": now, "row": place[2], "writes": writes(r.sound)[-3:], "menu": r.has(MENU)})
 
         # The slider fills the row but its padding, the same at both ends.
         click(r.a, ROW + "volume")
-        halved = r.wrote("set-volume 29 0.500")
+        halved = r.wrote("set-volume 29 " + figure(0.5))
         stays = r.has(ROW + "volume")
         time.sleep(0.4)
         # The pointer lights no control's row, so an arrow lights it again first.
         key("Down")
         key("Left")
-        after = r.wrote("set-volume 29 0.450")
+        after = r.wrote("set-volume 29 " + figure(0.45))
         check("sound-menu.slider", halved and stays and after and r.has(MENU),
               {"writes": writes(r.sound), "menu": r.has(MENU)})
         r.shut()

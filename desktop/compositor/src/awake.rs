@@ -675,6 +675,11 @@ mod tests {
             assert!(!is_portal_unit(&format!("{MANAGER}/{other}")), "{other}");
         }
         assert!(!is_portal_unit("/system.slice/rouge-portal.service"));
+        // What stands below a development environment's unit is not the person's own unit of that name.
+        let engine = format!("{MANAGER}/app.slice/rouge-environments-engine@dev.service");
+        for other in [format!("{engine}/libpod-1.scope/container"), format!("{engine}/user@1000.service/session.slice/rouge-portal.service")] {
+            assert!(!is_portal_unit(&other), "{other}");
+        }
     }
 
     #[test]

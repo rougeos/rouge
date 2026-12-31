@@ -289,6 +289,42 @@ def exercise(app, home):
         check(f"files-home.selected-{index}", "selected" in states, states)
 
 
+def trash_unavailable(app, home):
+    """The generated Home has no private Trash. Every route must explain the refusal and keep both files."""
+    dialog = "files-trash-problem"
+    originals = {"A.txt": b"first", "Z.txt": b"last"}
+    click(app, "files-table-Z.txt")
+    for route, shortcut in (("delete", "Delete"), ("shortcut", "ctrl+BackSpace"), ("menu", None)):
+        if shortcut:
+            key(shortcut)
+        else:
+            # Open the row menu on A while Z is still selected.
+            check("files-home.trash-selection", "selected" in node(app, "files-table-Z.txt").get("states", []),
+                  focused(app))
+            x, y = centre(app, "files-table-A.txt")
+            pointer("move", int(x), int(y))
+            pointer("rclick")
+            action = "files-table-context-menu-moveToTrash"
+            item = wait_for(lambda: node(app, action))
+            check("files-home.trash-command", item.get("role") == "menuitem" and item.get("label") == "Move to Trash", item)
+            if not item:
+                key("Escape")
+                return
+            click(app, action)
+
+        problem = wait_for(lambda: node(app, dialog))
+        words = [n.get("label") for n in walk(problem) if n.get("role") == "text"]
+        check(f"files-home.trash-{route}", problem.get("role") == "dialog" and problem.get("label") == "Trash Unavailable"
+              and "Files can’t access Trash for this account. Try signing out and back in." in words,
+              [problem.get("label"), words, focused(app)])
+        if problem:
+            if route == "menu":
+                capture(app, "trash-unavailable")
+            key("Return")
+        kept = {name: (home / name).read_bytes() for name in originals if (home / name).is_file()}
+        check(f"files-home.trash-{route}-kept", kept == originals and not node(app, dialog), [kept, focused(app)])
+
+
 def rename_from_menu(app, view, pane, previous, original):
     """T2536. The menu belongs to the file under the pointer, even with another file selected."""
     def states(item):
@@ -345,6 +381,9 @@ def edits(app, home):
     click(app, "files-table-A.txt")
     key("Return")
     check("files-home.edit-visible-name", wait_for(lambda: draft() == "A"), draft())
+    key("Delete")
+    check("files-home.delete-in-rename", not draft() and focused(app) == ["files-table-edit"]
+          and not node(app, "files-trash-problem") and source.read_bytes() == b"first", [draft(), focused(app)])
     typed("Z")
     key("Return")
     check("files-home.conflict", draft() == "Z" and focused(app) == ["files-table-edit"]
@@ -723,6 +762,7 @@ def main():
                   env={**launch_env(root), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
+            trash_unavailable(app, home)
             edits(app, home)
             sidebar_focus(app)
             inline_edits(app, home)

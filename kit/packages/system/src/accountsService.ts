@@ -16,6 +16,7 @@ import type { Password } from "@rouge-kit/react";
 import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
 import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { ownList, type AccountKeyboard } from "./accountsList.ts";
+import { privacyForService, type AccountPlace } from "./firstAccountOperation.ts";
 import { callService, callServiceHolding, type CallOptions, type ServiceMethod, type ServiceResult, type ServiceSocket } from "./serviceCall.ts";
 import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
 
@@ -40,6 +41,9 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  their password first. `ownPassword`: an administrator knows the password, or may, so set one of
  *  one's own first. `needsSignIn`: the person of `accountId` has to sign in once first.
  *
+ *  Of `change`: `locationOn`, a city was given while location is on; turn it off in the same call, or leave
+ *  the city. `notYet` there with `privacy` or `isPersonalSetupDue`: a system from before them.
+ *
  *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
  *  15 and on. `seconds` says how long, with `wrong` and with `early`.
  *
@@ -49,7 +53,7 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
 export type AccountRefusal =
   | "notAllowed" | "changed" | "declined" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
   | "repair" | "failed" | "notYet" | "lapsed" | "protected" | "ownKeys" | "anotherAdministrator" | "ownPassword" | "needsSignIn"
-  | "notShown" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
+  | "locationOn" | "notShown" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
   | {
@@ -97,6 +101,16 @@ export interface RecoveryKeyOffer<Done> {
   readonly lapsed: Promise<void>;
 }
 
+/** The answers to change: what is left out stays, and none goes back to never answered. Turning location
+ *  on takes the saved city away by itself. `place: "none"` takes it away alone. */
+export type AccountPrivacyEdit = {
+  readonly isUsageDataOn?: boolean;
+  readonly areErrorReportsOn?: boolean;
+} & (
+  | { readonly isLocationOn: true; readonly place?: never }
+  | { readonly isLocationOn?: false; readonly place?: AccountPlace | "none" }
+);
+
 interface Edits {
   /** 1 to 256 characters, none a control character or a colon. */
   readonly displayName: string;
@@ -108,6 +122,9 @@ interface Edits {
   readonly formats: string;
   /** Or `"computer"` for the computer's again. */
   readonly keyboard: AccountKeyboard | "computer";
+  readonly privacy: AccountPrivacyEdit;
+  /** `false` ends the personal setup. Nothing can ask for it again. */
+  readonly isPersonalSetupDue: false;
 }
 
 /** Name at least one change to one's own account. What is left out stays as it is. */
@@ -116,7 +133,8 @@ export type AccountEdit = { readonly revision: number } & {
 }[keyof Edits];
 
 export interface AccountsService {
-  /** Changes one's own name, languages, formats or keyboard without a password. Rejects an empty edit. */
+  /** Changes one's own name, languages, formats, keyboard or privacy answers, or ends one's personal setup,
+   *  without a password. Rejects an empty edit. */
   readonly change: (edit: AccountEdit, options?: CallOptions) => Promise<AccountChange>;
   /** Give the target account, the revision shown and the desired value. Turning it on needs that
    *  revision. Turning it off works even if the revision has changed. No password goes in this call. */
@@ -204,6 +222,18 @@ export interface AccountsService {
 }
 
 const NAME = "com.rougeos.Accounts";
+/** How the service takes a city away. */
+const NO_PLACE: AccountPlace = { city: 0, name: "", latitude: 0, longitude: 0 };
+
+/** `privacy` as the service takes it, or undefined where it names nothing. */
+function privacyEditFor(privacy: AccountPrivacyEdit) {
+  const isTakingAway = privacy.place === "none";
+  const answers = privacyForService({ ...privacy, place: privacy.place === "none" ? undefined : privacy.place });
+  if (answers === "badPlace") return answers;
+  if (!isTakingAway) return Object.keys(answers).length ? answers : undefined;
+  if (answers.location === true) throw new Error("privacy: no city goes with this");
+  return { ...answers, place: NO_PLACE };
+}
 const REASONS: Readonly<Record<string, AccountRefusal>> = {
   not_allowed: "notAllowed",
   changed: "changed",
@@ -230,7 +260,7 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
 const NAMES: Readonly<Record<string, string>> = {
   app_data_changes: "hasAppDataChanges",
   account: "id", signed_in: "isSignedIn", administrator: "isAdministrator",
-  more_languages: "moreLanguages",
+  more_languages: "moreLanguages", personal_setup: "isPersonalSetupDue",
   display_name: "displayName", new_password: "newPassword", first_password: "firstPassword", name: "signInName",
 };
 
@@ -331,18 +361,36 @@ export function accountsServiceOver(
   };
 
   return {
-    change: async ({ revision, displayName, language, moreLanguages, formats, keyboard }, options) => {
-      if ([displayName, language, moreLanguages, formats, keyboard].every((value) => value === undefined)) {
+    change: async ({ revision, displayName, language, moreLanguages, formats, keyboard, privacy, isPersonalSetupDue }, options) => {
+      if (isPersonalSetupDue !== undefined && isPersonalSetupDue !== false) {
+        throw new Error("change: a personal setup can only be ended");
+      }
+      const answers = privacy && privacyEditFor(privacy);
+      if ([displayName, language, moreLanguages, formats, keyboard, answers, isPersonalSetupDue].every((value) => value === undefined)) {
         throw new Error("change: nothing is named");
       }
-      return ask(change, {
+      if (answers === "badPlace") return { kind: "refused", reason: "value", field: "privacy" };
+      const result = await callService(change, {
         revision,
         display_name: displayName,
         language: language === "computer" ? "" : language,
         more_languages: moreLanguages,
         formats: formats === "language" ? "" : formats,
         keyboard: keyboard === "computer" ? { layout: "", variant: "" } : keyboard,
+        privacy: answers,
+        personal_setup: isPersonalSetupDue === false ? "" : undefined,
       }, options);
+      await afterCall();
+      // A service from before these two fields says that it cannot read the call, and has done nothing.
+      const isWithNewFields = answers !== undefined || isPersonalSetupDue !== undefined;
+      if (isWithNewFields && result.kind === "failed" && result.error === `${NAME}.BadRequest`) {
+        return { kind: "refused", reason: "notYet" };
+      }
+      const end = asEnd(result);
+      // The service's `place` is a city given while location is on. The page gave it in `privacy`.
+      return end.kind === "refused" && end.reason === "value" && end.field === "place"
+        ? { ...end, reason: "locationOn", field: "privacy" }
+        : end;
     },
     setAppDataChanges: ({ id, revision, hasAppDataChanges }, options) =>
       ask(setAppDataChanges, { account: id, revision, app_data_changes: hasAppDataChanges }, options),

@@ -1,10 +1,10 @@
 """kit-artwork against stand-in players on a private session bus (T677, step 1).
 
-    python3 tests/artwork.py TARGET_DIR [bound]
+    python3 tests/artwork.py TARGET_DIR [bound|web]
 
 TARGET_DIR holds kit-artwork, kit-system-fake-artwork, kit-system-fake-player and kit-system (cargo's
 release folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL. With `bound`,
-only the cases of a picture and the song it was read from.
+only the cases of a picture and the song it was read from; with `web`, only those of a web address.
 
 The program checked is kit-system-fake-artwork: kit-artwork's own code with a stand-in for the
 base's decoding helper, and control groups read from a file, since a check cannot put a process in
@@ -16,7 +16,9 @@ folders; every file that is refused (another app's, above the folder, through a 
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
 and, for each, that no decoder was started; a home whose top is root's (the rule for another owner's is
 a unit test, artwork/src/folder.rs); every doubt about who the player is; the addresses not
-followed; what the decoder is given; its answers that are not whole, or whole from one that then
+followed; a web address (the second step: who may have one, which addresses are connected to, a server
+that redirects, is slow, endless, too large, lies or shows another certificate, what the web client holds,
+and a probe in its place that can reach nothing); what the decoder is given; its answers that are not whole, or whole from one that then
 failed; one file the player writes its next song's picture into; a request for another song or
 address than the player says now; the requests that are not one; the caller closing, and the decoder
 ending with it; a player that never answers; and that nothing is printed.
@@ -29,7 +31,8 @@ after the song's own line, with its number; a file its player writes late; a new
 the run of the last; a song with none; the limits on starts under a player that changes its address
 or its song all the time; answers that are not whole; no socket at all; and the helper at rest.
 """
-import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, json, os, select, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time
+import resource
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
@@ -69,9 +72,16 @@ import fcntl, json, os, select, sys, time
 given = os.pread(0, 64, 0)
 seals = fcntl.fcntl(0, fcntl.F_GET_SEALS)
 fds = sorted(os.listdir("/proc/self/fd"))
+sockets = []
+for fd in fds:
+    try:
+        if os.readlink("/proc/self/fd/" + fd).startswith("socket:"):
+            sockets.append(fd)
+    except OSError:
+        pass
 with open({started!r}, "a") as f:
     f.write(json.dumps(dict(pid=os.getpid(), args=sys.argv[1:], env=sorted(os.environ), seals=seals,
-                            fds=fds, size=os.fstat(0).st_size)) + "\\n")
+                            fds=fds, sockets=sockets, size=os.fstat(0).st_size)) + "\\n")
 word = given.split(b" ")[0].decode()
 line = dict(protocol=1, kind="png", width={SIDE}, height={SIDE}, color="srgb")
 pixels = bytes([given[-1]]) * ({SIDE} * {SIDE} * 4)
@@ -259,10 +269,11 @@ class Helper:
 class Run:
     """One request, as the socket's unit starts one."""
 
-    def __init__(self, request, program=ARTWORK):
+    def __init__(self, request, program=ARTWORK, also=(), as_three=False, environment=None):
         self.ours, theirs = socket.socketpair()
         self.since = time.monotonic()
-        self.proc = subprocess.Popen([program], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        self.proc = subprocess.Popen([program], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(env, **(environment or {})),
+                                     pass_fds=also, close_fds=not as_three, preexec_fn=(lambda: os.dup2(0, 3)) if as_three else None)
         theirs.close()
         if request is not None:
             self.ours.sendall(request)
@@ -433,6 +444,437 @@ def inside(data):
     return "data:image/png;base64," + base64.b64encode(data).decode()
 
 
+# The web (step 2). The names are a file, the server is here whatever address was judged, and the
+# fake writes down what was looked up and connected to (fake-artwork/src/web.rs).
+PUBLIC = "93.184.216.34"
+PUBLIC6 = "2606:4700::1"
+PICTURES = {"/a": b"ok A", "/b": b"ok B", "/large": b"x" * 9_999_999 + b"L"}
+
+
+class Web:
+    """A TLS server of the check's own certificate authority. What a path does is its name."""
+
+    def __init__(self):
+        def openssl(*words):
+            subprocess.run(["openssl", *words], check=True, capture_output=True, cwd=state)
+
+        def authority(name):
+            openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
+                    "-keyout", f"{name}.key", "-out", f"{name}.pem", "-subj", f"/CN={name}",
+                    "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign")
+
+        def leaf(name, by, names):
+            openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", f"{name}.key",
+                    "-out", f"{name}.csr", "-subj", "/CN=covers")
+            with open(os.path.join(state, f"{name}.ext"), "w") as f:
+                f.write(f"subjectAltName={names}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
+            openssl("x509", "-req", "-in", f"{name}.csr", "-CA", f"{by}.pem", "-CAkey", f"{by}.key", "-CAcreateserial",
+                    "-days", "2", "-extfile", f"{name}.ext", "-out", f"{name}.pem")
+
+        authority("trusted")
+        authority("unknown")
+        leaf("covers", "trusted", f"DNS:covers.example.com,IP:{PUBLIC},IP:{PUBLIC6}")
+        leaf("stranger", "unknown", "DNS:stranger.example.com")
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(os.path.join(state, "covers.pem"), os.path.join(state, "covers.key"))
+        other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        other.load_cert_chain(os.path.join(state, "stranger.pem"), os.path.join(state, "stranger.key"))
+
+        def by_name(connection, name, _):
+            if name == "stranger.example.com":
+                connection.context = other
+
+        self.context.sni_callback = by_name
+        self.listening = socket.socket()
+        self.listening.bind(("127.0.0.1", 0))
+        self.listening.listen(64)
+        self.requests, self.plain = [], False
+        self.go = threading.Event()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            connection, _ = self.listening.accept()
+            threading.Thread(target=self.one, args=(connection,), daemon=True).start()
+
+    def one(self, raw):
+        try:
+            if self.plain:
+                raw.recv(4096)
+                raw.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nok A")
+                return
+            with self.context.wrap_socket(raw, server_side=True) as connection:
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    more = connection.recv(4096)
+                    if not more:
+                        return
+                    head += more
+                path = head.split(b" ")[1].decode()
+                self.requests.append(head.decode())
+                self.answer(connection, path)
+        except (OSError, ssl.SSLError):
+            pass
+
+    def answer(self, connection, path):
+        def head(status, *more):
+            connection.sendall("".join(f"{line}\r\n" for line in [f"HTTP/1.1 {status}", *more, "Connection: close", ""]).encode())
+
+        def whole(body, status="200 OK"):
+            head(status, f"Content-Length: {len(body)}")
+            connection.sendall(body)
+
+        def chunk(data):
+            connection.sendall(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+
+        if path in PICTURES:
+            whole(PICTURES[path])
+        elif path == "/later-a":  # song A's picture, once the check lets it go
+            self.go.wait(10)
+            whole(b"ok A")
+        elif path == "/redirect":
+            head("302 Found", "Location: https://covers.example.com/a", "Content-Length: 0")
+        elif path == "/not-found":
+            whole(b"ok A", "404 Not Found")
+        elif path == "/partial":
+            head("206 Partial Content", "Content-Length: 4")
+            connection.sendall(b"ok A")
+        elif path == "/empty":
+            whole(b"")
+        elif path == "/garbage":
+            connection.sendall(b"ok A, and no HTTP\r\n\r\n")
+        elif path == "/announces-more":
+            head("200 OK", "Content-Length: 100")
+            connection.sendall(b"ok A")
+        elif path == "/too-large":
+            whole(b"x" * 10_000_001)
+        elif path == "/too-large-unannounced":
+            head("200 OK", "Transfer-Encoding: chunked")
+            for _ in range(160):
+                chunk(b"x" * 65536)
+            connection.sendall(b"0\r\n\r\n")
+        elif path == "/endless":
+            head("200 OK", "Transfer-Encoding: chunked")
+            while True:
+                chunk(b"x" * 4096)
+        elif path == "/slow":
+            head("200 OK", "Content-Length: 1000")
+            for _ in range(100):
+                connection.sendall(b"x")
+                time.sleep(0.2)
+
+
+def noted(name):
+    path = os.path.join(state, name)
+    if not os.path.exists(path):
+        return []
+    with open(path) as f:
+        return f.read().split()
+
+
+def names(**of):
+    write(os.path.join(state, "dns"), "".join(f"{name.replace('_', '.')} {addresses}\n" for name, addresses in of.items()).encode())
+
+
+def children(pid):
+    with open(f"/proc/{pid}/task/{pid}/children") as f:
+        return [int(child) for child in f.read().split()]
+
+
+def probe(*words):
+    """What the probe said, and how it ended."""
+    run = subprocess.run([os.path.abspath(ARTWORK), "probe", *map(str, words)], capture_output=True, timeout=20, env=env, cwd=state)
+    return run.stdout.decode(), run.returncode
+
+
+def web_cases(player, make_known):
+    server = Web()
+    version = int(probe("version")[0])
+    needed = min(version, 10)
+    print(f"artwork: this kernel's Landlock is version {version}; the web client here asks for {needed}, the shipped one for 10", flush=True)
+    env.update(KIT_FAKE_DNS=os.path.join(state, "dns"), KIT_FAKE_LOOKUPS=os.path.join(state, "lookups"), KIT_FAKE_CONNECTS=os.path.join(state, "connects"),
+               KIT_FAKE_PORT=str(server.listening.getsockname()[1]), KIT_FAKE_CA=os.path.join(state, "trusted.pem"), KIT_FAKE_LANDLOCK=str(needed),
+               KIT_FAKE_NO_ROUTE="1.1.1.1", KIT_FAKE_DEAD="93.184.216.35")
+
+    def network(is_given):
+        shared = "network;ipc;" if is_given else "ipc;"
+        write(os.path.join(facts, "info"), f"[Application]\nname={APP}\n\n[Context]\nshared={shared}\n".encode())
+
+    def get(address):
+        """The answer, the names looked up and the addresses connected to for it, and the requests."""
+        before = len(noted("lookups")), len(noted("connects")), len(server.requests)
+        is_ = ask(player, address)
+        return is_[0], noted("lookups")[before[0]:], noted("connects")[before[1]:], len(server.requests) - before[2]
+
+    def none(name, address, looked=None, connected=None):
+        """`none`, with no decoder, and no more looked up or connected to than is said."""
+        before = len(starts())
+        is_, lookups, connects, _ = get(address)
+        ok = is_ is None and len(starts()) == before and (looked is None or len(lookups) == looked) and (connected is None or len(connects) == connected)
+        report(ok, f"web.{name}", f"{is_}, looked up {lookups}, connected to {connects}, {ask.last.took * 1000:.0f} ms")
+
+    covers = "https://covers.example.com"
+    make_known()
+    network(True)
+    names(covers_example_com=PUBLIC, stranger_example_com=PUBLIC)
+    is_, lookups, connects, served = get(f"{covers}/a")
+    request = server.requests[-1] if server.requests else ""
+    report((is_, lookups, connects, served) == ("A", ["covers.example.com"], [PUBLIC], 1), "web.picture",
+           f"{is_}, {lookups}, {connects}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
+    lines = [line.split(":")[0].lower() for line in request.split("\r\n")[1:] if line]
+    report(request.startswith("GET /a HTTP/1.1\r\n") and set(lines) <= {"host", "accept"}, "web.says-no-more-than-it-must", repr(request))
+    is_ = get(f"https://{PUBLIC}/a")
+    report(is_[:3] == ("A", [], [PUBLIC]), "web.plain-number", str(is_))
+    is_ = get(f"https://[{PUBLIC6}]/a")
+    report(is_[:3] == ("A", [], [PUBLIC6]), "web.plain-number-ipv6", str(is_))
+    is_ = get(f"{covers}/large")
+    report(is_[0] == "x", "web.largest", f"{is_[0]}, {ask.last.took * 1000:.0f} ms")
+
+    # Who may: no network, and a player nobody knows. Not even a lookup.
+    network(False)
+    none("no-network", f"{covers}/a", looked=0, connected=0)
+    put_in({member.pid: SCOPE})
+    network(True)
+    none("unknown-player", f"{covers}/a", looked=0, connected=0)
+    put_in({player.pid: f"{SLICE}/app-{APP.replace('-', '')}.service", member.pid: SCOPE})
+    none("app-of-ours", f"{covers}/a", looked=0, connected=0)
+    make_known()
+    network(True)
+
+    # Addresses that are not followed.
+    for name, address in {"http": "http://covers.example.com/a", "other-port": "https://covers.example.com:8443/a", "user": "https://me@covers.example.com/a",
+                          "one-label": "https://router/a", "local": "https://printer.local/a", "localhost": "https://a.localhost/a",
+                          "internal": "https://db.internal/a", "home": "https://nas.home.arpa/a", "number": "https://2130706433/a",
+                          "hex": "https://0x7f.0.0.1/a", "zone": "https://[fe80::1%25eth0]/a"}.items():
+        none(name, address, looked=0, connected=0)
+    # What a name leads to, and what a number is.
+    for address in ["127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1",
+                    "::1", "::", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "fe80::1", "fd00::1", "2001:db8::1"]:
+        names(covers_example_com=address)
+        none(f"resolves-to-{address}", f"{covers}/a", looked=1, connected=0)
+        literal = f"[{address}]" if ":" in address else address
+        none(f"number-{address}", f"https://{literal}/a", looked=0, connected=0)
+    names(covers_example_com="")
+    none("no-address", f"{covers}/a", looked=1, connected=0)
+    names(covers_example_com="1.1.1.1")
+    none("not-the-default-route", f"{covers}/a", looked=1, connected=0)
+    names(covers_example_com=f"10.0.0.1 {PUBLIC}")
+    is_ = get(f"{covers}/a")
+    report(is_[:3] == ("A", ["covers.example.com"], [PUBLIC]), "web.the-public-one-of-two", str(is_))
+    names(covers_example_com=f"93.184.216.35 {PUBLIC}")
+    is_ = get(f"{covers}/a")
+    report(is_[:3] == ("A", ["covers.example.com"], ["93.184.216.35", PUBLIC]), "web.the-next-when-one-takes-none", str(is_))
+    # A slow lookup and two addresses that say nothing: the third still has its time.
+    env.update(KIT_FAKE_LOOKUP_MS="1900", KIT_FAKE_DEAD="93.184.216.35 93.184.216.36")
+    names(covers_example_com=f"93.184.216.35 93.184.216.36 {PUBLIC}")
+    is_ = get(f"{covers}/a")
+    report(is_[:3] == ("A", ["covers.example.com"], ["93.184.216.35", "93.184.216.36", PUBLIC]), "web.time-is-left-for-the-third",
+           f"{is_}, {ask.last.took * 1000:.0f} ms")
+    del env["KIT_FAKE_LOOKUP_MS"]
+    env["KIT_FAKE_DEAD"] = "93.184.216.35"
+    # Sixteen addresses are judged and no more.
+    private = " ".join(f"10.0.0.{n}" for n in range(16))
+    names(covers_example_com=f"{private} {PUBLIC}")
+    none("the-seventeenth-address", f"{covers}/a", looked=1, connected=0)
+    names(covers_example_com=f"{private[:private.rindex(' ')]} {PUBLIC}")
+    is_ = get(f"{covers}/a")
+    report(is_[:3] == ("A", ["covers.example.com"], [PUBLIC]), "web.the-sixteenth-address", str(is_))
+    names(covers_example_com=PUBLIC, stranger_example_com=PUBLIC, other_example_com=PUBLIC)
+
+    # The server.
+    is_ = get(f"{covers}/redirect")
+    report(is_[0] is None and is_[3] == 1, "web.redirect-not-followed", str(is_))
+    for path in ("not-found", "partial", "empty", "garbage", "announces-more", "too-large", "too-large-unannounced", "endless"):
+        none(path, f"{covers}/{path}")
+    none("certificate-of-another-name", "https://other.example.com/a")
+    none("certificate-of-nobody-known", "https://stranger.example.com/a")
+    server.plain = True
+    none("no-tls", f"{covers}/a")
+    server.plain = False
+    none("slow", f"{covers}/slow")
+    report(ask.last.took < 4.8, "web.slow-is-ended-in-time", f"{ask.last.took * 1000:.0f} ms")
+
+    # What the web client is started with, by another program in its place: four descriptors, no
+    # environment and `/`, though the run is given one more descriptor, not marked to be closed.
+    recorder, seen = os.path.join(state, "recorder"), os.path.join(state, "seen")
+    with open(recorder, "w") as f:
+        f.write(f"""#!/usr/bin/python3 -I
+import json, os
+kinds = {{}}
+for fd in os.listdir("/proc/self/fd"):
+    try:
+        kinds[fd] = os.readlink("/proc/self/fd/" + fd).split(":")[0]
+    except OSError:
+        pass
+with open("/proc/self/environ", "rb") as f:
+    environment = f.read().decode()
+with open({seen!r}, "w") as f:
+    json.dump(dict(kinds=kinds, environment=environment, folder=os.getcwd()), f)
+""")
+    os.chmod(recorder, 0o755)
+    env["KIT_FAKE_CLIENT"] = recorder
+    with open(__file__, "rb") as extra:
+        player.names(f"{covers}/a")
+        Run(player.request(), also=(extra.fileno(),)).answer()
+    del env["KIT_FAKE_CLIENT"]
+    with open(seen) as f:
+        given = json.load(f)
+    four = {fd: given["kinds"].get(fd) for fd in ("0", "1", "2", "3")}
+    report(sorted(given["kinds"]) == ["0", "1", "2", "3"] and four == {"0": "pipe", "1": "pipe", "2": "/dev/null", "3": "socket"}
+           and given["environment"] == "" and given["folder"] == "/", "web.client-is-given-four-things", json.dumps(given))
+
+    # That it ends with the run, and is closed in while it waits.
+    def held():
+        player.names(f"{covers}/slow")
+        run = Run(player.request())
+        clients, end = [], time.monotonic() + 3
+        while time.monotonic() < end:
+            clients = children(run.proc.pid)
+            if clients and "Seccomp:\t2" in open(f"/proc/{clients[0]}/status").read():
+                break
+            time.sleep(0.01)
+        return run, clients
+
+    run, clients = held()
+    # It is not dumpable, so what it holds cannot be read from here: that is seen below.
+    status = open(f"/proc/{clients[0]}/status").read() if len(clients) == 1 else ""
+    report("NoNewPrivs:\t1" in status and "Seccomp:\t2" in status, "web.client-is-closed-in", f"{len(clients)} clients")
+    run.ours.close()
+    status = run.proc.wait(5)
+    end = time.monotonic() + 1
+    while clients and os.path.exists(f"/proc/{clients[0]}") and "State:\tZ" not in open(f"/proc/{clients[0]}/status").read() and time.monotonic() < end:
+        time.sleep(0.01)
+    gone = not clients or not os.path.exists(f"/proc/{clients[0]}") or "State:\tZ" in open(f"/proc/{clients[0]}/status").read()
+    report(gone and status == 0, "web.client-ends-with-the-run", f"status {status}")
+
+    # A run or a probe that a signal ends leaves no core: not to a file, and not to a program that
+    # the kernel would give it to.
+    def has_core(status):
+        return os.WIFSIGNALED(status) and os.WCOREDUMP(status)
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_CORE)
+    resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
+    plain = subprocess.Popen(["sleep", "30"], cwd=state)
+    plain.send_signal(signal.SIGABRT)
+    _, status, _ = os.wait4(plain.pid, 0)
+    plain.returncode = -signal.SIGABRT
+    if has_core(status):
+        player.names(f"{covers}/slow")
+        run = Run(player.request())
+        time.sleep(0.5)
+        run.proc.send_signal(signal.SIGABRT)
+        _, status, _ = os.wait4(run.proc.pid, 0)
+        run.proc.returncode = -signal.SIGABRT
+        report(os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGABRT and not has_core(status), "web.a-run-that-crashes-leaves-no-core", str(status))
+        ended = subprocess.Popen([os.path.abspath(ARTWORK), "probe", "both", str(needed), "socket", ""], env=env, cwd=state, stdout=subprocess.DEVNULL)
+        _, status, _ = os.wait4(ended.pid, 0)
+        ended.returncode = -signal.SIGSYS
+        report(os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGSYS and not has_core(status), "web.probe-ended-leaves-no-core", str(status))
+    else:
+        print("artwork: not shown here: no process of this machine leaves a core", flush=True)
+    resource.setrlimit(resource.RLIMIT_CORE, (soft, hard))
+
+    # An older kernel: no picture, and no byte to the server.
+    env["KIT_FAKE_LANDLOCK"] = str(version + 1)
+    before = len(server.requests)
+    none("landlock-too-old", f"{covers}/a")
+    report(len(server.requests) == before, "web.landlock-too-old-sends-nothing", f"{len(server.requests) - before} requests")
+    env["KIT_FAKE_LANDLOCK"] = str(needed)
+
+    # A probe in the web client's place.
+    said = probe("both", needed, "nothing")
+    report(said == ("done", 0), "web.probe-runs", str(said))
+    other = subprocess.Popen(["sleep", "60"])
+    listening = socket.socket(socket.AF_UNIX)
+    path = os.path.join(state, "p")
+    listening.bind(path)
+    listening.listen(8)
+    abstract = f"t677-probe-{os.getpid()}"
+    by_name = socket.socket(socket.AF_UNIX)
+    by_name.bind("\0" + abstract)
+    by_name.listen(8)
+    secret = write(os.path.join(state, "secret"))
+    port = server.listening.getsockname()[1]
+    attempts = {"open": secret, "create": os.path.join(state, "made"), "socket": "", "unix-socket": "", "path": path, "abstract": abstract, "tcp": port,
+                "exec": "/bin/true", "fork": "", "signal": other.pid, "trace": other.pid, "io-uring": "", "executable": "", "duplicate": "",
+                "mode": "", "namespace": "", "keys": ""}
+    for what, argument in attempts.items():
+        said = probe("both", needed, what, argument)
+        report(said == ("", -signal.SIGSYS), f"web.probe-{what}", str(said))
+    # The socket's options that the library uses, and no other: 6,1 is TCP_NODELAY, which may be set;
+    # none is read. 88 is the kernel saying that a pipe is no socket, 1 the filter refusing.
+    for what, argument, refused in [("socket-option", "6,1", 88), ("socket-option", "1,26", 1), ("socket-option", "6,31", 1),
+                                    ("read-socket-option", "1,4", 1), ("read-socket-option", "6,11", 1)]:
+        said = probe("both", needed, what, argument)
+        report(said == (f"refused {refused}", 0), f"web.probe-{what}-{argument}", str(said))
+    said = probe("threads", needed)
+    report(said == ("unconfined", 0), "web.probe-with-a-second-thread", str(said))
+    said = probe("both", needed, "exists", secret)
+    report(said == ("refused 2", 0), "web.probe-cannot-tell-a-file-is-there", str(said))
+    report(not os.path.exists(os.path.join(state, "made")) and other.poll() is None, "web.probe-left-nothing")
+    # Landlock alone, under the filter, as far as this kernel has it; and the probe without either,
+    # which shows that each attempt can do what it tries.
+    for what, since in {"open": 1, "create": 1, "exec": 1, "tcp": 4, "abstract": 6, "signal": 6, "path": 9}.items():
+        free, held_back = probe("none", 0, what, attempts[what]), probe("landlock", needed, what, attempts[what])
+        if version < since:
+            print(f"artwork: not shown here: Landlock's refusal of `{what}` (version {since})", flush=True)
+            continue
+        report((free[0] == "done" or what == "exec" and free == ("", 0)) and held_back[0].startswith("refused"), f"web.landlock-{what}",
+               f"without: {free}, with: {held_back}")
+    other.kill()
+    other.wait()
+
+    # The real way to an address: this machine's own are not beyond a gateway.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as towards:
+        try:
+            towards.connect(("1.1.1.1", 9))  # no packet: only what address it would be sent from
+            own = [towards.getsockname()[0]]
+        except OSError:
+            own = []
+    for address in ["127.0.0.1", "::1", *own]:
+        said = probe("route", address)
+        report(said == ("false\n", 0), f"web.route-{address}", str(said))
+    with open("/proc/net/route") as f:
+        has_default = any(line.split()[1] == "00000000" and line.split()[2] != "00000000" for line in f.read().splitlines()[1:])
+    said = probe("route", "1.1.1.1")
+    if has_default:
+        report(said == ("true\n", 0), "web.route-beyond-the-gateway", str(said))
+    else:
+        print(f"artwork: not shown here: this machine has no default route through a gateway ({said})", flush=True)
+
+    web_with_the_helper(player, server, network)
+
+
+def web_with_the_helper(player, server, network):
+    """No picture of an older song over a newer one, and the limits, with web addresses."""
+    covers = "https://covers.example.com"
+    player.tell({"title": "Before", "status": "Playing", "artUrl": None})
+    helper = Helper()
+    helper.watch("player.artwork")
+    helper.until(lambda: False, 0.3)
+    server.go.clear()
+    k = len(helper.lines)
+    player.tell({"title": "Slow", "track": 800, "artUrl": f"{covers}/later-a"})
+    helper.until(lambda: server.requests[-1:] and server.requests[-1].startswith("GET /later-a"), 3)
+    player.tell({"title": "Next", "track": 801, "artUrl": f"{covers}/b"})
+    is_b = helper.shows("Next", "B")
+    server.go.set()
+    helper.until(lambda: False, 1)
+    letters = {chr(base64.b64decode(value["pixels"])[0]) for source, value in helper.lines[k:] if source == "player.artwork" and value["pixels"]}
+    report(is_b and letters == {"B"} and helper.picture() == "B", "web.no-older-song-over-newer", f"pictures shown: {sorted(letters)}")
+    # A new address every 100 ms for 3 s: three starts at once, then one a second.
+    time.sleep(3.1)
+    n, since = len(service.starts), time.monotonic()
+    count = 0
+    while time.monotonic() - since < 3:
+        count += 1
+        player.tell({"title": "Flood", "track": 802, "artUrl": f"{covers}/a?{count}"})
+        helper.until(lambda: False, 0.1)
+    started = len(service.starts) - n
+    report(started <= 7, "web.a-new-address-all-the-time", f"{count} addresses, {started} runs in 3 s")
+    helper.end()
+
+
 APP, OTHER_APP, INSTANCE = "org.example.Player", "org.example.Other", "4242"
 SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
 SCOPE = f"{SLICE}/app-flatpak-{APP}-{INSTANCE}.scope"
@@ -477,7 +919,22 @@ try:
     is_ = ask(player, inside(b"x" * (2 << 20)))
     report(is_ == ("changed", 0), "address-too-long-is-none", str(is_))
 
+    # As the service manager starts a run: the caller's connection is descriptor 3 too. The decoder
+    # gets neither it nor any other connection.
+    player.names(inside(b"ok I"))
+    run = Run(player.request(), as_three=True)
+    got, status = run.answer()
+    report(got[:8] == b"picture\n" and starts()[-1]["sockets"] == [], "decoder-has-no-connection", f"{starts()[-1]['sockets']}, {status}")
+    # A run that cannot start the thread that holds its limit: no picture, and nothing said.
+    run = Run(player.request(), environment={"RUST_MIN_STACK": str(1 << 60)})
+    got, status = run.answer()
+    report((got, status, run.printed) == (b"", 1, b""), "no-thread-ends-quietly", f"{got[:20]}, {status}, {run.printed[:120]}")
+
     # A sandboxed app's five folders.
+    if sys.argv[2:] == ["web"]:
+        service = Service()
+        web_cases(player, make_known)
+        sys.exit(1 if failed else 0)
     make_known()
     is_ = ask(player, "file:///tmp/cover.png")
     report(is_ == ("A", 1), "file-tmp", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
@@ -840,6 +1297,11 @@ try:
     player.tell({"title": "No socket", "artUrl": inside(b"ok N")})
     report(helper.shows("No socket", None), "asked.no-socket")
     report(helper.end() == 0, "asked.ends-with-its-app")
+
+    # The web, step 2.
+    service = Service()
+    web_cases(player, make_known)
+    service.close()
 
     report(not any(printed), "says-nothing", f"{len(printed)} runs; printed {[p for p in printed if p][:3]}")
 finally:

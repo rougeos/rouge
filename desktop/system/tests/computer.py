@@ -131,7 +131,7 @@ def result(n, timeout=10.0):
 
 try:
     report(json.loads(helper.next()) == {"protocol": 1, "family": "computer"}, "first-line")
-    take(lambda: len(values) == 3)
+    take(lambda: len(values) == 4)
     report(values.get("keyboard") == {"inForce": SWISS, "kept": {"kind": "unknown"}}
            and values.get("language") == {"inForce": "en_US.UTF-8", "kept": {"kind": "unknown"}}
            and values.get("timeZone") == {"inForce": "Europe/Zurich", "kept": {"kind": "unknown"}}, "no-list", values)
@@ -294,6 +294,44 @@ try:
     take(lambda: False, 1.0)
     got = helper.rest(2.0)
     report(got == [], "quiet-at-rest", got)
+
+    # The computer's name (T2947): a never named one has no static name, which is not an error.
+    name = lambda: values.get("name") or {}
+    report(name().get("inForce") == "" and name().get("defaultName") == "rouge-d60f"
+           and name().get("kept") == {"kind": "unanswered"}, "no-name-yet-and-the-default", values.get("name"))
+
+    n = write("name", "annas-laptop")
+    sent = called()
+    early = result(n, 1.0)
+    listed(keyboard=SWISS, language="de_CH.UTF-8", name="annas-laptop")
+    got = sent, early, result(n)
+    report(got == (("SetStaticHostname", ["annas-laptop", True]), None, "done"), "a-name-is-done-once-the-list-has-it", got)
+    take(lambda: name().get("inForce") == "annas-laptop")
+    report(name() == {"inForce": "annas-laptop", "kept": {"kind": "answered", "value": "annas-laptop"}, "defaultName": "rouge-d60f"},
+           "the-name-in-force-and-kept", values.get("name"))
+
+    # What the base would move aside is never sent.
+    bad = ["", "Anna's laptop", "-a", "a-", "a..b", "a.", "a_b", "r-????", "a" * 64, ("a" * 40) + "." + ("b" * 24)]
+    got = [result(write("name", text), 3.0) for text in bad], calls()
+    report(got == (["invalid"] * len(bad), []), "not-a-name", got)
+
+    command({"mode": "refuse"})
+    n = write("name", "other")
+    got = called(), result(n)
+    report(got == (("SetStaticHostname", ["other", True]), "refused") and name().get("inForce") == "annas-laptop", "a-name-refused", got)
+
+    # The answer is lost after the change, and no signal comes: the service is read before the end is told.
+    command({"mode": "lost"})
+    n = write("name", "a" * 63)
+    called()
+    got = result(n), name().get("inForce")
+    report(got == ("unknown", "a" * 63), "after-a-lost-reply-the-service-is-read", got)
+    listed(keyboard=SWISS, language="de_CH.UTF-8", name="a" * 63)
+    take(lambda: name().get("kept", {}).get("value") == "a" * 63)
+    command({"mode": "yes"})
+    take(lambda: False, 1.0)
+    fake.rest(1.0)
+    helper.rest(1.0)
 
     os.remove(folder + "/answered.json")
     ok = take(lambda: values["keyboard"]["kept"] == {"kind": "unknown"})

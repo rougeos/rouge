@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { linkedFolders } from "@rouge-kit/fs";
 import { controller } from "@rouge-kit/react";
-import { hasNavigationSelection, type dialogRequest, type DialogState } from "./dialogRequest.ts";
+import { hasNavigationSelection, isFolderChoice, type dialogRequest, type DialogState } from "./dialogRequest.ts";
 import type { FolderCache } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
@@ -24,7 +24,7 @@ export interface DialogLinksController {
   // presentation and focus times before open or confirm (including Replace).
   // A held key cannot become eligible while selection commits.
   readonly open: (keys: readonly string[]) => void;
-  readonly confirm: (replace?: "replace") => Promise<"askReplace" | undefined>;
+  readonly confirm: (action?: "replace" | "read") => Promise<"askReplace" | undefined>;
 }
 
 // Link targets are hints for navigation only. They never replace names
@@ -53,6 +53,7 @@ export const useDialogLinks = controller(function useDialogLinks(
   let justSelected: DialogState | undefined;
 
   const isDisabled = (key: string) => !rows.byName.has(key)
+    || (!!shown.picksFolders && rows.byName.get(key)?.kind === "file")
     || (rows.byName.get(key)?.kind === "symlink" && !folders?.has(key));
 
   function isOpenable(key: string) {
@@ -175,19 +176,19 @@ export const useDialogLinks = controller(function useDialogLinks(
     const target = destination(keys[0]);
     if (target !== undefined) setOpening({ state, target });
   }
-  async function confirm(replace?: "replace") {
+  async function confirm(action?: "replace" | "read") {
     const state = active();
     if (!state || state.selected.some(isDisabled)) return;
-    if (state.selected.some(isOpenable)) {
-      if (!replace) open(state.selected);
+    if (state.selected.some(isOpenable) && !isFolderChoice(state)) {
+      if (!action) open(state.selected);
       return;
     }
     // Only navigation can wait for the selection to commit.
-    if (state === shown) return request.confirm(shown, replace);
+    if (state === shown) return request.confirm(shown, action);
   }
-  // In Attach, navigation rows are enabled but cannot be part of the answer.
+  // Select All takes only rows the caller can receive, never navigation links.
   const selectAll = () => select(rows.rows
-    .filter(row => request.allowsSeveral ? row.kind === "file" : !isDisabled(row.name))
+    .filter(row => request.allowsSeveral ? row.kind === (shown.picksFolders ? "directory" : "file") : !isDisabled(row.name))
     .map(row => row.name));
   return {
     listing: rows, openChoice, isDisabled, isOpenable, show, select, selectAll, focusName, reviewDestination, open, confirm,
