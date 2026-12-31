@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:21Z
+updated: 2026-12-31T12:35Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -448,3 +448,11 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - T2949 covers Match Wallpaper. Keep the choice independent of the color itself. Verify the five built-in pictures on the real desktop. OS corrected rollback behavior. If an older image rewrites the account, unknown fields can be lost. A missing privacy choice cannot authorize sharing.
 - 2026-12-31T12:21Z The setup panel and Privacy page are on kit/t2868-account at 181236e0cf for desktop 87. The five answer checks include all eight switch combinations, missing answers and refusing unselected city text. The panel, title, switches and navigation match iteration 11 at 1× and 2×. I also checked larger text with a city. The new workspace installs with the existing dependency versions.
   - This is a panel and a draft only. The isolated canvas omits the system bar. It cannot create accounts, look up cities, install the program or send reports. Shared Linux trials with T2868 are running.
+- 2026-12-31T12:23Z The five Privacy checks and the type check passed on arm64 and x86_64 in 52963437339 and 52963444134. Sent the first panel to Kit for desktop 87. It has no installation entry. T2944 covers starting setup, T2945 the privacy answers, T2948 the city list, and T2946 the signed-in session.
+- 2026-12-31T12:25Z Verified the onboarding workspace and lock file match between the setup worktree at c65c6040f8 and the branch Kit received. OS can package it in T2944 only once the real service calls and both start paths work. Keep the testing stand-in in place.
+  - Next is the computer setup entry from the approved design on current Kit. Confirm the saved static computer name with T2947, then wire up the first account, recovery confirmation and sign-in. Keep the privacy draft separate until T2945 and T2948 settle.
+- 2026-12-31T12:27Z Kit named joint-86 at e4428db54d as the starting point for the next increment. The merge of the image 36 landing at 7ffdea0eaf has the same product code. Both setup and Settings changes merge cleanly with it. Kit will make the new calls available with fakes.
+  - OS expects a selected city to supply a number, name and coordinates rounded to two decimals. Turning location on removes the saved city. Waiting for the exact account fields before connecting these answers.
+- 2026-12-31T12:28Z Prepared the next setup branch kit/t497-program at 9bc45254d8. It combines the desktop 86 base at 7ffdea0eaf with the first panel and Account changes at 181236e0cf. The locked install and both type checks passed. All five setup and 133 Settings tests passed locally. This is an integration base with no installed entry yet.
+- 2026-12-31T12:35Z I read the account interface on the OS branch at 514c73e423. Privacy contains optional location, usage, errors and place. Preserve the distinction between an unanswered switch and a confirmed off choice. The service checks the form of a city. Setup must match it to the offline list.
+  - A fresh account has personal_setup set to due. Clear it with an empty string after all appearance saves succeed. A missing flag on a valid reading finishes setup. A failed read cannot establish completion. Kit’s calls and the service implementation remain in progress.
