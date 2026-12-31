@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T02:00Z
+updated: 2026-12-31T06:51Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-today: Sidebar: a long badge
@@ -27,6 +27,12 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - your turn: A, B or C?
 - 2026-12-27T21:04Z agent: The entry has one more example, the last row of each sidebar: Vault unavailable with no button, as Files draws it once removal is in the menu. The question is unchanged.
 - 2026-12-31T02:00Z agent: The preview is on today's version and opens quickly again. B is what the system does today, so choosing it changes nothing; A and C are in the preview only. The question is the same: A, B or C?
+- 2026-12-31T06:51Z agent: The question again, complete, so that you need not look for it above. In the sidebar of Files you can keep folders you use often. When such a folder is away, for example on a disk that is not connected, its row shows the folder's name, the word "Unavailable" and a button to remove it. In a narrow sidebar the three do not fit. What should give way?
+  - A: the word fades out at its end, and the name keeps more room
+  - B: the word is left out unless all of it fits. The folder's icon still shows that it is away (my pick, since the name is what you need to decide)
+  - C: the name and the word both get shorter
+  - B is how the system works today, so choosing it changes nothing. Open Preview shows all three; they differ in the two narrow sidebars, 160 and 200 points
+  - Your turn: A, B or C?
 
 ## Done when
 

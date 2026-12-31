@@ -65,6 +65,7 @@ export const TerminalOutputSample: FC = () => {
         onResize={async () => "written"}
         onInputRefused={() => {}}
         onOpenLink={() => {}}
+        onConfirmPaste={async () => false}
       />
     </Screen>
   );

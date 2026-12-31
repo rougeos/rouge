@@ -94,8 +94,9 @@ pub enum Effect {
     /// Scroll the scroll area or the multi-line input with this key and id to an offset.
     ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
-    /// list's rows): on its creation (`scroll_start`) or by the `show` op.
-    Show(String, NodeId, crate::props::ScrollPlace),
+    /// list's rows): on its creation (`scroll_start`) or by the `show` op. The last: the view may
+    /// move there rather than jump (kit/docs/scrolling.md, "Bringing into view").
+    Show(String, NodeId, crate::props::ScrollPlace, bool),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
     /// Zoom this zoomable scroll area, about a place of it or its middle.
@@ -105,10 +106,13 @@ pub enum Effect {
     Edit(NodeId, FieldEdit),
     /// Empty this password field.
     ClearPassword(NodeId),
-    /// Bring the node with this key into view, by the smallest move on each axis.
-    Reveal(String),
+    /// Bring the node with this key into view, by the smallest move on each axis. The last: the
+    /// view may move there rather than jump.
+    Reveal(String, bool),
     /// Say these words to assistive technology, in the window of this node.
     Say(NodeId, String),
+    /// Scroll the area with this key on by itself at this speed ([`crate::protocol::Op::Fling`]).
+    Fling(String, f32),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
@@ -188,6 +192,9 @@ pub struct Tree {
     changes: HashMap<NodeId, Change>,
     /// The changes applied now move ([`Tree::animate`]).
     is_moving: bool,
+    /// The scroll areas and lists that had something in them before this batch
+    /// ([`Tree::note_standing`]).
+    standing: HashSet<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
     #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -323,6 +330,35 @@ impl Tree {
     /// Whether the changes applied from here on move, or land at once.
     pub fn animate(&mut self, is_moving: bool) {
         self.is_moving = is_moving;
+    }
+
+    /// Notes which scroll areas and lists have something in them, before a batch that brings
+    /// something into view: one that is new, or that gets its rows with that batch, is shown at its
+    /// place at once.
+    pub fn note_standing(&mut self) {
+        self.standing = self
+            .nodes
+            .iter()
+            .filter(|(id, n)| match n.kind {
+                Kind::Scroll => !n.children.is_empty(),
+                Kind::VList => n.props.count.is_some_and(|count| count > 0),
+                Kind::TList => self.lists.get(*id).is_some_and(|data| !data.records.is_empty()),
+                _ => false,
+            })
+            .map(|(id, _)| *id)
+            .collect();
+    }
+
+    /// Whether the nearest scroll area or list from `id` outwards had something in it before this
+    /// batch.
+    fn stood(&self, mut id: NodeId) -> bool {
+        while let Some(n) = self.nodes.get(&id) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                return self.standing.contains(&id);
+            }
+            id = n.parent;
+        }
+        false
     }
 
     /// How the nodes that `is_ours` changed since the last call. The others' stay, for whoever draws them.
@@ -475,9 +511,9 @@ impl Tree {
                     self.warnings.extend(crate::image::warnings(id, &props));
                 }
                 if let Some(place) = props.scroll_start.clone() {
-                    self.ask(id, Effect::Show(key.clone(), id, place));
+                    self.ask(id, Effect::Show(key.clone(), id, place, false));
                 } else if props.follow_end {
-                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
+                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End, false));
                 }
                 if props.assistive_hidden {
                     self.hidden_from_assistive.insert(id);
@@ -707,15 +743,27 @@ impl Tree {
                 }
                 Ok(takes)
             }
-            Op::Show { id, place } => {
+            Op::Show { id, place, animated } => {
+                // A row of a list is brought into view with movement unless the app says
+                // otherwise; a place (an end, an offset) only where it asks.
+                let asks = animated.unwrap_or(matches!(place, crate::props::ScrollPlace::Row(_) | crate::props::ScrollPlace::Visible(_)));
+                let moves = asks && self.is_moving && self.stood(id);
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
+                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place, moves)))
+                }
+                Ok(false)
+            }
+            Op::Fling { id, speed } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push((About::Node(id), Effect::Fling(n.key.clone(), speed)))
                 }
                 Ok(false)
             }
             Op::Reveal { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone())))
+                    // Of the areas around it: the element itself is not the one that scrolls.
+                    let moves = self.is_moving && self.stood(n.parent);
+                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone(), moves)))
                 }
                 Ok(false)
             }

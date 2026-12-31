@@ -2,4 +2,4 @@
 import { render } from "@rouge-kit/react";
 import { PagesSample } from "../../src/pagesSample.canvas.tsx";
 
-render(<PagesSample />);
+render(<PagesSample isPlaceTold />);

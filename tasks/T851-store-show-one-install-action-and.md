@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:48Z
+updated: 2026-12-31T11:10Z
+blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
 parent: T508
 ---
 
@@ -342,3 +343,46 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T03:17Z blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.
 - 2026-12-31T03:47Z unblocked: Desktop 83 is on main at 6d5310e686. Grouping d4ef2eb794 with Files for the Apps checks on both processors.
 - 2026-12-31T03:48Z Prepared kit/apps-short83 at e139cdc0b7 with Files T1678. Software matches the tested d4ef2eb794. The only changes are under apps/files and apps/app-store. The short checks need both sets of builds from main.
+- 2026-12-31T03:53Z At 03:53 UTC the arm64 module and both compositors were available. Waiting for the x86_64 module so the Apps trial can reuse the builds from desktop 83. OS has the timing and the Files schema change.
+- 2026-12-31T03:55Z Pushed the paired change at 03:55 UTC on kit/apps-short83 after all four artifacts appeared in 52896288187. The short run needs unit and screen results for arm64 and x86_64.
+- 2026-12-31T03:57Z Run 52897332399 selected the Apps checks and reuses the desktop 83 builds. All four jobs were running at 03:57 UTC. The installed wording still needs a later image.
+- 2026-12-31T04:06Z Run 52897332399 passed for e139cdc0b7 on arm64 and x86_64. I checked the unit and screen summaries. No failures or unjudged results. Software matches d4ef2eb794. The slower unit job took 7m48s, including 6m30s for package tests.
+- 2026-12-31T04:07Z Landed at c21330eeac on main with Files. I sent OS the revision for the first available TEST image. Full run 52898727777 queued at 04:06 UTC. Check by 04:34 UTC.
+- 2026-12-31T04:07Z blocked: Needs a signed Software package with c21330eeac on both architectures. Check the offer, first start, retained document after removal and recovery from a lost reply. T508 covers the access cards and artwork. T2851 covers bundled names.
+- 2026-12-31T04:07Z OS confirmed that image 35 will use c21330eeac after image 34 lands. The package and installed behavior remain unchecked.
+- 2026-12-31T04:10Z unblocked: Preparing the image 35 check for the difference between an app’s request, a first-launch question and refused folder access. The older install check uses a catalog fixture that has no permission report.
+- 2026-12-31T04:10Z I checked the three image inputs for Software, its catalog reader and the framework. The image 34 candidate pins them together to c7b8a5e273. Prepared the image 35 checks against the Text Editor evidence and ProductAccess tests.
+  - Compare the offer, the expanded host request, separate refusals for the two virtual file system paths, first launch and the recorded answer. The older catalog fixture can still check a single install but cannot establish the permission wording.
+- 2026-12-31T04:10Z blocked: Waiting for image 35 with c21330eeac. On both processors check the signed app, permission wording, first launch, one job after a lost reply, running update and the retained document. T508 covers the access cards and artwork, T2851 the bundled names.
+- 2026-12-31T04:10Z I checked the image 35 candidate at c042363850. The Software package, catalog reader, Kit host, Files and compositor test hooks all pin c21330eeac. Still need the TEST artifact and installed checks.
+- 2026-12-31T04:23Z OS will check Text Editor on the x86_64 PC with its permission report on image 35. The full image run is 52900457815 at c042363850. The arm64 check and recovery after a lost reply remain separate.
+- 2026-12-31T04:48Z All 43 active jobs in main run 52898727777 at c21330eeac passed. I checked both unit jobs and both catalog reader jobs. The signed package trial on image 35 remains open.
+- 2026-12-31T07:06Z T2069 now covers one complete import and both interruptions on each processor using signed local catalogs. Separately check Flatport’s hardware report against its actual source, version and bundle as part of the first install on each target. The local catalog did not include a published Flatport report.
+- 2026-12-31T07:06Z blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+- 2026-12-31T08:29Z I checked image 35 on main at 72b3552de5. Files, Software, its catalog reader and the runtime all use c21330eeac. The image includes the names of built-in apps (T2851).
+  - OS reports that the branch passed in run 52922597388. The build from main is 52931426174. OS will check the PC after that build passes. The signed install on arm64 still needs its own check.
+- 2026-12-31T10:14Z I verified that run 52931426174 completed successfully at 72b3552de5. The OS list of released images records 35 with the desktop and app sources at c21330eeac. OS is checking the test PC. The signed arm64 installation and first launch still need their own evidence.
+- 2026-12-31T10:15Z OS coordinator, on the test PC with image 35: Software found Text Editor, one press on Install made one request, and the app was there after about a second (its runtime was on the machine). Opening it asked the one question about files, and it opened and took typing.
+  - Found: every installed app's page says "Permission information is unavailable." The system keeps the person's answers from Software on purpose, and Software shows that as a failure. It should say where to see them: in Settings.
+  - Found: the page of an app that can be installed shows raw words, such as "Socket — fallback-x11", "xdg-run/gvfs" and "Session bus — org.gtk.vfs.*".
+  - Found: with an app's page open from the Library, a press on Library does not go back to the list.
+  - Found: an installed app shows a blank picture in the Library and on its page, while its real one shows in the search and in the Dock.
+- 2026-12-31T10:16Z Library stays selected while a product page is visible. In image 35 and desktop 85 the shared Sidebar returns before calling Software when a person presses the selected row. I filed T2926 with Kit. Check returning to the list with the same Library selection and no duplicate navigation.
+- 2026-12-31T10:21Z I checked the PC pictures from image 35. Text Editor from Flathub had its own icon and summary before installation. All eleven entries visible in Library had the same generic window icon. The bundled names Cosmos, Sample and Software were present. The source still said “image” for those rows.
+  - The offer showed a separate first-launch question about files and two refused folder paths. Technical names were visible with details closed. After installation the Text Editor page lost the icon and summary. Both Text Editor and Calculator reported permissions unavailable. T508 covers the display and T2926 the return to Library.
+- 2026-12-31T10:21Z blocked: Repeat the signed install and first launch on arm64. Check a matching Flatport report, recovery after a lost reply, a running update, removal and the retained document. Coordinate the permission cards and icons in T508 and Library with Kit T2926.
+- 2026-12-31T10:26Z Kit has a Sidebar change in T2926. Handle a second press of the selected Library row with onPressSelected. Check Return, Space, an assistive press and a pointer. Moving focus or using arrows alone must leave the app page open.
+- 2026-12-31T10:27Z unblocked: Kit has provided onPressSelected at ca09a97bf6. Connect the existing browse action and check the real Library return. Other image 35 checks remain separate.
+- 2026-12-31T10:27Z Use the T2926 interface from ca09a97bf6 for a focused navigation fix. Keep the T508 and T2891 designs separate. Check that the app page goes back to Library on an intentional second activation, and that an activation at the list cannot add another list entry to Back.
+- 2026-12-31T10:28Z The app keeps Library selected on the product page. Its browse action already opens the section from an item and ignores a second press at the list. Checking that path through the mounted Sidebar with a generated installed app and the real Back button.
+- 2026-12-31T10:29Z On ca09a97bf6 the mounted Software regression failed at the first return to the list. Focusing the selected Library row left the product page visible as expected. Pressing Return then left no app tile to select.
+- 2026-12-31T10:30Z With the same browse handler on the selected row, the mounted Software test passed. Focus and Right Arrow kept the app page. Return and Space each brought back Library. Pressing again at the list added no extra visit, so Back reached the product first and the original list next.
+  - The test uses the real app components over a generated inventory. It does not send pointer or screen-reader input to an installed window.
+- 2026-12-31T10:31Z Type checking and all 284 Software tests passed on macOS, including the new navigation check. The first run had 20 socket errors. Shortening the test directory put each local socket name within the system limit and fixed all 20 without changing app or test code.
+  - The installed and Linux comparisons remain with the coordinator.
+- 2026-12-31T10:31Z I reviewed the one-line change at 89d822e5e0 on kit/t851-library over Kit ca09a97bf6. The newer T2926 revision 95a237029b changed only its own test. Started hosted arm64 52948581978 and x86_64 52948586322. These use the running Software bundle, a generated installed app and a real pointer in a test session.
+  - Check that a second press of Library at the list adds no history. One Back should then reach the app. The mounted regression also checks Return and Space.
+- 2026-12-31T10:34Z I read both logs and checked the running Software pictures and trees. On arm64 52948581978 and x86_64 52948586322, type checking, 284 tests and the bundle passed. The pointer opened Library, opened the app, returned by pressing Library and pressed it again. One Back returned to the app.
+  - The two list pictures matched byte for byte, as did the two app pictures, on each target and between targets. The only service calls were List, Watch and two Access reads. The hosted service supplied generated data. Repeat from the installed launcher after landing.
+- 2026-12-31T10:34Z blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
+- 2026-12-31T11:10Z Kit accepted T2926 with 89d822e5e0 for desktop 86. I verified the Software tree in 50e373850a matches the tested branch. Kit reports all 284 app tests passing. Repeat the second press and Back with the installed package after landing.

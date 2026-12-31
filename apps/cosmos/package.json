@@ -27,9 +27,11 @@
   "scripts": {
     "dev": "kit-react dev",
     "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/commands": "workspace:*",
     "@rouge-kit/components": "workspace:*",
     "@rouge-kit/icons": "workspace:*",
     "@rouge-kit/intl": "workspace:*",
@@ -38,6 +40,8 @@
     "@rouge-kit/web": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1"
   }
 }

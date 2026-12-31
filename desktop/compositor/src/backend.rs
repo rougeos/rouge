@@ -843,6 +843,7 @@ impl Comp {
             return Ok(());
         }
         let pointer = self.seat.get_pointer().unwrap();
+        self.hold_waits();
         let at = pointer.current_location();
         let under = self.screen_at(at);
         let under_at = self.output_rect(under).loc;
@@ -865,7 +866,10 @@ impl Comp {
         for l in &layers {
             layer_map_for_output(&output).unmap_layer(l);
         }
-        let Some(mut gone) = self.screens.remove(screen) else { return Err("no such screen".into()) };
+        let Some(mut gone) = self.screens.remove(screen) else {
+            self.hold_gives_way(at);
+            return Err("no such screen".into());
+        };
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);
         }
@@ -914,6 +918,7 @@ impl Comp {
         // A pointer on the screen that went is on the nearest one left; on one that moved, it
         // goes with it.
         let p = if under == screen { self.in_screens(at) } else { at + (self.output_rect(under).loc - under_at).to_f64() };
+        let p = self.hold_gives_way(p);
         self.pointer_to(p, now);
         self.send_now();
         // Apps may still be asking about it: the output is withdrawn now, and answers a while.
@@ -987,10 +992,16 @@ impl Comp {
         self.lock.screen_comes(screen);
         self.unused_screen_came();
         self.screens[screen].output.set_preferred(mode);
-        self.change_screen(screen, scale, None, Some(mode))?;
+        self.change_screen(screen, self.target_of(screen, scale), None, Some(mode))?;
         self.backend.redraw_all();
         self.schedule_redraw();
         Ok(())
+    }
+
+    /// What a screen lit again or of another mode is changed to: its own scale is what was asked
+    /// of it, an exact size included.
+    fn target_of(&self, screen: ScreenId, scale: f64) -> crate::scale::Target {
+        if scale == self.scale(screen) { crate::scale::Target::Kept } else { crate::scale::Target::Scale(scale) }
     }
 
     /// What a headless screen cannot be.
@@ -1024,7 +1035,7 @@ impl Comp {
             let head = head_of(&mut h.heads, screen);
             (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
             output.set_preferred(mode);
-            self.change_screen(screen, scale, None, Some(mode))?;
+            self.change_screen(screen, self.target_of(screen, scale), None, Some(mode))?;
         } else {
             output.change_current_state(Some(mode), None, None, None);
             output.set_preferred(mode);

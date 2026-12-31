@@ -17,6 +17,8 @@ with the session's pointer and keyboard in test/app/rowMenu.tsx.
   order leave it, with the rows it opened for, and the next menu has them in the order shown then; a row
   that goes in the frame a choice waits for (T1592) is not acted on;
 - while a cell is edited, a press on another row ends the edit and opens nothing;
+- in no frame as the menu goes does the selection lose the focused look, and after a choice that takes
+  the keyboard elsewhere it does (T2863);
 - a ContextMenu with a plain list opens over a table's rows as before;
 - an assistive client on Linux finds the rows where it finds those of a table without such a menu.
 
@@ -132,6 +134,75 @@ def ground(a, place):
     """The color behind a row, clear of its name."""
     x, y, w, h = place
     return painted(a)(x + w * 0.75, y + h / 2)[:3]
+
+
+def fills(a, row, act):
+    """The fill of `row` in every frame drawn from `act` until the window is idle again."""
+    a.inspect.idle(5)
+    a.inspect.call("lists", record=True)
+    act()
+    time.sleep(0.6)
+    a.inspect.idle(5)
+    frames = a.inspect.call("lists", record=False).get("drawn", [])
+    return [f["nodes"][row]["shown"] for f in frames if row in f["nodes"]]
+
+
+def click_on(a, id):
+    """A click in the middle of an element whose place is known though the menu is over the window."""
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    pointer("click")
+
+
+def ways_out(a, row, outside, menu=MENU):
+    """Each way of leaving the menu a secondary press on `row` opens, by name."""
+    def item():
+        click_on(a, f"{menu}-act")
+
+    def keys():
+        key("Return")
+
+    def escape():
+        key("Escape")
+
+    def beside():
+        o = window_rect(a.p.pid)
+        pointer("move", int(o["x"] + outside[0]), int(o["y"] + outside[1]))
+        pointer("click")
+
+    for name, act in (("item", item), ("return", keys), ("escape", escape), ("outside", beside)):
+        secondary_on(a, row)
+        opened(a)
+        if name == "return":
+            key("Down")
+        yield name, act
+
+
+def kept_focus(a, check_name, sel, others, outside, menu=MENU):
+    """No frame shows the selected row's fill other than as it is with the keyboard, whichever row
+    the menu was about and however it was left (T2863)."""
+    for where, row in others:
+        for name, act in ways_out(a, row, outside, menu):
+            seen = fills(a, sel, act)
+            closed(a)
+            # The first frame is of the menu still open, with the focused look.
+            check(f"{check_name}.{where}.{name}.no-frame-unfocused", len(seen) > 1 and len(set(seen)) == 1, {"fills": sorted(set(seen)), "frames": len(seen), "odd": [i for i, f in enumerate(seen) if f != seen[0]]})
+
+
+def leaving(a):
+    click(a, "t-r1")
+    kept_focus(a, "row-menu.closing", "t-r1", (("another-row", "t-r5"), ("selected-row", "t-r1")), (440, 290))
+    # "Rename" opens a dialog here: the list loses the look, once, and does not stay lit.
+    secondary_on(a, "t-r5")
+    opened(a)
+    key("Down", "Down")
+    seen = fills(a, "t-r1", lambda: key("Return"))
+    lost = next((i for i, f in enumerate(seen) if f != seen[0]), None)
+    there = focused(a)
+    check("row-menu.closing.keyboard-elsewhere.not-lit", lost is not None and all(f != seen[0] for f in seen[lost:]) and there != ["t"],
+          {"fills": seen, "focused": there})
+    key("Escape")
+    wait_for(lambda: focused(a) == ["t"])
 
 
 def pressed(a):
@@ -408,12 +479,12 @@ def main():
         check("row-menu.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x620", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="460x620", n=0, painter="cpu", cwd=KIT, env={"KIT_WATCH_DRAWN": "t-r1"})
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (client, pressed, nothing_there, scrolled, keyboard, changes, edited, plain):
+        for part in (client, pressed, nothing_there, scrolled, keyboard, changes, edited, leaving, plain):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

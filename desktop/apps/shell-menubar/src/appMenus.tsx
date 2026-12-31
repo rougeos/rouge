@@ -4,6 +4,11 @@
 // What is in one of those is asked for as it opens. An app without menus has its name's alone, and so has one that
 // does not say where they are.
 //
+// While the app in front does not answer, its name and titles are gray and take no press, and a menu of theirs
+// that is open closes: nothing in it could act, and what would be chosen might run much later (T662; the owner,
+// 2026-12-26: "We can just gray out the menus or something"). They are back as soon as it answers. A press on the
+// name or a title has the app asked.
+//
 // The name is what the app installed says (useAppName.ts), or the id. An app in a sandbox has the id its sandbox
 // gave (T2065). Otherwise both are claims, not facts: a program in no sandbox may set any app id on its window, ours
 // included, and any process of the person may install an entry (an id the image names keeps the image's name). So
@@ -21,6 +26,7 @@ import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
 import { useAppNameMenu, type AppNameMenuController } from "./useAppNameMenu.ts";
 import { useFocusedApp } from "./useFocusedApp.ts";
+import { useStuckApps } from "./useStuckApps.ts";
 
 //
 // Constants.
@@ -38,6 +44,8 @@ const NAME_MOST = 32;
 interface AppMenusProps {
   /** Previews only: the menu with this title open. */
   readonly initiallyOpen?: string;
+  /** The key into the bar over a full screen app (T1639): as MenuBar's `openRequest`. */
+  readonly openRequest?: number;
 }
 
 //
@@ -52,8 +60,14 @@ const Titles = tiwi(Row)`
 
 const Title = tiwi.text`
   text-xs
-  text-white/90
   truncate
+
+  ${{
+    ink: {
+      full: `text-white/90`,
+      gray: `text-white/35`,
+    },
+  }}
 `;
 
 // Clipped by its box: a name drawn from a pile of combining marks must not draw over its neighbours.
@@ -104,11 +118,14 @@ const nameActionOf = (menu: AppNameMenuController, value: string): (() => void) 
 //
 
 export const AppMenus: FC<AppMenusProps> = props => {
-  const { initiallyOpen } = props;
+  const { initiallyOpen, openRequest } = props;
   const { app } = useFocusedApp();
   const { name } = useAppName(app?.appId);
   const nameMenu = useAppNameMenu();
   const { id, titles, open, onOpenChange, choose } = useAppMenus();
+  const { apps: stuck, onAskFront } = useStuckApps();
+  const isStuck = stuck.some(one => one.isInFront);
+  const ink = isStuck ? "gray" : "full";
 
   const onAction = (value: string) => {
     const row = appMenuRowOf(value);
@@ -135,15 +152,22 @@ export const AppMenus: FC<AppMenusProps> = props => {
         key={`${nameMenu.window}-${id}`}
         menus={menus}
         defaultOpen={initiallyOpen}
+        openRequest={openRequest}
         testID="menu-bar-app-menu"
         anchorOf={(key) => `${key}-shape`}
         title={({ id: menu, title }) => (
           <BarItem look="title" label={title}>
-            {menu === NAME ? <Name>{title}</Name> : <Title>{title}</Title>}
+            {menu === NAME ? <Name $ink={ink}>{title}</Name> : <Title $ink={ink}>{title}</Title>}
           </BarItem>
         )}
+        isDisabled={isStuck}
         onAction={onAction}
-        onOpenChange={(menu) => onOpenChange(menu === undefined || menu === NAME ? undefined : Number(menu))}
+        onOpenChange={(menu) => {
+          if (menu !== undefined) {
+            onAskFront();
+          }
+          onOpenChange(menu === undefined || menu === NAME ? undefined : Number(menu));
+        }}
       />
     </Titles>
   );

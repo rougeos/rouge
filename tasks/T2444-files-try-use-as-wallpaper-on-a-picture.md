@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T02:02Z
-blocked: Waiting for review of the picture menu with common file actions and no heading in iteration 2. The installed wallpaper change and failure checks follow design approval.
+updated: 2026-12-31T07:05Z
+blocked: When you right-click a picture in Files, is Use as Wallpaper easy to find after Open, Rename and Copy? Try right-clicking Harbor plan while Coast at dusk is selected.
 waiting: the owner
 parent: T1528
 preview: canvas kit/t2444-wallpaper: Apps/Files/Use as Wallpaper
@@ -67,3 +67,4 @@ The menu is a proposal. The wallpaper page in Settings remains part of T372.
   - These were presets in a separate copy. No windows, keyboard or pointer input, real files or desktop settings were used.
 - 2026-12-31T02:02Z I reviewed the light and dark menus on the local preview branch at 27a2fd818b. The outline identifies the picture under the menu without a filename heading. A folder and a multiple selection omit the wallpaper command.
 - 2026-12-31T02:02Z blocked: Waiting for review of the picture menu with common file actions and no heading in iteration 2. The installed wallpaper change and failure checks follow design approval.
+- 2026-12-31T07:05Z blocked: When you right-click a picture in Files, is Use as Wallpaper easy to find after Open, Rename and Copy? Try right-clicking Harbor plan while Coast at dusk is selected.

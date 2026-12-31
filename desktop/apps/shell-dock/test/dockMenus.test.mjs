@@ -54,7 +54,8 @@ test("the dock's own menu says whether it hides", () => {
 test("a folder's menu says how it opens", () => {
   const checked = view => folderMenu(view).filter(({ isChecked }) => isChecked).map(({ value }) => value);
   assert.deepEqual([checked("grid"), checked("list")], [["grid"], ["list"]]);
-  assert.deepEqual(folderMenu("grid").flatMap(({ value }) => value ?? []), ["files", "grid", "list"]);
+  assert.deepEqual(folderMenu("grid").flatMap(({ value }) => value ?? []), ["files", "grid", "list", "remove"]);
+  assert.equal(folderMenu("list").at(-1).label.message, "Remove from Dock");
 });
 
 test("a folder as a list has its newest files, the count of all, and itself", () => {

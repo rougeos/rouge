@@ -5,11 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:49Z
-blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
-waiting: the owner
+updated: 2026-12-31T12:27Z
+blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
 parent: T118
-preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -72,10 +71,49 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T00:57Z agent: The new agent compared the fonts in T2833. At 11 pt, the same command was 13 pixels tall in both the interface and Terminal at 1×. At 2× it was 24 and 25 pixels tall.
   - The difference is mostly spacing. The command took 88 pt across in Inter and 126 pt in Terminal, where even a narrow letter gets a full cell. Ten zeroes took almost the same width in both.
   - I recommend keeping Terminal at 11 pt and leaving the shared scale alone. Shrinking all monospace text would make digits and letters smaller even where they already match.
+- 2026-12-31T04:55Z owner: I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:57Z agent, state: I’ll compare the left pane’s corners with the two on the right and keep the 11 pt text unchanged. The mixed-font comparison gets its own preview task.
+- 2026-12-31T04:57Z agent: T2864 is the separate review for Inter and monospace together on the same line at the same point size.
+- 2026-12-31T05:03Z agent, iteration 9: The left pane now draws the same rounded yellow outline as the panes on the right. A second rounded frame was clipping its corners.
+  - In Restored session, click the left pane and compare the corners with the right panes. The text stays at 11 pt and the gaps at 8 pt.
+  - Do the corners look right now?
+- 2026-12-31T05:10Z owner: Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:11Z agent, state: I’ll start the live Terminal connection and keep the tab styling separate. I’ll verify the font against Kit’s setting, and record remote rex hosts as a later feature.
+- 2026-12-31T05:11Z agent: Yes. Terminal uses Kit’s standard monospace font, Fira Code, at 11 pt. It fits each character into a whole number of pixels so the columns line up. The separate comparison with Inter is in T2864.
+  - I’ve recorded the v1 approval. I’ll connect the approved tabs and panes to real shells in development environments. Remote rex hosts will follow later, once Tailscale is available.
+- 2026-12-31T05:40Z agent, iteration 10: Does the paste warning explain when a command could run right away?
+  - Try Paste one line and Paste several lines. The first example includes a final Return. In both, Cancel is the default. Terminal will skip the warning when the program can tell a paste from typing.
+  - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
+- 2026-12-31T10:24Z owner: Do we have ways to know when the paste will auto-run or not? I really don't think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I'm pasting into Claude Code CLI, I really don't want to be interrupted by this dialog.
+  - The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?
+- 2026-12-31T10:33Z agent, state: seen
+- 2026-12-31T10:33Z agent, state: I’m checking what the program tells Terminal before a paste and which cases it can’t predict. I’ll also compare the tab counts with the shortcut labels in the same menu.
+- 2026-12-31T10:33Z agent: Terminal can tell when the program asks to receive a paste as a single block. In that mode even several lines go straight through, with no warning. One line without a final Return also goes straight through.
+  - Without that signal, a line break can act like pressing Return. Terminal can’t tell whether the program would run a command or insert a new line. The program in front can change while the shell stays open.
+  - I’ll check what we can verify for Claude Code and the shell before settling when to interrupt you. The warning is still a preview.
+- 2026-12-31T10:38Z agent, iteration 11: Should Terminal warn only when the paste contains a line break and the program hasn’t asked to handle pasted text as a block?
+  - I checked Claude Code twice. It asked for pastes as a block on startup. With that signal, even a whole paragraph goes straight through. Bash at its prompt also sent the signal. My Claude Code check was offline, so I couldn’t try a signed-in prompt.
+  - Without the signal, Terminal can’t predict every case. A simple shell could run the command. A program that just displays text can look exactly the same. I’d warn in that uncertain case, including a single command ending in Return.
+  - In “Switch sessions”, I made the tab counts slightly lighter. They already matched shortcuts exactly. How does the new shade look?
+- 2026-12-31T10:42Z owner: - Actually it's too busy with the tab count, let's omit that.
+  - Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.
+- 2026-12-31T10:42Z agent, state: seen
+- 2026-12-31T10:42Z agent, state: I’ll remove the counts and test a real Codex prompt with two lines and a final Return. I’ll check what the program requests, what reaches the prompt and whether anything is submitted.
+- 2026-12-31T10:44Z agent, iteration 12: I tested the actual Codex prompt. It asked for bracketed paste. I pasted “one” and “two” with a final line break, waited, and typed “three” on the next line. Nothing was submitted. Only after I pressed Return did Codex send all three lines together.
+  - I used Codex 0.180.0 in a terminal with a local recorder in place of the model. The paste used the exact bytes our Terminal tests send. With that signal our Terminal skips the warning.
+  - Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another.
+  - I removed the tab counts in “Switch sessions”.
+- 2026-12-31T10:57Z owner: "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:57Z agent, state: seen
+- 2026-12-31T10:57Z agent: I’ll connect the approved warning. It will appear only for a paste with a line break when the program hasn’t requested bracketed paste. I checked T2870. We’ll compare text sizes with Commit Mono once Kit has it in T2934.
 
 ## Done when
 
-- [ ] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- [x] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
 - [ ] Check the running app from a clean installation on main.
 
 ## Log
@@ -321,3 +359,147 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T03:49Z Reviewed T2819 on desktop 83 at 6d5310e686. A pane can keep its screen, selection and incoming output when its view disappears. Hidden panes lose keyboard and clipboard access.
   - For the live app, keep each pane’s terminal hook mounted above the selected tab’s split view. The scripted preview at ac1a91c0d9 replaces that view on a switch. Closing the window should detach and leave the environment’s shell running.
   - This was a source and test review. The live switch, focus, clipboard and reattachment checks remain open.
+- 2026-12-31T04:22Z The Kit host in image 34 on main at 7ce0fed8bb enables terminal-engine and depends on the Ghostty library. This confirms the build inputs only. The installed arm64 engine trial and the live Terminal app are separate checks.
+- 2026-12-31T04:57Z unblocked: Inspect the corner rendering on the tall left pane. Keep the two right panes for comparison.
+- 2026-12-31T04:57Z Owner, 2026-12-31 04:55 UTC
+  - I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:58Z The left column has one pane with an inset ring inside SplitView’s rounded WindowContent. Both right panes draw their own rounded surface directly on the window. Compare the same focused corner on both paths before changing the layout.
+- 2026-12-31T05:00Z With the left pane focused in a temporary Restored session sample, the yellow edge disappears at 1× and only one pixel remains at 2×. SplitView adds a second rounded frame around that pane.
+- 2026-12-31T05:01Z Local preview 54edba59ba on kit/t507-focus draws each split pane directly on the window. Terminal’s type check passed and all four scripted samples rendered in both appearances at 1× and 2×.
+  - The focused left edge now measures one pixel at 1× and two at 2×. Its straight edges use #f0b100 in light and #6a4602 in dark. At 2× the sampled corner pixels matched the focused right pane.
+  - Both 8 pt gaps, the 11 pt text and the default selection stayed in place. The right panes and First shell were unchanged pixel for pixel. No live input or resizing was tested.
+- 2026-12-31T05:03Z Reviewed 54edba59ba against the prior preview. The tall pane now draws its edge once. Both right panes stayed in place. The 10 pt divider overlaps the left pane by 2 pt, leaving 8 pt visible. Still to check with live input is dragging the divider.
+  - Kit has posted the separate mixed-text comparison on T2864.
+- 2026-12-31T05:03Z blocked: Waiting for the owner to compare the left pane’s focus outline with the two on the right in iteration 9.
+- 2026-12-31T05:11Z unblocked: The owner accepted the first Terminal design in iteration 9. Start the live development environment connection.
+- 2026-12-31T05:11Z Owner, 2026-12-31 05:10 UTC
+  - Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:12Z Confirmed that Kit fits its standard monospace font, Fira Code, to whole pixel cells. This preview requests 11 pt. The session chooser in the trial executable still predates the approved workspace. Bringing the approved panes and the tested environment transport together on kit/t507-live from main. Preserve the preview.
+  - Keep remote rex hosts for after v1 and Tailscale.
+- 2026-12-31T05:13Z Terminal’s approved toolbar needs the shared Tabs from T2814, still outside main. Checking compatibility separately while implementing live panes on the current Kit.
+- 2026-12-31T05:13Z started: Implement live sessions and save their workspace on kit/t507-live, leaving the approved preview on kit/t507-focus.
+- 2026-12-31T05:14Z Kit’s shared Tabs is still in design review in T2814. Took just that branch’s eight files from 9f3f9574b0 as a separate local dependency at f3fba2d104. The live app can now be checked independently and transferred onto the accepted control later. OS has T2866 for the installed package.
+- 2026-12-31T05:15Z The service supplies a separate shell for each pane. Added window state for grouping, selection, widths and window size. Reopening checks the saved pairs against List before mounting a terminal. Closed panes stay available as detached sessions.
+- 2026-12-31T05:15Z Kit confirmed the trial version of Tabs. It targets desktop 85 if the separate review finishes in time, otherwise 86. Kit plans T2809 for 85 and T2810 for 86. The first passes the number of unmarked pasted lines to the app for a dialog. The second needs recovery state kept with the history. Both remain open before shipping.
+- 2026-12-31T05:16Z started: Prepare a hosted app check with a disposable environment fixture and the real terminal engine.
+- 2026-12-31T05:16Z Kit’s ordinary hosted module lacks the terminal engine. The hosted trial will link the image’s pinned Ghostty library and use real keyboard and pointer events in a disposable desktop.
+- 2026-12-31T05:18Z Prepared a disposable hosted check for launch, keyboard input, tab switches, divider motion, replay, reopening and a missing environment. The fixture sends a distinct colored response only after receiving input. No hosted run yet.
+- 2026-12-31T05:19Z The live app now uses the approved toolbar and panes with the shared tabs. The scoped type and component checks and all 33 transport tests passed. Next check the whole workspace through the Kit fakes and a temporary window database.
+- 2026-12-31T05:20Z Bash and both embedded Python sections passed syntax checks. Confirmed the IDs against the live source. The separate G7 helper reads a shell response from the display and checks an unsaved shell variable after reopening. Neither trial has run.
+- 2026-12-31T05:20Z Six workspace checks passed with the real Kit components, a fake terminal host and a scratch SQLite database. Reopening restored the selected session, tab, split panes, width and window size.
+  - A stopped environment required a press. A duplicate press sent one request, and an uncertain reply attached no shell. Missing and empty environments stayed distinct.
+- 2026-12-31T05:23Z Signed local c17d4e8784 on kit/t507-live combines the approved workspace with real environment sessions. The preview is unchanged.
+  - All 45 Terminal tests passed, including retry of only a lost pane, no start after a lost reply and a Developer Mode refusal. No unwrapped React updates remained.
+  - The scoped type and component checks, offline immutable install and message check passed. The 372 KiB bundle built without warnings. Terminal has no translation files yet.
+  - The app still needs Linux and installed checks for focus, real input, reattachment, resizing and clipboard access. No window or user shell was opened on the Mac.
+- 2026-12-31T05:24Z I reviewed the saved layout, pane attachment and the reconnect change. The latter now requires a running environment on the fresh list. The final 45 local tests passed. Trial branch kit/t507-live at c17d4e8784 includes T2814 as its own commit.
+  - Linux trials 52908188824 on arm64 and 52908196739 on x86_64 started at 05:23 UTC. They use the real engine with a disposable service fixture. Allow ten minutes to build and run, then another ten at most before checking with Kit.
+- 2026-12-31T05:28Z I read the arm64 pictures, accessibility trees and events from 52908188824 at c17d4e8784. Types, 45 tests and the bundle passed. The built Terminal used the real engine and a test session service. One double press sent one creation. Both tabs kept their terminals and the first displayed output received while hidden. Dragging the divider changed both grids.
+  - The left pane received input after reconnect and after reopening with the split layout. A missing environment opened no shell. The notice suggests asking another administrator for Developer Mode. Only the signed-in administrator can turn it on for their account. Correct that wording.
+- 2026-12-31T05:28Z started: Correct the administrator guidance in Terminal’s empty list and Developer Mode refusal. An empty list alone does not say whether Developer Mode is on.
+- 2026-12-31T05:28Z Read hosted x86_64 52908196739. The 45 tests and all six input checks matched arm64 with the real terminal engine. The two commands took 145 and 156 seconds. In the accessibility trees the environmental row and the empty state expose their text at the label and detail children. Sent the exact IDs to OS for the installed trial.
+  - The fixture owns no program. The packaged app still needs the real foreground process, clipboard, quit, resize and reattach checks on the image.
+- 2026-12-31T05:28Z Signed local bdef6f784c corrects the empty list and Developer Mode messages. Both explain that the person needs an administrator account and point to Settings → General.
+  - The empty list asks them to check their setting without promising to restore a removed environment. All 45 Terminal tests passed, along with the scoped type and message checks.
+- 2026-12-31T05:29Z checked: Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- 2026-12-31T05:29Z I verified bdef6f784c. Both messages now name the administrator account and point to Settings → General. The two local notices and their tests are the only changes. The earlier package trial can keep its own commit. Repeating both Linux checks at the new revision with an assertion on the empty screen, arm64 52908845436 and x86_64 52908852485. The previous runs took under four minutes each. Check with Kit at 05:43 UTC if delayed.
+- 2026-12-31T05:34Z I read the Linux repeats at bdef6f784c, arm64 52908845436 and x86_64 52908852485. Each passed 45 tests and the six input checks. The commands took 152 and 157 seconds. Both empty screens point to Settings → General and say an administrator account is required. Reopening sent input to the restored left pane again.
+  - Kit keeps Fira Code until the separate font review in T2870. The installed trial will use the earlier package pin with the same behavior. OS plans to try it with Notes after image 35.
+- 2026-12-31T05:34Z blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).
+- 2026-12-31T05:37Z unblocked: Kit proposed the paste confirmation interface in T2809. Prepare two preview cases for the owner in Terminal, including one command with a final Return. Keep the live workspace separate.
+- 2026-12-31T05:37Z Only ask if the paste includes a line break and the program has not requested marked pastes. Show the count, never the clipboard text. Cancel is the default. The preview uses examples and sends no input. The live app still waits for the Kit control.
+- 2026-12-31T05:37Z Kit confirmed onConfirmPaste will receive a line count and an AbortSignal. Close the dialog on reset, end of input or removal of the view. A later answer must have no effect. Use the existing Terminal preview, keeping all four approved examples intact.
+- 2026-12-31T05:39Z The approved workspace is still at 54edba59ba. Kit’s Dialog can make Cancel the default and handle Escape with the same action. I’ll show a final line break and a four-line paste over sample sessions.
+- 2026-12-31T05:40Z Terminal’s scoped type check passed. All six examples rendered offscreen in light and dark at 1× and 2× with the existing module. Every PNG of the four approved examples matched iteration 9 byte for byte.
+- 2026-12-31T05:40Z Signed local 733c705db9 on kit/t507-focus adds Apps/Terminal/Paste one line and Apps/Terminal/Paste several lines. Cancel is the default in both.
+  - The dialog takes only a count. Either answer dismisses it in the sample. No clipboard access, shell or input test. Kit previews draw dialogs in place, so modal focus and Escape still need live verification.
+- 2026-12-31T05:40Z preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T05:41Z I reviewed both warnings in light and dark, checked that the previous 16 pictures are identical and posted iteration 10. The preview retains its own version of the canvas. It lacks a combined desktop 83 change that the board says needs a merge. The live control in T2809 at 17b306fcae will require onConfirmPaste with lines and signal.
+- 2026-12-31T05:41Z blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
+- 2026-12-31T05:50Z OS started trial 52911273677 independently of image 35. I checked that Terminal, Notes and the Kit host share the trial pin c17d4e8784. T2872 covers the first-use download introduced in T2867. The trial uses an environment whose download is already complete.
+- 2026-12-31T07:02Z OS reports the image trial stopped on both processors before Terminal ran. The temporary shared Tabs control needs Close Tab and New Tab in the launcher’s seven translation catalogs. Check the launcher and every bundled app before sending a fresh trial revision.
+- 2026-12-31T07:03Z The image trial now has 23b9fabd6d on top of bdef6f784c. I reproduced 14 missing entries. Kit intl check --all and separate checks on the launcher and all eight apps passed with the two labels added. I compiled the component catalogs with the shell and each app and found both messages in all seven languages. OS has the new pin and Kit has the translations for T2814. The running image still needs its trial.
+- 2026-12-31T07:04Z Kit took the translations in 384a3938f3. I compared the 14 translations with the trial branch. They match. The shared Tabs design still awaits the owner’s answers in T2814.
+- 2026-12-31T07:05Z blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
+- 2026-12-31T07:13Z OS started the replacement combined image trial in run 52920740012. Notes, Terminal and the first environment still need their installed checks.
+- 2026-12-31T08:23Z I checked the jobs for run 52920740012 at 619ddc093a. The arm64 image built in 43 minutes and the x86_64 image in 55 minutes. Both lint checks passed. The x86_64 integration check is still running. A successful image build alone does not show a shell worked.
+- 2026-12-31T08:41Z In the x86_64 trial 52920740012 I saw the empty state, then one shell tab and a prompt in the selected environment. The test counted the screen and its child box as two screens. It never tried typing, resizing or closing and reopening that shell.
+  - A separate test folder could not be created. I notified OS of both issues. The integration job failed. Test the repaired run before judging any of those steps.
+- 2026-12-31T09:40Z I read the x86_64 report and pictures for 52933171931. New Shell opened the selected environment. The typed command drew “answered” and returned to the prompt.
+  - The first size was 30 rows by 110 columns. The test pressed outside the window. It recorded no second size and the original window was still open without focus. The checks for closing, resuming and app isolation also failed. OS is repeating the corrected test in 52937945187.
+- 2026-12-31T09:50Z I read the x86_64 trial report for 52937945187. All 103 checks in G7 passed. The shell read 30 rows by 110 columns, then 22 by 87. It kept its variable while the window was closed and answered after relaunch. The app isolation checks passed.
+  - The pictures show a separate fault. The first prompt splits at the right edge on reopening. Several blank rows precede the second size command.
+- 2026-12-31T10:07Z OS needs one source revision for desktop 85 and Terminal in image 36. The trial included the Tabs under review in T2814. I asked Kit and the lead about the path to a shared revision.
+  - Desktop 85 requires a paste confirmation callback. The control sends marked pastes directly. For the trial, decline only an unmarked paste containing a break while the warning awaits review. Check both paths on the paired sources. Keep T2916 separate.
+- 2026-12-31T10:10Z The lead coordinator authorized a fallback for image 36 if Tabs still awaits approval when OS assembles the image. Use the approved session dropdown, New Session, Split Right and Split Below with no copy of the pending control. Prepare it on desktop 85 while T2814 is open. Take the shared tabs if approved in time.
+- 2026-12-31T10:11Z The Kit coordinator checked the owner’s v1 approval of iteration 9. I verified that its Tabs at 54edba59ba, Kit’s at 9f3f9574b0 and the image trial at 23b9fabd6d have exactly the same source, 78f1e4cd5b. Kit is checking those tabs for the first release. The later styling review stays in T2814. Pair the unchanged Terminal app plus the paste callback with that v1 control.
+- 2026-12-31T10:12Z Published 3db52b5605 on kit/t507-85 as one signed commit above 70028d1e21. Compared with the tested image trial only the paste callback changed in the app. The install, type check, 45 tests and bundle passed locally. Kit owns the full run on the revision for image 36.
+- 2026-12-31T10:13Z Checking the real linked engine for marked and unmarked pastes on 3db52b5605 in 52945971640 on arm64 and 52945971588 on x86_64. The app check mounts the Terminal view and asks its callback about one line ending in Return and several lines.
+- 2026-12-31T10:15Z I checked both runs for the paste change at 3db52b5605. Each processor passed 46 app tests including the mounted view’s decline, and three linked engine tests. A marked multiline paste went through between its marks. Declining an unmarked paste sent nothing. A final Return was detected. These checks do not use the installed clipboard.
+- 2026-12-31T10:33Z unblocked: The owner asked when a paste will run and requested lighter tab counts. Check the live control and the preview separately.
+- 2026-12-31T10:33Z Owner in the T507 design thread, December 31, 2026
+  - “Do we have ways to know when the paste will auto-run or not? I really don’t think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I’m pasting into Claude Code CLI, I really don’t want to be interrupted by this dialog.”
+  - “The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?”
+- 2026-12-31T10:35Z Both the preview and the desktop use the same secondary text color for shortcut keys and menu details. The count is a menu detail. Check the rendered colors and compare a lighter option with Kit.
+  - OS tested terminal behavior on Linux. Bash and the Python prompt enabled bracketed paste. Both cat and less left it off despite treating input differently. I will check the locally installed CLI’s startup signal without accounts, network, clipboard or a prompt.
+- 2026-12-31T10:36Z The installed Claude Code CLI 2.1.358 enabled bracketed paste on startup, on two fresh runs. Both exited after an offline connection error and turned the mode off on exit. No account, prompt, paste or command was supplied. This verifies startup only.
+  - The Terminal control already sends marked multiline text immediately. It asks the app only on an unmarked line break. The lack of a mark alone cannot say whether the receiving program will act on Return.
+- 2026-12-31T10:37Z In the offscreen preview, the original tab counts matched the shortcut keys in the shared File menu at both scales. The darkest gray in light mode was 102 in both. In dark mode the brightest was 181.
+  - I tried 80% opacity on the menu detail alone. The counts now read 131 on 244 in light mode and 149 on 24 in dark mode. The light version has about 3.4 to 1 contrast, so check readability in particular.
+  - Only the three counts changed in Switch sessions. All 28 pictures of the other seven Terminal examples matched the previous renders byte for byte at 1× and 2×, including both download examples. This is a local preview only.
+- 2026-12-31T10:38Z The second preview comparison uses 95% opacity on the existing menu detail color. At both 1× and 2×, the rendered count has 4.70 to 1 contrast in light mode and 7.91 to 1 in dark mode. This keeps the count closer to the shortcut color while making it a little less prominent.
+  - Only the three counts changed. The 28 other Terminal pictures still match the previous version. The 95% comparison is the one left in the preview.
+- 2026-12-31T10:38Z I compared light and dark Switch sessions at d5afc6eeb2 and posted iteration 11. This local preview changes just the shared menu detail drawing. Do not merge the preview. Kit will own any shared control change.
+  - The warning question covers unmarked line breaks only. We cannot infer execution from the absence of a signal, even with the shell name. No change to paste behavior in the image 36 trial.
+- 2026-12-31T10:38Z blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.
+- 2026-12-31T10:42Z unblocked: The owner wants the count removed and an actual prompt test.
+- 2026-12-31T10:42Z Owner in T507, December 31, 2026
+  - “Actually it's too busy with the tab count, let's omit that.”
+  - “Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.”
+- 2026-12-31T10:43Z Removed the tab counts from the session menu in Switch sessions. The selected session still has a checkmark and the tab bar still shows both tabs. Restored the shared menu styling to the original version.
+  - The eight preview examples drew in light and dark at 1× and 2×. All 28 pictures outside Switch sessions matched the prior version byte for byte, including First download and Retry download.
+- 2026-12-31T10:43Z The live Terminal change only removes the count from each menu entry. No menu check required a count. The scoped type check and all 45 Terminal tests passed on macOS. The app bundle built with zero warnings. The installed check remains separate.
+- 2026-12-31T10:46Z I tested Codex 0.180.0 at its interactive prompt. It enabled bracketed paste. The first attempt stopped before the prompt when the background service could not start. I reran without the daemon, with only a local recorder in place of the model.
+  - I sent the Terminal engine test bytes for “one”, CRLF, “two” and a final LF inside paste markers. I waited 2.2 seconds, typed “three” and waited 1.2 seconds. There were no requests. After Return the recorder received all three lines as a single draft. This tested a real prompt in a pseudo-terminal. The installed clipboard path still needs checking.
+  - Posted iteration 12 at 3710571e77. The live menu change e4659d5dac only touches Terminal. Both Linux checks are running for image 36.
+- 2026-12-31T10:48Z Read the hosted results at e4659d5dac for arm64 52950644217 and x86_64 52950650505. Both passed the type check and built identical bundles with zero warnings. All 46 tests passed on each processor, including a mounted session with a checkmark and no counts.
+  - The three linked engine tests passed on both. A marked paste skips the warning. The image trial still declines an unmarked paste containing any line break pending review. Sent the menu commit to Kit for image 36. The combined run and installed checks remain.
+- 2026-12-31T10:48Z blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
+- 2026-12-31T10:51Z Kit took the menu change. I compared the Terminal files in the combined image 36 candidate a5f51c6c77 with e4659d5dac. They match. The combined runs 52949869768 and 52949873917 cover the parent ecfaf25ace. Wait for Kit to name the revision on main before the installed trial.
+- 2026-12-31T10:55Z Desktop run 52949873917 on ecfaf25ace passed all eight parts on each processor. Kit run 52949869768 was still running at 10:55 UTC. The session menu follow-up is covered separately by the two Terminal trials. Await the final revision on main.
+- 2026-12-31T10:57Z Owner in T507, December 31, 2026
+  - "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:58Z unblocked: Paste warning approved. Connect the dialog to live Terminal and check both choices. Revisit text size with Commit Mono in T2934.
+- 2026-12-31T10:58Z Preparing the live warning on kit/t507-paste above a5f51c6c77. Keep the approved title, copy and Cancel default. Check both choices, a canceled request, a disappearing pane and a later request. Kit owns the release timing.
+  - I confirmed the owner chose Commit Mono in T2870. T2934 supplies it. Keep the current sample size until it can be compared with the new font.
+- 2026-12-31T10:59Z The connection can stay live when its tab is hidden. Keeping the confirmation with its visible pane lets a tab change cancel the question without detaching the shell. The tests will drive the real Kit hook with paste events and record the replies at the native boundary.
+- 2026-12-31T10:59Z Kit accepted an app-only change above a5f51c6c77 for image 36 if both processors pass before run 52949869768 finishes. Otherwise join desktop 86 with the resize fix. OS will not hold the image.
+  - T2934 changes the default width from 0.615 to 0.600 of the font size after image 36. Compare real prompt and table text at that point.
+- 2026-12-31T11:00Z All three mounted regressions failed against the interim refusal. They now pass with the approved dialog. A single line ending in Return and a multiline paste both wait. Cancel is the default. The hook reports one answer, and the old button cannot confirm a later request after a drop, tab switch or connection loss.
+- 2026-12-31T11:00Z Connected the approved PasteDialog unchanged to the live shell on kit/t507-paste. Scoped macOS type checking and all 48 Terminal tests passed with no skips. The bundle built with zero warnings. I compared the dialog with the approved preview byte for byte.
+  - The mounted tests use the actual Kit terminal hook and dialog. They simulate the native paste events, including a dropped request, tab switch, unmount and reconnect. Linux, real clipboard and installed checks remain with the coordinator.
+- 2026-12-31T11:01Z I checked the warning against the approved preview and reviewed all three new tests. Signed ccb26e2734 is on kit/t507-paste. Hosted runs 52952546721 on arm64 and 52952553666 on x86_64 exercise the real app, terminal engine, keyboard and clipboard with a test session service.
+- 2026-12-31T11:05Z Kit paused T2934 while the owner compares fonts for the characters missing from Commit Mono in T2870. I have made no fallback choice. Revisit 11 and 12 pt with the selected pair once the real fonts are available.
+- 2026-12-31T11:05Z At four minutes the hosted trials have not returned results. The previous linked-engine trials took 258 and 299 seconds including setup. The app retries a broken connection once, so the disconnect check must cover both that recovery and the loss notice if the second connection fails.
+- 2026-12-31T11:06Z The first two Linux trials failed at reconnect after all paste and cancellation cases passed. I had supplied multiple size changes to a client that asked for only one. It rejected the extra size and the test expected an error on the first loss, before the automatic retry.
+  - Both runs passed 48 app tests, 21 Kit terminal tests and nine linked engine tests. The app bundles and the one-line, three-line split and four-line screenshots matched between processors. I inspected the dialogs. Cancel had focus.
+  - Repeating the same commit in 52953324531 and 52953330473. The test service now sends just the current size. Require the first failure to reconnect without pasting the old text, a fresh paste to work, then a second loss to remove a second question and show the error.
+- 2026-12-31T11:07Z The full Kit run 52949869768 stopped the x86_64 jobs when the arm64 tab check lost keyboard focus after a tab was closed with confirmation. Kit owns this fix in T2814. The paste warning leaves the tab open. The earlier Linux checks found the keyboard back in the terminal after each choice.
+- 2026-12-31T11:10Z OS reports the earlier image 36 trial passed all 20 groups on arm64, including showing an empty environment list and returning to the same shell. The full image run still needs the final revision. Kit will repeat its full run with the shared tabs repair.
+  - Terminal moves a closed tab’s panes back to sessions. It does not ask a close question. Check keyboard focus after canceling Paste and closing a tab, then return to the detached shell.
+- 2026-12-31T11:11Z The corrected arm64 trial 52953324531 passed. A pending paste disappeared on reconnect and the new clipboard content worked. A second interrupted paste left the loss notice and no dialog. The other pane received no input. The x86_64 result is pending at five minutes.
+- 2026-12-31T11:13Z The corrected x86_64 trial 52953330473 passed too. Both processors passed 48 app, 21 control and nine engine tests. The one-line and three-line warnings, reconnected panes and connection loss notice matched pixel for pixel.
+  - With the Linux clipboard and a test session service, Return, Escape and Cancel sent nothing. Paste sent the text once to the chosen pane. Plain text and bracketed paste went straight through. Reconnecting or losing the connection dismissed the warning.
+  - I verified that kit/joint-36 contains the tested Terminal at ccb26e2734. Kit owns the next full run. The installed trials so far used an earlier revision.
+- 2026-12-31T11:13Z blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.
+- 2026-12-31T11:22Z Kit reports that the repaired tab checks passed on both processors in T2814. Full run 52954528971 is checking the combined image 36 candidate. I compared its Terminal files at 625e50dce7 with the tested paste revision ccb26e2734. They match. Installed verification still waits for the published image.
+- 2026-12-31T11:48Z The owner in T2870 on 2026-12-31 said “Ok. Go for Commit Mono > Noto > DejaVu.” I checked the order in D492 at d13fcf4cf7. Kit resumed T2934. The Terminal size is still open.
+  - The image 36 candidate and the resize change both pass the requested size to Kit. Neither hardcodes the font or the cell width. Kit’s grid calculation at 303ca7d92c predicts the same 7 × 16 pixel cell for 11 and 12 pt at 1× and different widths of 13 and 14 pixels at 2×. Verify those predictions with the actual fonts before showing the size comparison.
+- 2026-12-31T11:48Z blocked: Check Paste and tab focus on the installed image after Kit lands the warning and OS publishes image 36 (T2866). Compare 11 and 12 pt with the chosen fonts when Kit supplies T2934.
+- 2026-12-31T12:27Z Terminal landed on main in 5721de66cb. I compared apps/terminal on the final image 36 desktop revision 08d9aadffa with ccb26e2734, including the Paste warning. They match. Kit run 52954528971 passed on 625e50dce7, whose apps, Kit, desktop and lock file match the landing.
+  - The image 36 trial used an earlier build. The resize fix in T2916 is for image 37.
+- 2026-12-31T12:27Z blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.

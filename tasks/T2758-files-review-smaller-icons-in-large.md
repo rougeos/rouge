@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:34Z
-blocked: Waiting for the owner to compare the 64, 48 and current 96 pt icons in Files.
+updated: 2026-12-31T07:05Z
+blocked: Which icon size would you use in the Large Icons view in Files? In the same folder, smaller icons fit more items across but more names wrap onto two lines.
 waiting: the owner
 parent: T775
 preview: canvas kit/t2758-smaller-icons: Apps/Files/Large Icons — 64 pt; Apps/Files/Large Icons — 48 pt; Apps/Files/Large Icons — 96 pt
@@ -35,3 +35,4 @@ Compare the current grid on the Air with smaller icons in the same window. Inclu
 - 2026-12-30T07:34Z preview: canvas kit/t2758-smaller-icons: Apps/Files/Large Icons — 64 pt; Apps/Files/Large Icons — 48 pt; Apps/Files/Large Icons — 96 pt
 - 2026-12-30T07:34Z At a98304b364 the three examples use the same Files window and sample Home with a folder, long PDF name and selected photo. The type check passed and all three rendered in both themes at 1× and 2×. The installed size remains 96 pt.
 - 2026-12-30T07:34Z blocked: Waiting for the owner to compare the 64, 48 and current 96 pt icons in Files.
+- 2026-12-31T07:05Z blocked: Which icon size would you use in the Large Icons view in Files? In the same folder, smaller icons fit more items across but more names wrap onto two lines.

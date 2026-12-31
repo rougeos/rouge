@@ -5,7 +5,7 @@ status: in-progress
 owner: t1902-feedback
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T00:49Z
+updated: 2026-12-31T06:51Z
 waiting: the owner
 preview: canvas kit/t1902-feedback-window: Desktop: report feedback (to try); Desktop: report feedback, just opened; Desktop: report feedback, with text; Desktop: report feedback, parts covered; Desktop: report feedback, cropped; Desktop: report feedback, without a picture; Desktop: report feedback, sending; Desktop: report feedback, sent; Desktop: report feedback, no network; Desktop: report feedback, from a notice's Report
 ---
@@ -46,6 +46,12 @@ It begins with a design round: how it is opened, what it looks like and where a 
   - Where does a report go? (my pick: a folder for now, a small service of our own before the first release)
   - Is the picture in unless you remove it? (my pick: yes, you see it before anything is sent)
   - Is Control-Command-/ the right key?
+- 2026-12-31T06:51Z agent: The questions again, with what they are about. This is the window in which a person tells us that something is wrong or missing. It opens with a key, from the launcher or from the menu at the top left. They write a few lines, and a screenshot is attached. Open Preview shows it; nothing is sent from there.
+  - 1. Is the window right as it looks now?
+  - 2. Where does a sent report go? My pick: for now it is saved in a folder on that computer. Before the first release we build a small service that receives the reports, so that they reach us
+  - 3. Is the screenshot attached unless the person removes it? My pick: yes, they see it before they send
+  - 4. Is Control-Command-/ the right key to open the window?
+  - Always sent along, and shown in the window: the version of the system, the kind of computer with its memory, and the app that was in front or that quit
 
 ## Done when
 

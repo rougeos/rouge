@@ -1,11 +1,11 @@
 ---
 id: T2834
 title: The larger list, with pictures and headings, as a component of the library
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T02:50Z
+updated: 2026-12-31T10:51Z
 parent: T1953
 ---
 
@@ -22,7 +22,7 @@ Its look is settled. It becomes one form of the library's list, so that each app
 - [x] The library's list has a larger form: a picture, a name, a note at the end, and headings, as in the app chooser
 - [x] A row brought into view keeps 4 pt from the edge in the larger form, 3 pt in the ordinary one
 - [x] The keyboard, typing to a name, a screen reader and 150 rows work as in the ordinary list
-- [ ] The Open With dialog of the desktop uses it, and Apps knows how the chooser of Files does
+- [x] The Open With dialog of the desktop uses it, and Apps knows how the chooser of Files does
 
 ## Log
 
@@ -44,3 +44,10 @@ Its look is settled. It becomes one form of the library's list, so that each app
   - the keyboard's ring shows; a name with direction marks round it is found by typing, in every list
   - the two link questions are to be judged on x86_64 in the build's own run: this branch's job there showed no question at all, with the old dialog too
   - then Apps is told: Files uses the desktop's dialog and draws no rows of its own
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T10:51Z checked: The Open With dialog of the desktop uses it, and Apps knows how the chooser of Files does
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 84th desktop build. The library's list has its larger form, and the desktop's Open With dialog is drawn by it, with the same pixels as before.

@@ -1,12 +1,11 @@
 ---
 id: T1120
 title: Preview — Animate zoom commands and follow two-finger gestures with Kit
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:25Z
-blocked: The zoom checks passed and desktop 82 is on main. The combined Files and Preview branch still needs the T1689 correction and fresh checks on both processors.
+updated: 2026-12-31T10:41Z
 parent: T643
 ---
 
@@ -139,3 +138,12 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
 - 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
 - 2026-12-30T23:25Z blocked: The zoom checks passed and desktop 82 is on main. The combined Files and Preview branch still needs the T1689 correction and fresh checks on both processors.
+- 2026-12-31T10:41Z unblocked: Preview landed separately from the Files transfer notice. I checked the actual desktop 85 sources rather than the earlier combined branch.
+- 2026-12-31T10:41Z On main, a74b588579 in desktop 85 at 68952adf92 contains the Preview tree tested at 3e83a5b1a8. I checked that the image window and the PDF reader both use ZoomView. The image window keeps the old pixels until the new scale settles.
+  - I rechecked the logs for arm64 52887576221 and x86_64 52887591660. Both passed keyboard zoom from a pending target, no reads during motion, one read after enlargement, no extra read when panning and rejection of stale results. Each had 40 passes and one skip. The two unit jobs in 52937040054 passed. Its separate x86_64 menu check is repeating.
+  - The owner approved the physical trackpad example in T643. The Linux gestures were simulated. The installed read-only document trial belongs to T643 and T844. No transfer notice or older zoom branch needs to go into Preview.
+- 2026-12-31T10:41Z done
+
+## Result
+
+Preview uses the shared zoom and pan control for images and PDFs. Zoom commands animate and an enlargement requests sharper pixels after the motion ends. The change landed with desktop 85. Installed document opening remains in T643.

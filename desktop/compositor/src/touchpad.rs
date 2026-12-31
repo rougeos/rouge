@@ -9,6 +9,18 @@
 
 use smithay::reexports::input::Device;
 
+/// The input library's units a millimeter of a finger's travel on a touchpad,
+/// where no acceleration is asked for: a swipe's `dx_unaccelerated` and a
+/// finger's scroll (swipe.rs, edge_swipe.rs; T2925). About 10.5, on every
+/// touchpad.
+///
+/// The library's `touchpad_constant_filter` (libinput 1.32.0, the base's pin,
+/// `src/filter-touchpad.c`) brings the travel to the units of a mouse of 1000
+/// dots an inch and then multiplies it by its `baseline`, 0.9, and its
+/// `TP_MAGIC_SLOWDOWN`, 0.2968. A scroll goes through the same function
+/// (`touchpad_scroll_filter`). `libinput.h` tells of the first step only.
+pub const UNITS_PER_MM: f64 = 1000.0 / 25.4 * 0.9 * 0.2968;
+
 /// The four settings, the same for every touchpad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -175,6 +187,11 @@ impl Pad for Device {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_millimeter_is_about_ten_and_a_half_units() {
+        assert!((UNITS_PER_MM - 10.516).abs() < 0.001, "{UNITS_PER_MM}");
+    }
 
     /// A pad that records what it was told.
     #[derive(Default)]

@@ -1,11 +1,11 @@
 ---
 id: T2848
 title: Dock — Return the keyboard promptly when Open Folder fails
-status: in-progress
-owner: t2848-open-fails
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:28Z
+updated: 2026-12-31T10:52Z
 parent: T2760
 ---
 
@@ -17,8 +17,8 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
 
 ## Done when
 
-- [ ] After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
-- [ ] Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
+- [x] After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
+- [x] Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
 
 ## Log
 
@@ -33,3 +33,13 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
 - 2026-12-31T03:28Z Read and accepted by the coordinator for the 84th build (kit/t2848-open-fails, 41a5315ed3)
   - checked on arm64 and x86_64; three of the six new checks were red with the old compositor
   - left: the dock's own parts in the build's whole run, and the case itself on an image: a folder that cannot be read, Open Folder, then typing at once
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T05:31Z assigned: kit-coordinator
+- 2026-12-31T10:51Z checked: After a dock folder request fails, the previous window can receive keyboard input promptly without another click. A later choice of window keeps the keyboard.
+- 2026-12-31T10:51Z checked: Check the refusal and an ordinary successful open. Tell Apps which desktop build to check.
+- 2026-12-31T10:51Z done
+- 2026-12-31T10:52Z The first image with this repair is 36: image 35 still has the 83rd desktop build. Apps checks it there, typing at once and also choosing another window on purpose (T2760).
+
+## Result
+
+On main with the 84th desktop build. After a folder fails to open from the dock, the window before it gets the keyboard back by itself. Checked on both processors, not yet on a real image; Apps knows which build to look at.

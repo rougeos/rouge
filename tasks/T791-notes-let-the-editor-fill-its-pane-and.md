@@ -2,11 +2,10 @@
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
 status: in-progress
-owner: Kit agent (editor landing)
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T23:24Z
-waiting: the owner
+updated: 2026-12-31T11:50Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -53,6 +52,7 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - This is a new build: close the preview and open it again.
   - your turn: is the editor right now, or is there something else to change before I finish it?
 - 2026-12-30T15:28Z agent: The editor is ready and comes with the next build but one (Build 82). One small change since you saw it: the gray "Title" in an empty note is now the same gray as in every other field. Nothing to do for you.
+- 2026-12-31T06:55Z agent, state: no answer needed: the editor is built and on main with the 82nd desktop build. Anything that feels wrong in it is welcome here at any time
 
 ## Done when
 
@@ -293,3 +293,17 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-30T19:39Z Mac follow-up done, kit/t791-mac-tab at 48ad5d7672. Cause: the check, not the keys or the editor. A Mac's Tab stops at buttons only with "Keyboard navigation" on, so from the editor there was no other stop. The check now has text fields around the editor. Hosted Mac gh-52823052453: 6 of 6 green as committed, 2 more with the setting on; the old buttons fail with it off (2 of 2) and pass with it on (3 of 3). Linux arm64 document_tab.py 11 of 11 (gh-52822901888); typecheck passes (gh-52825112130). No renderer change. Ready to be joined into joint-82.
 - 2026-12-30T19:39Z The Mac check is corrected and joined into the 82nd build's branch (4f623821d3): the editor was right, the check asked for buttons, where a Mac's Tab stops only with a setting that is off by default.
 - 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-31T06:55Z no answer needed: the editor is built and on main with the 82nd desktop build. Anything that feels wrong in it is welcome here at any time
+- 2026-12-31T08:35Z assigned: kit-coordinator
+- 2026-12-31T08:35Z No agent is at work on this now. The editor that fills its pane is on main since the 82nd build, and Notes uses it. Still to build: the editor opens a note where its caret and its scrolling were left. DocumentEditor has no way for Notes to give or keep that place yet. It is among Kit's next free pieces.
+- 2026-12-31T08:35Z assigned: t791-note-place
+- 2026-12-31T08:42Z kit/t791-note-place 59625a4779: DocumentEditor takes place and onPlaceChange (caret or selection, and the line at the top with how far into it). Hosted trials started, both processors, with and without the change.
+- 2026-12-31T09:03Z First trials of the place (59625a4779): on arm64, place checks 18 of 20; field-caret, document-tab and document-lists green; the Mac's document-tab green. Both fails were the check's own (frames watched by a key the recorder lacks; a width change does move what is at the top). Fixed, running again at 287d1ad682 on arm64, x86_64 and macOS, with runs without the change.
+- 2026-12-31T09:33Z texttop's listen bit is now 16777216, as the coordinator asked. The first green runs on both processors: every place check passes (22), the editor's parts too; without the change 19 fail. Running kit-core whole and the typecheck at fffe766dbf, and the workspace tests at the base to compare.
+- 2026-12-31T09:45Z Head fffe766dbf on kit/t791-note-place. At it: kit-core tests whole pass, typecheck passes, place checks pass on arm64, the Mac's input-free place checks (8) and document-tab pass. x86_64 and the other parts ran at 287d1ad682; since then only the wire word (line) and the listen bit changed. Workspace tests fail alike at the base (matchFilters, openFile). Ready for the coordinator's review.
+- 2026-12-31T09:46Z Read whole by the coordinator (fffe766dbf) and accepted for the 86th desktop build. A note opens at its caret and at the line that was at the top, also at another window width. Four small points are finished first; then Notes can use it.
+  - After a crash the last few seconds of movement can be lost, never text.
+- 2026-12-31T10:10Z Head 72e94a41fc. The four points: the comment says { line }; without the change 19 of 22 place checks fail on arm64, the tightened first-frame check among them (gh-52942353712); x86_64 kit-core whole and 22 place checks pass (gh-52942368717); canvas 'Places' rendered on a hosted runner and looked at, vp lint has the same 8 warnings as the base and no new one (gh-52945411455). yarn test's openFile and matchFilters pass with the checks' hooks built in; remote.md says so.
+- 2026-12-31T10:10Z Finished and accepted for the 86th build: a note opens again where it was left, with the first picture already there. 22 checks of it are green on both processors, and 19 of them are red without the change.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.

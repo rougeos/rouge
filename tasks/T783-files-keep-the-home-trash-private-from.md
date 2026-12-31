@@ -2,10 +2,10 @@
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
 status: in-progress
-owner: t783-home-trash
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:17Z
+updated: 2026-12-31T13:49Z
 blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
@@ -69,3 +69,36 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
 - 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.
 - 2026-12-26T10:17Z blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
+- 2026-12-31T07:20Z The second half starts: new accounts get their Trash, and the accounts that exist are moved. The two versions before (images 33 and 34) can open both arrangements, so going back keeps working. The owner asked for it on 2026-12-30: files cannot be deleted in Files today.
+- 2026-12-31T07:20Z assigned: t783-accounts
+- 2026-12-31T07:23Z started
+- 2026-12-31T07:23Z Plan for the second half written. An old account is moved by preparing a copy that shares the data, then swapping it in at once; the cost does not grow with the number or size of files. The published versions 33 and 34 have the same account code as main, so going back is tried against it. No choice for the owner found.
+- 2026-12-31T07:52Z The move is written. In tests on a test disk, 200,000 files in 20,000 folders are moved in under a second, and everything compares equal. A full folder that cannot grow keeps the old arrangement and loses nothing. Now: the tests in a virtual machine with image 34.
+- 2026-12-31T09:17Z The second half is committed on base/trash-accounts, not pushed, and ready to be read. In a small VM with image 34: a new account has a Trash, an old one is moved and everything compares equal, a power cut after each of five steps still ends in a whole moved account, and image 34's service opens both afterwards. A folder that is full and cannot grow keeps the old arrangement and loses nothing. Not run yet: the full workflows, x86_64, and both outside readings.
+- 2026-12-31T09:20Z Coordinator: the second half is built and read (local branch). Every account gets its Trash: a new one is made with it, an older one is moved over once, at a sign-in.
+  - Nothing is copied: a second copy that shares the data is arranged and then exchanged with the first in one step. A power cut leaves the account wholly old or wholly new; tried after each of the five steps.
+  - 100,000 files take about 0.15 seconds. If it cannot be done, the person signs in as before and it is tried again.
+  - The image before opens both kinds, so going back works.
+  - Left: both outside readings, a run on the images of both processors. Then it goes into image 36 or 37.
+- 2026-12-31T09:27Z Coordinator: both outside readings are in and judged. The design stays; review points are being repaired. One second reading of that file follows, then the runs on both processors.
+- 2026-12-31T09:39Z Review points repaired on the work branch, local. Root tests pass in the build machine; each new test is being run with its repair taken out. The VM rows wait for room for another test machine.
+- 2026-12-31T10:03Z Resumed after a pause. Each repair's test is red with the repair taken out (18 of 18). Running the VM rows and the five cuts now, waiting for room beside another test machine.
+- 2026-12-31T10:21Z VM rows: waiting for room between another task's test machines; the machine is loaded, so this takes a while. The one-boot run of all rows ran short of memory at 1536 MB (as it did before the repairs); rows are run a group a boot after the cuts.
+- 2026-12-31T11:15Z Review points repaired and checked: root tests pass, each new test red without its repair, VM rows and all five power cuts pass, source checks pass. On the work branch, local, not pushed.
+- 2026-12-31T11:27Z The coordinator read the whole move of an account to the layout with a Trash and found it right. The second outside reading is in: nothing loses files. Six small points for rare folders are being repaired; then the full checks on both processors.
+- 2026-12-31T11:48Z Six further review points repaired and checked (tests red without each repair, root tests, VM rows and one power cut). Committed on the work branch, local, not pushed.
+- 2026-12-31T11:49Z The review points are repaired and the coordinator has read them. The branch is pushed; the account checks run now on both processors.
+  - Three more kinds of folder keep the sign-in as it was, without a Trash: a locked subvolume in it, a subvolume more than about 4,000 characters deep, and more than 100,000 names at its top.
+- 2026-12-31T12:16Z One root test was red on GitHub's machine, and it was the test: it asked for another account's rights through a folder that is closed to that account there. Shown here with the old and the new test. It asks from inside now; the move itself did not change. The root tests run again.
+  - The account checks of this branch run on x86_64. On arm64 the same rows ran in a virtual machine of ours; the full arm64 run comes with image 36 or 37.
+- 2026-12-31T12:45Z Correction: the reason given at 12:19Z was not the one that made the test red on GitHub. It was red there again.
+  - The real one: GitHub's machine has Ubuntu 26.04, whose `test` program looks at a folder's plain rights only and does not know access lists. It said "no access" where the system itself says "yes".
+  - Shown on Ubuntu 26.04 with the old test (red) and the new one (green). The test asks the system itself now. The move of the folders did not change. The root tests run again.
+- 2026-12-31T13:08Z The root tests are all green on GitHub (52967074829). Of the ten account jobs on x86_64, eight are green and two red. Read:
+  - The one with a full disk took its snapshot at the folder's old place, where there is none any more. No file was lost; every other case of it passed. The test is repaired.
+  - The other is a time limit: a password was changed in 9.0 seconds beside heavy writing, where 8 are allowed, on a machine that was 1.3 times slower than usual. The same was seen before this change.
+  - Both run again now, on the same image (52970195111). Nothing in the system itself takes snapshots of a person's folder at the old place.
+- 2026-12-31T13:27Z The password part passes in its second run (52970195111). The full disk part did not run there: the coordinator had given it a wrong name. It runs now (52972986190).
+- 2026-12-31T13:49Z assigned: os-coordinator
+- 2026-12-31T13:49Z All checks on x86_64 are green now: the root tests, and the account checks with the full disk (52972986190) and the changed password (52970195111) in a second run. Merged into the branch of image 36, which runs everything on both processors.
+  - Going back to the version before keeps working: it opens an account that has been moved.

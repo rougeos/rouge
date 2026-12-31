@@ -1,8 +1,8 @@
 // The pages of a PDF, read as a reader of it needs them (T102, T1062, T2816): the first page first,
 // then the pages near what is in view, then the thumbnails near those in view, one at a time, each
 // decoded by the base system's confined helper (`readPicture`). One showing of one document is one life
-// of the hook: it is known by `source.id`, and a render with the same id opens nothing again. An app's
-// reader reads with it, from a file it opens its own way.
+// of the hook: it is known by `source.id`, and a render with the same id opens nothing again. Quick
+// Look reads with it, and so does an app's own reader, from a file it opens its own way.
 //
 // What is kept: the pages in view and near them, within `PAGES_LIMIT`, and the thumbnails near those in
 // view. All else is let go, and what is being read and no longer wanted is canceled.
@@ -185,7 +185,11 @@ export function readDocumentPages(
 
   const tell = () => {
     if (!signal.aborted) {
-      onChange({ count, shape, shapes: new Map(shapes), failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
+      // The first page's shape stands for the others: also where it is another page's, when the first
+      // cannot be read.
+      const told = new Map(shapes);
+      if (shape && !told.has(1)) told.set(1, shape);
+      onChange({ count, shape, shapes: told, failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
     }
   };
 

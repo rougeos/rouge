@@ -5,7 +5,7 @@
       "source": "Open",
       "where": [
         "src/commands.ts:11",
-        "src/fileDialog.tsx:441",
+        "src/fileDialog.tsx:444",
         "src/fileDialogWindow.tsx:39"
       ],
       "state": "draft",
@@ -49,7 +49,7 @@
       "context": "menu title",
       "note": "Title of the menu containing Close Window.",
       "where": [
-        "src/commands.ts:37"
+        "src/commands.ts:40"
       ],
       "state": "draft",
       "translation": "파일"
@@ -129,11 +129,12 @@
     "i0qMbrOo": {
       "source": "Home",
       "where": [
-        "src/fileDialog.tsx:160",
-        "src/files.tsx:76",
-        "src/filesBrowser.tsx:34",
+        "src/fileDialog.tsx:161",
+        "src/files.tsx:91",
+        "src/filesBrowser.tsx:36",
         "src/filesNeighbor.tsx:36",
-        "src/saveActions.tsx:121"
+        "src/saveActions.tsx:121",
+        "src/startFiles.tsx:457"
       ],
       "state": "draft",
       "translation": "홈"
@@ -141,7 +142,7 @@
     "E_muDO-t": {
       "source": "Documents",
       "where": [
-        "src/fileDialog.tsx:162"
+        "src/fileDialog.tsx:163"
       ],
       "state": "draft",
       "translation": "문서"
@@ -149,7 +150,7 @@
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/fileDialog.tsx:162"
+        "src/fileDialog.tsx:163"
       ],
       "state": "draft",
       "translation": "다운로드"
@@ -157,7 +158,7 @@
     "-0B-ueUD": {
       "source": "Projects",
       "where": [
-        "src/fileDialog.tsx:162"
+        "src/fileDialog.tsx:163"
       ],
       "state": "draft",
       "translation": "프로젝트"
@@ -165,8 +166,8 @@
     "hxFuirtG": {
       "source": "{$home} / {$destination}",
       "where": [
-        "src/fileDialog.tsx:172",
-        "src/fileDialog.tsx:186"
+        "src/fileDialog.tsx:173",
+        "src/fileDialog.tsx:187"
       ],
       "state": "draft",
       "translation": "{$home} / {$destination}"
@@ -174,7 +175,7 @@
     "ndvY0CRX": {
       "source": "{$label} ({$location})",
       "where": [
-        "src/fileDialog.tsx:178"
+        "src/fileDialog.tsx:179"
       ],
       "state": "draft",
       "translation": "{$label}({$location})"
@@ -182,8 +183,8 @@
     "X9kySAGk": {
       "source": "Favorites",
       "where": [
-        "src/fileDialog.tsx:181",
-        "src/files.tsx:75"
+        "src/fileDialog.tsx:182",
+        "src/files.tsx:90"
       ],
       "state": "draft",
       "translation": "즐겨찾기"
@@ -191,7 +192,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/fileDialog.tsx:198"
+        "src/fileDialog.tsx:199"
       ],
       "state": "draft",
       "translation": "확인 중…"
@@ -199,7 +200,7 @@
     "rVY1Q_6m": {
       "source": "The selection changed. Check it again.",
       "where": [
-        "src/fileDialog.tsx:199"
+        "src/fileDialog.tsx:200"
       ],
       "state": "draft",
       "translation": "선택 항목이 변경되었습니다. 다시 확인하세요."
@@ -207,7 +208,7 @@
     "5yjq-nR1": {
       "source": "Choose a different file.",
       "where": [
-        "src/fileDialog.tsx:200"
+        "src/fileDialog.tsx:201"
       ],
       "state": "draft",
       "translation": "다른 파일을 선택하세요."
@@ -215,8 +216,8 @@
     "LmsvZL-n": {
       "source": "Can’t open this folder",
       "where": [
-        "src/fileDialog.tsx:201",
-        "src/fileDialog.tsx:404",
+        "src/fileDialog.tsx:202",
+        "src/fileDialog.tsx:405",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -225,7 +226,7 @@
     "ee6Z8Kcz": {
       "source": "The disk didn’t respond. Try again.",
       "where": [
-        "src/fileDialog.tsx:202"
+        "src/fileDialog.tsx:203"
       ],
       "state": "draft",
       "translation": "디스크가 응답하지 않습니다. 다시 시도하세요."
@@ -233,7 +234,7 @@
     "KCLO1KKJ": {
       "source": "Not enough space. Try another disk.",
       "where": [
-        "src/fileDialog.tsx:203"
+        "src/fileDialog.tsx:204"
       ],
       "state": "draft",
       "translation": "공간이 부족합니다. 다른 디스크를 선택하세요."
@@ -241,7 +242,7 @@
     "Cxk8eqTI": {
       "source": "Can’t check free space. Try again.",
       "where": [
-        "src/fileDialog.tsx:204"
+        "src/fileDialog.tsx:205"
       ],
       "state": "draft",
       "translation": "남은 공간을 확인할 수 없습니다. 다시 시도하세요."
@@ -249,7 +250,7 @@
     "oCVNyYaI": {
       "source": "Check the destination again.",
       "where": [
-        "src/fileDialog.tsx:205"
+        "src/fileDialog.tsx:206"
       ],
       "state": "draft",
       "translation": "저장 위치를 다시 확인하세요."
@@ -257,7 +258,7 @@
     "D8gbKpYf": {
       "source": "Choose at most {$limit} files.",
       "where": [
-        "src/fileDialog.tsx:206"
+        "src/fileDialog.tsx:207"
       ],
       "state": "draft",
       "translation": "파일을 최대 {$limit}개까지 선택하세요."
@@ -265,7 +266,7 @@
     "U0JEdGer": {
       "source": "Select the files again.",
       "where": [
-        "src/fileDialog.tsx:207"
+        "src/fileDialog.tsx:208"
       ],
       "state": "draft",
       "translation": "파일을 다시 선택하세요."
@@ -273,7 +274,7 @@
     "fp3RpvTg": {
       "source": "Choose a name that isn’t already in use.",
       "where": [
-        "src/fileDialog.tsx:272"
+        "src/fileDialog.tsx:273"
       ],
       "state": "draft",
       "translation": "사용 중이 아닌 이름을 입력하세요."
@@ -281,7 +282,7 @@
     "0gIqZwj-": {
       "source": "File Type",
       "where": [
-        "src/fileDialog.tsx:316"
+        "src/fileDialog.tsx:317"
       ],
       "state": "draft",
       "translation": "파일 유형"
@@ -289,7 +290,7 @@
     "kXd_Nha0": {
       "source": "All Files",
       "where": [
-        "src/fileDialog.tsx:320"
+        "src/fileDialog.tsx:321"
       ],
       "state": "draft",
       "translation": "모든 파일"
@@ -297,7 +298,7 @@
     "CtlPm3T4": {
       "source": "Choose a name Windows can use on this disk.",
       "where": [
-        "src/fileDialog.tsx:336"
+        "src/fileDialog.tsx:337"
       ],
       "state": "draft",
       "translation": "이 디스크에서 Windows가 사용할 수 있는 이름을 입력하세요."
@@ -305,8 +306,8 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/fileDialog.tsx:341",
-        "src/fileDialog.tsx:441"
+        "src/fileDialog.tsx:342",
+        "src/fileDialog.tsx:444"
       ],
       "state": "draft",
       "translation": "폴더 열기"
@@ -314,7 +315,7 @@
     "5k0NLbvZ": {
       "source": "Review",
       "where": [
-        "src/fileDialog.tsx:341"
+        "src/fileDialog.tsx:342"
       ],
       "state": "draft",
       "translation": "확인"
@@ -322,7 +323,7 @@
     "tfDRzkOf": {
       "source": "Save",
       "where": [
-        "src/fileDialog.tsx:341",
+        "src/fileDialog.tsx:342",
         "src/fileDialogWindow.tsx:39"
       ],
       "state": "draft",
@@ -331,8 +332,8 @@
     "xVhL_N_u": {
       "source": "Places",
       "where": [
-        "src/fileDialog.tsx:385",
-        "src/filesBrowser.tsx:301"
+        "src/fileDialog.tsx:386",
+        "src/filesBrowser.tsx:315"
       ],
       "state": "draft",
       "translation": "위치"
@@ -340,7 +341,7 @@
     "4zLtBzbQ": {
       "source": "Opening folder…",
       "where": [
-        "src/fileDialog.tsx:404",
+        "src/fileDialog.tsx:405",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -349,7 +350,7 @@
     "Aovm5Q_4": {
       "source": "Filtering…",
       "where": [
-        "src/fileDialog.tsx:405"
+        "src/fileDialog.tsx:406"
       ],
       "state": "draft",
       "translation": "필터링 중…"
@@ -357,7 +358,7 @@
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/fileDialog.tsx:405"
+        "src/fileDialog.tsx:406"
       ],
       "state": "draft",
       "translation": "일치하는 항목 없음"
@@ -365,7 +366,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/fileDialog.tsx:405",
+        "src/fileDialog.tsx:406",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -380,8 +381,8 @@
         "other": "{$selectedCount} items selected"
       },
       "where": [
-        "src/fileDialog.tsx:436",
-        "src/filesBrowser.tsx:278"
+        "src/fileDialog.tsx:439",
+        "src/filesBrowser.tsx:284"
       ],
       "state": "draft",
       "translation": {
@@ -394,7 +395,7 @@
     "f3sj6m6V": {
       "source": "Choose a file",
       "where": [
-        "src/fileDialog.tsx:437"
+        "src/fileDialog.tsx:440"
       ],
       "state": "draft",
       "translation": "파일 선택"
@@ -402,7 +403,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/fileDialog.tsx:438",
+        "src/fileDialog.tsx:441",
         "src/saveActions.tsx:170"
       ],
       "state": "draft",
@@ -411,7 +412,7 @@
     "fsKpF-Qu": {
       "source": "Replace File?",
       "where": [
-        "src/fileDialog.tsx:453"
+        "src/fileDialog.tsx:456"
       ],
       "state": "draft",
       "translation": "파일을 대치하시겠습니까?"
@@ -419,7 +420,7 @@
     "yQLMlJRl": {
       "source": "“{$fileName}” already exists in {$fullPath}. Replacing it will erase its current contents.",
       "where": [
-        "src/fileDialog.tsx:454"
+        "src/fileDialog.tsx:457"
       ],
       "state": "draft",
       "translation": "‘{$fullPath}’에 ‘{$fileName}’ 파일이 이미 있습니다. 대치하면 기존 내용이 삭제됩니다."
@@ -427,7 +428,7 @@
     "fqSfXY2t": {
       "source": "Replace",
       "where": [
-        "src/fileDialog.tsx:455"
+        "src/fileDialog.tsx:458"
       ],
       "state": "draft",
       "translation": "대치"
@@ -451,7 +452,7 @@
     "lQj8ZIwW": {
       "source": "Eject “{$name}”",
       "where": [
-        "src/files.tsx:25"
+        "src/files.tsx:37"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 추출"
@@ -459,7 +460,7 @@
     "mrkj3U79": {
       "source": "Eject Disk {$number}",
       "where": [
-        "src/files.tsx:25"
+        "src/files.tsx:37"
       ],
       "state": "draft",
       "translation": "디스크 {$number} 추출"
@@ -467,7 +468,7 @@
     "pYMCmL-M": {
       "source": "External Disks",
       "where": [
-        "src/files.tsx:84"
+        "src/files.tsx:99"
       ],
       "state": "draft",
       "translation": "외장 디스크"
@@ -475,7 +476,7 @@
     "0FnJnBQv": {
       "source": "Disk {$number}",
       "where": [
-        "src/files.tsx:93"
+        "src/files.tsx:108"
       ],
       "state": "draft",
       "translation": "디스크 {$number}"
@@ -483,7 +484,7 @@
     "aoDtaWe7": {
       "source": "Eject Disk",
       "where": [
-        "src/files.tsx:105",
+        "src/files.tsx:120",
         "src/filesToolbar.tsx:87"
       ],
       "state": "draft",
@@ -492,7 +493,7 @@
     "yD_wHrtC": {
       "source": "An item with this name already exists.",
       "where": [
-        "src/filesBrowser.tsx:38",
+        "src/filesBrowser.tsx:40",
         "src/rename.ts:66"
       ],
       "state": "draft",
@@ -501,7 +502,7 @@
     "VovQJ0AW": {
       "source": "This name contains an invalid character.",
       "where": [
-        "src/filesBrowser.tsx:39",
+        "src/filesBrowser.tsx:41",
         "src/rename.ts:56"
       ],
       "state": "draft",
@@ -510,7 +511,7 @@
     "BndyfWH1": {
       "source": "Choose a shorter name.",
       "where": [
-        "src/filesBrowser.tsx:40",
+        "src/filesBrowser.tsx:42",
         "src/rename.ts:57"
       ],
       "state": "draft",
@@ -519,7 +520,7 @@
     "XTajKNwP": {
       "source": "The folder or item has changed. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:41"
+        "src/filesBrowser.tsx:43"
       ],
       "state": "draft",
       "translation": "폴더 또는 항목이 변경되었습니다. 폴더를 확인하고 다시 시도하세요."
@@ -527,7 +528,7 @@
     "samzAiLp": {
       "source": "You don’t have permission to make this change.",
       "where": [
-        "src/filesBrowser.tsx:42"
+        "src/filesBrowser.tsx:44"
       ],
       "state": "draft",
       "translation": "이 항목을 변경할 권한이 없습니다."
@@ -535,7 +536,7 @@
     "P8VnhtA4": {
       "source": "There isn’t enough space on the disk.",
       "where": [
-        "src/filesBrowser.tsx:43"
+        "src/filesBrowser.tsx:45"
       ],
       "state": "draft",
       "translation": "디스크 공간이 부족합니다."
@@ -543,7 +544,7 @@
     "N54kf1DZ": {
       "source": "This location doesn’t support this change.",
       "where": [
-        "src/filesBrowser.tsx:44"
+        "src/filesBrowser.tsx:46"
       ],
       "state": "draft",
       "translation": "이 위치에서는 이 항목을 변경할 수 없습니다."
@@ -551,7 +552,7 @@
     "9AwCZciS": {
       "source": "Files couldn’t make the change. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:45"
+        "src/filesBrowser.tsx:47"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경하지 못했습니다. 폴더를 확인하고 다시 시도하세요."
@@ -559,7 +560,7 @@
     "7EZXQUz1": {
       "source": "Files made the change but couldn’t save your new selection.",
       "where": [
-        "src/filesBrowser.tsx:46"
+        "src/filesBrowser.tsx:48"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 새 선택 항목을 저장하지 못했습니다."
@@ -567,7 +568,7 @@
     "KCa1EGz6": {
       "source": "Files made the change, but a different item now has that name.",
       "where": [
-        "src/filesBrowser.tsx:47"
+        "src/filesBrowser.tsx:49"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 지금은 다른 항목이 이 이름을 사용합니다."
@@ -575,7 +576,7 @@
     "H--j0Zrd": {
       "source": "Files made the change but couldn’t verify the result. Check the folder.",
       "where": [
-        "src/filesBrowser.tsx:48"
+        "src/filesBrowser.tsx:50"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 결과를 확인하지 못했습니다. 폴더를 확인하세요."
@@ -583,7 +584,7 @@
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/filesBrowser.tsx:213"
+        "src/filesBrowser.tsx:219"
       ],
       "state": "draft",
       "translation": "새 이름"
@@ -591,7 +592,7 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/filesBrowser.tsx:272"
+        "src/filesBrowser.tsx:278"
       ],
       "state": "draft",
       "translation": "여는 중…"
@@ -599,7 +600,7 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/filesBrowser.tsx:273"
+        "src/filesBrowser.tsx:279"
       ],
       "state": "draft",
       "translation": "사용할 수 없음"
@@ -607,7 +608,7 @@
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/filesBrowser.tsx:274"
+        "src/filesBrowser.tsx:280"
       ],
       "state": "draft",
       "translation": "크기순 정렬 중…"
@@ -615,7 +616,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/filesBrowser.tsx:275"
+        "src/filesBrowser.tsx:281"
       ],
       "state": "draft",
       "translation": "날짜순 정렬 중…"
@@ -623,7 +624,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/filesBrowser.tsx:276"
+        "src/filesBrowser.tsx:282"
       ],
       "state": "draft",
       "translation": "정렬을 중지하고 이름순으로 표시합니다."
@@ -631,7 +632,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/filesBrowser.tsx:277"
+        "src/filesBrowser.tsx:283"
       ],
       "state": "draft",
       "translation": "일부 정보 사용 불가"
@@ -645,7 +646,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/filesBrowser.tsx:279"
+        "src/filesBrowser.tsx:285"
       ],
       "state": "draft",
       "translation": {
@@ -658,7 +659,7 @@
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:281"
+        "src/filesBrowser.tsx:287"
       ],
       "state": "draft",
       "translation": "읽기 전용 · {$counts}"
@@ -666,7 +667,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:290",
+        "src/filesBrowser.tsx:296",
         "src/filesToolbar.tsx:73"
       ],
       "state": "draft",
@@ -675,8 +676,8 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/filesBrowser.tsx:329",
-        "src/main.tsx:35"
+        "src/filesBrowser.tsx:344",
+        "src/main.tsx:36"
       ],
       "state": "draft",
       "translation": "파일"
@@ -684,7 +685,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:475"
+        "src/filesBrowser.tsx:494"
       ],
       "state": "draft",
       "translation": "파일 확장자를 변경하시겠습니까?"
@@ -692,7 +693,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:475"
+        "src/filesBrowser.tsx:494"
       ],
       "state": "draft",
       "translation": "파일 확장자를 제거하시겠습니까?"
@@ -700,7 +701,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:477"
+        "src/filesBrowser.tsx:496"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’ 또는 ‘{$both}’ 중 무엇으로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -708,7 +709,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:478"
+        "src/filesBrowser.tsx:497"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -716,7 +717,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:479"
+        "src/filesBrowser.tsx:498"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? ‘{$previousExtension}’ 확장자가 없으면 앱에서 파일을 인식하지 못할 수 있습니다."
@@ -724,7 +725,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:480"
+        "src/filesBrowser.tsx:499"
       ],
       "state": "draft",
       "translation": "확장자 제거"
@@ -732,7 +733,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:481"
+        "src/filesBrowser.tsx:500"
       ],
       "state": "draft",
       "translation": "새 확장자 사용"
@@ -740,7 +741,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:481"
+        "src/filesBrowser.tsx:500"
       ],
       "state": "draft",
       "translation": "‘{$nextExtension}’ 사용"
@@ -748,7 +749,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:484"
+        "src/filesBrowser.tsx:503"
       ],
       "state": "draft",
       "translation": "‘{$bothExtensions}’ 유지"
@@ -756,7 +757,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:484"
+        "src/filesBrowser.tsx:503"
       ],
       "state": "draft",
       "translation": "두 확장자 모두 유지"
@@ -764,7 +765,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:503"
+        "src/filesBrowser.tsx:522"
       ],
       "state": "draft",
       "translation": "‘{$proposed}’ 이름이 이미 사용 중입니다."
@@ -772,7 +773,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:504"
+        "src/filesBrowser.tsx:523"
       ],
       "state": "draft",
       "translation": "‘{$both}’ 이름이 이미 사용 중입니다."
@@ -780,7 +781,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:525"
+        "src/filesBrowser.tsx:544"
       ],
       "state": "draft",
       "translation": "변경 완료"
@@ -788,15 +789,31 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:525"
+        "src/filesBrowser.tsx:544"
       ],
       "state": "draft",
       "translation": "변경할 수 없음"
     },
+    "uiZ1--d-": {
+      "source": "Remove from Dock",
+      "where": [
+        "src/filesMenu.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Dock에서 제거"
+    },
+    "VZwmO4FZ": {
+      "source": "Add to Dock",
+      "where": [
+        "src/filesMenu.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Dock에 추가"
+    },
     "8bWurN8Z": {
       "source": "File Actions",
       "where": [
-        "src/filesMenu.tsx:37"
+        "src/filesMenu.tsx:59"
       ],
       "state": "draft",
       "translation": "파일 작업"
@@ -1090,7 +1107,8 @@
     "6gRgw8Tt": {
       "source": "Retry",
       "where": [
-        "src/folderStatus.tsx:44"
+        "src/folderStatus.tsx:44",
+        "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
       "translation": "다시 시도"
@@ -1106,7 +1124,7 @@
     "1zGUzrJ8": {
       "source": "Not Enough Disk Space",
       "where": [
-        "src/main.tsx:37"
+        "src/main.tsx:38"
       ],
       "state": "draft",
       "translation": "디스크 공간 부족"
@@ -1114,7 +1132,7 @@
     "94n8304U": {
       "source": "Files Needs an Update",
       "where": [
-        "src/main.tsx:37"
+        "src/main.tsx:38"
       ],
       "state": "draft",
       "translation": "파일 앱 업데이트 필요"
@@ -1122,7 +1140,7 @@
     "z4aIYliS": {
       "source": "Free up space, then reopen Files so it can back up your saved windows and transfer history.",
       "where": [
-        "src/main.tsx:39"
+        "src/main.tsx:40"
       ],
       "state": "draft",
       "translation": "저장된 윈도우와 전송 기록을 백업할 수 있도록 디스크 공간을 확보한 다음 파일 앱을 다시 여세요."
@@ -1130,7 +1148,7 @@
     "aW7gWqX4": {
       "source": "Update Files to read the windows and transfer history saved by a newer version.",
       "where": [
-        "src/main.tsx:40"
+        "src/main.tsx:41"
       ],
       "state": "draft",
       "translation": "최신 버전에서 저장한 윈도우와 전송 기록을 보려면 파일 앱을 업데이트하세요."
@@ -1138,7 +1156,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/main.tsx:43"
+        "src/main.tsx:44"
       ],
       "state": "draft",
       "translation": "종료"
@@ -1292,6 +1310,54 @@
         ],
         "other": "{$count}개 항목 전송 중"
       }
+    },
+    "S54j7k19": {
+      "source": "Still Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "여전히 창을 저장할 수 없음"
+    },
+    "orCw9eC0": {
+      "source": "Can’t Save This Window",
+      "where": [
+        "src/windowStorageDialog.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "창을 저장할 수 없음"
+    },
+    "Q08EExDu": {
+      "source": "There’s no space left. Open “{$folder}” in a temporary window to make room. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "저장 공간이 부족합니다. 임시 창에서 ‘{$folder}’ 폴더를 열어 공간을 확보하세요. 파일 앱은 폴더와 레이아웃을 기억하지 않습니다. 파일 변경 사항은 그대로 적용됩니다."
+    },
+    "-yhQA4Q8": {
+      "source": "Storage is busy. Retry in a moment or open “{$folder}” in a temporary window. Files won’t remember the folder or layout. Changes to your files still apply.",
+      "where": [
+        "src/windowStorageDialog.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "저장소가 사용 중입니다. 잠시 후 다시 시도하거나 임시 창에서 ‘{$folder}’ 폴더를 여세요. 파일 앱은 폴더와 레이아웃을 기억하지 않습니다. 파일 변경 사항은 그대로 적용됩니다."
+    },
+    "kNGLX6La": {
+      "source": "Retrying…",
+      "where": [
+        "src/windowStorageDialog.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "다시 시도 중…"
+    },
+    "ci5kANAM": {
+      "source": "Open Temporary Window",
+      "where": [
+        "src/windowStorageDialog.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "임시 창 열기"
     }
   }
 }

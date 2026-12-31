@@ -106,11 +106,16 @@
 //!                       any of them set now, the others kept (a drag in
 //!                       progress takes them at its next motion);
 //!                       "default":true alone for the defaults; hold 0: off
+//!   {"cmd":"set_scale","logical":[1440,900]}   an output made that many points,
+//!                                   exactly, drawn the shrink way (scale.rs);
+//!                                   kept for the next start
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"full_screen_bar"}   the menu bar over a full screen window (full_screen_bar.rs):
+//!                               how far down it is, in points
 //!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
 //!                       `radius`, `corners`, the `area` they round (points),
 //!                       whether they are `drawn` now, `square_px`, and how
@@ -278,7 +283,7 @@ enum Request {
     /// An output's scale set: a number, or "default". `slow_frame_ms`, with
     /// the test input only: the loop then held that long (at most 5000), as
     /// a slow first picture holds it (T830).
-    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
+    SetScale { scale: Option<Value>, logical: Option<(i32, i32)>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
     /// The touchpads' settings (touchpad.rs).
     Touchpad,
     /// Any of them set, or `default: true` for all of them back to the
@@ -320,6 +325,8 @@ enum Request {
     /// The desktop's rounded corners (corners.rs): the setting, the area,
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
+    /// The menu bar over a full screen window (full_screen_bar.rs): how far down it is.
+    FullScreenBar,
     /// Either or both set now: `radius` in points (a whole number from 0,
     /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
     /// "top".
@@ -366,8 +373,9 @@ enum Request {
     /// The pointer moved to (x, y), or by (dx, dy) as a touchpad's motion
     /// moves it (T478: a trace's replay), no button changed; answers the
     /// cursor shown there, whether a client has the pointer, and a frame's
-    /// edges. `time_us` as for `test_scroll`.
-    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64> },
+    /// edges. `raw`: the same amount without acceleration (else as `dx`, `dy`). `time_us` as for
+    /// `test_scroll`.
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, raw: Option<[f64; 2]>, raise: Option<u64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
@@ -935,7 +943,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
             };
             let moving: Vec<String> = state.screens.ids().filter(|s| state.screens[*s].row.goes()).map(|s| state.screens[s].output.name()).collect();
-            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving})
+            // Where each row is, in desktops from the first: under the fingers too.
+            let at: Vec<f64> = state.screens.ids().map(|s| state.screens[s].row.place()).collect();
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving, "at": at})
         }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
@@ -950,25 +960,36 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
         }
         Request::SetScale { slow_frame_ms: Some(_), .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
-        Request::SetScale { scale, way, nudge, slow_frame_ms, output } => {
+        Request::SetScale { scale, logical, way, nudge, slow_frame_ms, output } => {
             // (An unknown name was answered above.)
             let screen = output.and_then(|n| state.screen_named(&n)).unwrap_or_else(|| state.main_screen());
             let way = way.as_deref().and_then(crate::scale::Way::parse);
-            let want = match &scale {
-                // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale(screen)),
-                Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
-                Some(v) => v.as_f64(),
-                None => None,
+            let set = match (logical, &scale, way) {
+                // An exact size in points.
+                (Some(size), None, way) if nudge != Some(true) => state.set_size(screen, size, way),
+                (Some(_), ..) => Err("logical is an exact size: it goes without scale and nudge".to_string()),
+                // The way alone: the scale, or the size asked, as it is.
+                (None, None, Some(way)) if nudge != Some(true) => state.set_way_asked(screen, way),
+                (None, scale, way) => {
+                    let want = match scale {
+                        None if way.is_some() => Some(state.scale(screen)),
+                        Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                        Some(v) => v.as_f64(),
+                        None => None,
+                    };
+                    // Nudged for the output's size: none, nothing to nudge for.
+                    let px = crate::scale::mode_px(&state.screens[screen].output);
+                    let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
+                        (false, _) => Ok(s),
+                        (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
+                        (true, None) => Err("the output has no size to nudge for".to_string()),
+                    });
+                    want.and_then(|s| state.set_scale(screen, s, way))
+                }
             };
-            // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.screens[screen].output);
-            let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
-                (false, _) => Ok(s),
-                (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
-                (true, None) => Err("the output has no size to nudge for".to_string()),
-            });
-            let set = want.and_then(|s| state.set_scale(screen, s, way));
+            if set.is_ok() {
+                state.keep_size(screen);
+            }
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
@@ -1098,6 +1119,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::FullScreenBar => json!({"ok": true, "full_screen_bar": state.full_screen_bar_report()}),
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {
@@ -1448,20 +1470,33 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y, dx, dy, time_us } => {
+        Request::TestMotion { x, y, dx, dy, raw, raise, time_us } => {
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
-            let (x, y) = match (x, y, dx, dy) {
-                (Some(x), Some(y), None, None) => (x, y),
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            let pos = match (x, y, dx, dy) {
+                (Some(x), Some(y), None, None) => {
+                    let pos = state.in_screens((x, y).into());
+                    state.hold_follow();
+                    state.test_pointer_to(pos, time);
+                    // (A held pointer does not go where it is told.)
+                    if state.hold.is_held() { state.seat.get_pointer().unwrap().current_location() } else { pos }
+                }
                 (None, None, Some(dx), Some(dy)) if dx.is_finite() && dy.is_finite() && dx.abs() <= 1e6 && dy.abs() <= 1e6 => {
-                    let at = state.seat.get_pointer().unwrap().current_location();
-                    (at.x + dx, at.y + dy)
+                    // (As a device's motion, udev.rs: nothing on a dark screen.)
+                    // (`raise`: that window comes on top just before, with no turn of the
+                    // loop between: the pointer's focus has not followed yet.)
+                    if let Some(w) = raise.and_then(|id| state.windows().find(|w| crate::state::win_id(w) == id).cloned()) {
+                        state.raise_group(&w);
+                    }
+                    if !state.unused.only_lights {
+                        let [ux, uy] = raw.unwrap_or([dx, dy]);
+                        state.pointer_moves((dx, dy).into(), (ux, uy).into(), time);
+                    }
+                    state.seat.get_pointer().unwrap().current_location()
                 }
                 _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
             };
-            let pos = state.in_screens((x, y).into());
-            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.test_pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
@@ -1876,6 +1911,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "way": state.scale_way(screen).name(),
         "way_note": state.scale_way_note(screen),
         "drawn_at": state.draw_scale(screen),
+        "asked_logical": state.asked_size(screen).map(|(w, h)| [w, h]),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),

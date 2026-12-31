@@ -1,12 +1,11 @@
 ---
 id: T516
 title: The store as a Flatpak: can one signed app be given the right to install, safely (D191's second trial)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T14:55Z
-blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
+updated: 2026-12-31T04:34Z
 priority: high
 ---
 
@@ -47,9 +46,9 @@ The part that only reads (what is installed, what an app would get) is being bui
 
 ## Done when
 
-- [ ] What the store must reach, shown with a stand-in that installs, updates and removes an app
-- [ ] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
-- [ ] What an impostor could do, tried
+- [x] What the store must reach, shown with a stand-in that installs, updates and removes an app
+- [x] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
+- [x] What an impostor could do, tried
 - [x] The answer put to the owner and to the apps coordinator; Q212 updated
 
 ## Log
@@ -269,3 +268,11 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Not run yet: the real Software and Terminal apps against the finished image. Image 32's full run and the visit to the test PC come next.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
 - 2026-12-30T14:55Z Correction: with image 32 the system's side is there, but the Software app in it only shows apps. Its Install, Update and Remove buttons come with a later version of the app (T851).
+- 2026-12-31T04:34Z checked: What the store must reach, shown with a stand-in that installs, updates and removes an app
+- 2026-12-31T04:34Z checked: The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
+- 2026-12-31T04:34Z checked: What an impostor could do, tried
+- 2026-12-31T04:34Z done
+
+## Result
+
+Only Software gets the right to install, update and remove apps for the person who uses it. It is a rule about one socket, not a line of the ceiling. Test F31 shows that no other app gets it, on main with image 33.

@@ -483,6 +483,59 @@ to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without th
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
 
+A web view and any other surface has no scrolling of ours: on macOS it is given the system's momentum, and on
+Linux the kit makes one for it from the same tracker and glide (docs/web-view.md, "The momentum after a flick").
+
+## Bringing into view
+
+What a program brings into view slides there; what answers the person is there at once. The owner,
+2026-12-31, on T102: "let's make it a standard feature of scrollviews to bring an item into view
+animated when done programmatically. When after a click, it should remain instant". Every
+scrolling part does it, and an app writes nothing.
+
+**What moves:**
+
+- `native.reveal(node)`: an element of a scroll area;
+- `native.show(list, { row })` and `{ visible }`, so also the `reveal` prop of `List`, `Table` and
+  `IconGrid`;
+- the strip of thumbnails, to the page that comes to be marked (`PageThumbnails`);
+- `native.show(node, place, true)` with `"start"`, `"end"` or `{ offset }`, which otherwise jump.
+
+**What is at once**, each told apart where the backend can see it:
+
+| Case | How it is known |
+| --- | --- |
+| After a press or a key: a row cut off that was pressed, the arrows, a typed name, a command | a press's, key's or typed text's event was sent to the app less than a second ago, and no wheel since (`ANSWERS`, `crates/backend-rune/src/moves.rs`: the one place to change) |
+| An area or a list that is new, or gets its first rows: a window, a menu, a folder's listing | it had nothing in it before this batch (`Tree::note_standing`, core) |
+| Other content in the same list (`contentKey`), another document in the strip | the component says so (`isAnimated` false) |
+| The app's first frame, a hot reload, `instantly` | the change lands at once |
+| Under Reduce Motion | the renderer's own rule ("Under Reduce Motion", below) |
+| A place restored or kept: `{ offset }`, `"start"`, `"end"`, `{ top }`, `native.scrollTo`, a list following its end | places, not items: they jump unless asked to move; `top` and `scrollTo` always |
+| What the renderer brings in itself: Tab, the arrows in a group | it only jumps |
+
+So a press anywhere counts, not only one on the item: a button that says "go to" is at once. A
+program that answers a press more than a second later moves.
+
+**The move.** A spring with no bounce: the standard's Resize, 0.3 s, for an offset; a row or an
+element takes the renderer's own scroll spring, 0.32 s (0.3 s with our patch below). A second
+request while it moves turns from where the view is and keeps its speed; one for a row already in
+view stops it there. The wheel and the fingers take over, as at any time, and a button of the
+pointer going down stops it where it is.
+
+**Far away.** The view does not run through the rows between: it cuts to two views from the target
+and travels those, the renderer's rule for every programmatic glide. AppKit's animated scroll
+(`animator()` on the clip view) runs the whole distance in its fixed time, so thousands of rows
+pass as a blur and are all laid out on the way; this is from AppKit's interface, not measured here.
+
+**Sideways areas jump**, until the renderer carries
+`patches/rune/proposed/sideways-reveal-glides.patch`: its reveal glides only up and down. Both
+ways by offset (`native.show` with `isAnimated`) moves already.
+
+The sidebar has no way for a program to name a row to bring into view (no `reveal` prop), so
+nothing of it moves; its rows under the arrows and a typed name are at once.
+
+**Checks.** `scroll-into-view` part, `reveal-moves.*` (`packages/components/test/reveal_moves.py`).
+
 ## Under Reduce Motion
 
 A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:

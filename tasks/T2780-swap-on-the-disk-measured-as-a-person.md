@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:51Z
+updated: 2026-12-31T01:25Z
 parent: T086
 ---
 
@@ -19,8 +19,8 @@ Owner, 2026-12-30: "I don't understand how disk swap doesn't give more advantage
 
 ## Done when
 
-- [ ] Measured on a real SSD with 8 GB of memory, or memory held to 8 GB: many apps open and most of them idle, how many stay open, and how long going back to one takes, with compressed memory only and with swap on the disk behind it
-- [ ] The same with what is unused written to the disk while the computer has time, not only when memory is full
+- [x] Measured on a real SSD with 8 GB of memory, or memory held to 8 GB: many apps open and most of them idle, how many stay open, and how long going back to one takes, with compressed memory only and with swap on the disk behind it
+- [x] The same with what is unused written to the disk while the computer has time, not only when memory is full
 - [ ] It is written down what swap files on the main partition would take, encrypted by the swap code itself as macOS does it: the size of the change to Linux, what the file system asks for, and how it grows
 - [ ] The owner has the figures and a recommendation: a partition, files, or both
 
@@ -40,3 +40,13 @@ Owner, 2026-12-30: "I don't understand how disk swap doesn't give more advantage
   - The SSD was hardly used in this: nearly all of it stayed in compressed memory. Two more set-ups that send idle pages to the SSD are measured next.
   - Our memory guard does not count room on the SSD yet and would pause apps far too early there (at 44 to 59). That has to change with the swap.
 - 2026-12-31T00:51Z Measuring script has two more set-ups where the disk carries the load (small compressed pool; idle browser pages sent ahead) and records what the waiting is made of (9011081eae on base/idle-apps). Tried in short hosted VM runs; ready to run B, E and F on the test PC.
+- 2026-12-31T01:19Z checked: Measured on a real SSD with 8 GB of memory, or memory held to 8 GB: many apps open and most of them idle, how many stay open, and how long going back to one takes, with compressed memory only and with swap on the disk behind it
+- 2026-12-31T01:19Z checked: The same with what is unused written to the disk while the computer has time, not only when memory is full
+- 2026-12-31T01:19Z Coordinator: the third measurement, on the test PC with memory held to 8 GB. The owner was right that a fast SSD matters, once it carries the load.
+  - With a small pool of compressed memory and the rest on the SSD, 241 apps and pages stayed open. The ten minutes ended before memory did. Today's set-up stopped at 144.
+  - About 12 GB lay on the SSD alone. Going back to the oldest page took 0.2 seconds in the middle and 0.6 at most, one page of middle age 1.0.
+  - Sending idle apps ahead added nothing to how many stay open (224), and brought old pages back somewhat faster. It is left out for now.
+  - The price: about 21 GB were written in those ten minutes of opening a page every two and a half seconds, far more than in ordinary use.
+  - Single runs, not encrypted, on a fast PC. The first Mac is measured with the encrypted swap before the settings are final.
+  - Our memory guard would still pause apps at 44. Without a change there, none of this reaches a person.
+- 2026-12-31T01:25Z Results of the three runs written into os/docs/idle-apps.md (3925552c54 on base/idle-apps), and the proposal for the guard with swap on the disk (T2841) handed to the coordinator to read; no code.

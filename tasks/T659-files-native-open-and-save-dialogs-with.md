@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T18:46Z
-blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
+updated: 2026-12-31T12:32Z
+blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -146,6 +146,10 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
 - 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
 - 2026-12-30T15:33Z agent: On main now. You get the open and save dialogs with image 33.
+- 2026-12-30T23:13Z agent: A correction: I said that you get the new Open and Save dialogs with image 33. That was wrong.
+  - Their code is in image 33, but it is not switched on: apps there still show the dialogs they have today.
+  - They are switched on once a trial in a virtual machine shows that apps open, save and replace files properly through them. That trial is not finished.
+  - I tell you here when an image has them. Until then there is nothing for you to try on image 33.
 
 ## Done when
 
@@ -647,3 +651,29 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T16:04Z The dialogs are tried locally.
 - 2026-12-30T16:23Z Prepared the installed Open and Save checklist for both processors. Record what each caller received and compare the saved files after Cancel and Replace. Track the first arm64 trial separately from the remaining desktop checks in T935.
 - 2026-12-30T18:46Z OS is coordinating the shared VM slot with the 16 KiB browser trial. Apps holds no reservation. The paired Files trial stays local.
+- 2026-12-30T19:02Z The dialogs are tried locally; the report is with the coordinator.
+- 2026-12-30T23:13Z Corrected for the owner in the thread: the Open and Save dialogs are not in use on image 33. Files is started without its listener there, and the image does not name the desktop as the one that answers file dialogs. The entry of 15:33Z, and the thread's message of the same time, were wrong on this.
+- 2026-12-31T07:17Z Owner reported on M1 Air Image 34 (2026-12-30): open file / save file dialogs did not work from the Helion apps. Escalated T1701 -> T659 enabling of the native file chooser onto the active M1 Air path.
+- 2026-12-31T07:19Z The Air check on image 34 confirms the impact on Helion. Kit reports its provider is on main and the windowless caller fix landed in desktop 84. Requested the next private test pairing from OS. Registration stays off until the paired check.
+- 2026-12-31T07:21Z OS confirmed a local paired trial when an image includes desktop 84. The patch still needs a decision in T1701 before publication. The image 35 build is repeating after an unrelated test change.
+- 2026-12-31T11:58Z I compared the Files adapter with T1718 for the Settings folder request in T2726. Files handles Open for files and Save. Its in-process transfer picker cannot answer Settings. The desktop can forward a folder request, but the Files adapter currently rejects one.
+  - Use the same Files dialog for folders. Keep browsing separate from confirmation, reject Home as a whole and retain the drive rules from T2668 and T2669. Registration stays off until the paired trial.
+- 2026-12-31T11:59Z Kit confirmed the standard folder request for Settings in T2943. Check one folder under Home with Settings outside the sandbox. Confirm the real path reaches the environment service and no editor gets access by selecting a folder. Keep this check separate from Open and Save for sandboxed apps.
+- 2026-12-31T12:11Z unblocked
+- 2026-12-31T12:11Z OS requested a TEST image trial of Open and Save in T2950. The Files trees at 68952adf92, 625e50dce7 and 2ed25bb569 match. Confirming scope with the lead coordinator and the exact trial revision. Check refusal of unsupported requests separately.
+- 2026-12-31T12:12Z The lead coordinator confirmed TEST and development images only, starting with image 37 after both processor trials on the image 36 artifact. Product images stay off.
+  - I checked the earlier trial bundle, its seven catalogs and 19 source files against their hashes. This branch already offers single and multiple Home folders, unlike Files on main. T2943 is the separate call from Settings. External drives stay out of this picker.
+- 2026-12-31T12:13Z Kit checks whether the first folder under Home starts with a dot. The trial Files chooser already excludes Home itself but still offers hidden top-level folders and their contents. Adding focused checks before confirmation.
+- 2026-12-31T12:14Z Added two served folder cases covering Home, mixed choices, browsing below hidden folders, nested hidden folders under Work, local transfers and Linux byte names. The coordinator has the test filter to capture the failure on the trial code.
+- 2026-12-31T12:15Z Files now excludes hidden top-level trees from served folder choices before collecting evidence or confirming. Browsing and local transfers are unchanged. The two edited files passed git diff --check. The coordinator is running the tests.
+- 2026-12-31T12:16Z Published kit/t659-86 at bd79f34d31 on the proposed image 36 desktop revision 625e50dce7. Kit and OS have the branch for T2950. I reproduced an invalid choice of a hidden Home folder with the earlier build. The new check rejects it and preserves local transfers.
+  - On this host 830 tests passed and 102 were skipped. Type, structure and catalog checks passed. Two 750 KiB builds matched. Linux checks and image trials on both processors remain.
+- 2026-12-31T12:21Z The hosted x86_64 trial 52963056775 passed all 216 focused tests, including folder names that are not valid UTF-8. Restoring a window was unjudged because the runner lacked a compositor. Repeating files-home with the matching compositor built if needed (52963636287). Waiting for arm64 run 52963049101.
+- 2026-12-31T12:22Z All 216 focused tests also passed on arm64 in 52963049101. Window restore was unjudged for the same missing compositor. Repeating files-home on arm64 in 52963717363.
+- 2026-12-31T12:27Z Verified the final image 36 revision 08d9aadffa. Its apps, Kit, desktop and lock file are identical to 625e50dce7. Only the 19 Files files differ for the trial on bd79f34d31. The merge is clean. OS, Kit and the lead coordinator have confirmation.
+- 2026-12-31T12:28Z The hosted window checks have been running for more than six minutes with the extra compositor build. The first local waits ended without output. I checked both run IDs directly and resumed waiting for those jobs. Neither run was restarted.
+- 2026-12-31T12:29Z I read the results of 52963717363 on arm64 and 52963636287 on x86_64. All 190 checks passed on each with the compositor, including the ten restoration checks. Both windows returned to their own folders. The two Linux bundles and both local builds all match. Sent the result to Kit and OS.
+  - The hosted repeats took 344 and 433 seconds including preparation. The first jobs had reused the native module without a matching compositor. The repeats built one. Neither is a trial with real sandboxed callers on the image.
+- 2026-12-31T12:29Z blocked: Waiting for Kit to integrate bd79f34d31 in desktop 86 and for the OS trial T2950 on the image 36 artifacts. Test a sandboxed and an ordinary app on both processors before enabling the chooser on TEST images.
+- 2026-12-31T12:32Z Kit merged bd79f34d31 into the desktop 86 branch at 6a294f2d2d. I compared the Files trees. They match. OS confirms the image 36 build needs only the base update before it can proceed. T2950 waits for that artifact.
+- 2026-12-31T12:32Z blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.

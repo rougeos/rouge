@@ -239,6 +239,21 @@ export function nodes(tree) {
   return out;
 }
 
+const PANELS = new Set(["group", "dialog", "menu"]);
+
+/** The list and table rows that a panel drawn after them lies over (Quick Look over its list): not all
+ *  of such a row is seen, so its text is not measured. */
+export function coveredRows(tree) {
+  const out = new Set(), before = [];
+  const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  (function walk(n, up) {
+    if (PANELS.has(n.role)) for (const row of before) if (!up.includes(row) && meets(row.bounds, n.bounds)) out.add(row);
+    if (n.role === "row" || n.role === "option") before.push(n);
+    for (const c of n.children ?? []) walk(c, [...up, n]);
+  })(tree, []);
+  return out;
+}
+
 /** Every node under `n`. */
 const allBelow = (n) => (n.children ?? []).flatMap((c) => [c, ...allBelow(c)]);
 
@@ -297,8 +312,10 @@ export function overflow(tree, tol = 0.5) {
 
 /**
  * A label beside its control (siblings side by side in a row) shares the control's centre line:
- * the difference between their vertical centres, in points, for each such pair.
+ * the difference between their vertical centres, in points, for each such pair. One with ROW_GAP or
+ * more between it and the control, up or down, is in another row (a panel's title over its sidebar).
  */
+const ROW_GAP = 4;
 export function rowCentring(tree) {
   const out = [];
   (function walk(n, viewport) {
@@ -309,7 +326,8 @@ export function rowCentring(tree) {
       for (const c of kids.filter((k) => k !== t && hasControl(k))) {
         const [tx, ty, tw, th] = t.bounds, [cx, cy, cw, ch] = c.bounds;
         const apart = tx + tw <= cx + 0.5 || cx + cw <= tx + 0.5;
-        if (apart) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
+        const isOtherRow = ty + th + ROW_GAP <= cy || cy + ch + ROW_GAP <= ty;
+        if (apart && !isOtherRow) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
       }
     }
     for (const k of kids) walk(k, within);
@@ -515,7 +533,9 @@ export function checkFolder(dir) {
       // box's centre is the same, to TOL.same.
       const pairs = {};
       const controls = nodes(tree);
+      const covered = coveredRows(tree);
       for (const n of controls) {
+        if (covered.has(n)) continue;
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
         const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };

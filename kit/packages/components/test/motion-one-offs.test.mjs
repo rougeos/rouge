@@ -47,6 +47,8 @@ const BLURS = ["blur-fade", "blur-fade-1", "blur-fade-12", "blur-fade-2", "blur-
 // same file fails, and so does one that is gone. A piece the owner settled in a round of its own
 // keeps what was settled (D229: "places the owner has settled in their own rounds are left").
 const KEPT = {
+  // Quick Look opens and closes from three quarters, as its design round has it (T650).
+  "kit/packages/components/src/quickLook.tsx": ["enter-scale-75", "exit-scale-85"],
   // The one exception of the set itself. The owner, 2026-12-23: "Don't update the current switch
   // animation, I like it as-is." (T147, D229)
   "kit/packages/components/src/switch.tsx": ["duration-250", "duration-250", "ease-out", "ease-overshoot", "transition", "transition"],
@@ -68,6 +70,10 @@ const KEPT = {
   // Not a motion's time: the spinner's wait before it shows, so that something quick shows none
   // (T1609, the owner's round).
   "kit/packages/components/src/spinner.tsx": ["enter-delay-300"],
+
+  // Not a motion's time: a new tab's name waits until the tab has grown enough to hold it, and then
+  // takes the usual fade (T2814).
+  "kit/packages/components/src/tabs.tsx": ["enter-delay-200", "enter-fade"],
 
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".

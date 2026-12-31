@@ -378,7 +378,7 @@ def run(renderer, target, work):
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
     try:
-        if not check(wait_for(lambda: os.path.exists(ctl)) is not None, f"{renderer}: compositor ready"):
+        if not check(wait_for(lambda: listens(ctl)) is not None, f"{renderer}: compositor ready"):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
@@ -572,6 +572,17 @@ def no_corners(ctl):
     assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
 
 
+def listens(ctl):
+    """Whether something listens at `ctl`. The socket's file is there from the bind, which is
+    before the listen: a request in between is refused (T2874)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(ctl)
+        except OSError:
+            return False
+    return True
+
+
 def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
     """A compositor for a step; `plain`: with no wallpaper, so that what is
     behind windows is one color (BG) that a step can compare with. `corners`
@@ -587,7 +598,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
          *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
-    wait_for(lambda: os.path.exists(ctl))
+    wait_for(lambda: comp.poll() is not None or listens(ctl))
     if not corners:
         no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
@@ -2073,7 +2084,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
-    "rouge_popup_exit_manager_v1"}
+    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "rouge_window_pictures_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
@@ -11936,7 +11947,7 @@ def modes(renderer, target, work):
         pr("noack off")
         follow(pr)
         rows = pic()
-        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 400, 0), C),
               f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
         close_all()
 
@@ -13404,6 +13415,7 @@ def scale_ways(renderer, target, work):
         try:
             return ask(ctl, req, timeout)
         except Exception as e:
+            print(f"    {name}: the request {req.get('cmd')} got no answer: {e!r}", flush=True)
             return {"ok": False, "error": f"({e})"}
 
     def comp_at(args, shell=False):
@@ -13501,7 +13513,8 @@ def scale_ways(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
             o = out(ctl)
             check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
-                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)"
+                  + ("" if got.get("ok") else f"; set_scale was not done: {got.get('error')}"))
             corner(ctl, scale)
             # A fractional-scale client: told the exact scale, shown one for one.
             pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
@@ -13532,7 +13545,13 @@ def scale_ways(renderer, target, work):
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
                 mid = (x0 + x1) // 2
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+                # The painter's pieces come one by one, the title before the rim, and until the
+                # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
+                                and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
                 while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1
@@ -15531,6 +15550,8 @@ def scale_review(renderer, target, work):
             layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
             print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
             if way == "shrink":
+                # (Its edges are judged to the last pixel, where the round corners would lie.)
+                no_corners(ctl)
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
                 q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
                 time.sleep(0.5)
@@ -20211,16 +20232,16 @@ def desktop_corners(renderer, target, work):
             seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
             print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
             check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
-            # A full-screen window is whole.
+            # Over a full-screen window too (T1639): all four, the top two at the screen's top.
             setc(ctl, radius=R)
             pr("fullscreen on")
             pr(f"buffer {pw} {ph}")
             time.sleep(0.4)
             dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
             _, _, fs = pic(ctl)
-            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
-            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
-                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (pw // 2, 0), (1, top + 1))]
+            check(dc.get("drawn") is True and dc["area"]["y"] == 0 and all(close(g, (0, 0, 0)) for g in got[:4]) and all(close(g, WIN) for g in got[4:]),
+                  f"{name}: a full-screen window has the round corners over it, the app whole between them: drawn {dc.get('drawn')}, {dc.get('area')}, {got} (T431, T1639)")
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")

@@ -106,7 +106,7 @@ function permissionsGroup(app, catalogs) {
       .map((language) => `${word}[${KEY_LANGUAGES[language]}]=${keyValue(plainText(catalogs[language][reasonId(word)]))}`)
       .sort(byName),
   ]);
-  return lines.length ? `[X-Rouge-Permissions]\n${lines.join("\n")}\n\n` : "";
+  return lines.length ? `[X-Sandbox-Permissions]\n${lines.join("\n")}\n\n` : "";
 }
 
 /** What the base system's framework.json says of the framework's extension, checked. */

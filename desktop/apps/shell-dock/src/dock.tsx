@@ -4,7 +4,7 @@
 //
 // Its surface is as wide as the screen and taller than the dock, for the name over an icon; presses
 // count on the dock alone, and under each item down to the screen's edge (dockItem.tsx). Windows are
-// kept off its height and 8 points on each side of it.
+// kept off it: a maximized one ends a point over the bar's own top edge.
 //
 // One that hides keeps no room, and that is all that is done here: the compositor takes a dock that keeps
 // none off the screen, and brings it for the pointer at the edge (desktop/compositor/src/hiding.rs).

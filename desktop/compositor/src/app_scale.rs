@@ -472,7 +472,8 @@ impl PointerTarget<Comp> for Under {
             return;
         }
         let k = of(&self.0);
-        let event = RelativeMotionEvent { delta: div(event.delta, k), delta_unaccel: div(event.delta_unaccel, k), ..event.clone() };
+        // (In its own points, as its pointer's places are; the device's own counts as they came.)
+        let event = RelativeMotionEvent { delta: div(event.delta, k), ..event.clone() };
         PointerTarget::<Comp>::relative_motion(&self.0, seat, data, &event)
     }
     fn axis(&self, seat: &Seat<Comp>, data: &mut Comp, frame: AxisFrame) {

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:49Z
-blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
+updated: 2026-12-31T11:01Z
+blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -378,3 +378,15 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
 - 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
 - 2026-12-31T03:49Z Desktop 83 has PageThumbnails, pageLayout and the version check for PDF reads. Preview at 3e83a5b1a8 also imports PageColumn. That export still needs T102 in desktop 84.
+- 2026-12-31T04:14Z One first-frame sample of the shared Pages example failed on arm64 in desktop 83 run 52896288187, before the Apps merge. I sent Kit the sample and job 163762586690. This was the component example, not a Preview launch.
+- 2026-12-31T04:17Z Kit is tracking the Pages example in T2855. Changing the label still left seven failures in 15 arm64 attempts and one in 15 x86_64 attempts. Kit is collecting pictures. No Apps failure has been identified.
+- 2026-12-31T04:27Z I checked the landed T2855 change at 77302e8e27. Kit now allows the example’s images to arrive a frame later and still checks the rest of the first frame. The example passed 20 repeats on each processor. The Apps landing run predates that change.
+- 2026-12-31T07:06Z I checked desktop 84 at fe5e9bc3b7. It exports PageColumn. Preview and the shared page sources match the parent of 3e83a5b1a8. Its 13 changed files are all under Preview. Transfer notices in Files are independent. Asked Kit to group this with the next Apps run if it fits.
+- 2026-12-31T07:06Z blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
+- 2026-12-31T07:07Z Joined into the 85th desktop build (8c8774d9c4 on kit/joint-85). There the types are right, Preview's tests pass on the Mac (39) and no translation is missing. It is not in that build's early runs, which had started before; the last whole runs have it.
+- 2026-12-31T07:07Z Kit joined Preview as 8c8774d9c4 in desktop 85. I verified all Preview files match 3e83a5b1a8. Kit reports the type check, Preview tests and translations passed. The early runs started before Preview joined. Wait for the final run.
+- 2026-12-31T09:06Z I checked the published desktop 85 group at cca17d2e9d. The Preview files still match the reviewed 3e83a5b1a8. The Files tree matches 53c8513d77, including the dock action and temporary window. The older transfer branch in T1689 is independent. The full run and installed read-only check remain open.
+- 2026-12-31T10:39Z I verified that Preview at 68952adf92 on main exactly matches 3e83a5b1a8. The app landed in a74b588579. Both architectures passed desktop 52937036850. Kit reported a separate intermittent x86_64 menu check in 52937040054 and is repeating it.
+- 2026-12-31T10:39Z blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
+- 2026-12-31T10:54Z I read the repeated x86_64 behaviour-9 job of 52937040054. It passed in 18 minutes 24 seconds. The final judgment was queued at 10:53 UTC. Kit tracks the intermittent menu in T2931. The installed Preview check still needs T844.
+- 2026-12-31T11:01Z The full Kit run 52937040054 at c17a633701 now passes, including the final judgment and the repeated x86_64 job. The installed read-only and viewer checks remain.

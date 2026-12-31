@@ -822,12 +822,15 @@ __metadata:
   resolution: "@rouge-apps/cosmos@workspace:apps/cosmos"
   dependencies:
     "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/commands": "workspace:*"
     "@rouge-kit/components": "workspace:*"
     "@rouge-kit/icons": "workspace:*"
     "@rouge-kit/intl": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/style": "workspace:*"
     "@rouge-kit/web": "workspace:*"
+    react: "npm:19.3.1"
+    react-test-renderer: "npm:19.3.1"
   languageName: unknown
   linkType: soft
 
@@ -910,6 +913,25 @@ __metadata:
 "@rouge-apps/task-manager@workspace:apps/task-manager":
   version: 0.0.0-use.local
   resolution: "@rouge-apps/task-manager@workspace:apps/task-manager"
+  dependencies:
+    "@rouge-kit/canvas": "workspace:*"
+    "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/commands": "workspace:*"
+    "@rouge-kit/components": "workspace:*"
+    "@rouge-kit/icons": "workspace:*"
+    "@rouge-kit/intl": "workspace:*"
+    "@rouge-kit/live-query": "workspace:*"
+    "@rouge-kit/react": "workspace:*"
+    "@rouge-kit/style": "workspace:*"
+    "@rouge-kit/system": "workspace:*"
+    react: "npm:19.3.1"
+    react-test-renderer: "npm:19.3.1"
+  languageName: unknown
+  linkType: soft
+
+"@rouge-apps/terminal@workspace:apps/terminal":
+  version: 0.0.0-use.local
+  resolution: "@rouge-apps/terminal@workspace:apps/terminal"
   dependencies:
     "@rouge-kit/canvas": "workspace:*"
     "@rouge-kit/cli": "workspace:*"
@@ -1259,6 +1281,7 @@ __metadata:
     "@rouge-kit/intl": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/shell-app-menus": "workspace:*"
+    "@rouge-kit/shell-app-states": "workspace:*"
     "@rouge-kit/shell-controls": "workspace:*"
     "@rouge-kit/shell-db": "workspace:*"
     "@rouge-kit/shell-feed": "workspace:*"

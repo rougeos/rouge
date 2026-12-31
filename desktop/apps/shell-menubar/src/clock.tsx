@@ -68,9 +68,10 @@ const Time = tiwi.text`
   text-white/90
 `;
 
-// The words with nothing to open, with the bar beside them that a pressed clock takes (barItem.tsx).
+// The words with nothing to open, with the bar beside them that a pressed clock takes, to the screen's edge (barItem.tsx).
 const Still = tiwi(Words)`
-  mx-0.5
+  ms-0.5
+  me-2
 `;
 
 // Not drawn and not said: only as wide as the widest of its times.
