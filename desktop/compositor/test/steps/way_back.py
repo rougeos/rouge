@@ -11,7 +11,7 @@ import signal
 import socket
 import time
 
-SECONDS = (40, 45)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (44, 44)  # pixman and gles on a hosted runner, as the check prints them
 
 ESC, A, SPACE, TAB, META, CTRL = 1, 30, 57, 15, 125, 29
 PANEL, DOCK = "org.rouge.Shell.launcher", "org.rouge.Shell.dock"

@@ -32,7 +32,7 @@ The action again, or **a person's act that leads to a window**: a press in the d
 - **mode.rs:** no new logic: `take_out` cannot bring full screen back, so the action does not call it. It stays for the bar's button and a failed lock. The Control-Command press goes (`button_does`, `window_drag`, `window_modifiers`, decorations.rs), its move and resize with it; README, window-frames.md, check.md.
 
 ## Checks: test/steps/way_back.py
-Full screen with a locked pointer; a menu's grab; an app that is stopped and in full screen, up to ending it from the dock; a typing method that is stopped; a question of the system; the lock; Escape's press and release, Command first; twice quickly and turned round; two screens; windows opened while shown; swipes; the session's end.
+Full screen with a locked pointer; a menu's grab; an app that is stopped and in full screen, up to ending it from the dock; a typing method that is stopped; a question of the system; the lock; Escape's press and release, Command first; twice quickly and turned round; two screens; windows opened while shown; swipes; the session's end. An X11 app in full screen that grabbed the keyboard: test/x11/way.py, in run.sh. 44 s on each renderer.
 
 ## Left
 - Step two: the Control-Command press goes.
