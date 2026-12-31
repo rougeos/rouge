@@ -52,7 +52,8 @@ function useLiveBluetooth() {
   return bluetoothFixture(devices(on), {
     setOn: setPower,
     toggle: (device) => {
-      const name = String(device.name);
+      // A device's key in the fixture is its kind, then its name.
+      const name = device.device.slice(device.kind.length + 1);
       setOn((was) => (was.includes(name) ? was.filter((one) => one !== name) : [...was, name]));
     },
   }, isOn ? "on" : "off");
