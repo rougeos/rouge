@@ -129,6 +129,8 @@ class Surface:
         told = len(self.s.events("signal", name=self.name, kind="focus"))
         n = self.alone()
         wait_for(lambda: len(self.s.events("signal", name=self.name, kind="focus")) > told, 3, 0.005)
+        # The part that takes the pointer is told with a frame, which may come after the keyboard.
+        time.sleep(0.15)
         if at:
             p, (x, y) = at
             p.move((x + 1, y))
@@ -284,7 +286,10 @@ def keys_and_menu(s, p, at):
     menu = s.at("ask", "menu-ask")
     p.move(menu)
     time.sleep(0.45)
-    p.button(menu)
+    # As long as a hand's.
+    p.button(menu, "press")
+    time.sleep(0.08)
+    p.button(menu, "release")
     reader = Client(s.pid)
     is_open = wait_for(lambda: any(w["name"] == "One" for w in reader.walk()), 5, 0.2)
     time.sleep(0.5)
@@ -327,12 +332,11 @@ def shown_again(s, p, at):
     try:
         sway("create_output")
         wait_for(lambda: name in outputs(), 5)
+        # Shown on the main one first, so that it is known to have been on a screen.
         s.cmd("set", names=[])
-        s.cmd("display", name="tap", to=name)
-        time.sleep(0.3)
         q.comes(lambda: s.cmd("set", names=["tap"]))
-        reader = Client(s.pid)
-        press = saver(s, q, reader)
+        time.sleep(1)
+        s.cmd("display", name="tap", to=name)
         time.sleep(1)
     finally:
         sway("output", name, "unplug")

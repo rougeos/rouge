@@ -466,7 +466,6 @@ fn show(s: &mut Surface, show: u32) {
             }
             s.handle.clone()
         });
-        crate::signals::surface_presented(h, p);
         // A surface whose display goes is hidden by the renderer, which says no more of it.
         if let Some(o) = handle {
             o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));

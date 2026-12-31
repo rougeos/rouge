@@ -204,14 +204,19 @@ fn ask(node: NodeId, tx: &mut Tx) {
         if node_in(h) != Some(node) {
             return;
         }
-        let Some((at, shown)) = on_screen(outcome) else {
-            // Its window was hidden, or lost what it is drawn with: the next frame, then. A surface
-            // that is not to be shown has none to come: its next show is heard (`surface_presented`).
-            if crate::shell::active() && !crate::shell::is_requested(h.slot) {
+        let (at, shown) = match outcome {
+            PresentedOutcome::Presented(Some(at)) => (at, "display"),
+            PresentedOutcome::Presented(None) => (Instant::now(), "sent"),
+            // A Mac says this of every frame when its display gives no times, as in a virtual machine:
+            // asking again would draw frame after frame in a window at rest.
+            PresentedOutcome::Discarded if cfg!(target_os = "macos") => (Instant::now(), "sent"),
+            // A surface that is not to be shown has no frame to come: the batch of its next show asks.
+            PresentedOutcome::Discarded if crate::shell::active() && !crate::shell::is_requested(h.slot) => {
                 h.signals.asked = None;
                 return;
             }
-            return ask(node, tx);
+            // Its window was hidden, or lost what it is drawn with: the next frame, then.
+            PresentedOutcome::Discarded => return ask(node, tx),
         };
         h.signals.shown = Some((node, at));
         if !crate::shell::active() {
@@ -221,32 +226,11 @@ fn ask(node: NodeId, tx: &mut Tx) {
     });
 }
 
-/// When the frame of this outcome was on the screen, and how that is known.
-fn on_screen(outcome: PresentedOutcome) -> Option<(Instant, &'static str)> {
-    match outcome {
-        PresentedOutcome::Presented(Some(at)) => Some((at, "display")),
-        PresentedOutcome::Presented(None) => Some((Instant::now(), "sent")),
-        // A Mac says this of every frame when its display gives no times, as in a virtual machine:
-        // asking again would draw frame after frame in a window at rest.
-        PresentedOutcome::Discarded if cfg!(target_os = "macos") => Some((Instant::now(), "sent")),
-        PresentedOutcome::Discarded => None,
-    }
-}
-
 /// The surface of `h` is about to be shown, for the first time or again after its display went: what
 /// was on the screen before counts no more.
 pub(crate) fn surface_hidden(h: &mut Host) {
     h.signals.asked = None;
     h.signals.shown = None;
-}
-
-/// The first frame of a surface's show is on the screen: a surface shown again has had no batch.
-pub(crate) fn surface_presented(h: &mut Host, outcome: PresentedOutcome) {
-    let Some(node) = node_in(h).filter(|_| h.tree().has_content(h.root)) else { return };
-    if let Some((at, _)) = on_screen(outcome).filter(|_| h.signals.shown.is_none_or(|(n, _)| n != node)) {
-        h.signals.asked = Some(node);
-        h.signals.shown = Some((node, at));
-    }
 }
 
 /// The keyboard came to the window or the shell surface of `h` or left it (activation.rs), or a batch put
