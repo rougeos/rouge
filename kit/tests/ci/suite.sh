@@ -183,6 +183,8 @@ pictures)
     bash packages/components/test/snapshots.sh /src/build/ci-pictures' || failed=1
   stage restart "bash apps/canvas/test/restart.sh" || failed=1
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
+  # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
+  stage film "node packages/canvas/test/film.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;

@@ -611,6 +611,26 @@ runs:
         fi
         { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: A movement filmed with no window (film, T2924)
+      # `kit-canvas film` on a movement known to the pixel, with the front app, every window and the
+      # Dock read throughout (packages/canvas/test/film.check.mjs). No posted input, so nothing here
+      # is UNJUDGED. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'A movement filmed with no window (film, T2924)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/film-mac.log"
+        # Five minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 300 node kit/packages/canvas/test/film.check.mjs 2>>"$log") || code=$?
+        if [ "$code" != 0 ]; then
+          out="$out
+        FAIL film: exit $code: $(tail -5 "$log" | tr '\n' ' ' | cut -c1-600)"
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "film: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|\[film\]) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: A blurred panel stays blurred in a group that fades, tilts or stretches (blur-layers, T1123)
       # The Linux part's own script and app, on this runner's own GPU; it posts no input and opens one
       # window, so nothing here is UNJUDGED. Uses the workspace's yarn install from the step above.
