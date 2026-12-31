@@ -574,6 +574,11 @@ def judge_portal(p, after, person="u1"):
         s = said(run, name)
         return s.get("rc", 0) != 0 and s["ms"] < AT_ONCE and any(w in s["words"] for w in words)
 
+    def file_dialog(run):
+        """The file dialogs are offered (T2950): the call answers at once with its request."""
+        s = said(run, "file")
+        return s.get("rc") == 0 and s["ms"] < AT_ONCE and "/org/freedesktop/portal/desktop/request/" in s["words"]
+
     def no_backend(run):
         """Its defaults or an error, soon, and never the service's values."""
         s = said(run)
@@ -624,7 +629,7 @@ def judge_portal(p, after, person="u1"):
         "masked": no_backend("masked"),
         "front end's start, masked": no_backend("masked_front_start"),
         "back": reads("back", 1, True, STARTED),
-        "file dialog": not_there("first") and not_there("masked_front_start"),
+        "file dialog": file_dialog("first") and file_dialog("masked_front_start"),
         "backend's own name": not_there("first", "backend", hidden) and not_there("ceiling_flag", "backend", hidden)
                               and (p.get("host") or [1])[0] == 0,
     }
@@ -1502,8 +1507,8 @@ def part_fp():
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
            "and is answered. With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
-           "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog, "
-           "which nobody answers yet, is refused within a second. The app cannot reach the service's own name, also "
+           "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog "
+           "is offered, and the call answers within a second. The app cannot reach the service's own name, also "
            "when it asks for it, while the person's program can. ~/config/desktop is there at sign-in, the person's, "
            "0700, and is made again at the next sign-in. Recorded: the front end's start with the service and with it "
            "masked, and a question while the service is frozen",

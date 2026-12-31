@@ -13,7 +13,7 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
-                                                to G10; G27; G44; G45) on a copy of the disk
+                                                to G10; G27; G44; G45; G53) on a copy of the disk
     os/tools/mac-vm test F14 [--memory MB]      the accounts test's part FP (F14 and the other
                                                 Flatpak rows), on a disk that was never started
     os/tools/mac-vm test TR [--memory MB]       the same for its part TR (an account's Trash, and
@@ -428,7 +428,7 @@ def firmware():
 # Mac is shared, and two large ones side by side fill its memory.
 TOGETHER_MB = 4096
 # The tests whose machine asks for a memory of its own, whatever --memory says.
-TEST_MB = {"G27": 6144, "G45": 4096}
+TEST_MB = {"G27": 6144, "G45": 4096, "G53": 3072}
 # A place among the machines is a file here that its program holds locked:
 # hold-* of a test that runs, wait-* of one that waits.
 ROOM = os.path.join(ROOT, "build", "locks", "vm-room")
@@ -789,6 +789,7 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "G27": "G27: two people signed in at once, each with a desktop",
              "G44": "G44: the sign-in screen's look over its plain cover",
              "G45": "G45: from one person's locked screen to the other's, with two real desktops",
+             "G53": "G53: an app's Open and Save, answered by Files, in a sandbox and outside one",
              "G37": "G37: fcitx5 in the image types Korean and pinyin",
              "NC1": "NC1 and NC5 to NC10: a cable under systemd-networkd with the image's files",
              "NC2": "NC2: the same with a switch and an address server that are slow",

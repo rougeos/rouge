@@ -61,6 +61,7 @@ import integrity_questions  # noqa: E402
 import integrity_dev  # noqa: E402
 import integrity_memory  # noqa: E402
 import integrity_credentials  # noqa: E402
+import integrity_dialogs  # noqa: E402
 from integrity_lib import *  # noqa: E402,F401,F403
 from integrity_boot import *  # noqa: E402,F401,F403
 from integrity_sleep import *  # noqa: E402,F401,F403
@@ -72,12 +73,14 @@ from integrity_questions import *  # noqa: E402,F401,F403
 from integrity_dev import *  # noqa: E402,F401,F403
 from integrity_memory import *  # noqa: E402,F401,F403
 from integrity_credentials import *  # noqa: E402,F401,F403
+from integrity_dialogs import *  # noqa: E402,F401,F403
 from integrity_lib import _login_and_check  # noqa: E402
 
 # The files that share() reaches.
 MODULES = (
     integrity_lib, integrity_boot, integrity_sleep, integrity_machine, integrity_network,
-    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
+    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials,
+    integrity_dialogs)
 
 
 def share(name, value):
@@ -107,6 +110,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
 TESTS["G44"] = t_sign_in_look  # the sign-in screen's look over its plain cover (task T2398)
 TESTS["G45"] = t_two_desktops  # from one person's locked screen to the other's, with two real desktops (task T1940)
+TESTS["G53"] = t_file_dialogs  # an app's Open and Save, answered by Files (task T2950)
 TESTS["G50"] = t_screen_voice  # sound and voice at first setup and the sign-in screen, only while asked (task T2650)
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)

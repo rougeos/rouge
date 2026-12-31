@@ -255,6 +255,9 @@ GROUPS = {
         # From one person's locked screen to the other's, with two real desktops
         # (T1940): one start. Here and not in people, which G42 has made long.
         "G45",
+        # An app's Open and Save, answered by Files (T2950): one start, a session and
+        # about twenty dialogs.
+        "G53",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
