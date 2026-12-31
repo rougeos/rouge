@@ -15,8 +15,8 @@ import time
 SECONDS = (8, 8)  # pixman and gles on a hosted runner, as the check prints them
 
 # The kernel's numbers.
-ESC, F2, F3, F4, N, Q, H, M, A, TAB, GRAVE, CTRL, SHIFT, ALT, META, LEFT, RIGHT, SPACE, VOLUME_UP = (
-    1, 60, 61, 62, 49, 16, 35, 50, 30, 15, 41, 29, 42, 56, 125, 105, 106, 57, 115)
+ESC, F2, F3, F4, N, Q, H, M, A, TAB, GRAVE, CTRL, SHIFT, ALT, META, LEFT, RIGHT, SPACE, VOLUME_UP, F5, S, SLASH = (
+    1, 60, 61, 62, 49, 16, 35, 50, 30, 15, 41, 29, 42, 56, 125, 105, 106, 57, 115, 63, 31, 53)
 LEFT_BUTTON = 0x110
 MENU, LAUNCHER, DOCK, BANNERS, COLUMN = (f"org.rouge.Shell.{n}" for n in ("menu-bar", "launcher", "dock", "banners", "column"))
 STARTS = {"locked": True, "unlocked": False, "confined": True, "unconfined": False}
@@ -82,11 +82,14 @@ class Client:
 class Desk:
     """One compositor with test input, its clients, and what a person does at it."""
 
-    def __init__(self, hc, renderer, target, work, name, pieces=None, env=None, shortcut="command"):
-        rt = os.path.join(work, f"{renderer}-{name}")
+    def __init__(self, hc, renderer, target, work, name, pieces=None, env=None, shortcut="command", files=None):
+        rt = self.rt = os.path.join(work, f"{renderer}-{name}")
         config, folder = os.path.join(rt, "config"), os.path.join(rt, "shell.d")
         os.makedirs(config, 0o700)
         os.mkdir(folder, 0o700)
+        for file, text in (files or {}).items():
+            with open(os.path.join(rt, file), "w") as f:
+                f.write(text)
         with open(os.path.join(config, "keyboard.json"), "w") as f:
             json.dump({"shortcutKey": shortcut}, f)
         extra, self.piece = (), None
@@ -116,9 +119,9 @@ class Desk:
     def focused(self):
         return next((w for w in self.windows() if w["focused"]), None)
 
-    def client(self, width=300, height=200):
+    def client(self, width=300, height=200, env=None):
         """A client with a window, which has the keyboard; `.w`: where the window is."""
-        c = Client(self.target, self.cenv)
+        c = Client(self.target, {**self.cenv, **(env or {})})
         self.clients.append(c)
         before = {w["id"] for w in self.windows()}
         c(f"window {width} {height}")
@@ -137,8 +140,8 @@ class Desk:
     def button(self, state, **at):
         self.ask("test_button", state=state, **(at or {"x": 0, "y": 0, "still": True}))
 
-    def move(self, dx, dy=0, **more):
-        return self.ask("test_motion", dx=dx, dy=dy, **more)
+    def move(self, dx, dy=0, raise_=None, **more):
+        return self.ask("test_motion", dx=dx, dy=dy, **({} if raise_ is None else {"raise": raise_}), **more)
 
     def key(self, code, state=None):
         self.ask("test_key", code=code, **({"state": state} if state else {}))
@@ -184,7 +187,7 @@ class Desk:
 
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: pointer_hold: {what} (T1672)")
-    for part in (who_may, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
+    for part in (who_may, presses, more, scaled, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
         part(hc, say, renderer, target, work)
 
 
@@ -277,6 +280,170 @@ def who_may(hc, say, renderer, target, work):
         outside = b.since(mark, "locked")
         d.click(b, 40, 40)
         say(not outside and b.wait("locked", mark) is not None, f"a surface inside the window is held while the pointer is over it only: {outside}, {b.since(mark)}")
+    finally:
+        d.close()
+
+
+def presses(hc, say, renderer, target, work):
+    d = Desk(hc, renderer, target, work, "hold-presses")
+    try:
+        a = d.client()
+        d.click(a)
+        a("popup")
+        a("unpop")
+        d.front(a)
+        d.ask("test_motion", **d.at(a))
+        mark = a.mark()
+        a("lock keep")
+        say(not a.since(mark, "locked"), f"a menu forgets the press, with nothing held: {a.since(mark)}")
+        a("free")
+
+        # A press behind, dragged away: its window comes forward by itself later.
+        b = d.client()
+        d.drag(a, 40, 60)
+        d.drag(b, 440, 320)
+        d.front(b)
+        at = d.at(a, 30, 30)
+        d.button("press", **at)
+        d.ask("test_motion", x=20, y=560)
+        d.button("release", x=20, y=560)
+        assert d.focused()["id"] == b.w["id"], "it came forward with the press"
+        b.close()
+        d.clients.remove(b)
+        assert hc.wait_for(lambda: d.focused() and d.focused()["id"] == a.w["id"], 5), d.windows()
+        d.ask("test_motion", **d.at(a))
+        mark = a.mark()
+        a("lock keep")
+        say(not a.since(mark, "locked"), f"a press behind that brought nothing forward counts no more: {a.since(mark)}")
+        a("free")
+
+        # The movement goes where the press was, also before the pointer's focus has followed.
+        b = d.client()
+        d.drag(b, 200, 60)
+        d.front(a)
+        d.click(a, 20, 20)
+        d.ask("test_motion", **d.at(a, 250, 100))
+        mark, other = a.mark(), b.mark()
+        d.move(5, raise_=b.w["id"])
+        say(not b.since(other, "relative"), f"a window that has come under the pointer is told no movement: {b.since(other)}")
+    finally:
+        d.close()
+
+
+def more(hc, say, renderer, target, work):
+    d = Desk(hc, renderer, target, work, "hold-more")
+    try:
+        a = d.client()
+        d.lock(a)
+        a("nocursor")
+        d.chord(META, TAB)
+        d.ask("test_motion", x=20, y=560)
+        d.ask("test_motion", **d.at(a))
+        a("nocursor")
+        cursor = d.move(0)["cursor"]
+        say(cursor == "default", f"taken back, it stays the arrow also after the pointer has been elsewhere: {cursor}")
+        first = a.w
+        a("second 200 150")
+        assert hc.wait_for(lambda: d.focused() and d.focused()["id"] != first["id"], 5)
+        a.w = d.focused()
+        d.drag(a, 440, 320)
+        d.click(a)
+        cursor = d.move(0)["cursor"]
+        say(cursor == "default", f"the arrow is kept by window: a press in another gets nothing of the first's: {cursor}")
+    finally:
+        d.close()
+
+    d = Desk(hc, renderer, target, work, "hold-more-2")
+    try:
+        a = d.client()
+        d.lock(a)
+        a("hint 30 40")
+        d.chord(META, TAB)
+        d.click(a, 200, 150)
+        mark = a.mark()
+        a("free")
+        say(not a.since(mark, "motion"), f"a hint of a lock that has ended counts not for the next: {a.since(mark, 'motion')}")
+
+        d.ask("test_motion", **d.at(a, 250, 150))
+        d.lock(a)
+        a("free")
+        d.ask("test_motion", **d.at(a, 250, 150))
+        mark = a.mark()
+        a("lock keep")
+        assert a.wait("locked", mark), a.events[mark:]
+        a("hint 30 40")
+        mark = a.mark()
+        a("size 100 80")
+        a.wait("motion", mark)
+        d.ask("info")
+        got = a.since(mark, "motion")
+        say(got == [["motion", "30", "40"]], f"a window that shrinks from under it: to the hint, and not back: {got}")
+        a("free")
+        a("size 300 200")
+
+        d.lock(a)
+        a("free")
+        a("sub 10 10 80 80")
+        d.ask("test_motion", **d.at(a, 40, 40))
+        mark = a.mark()
+        a("lock-sub keep")
+        assert a.wait("locked", mark), a.events[mark:]
+        mark = a.mark()
+        a("sub-unmap")
+        say(a.wait("unlocked", mark, 3) is not None, f"a surface off the screen, its window there, ends it: {a.since(mark)}")
+        a("free")
+
+        d.lock(a)
+        d.button("press")
+        mark = a.mark()
+        d.ask("test_swipe", phase="begin", fingers=3)
+        gone = a.wait("unlocked", mark, 3)
+        d.ask("test_swipe", phase="end", cancelled=True)
+        d.button("release")
+        say(gone is not None, f"three fingers let go also with a button down: {a.since(mark)}")
+        a("free")
+
+        d.drag(a, 650, 100)
+        d.click(a, 20, 100)
+        mark = a.mark()
+        a("confine keep")
+        assert a.wait("confined", mark), a.events[mark:]
+        mark = a.mark()
+        d.move(5000)
+        last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
+        say(149 <= last[0] <= 150, f"a confined pointer stays on the screens: {last}")
+        a("free")
+
+        for name, chord in (("Command-F5", (META, F5)), ("Command-Option-S", (META, ALT, S))):
+            d.lock(a)
+            mark = a.mark()
+            d.chord(*chord)
+            say(a.wait("unlocked", mark, 3) is not None, f"{name}, the screen reader's, gives the pointer back: {a.since(mark)[-4:]}")
+            a("free")
+
+        d.lock(a, "lock once")
+        a("hint 30 40")
+        mark = a.mark()
+        a("free")
+        a.wait("motion", mark)
+        say(a.since(mark, "motion") == [["motion", "30", "40"]], f"a oneshot lock let go with a hint: {a.since(mark)}")
+    finally:
+        d.close()
+
+
+def scaled(hc, say, renderer, target, work):
+    """An app drawn smaller (app_scale.rs) is told the movement in its own points, and the device's as it is."""
+    d = Desk(hc, renderer, target, work, "hold-scaled", files={"rouge-gtk-style": "gtk-4.0\n"})
+    try:
+        library = os.path.join(d.rt, "libgtk-4.so.1")
+        with open(library, "wb") as f:
+            f.write(b"x" * 4096)
+        a = d.client(env={"HOLD_MAPS": library})
+        d.lock(a)
+        mark = a.mark()
+        d.move(30, 0, raw=[40, 40])
+        got = a.since(mark, "relative")
+        say(got == [["relative", "40", "0", "40", "40"]], f"a scaled app's movement: {got}")
     finally:
         d.close()
 
@@ -613,6 +780,16 @@ def hangs(hc, say, renderer, target, work):
         is_quiet = hc.wait_for(lambda: d.ask("test_ping", id=a.w["id"]) and not next(w for w in d.windows() if w["id"] == a.w["id"])["answering"], 3.5)
         a.finish()
         say(is_quiet and a.wait("unlocked", mark) is not None, f"an app that stops answering loses it: marked {bool(is_quiet)}, {a.since(mark)}")
+
+        a("free")
+        d.click(a)
+        a.start("nap 4000")
+        hc.wait_for(lambda: d.ask("test_ping", id=a.w["id"]) and not next(w for w in d.windows() if w["id"] == a.w["id"])["answering"], 3.5)
+        a.finish()
+        assert hc.wait_for(lambda: next(w for w in d.windows() if w["id"] == a.w["id"])["answering"], 5), "it does not answer again"
+        mark = a.mark()
+        a("lock keep")
+        say(not a.since(mark, "locked"), f"a hang forgets the press, with nothing held: {a.since(mark)}")
     finally:
         d.close()
 
@@ -634,7 +811,7 @@ def desktops_pieces(hc, say, renderer, target, work):
         d.clients.remove(b)
 
         a = d.client()
-        for name, chord in (("the launcher's key", (META, SPACE)), ("the key to what waits", (CTRL, META, N)),
+        for name, chord in (("the launcher's key", (META, SPACE)), ("the key of the launcher's other view", (META, SHIFT, SLASH)), ("the key to what waits", (CTRL, META, N)),
                             ("the menu's key", (CTRL, ESC)), ("the dock's key", (CTRL, F3))):
             d.lock(a)
             mark = a.mark()

@@ -3478,6 +3478,12 @@ pub struct Activating {
     popups: Vec<WlSurface>,
 }
 
+impl Activating {
+    pub(crate) fn window_id(&self) -> u64 {
+        win_id(&self.window)
+    }
+}
+
 pub struct LastPress {
     pub(crate) serial: Serial,
     button: u32,
@@ -4362,7 +4368,8 @@ impl Comp {
         if self.hold.is_locked() {
             let was = pointer.current_location();
             self.hold_follow();
-            if self.hold.is_locked() || pos == was && under.is_some() {
+            // (Nor one to nobody at the old place, if the end has moved the pointer.)
+            if self.hold.is_locked() || pos == was && (under.is_some() || pointer.current_location() != was) {
                 return;
             }
         }
@@ -5097,6 +5104,8 @@ impl SeatHandler for Comp {
         }
         self.translate_focus(client.as_ref());
         self.copy_follows(client);
+        // (Each change, also one that is undone before the loop's turn: pointer_hold.rs.)
+        self.hold_front_is(focused.and_then(|f| self.window_of(f)).map(|w| win_id(&w)));
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
             self.text_moves();

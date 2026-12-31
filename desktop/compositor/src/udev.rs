@@ -2647,6 +2647,8 @@ impl Comp {
             InputEvent::PointerMotionAbsolute { event } => {
                 let out = self.output_rect(self.main_screen());
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
+                // (What waits to be held is, before this motion, as before one by an amount.)
+                self.hold_follow();
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {

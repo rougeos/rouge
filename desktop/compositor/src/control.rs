@@ -368,7 +368,7 @@ enum Request {
     /// cursor shown there, whether a client has the pointer, and a frame's
     /// edges. `raw`: the same amount without acceleration (else as `dx`, `dy`). `time_us` as for
     /// `test_scroll`.
-    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, raw: Option<[f64; 2]>, time_us: Option<u64> },
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, raw: Option<[f64; 2]>, raise: Option<u64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
@@ -1449,18 +1449,25 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y, dx, dy, raw, time_us } => {
+        Request::TestMotion { x, y, dx, dy, raw, raise, time_us } => {
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
             let pos = match (x, y, dx, dy) {
                 (Some(x), Some(y), None, None) => {
                     let pos = state.in_screens((x, y).into());
+                    state.hold_follow();
                     state.test_pointer_to(pos, time);
-                    pos
+                    // (A held pointer does not go where it is told.)
+                    if state.hold.is_held() { state.seat.get_pointer().unwrap().current_location() } else { pos }
                 }
                 (None, None, Some(dx), Some(dy)) if dx.is_finite() && dy.is_finite() && dx.abs() <= 1e6 && dy.abs() <= 1e6 => {
                     // (As a device's motion, udev.rs: nothing on a dark screen.)
+                    // (`raise`: that window comes on top just before, with no turn of the
+                    // loop between: the pointer's focus has not followed yet.)
+                    if let Some(w) = raise.and_then(|id| state.windows().find(|w| crate::state::win_id(w) == id).cloned()) {
+                        state.raise_group(&w);
+                    }
                     if !state.unused.only_lights {
                         let [ux, uy] = raw.unwrap_or([dx, dy]);
                         state.pointer_moves((dx, dy).into(), (ux, uy).into(), time);

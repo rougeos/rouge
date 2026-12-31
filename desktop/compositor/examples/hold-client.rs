@@ -16,6 +16,9 @@
 //!   size W H                    the window's picture at another size
 //!   submove X Y                 the sub's surface elsewhere on the window
 //!   shape                       the default cursor, by wp_cursor_shape_v1
+//!   second W H                  another window of the client's
+//!   unpop | sub-unmap           the menu gone; the sub's surface off the screen
+//! `HOLD_MAPS`: a file it maps before it connects, as a program has its toolkit's library.
 //!   hint X Y                    the lock's cursor position hint, committed
 //!   nocursor                    set_cursor with no surface
 //!   minimize | unmap | nap MS | sync | quit
@@ -187,6 +190,25 @@ impl Client {
                 let window = self.toplevel(n(1), n(2), Some(&parent), true);
                 self.kept.push(window);
             }
+            ["second", ..] => {
+                let window = self.toplevel(n(1), n(2), None, true);
+                self.kept.push(window);
+            }
+            ["unpop"] => {
+                if let Some(popup) = self.popup.take() {
+                    popup.destroy();
+                    if let Some(w) = self.kept.pop() {
+                        w.xdg.destroy();
+                        w.surface.destroy();
+                    }
+                }
+            }
+            ["sub-unmap"] => {
+                if let Some((surface, _)) = &self.sub {
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                }
+            }
             ["popup"] => {
                 let parent = self.window.as_ref().expect("a window").xdg.clone();
                 let pos: XdgPositioner = self.wm.create_positioner(&self.qh, ());
@@ -305,6 +327,12 @@ impl Client {
 }
 
 fn main() {
+    if let Some(name) = std::env::var_os("HOLD_MAPS") {
+        let f = std::fs::File::open(name).expect("HOLD_MAPS");
+        // SAFETY: a new private mapping of a file, never read or unmapped.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        assert!(at != libc::MAP_FAILED, "mmap");
+    }
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
     let qh = queue.handle();

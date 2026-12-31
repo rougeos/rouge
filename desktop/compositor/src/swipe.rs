@@ -148,10 +148,14 @@ impl Comp {
     /// Fingers came down on a touchpad, to swipe or to rest. A row on its way stays where it is, under them.
     pub fn swipe_begins(&mut self, device: &str, fingers: u32) {
         self.swipe_ends();
-        if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights || !self.row_is_free() {
+        if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights {
             return;
         }
+        // (With a touchpad alone this is the way out of a held pointer: also with a button down.)
         self.hold_leaves();
+        if !self.row_is_free() {
+            return;
+        }
         self.switcher_cancel();
         let screen = self.pointer_screen();
         let at = self.row_held(screen);

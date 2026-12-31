@@ -17,8 +17,9 @@ The owner decided that every app may, sandboxed ones too (D487). What follows is
   of an app, the launcher, the column of notifications, a menu, a drag, a move or a resize, a swipe between desktops.
 - No dialog holds the window, and its app answers.
 
-**The mouse's own movement** goes to the same window only: the one that has the keyboard and was pressed in. It does
-not need a lock. It is told accelerated and raw.
+**The mouse's own movement** goes to the same window only: the one that has the keyboard and was pressed in, while
+the pointer is over it or is held by it, never over a menu of it. It does
+not need a lock. It is told accelerated, in the app's own points, and raw as the device sent it.
 
 **While locked** no `wl_pointer.motion` is sent and the pointer stays. Buttons and scrolling go to the window.
 
@@ -27,8 +28,9 @@ not need a lock. It is told accelerated and raw.
 **While held, either way,** the screen's edges do nothing: the dock that hides does not come, and two fingers from
 the touchpad's edge are the app's scroll. Three fingers still swipe between desktops.
 
-**A hard end** takes the press with it: the app is held again only after a new one. The pointer is seen at once, as the
-arrow, whatever the app asks for, until that press. What ends it so:
+**A hard end** takes the press with it: the app is held again only after a new one. It forgets the press also when
+nothing is held at that moment (a menu, a dialog, a hang). Where something was held, the pointer is seen at once, as
+the arrow, over that window whatever its app asks for, until that press. What ends it so:
 
 - The window loses the keyboard, for whatever reason: another window or a piece of the desktop takes it, the window
   closes, is minimized or hidden, goes to another desktop, or its app ends.
@@ -38,16 +40,20 @@ arrow, whatever the app asks for, until that press. What ends it so:
   no key for a screenshot.
 - The press with Control and Command that takes a window out, and three fingers that swipe.
 - A menu, a dialog, a question, the lock, a pause of the session, an app that has stopped answering.
-- Another window over the place where a locked pointer stands.
+- Another window, or a piece of the desktop's (a banner among them), over the place where a locked pointer stands.
 
 The volume, light and media keys leave it, and so do the keys that are the app's (Escape among them).
 
-**A soft end** keeps the press: only the pointer's place no longer fits, because the region changed, the window moved
-under it, or something lies over a confined pointer's place.
+**A soft end** keeps the press: only the pointer's place no longer fits, because a confinement's region changed, the
+window moved or shrank from under the pointer, or something lies over a confined pointer's place.
+
+**A lock's region** says where the pointer must be for the lock to begin, as the protocol has it. A change of it does
+not end a lock that is active. A confinement follows its region, and stops at the region's first edge on the way.
 
 **The app lets go** (destroys the constraint): the press stays, so a game may let go for its menu and lock again.
 
-**The lock's hint** of where the app draws its own pointer is followed at every end, held within the window.
+**The lock's hint** of where the app draws its own pointer is followed at every end, held within the window, and
+told once.
 
 ## What an app could do with it against the person
 
@@ -59,7 +65,7 @@ under it, or something lies over a confined pointer's place.
 | Ask again the moment it is ended | The end forgets the press |
 | Ask for many surfaces | Only the one under the pointer counts, and only its own window's |
 | Ask as another window opens | It is looked at again after every change: the window that takes the keyboard ends it |
-| Change the region over and over | Each change can only end it or let it begin again in the same window. No key waits for it |
+| Change the region over and over | It can only move where a lock may begin, or end a confinement and let it begin again in the same window. No key waits for it |
 | Set a hint to move the pointer | Only within its own window, and only while it holds it |
 | Stop answering | A key is taken by the desktop before any app is asked. Marked as not answering, it loses the pointer |
 | Read the mouse while the person works elsewhere | Nothing is sent to a window that has not the keyboard and a press |

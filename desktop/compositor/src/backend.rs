@@ -843,6 +843,7 @@ impl Comp {
             return Ok(());
         }
         let pointer = self.seat.get_pointer().unwrap();
+        self.hold_waits();
         let at = pointer.current_location();
         let under = self.screen_at(at);
         let under_at = self.output_rect(under).loc;
@@ -914,7 +915,7 @@ impl Comp {
         // A pointer on the screen that went is on the nearest one left; on one that moved, it
         // goes with it.
         let p = if under == screen { self.in_screens(at) } else { at + (self.output_rect(under).loc - under_at).to_f64() };
-        self.hold_gives_way();
+        let p = self.hold_gives_way(p);
         self.pointer_to(p, now);
         self.send_now();
         // Apps may still be asking about it: the output is withdrawn now, and answers a while.
